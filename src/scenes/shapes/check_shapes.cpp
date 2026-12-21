@@ -95,6 +95,18 @@ void expect(bool ok, const char* what)
     }
 }
 
+bool close_to(Color c, float r, float g, float b, float tolerance)
+{
+    return std::fabs(c.r - r) <= tolerance && std::fabs(c.g - g) <= tolerance && std::fabs(c.b - b) <= tolerance;
+}
+
+// Centre of a cell of the 8x8 grid texture on the cube's front face: column
+// 0 is the left one, row 0 the top one.
+glm::vec3 cube_front_cell(int column, int row)
+{
+    return {-0.5f + (static_cast<float>(column) + 0.5f) / 8.0f, 1.0f - (static_cast<float>(row) + 0.5f) / 8.0f, 0.5f};
+}
+
 glm::vec3 on_sphere(glm::vec3 direction)
 {
     return kSphereCentre + kSphereRadius * glm::normalize(direction);
@@ -111,6 +123,12 @@ void check_start()
     expect(std::fabs(luminance(square_a) - luminance(square_b)) > 40.0f,
            "neighbouring ground squares differ (checker texture, repeated)");
     expect(!is_sky(square_a) && !is_sky(square_b), "the ground is not sky-coloured");
+    // The values, not just the difference. The squares are stored as 200 and
+    // 80 (sRGB); the ground faces up and is lit at 0.2 + 0.8 * 0.727 = 0.78.
+    // In linear light that gives 179 and 71. A texture read without sRGB
+    // decoding gives 205 and 136 instead.
+    expect(close_to(square_a, 179, 179, 179, 5), "the light ground square is (179, 179, 179)");
+    expect(close_to(square_b, 71, 71, 71, 5), "the dark ground square is (71, 71, 71)");
 
     // Across the cube's front face: white grid lines and coloured cells. The
     // row runs through the middle of a row of cells (cells are 1/8 m high);
@@ -133,6 +151,19 @@ void check_start()
     std::printf("  cube front face luminance          %.0f .. %.0f\n", darkest, brightest);
     expect(brightest - darkest > 60.0f, "the cube's front face shows the grid texture (lines and cells)");
     expect(!any_red, "nothing red on the cube's front face");
+
+    // The texture is the right way round: green grows with u (to the right),
+    // blue with v (downwards). The top-left cell is stored as (40, 80, 120);
+    // the front face is lit at 0.2 + 0.8 * 0.582 = 0.665, which gives
+    // (32, 65, 99).
+    const Color top_left = at("cube cell, top left", cube_front_cell(0, 0));
+    expect(close_to(top_left, 32, 65, 99, 5), "the cube's top-left cell is (32, 65, 99)");
+    const Color left = at("cube cell, left", cube_front_cell(1, 3));
+    const Color right = at("cube cell, right", cube_front_cell(6, 3));
+    expect(right.g > left.g + 30.0f, "on the cube, green grows from left to right");
+    const Color upper = at("cube cell, upper", cube_front_cell(3, 1));
+    const Color lower = at("cube cell, lower", cube_front_cell(3, 6));
+    expect(lower.b > upper.b + 20.0f, "on the cube, blue grows from top to bottom");
 
     // Depth: the cube is in front of the left part of the sphere.
     expect(!red_dominant(at("sphere point behind the cube", on_sphere({-0.6f, 0.0f, 0.8f}))),
@@ -176,6 +207,10 @@ void check_mips()
     expect(!sky, "the centre of the image is ground, not sky");
     expect(hi.r - lo.r <= 10.0f && hi.g - lo.g <= 10.0f && hi.b - lo.b <= 10.0f,
            "distant ground is one even colour (texture minified through its mip chain)");
+    // And it is the right colour: the mean of the two squares in linear
+    // light, lit at 0.78, is 139. Averaging the stored values gives 125;
+    // levels made without filtering give 179 or 71.
+    expect(close_to(pixel(cx, cy), 139, 139, 139, 4), "distant ground is the linear-light mean (139, 139, 139)");
 }
 
 }   // namespace

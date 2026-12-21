@@ -50,6 +50,19 @@ int main(int argc, char** argv)
         std::printf("FAIL the panel is not visible\n");
         ++failures;
     }
+    // The panel has Dear ImGui's own colours. Its title bar is (41, 74, 122)
+    // in the dark style; drawn through an sRGB view it would be encoded a
+    // second time and come out pale, around (112, 147, 184).
+    {
+        const uint32_t x = rx + rw - 40, y = ry + 8;   // right part of the title bar, clear of the title text
+        const size_t i = (static_cast<size_t>(y) * w + x) * 4;
+        const int r = with_ui[i], g = with_ui[i + 1], b = with_ui[i + 2];
+        std::printf("title bar at (%u, %u): (%d, %d, %d)\n", x, y, r, g, b);
+        if (std::abs(r - 41) > 3 || std::abs(g - 74) > 3 || std::abs(b - 122) > 3) {
+            std::printf("FAIL the title bar is not (41, 74, 122): the UI's colours are wrong\n");
+            ++failures;
+        }
+    }
     if (failures == 0) std::printf("ui ok\n");
     return failures == 0 ? 0 : 1;
 }
