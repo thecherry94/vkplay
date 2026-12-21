@@ -1,7 +1,20 @@
 # Windows and Linux — one project, one loop
 
 Date: 2026-12-21
-Status: awaiting approval
+Status: NOT approved; to be revised (see the decision below)
+
+> **Decision by Philipp, 2026-12-21, after reading the summary of this
+> design:** "we will port this project to work from a containerized
+> environment running Nobara."
+>
+> This document was written before that decision and does not implement
+> it: it proposes native builds on Windows and Linux, with a Fedora
+> container used only to check Linux from the Windows laptop (its
+> approach 2; a container-first workflow is its rejected approach 3).
+> Revise it around the decision before planning. What "containerized
+> environment running Nobara" means in detail is not settled; the open
+> questions are listed in `CLAUDE.md` under "Where we are". The sections
+> "Where it stands" and the verified facts remain valid.
 Builds on: steps 0 and 1 (tag `step-1-interactive-core`)
 
 ## Intent

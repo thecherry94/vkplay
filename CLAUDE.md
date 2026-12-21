@@ -6,6 +6,51 @@ of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
 there from a triangle, one step at a time, in plain Vulkan. Mostly built
 by Claude; Philipp steers.
 
+## Where we are (handoff, written 2026-12-21)
+
+Steps 0 and 1 are done, reviewed and tagged (`step-1-interactive-core`);
+30 of 30 tests passed in debug and release on the Windows laptop. Work
+continues on another machine. Read this section first.
+
+**Next: the Linux port. Decision by Philipp (2026-12-21), in his words:
+"we will port this project to work from a containerized environment
+running Nobara."** His home machine runs Nobara (Fedora-based) and most
+further work will happen there. This comes before roadmap step 2.
+
+Nothing of the port is built yet. What exists:
+
+- `docs/superpowers/specs/2026-12-21-cross-platform-design.md`: a design
+  Claude wrote *before* that decision. Philipp has **not** approved it.
+  It assumed native builds on Windows and Linux, with a Fedora container
+  only for checking Linux from Windows. It must be revised around the
+  container decision before anything is planned or built. Its list of
+  what is Windows-only today, and its verified facts, still hold.
+
+Ask Philipp at the start of the next session (none of this is known):
+
+1. What "containerized environment running Nobara" means concretely:
+   which tool (distrobox, toolbox, podman, docker), which image, and
+   whether the host is the Nobara machine itself.
+2. Whether the container gets the real GPU and the desktop's display, so
+   the interactive window and `--selftest` run in it, or whether only
+   headless rendering is expected there.
+3. Whether the native Windows build stays supported next to it.
+4. Which GPU the home machine has (it sets the performance targets, and
+   ray tracing from step 3 on needs hardware support).
+5. Whether Claude may push finished, tested work without asking each
+   time. So far every push was asked for individually.
+
+Claude's notes for that conversation, not decisions: Nobara is
+Fedora-based, so a Fedora image may be the practical base if no Nobara
+image exists (not checked). Whatever the container is, `--screenshot`
+should stop needing a window (see the design), because a container may
+have no display. The first build with GCC will probably surface small
+errors MSVC accepted.
+
+On the Windows laptop the folder is still `C:\misc\vulkan-test`;
+Philipp wants it renamed to `vkplay` (close Claude Code first, delete
+`build/` afterwards). On a new machine, clone it as `vkplay`.
+
 ## The loop
 
 Build, render to a PNG, look at the PNG. Never ask Philipp "does it look
@@ -131,7 +176,10 @@ small module (plain structs, free functions); no structure ahead of need.
   writing against it.
 - Nothing may wait for keyboard input; every run Claude starts must end by
   itself.
-- Commit locally as each step works. There is no remote.
+- Commit locally as each step works. The remote is
+  `origin` = https://github.com/thecherry94/vkplay (public). Push only
+  when Philipp asks, until he gives standing permission (see the handoff
+  section).
 
 ## The book
 
@@ -224,7 +272,13 @@ From step 1:
   un-minimising. Vulkan failures inside the UI backend are logged but do
   not fail the run.
 
-## Machine
+## Machines
+
+**Home machine:** Nobara Linux. GPU, desktop session and container setup
+are not known yet; record them here in the first session there. The
+project does not build on Linux yet.
+
+**Windows laptop** (everything so far was built and tested here):
 
 Windows 11, NVIDIA RTX 2000 Ada Laptop GPU (8 GB, hardware ray tracing),
 Intel Arc integrated GPU as second device. The discrete GPU is picked by
@@ -237,7 +291,7 @@ RenderDoc is installed for frame inspection.
 |------|------|--------|
 | 0 | Toolchain, self-checking loop, triangle | done (tag `step-0-foundation`) |
 | 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | done (tag `step-1-interactive-core`) |
-| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode | next |
+| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode | after the Linux port (see "Where we are") |
 | 3 | Ray tracing bring-up: acceleration structures, ray-traced shadows, checked against the rasterizer | |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | |
 | 5 | Real-time path-traced lighting: reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
