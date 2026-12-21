@@ -1,12 +1,14 @@
 # The foundation. Knows nothing about any particular scene.
 add_library(vkplay_base STATIC
     app.cpp
+    assets.cpp
     camera.cpp
     display_image.cpp
     gpu.cpp
     image_io.cpp
     log.cpp
     options.cpp
+    pipeline.cpp
     platform.cpp
     presenter.cpp
     selftest.cpp
@@ -21,7 +23,9 @@ target_compile_definitions(vkplay_base PUBLIC
     VK_NO_PROTOTYPES                   # all Vulkan calls go through volk
     GLFW_INCLUDE_NONE                  # GLFW must not pull in its own GL/Vulkan headers
     VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
-    VMA_DYNAMIC_VULKAN_FUNCTIONS=0)
+    VMA_DYNAMIC_VULKAN_FUNCTIONS=0
+    # Last place assets are looked for, so a fresh build runs without copying.
+    VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator
     PRIVATE stb)

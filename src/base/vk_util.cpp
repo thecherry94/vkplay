@@ -24,3 +24,18 @@ void image_barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout old_layout,
     };
     vkCmdPipelineBarrier2(cmd, &dependency);
 }
+
+void set_viewport_scissor(VkCommandBuffer cmd, VkExtent2D extent)
+{
+    const VkViewport viewport = {
+        .x = 0.0f,
+        .y = 0.0f,
+        .width = static_cast<float>(extent.width),
+        .height = static_cast<float>(extent.height),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+    const VkRect2D scissor = {{0, 0}, extent};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
+}

@@ -59,9 +59,13 @@ The whole shader:
 
 {{file: src/scenes/triangle/triangle.slang}}
 
-Building the pipeline:
+Building the pipeline. The scene states what is particular to it; the
+rest is the same for every pipeline and lives in a helper (see the
+chapter on pipelines):
 
 {{code: src/scenes/triangle/triangle_scene.cpp#pipeline}}
+
+{{code: src/base/pipeline.cpp#pipeline-state}}
 
 Drawing one frame:
 

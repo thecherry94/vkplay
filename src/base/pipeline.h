@@ -1,0 +1,35 @@
+// Building a graphics pipeline from a short description.
+//
+// A pipeline fixes everything about how triangles become pixels: shaders,
+// vertex format, culling, depth test, the formats of the images drawn into.
+// Vulkan wants all of it up front, in a dozen structures. Most of those
+// never differ between our pipelines, so they are filled in here once and a
+// scene states only what is particular to it.
+#pragma once
+
+#include "base/gpu.h"
+
+#include <span>
+
+// How one vertex is laid out in the vertex buffer (binding 0).
+struct VertexLayout {
+    uint32_t stride = 0;   // bytes per vertex; 0 = the shader needs no vertex buffer
+    std::span<const VkVertexInputAttributeDescription> attributes;
+};
+
+struct GraphicsPipelineDesc {
+    const char* shader_file = nullptr;          // as for shader_load, e.g. "shapes.spv"
+    const char* vertex_entry = "vs_main";
+    const char* fragment_entry = "fs_main";
+    VertexLayout vertex;
+    VkFormat color_format = VK_FORMAT_UNDEFINED;
+    VkFormat depth_format = VK_FORMAT_UNDEFINED;   // UNDEFINED = no depth buffer, no depth test
+    VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    VkPipelineLayout layout = VK_NULL_HANDLE;      // owned by the caller
+};
+
+// Always: triangle lists, filled, counter-clockwise front faces, no
+// blending, viewport and scissor set while drawing (set_viewport_scissor).
+// With a depth format: depth test and write, reversed depth (nearer is
+// greater, see base/camera.h).
+bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out);

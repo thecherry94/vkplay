@@ -12,3 +12,4 @@
 
 1. [The camera](01-interactive-core/01-camera.md)
 2. [Projection and reversed depth](01-interactive-core/02-projection-reversed-z.md)
+3. [Pipelines](01-interactive-core/03-pipelines.md)

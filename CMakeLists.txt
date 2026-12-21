@@ -109,6 +109,11 @@ vkplay_run_test(help_lists_scenes CODE 0 REGEX "Scenes:.*triangle" ARGS --help)
 vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
 
+# An --assets folder that does not exist stops every scene at start-up,
+# also one that would never load anything from it.
+vkplay_run_test(assets_bad_dir CODE 1 REGEX "no-such-assets" WORKDIR ${TEST_OUT}
+    ARGS --scene triangle --assets no-such-assets --screenshot ${TEST_OUT}/assets_bad_dir.png)
+
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --validate --selftest)
 

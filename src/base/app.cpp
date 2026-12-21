@@ -1,5 +1,7 @@
 #include "base/app.h"
 
+#include "base/assets.h"
+#include "base/camera.h"
 #include "base/display_image.h"
 #include "base/gpu.h"
 #include "base/image_io.h"
@@ -23,6 +25,8 @@ struct App {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Presenter presenter;
     DisplayImage display;
+    std::filesystem::path assets;
+    CameraPose camera;
     double scene_time = 0.0;   // seconds
 };
 
@@ -77,6 +81,7 @@ bool main_loop(App& app)
     Presenter& presenter = app.presenter;
     SelfTest selftest;
     double last_time = glfwGetTime();
+    Scene& scene = app.scene;
 
     // book-begin: main-loop
     while (!glfwWindowShouldClose(app.window)) {
@@ -96,27 +101,46 @@ bool main_loop(App& app)
 
         // In a window the display image follows the window size. A screenshot
         // keeps the requested --size whatever the hidden window ended up as.
-        if (!screenshot && !display_image_resize(app.gpu, app.display, presenter.swapchain.extent)) return false;
+        if (!screenshot) {
+            const VkExtent2D before = app.display.extent;
+            if (!display_image_resize(app.gpu, app.display, presenter.swapchain.extent)) return false;
+            const bool resized = before.width != app.display.extent.width || before.height != app.display.extent.height;
+            if (resized && !scene.resize(app.gpu, app.display.extent)) return false;
+        }
+
+        // Scripted runs use a fixed time step so their images are reproducible.
+        // Otherwise the step is the real time since the last frame, clamped
+        // so that a pause does not turn into a jump.
+        const double now = glfwGetTime();
+        const float dt = scripted ? static_cast<float>(kFixedTimeStep) : clamp_time_step(now - last_time);
+        last_time = now;
+
+        const VkExtent2D extent = app.display.extent;
+        const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
+        const glm::mat4 view = camera_view(app.camera);
+        const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
 
         const FrameResult result = presenter_frame(
-            app.gpu, presenter, app.display.image, app.display.extent, [&](VkCommandBuffer cmd) {
+            app.gpu, presenter, app.display.image, extent, [&](VkCommandBuffer cmd) {
                 display_image_begin_frame(app.display, cmd);
-                app.scene.draw({
+                scene.draw({
                     .cmd = cmd,
                     .target = app.display.view,
-                    .extent = app.display.extent,
+                    .extent = extent,
                     .time = app.scene_time,
+                    .dt = dt,
                     .index = presenter.presented,
+                    .slot = presenter.frame_index,
+                    .view = view,
+                    .proj = proj,
+                    .view_proj = proj * view,
+                    .camera_position = app.camera.position,
                 });
                 display_image_end_frame(app.display, cmd);
             });
         if (result == FrameResult::Failed) return false;
         if (result == FrameResult::Skipped) continue;
-
-        // Scripted runs use a fixed time step so their images are reproducible.
-        const double now = glfwGetTime();
-        app.scene_time += scripted ? kFixedTimeStep : now - last_time;
-        last_time = now;
+        app.scene_time += dt;
 
         if (screenshot && presenter.presented >= app.options.frames) return save_screenshot(app);
     }
@@ -137,9 +161,16 @@ bool run_windowed(const Options& options, Gpu& gpu, Scene& scene)
 {
     App app = {.options = options, .gpu = gpu, .scene = scene};
 
-    const bool ok = create_window(app) && presenter_create(gpu, app.surface, app.presenter) &&
+    // The scene says where the camera starts; --camera overrides position
+    // and angles (already checked by the option parser).
+    app.camera = scene.start_pose();
+    if (!options.camera.empty()) parse_camera_pose(options.camera, app.camera);
+
+    const bool ok = assets_resolve(options.assets, app.assets) && create_window(app) &&
+                    presenter_create(gpu, app.surface, app.presenter) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
-                    scene.create(gpu, kDisplayFormat) && main_loop(app);
+                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets}) &&
+                    scene.resize(gpu, app.display.extent) && main_loop(app);
 
     // Every destroy tolerates things that were never created.
     vkDeviceWaitIdle(gpu.device);

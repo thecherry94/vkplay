@@ -9,3 +9,6 @@
 void image_barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout old_layout, VkImageLayout new_layout,
                    VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage,
                    VkAccessFlags2 dst_access, VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT);
+
+// Viewport and scissor covering a whole target of this size, depth 0..1.
+void set_viewport_scissor(VkCommandBuffer cmd, VkExtent2D extent);

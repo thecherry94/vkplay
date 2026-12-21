@@ -1,11 +1,19 @@
 // What every scene implements. The foundation owns the window, the
-// swapchain, synchronisation and screenshots; a scene owns its pipelines and
-// resources and records its own Vulkan draw calls.
+// swapchain, synchronisation, the camera, the UI and screenshots; a scene
+// owns its pipelines and resources and records its own Vulkan draw calls.
 #pragma once
 
+#include "base/camera.h"
 #include "base/gpu.h"
 
 #include <cstdint>
+#include <filesystem>
+
+// Handed to a scene once, when it is created.
+struct SceneInit {
+    VkFormat target_format = VK_FORMAT_UNDEFINED;   // format of the image the scene draws into
+    std::filesystem::path assets;                   // assets folder; empty if none was found (see base/assets.h)
+};
 
 // Handed to a scene once per frame.
 struct SceneFrame {
@@ -13,23 +21,50 @@ struct SceneFrame {
     // The display image: already in COLOR_ATTACHMENT_OPTIMAL, contents
     // undefined. The scene must fill all of it and leave the layout as is.
     VkImageView target = VK_NULL_HANDLE;
-    VkExtent2D extent = {};                 // size of the target; may change between frames
-    double time = 0.0;                      // seconds; advances by exactly 1/60 s in scripted runs
+    VkExtent2D extent = {};                 // size of the target; resize() was called if it changed
+    double time = 0.0;                      // seconds; the sum of all dt so far
+    float dt = 0.0f;                        // seconds since the previous frame, at most 0.1; exactly 1/60 in scripted runs
     uint64_t index = 0;                     // frames presented so far
+    // Which of the kFramesInFlight frame slots this frame uses. Data the GPU
+    // reads during the frame (uniform buffers) must exist once per slot,
+    // because the previous frame may still be executing.
+    uint32_t slot = 0;
+
+    // The camera, see base/camera.h. view_proj = proj * view.
+    glm::mat4 view = glm::mat4(1.0f);
+    glm::mat4 proj = glm::mat4(1.0f);
+    glm::mat4 view_proj = glm::mat4(1.0f);
+    glm::vec3 camera_position = {};
 };
 
 class Scene {
 public:
     virtual ~Scene() = default;
 
-    // Create pipelines and resources. target_format is the format of the
-    // image the scene will draw into. Log the reason and return false on
+    // Create pipelines and resources. Log the reason and return false on
     // failure; destroy() is still called afterwards.
-    virtual bool create(Gpu& gpu, VkFormat target_format) = 0;
+    virtual bool create(Gpu& gpu, const SceneInit& init) = 0;
+
+    // The target's size: called once after create() and again whenever it
+    // changes, always with the GPU idle. The place to (re)create images that
+    // must match it, such as a depth buffer.
+    virtual bool resize(Gpu& gpu, VkExtent2D extent)
+    {
+        (void)gpu;
+        (void)extent;
+        return true;
+    }
 
     // Record one frame.
     virtual void draw(const SceneFrame& frame) = 0;
 
-    // Release everything create() made. The GPU is idle when this is called.
+    // The scene's own controls: ImGui widgets, placed inside the base's panel.
+    virtual void ui() {}
+
+    // Where the camera starts unless --camera says otherwise.
+    virtual CameraPose start_pose() const { return {}; }
+
+    // Release everything create() and resize() made. The GPU is idle when
+    // this is called.
     virtual void destroy(Gpu& gpu) = 0;
 };
