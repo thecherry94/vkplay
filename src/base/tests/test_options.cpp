@@ -123,6 +123,14 @@ static void inject_error_is_parsed()
     CHECK(!parse({"--inject-error"}).error.empty());
 }
 
+static void scene_is_parsed()
+{
+    CHECK(parse({}).options.scene.empty());
+    CHECK(parse({"--scene", "triangle"}).options.scene == "triangle");
+    CHECK(parse({"--scene", "triangle"}).error.empty());
+    CHECK(!parse({"--scene"}).error.empty());
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -140,6 +148,7 @@ int main()
     malformed_input_is_an_error();
     screenshot_and_selftest_exclude_each_other();
     inject_error_is_parsed();
+    scene_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

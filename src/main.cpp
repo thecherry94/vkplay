@@ -6,6 +6,14 @@
 
 #include <cstdio>
 
+static void print_scenes(std::FILE* out)
+{
+    std::fputs("\nScenes:\n", out);
+    for (const SceneEntry& entry : scene_list()) {
+        std::fprintf(out, "  %-12s %s\n", entry.name, entry.description);
+    }
+}
+
 int main(int argc, char** argv)
 {
     const ParseResult parsed = parse_options(std::span<const char* const>(argv + 1, static_cast<size_t>(argc - 1)));
@@ -13,11 +21,20 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "error: %s\n\n%s", parsed.error.c_str(), usage_text());
         return 2;
     }
-    if (parsed.options.help) {
+    const Options& options = parsed.options;
+    if (options.help) {
         std::fputs(usage_text(), stdout);
+        print_scenes(stdout);
         return 0;
     }
 
-    const std::unique_ptr<Scene> scene = scene_list().front().make();
-    return app_run(parsed.options, *scene);
+    const SceneEntry* entry = options.scene.empty() ? &scene_list().front() : scene_find(options.scene);
+    if (!entry) {
+        std::fprintf(stderr, "error: unknown scene '%s'\n", options.scene.c_str());
+        print_scenes(stderr);
+        return 2;
+    }
+
+    const std::unique_ptr<Scene> scene = entry->make();
+    return app_run(options, *scene);
 }

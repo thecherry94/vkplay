@@ -57,6 +57,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--screenshot") {
             if (!value(v)) return result;
             o.screenshot_path = v;
+        } else if (arg == "--scene") {
+            if (!value(v)) return result;
+            o.scene = v;
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
@@ -95,6 +98,7 @@ const char* usage_text()
 {
     return "Usage: vkplay [options]\n"
            "\n"
+           "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render with a hidden window, write a PNG, exit\n"
            "  --frames <n>         frames rendered before the screenshot (default 3)\n"

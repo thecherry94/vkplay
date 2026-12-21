@@ -100,6 +100,10 @@ vkplay_run_test(bad_usage CODE 2 REGEX "Usage" ARGS --bogus)
 vkplay_run_test(list_gpus CODE 0 REGEX "selected: " ARGS --list-gpus)
 vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu --list-gpus)
 
+# An unknown scene is a usage error that names the scenes that do exist.
+vkplay_run_test(unknown_scene CODE 2 REGEX "no-such-scene.*triangle" ARGS --scene no-such-scene)
+vkplay_run_test(help_lists_scenes CODE 0 REGEX "Scenes:.*triangle" ARGS --help)
+
 vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
 

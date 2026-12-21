@@ -10,6 +10,7 @@ struct Options {
     uint32_t frames = 3;            // frames rendered before a screenshot is taken
     std::string screenshot_path;    // empty = not screenshot mode
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
+    std::string scene;              // empty = the default scene; main() resolves the name
     bool validate = false;
     bool selftest = false;
     bool list_gpus = false;
