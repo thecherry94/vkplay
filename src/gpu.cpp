@@ -264,8 +264,15 @@ bool create_device(Gpu& gpu)
         .pQueuePriorities = &priority,
     };
     // The modern baseline: no render passes, no legacy synchronisation.
+    // Slang implements SV_VertexID as gl_VertexIndex - gl_BaseVertex, which
+    // needs the draw-parameters feature.
+    VkPhysicalDeviceVulkan11Features features11 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+        .shaderDrawParameters = VK_TRUE,
+    };
     VkPhysicalDeviceVulkan13Features features13 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &features11,
         .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
     };
@@ -332,6 +339,54 @@ void gpu_destroy(Gpu& gpu)
     if (gpu.messenger) vkDestroyDebugUtilsMessengerEXT(gpu.instance, gpu.messenger, nullptr);
     if (gpu.instance) vkDestroyInstance(gpu.instance, nullptr);
     gpu = {};
+}
+
+bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& record)
+{
+    const VkCommandPoolCreateInfo pool_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+        .queueFamilyIndex = gpu.queue_family,
+    };
+    VkCommandPool pool = VK_NULL_HANDLE;
+    if (vkCreateCommandPool(gpu.device, &pool_info, nullptr, &pool) != VK_SUCCESS) {
+        log_error("cannot create a command pool");
+        return false;
+    }
+    const VkCommandBufferAllocateInfo alloc_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = pool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    vkAllocateCommandBuffers(gpu.device, &alloc_info, &cmd);
+
+    const VkCommandBufferBeginInfo begin = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    vkBeginCommandBuffer(cmd, &begin);
+    record(cmd);
+    vkEndCommandBuffer(cmd);
+
+    const VkCommandBufferSubmitInfo cmd_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+        .commandBuffer = cmd,
+    };
+    const VkSubmitInfo2 submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &cmd_info,
+    };
+    VkResult result = vkQueueSubmit2(gpu.queue, 1, &submit, VK_NULL_HANDLE);
+    if (result == VK_SUCCESS) result = vkQueueWaitIdle(gpu.queue);
+    vkDestroyCommandPool(gpu.device, pool, nullptr);
+    if (result != VK_SUCCESS) {
+        log_error("submitting commands failed (VkResult {})", static_cast<int>(result));
+        return false;
+    }
+    return true;
 }
 
 uint32_t validation_error_count()

@@ -60,9 +60,13 @@ target_compile_definitions(vkplay_warnings INTERFACE
 
 # Everything except main() lives in vkplay_core so tests can link it.
 add_library(vkplay_core STATIC
+    src/app.cpp
     src/gpu.cpp
+    src/image_io.cpp
     src/log.cpp
     src/options.cpp
+    src/platform.cpp
+    src/renderer.cpp
     src/vma_impl.cpp
 )
 target_include_directories(vkplay_core PUBLIC src)
@@ -72,10 +76,13 @@ target_compile_definitions(vkplay_core PUBLIC
     VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
     VMA_DYNAMIC_VULKAN_FUNCTIONS=0)
 target_link_libraries(vkplay_core PUBLIC
-    vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator)
+    vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator stb)
 
 add_executable(vkplay src/main.cpp)
 target_link_libraries(vkplay PRIVATE vkplay_core)
+
+include(cmake/Shaders.cmake)
+vkplay_compile_shaders(vkplay shaders/triangle.slang)
 
 # ---- Tests -----------------------------------------------------------------
 enable_testing()
@@ -107,3 +114,24 @@ vkplay_run_test(bad_usage CODE 2 REGEX "Usage" ARGS --bogus)
 
 vkplay_run_test(list_gpus CODE 0 REGEX "selected: " ARGS --list-gpus)
 vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu --list-gpus)
+
+# Screenshot tests: render with a hidden window, then inspect the PNG.
+# They run from TEST_OUT, not the executable's directory, so a shader lookup
+# that depends on the working directory would fail here.
+add_executable(check_image tests/check_image.cpp)
+target_link_libraries(check_image PRIVATE vkplay_warnings stb)
+
+vkplay_run_test(screenshot CODE 0 WORKDIR ${TEST_OUT}
+    ARGS --validate --screenshot ${TEST_OUT}/shot.png)
+add_test(NAME screenshot_content COMMAND check_image ${TEST_OUT}/shot.png 1280 720)
+set_tests_properties(screenshot PROPERTIES FIXTURES_SETUP shot)
+set_tests_properties(screenshot_content PROPERTIES FIXTURES_REQUIRED shot)
+
+vkplay_run_test(screenshot_4k CODE 0 WORKDIR ${TEST_OUT}
+    ARGS --validate --screenshot ${TEST_OUT}/shot_4k.png --size 3840x2160)
+add_test(NAME screenshot_4k_content COMMAND check_image ${TEST_OUT}/shot_4k.png 3840 2160)
+set_tests_properties(screenshot_4k PROPERTIES FIXTURES_SETUP shot_4k)
+set_tests_properties(screenshot_4k_content PROPERTIES FIXTURES_REQUIRED shot_4k)
+
+vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
+    ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
