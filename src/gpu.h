@@ -1,0 +1,35 @@
+// The Vulkan instance, the chosen physical device, the logical device with
+// its single queue, and the memory allocator. Created once at startup.
+#pragma once
+
+#include <volk.h>
+
+#include <vk_mem_alloc.h>
+
+#include <cstdint>
+#include <string>
+
+struct Gpu {
+    VkInstance instance = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
+    VkPhysicalDevice physical = VK_NULL_HANDLE;
+    VkDevice device = VK_NULL_HANDLE;
+    uint32_t queue_family = 0;
+    VkQueue queue = VK_NULL_HANDLE;   // one queue for graphics and present
+    VmaAllocator allocator = VK_NULL_HANDLE;
+    std::string name;
+};
+
+struct GpuDesc {
+    bool validate = false;            // enable the validation layers if present
+    bool validate_required = false;   // fail instead of warn when they are missing
+    std::string selector;             // empty = auto; all digits = index; else part of the name
+};
+
+// glfwInit() must have been called. Logs every GPU and the one selected.
+// On failure logs the reason, cleans up and returns false.
+bool gpu_create(const GpuDesc& desc, Gpu& out);
+void gpu_destroy(Gpu& gpu);
+
+// Number of validation-layer errors reported so far in this process.
+uint32_t validation_error_count();

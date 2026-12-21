@@ -60,11 +60,19 @@ target_compile_definitions(vkplay_warnings INTERFACE
 
 # Everything except main() lives in vkplay_core so tests can link it.
 add_library(vkplay_core STATIC
+    src/gpu.cpp
     src/log.cpp
     src/options.cpp
+    src/vma_impl.cpp
 )
 target_include_directories(vkplay_core PUBLIC src)
-target_link_libraries(vkplay_core PUBLIC vkplay_warnings volk)
+target_compile_definitions(vkplay_core PUBLIC
+    VK_NO_PROTOTYPES                   # all Vulkan calls go through volk
+    GLFW_INCLUDE_NONE                  # GLFW must not pull in its own GL/Vulkan headers
+    VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
+    VMA_DYNAMIC_VULKAN_FUNCTIONS=0)
+target_link_libraries(vkplay_core PUBLIC
+    vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator)
 
 add_executable(vkplay src/main.cpp)
 target_link_libraries(vkplay PRIVATE vkplay_core)
@@ -96,3 +104,6 @@ target_link_libraries(test_options PRIVATE vkplay_core)
 add_test(NAME options COMMAND test_options)
 
 vkplay_run_test(bad_usage CODE 2 REGEX "Usage" ARGS --bogus)
+
+vkplay_run_test(list_gpus CODE 0 REGEX "selected: " ARGS --list-gpus)
+vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu --list-gpus)

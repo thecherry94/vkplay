@@ -1,0 +1,340 @@
+#include "gpu.h"
+
+#include "log.h"
+
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <cstring>
+#include <vector>
+
+namespace {
+
+constexpr uint32_t kApiVersion = VK_API_VERSION_1_4;
+constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
+
+std::atomic<uint32_t> g_validation_errors{0};
+
+VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                                VkDebugUtilsMessageTypeFlagsEXT types,
+                                                const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
+{
+    const char* text = data && data->pMessage ? data->pMessage : "(no message)";
+    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+        // Loader chatter about other software's layers is not our bug; only
+        // validation-layer errors count against the run.
+        if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
+        log_error("vulkan: {}", text);
+    } else {
+        log_warn("vulkan: {}", text);
+    }
+    return VK_FALSE;
+}
+
+VkDebugUtilsMessengerCreateInfoEXT messenger_info()
+{
+    return {
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+        .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+                           VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+        .messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                       VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+        .pfnUserCallback = on_debug_message,
+    };
+}
+
+bool validation_layer_present()
+{
+    uint32_t count = 0;
+    vkEnumerateInstanceLayerProperties(&count, nullptr);
+    std::vector<VkLayerProperties> layers(count);
+    vkEnumerateInstanceLayerProperties(&count, layers.data());
+    return std::any_of(layers.begin(), layers.end(),
+                       [](const VkLayerProperties& l) { return std::strcmp(l.layerName, kValidationLayer) == 0; });
+}
+
+bool create_instance(const GpuDesc& desc, Gpu& gpu)
+{
+    if (volkInitialize() != VK_SUCCESS) {
+        log_error("Vulkan loader (vulkan-1.dll) not found");
+        return false;
+    }
+    if (volkGetInstanceVersion() < kApiVersion) {
+        log_error("the installed Vulkan loader is older than 1.4");
+        return false;
+    }
+
+    bool validate = desc.validate;
+    if (validate && !validation_layer_present()) {
+        if (desc.validate_required) {
+            log_error("--validate was given but {} is not installed (install the Vulkan SDK)", kValidationLayer);
+            return false;
+        }
+        log_warn("{} is not installed; running without validation", kValidationLayer);
+        validate = false;
+    }
+
+    uint32_t glfw_count = 0;
+    const char** glfw_extensions = glfwGetRequiredInstanceExtensions(&glfw_count);
+    if (!glfw_extensions) {
+        log_error("this system cannot present Vulkan images to a window");
+        return false;
+    }
+    std::vector<const char*> extensions(glfw_extensions, glfw_extensions + glfw_count);
+    std::vector<const char*> layers;
+    if (validate) {
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        layers.push_back(kValidationLayer);
+    }
+
+    const VkApplicationInfo app = {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "vkplay",
+        .apiVersion = kApiVersion,
+    };
+    const VkDebugUtilsMessengerCreateInfoEXT debug = messenger_info();
+    const VkInstanceCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pNext = validate ? &debug : nullptr,   // also covers instance creation itself
+        .pApplicationInfo = &app,
+        .enabledLayerCount = static_cast<uint32_t>(layers.size()),
+        .ppEnabledLayerNames = layers.data(),
+        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+        .ppEnabledExtensionNames = extensions.data(),
+    };
+    const VkResult result = vkCreateInstance(&info, nullptr, &gpu.instance);
+    if (result != VK_SUCCESS) {
+        log_error("vkCreateInstance failed (VkResult {})", static_cast<int>(result));
+        return false;
+    }
+    volkLoadInstance(gpu.instance);
+
+    if (validate) {
+        vkCreateDebugUtilsMessengerEXT(gpu.instance, &debug, nullptr, &gpu.messenger);
+        log_info("validation layers: on");
+    }
+    return true;
+}
+
+struct Candidate {
+    VkPhysicalDevice device = VK_NULL_HANDLE;
+    VkPhysicalDeviceProperties props = {};
+    uint32_t queue_family = 0;
+    std::string reject;   // empty = usable
+};
+
+const char* type_name(VkPhysicalDeviceType type)
+{
+    switch (type) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU: return "cpu";
+    default: return "other";
+    }
+}
+
+// Lower is better.
+int type_rank(VkPhysicalDeviceType type)
+{
+    switch (type) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return 0;
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return 1;
+    default: return 2;
+    }
+}
+
+bool has_swapchain_extension(VkPhysicalDevice device)
+{
+    uint32_t count = 0;
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> extensions(count);
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
+    return std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties& e) {
+        return std::strcmp(e.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0;
+    });
+}
+
+// Finds a queue family that can both draw and present to a window.
+bool find_queue_family(VkInstance instance, VkPhysicalDevice device, uint32_t& family)
+{
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
+    for (uint32_t i = 0; i < count; ++i) {
+        if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
+            glfwGetPhysicalDevicePresentationSupport(instance, device, i)) {
+            family = i;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<Candidate> list_devices(VkInstance instance)
+{
+    uint32_t count = 0;
+    vkEnumeratePhysicalDevices(instance, &count, nullptr);
+    std::vector<VkPhysicalDevice> devices(count);
+    vkEnumeratePhysicalDevices(instance, &count, devices.data());
+
+    std::vector<Candidate> candidates;
+    for (VkPhysicalDevice device : devices) {
+        Candidate c;
+        c.device = device;
+        vkGetPhysicalDeviceProperties(device, &c.props);
+        if (c.props.apiVersion < kApiVersion) {
+            c.reject = "driver does not support Vulkan 1.4";
+        } else if (!has_swapchain_extension(device)) {
+            c.reject = "no swapchain support";
+        } else if (!find_queue_family(instance, device, c.queue_family)) {
+            c.reject = "no queue that can draw and present";
+        }
+        candidates.push_back(c);
+    }
+    return candidates;
+}
+
+std::string lower(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// Returns the index into candidates, or -1.
+int select_device(const std::vector<Candidate>& candidates, const std::string& selector)
+{
+    const bool is_index = !selector.empty() && std::all_of(selector.begin(), selector.end(), [](unsigned char c) {
+        return std::isdigit(c) != 0;
+    });
+
+    int best = -1;
+    for (int i = 0; i < static_cast<int>(candidates.size()); ++i) {
+        const Candidate& c = candidates[i];
+        if (!c.reject.empty()) continue;
+        if (is_index) {
+            if (selector == std::to_string(i)) return i;
+        } else if (!selector.empty()) {
+            if (lower(c.props.deviceName).find(lower(selector)) != std::string::npos) return i;
+        } else if (best < 0 || type_rank(c.props.deviceType) < type_rank(candidates[best].props.deviceType)) {
+            best = i;
+        }
+    }
+    return best;
+}
+
+bool pick_device(const GpuDesc& desc, Gpu& gpu)
+{
+    const std::vector<Candidate> candidates = list_devices(gpu.instance);
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const Candidate& c = candidates[i];
+        log_info("GPU {}: {} ({}, Vulkan {}.{}.{}){}{}", i, c.props.deviceName, type_name(c.props.deviceType),
+                 VK_API_VERSION_MAJOR(c.props.apiVersion), VK_API_VERSION_MINOR(c.props.apiVersion),
+                 VK_API_VERSION_PATCH(c.props.apiVersion), c.reject.empty() ? "" : " - not usable: ", c.reject);
+    }
+
+    const int chosen = select_device(candidates, desc.selector);
+    if (chosen < 0) {
+        if (desc.selector.empty()) {
+            log_error("no usable GPU found (need Vulkan 1.4 and a queue that can draw and present)");
+        } else {
+            log_error("no usable GPU matches --gpu '{}' (see the list above)", desc.selector);
+        }
+        return false;
+    }
+    gpu.physical = candidates[chosen].device;
+    gpu.queue_family = candidates[chosen].queue_family;
+    gpu.name = candidates[chosen].props.deviceName;
+    log_info("selected: {}", gpu.name);
+    return true;
+}
+
+bool create_device(Gpu& gpu)
+{
+    const float priority = 1.0f;
+    const VkDeviceQueueCreateInfo queue = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        .queueFamilyIndex = gpu.queue_family,
+        .queueCount = 1,
+        .pQueuePriorities = &priority,
+    };
+    // The modern baseline: no render passes, no legacy synchronisation.
+    VkPhysicalDeviceVulkan13Features features13 = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .synchronization2 = VK_TRUE,
+        .dynamicRendering = VK_TRUE,
+    };
+    const VkPhysicalDeviceFeatures2 features = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+        .pNext = &features13,
+    };
+    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    const VkDeviceCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .pNext = &features,
+        .queueCreateInfoCount = 1,
+        .pQueueCreateInfos = &queue,
+        .enabledExtensionCount = 1,
+        .ppEnabledExtensionNames = extensions,
+    };
+    const VkResult result = vkCreateDevice(gpu.physical, &info, nullptr, &gpu.device);
+    if (result != VK_SUCCESS) {
+        log_error("vkCreateDevice failed (VkResult {})", static_cast<int>(result));
+        return false;
+    }
+    volkLoadDevice(gpu.device);
+    vkGetDeviceQueue(gpu.device, gpu.queue_family, 0, &gpu.queue);
+    return true;
+}
+
+bool create_allocator(Gpu& gpu)
+{
+    VmaAllocatorCreateInfo info = {
+        .physicalDevice = gpu.physical,
+        .device = gpu.device,
+        .instance = gpu.instance,
+        .vulkanApiVersion = kApiVersion,
+    };
+    VmaVulkanFunctions functions = {};
+    if (vmaImportVulkanFunctionsFromVolk(&info, &functions) != VK_SUCCESS) {
+        log_error("could not hand the Vulkan functions to the memory allocator");
+        return false;
+    }
+    info.pVulkanFunctions = &functions;
+    const VkResult result = vmaCreateAllocator(&info, &gpu.allocator);
+    if (result != VK_SUCCESS) {
+        log_error("vmaCreateAllocator failed (VkResult {})", static_cast<int>(result));
+        return false;
+    }
+    return true;
+}
+
+}   // namespace
+
+bool gpu_create(const GpuDesc& desc, Gpu& out)
+{
+    if (create_instance(desc, out) && pick_device(desc, out) && create_device(out) && create_allocator(out)) {
+        return true;
+    }
+    gpu_destroy(out);
+    return false;
+}
+
+void gpu_destroy(Gpu& gpu)
+{
+    if (gpu.allocator) vmaDestroyAllocator(gpu.allocator);
+    if (gpu.device) vkDestroyDevice(gpu.device, nullptr);
+    if (gpu.messenger) vkDestroyDebugUtilsMessengerEXT(gpu.instance, gpu.messenger, nullptr);
+    if (gpu.instance) vkDestroyInstance(gpu.instance, nullptr);
+    gpu = {};
+}
+
+uint32_t validation_error_count()
+{
+    return g_validation_errors.load();
+}

@@ -1,7 +1,8 @@
+#include "gpu.h"
 #include "log.h"
 #include "options.h"
 
-#include <volk.h>
+#include <GLFW/glfw3.h>
 
 #include <cstdio>
 
@@ -12,18 +13,37 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "error: %s\n\n%s", parsed.error.c_str(), usage_text());
         return 2;
     }
-    if (parsed.options.help) {
+    const Options& options = parsed.options;
+    if (options.help) {
         std::fputs(usage_text(), stdout);
         return 0;
     }
 
     log_open("vkplay.log");
-    if (volkInitialize() != VK_SUCCESS) {
-        log_error("Vulkan loader not found");
+    if (!glfwInit()) {
+        log_error("GLFW could not be initialised");
         return 1;
     }
-    const uint32_t version = volkGetInstanceVersion();
-    log_info("Vulkan {}.{}.{}", VK_API_VERSION_MAJOR(version), VK_API_VERSION_MINOR(version),
-             VK_API_VERSION_PATCH(version));
-    return 0;
+
+#ifdef NDEBUG
+    const bool debug_build = false;
+#else
+    const bool debug_build = true;
+#endif
+    const GpuDesc desc = {
+        .validate = options.validate || debug_build,
+        .validate_required = options.validate,
+        .selector = options.gpu,
+    };
+    Gpu gpu;
+    if (!gpu_create(desc, gpu)) {
+        glfwTerminate();
+        return 1;
+    }
+
+    if (!options.list_gpus) log_info("nothing to draw yet");
+
+    gpu_destroy(gpu);
+    glfwTerminate();
+    return validation_error_count() > 0 ? 3 : 0;
 }
