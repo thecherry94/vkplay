@@ -17,6 +17,7 @@ constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
 std::atomic<uint32_t> g_validation_errors{0};
 
+// book-begin: debug-callback
 VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                                 VkDebugUtilsMessageTypeFlagsEXT types,
                                                 const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
@@ -33,6 +34,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
     }
     return VK_FALSE;
 }
+// book-end: debug-callback
 
 VkDebugUtilsMessengerCreateInfoEXT messenger_info()
 {
@@ -92,6 +94,7 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         layers.push_back(kValidationLayer);
     }
 
+    // book-begin: sync-validation
     // Synchronisation validation is off by default in the layer. It is the
     // only thing that notices a barrier with the wrong stage or access mask.
     const VkBool32 enable = VK_TRUE;
@@ -107,7 +110,9 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         .settingCount = 1,
         .pSettings = &sync_setting,
     };
+    // book-end: sync-validation
 
+    // book-begin: instance
     const VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "vkplay",
@@ -130,7 +135,9 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         return false;
     }
     volkLoadInstance(gpu.instance);
+    // book-end: instance
 
+    // book-begin: messenger
     if (validate) {
         // Without the messenger every validation message would be lost and the
         // run would look clean.
@@ -143,6 +150,7 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         }
         log_info("validation layers: on (with synchronisation validation)");
     }
+    // book-end: messenger
     return true;
 }
 
@@ -233,6 +241,7 @@ std::string lower(std::string text)
     return text;
 }
 
+// book-begin: select-device
 // Returns the index into candidates, or -1.
 int select_device(const std::vector<Candidate>& candidates, const std::string& selector)
 {
@@ -254,6 +263,7 @@ int select_device(const std::vector<Candidate>& candidates, const std::string& s
     }
     return best;
 }
+// book-end: select-device
 
 bool pick_device(const GpuDesc& desc, Gpu& gpu)
 {
@@ -290,6 +300,7 @@ bool create_device(Gpu& gpu)
         .queueCount = 1,
         .pQueuePriorities = &priority,
     };
+    // book-begin: device-features
     // The modern baseline: no render passes, no legacy synchronisation.
     // Slang implements SV_VertexID as gl_VertexIndex - gl_BaseVertex, which
     // needs the draw-parameters feature.
@@ -307,6 +318,7 @@ bool create_device(Gpu& gpu)
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &features13,
     };
+    // book-end: device-features
     const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
@@ -328,6 +340,7 @@ bool create_device(Gpu& gpu)
 
 bool create_allocator(Gpu& gpu)
 {
+    // book-begin: allocator
     VmaAllocatorCreateInfo info = {
         .physicalDevice = gpu.physical,
         .device = gpu.device,
@@ -340,6 +353,7 @@ bool create_allocator(Gpu& gpu)
         return false;
     }
     info.pVulkanFunctions = &functions;
+    // book-end: allocator
     const VkResult result = vmaCreateAllocator(&info, &gpu.allocator);
     if (result != VK_SUCCESS) {
         log_error("vmaCreateAllocator failed (VkResult {})", static_cast<int>(result));
@@ -416,6 +430,7 @@ bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& reco
     return true;
 }
 
+// book-begin: inject-error
 void gpu_inject_error(Gpu& gpu, std::string_view kind)
 {
     if (kind == "validation") {
@@ -452,6 +467,7 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind)
         if (target) vmaDestroyBuffer(gpu.allocator, target, target_memory);
     }
 }
+// book-end: inject-error
 
 uint32_t validation_error_count()
 {

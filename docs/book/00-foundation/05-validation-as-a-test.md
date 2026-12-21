@@ -1,0 +1,123 @@
+# Validation as a test
+
+## Why
+
+Vulkan drivers do not check what they are told. Break a rule and the
+result is undefined: usually the picture is fine on the machine at hand,
+and wrong on another vendor's GPU, or after a driver update, or once a
+month.
+
+The checking is done by separate *validation layers* that sit between
+the program and the driver during development. They only help if their
+messages cannot be overlooked. A message scrolling past in a console is
+overlooked.
+
+## The idea
+
+Turn validation messages into a test result. The program counts the
+errors the layers report and, if there was at least one, exits with code
+3, whatever the picture looks like. Every test runs with validation on.
+
+Then prove that this safety net works, because a net that silently
+reports nothing looks exactly like a program without mistakes.
+
+## The details
+
+**Getting the messages.** With the `VK_EXT_debug_utils` extension the
+program registers a callback that receives every message with a severity
+(warning, error) and a type (general, validation, performance). All are
+written to the log with the prefix `vulkan:` and the message's identifier.
+
+**What counts.** Only messages that are both *error* severity and
+*validation* type. The Vulkan loader also reports errors through the same
+callback, for example about a broken layer installed by some other
+software; that is not a mistake in our program and must not fail it.
+
+**The callback must exist.** If creating the callback fails, the program
+stops. Carrying on would mean a run in which every message is lost and
+which therefore looks clean.
+
+**Messages during instance creation.** The callback is registered after
+the instance exists. To also hear about problems while creating it, the
+same callback description is attached to the instance creation call.
+
+**Synchronisation validation is off by default.** The standard checks
+look at each call by itself. Whether two uses of a buffer or image are
+properly ordered (the subject of the previous chapter) is checked by a
+separate, more expensive part that has to be switched on, through the
+`VK_EXT_layer_settings` extension and the setting `validate_sync`.
+
+**Testing the net.** `--inject-error validation` sends a fake validation
+error through the callback. `--inject-error sync` records two copies into
+the same bytes of a buffer with nothing ordering them: each call is legal
+alone, only synchronisation validation objects. Both runs must end with
+exit code 3.
+
+**When validation runs.** Always in Debug builds if the layers are
+installed; in any build with `--validate`, which fails if they are not.
+
+## In our code
+
+The callback, and what it counts:
+
+{{code: src/base/gpu.cpp#debug-callback}}
+
+Registering it, and refusing to run without it:
+
+{{code: src/base/gpu.cpp#messenger}}
+
+Switching on synchronisation validation:
+
+{{code: src/base/gpu.cpp#sync-validation}}
+
+The two deliberate offences:
+
+{{code: src/base/gpu.cpp#inject-error}}
+
+From count to exit code:
+
+{{code: src/base/app.cpp#exit-codes}}
+
+The tests that keep the net itself tested:
+
+{{code: CMakeLists.txt#self-check-tests}}
+
+## Checking it
+
+    build/debug/vkplay.exe --validate --inject-error sync --list-gpus
+    echo $LASTEXITCODE        # 3
+
+The log shows the hazard with its identifier
+(`SYNC-HAZARD-WRITE-AFTER-WRITE`).
+
+## What went wrong
+
+All three findings came from an independent review of the finished step,
+not from a failing run. That is the point of the chapter: the net looked
+fine.
+
+**Nothing proved that a validation error fails the run.** The counting
+code existed and every test passed, but no test had ever made the count
+non-zero. A typo in the severity check would have gone unnoticed
+indefinitely. Fix: `--inject-error validation` and a test expecting exit
+code 3. The test was written first and seen failing with exit code 0.
+
+**Synchronisation validation was not on.** The barriers of the previous
+chapter had been "validated" by a layer configuration that does not look
+at them. Fix: the layer setting, and a test whose offence only
+synchronisation validation can see. Seen failing (exit code 0), then
+passing (exit code 3).
+
+**The test looked for the wrong text.** The first version of that test
+searched the output for `SYNC-HAZARD`. The layer puts that identifier in
+a separate field (`pMessageIdName`); the message text itself says
+"WRITE_AFTER_WRITE hazard detected". The test now matches that, and the
+log prints the identifier as well.
+
+## Further reading
+
+- Validation layer overview:
+  <https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/README.md>
+- Synchronisation validation:
+  <https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/syncval_usage.md>
+- `VK_EXT_debug_utils` and `VK_EXT_layer_settings` in the Vulkan specification

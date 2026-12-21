@@ -1,0 +1,111 @@
+# Instance, GPU and device
+
+## Why
+
+Before anything can be drawn, the program has to reach the graphics
+driver, choose one of the machine's GPUs, and say which capabilities it
+intends to use. Vulkan makes each of these an explicit step. Nothing is
+on by default: a feature that was not requested here is an error later,
+even if the hardware supports it.
+
+## The idea
+
+Four objects, created once at start-up and passed around as one struct
+(`Gpu`):
+
+- The **instance** is the connection to the Vulkan loader. It is where
+  validation layers are switched on.
+- The **physical device** is one GPU as the driver describes it. A laptop
+  typically has two (integrated and discrete); we choose.
+- The **device** is our session with that GPU: the features we enabled
+  and the queues we may submit work to.
+- The **allocator** hands out GPU memory for buffers and images. Vulkan
+  only offers raw memory blocks; dividing them up is left to the
+  application. We use the Vulkan Memory Allocator (VMA) library for that.
+
+## The details
+
+**Loading the functions.** We do not link against `vulkan-1.lib`. The
+`volk` library loads the loader DLL at run time and fills in function
+pointers: first the global ones, after `vkCreateInstance` the instance
+ones, after `vkCreateDevice` the device ones. Device-level pointers skip a
+dispatch step inside the loader, which makes every draw call a little
+cheaper. `VK_NO_PROTOTYPES` is defined for the whole project so no file
+can call the linked functions by accident.
+
+**Version floor.** Everything requires Vulkan 1.4. That removes all
+fallbacks: dynamic rendering, synchronization2, push descriptors and the
+rest of the modern feature set can simply be assumed.
+
+**Choosing the GPU.** A GPU qualifies if it reports Vulkan 1.4, has the
+swapchain extension, and has a queue family that can both draw and
+present to a window. Among those, a discrete GPU beats an integrated one.
+`--gpu` overrides: all digits means an index, anything else a
+case-insensitive part of the name. Every GPU is logged with the reason if
+it was rejected.
+
+**One queue.** One queue family that supports graphics and presentation,
+and one queue from it. More queues add synchronisation questions and buy
+nothing until work is recorded on several threads.
+
+**Features.** Requested through a chain of structures hanging off
+`VkPhysicalDeviceFeatures2`: one structure per Vulkan version that
+introduced features. Step 0 needs `synchronization2` and
+`dynamicRendering` (1.3) and `shaderDrawParameters` (1.1, see below).
+
+**Allocator.** VMA needs Vulkan's functions too. Because we load them
+through `volk`, it is told not to look for them itself
+(`VMA_STATIC_VULKAN_FUNCTIONS=0`, `VMA_DYNAMIC_VULKAN_FUNCTIONS=0`) and is
+handed volk's pointers instead.
+
+## In our code
+
+Creating the instance:
+
+{{code: src/base/gpu.cpp#instance}}
+
+Choosing among the GPUs:
+
+{{code: src/base/gpu.cpp#select-device}}
+
+The features the device is created with:
+
+{{code: src/base/gpu.cpp#device-features}}
+
+Handing volk's functions to the allocator:
+
+{{code: src/base/gpu.cpp#allocator}}
+
+## Checking it
+
+    build/debug/vkplay.exe --list-gpus
+
+prints every GPU and the one selected, then exits. Tests: `list_gpus`
+(a GPU is selected) and `gpu_not_found` (`--gpu no-such-gpu` exits with
+code 1 and names the selector).
+
+## What went wrong
+
+**The first triangle failed validation because of a feature nobody
+thought of.** The very first render reported
+
+    vkCreateShaderModule(): SPIR-V Capability DrawParameters was declared,
+    but ... shaderDrawParameters ... is not enabled
+
+The triangle's vertex shader uses the vertex index (`SV_VertexID`). The
+Slang compiler implements that as `gl_VertexIndex - gl_BaseVertex`, to
+match Direct3D's meaning of the semantic, and reading the base vertex
+needs the draw-parameters capability. The picture was correct anyway on
+this driver; only the validation layer objected, which is exactly why
+validation errors fail the run. Fix: enable
+`VkPhysicalDeviceVulkan11Features::shaderDrawParameters`.
+
+The lesson is general: the shader compiler decides which SPIR-V
+capabilities a shader needs, and each capability maps to a device feature
+that must be enabled.
+
+## Further reading
+
+- Vulkan specification, chapters "Initialization" and "Devices and Queues"
+- volk: <https://github.com/zeux/volk>
+- Vulkan Memory Allocator: <https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/>

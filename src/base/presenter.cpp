@@ -11,6 +11,7 @@ void destroy_present_semaphores(Gpu& gpu, Presenter& p)
     p.present_ready.clear();
 }
 
+// book-begin: blit
 // Scales the source image onto the swapchain image and makes it presentable.
 void record_blit_to_swapchain(VkCommandBuffer cmd, VkImage source, VkExtent2D src, VkImage target, VkExtent2D dst)
 {
@@ -40,6 +41,7 @@ void record_blit_to_swapchain(VkCommandBuffer cmd, VkImage source, VkExtent2D sr
     image_barrier(cmd, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                   VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
 }
+// book-end: blit
 
 }   // namespace
 
@@ -89,6 +91,7 @@ void presenter_destroy(Gpu& gpu, Presenter& p)
     p = {};
 }
 
+// book-begin: prepare
 bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int framebuffer_height)
 {
     if (!p.stale && framebuffer_width == p.built_for_width && framebuffer_height == p.built_for_height) return true;
@@ -115,7 +118,9 @@ bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int frameb
     p.stale = false;
     return true;
 }
+// book-end: prepare
 
+// book-begin: frame
 FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D source_extent,
                             const std::function<void(VkCommandBuffer)>& record)
 {
@@ -203,3 +208,4 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
     ++p.presented;
     return FrameResult::Presented;
 }
+// book-end: frame

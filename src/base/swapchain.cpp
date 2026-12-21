@@ -38,6 +38,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
         return false;
     }
 
+    // book-begin: extent
     // On Windows the surface dictates the size; elsewhere we may choose.
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == UINT32_MAX) {
@@ -48,6 +49,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
         sc.extent = {};   // minimised: try again later
         return true;
     }
+    // book-end: extent
 
     const VkSurfaceFormatKHR format = choose_format(gpu, surface);
     if (format.format == VK_FORMAT_UNDEFINED) {
@@ -58,6 +60,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
     uint32_t image_count = std::max(caps.minImageCount + 1, 3u);
     if (caps.maxImageCount > 0) image_count = std::min(image_count, caps.maxImageCount);
 
+    // book-begin: create-info
     const VkSwapchainKHR old = sc.handle;
     const VkSwapchainCreateInfoKHR info = {
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
@@ -76,6 +79,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
         .clipped = VK_TRUE,
         .oldSwapchain = old,
     };
+    // book-end: create-info
     VkSwapchainKHR created = VK_NULL_HANDLE;
     result = vkCreateSwapchainKHR(gpu.device, &info, nullptr, &created);
     if (result != VK_SUCCESS) {
@@ -84,10 +88,12 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
         return false;
     }
 
+    // book-begin: retire-old
     // The old swapchain's images may still be in use by frames in flight.
     vkDeviceWaitIdle(gpu.device);
     destroy_views(gpu, sc);
     if (old) vkDestroySwapchainKHR(gpu.device, old, nullptr);
+    // book-end: retire-old
 
     sc.handle = created;
     sc.format = format.format;

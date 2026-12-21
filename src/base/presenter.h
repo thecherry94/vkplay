@@ -12,6 +12,7 @@
 
 constexpr uint32_t kFramesInFlight = 2;
 
+// book-begin: frame-slot
 // What one frame in flight needs for itself.
 struct FrameSlot {
     VkCommandPool pool = VK_NULL_HANDLE;
@@ -19,6 +20,7 @@ struct FrameSlot {
     VkSemaphore acquired = VK_NULL_HANDLE;   // signalled when the swapchain image is ours
     VkFence done = VK_NULL_HANDLE;           // signalled when the GPU finished the frame
 };
+// book-end: frame-slot
 
 struct Presenter {
     VkSurfaceKHR surface = VK_NULL_HANDLE;    // owned by the caller

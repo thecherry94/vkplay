@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
+# book-begin: registry-path
 # Shells started before the toolchain was installed do not see the new PATH
 # or VULKAN_SDK, so read both from the registry.
 # Only when something is actually missing, so that repeated builds in one
@@ -21,6 +22,7 @@ if (-not $toolsOnPath) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
                 [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
 }
+# book-end: registry-path
 if (-not $env:VULKAN_SDK) {
     $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
 }
@@ -29,6 +31,7 @@ if (-not $env:VULKAN_SDK -or -not (Test-Path $env:VULKAN_SDK)) {
     exit 1
 }
 
+# book-begin: msvc-environment
 # Load the x64 MSVC environment (compiler, linker, Windows SDK).
 if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -45,6 +48,7 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
     Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
 }
+# book-end: msvc-environment
 
 Push-Location $root
 try {

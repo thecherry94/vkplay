@@ -66,6 +66,7 @@ include(cmake/Shaders.cmake)
 enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
 
+# book-begin: run-test
 # vkplay_run_test(<name> CODE <exit code> [REGEX <re>] [WORKDIR <dir>] ARGS <vkplay args...>)
 # Runs vkplay and checks its exit code and (optionally) its output.
 function(vkplay_run_test name)
@@ -83,6 +84,7 @@ function(vkplay_run_test name)
         COMMAND ${CMAKE_COMMAND} ${defs} -P ${CMAKE_SOURCE_DIR}/tests/run_expect.cmake)
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endfunction()
+# book-end: run-test
 
 # ---- Our code --------------------------------------------------------------
 # src/base    the foundation: window, device, presentation, helpers
@@ -110,6 +112,7 @@ vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OU
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --validate --selftest)
 
+# book-begin: self-check-tests
 # The self-check itself: a validation error must end in exit code 3, and
 # synchronisation validation must be switched on. --inject-error commits a
 # deliberate offence of each kind.
@@ -117,3 +120,10 @@ vkplay_run_test(validation_error_exit_code CODE 3 REGEX "validation error" WORKD
     ARGS --validate --inject-error validation --list-gpus)
 vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE" WORKDIR ${TEST_OUT}
     ARGS --validate --inject-error sync --list-gpus)
+# book-end: self-check-tests
+
+# The book (docs/book) quotes the code by reference. This fails when a
+# chapter points at a region, file or figure that no longer exists.
+add_test(NAME book_references
+    COMMAND ${CMAKE_COMMAND} -DBOOK_DIR=${CMAKE_SOURCE_DIR}/docs/book -DREPO_DIR=${CMAKE_SOURCE_DIR}
+            -P ${CMAKE_SOURCE_DIR}/tests/book_check.cmake)

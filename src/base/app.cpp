@@ -58,6 +58,7 @@ bool create_window(App& app)
     return true;
 }
 
+// book-begin: screenshot
 bool save_screenshot(App& app)
 {
     std::vector<uint8_t> pixels;
@@ -67,6 +68,7 @@ bool save_screenshot(App& app)
     log_info("wrote {} ({}x{})", app.options.screenshot_path, size.width, size.height);
     return true;
 }
+// book-end: screenshot
 
 bool main_loop(App& app)
 {
@@ -76,6 +78,7 @@ bool main_loop(App& app)
     SelfTest selftest;
     double last_time = glfwGetTime();
 
+    // book-begin: main-loop
     while (!glfwWindowShouldClose(app.window)) {
         glfwPollEvents();
         if (app.options.selftest && !selftest.step(app.window, presenter.presented, presenter.swapchain.extent)) {
@@ -117,6 +120,7 @@ bool main_loop(App& app)
 
         if (screenshot && presenter.presented >= app.options.frames) return save_screenshot(app);
     }
+    // book-end: main-loop
 
     if (app.options.selftest) {
         if (!selftest.passed(presenter.presented)) {
@@ -176,10 +180,12 @@ int app_run(const Options& options, Scene& scene)
     }
     glfwTerminate();
 
+    // book-begin: exit-codes
     if (!ok) return 1;
     if (validation_error_count() > 0) {
         log_error("{} validation error(s) were reported", validation_error_count());
         return 3;
     }
     return 0;
+    // book-end: exit-codes
 }

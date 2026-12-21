@@ -32,6 +32,7 @@ bool TriangleScene::create(Gpu& gpu, VkFormat target_format)
         return false;
     }
 
+    // book-begin: pipeline
     // One module, two entry points.
     const VkPipelineShaderStageCreateInfo stages[2] = {
         {
@@ -108,6 +109,7 @@ bool TriangleScene::create(Gpu& gpu, VkFormat target_format)
         .layout = layout_,
     };
     const VkResult result = vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1, &pipeline_info, nullptr, &pipeline_);
+    // book-end: pipeline
     vkDestroyShaderModule(gpu.device, module, nullptr);
     if (result != VK_SUCCESS) {
         log_error("cannot create the triangle pipeline (VkResult {})", static_cast<int>(result));
@@ -116,6 +118,7 @@ bool TriangleScene::create(Gpu& gpu, VkFormat target_format)
     return true;
 }
 
+// book-begin: draw
 void TriangleScene::draw(const SceneFrame& frame)
 {
     const VkRenderingAttachmentInfo color = {
@@ -151,6 +154,7 @@ void TriangleScene::draw(const SceneFrame& frame)
 
     vkCmdEndRendering(frame.cmd);
 }
+// book-end: draw
 
 void TriangleScene::destroy(Gpu& gpu)
 {

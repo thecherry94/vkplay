@@ -1,0 +1,112 @@
+# The loop: build, render, look
+
+## Why
+
+A renderer is judged by its pictures. If the only way to see a picture is
+to open a window and have a person look at it, every change costs a
+person's attention, and mistakes are found late. This project is built
+mostly by an AI assistant, which cannot watch a window at all.
+
+So before the first triangle, the program needs a way to be checked
+without anyone watching: build with one command, render a picture into a
+file, exit with a code that says whether anything went wrong.
+
+## The idea
+
+Three parts:
+
+1. **One command builds everything** from a plain shell: compiler
+   environment, third-party code, shaders, the program, the tests.
+2. **A screenshot mode.** The program opens a hidden window, renders a
+   fixed number of frames with a fixed time step, writes the last one as a
+   PNG and exits. The picture can then be opened and looked at, or
+   inspected by a small test program.
+3. **Exit codes that mean something.** `0` everything fine, `1` a failure
+   at run time, `2` a bad command line, `3` the Vulkan validation layers
+   reported an error. A run that drew the right picture but broke a Vulkan
+   rule on the way is a failed run.
+
+With these, "does it work?" becomes a command and a number.
+
+## The details
+
+**The compiler environment.** MSVC only works in a shell that has loaded
+its environment (paths to the compiler, the linker, the Windows SDK). The
+build script loads it itself, so the build works from any PowerShell. It
+finds Visual Studio with `vswhere`, asking only for installations that
+contain the C++ tools.
+
+**Tools installed after the shell started.** A shell keeps the `PATH` it
+was started with. Right after installing CMake, an already open shell does
+not find it. The script therefore reads `PATH` from the registry, but only
+when a tool is actually missing (see *What went wrong*).
+
+**Reproducible pictures.** Screenshot runs advance time by exactly 1/60 s
+per frame instead of reading the clock, so an animated scene gives the
+same picture on every run. The picture is read from the offscreen image
+the scene draws into, not from the window, so it has exactly the requested
+size even when that is larger than the screen.
+
+**Where files are found.** Compiled shaders are looked up relative to the
+executable, not the working directory. The tests deliberately run from
+another directory to keep it that way.
+
+## In our code
+
+The build script, first the tools, then the compiler environment:
+
+{{code: scripts/build.ps1#registry-path}}
+
+{{code: scripts/build.ps1#msvc-environment}}
+
+Writing the picture, and the place in the main loop that decides when:
+
+{{code: src/base/app.cpp#screenshot}}
+
+{{code: src/base/app.cpp#main-loop}}
+
+The exit code:
+
+{{code: src/base/app.cpp#exit-codes}}
+
+Tests of the whole program run it and compare exit code and output:
+
+{{code: CMakeLists.txt#run-test}}
+
+{{file: tests/run_expect.cmake}}
+
+## Checking it
+
+    scripts/build.ps1 -Test
+
+builds and runs every test. The tests named `*_screenshot` render a
+picture; their `*_content` partners load the PNG and check pixels.
+`bad_usage`, `gpu_not_found` and `screenshot_bad_path` check the failing
+exit codes.
+
+By hand:
+
+    build/debug/vkplay.exe --scene triangle --validate --screenshot shot.png
+    echo $LASTEXITCODE
+
+## What went wrong
+
+**The build script made `PATH` longer on every run.** The first version
+prepended the registry `PATH` unconditionally. In one PowerShell session
+each build added about 1350 characters (4451 → 5808 → ...); after roughly
+twenty builds the environment block would have exceeded Windows' limit and
+the compiler would have stopped starting, with an error that says nothing
+about `PATH`. A reviewer found it by reading; no test had run the script
+twice. Fix: reload only when `cmake` or `ninja` is not found.
+`tests/build_env_test.ps1` now runs the script twice and compares the
+length of `PATH`.
+
+**`vswhere` was not found by Visual Studio's own script.** Loading the
+compiler environment printed `'vswhere.exe' is not recognized`: the
+environment script calls `vswhere` by name and expects it on `PATH`. Fix:
+append the installer directory to `PATH` before loading.
+
+## Further reading
+
+- CMake presets: <https://cmake.org/cmake/help/latest/manual/cmake-presets.7.html>
+- `vswhere`: <https://github.com/microsoft/vswhere>

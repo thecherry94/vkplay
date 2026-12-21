@@ -1,0 +1,107 @@
+# The first triangle
+
+## Why
+
+One triangle exercises the whole path from shader source to pixels on
+screen: compiling a shader, describing how to rasterize, naming the image
+to draw into, issuing a draw call. Everything later adds to this path;
+nothing replaces it.
+
+## The idea
+
+- A **shader** is a small program the GPU runs: the vertex shader once
+  per corner to say where it lands on screen, the fragment shader once
+  per covered pixel to say what colour it gets.
+- A **pipeline** is the complete, pre-validated description of how to
+  draw: which shaders, how triangles are assembled and filled, how the
+  result is written to the target. It is built once, up front, so that
+  drawing itself is cheap.
+- **Dynamic rendering** names the images to draw into at the moment
+  drawing begins. (Older Vulkan needed render-pass and framebuffer
+  objects created in advance; we do not use them.)
+
+The triangle needs no vertex data at all. The vertex shader gets the
+index of the corner (0, 1, 2) and looks up position and colour in a table
+written into the shader.
+
+## The details
+
+**Slang.** Shaders are written in Slang and compiled to SPIR-V when the
+project is built. One `.slang` file becomes one `.spv` file holding all
+its entry points under their own names (`vs_main`, `fs_main`), so one
+shader module serves both stages.
+
+**Clip space.** The vertex shader outputs positions in clip space: x from
+−1 (left) to 1 (right), y from −1 (**top**) to 1 (bottom), depth from 0
+to 1. Y pointing down is Vulkan's convention and differs from OpenGL.
+
+**What stays dynamic.** Viewport and scissor are set while drawing rather
+than baked into the pipeline, so a window resize needs no new pipeline.
+
+**The pipeline only needs formats.** With dynamic rendering the pipeline
+is told the *format* of the image it will draw into, not the image.
+
+**Colour.** The fragment shader outputs linear colour. The target image
+has an sRGB format, so the GPU applies the sRGB curve when storing. The
+dark background, linear (0.02, 0.02, 0.03), is stored as (39, 39, 48).
+Writing already-encoded values into an sRGB image is a classic way to get
+a washed-out picture.
+
+**Layouts.** An image must be in the right *layout* for each use. Per
+frame the offscreen image goes: undefined (old contents not needed) →
+colour attachment → transfer source (to be copied to the window or read
+back). The foundation does these transitions around the scene's drawing,
+so a scene only draws.
+
+## In our code
+
+The whole shader:
+
+{{file: src/scenes/triangle/triangle.slang}}
+
+Building the pipeline:
+
+{{code: src/scenes/triangle/triangle_scene.cpp#pipeline}}
+
+Drawing one frame:
+
+{{code: src/scenes/triangle/triangle_scene.cpp#draw}}
+
+The layout changes around the scene's drawing:
+
+{{code: src/base/display_image.cpp#frame-barriers}}
+
+Reading the picture back for a screenshot:
+
+{{code: src/base/display_image.cpp#read-pixels}}
+
+## Checking it
+
+{{figure: figures/00-triangle.png}}
+
+Made with
+
+    build/debug/vkplay.exe --scene triangle --size 960x540 --screenshot docs/book/figures/00-triangle.png
+
+The test `triangle_screenshot_content` loads the PNG and checks: the size
+is as requested; the corners have the background colour (39, 39, 48)
+within ±3; the centre is not background; a point near the top corner is
+mostly red, near the bottom right mostly green, near the bottom left
+mostly blue. `triangle_screenshot_4k` repeats it at 3840×2160, larger
+than the display, to prove the picture does not depend on the window.
+
+## What went wrong
+
+The validation error about draw parameters appeared here first; it is
+told in the chapter on the device, where its fix lives.
+
+Nothing else went wrong with the triangle itself. That is a property of
+the order of work: the loop of the first chapter existed before the
+triangle did, so the first render was already a checked one.
+
+## Further reading
+
+- Vulkan specification, chapters "Pipelines" and "Render Pass" (section
+  on dynamic rendering)
+- Slang user's guide: <https://shader-slang.org/slang/user-guide/>
+- "sRGB" in the Vulkan specification's "Formats" chapter

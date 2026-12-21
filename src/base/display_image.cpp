@@ -59,6 +59,7 @@ void display_image_destroy(Gpu& gpu, DisplayImage& display)
     display = {};
 }
 
+// book-begin: frame-barriers
 void display_image_begin_frame(DisplayImage& display, VkCommandBuffer cmd)
 {
     // The previous frame's copy out of the image must finish before it is
@@ -74,7 +75,9 @@ void display_image_end_frame(DisplayImage& display, VkCommandBuffer cmd)
                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                   VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
 }
+// book-end: frame-barriers
 
+// book-begin: read-pixels
 bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint8_t>& rgba)
 {
     const VkDeviceSize size = static_cast<VkDeviceSize>(display.extent.width) * display.extent.height * 4;
@@ -111,3 +114,4 @@ bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint
     vmaDestroyBuffer(gpu.allocator, buffer, allocation);
     return ok;
 }
+// book-end: read-pixels
