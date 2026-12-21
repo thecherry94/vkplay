@@ -60,6 +60,13 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
+        } else if (arg == "--inject-error") {
+            if (!value(v)) return result;
+            if (v != "validation" && v != "sync") {
+                result.error = "invalid --inject-error value '" + std::string(v) + "' (expected validation or sync)";
+                return result;
+            }
+            o.inject_error = v;
         } else if (arg == "--frames") {
             if (!value(v)) return result;
             if (!parse_uint(v, o.frames) || o.frames < 1 || o.frames > kMaxFrames) {
@@ -95,6 +102,9 @@ const char* usage_text()
            "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
            "  --list-gpus          list the GPUs and which one would be used, then exit\n"
            "  --validate           enable the Vulkan validation layers (always on in Debug builds)\n"
+           "  --inject-error <validation|sync>\n"
+           "                       testing: commit a deliberate Vulkan usage error, to prove\n"
+           "                       that the validation layers catch it (expect exit code 3)\n"
            "  --help               show this text\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";

@@ -139,3 +139,11 @@ vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OU
 
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --validate --selftest)
+
+# The self-check itself: a validation error must end in exit code 3, and
+# synchronisation validation must be switched on. --inject-error commits a
+# deliberate offence of each kind.
+vkplay_run_test(validation_error_exit_code CODE 3 REGEX "validation error" WORKDIR ${TEST_OUT}
+    ARGS --validate --inject-error validation --list-gpus)
+vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE" WORKDIR ${TEST_OUT}
+    ARGS --validate --inject-error sync --list-gpus)

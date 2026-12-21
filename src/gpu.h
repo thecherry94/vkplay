@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
 struct Gpu {
     VkInstance instance = VK_NULL_HANDLE;
@@ -35,6 +36,12 @@ void gpu_destroy(Gpu& gpu);
 // Records commands with `record`, submits them and blocks until the GPU has
 // finished them. For setup and read-back, not for per-frame work.
 bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& record);
+
+// Testing the safety net itself (--inject-error). "validation" reports a
+// fake validation error through the debug messenger; "sync" records two
+// unsynchronised writes to one buffer, which only synchronisation validation
+// notices. Either must end the run with exit code 3.
+void gpu_inject_error(Gpu& gpu, std::string_view kind);
 
 // Number of validation-layer errors reported so far in this process.
 uint32_t validation_error_count();

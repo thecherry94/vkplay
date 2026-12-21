@@ -22,13 +22,14 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
                                                 const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
     const char* text = data && data->pMessage ? data->pMessage : "(no message)";
+    const char* id = data && data->pMessageIdName ? data->pMessageIdName : "";
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
         // Loader chatter about other software's layers is not our bug; only
         // validation-layer errors count against the run.
         if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
-        log_error("vulkan: {}", text);
+        log_error("vulkan: [{}] {}", id, text);
     } else {
-        log_warn("vulkan: {}", text);
+        log_warn("vulkan: [{}] {}", id, text);
     }
     return VK_FALSE;
 }
@@ -87,18 +88,36 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
     std::vector<const char*> layers;
     if (validate) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        extensions.push_back(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
         layers.push_back(kValidationLayer);
     }
+
+    // Synchronisation validation is off by default in the layer. It is the
+    // only thing that notices a barrier with the wrong stage or access mask.
+    const VkBool32 enable = VK_TRUE;
+    const VkLayerSettingEXT sync_setting = {
+        .pLayerName = kValidationLayer,
+        .pSettingName = "validate_sync",
+        .type = VK_LAYER_SETTING_TYPE_BOOL32_EXT,
+        .valueCount = 1,
+        .pValues = &enable,
+    };
+    const VkLayerSettingsCreateInfoEXT layer_settings = {
+        .sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT,
+        .settingCount = 1,
+        .pSettings = &sync_setting,
+    };
 
     const VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "vkplay",
         .apiVersion = kApiVersion,
     };
-    const VkDebugUtilsMessengerCreateInfoEXT debug = messenger_info();
+    VkDebugUtilsMessengerCreateInfoEXT debug = messenger_info();
+    debug.pNext = &layer_settings;
     const VkInstanceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-        .pNext = validate ? &debug : nullptr,   // also covers instance creation itself
+        .pNext = validate ? &debug : nullptr,   // messenger for instance creation itself, + layer settings
         .pApplicationInfo = &app,
         .enabledLayerCount = static_cast<uint32_t>(layers.size()),
         .ppEnabledLayerNames = layers.data(),
@@ -113,8 +132,16 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
     volkLoadInstance(gpu.instance);
 
     if (validate) {
-        vkCreateDebugUtilsMessengerEXT(gpu.instance, &debug, nullptr, &gpu.messenger);
-        log_info("validation layers: on");
+        // Without the messenger every validation message would be lost and the
+        // run would look clean.
+        debug.pNext = nullptr;
+        const VkResult messenger_result = vkCreateDebugUtilsMessengerEXT(gpu.instance, &debug, nullptr, &gpu.messenger);
+        if (messenger_result != VK_SUCCESS) {
+            log_error("cannot create the validation message callback (VkResult {})",
+                      static_cast<int>(messenger_result));
+            return false;
+        }
+        log_info("validation layers: on (with synchronisation validation)");
     }
     return true;
 }
@@ -387,6 +414,43 @@ bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& reco
         return false;
     }
     return true;
+}
+
+void gpu_inject_error(Gpu& gpu, std::string_view kind)
+{
+    if (kind == "validation") {
+        const VkDebugUtilsMessengerCallbackDataEXT data = {
+            .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CALLBACK_DATA_EXT,
+            .pMessageIdName = "vkplay-injected-error",
+            .pMessage = "injected validation error (--inject-error validation)",
+        };
+        if (gpu.messenger) {
+            vkSubmitDebugUtilsMessageEXT(gpu.instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+                                         VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT, &data);
+        }
+    } else if (kind == "sync") {
+        // Two copies into the same bytes with no barrier between them: legal
+        // API usage call by call, but a write-after-write hazard.
+        const VkBufferCreateInfo buffer_info = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .size = 64,
+            .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        };
+        const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
+        VkBuffer source = VK_NULL_HANDLE, target = VK_NULL_HANDLE;
+        VmaAllocation source_memory = VK_NULL_HANDLE, target_memory = VK_NULL_HANDLE;
+        vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &source, &source_memory, nullptr);
+        vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &target, &target_memory, nullptr);
+        if (source && target) {
+            gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+                const VkBufferCopy region = {.size = 64};
+                vkCmdCopyBuffer(cmd, source, target, 1, &region);
+                vkCmdCopyBuffer(cmd, source, target, 1, &region);
+            });
+        }
+        if (source) vmaDestroyBuffer(gpu.allocator, source, source_memory);
+        if (target) vmaDestroyBuffer(gpu.allocator, target, target_memory);
+    }
 }
 
 uint32_t validation_error_count()

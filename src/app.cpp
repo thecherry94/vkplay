@@ -413,6 +413,7 @@ int app_run(const Options& options)
     Gpu gpu;
     bool ok = gpu_create(desc, gpu);
     if (ok) {
+        if (!options.inject_error.empty()) gpu_inject_error(gpu, options.inject_error);
         if (!options.list_gpus) ok = run_windowed(options, gpu);
         gpu_destroy(gpu);
     }

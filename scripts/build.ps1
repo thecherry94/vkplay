@@ -13,11 +13,17 @@ $root = Split-Path -Parent $PSScriptRoot
 
 # Shells started before the toolchain was installed do not see the new PATH
 # or VULKAN_SDK, so read both from the registry.
-$registryPath = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
-                [Environment]::GetEnvironmentVariable('Path', 'User')
-$env:Path = $registryPath + ';' + $env:Path
-$sdk = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
-if ($sdk) { $env:VULKAN_SDK = $sdk }
+# Only when something is actually missing, so that repeated builds in one
+# session do not make PATH longer each time.
+$toolsOnPath = (Get-Command cmake.exe -ErrorAction SilentlyContinue) -and
+               (Get-Command ninja.exe -ErrorAction SilentlyContinue)
+if (-not $toolsOnPath) {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+}
+if (-not $env:VULKAN_SDK) {
+    $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
+}
 if (-not $env:VULKAN_SDK -or -not (Test-Path $env:VULKAN_SDK)) {
     Write-Host 'build.ps1: VULKAN_SDK is not set. Run scripts/setup-toolchain.ps1.' -ForegroundColor Red
     exit 1

@@ -113,6 +113,16 @@ static void screenshot_and_selftest_exclude_each_other()
     CHECK(!parse({"--screenshot", "a.png", "--selftest"}).error.empty());
 }
 
+static void inject_error_is_parsed()
+{
+    CHECK(parse({}).options.inject_error.empty());
+    CHECK(parse({"--inject-error", "validation"}).options.inject_error == "validation");
+    CHECK(parse({"--inject-error", "sync"}).options.inject_error == "sync");
+    CHECK(parse({"--inject-error", "sync"}).error.empty());
+    CHECK(!parse({"--inject-error", "bogus"}).error.empty());
+    CHECK(!parse({"--inject-error"}).error.empty());
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -129,6 +139,7 @@ int main()
     several_options_combine();
     malformed_input_is_an_error();
     screenshot_and_selftest_exclude_each_other();
+    inject_error_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

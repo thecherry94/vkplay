@@ -14,6 +14,7 @@ struct Options {
     bool selftest = false;
     bool list_gpus = false;
     bool help = false;
+    std::string inject_error;       // testing: "validation" or "sync" commits that offence on purpose
 };
 
 struct ParseResult {
