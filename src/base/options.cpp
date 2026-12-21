@@ -1,5 +1,7 @@
 #include "base/options.h"
 
+#include "base/camera.h"
+
 #include <charconv>
 #include <string_view>
 
@@ -60,6 +62,20 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--scene") {
             if (!value(v)) return result;
             o.scene = v;
+        } else if (arg == "--ui") {
+            o.ui = true;
+        } else if (arg == "--assets") {
+            if (!value(v)) return result;
+            o.assets = v;
+        } else if (arg == "--camera") {
+            if (!value(v)) return result;
+            CameraPose pose;
+            if (!parse_camera_pose(v, pose)) {
+                result.error = "invalid --camera value '" + std::string(v) +
+                               "' (expected x,y,z,yaw,pitch with pitch from -90 to 90, e.g. 0,1.5,4,0,-12)";
+                return result;
+            }
+            o.camera = v;
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
@@ -102,6 +118,12 @@ const char* usage_text()
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render with a hidden window, write a PNG, exit\n"
            "  --frames <n>         frames rendered before the screenshot (default 3)\n"
+           "  --camera <x,y,z,yaw,pitch>\n"
+           "                       start the camera here instead of the scene's own pose: position\n"
+           "                       in metres, angles in degrees (yaw turns left, pitch looks up)\n"
+           "  --ui                 draw the UI panel in screenshot mode too\n"
+           "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
+           "                       executable, then the one in the source tree)\n"
            "  --selftest           resize, minimise, restore and close on a script, then exit\n"
            "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
            "  --list-gpus          list the GPUs and which one would be used, then exit\n"

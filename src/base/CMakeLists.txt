@@ -1,6 +1,7 @@
 # The foundation. Knows nothing about any particular scene.
 add_library(vkplay_base STATIC
     app.cpp
+    camera.cpp
     display_image.cpp
     gpu.cpp
     image_io.cpp
@@ -28,3 +29,7 @@ target_link_libraries(vkplay_base
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
 add_test(NAME options COMMAND test_options)
+
+add_executable(test_camera tests/test_camera.cpp)
+target_link_libraries(test_camera PRIVATE vkplay_base)
+add_test(NAME camera COMMAND test_camera)

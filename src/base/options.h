@@ -11,6 +11,9 @@ struct Options {
     std::string screenshot_path;    // empty = not screenshot mode
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
+    std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose
+    std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
+    bool ui = false;                // draw the UI panel in screenshot mode too
     bool validate = false;
     bool selftest = false;
     bool list_gpus = false;

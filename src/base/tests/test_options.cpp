@@ -131,6 +131,34 @@ static void scene_is_parsed()
     CHECK(!parse({"--scene"}).error.empty());
 }
 
+static void camera_is_parsed()
+{
+    CHECK(parse({}).options.camera.empty());
+    const ParseResult r = parse({"--camera", "0,1.5,-5,180,-12"});
+    CHECK(r.error.empty());
+    CHECK(r.options.camera == "0,1.5,-5,180,-12");
+    // A negative first number is a value, not the next option.
+    CHECK(parse({"--camera", "-1,2,3,0,0"}).error.empty());
+}
+
+static void camera_malformed_is_an_error()
+{
+    CHECK(!parse({"--camera", "1,2,3"}).error.empty());
+    CHECK(!parse({"--camera", "1,2,3,0,120"}).error.empty());
+    CHECK(!parse({"--camera"}).error.empty());
+    CHECK(parse({"--camera", "1,2,3"}).error.find("1,2,3") != std::string::npos);
+}
+
+static void ui_and_assets_are_parsed()
+{
+    CHECK(!parse({}).options.ui);
+    CHECK(parse({"--ui"}).options.ui);
+    CHECK(parse({"--ui", "--selftest"}).error.empty());
+    CHECK(parse({}).options.assets.empty());
+    CHECK(parse({"--assets", "C:/somewhere"}).options.assets == "C:/somewhere");
+    CHECK(!parse({"--assets"}).error.empty());
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -149,6 +177,9 @@ int main()
     screenshot_and_selftest_exclude_each_other();
     inject_error_is_parsed();
     scene_is_parsed();
+    camera_is_parsed();
+    camera_malformed_is_an_error();
+    ui_and_assets_are_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");
