@@ -228,10 +228,6 @@ std::vector<Candidate> list_devices(VkInstance instance)
             c.reject = "no swapchain support";
         } else if (!find_queue_family(instance, device, c.queue_family)) {
             c.reject = "no queue that can draw and present";
-        } else {
-            VkPhysicalDeviceFeatures features = {};
-            vkGetPhysicalDeviceFeatures(device, &features);
-            if (!features.samplerAnisotropy) c.reject = "no anisotropic texture filtering";
         }
         candidates.push_back(c);
     }
@@ -282,7 +278,7 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
     const int chosen = select_device(candidates, desc.selector);
     if (chosen < 0) {
         if (desc.selector.empty()) {
-            log_error("no usable GPU found (need Vulkan 1.4, a queue that can draw and present, anisotropic filtering)");
+            log_error("no usable GPU found (need Vulkan 1.4 and a queue that can draw and present)");
         } else {
             log_error("no usable GPU matches --gpu '{}' (see the list above)", desc.selector);
         }
@@ -324,8 +320,8 @@ bool create_device(Gpu& gpu)
         .pNext = &features13,
         .pushDescriptor = VK_TRUE,
     };
-    // Anisotropic filtering is optional in the specification; GPUs without
-    // it were rejected when the device was picked.
+    // Anisotropic texture filtering: optional in Vulkan 1.0, required (with
+    // at least 16x) of every Vulkan 1.4 device.
     const VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &features14,

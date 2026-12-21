@@ -40,6 +40,5 @@ bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t heig
 // The same from a PNG or JPEG file.
 bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out);
 
-// The sampler for surface textures: repeating, trilinear, 16x anisotropic
-// (or as much as the GPU offers).
+// The sampler for surface textures: repeating, trilinear, 16x anisotropic.
 bool sampler_create(Gpu& gpu, VkSampler& out);

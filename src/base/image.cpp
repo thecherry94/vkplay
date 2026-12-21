@@ -184,9 +184,6 @@ bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out)
 // book-begin: sampler
 bool sampler_create(Gpu& gpu, VkSampler& out)
 {
-    VkPhysicalDeviceProperties properties = {};
-    vkGetPhysicalDeviceProperties(gpu.physical, &properties);
-
     const VkSamplerCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,                     // closer than the texture's resolution: blend 4 texels
@@ -196,7 +193,7 @@ bool sampler_create(Gpu& gpu, VkSampler& out)
         .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .anisotropyEnable = VK_TRUE,                       // surfaces seen at a flat angle stay sharp
-        .maxAnisotropy = std::min(16.0f, properties.limits.maxSamplerAnisotropy),
+        .maxAnisotropy = 16.0f,                            // every Vulkan 1.4 device supports 16
         .minLod = 0.0f,
         .maxLod = VK_LOD_CLAMP_NONE,                       // use every mip level there is
     };

@@ -53,7 +53,8 @@ out for the image's size.
 
 **Screenshots stay reproducible.** In a screenshot the UI is off unless
 `--ui` is given; with it, the UI gets no input, a fixed time step and no
-DPI scaling, so the same command gives the same picture on any machine.
+DPI scaling, so the same command gives the same picture on the same GPU.
+(Across GPUs the panel differs, because it prints the GPU's name.)
 In a real window the UI is scaled by the monitor's DPI factor, because a
 13-pixel font on a high-density laptop screen is unreadable.
 
@@ -123,7 +124,33 @@ few lines and has to be tried by hand.
 
 ## What went wrong
 
-Nothing unexpected, and that needs a note of its own. The UI backend's
+**Hiding the panel let its input pile up.** With the panel hidden (F1)
+the first version skipped the UI's frame entirely. But the window keeps
+delivering every mouse move, click and key press to the UI library,
+which queues them until its next frame, and that frame never came. An
+independent reviewer measured it with a small harness: after one minute
+of flying with the panel hidden, 7683 events were waiting; when the
+panel was shown again it ignored the mouse for three seconds while
+working through them, and an old click landed on a checkbox. Nothing
+had failed, because no test ever hid the panel. Fix: a hidden panel
+still runs its frame, without building or drawing anything, so input is
+consumed as it arrives. The self-test now hides the panel for 30 frames
+while mouse events come in and fails if they pile up; before the fix it
+reported 30 events waiting.
+
+**The image checks were weaker than they looked.** The same review
+broke the renderer on purpose in four ways (textures read without sRGB
+decoding, mip levels made without filtering, the UI drawn through the
+sRGB view, the cube's texture mirrored), and every test still passed.
+The checks asserted "differs", "is even", "changed inside the panel",
+never an actual colour. They now assert the values derived in the
+chapters: ground squares 179 and 71, distant ground 139, the cube's
+top-left cell (32, 65, 99), green growing to the right and blue
+downwards, the panel's title bar (41, 74, 122). Re-broken the same way,
+four tests fail. A check that has never been seen to fail on a wrong
+picture has not been tested.
+
+**Beyond that, nothing unexpected, and that needs a note of its own.** The UI backend's
 interface changes between releases (fields of its setup structure were
 moved in 2025, texture handling was reworked). Code written from memory
 of an older version would not have compiled, or worse, would have. The

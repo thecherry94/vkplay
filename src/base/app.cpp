@@ -169,7 +169,8 @@ bool main_loop(App& app)
     // book-begin: main-loop
     while (!glfwWindowShouldClose(app.window)) {
         glfwPollEvents();
-        if (app.options.selftest && !selftest.step(app.window, presenter.presented, presenter.swapchain.extent)) {
+        if (app.options.selftest &&
+            !selftest.step(app.window, presenter.presented, presenter.swapchain.extent, &app.ui)) {
             return false;
         }
 
@@ -231,6 +232,13 @@ bool main_loop(App& app)
                                    });
             scene.ui();
             ui_end_panel();
+        } else if (app.ui.created) {
+            // Hidden with F1: nothing is built or drawn, but the UI must
+            // still take in the mouse and key events the window keeps
+            // sending. Left unprocessed they pile up, and the panel replays
+            // them all when it is shown again.
+            ui_begin_frame(app.ui, extent, dt);
+            ui_cancel_frame();
         }
 
         const FrameResult result = presenter_frame(

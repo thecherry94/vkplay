@@ -115,10 +115,11 @@ mode:
 
     build/debug/vkplay.exe --validate --selftest
 
-opens a visible window, shows 30 frames, resizes to 800×600, then to
-1600×900, minimises for half a second, restores, and closes. It fails if
-the script gets stuck, if fewer than 120 frames were shown, or if
-validation reported anything. The script:
+opens a visible window, shows 30 frames, hides the UI panel for 30 more
+(a later addition, see the chapter on the panel), resizes to 800×600,
+then to 1600×900, minimises for half a second, restores, and closes. It
+fails if the script gets stuck, if fewer than 150 frames were shown, or
+if validation reported anything. The script:
 
 {{file: src/base/selftest.cpp}}
 

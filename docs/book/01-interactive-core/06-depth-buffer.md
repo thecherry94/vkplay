@@ -79,9 +79,13 @@ depth buffer is recreated at 800×600 and 1600×900 under validation.
 
 Nothing. The three places that must agree on "reversed" (the projection
 matrix, the clear value, the comparison) were written from one stated
-convention, and the first render was correct. Had one of them been the
-conventional way round, the picture would have been only sky: every
-fragment failing against a buffer cleared to "nearest".
+convention, and the first render was correct. What each mistake would
+have looked like: with the buffer cleared to 1, or the comparison the
+conventional way round, the picture is only sky, every fragment failing
+against "nearest" or against anything nearer than infinity. With a
+conventional projection matrix but our clear value and comparison, the
+picture is not empty but inside out: the farthest surface wins every
+pixel.
 
 ## Further reading
 

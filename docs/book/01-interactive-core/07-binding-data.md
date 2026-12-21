@@ -16,7 +16,8 @@ Three channels, by how often the data changes:
   the CPU once per frame and read by every draw call.
 - **Per object** (its placement): **push constants**, a few bytes
   written directly into the command stream before each draw. The
-  cheapest channel, and the smallest: 128 bytes are guaranteed.
+  cheapest channel, and the smallest: 256 bytes are guaranteed from
+  Vulkan 1.4 on (128 before).
 - **Resources** (buffers, textures): **descriptors**, which are
   references the shader reads through.
 
@@ -90,8 +91,16 @@ The compiler flag:
 Every image test of the `shapes` scene depends on all three channels: a
 wrong camera matrix moves every asserted world point off its pixel, a
 wrong object matrix moves the cube or sphere, a wrong texture binding
-changes the colours asserted. Synchronisation validation watches the
-uniform buffer writes.
+changes the colours asserted.
+
+**What nothing checks: one uniform buffer per frame slot.** A reviewer
+changed the scene to use the same buffer for every frame and all tests
+still passed, without a validation message. The validation layers
+cannot see the CPU writing through mapped memory, and in a screenshot
+the camera does not move, so both frames hold the same data anyway. On
+a real GPU the symptom would be an occasional one-frame camera jump
+while flying. The rule is kept by reading the code, which is the
+weakest kind of check; it is listed as a known gap.
 
 ## What went wrong
 

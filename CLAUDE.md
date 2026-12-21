@@ -212,6 +212,17 @@ From step 1:
   such as "show normals" cannot be captured in a screenshot yet.
 - Push descriptors per object are fine for a few objects only; step 2
   replaces them with one table of all textures.
+- Nothing checks that per-frame uniform data exists once per frame slot
+  (`SceneFrame::slot`): validation cannot see mapped-memory writes, and
+  screenshots do not move the camera.
+- `mesh_sphere`'s texture U runs right to left seen from outside (the
+  cube's runs left to right); no unit test pins the U direction. Decide
+  before a real texture goes on a sphere.
+- The sphere has zero-area triangles at its poles: filter them when
+  step 3 builds acceleration structures.
+- The panel's frame time is wrong for its first reading and after
+  un-minimising. Vulkan failures inside the UI backend are logged but do
+  not fail the run.
 
 ## Machine
 

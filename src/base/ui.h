@@ -46,8 +46,15 @@ void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt);
 void ui_begin_panel(Ui& ui, const UiStats& stats);
 void ui_end_panel();
 void ui_render(Ui& ui, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent);
-// Instead of ui_render, when a frame that was begun will not be drawn.
+// Instead of ui_render, when a frame that was begun will not be drawn: the
+// frame was abandoned, or the panel is hidden and the frame only existed to
+// consume input.
 void ui_cancel_frame();
+
+// For the self-test: an event as the window would send it, and how many
+// events the UI has not processed yet.
+void ui_inject_mouse_move(float x, float y);
+int ui_pending_input_events();
 
 // True while the UI is using the mouse / the keyboard; the camera must
 // leave them alone then.

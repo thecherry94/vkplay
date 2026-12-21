@@ -52,6 +52,9 @@ nothing until work is recorded on several threads.
 `VkPhysicalDeviceFeatures2`: one structure per Vulkan version that
 introduced features. Step 0 needs `synchronization2` and
 `dynamicRendering` (1.3) and `shaderDrawParameters` (1.1, see below).
+The code shown further down is today's and has grown since: step 1
+added `pushDescriptor` (1.4) and `samplerAnisotropy`, both of which
+every Vulkan 1.4 device must support, so asking for them cannot fail.
 
 **Allocator.** VMA needs Vulkan's functions too. Because we load them
 through `volk`, it is told not to look for them itself

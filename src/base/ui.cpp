@@ -7,6 +7,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_vulkan.h>
+#include <imgui_internal.h>   // the input queue's length, for the self-test
 
 namespace {
 
@@ -158,6 +159,16 @@ void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
 void ui_cancel_frame()
 {
     ImGui::EndFrame();
+}
+
+void ui_inject_mouse_move(float x, float y)
+{
+    ImGui::GetIO().AddMousePosEvent(x, y);
+}
+
+int ui_pending_input_events()
+{
+    return ImGui::GetCurrentContext()->InputEventsQueue.Size;
 }
 
 bool ui_wants_mouse(const Ui& ui)

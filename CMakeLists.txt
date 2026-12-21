@@ -153,3 +153,7 @@ vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE" WORKDIR
 add_test(NAME book_references
     COMMAND ${CMAKE_COMMAND} -DBOOK_DIR=${CMAKE_SOURCE_DIR}/docs/book -DREPO_DIR=${CMAKE_SOURCE_DIR}
             -P ${CMAKE_SOURCE_DIR}/tests/book_check.cmake)
+# The check itself, on a book that is broken on purpose.
+add_test(NAME book_check_rejects_broken_references
+    COMMAND ${CMAKE_COMMAND} -DTESTS_DIR=${CMAKE_SOURCE_DIR}/tests
+            -P ${CMAKE_SOURCE_DIR}/tests/book_check_selftest.cmake)

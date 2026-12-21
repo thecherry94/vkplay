@@ -1,6 +1,7 @@
 #include "base/selftest.h"
 
 #include "base/log.h"
+#include "base/ui.h"
 
 #include <GLFW/glfw3.h>
 
@@ -9,7 +10,7 @@ constexpr double kMinimisedSeconds = 0.5;
 constexpr double kTimeoutSeconds = 30.0;
 }   // namespace
 
-bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain_extent)
+bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain_extent, Ui* ui)
 {
     if (phase == Done) return true;
     if (glfwGetTime() > kTimeoutSeconds) {
@@ -28,6 +29,24 @@ bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain
     switch (phase) {
     case Initial:
         if (frames_done) {
+            advance(PanelHidden);
+            if (ui) ui->visible = false;   // what F1 does
+        }
+        break;
+    case PanelHidden:
+        // While the panel is hidden the window keeps sending mouse events.
+        // They must be consumed as they come: if they pile up, the panel
+        // replays seconds of stale input when it is shown again.
+        if (ui && ui->created) {
+            ui_inject_mouse_move(static_cast<float>(presented % 100), 50.0f);
+            if (frames_done && ui_pending_input_events() > 2) {
+                log_error("self-test: {} input events piled up while the UI panel was hidden",
+                          ui_pending_input_events());
+                return false;
+            }
+        }
+        if (frames_done) {
+            if (ui) ui->visible = true;
             advance(Smaller);
             glfwSetWindowSize(window, 800, 600);
         }
