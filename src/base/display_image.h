@@ -9,12 +9,16 @@
 
 // 8-bit sRGB: scenes write linear colour, the GPU encodes it.
 constexpr VkFormat kDisplayFormat = VK_FORMAT_R8G8B8A8_SRGB;
+constexpr VkFormat kDisplayFormatUi = VK_FORMAT_R8G8B8A8_UNORM;   // see DisplayImage::view_ui
 
 struct DisplayImage {
     VkExtent2D extent = {};
     VkImage image = VK_NULL_HANDLE;
     VmaAllocation allocation = VK_NULL_HANDLE;
-    VkImageView view = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;      // sRGB: what scenes draw through
+    // The same pixels seen as plain 8-bit values, without the sRGB encoding
+    // step. For drawing things whose colours are already sRGB-encoded: the UI.
+    VkImageView view_ui = VK_NULL_HANDLE;
 };
 
 bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out);

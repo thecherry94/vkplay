@@ -7,8 +7,19 @@
 
 bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out)
 {
+    // book-begin: two-views
+    // The image will be viewed in two formats. That must be announced when
+    // it is created; naming the formats lets the driver keep its fast paths.
+    const VkFormat view_formats[] = {kDisplayFormat, kDisplayFormatUi};
+    const VkImageFormatListCreateInfo format_list = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
+        .viewFormatCount = 2,
+        .pViewFormats = view_formats,
+    };
     const VkImageCreateInfo image_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = &format_list,
+        .flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,
         .imageType = VK_IMAGE_TYPE_2D,
         .format = kDisplayFormat,
         .extent = {extent.width, extent.height, 1},
@@ -19,6 +30,7 @@ bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out)
         .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
+    // book-end: two-views
     const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
     VkResult result = vmaCreateImage(gpu.allocator, &image_info, &alloc_info, &out.image, &out.allocation, nullptr);
     if (result != VK_SUCCESS) {
@@ -27,7 +39,7 @@ bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out)
         return false;
     }
 
-    const VkImageViewCreateInfo view_info = {
+    VkImageViewCreateInfo view_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
         .image = out.image,
         .viewType = VK_IMAGE_VIEW_TYPE_2D,
@@ -35,6 +47,10 @@ bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out)
         .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
     };
     result = vkCreateImageView(gpu.device, &view_info, nullptr, &out.view);
+    if (result == VK_SUCCESS) {
+        view_info.format = kDisplayFormatUi;
+        result = vkCreateImageView(gpu.device, &view_info, nullptr, &out.view_ui);
+    }
     if (result != VK_SUCCESS) {
         log_error("cannot create the display image view (VkResult {})", static_cast<int>(result));
         display_image_destroy(gpu, out);
@@ -54,6 +70,7 @@ bool display_image_resize(Gpu& gpu, DisplayImage& display, VkExtent2D extent)
 
 void display_image_destroy(Gpu& gpu, DisplayImage& display)
 {
+    if (display.view_ui) vkDestroyImageView(gpu.device, display.view_ui, nullptr);
     if (display.view) vkDestroyImageView(gpu.device, display.view, nullptr);
     if (display.image) vmaDestroyImage(gpu.allocator, display.image, display.allocation);
     display = {};

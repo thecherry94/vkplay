@@ -10,6 +10,9 @@
 #include "base/vk_util.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+
+#include <cmath>
 
 #include <vector>
 
@@ -61,6 +64,7 @@ public:
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override;
     void draw(const SceneFrame& frame) override;
+    void ui() override;
     CameraPose start_pose() const override;
     void destroy(Gpu& gpu) override;
 
@@ -77,6 +81,12 @@ private:
     Gpu* gpu_ = nullptr;                      // for writing uniform data while drawing
 
     std::vector<Object> objects_;
+
+    // What the panel can change. The sun's direction as two angles: azimuth
+    // from +Z towards +X, elevation above the horizon.
+    float sun_azimuth_ = glm::degrees(std::atan2(kToSun.x, kToSun.z));
+    float sun_elevation_ = glm::degrees(std::asin(kToSun.y));
+    bool show_normals_ = false;
 };
 
 bool ShapesScene::create(Gpu& gpu, const SceneInit& init)
@@ -194,10 +204,13 @@ void ShapesScene::draw(const SceneFrame& frame)
     // This frame's uniform data goes into this frame slot's buffer: the GPU
     // may still be reading the other slot's buffer for the previous frame.
     GpuBuffer& frame_buffer = frame_data_[frame.slot];
+    const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
+    const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
+                              std::cos(azimuth) * std::cos(elevation)};
     const FrameData data = {
         .view_proj = frame.view_proj,
-        .sun_direction = glm::vec4(kToSun, 0.0f),
-        .light = glm::vec4(kAmbient, kSunStrength, 0.0f, 0.0f),
+        .sun_direction = glm::vec4(to_sun, 0.0f),
+        .light = glm::vec4(kAmbient, kSunStrength, show_normals_ ? 1.0f : 0.0f, 0.0f),
     };
     buffer_write(*gpu_, frame_buffer, &data, sizeof(data));
     // book-end: frame-data-write
@@ -275,6 +288,13 @@ void ShapesScene::draw(const SceneFrame& frame)
     // book-end: draw-objects
 
     vkCmdEndRendering(frame.cmd);
+}
+
+void ShapesScene::ui()
+{
+    ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg");
+    ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg");
+    ImGui::Checkbox("show normals", &show_normals_);
 }
 
 CameraPose ShapesScene::start_pose() const

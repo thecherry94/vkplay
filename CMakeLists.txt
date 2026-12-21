@@ -48,12 +48,32 @@ FetchContent_Declare(stb
     GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb)
+# Dear ImGui has no CMake project either; the library target is defined below.
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG v1.93.1
+    GIT_SHALLOW ON
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
 add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+
+# Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
+# functions from volk, like the rest of the program.
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK VK_NO_PROTOTYPES)
+target_link_libraries(imgui PUBLIC volk glfw)
 
 # ---- Shared build helpers --------------------------------------------------
 add_library(vkplay_warnings INTERFACE)

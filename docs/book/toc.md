@@ -18,3 +18,4 @@
 6. [The depth buffer](01-interactive-core/06-depth-buffer.md)
 7. [Getting data to shaders](01-interactive-core/07-binding-data.md)
 8. [First light](01-interactive-core/08-simple-lighting.md)
+9. [A panel on screen, a hand on the camera](01-interactive-core/09-debug-ui.md)

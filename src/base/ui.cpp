@@ -1,0 +1,171 @@
+#include "base/ui.h"
+
+#include "base/log.h"
+#include "base/presenter.h"
+
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_vulkan.h>
+
+namespace {
+
+// The format of the view the UI draws through, see ui_render.
+constexpr VkFormat kUiFormat = VK_FORMAT_R8G8B8A8_UNORM;
+
+void check_result(VkResult result)
+{
+    if (result != VK_SUCCESS) log_error("ui: a Vulkan call failed (VkResult {})", static_cast<int>(result));
+}
+
+}   // namespace
+
+bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out)
+{
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;   // no imgui.ini: the layout is fixed
+    io.LogFilename = nullptr;
+    ImGui::StyleColorsDark();
+
+    out.with_input = with_input;
+    if (with_input) {
+        // Chains to the callbacks installed before (ours), so both get events.
+        if (!ImGui_ImplGlfw_InitForVulkan(window, true)) {
+            log_error("cannot initialise the UI's window backend");
+            ImGui::DestroyContext();
+            return false;
+        }
+        // On a high-DPI screen a 13-pixel font is unreadable.
+        out.scale = ImGui_ImplGlfw_GetContentScaleForWindow(window);
+        ImGuiStyle& style = ImGui::GetStyle();
+        style.ScaleAllSizes(out.scale);
+        style.FontScaleDpi = out.scale;
+    }
+
+    // book-begin: init
+    const VkFormat format = kUiFormat;
+    ImGui_ImplVulkan_InitInfo info = {};
+    info.ApiVersion = VK_API_VERSION_1_4;
+    info.Instance = gpu.instance;
+    info.PhysicalDevice = gpu.physical;
+    info.Device = gpu.device;
+    info.QueueFamily = gpu.queue_family;
+    info.Queue = gpu.queue;
+    info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;   // the backend makes its own pool
+    // How many frames the backend keeps vertex buffers for before reusing
+    // them: one more than can be in flight.
+    info.MinImageCount = 2;
+    info.ImageCount = kFramesInFlight + 1;
+    info.UseDynamicRendering = true;
+    info.PipelineInfoMain.PipelineRenderingCreateInfo = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
+        .colorAttachmentCount = 1,
+        .pColorAttachmentFormats = &format,
+    };
+    info.CheckVkResultFn = check_result;
+    if (!ImGui_ImplVulkan_Init(&info)) {
+        log_error("cannot initialise the UI's Vulkan backend");
+        if (with_input) ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+        return false;
+    }
+    // book-end: init
+    out.created = true;
+    return true;
+}
+
+void ui_destroy(Gpu& gpu, Ui& ui)
+{
+    if (!ui.created) return;
+    vkDeviceWaitIdle(gpu.device);
+    ImGui_ImplVulkan_Shutdown();
+    if (ui.with_input) ImGui_ImplGlfw_Shutdown();
+    ImGui::DestroyContext();
+    ui = {};
+}
+
+void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
+{
+    ImGui_ImplVulkan_NewFrame();
+    if (ui.with_input) ImGui_ImplGlfw_NewFrame();
+
+    // The UI is laid out for the image it is drawn into, which in screenshot
+    // mode is not the size of the (hidden) window.
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = {static_cast<float>(display_extent.width), static_cast<float>(display_extent.height)};
+    io.DisplayFramebufferScale = {1.0f, 1.0f};
+    if (!ui.with_input) io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;
+    ImGui::NewFrame();
+}
+
+// book-begin: panel
+void ui_begin_panel(Ui& ui, const UiStats& stats)
+{
+    ImGui::SetNextWindowPos({kPanelX, kPanelY});
+    ImGui::SetNextWindowSize({kPanelWidth * ui.scale, kPanelHeight * ui.scale});
+    ImGui::Begin("vkplay", nullptr,
+                 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_NoSavedSettings);
+
+    ImGui::TextUnformatted(stats.gpu_name.c_str());
+    ImGui::Text("%u x %u", stats.extent.width, stats.extent.height);
+    ImGui::Text("%.2f ms   %.0f fps", stats.frame_ms, stats.frame_ms > 0.0f ? 1000.0f / stats.frame_ms : 0.0f);
+    // Exactly what --camera takes, so a view found by flying can be
+    // reproduced in a screenshot.
+    ImGui::Text("--camera %s", stats.camera.c_str());
+    ImGui::Text("fly speed %.1f m/s   (F1 hides this)", stats.fly_speed);
+    ImGui::Separator();
+}
+
+void ui_end_panel()
+{
+    ImGui::End();
+}
+// book-end: panel
+
+// book-begin: render
+void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
+{
+    ImGui::Render();
+
+    // A second rendering pass over the finished scene: keep what is there.
+    // `target` is an UNORM view of the sRGB display image. Dear ImGui's
+    // colours are sRGB values and it blends them as they are; through an
+    // sRGB view the GPU would encode them a second time and the UI would
+    // come out pale.
+    const VkRenderingAttachmentInfo color = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = target,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+    };
+    const VkRenderingInfo rendering = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {{0, 0}, extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+    };
+    vkCmdBeginRendering(cmd, &rendering);
+    ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
+    vkCmdEndRendering(cmd);
+}
+// book-end: render
+
+void ui_cancel_frame()
+{
+    ImGui::EndFrame();
+}
+
+bool ui_wants_mouse(const Ui& ui)
+{
+    return ui.created && ui.visible && ImGui::GetIO().WantCaptureMouse;
+}
+
+bool ui_wants_keyboard(const Ui& ui)
+{
+    return ui.created && ui.visible && ImGui::GetIO().WantCaptureKeyboard;
+}

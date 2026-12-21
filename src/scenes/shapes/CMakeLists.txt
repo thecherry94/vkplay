@@ -39,3 +39,15 @@ shapes_test(shapes_mips 64 64 "3,200,3,0,-90" mips --camera 3,200,3,0,-90)
 file(MAKE_DIRECTORY ${TEST_OUT}/empty_assets)
 vkplay_run_test(shapes_missing_texture CODE 1 REGEX "uv_grid.png" WORKDIR ${TEST_OUT}
     ARGS --scene shapes --assets ${TEST_OUT}/empty_assets --screenshot ${TEST_OUT}/shapes_missing_texture.png)
+
+# The UI panel: the same frame with --ui must differ from shapes_start inside
+# the panel's rectangle (base/ui.h: kPanel*) and nowhere else.
+add_executable(check_ui check_ui.cpp)
+target_link_libraries(check_ui PRIVATE vkplay_base)
+
+vkplay_run_test(shapes_ui CODE 0 WORKDIR ${TEST_OUT}
+    ARGS --scene shapes --validate --ui --screenshot ${TEST_OUT}/shapes_ui.png)
+add_test(NAME shapes_ui_content
+    COMMAND check_ui ${TEST_OUT}/shapes_start.png ${TEST_OUT}/shapes_ui.png 10 10 360 240)
+set_tests_properties(shapes_ui PROPERTIES FIXTURES_SETUP shapes_ui_png)
+set_tests_properties(shapes_ui_content PROPERTIES FIXTURES_REQUIRED "shapes_start_png;shapes_ui_png")

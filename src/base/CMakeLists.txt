@@ -18,6 +18,7 @@ add_library(vkplay_base STATIC
     selftest.cpp
     shader.cpp
     swapchain.cpp
+    ui.cpp
     vk_util.cpp
     vma_impl.cpp
 )
@@ -31,7 +32,7 @@ target_compile_definitions(vkplay_base PUBLIC
     # Last place assets are looked for, so a fresh build runs without copying.
     VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 target_link_libraries(vkplay_base
-    PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator
+    PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
     PRIVATE stb)
 
 add_executable(test_options tests/test_options.cpp)
