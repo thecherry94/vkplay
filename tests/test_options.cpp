@@ -1,0 +1,136 @@
+// Unit tests for parse_options. Plain executable: returns the failure count.
+#include "options.h"
+
+#include <cstdio>
+#include <initializer_list>
+#include <vector>
+
+static int g_failures = 0;
+
+#define CHECK(cond)                                                              \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);          \
+            ++g_failures;                                                        \
+        }                                                                        \
+    } while (0)
+
+static ParseResult parse(std::initializer_list<const char*> args)
+{
+    std::vector<const char*> v(args);
+    return parse_options(v);
+}
+
+static void defaults_when_no_arguments()
+{
+    const ParseResult r = parse({});
+    CHECK(r.error.empty());
+    CHECK(r.options.width == 1280);
+    CHECK(r.options.height == 720);
+    CHECK(r.options.frames == 3);
+    CHECK(r.options.screenshot_path.empty());
+    CHECK(r.options.gpu.empty());
+    CHECK(!r.options.validate);
+    CHECK(!r.options.selftest);
+    CHECK(!r.options.list_gpus);
+    CHECK(!r.options.help);
+}
+
+static void size_is_parsed()
+{
+    ParseResult r = parse({"--size", "800x600"});
+    CHECK(r.error.empty());
+    CHECK(r.options.width == 800);
+    CHECK(r.options.height == 600);
+
+    r = parse({"--size", "3840x2160"});
+    CHECK(r.error.empty());
+    CHECK(r.options.width == 3840);
+    CHECK(r.options.height == 2160);
+}
+
+static void frames_is_parsed()
+{
+    const ParseResult r = parse({"--frames", "10"});
+    CHECK(r.error.empty());
+    CHECK(r.options.frames == 10);
+}
+
+static void value_options_set_their_fields()
+{
+    ParseResult r = parse({"--screenshot", "out.png"});
+    CHECK(r.error.empty());
+    CHECK(r.options.screenshot_path == "out.png");
+
+    r = parse({"--gpu", "nvidia"});
+    CHECK(r.error.empty());
+    CHECK(r.options.gpu == "nvidia");
+
+    r = parse({"--gpu", "1"});
+    CHECK(r.error.empty());
+    CHECK(r.options.gpu == "1");
+}
+
+static void flags_set_their_fields()
+{
+    CHECK(parse({"--validate"}).options.validate);
+    CHECK(parse({"--selftest"}).options.selftest);
+    CHECK(parse({"--list-gpus"}).options.list_gpus);
+    CHECK(parse({"--help"}).options.help);
+    CHECK(parse({"--validate"}).error.empty());
+}
+
+static void several_options_combine()
+{
+    const ParseResult r = parse({"--validate", "--screenshot", "a.png", "--frames", "5", "--size", "640x480"});
+    CHECK(r.error.empty());
+    CHECK(r.options.validate);
+    CHECK(r.options.screenshot_path == "a.png");
+    CHECK(r.options.frames == 5);
+    CHECK(r.options.width == 640);
+    CHECK(r.options.height == 480);
+}
+
+static void malformed_input_is_an_error()
+{
+    CHECK(!parse({"--size", "0x0"}).error.empty());
+    CHECK(!parse({"--size", "12"}).error.empty());
+    CHECK(!parse({"--size", "axb"}).error.empty());
+    CHECK(!parse({"--size", "800x600x2"}).error.empty());
+    CHECK(!parse({"--size"}).error.empty());
+    CHECK(!parse({"--frames", "0"}).error.empty());
+    CHECK(!parse({"--frames", "-1"}).error.empty());
+    CHECK(!parse({"--frames", "3abc"}).error.empty());
+    CHECK(!parse({"--frames"}).error.empty());
+    CHECK(!parse({"--screenshot"}).error.empty());
+    CHECK(!parse({"--gpu"}).error.empty());
+    CHECK(!parse({"--bogus"}).error.empty());
+    CHECK(!parse({"stray"}).error.empty());
+}
+
+static void screenshot_and_selftest_exclude_each_other()
+{
+    CHECK(!parse({"--screenshot", "a.png", "--selftest"}).error.empty());
+}
+
+static void error_names_the_offending_argument()
+{
+    CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
+    CHECK(parse({"--size", "12"}).error.find("12") != std::string::npos);
+}
+
+int main()
+{
+    defaults_when_no_arguments();
+    size_is_parsed();
+    frames_is_parsed();
+    value_options_set_their_fields();
+    flags_set_their_fields();
+    several_options_combine();
+    malformed_input_is_an_error();
+    screenshot_and_selftest_exclude_each_other();
+    error_names_the_offending_argument();
+
+    if (g_failures == 0) std::printf("all option tests passed\n");
+    return g_failures;
+}

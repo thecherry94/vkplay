@@ -58,7 +58,41 @@ target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
 target_compile_definitions(vkplay_warnings INTERFACE
     _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 
-add_executable(vkplay src/main.cpp)
-target_link_libraries(vkplay PRIVATE vkplay_warnings volk)
+# Everything except main() lives in vkplay_core so tests can link it.
+add_library(vkplay_core STATIC
+    src/log.cpp
+    src/options.cpp
+)
+target_include_directories(vkplay_core PUBLIC src)
+target_link_libraries(vkplay_core PUBLIC vkplay_warnings volk)
 
+add_executable(vkplay src/main.cpp)
+target_link_libraries(vkplay PRIVATE vkplay_core)
+
+# ---- Tests -----------------------------------------------------------------
 enable_testing()
+set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
+
+# vkplay_run_test(<name> CODE <exit code> [REGEX <re>] [WORKDIR <dir>] ARGS <vkplay args...>)
+# Runs vkplay and checks its exit code and (optionally) its output.
+function(vkplay_run_test name)
+    cmake_parse_arguments(T "" "CODE;REGEX;WORKDIR" "ARGS" ${ARGN})
+    set(cmd "$<TARGET_FILE:vkplay>" ${T_ARGS})
+    string(REPLACE ";" "\\;" cmd "${cmd}")
+    set(defs "-DCMD=${cmd}" "-DEXPECT_CODE=${T_CODE}")
+    if(DEFINED T_REGEX)
+        list(APPEND defs "-DEXPECT_REGEX=${T_REGEX}")
+    endif()
+    if(DEFINED T_WORKDIR)
+        list(APPEND defs "-DWORKDIR=${T_WORKDIR}")
+    endif()
+    add_test(NAME ${name}
+        COMMAND ${CMAKE_COMMAND} ${defs} -P ${CMAKE_SOURCE_DIR}/tests/run_expect.cmake)
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60)
+endfunction()
+
+add_executable(test_options tests/test_options.cpp)
+target_link_libraries(test_options PRIVATE vkplay_core)
+add_test(NAME options COMMAND test_options)
+
+vkplay_run_test(bad_usage CODE 2 REGEX "Usage" ARGS --bogus)

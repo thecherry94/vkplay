@@ -1,0 +1,101 @@
+#include "options.h"
+
+#include <charconv>
+#include <string_view>
+
+namespace {
+
+constexpr uint32_t kMaxDimension = 16384;
+constexpr uint32_t kMaxFrames = 1'000'000;
+
+// Whole string must be a decimal number.
+bool parse_uint(std::string_view text, uint32_t& out)
+{
+    if (text.empty()) return false;
+    const char* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, out);
+    return ec == std::errc() && ptr == end;
+}
+
+bool parse_size(std::string_view text, uint32_t& width, uint32_t& height)
+{
+    const size_t x = text.find('x');
+    if (x == std::string_view::npos) return false;
+    if (!parse_uint(text.substr(0, x), width) || !parse_uint(text.substr(x + 1), height)) return false;
+    return width >= 1 && height >= 1 && width <= kMaxDimension && height <= kMaxDimension;
+}
+
+}   // namespace
+
+ParseResult parse_options(std::span<const char* const> args)
+{
+    ParseResult result;
+    Options& o = result.options;
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string_view arg = args[i];
+
+        // Fetches the value following a "--name value" option.
+        auto value = [&](std::string_view& out) {
+            if (i + 1 >= args.size() || std::string_view(args[i + 1]).starts_with("--")) {
+                result.error = "missing value for " + std::string(arg);
+                return false;
+            }
+            out = args[++i];
+            return true;
+        };
+
+        std::string_view v;
+        if (arg == "--help") {
+            o.help = true;
+        } else if (arg == "--validate") {
+            o.validate = true;
+        } else if (arg == "--selftest") {
+            o.selftest = true;
+        } else if (arg == "--list-gpus") {
+            o.list_gpus = true;
+        } else if (arg == "--screenshot") {
+            if (!value(v)) return result;
+            o.screenshot_path = v;
+        } else if (arg == "--gpu") {
+            if (!value(v)) return result;
+            o.gpu = v;
+        } else if (arg == "--frames") {
+            if (!value(v)) return result;
+            if (!parse_uint(v, o.frames) || o.frames < 1 || o.frames > kMaxFrames) {
+                result.error = "invalid --frames value '" + std::string(v) + "' (expected a number >= 1)";
+                return result;
+            }
+        } else if (arg == "--size") {
+            if (!value(v)) return result;
+            if (!parse_size(v, o.width, o.height)) {
+                result.error = "invalid --size value '" + std::string(v) + "' (expected <width>x<height>, e.g. 1280x720)";
+                return result;
+            }
+        } else {
+            result.error = "unknown argument '" + std::string(arg) + "'";
+            return result;
+        }
+    }
+
+    if (!o.screenshot_path.empty() && o.selftest) {
+        result.error = "--screenshot and --selftest cannot be combined";
+    }
+    return result;
+}
+
+const char* usage_text()
+{
+    return "Usage: vkplay [options]\n"
+           "\n"
+           "  --size <w>x<h>       window / image size (default 1280x720)\n"
+           "  --screenshot <file>  render with a hidden window, write a PNG, exit\n"
+           "  --frames <n>         frames rendered before the screenshot (default 3)\n"
+           "  --selftest           resize, minimise, restore and close on a script, then exit\n"
+           "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
+           "  --list-gpus          list the GPUs and which one would be used, then exit\n"
+           "  --validate           enable the Vulkan validation layers (always on in Debug builds)\n"
+           "  --help               show this text\n"
+           "\n"
+           "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";
+}
