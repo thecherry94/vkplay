@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# All executables next to each other; compiled shaders go to shaders/ there.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
 # Vulkan headers come from the SDK. We never link vulkan-1.lib: volk loads
 # the functions at run time.
 find_package(Vulkan REQUIRED)
@@ -52,40 +55,14 @@ target_link_libraries(volk PUBLIC Vulkan::Headers)
 add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
-# ---- Our code --------------------------------------------------------------
+# ---- Shared build helpers --------------------------------------------------
 add_library(vkplay_warnings INTERFACE)
 target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
 target_compile_definitions(vkplay_warnings INTERFACE
     _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 
-# Everything except main() lives in vkplay_core so tests can link it.
-add_library(vkplay_core STATIC
-    src/app.cpp
-    src/gpu.cpp
-    src/image_io.cpp
-    src/log.cpp
-    src/options.cpp
-    src/platform.cpp
-    src/renderer.cpp
-    src/swapchain.cpp
-    src/vma_impl.cpp
-)
-target_include_directories(vkplay_core PUBLIC src)
-target_compile_definitions(vkplay_core PUBLIC
-    VK_NO_PROTOTYPES                   # all Vulkan calls go through volk
-    GLFW_INCLUDE_NONE                  # GLFW must not pull in its own GL/Vulkan headers
-    VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
-    VMA_DYNAMIC_VULKAN_FUNCTIONS=0)
-target_link_libraries(vkplay_core PUBLIC
-    vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator stb)
-
-add_executable(vkplay src/main.cpp)
-target_link_libraries(vkplay PRIVATE vkplay_core)
-
 include(cmake/Shaders.cmake)
-vkplay_compile_shaders(vkplay shaders/triangle.slang)
 
-# ---- Tests -----------------------------------------------------------------
 enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
 
@@ -107,32 +84,21 @@ function(vkplay_run_test name)
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
 endfunction()
 
-add_executable(test_options tests/test_options.cpp)
-target_link_libraries(test_options PRIVATE vkplay_core)
-add_test(NAME options COMMAND test_options)
+# ---- Our code --------------------------------------------------------------
+# src/base    the foundation: window, device, presentation, helpers
+# src/scenes  the project side: one folder per scene
+add_subdirectory(src/base)
 
+add_executable(vkplay src/main.cpp)
+target_link_libraries(vkplay PRIVATE vkplay_base vkplay_scenes)
+
+add_subdirectory(src/scenes)
+
+# ---- Tests of the program as a whole --------------------------------------
+# (Tests of one scene live in that scene's folder.)
 vkplay_run_test(bad_usage CODE 2 REGEX "Usage" ARGS --bogus)
-
 vkplay_run_test(list_gpus CODE 0 REGEX "selected: " ARGS --list-gpus)
 vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu --list-gpus)
-
-# Screenshot tests: render with a hidden window, then inspect the PNG.
-# They run from TEST_OUT, not the executable's directory, so a shader lookup
-# that depends on the working directory would fail here.
-add_executable(check_image tests/check_image.cpp)
-target_link_libraries(check_image PRIVATE vkplay_warnings stb)
-
-vkplay_run_test(screenshot CODE 0 WORKDIR ${TEST_OUT}
-    ARGS --validate --screenshot ${TEST_OUT}/shot.png)
-add_test(NAME screenshot_content COMMAND check_image ${TEST_OUT}/shot.png 1280 720)
-set_tests_properties(screenshot PROPERTIES FIXTURES_SETUP shot)
-set_tests_properties(screenshot_content PROPERTIES FIXTURES_REQUIRED shot)
-
-vkplay_run_test(screenshot_4k CODE 0 WORKDIR ${TEST_OUT}
-    ARGS --validate --screenshot ${TEST_OUT}/shot_4k.png --size 3840x2160)
-add_test(NAME screenshot_4k_content COMMAND check_image ${TEST_OUT}/shot_4k.png 3840 2160)
-set_tests_properties(screenshot_4k PROPERTIES FIXTURES_SETUP shot_4k)
-set_tests_properties(screenshot_4k_content PROPERTIES FIXTURES_REQUIRED shot_4k)
 
 vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)

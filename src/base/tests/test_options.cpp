@@ -1,5 +1,5 @@
 // Unit tests for parse_options. Plain executable: returns the failure count.
-#include "options.h"
+#include "base/options.h"
 
 #include <cstdio>
 #include <initializer_list>

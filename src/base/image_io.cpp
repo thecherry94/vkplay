@@ -1,6 +1,6 @@
-#include "image_io.h"
+#include "base/image_io.h"
 
-#include "log.h"
+#include "base/log.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>

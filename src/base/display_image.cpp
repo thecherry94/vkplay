@@ -1,0 +1,113 @@
+#include "base/display_image.h"
+
+#include "base/log.h"
+#include "base/vk_util.h"
+
+#include <cstring>
+
+bool display_image_create(Gpu& gpu, VkExtent2D extent, DisplayImage& out)
+{
+    const VkImageCreateInfo image_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = kDisplayFormat,
+        .extent = {extent.width, extent.height, 1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+    const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
+    VkResult result = vmaCreateImage(gpu.allocator, &image_info, &alloc_info, &out.image, &out.allocation, nullptr);
+    if (result != VK_SUCCESS) {
+        log_error("cannot create the {}x{} display image (VkResult {})", extent.width, extent.height,
+                  static_cast<int>(result));
+        return false;
+    }
+
+    const VkImageViewCreateInfo view_info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = out.image,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = kDisplayFormat,
+        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
+    };
+    result = vkCreateImageView(gpu.device, &view_info, nullptr, &out.view);
+    if (result != VK_SUCCESS) {
+        log_error("cannot create the display image view (VkResult {})", static_cast<int>(result));
+        display_image_destroy(gpu, out);
+        return false;
+    }
+    out.extent = extent;
+    return true;
+}
+
+bool display_image_resize(Gpu& gpu, DisplayImage& display, VkExtent2D extent)
+{
+    if (extent.width == display.extent.width && extent.height == display.extent.height) return true;
+    vkDeviceWaitIdle(gpu.device);
+    display_image_destroy(gpu, display);
+    return display_image_create(gpu, extent, display);
+}
+
+void display_image_destroy(Gpu& gpu, DisplayImage& display)
+{
+    if (display.view) vkDestroyImageView(gpu.device, display.view, nullptr);
+    if (display.image) vmaDestroyImage(gpu.allocator, display.image, display.allocation);
+    display = {};
+}
+
+void display_image_begin_frame(DisplayImage& display, VkCommandBuffer cmd)
+{
+    // The previous frame's copy out of the image must finish before it is
+    // overwritten. Its old contents are not needed (UNDEFINED).
+    image_barrier(cmd, display.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
+                  VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+}
+
+void display_image_end_frame(DisplayImage& display, VkCommandBuffer cmd)
+{
+    image_barrier(cmd, display.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                  VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+}
+
+bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint8_t>& rgba)
+{
+    const VkDeviceSize size = static_cast<VkDeviceSize>(display.extent.width) * display.extent.height * 4;
+
+    const VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    };
+    const VmaAllocationCreateInfo alloc_info = {
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    VmaAllocationInfo mapped = {};
+    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &buffer, &allocation, &mapped) != VK_SUCCESS) {
+        log_error("cannot allocate {} bytes to read the image back", size);
+        return false;
+    }
+
+    const bool ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+        const VkBufferImageCopy region = {
+            .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+            .imageExtent = {display.extent.width, display.extent.height, 1},
+        };
+        vkCmdCopyImageToBuffer(cmd, display.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(gpu.allocator, allocation, 0, VK_WHOLE_SIZE);
+        rgba.resize(static_cast<size_t>(size));
+        std::memcpy(rgba.data(), mapped.pMappedData, rgba.size());
+    }
+    vmaDestroyBuffer(gpu.allocator, buffer, allocation);
+    return ok;
+}

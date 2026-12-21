@@ -1,7 +1,7 @@
 // Test tool: check that a screenshot has the expected size and shows the
 // step-0 triangle (red top, green bottom-right, blue bottom-left) on the
 // dark background.
-//   check_image <file.png> <width> <height>
+//   check_triangle <file.png> <width> <height>
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
 #include <stb_image.h>
@@ -26,7 +26,7 @@ static void fail(const char* what, int x, int y, Pixel p)
 int main(int argc, char** argv)
 {
     if (argc != 4) {
-        std::printf("usage: check_image <file.png> <width> <height>\n");
+        std::printf("usage: check_triangle <file.png> <width> <height>\n");
         return 2;
     }
     const int want_w = std::atoi(argv[2]);

@@ -1,0 +1,30 @@
+# The foundation. Knows nothing about any particular scene.
+add_library(vkplay_base STATIC
+    app.cpp
+    display_image.cpp
+    gpu.cpp
+    image_io.cpp
+    log.cpp
+    options.cpp
+    platform.cpp
+    presenter.cpp
+    selftest.cpp
+    shader.cpp
+    swapchain.cpp
+    vk_util.cpp
+    vma_impl.cpp
+)
+# Includes are written from src/: "base/gpu.h", "scenes/scenes.h".
+target_include_directories(vkplay_base PUBLIC ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(vkplay_base PUBLIC
+    VK_NO_PROTOTYPES                   # all Vulkan calls go through volk
+    GLFW_INCLUDE_NONE                  # GLFW must not pull in its own GL/Vulkan headers
+    VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
+    VMA_DYNAMIC_VULKAN_FUNCTIONS=0)
+target_link_libraries(vkplay_base
+    PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator
+    PRIVATE stb)
+
+add_executable(test_options tests/test_options.cpp)
+target_link_libraries(test_options PRIVATE vkplay_base)
+add_test(NAME options COMMAND test_options)

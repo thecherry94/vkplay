@@ -1,7 +1,7 @@
 // The images the window shows. Recreated whenever the window changes size.
 #pragma once
 
-#include "gpu.h"
+#include "base/gpu.h"
 
 #include <vector>
 

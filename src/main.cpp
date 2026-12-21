@@ -1,5 +1,8 @@
-#include "app.h"
-#include "options.h"
+// Ties the two halves together: the foundation (src/base) runs whichever
+// scene (src/scenes) was asked for.
+#include "base/app.h"
+#include "base/options.h"
+#include "scenes/scenes.h"
 
 #include <cstdio>
 
@@ -14,5 +17,7 @@ int main(int argc, char** argv)
         std::fputs(usage_text(), stdout);
         return 0;
     }
-    return app_run(parsed.options);
+
+    const std::unique_ptr<Scene> scene = scene_list().front().make();
+    return app_run(parsed.options, *scene);
 }

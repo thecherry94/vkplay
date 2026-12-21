@@ -1,6 +1,6 @@
-#include "gpu.h"
+#include "base/gpu.h"
 
-#include "log.h"
+#include "base/log.h"
 
 #include <GLFW/glfw3.h>
 

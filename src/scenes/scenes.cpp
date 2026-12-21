@@ -1,0 +1,24 @@
+#include "scenes/scenes.h"
+
+#include "scenes/triangle/triangle_scene.h"
+
+namespace {
+
+const SceneEntry kScenes[] = {
+    {"triangle", "one coloured triangle, no vertex buffer", make_triangle_scene},
+};
+
+}   // namespace
+
+std::span<const SceneEntry> scene_list()
+{
+    return kScenes;
+}
+
+const SceneEntry* scene_find(std::string_view name)
+{
+    for (const SceneEntry& entry : kScenes) {
+        if (name == entry.name) return &entry;
+    }
+    return nullptr;
+}
