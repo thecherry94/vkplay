@@ -67,6 +67,7 @@ add_library(vkplay_core STATIC
     src/options.cpp
     src/platform.cpp
     src/renderer.cpp
+    src/swapchain.cpp
     src/vma_impl.cpp
 )
 target_include_directories(vkplay_core PUBLIC src)
@@ -135,3 +136,6 @@ set_tests_properties(screenshot_4k_content PROPERTIES FIXTURES_REQUIRED shot_4k)
 
 vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
+
+# Visible window that resizes, minimises, restores and closes itself.
+vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --validate --selftest)
