@@ -1,7 +1,10 @@
 # vkplay — plain-Vulkan playground
 
-Goal: climb from a triangle to real-time photo-realistic rendering, one
-step at a time, in plain Vulkan. Mostly built by Claude; Philipp steers.
+Goal (Philipp, 2026-12-21): "a highly efficient performant game engine
+capable of reliably rendering bleeding edge graphics that rivals the likes
+of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
+there from a triangle, one step at a time, in plain Vulkan. Mostly built
+by Claude; Philipp steers.
 
 ## The loop
 
@@ -125,12 +128,22 @@ RenderDoc is installed for frame inspection.
 | Step | What | Status |
 |------|------|--------|
 | 0 | Toolchain, self-checking loop, triangle | done (tag `step-0-foundation`) |
-| 1 | Meshes, depth, fly camera, textures, Dear ImGui | next |
-| 2 | glTF scenes with physically based materials, rasterized | |
-| 3 | Ray tracing bring-up: acceleration structures, primary rays, hard shadows | |
-| 4 | Path tracer: PBR materials, HDR environment light, importance sampling, accumulation, tone mapping | |
-| 5 | Real-time: denoising, reprojection, smarter light sampling | |
-| 6 | Larger scenes, many lights, volumes, upscaling | |
+| 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | next (design in `docs/superpowers/specs`) |
+| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode | |
+| 3 | Ray tracing bring-up: acceleration structures, ray-traced shadows, checked against the rasterizer | |
+| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | |
+| 5 | Real-time path-traced lighting: reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
+| 8 | Environment: sky and time of day, volumetric fog and clouds, water | |
+| 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
+| later | The rest of a game engine: gameplay, physics, audio, editor | |
+
+From step 2 on, performance is checked the way images are: frame-time
+numbers for a fixed scene, size and camera, and a regression fails.
+Working target on this laptop GPU: 1080p output, 60 frames per second
+rasterized, 30 or more path-traced with upscaling. `src/base` is the
+engine in embryo: a capability enters it when a scene first needs it.
 
 Each step gets its own short design in `docs/superpowers/specs` before it
 is built. Notes for later steps from the review: the display image is sRGB

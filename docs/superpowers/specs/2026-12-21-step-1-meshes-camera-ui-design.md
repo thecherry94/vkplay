@@ -6,9 +6,14 @@ Builds on: `2026-12-21-vulkan-playground-foundation-design.md` (step 0, done)
 
 ## Intent
 
-Philipp restated the big goal: at some point we have a framework / engine
-that we can use to render photo-realistic graphics in real time. Step 0
-gave us a triangle and a loop in which Claude checks its own images.
+Philipp's goal, in his words: "a highly efficient performant game engine
+capable of reliably rendering bleeding edge graphics that rivals the likes
+of Cyberpunk 2077, Crimson Desert", starting with the rendering
+capabilities. Step 0 gave us a triangle and a loop in which Claude checks
+its own images.
+
+He also wants code and documentation structured so that a book for
+learning all the techniques can be generated from them later.
 
 Step 1 turns the triangle program into something you can move around in:
 textured 3D objects, correct occlusion, a free camera, and an on-screen
@@ -42,6 +47,8 @@ exactly these pieces, so they are built once, as reusable parts of
    plus a place for each scene's own controls.
 5. The reusable parts live in `src/base`; the triangle scene keeps working
    and gets shorter by using them.
+6. The book's raw material exists from now on: a chapter per technique,
+   written while the technique is built, quoting the real code.
 
 ## Non-goals
 
@@ -51,6 +58,9 @@ exactly these pieces, so they are built once, as reusable parts of
 - Scene graph, entity system, material system, render graph.
 - Shader hot reload, gamepad input, saved UI layouts.
 - Setting scene UI values from the command line (added when a test needs it).
+- Generating the book itself (HTML or PDF). This step fixes the source
+  format and keeps it honest; a generator is chosen when there is enough
+  to read.
 
 ## Anti-goals
 
@@ -167,6 +177,27 @@ Philipp handed the how to Claude; Claude picked 1.
 - The UV-grid texture is one we generate ourselves and commit, so there is
   no licence to track.
 
+**The book**
+- `docs/book/` holds the sources: one folder per roadmap step, one Markdown
+  file per technique, numbered in reading order, plus `toc.md`.
+- Every chapter has the same sections: *Why*, *The idea*, *The details*
+  (maths included), *In our code*, *Checking it*, *What went wrong*,
+  *Further reading*.
+- Chapters never paste code. They refer to named regions in the source
+  (`// book-begin: name` … `// book-end: name`) or to whole files; a
+  generator pulls the current text in. A test fails when a reference does
+  not resolve, so the book cannot drift from the code.
+- Figures are screenshots made by the program; the chapter records the
+  exact command, so every figure can be regenerated.
+- *What went wrong* records the real mistakes made while building (step 0
+  already has some: the missing draw-parameters feature, the PATH growth,
+  synchronisation validation being off). It is written in the same commit
+  as the fix, because a later session no longer remembers.
+- One technique per module where the code allows it, with a header comment
+  that states the technique in prose. A git tag per step marks the code
+  state its chapters describe.
+- Step 0 gets its chapters now, as the first use of the format.
+
 **Which GPU counts**
 - The NVIDIA GPU is the gate, as in step 0. Before tagging, Claude runs the
   `shapes` screenshot once on the Intel GPU with validation and looks at
@@ -189,6 +220,8 @@ Philipp handed the how to Claude; Claude picked 1.
   a noisy mix.
 - `--ui --screenshot` differs from the plain screenshot inside the panel
   area and is identical outside it.
+- A chapter that refers to a code region or file that does not exist fails
+  the `book_references` test.
 - `--assets` pointing nowhere: exit code 1 for any scene. A missing texture
   file: exit code 1 with the file named.
 - Everything from step 0 still passes; `--selftest` stays free of
@@ -202,7 +235,10 @@ Philipp handed the how to Claude; Claude picked 1.
 - In the interactive window the fly camera and the panel work (Claude
   checks what it can by script; the feel of the controls is Philipp's to
   judge).
-- `CLAUDE.md` describes the new modules, conventions, options and controls.
+- `CLAUDE.md` describes the new modules, conventions, options and controls,
+  and the book rules.
+- `docs/book` has the chapters for step 0 and step 1, and every reference
+  in them resolves.
 - Committed and tagged `step-1-interactive-core`.
 
 ## Left to the builder
@@ -217,14 +253,24 @@ Philipp handed the how to Claude; Claude picked 1.
 - Descriptor pool for the UI backend; where `imgui.ini` goes or whether it
   is disabled.
 - How the UV-grid PNG is generated.
+- The exact reference syntax inside chapters and how the test checks it.
 - Pixel positions and tolerances of the image checks.
 
-## Roadmap after this step (unchanged)
+## Roadmap after this step (revised for the game-engine goal; Claude's call)
 
-| Step | What | Result |
-|------|------|--------|
-| 2 | glTF scenes, physically based materials, rasterized; scene description, material system, bindless textures | Real models as a preview view |
-| 3 | Ray tracing bring-up: acceleration structures, primary rays, hard shadows | First ray-traced frame |
-| 4 | Path tracer: materials, HDR environment light, importance sampling, accumulation, tone mapping | First photo-real stills |
-| 5 | Real-time: denoising, reprojection, smarter light sampling | Photo-real while moving |
-| 6 | Larger scenes, many lights, volumes, upscaling | As far as 8 GB takes us |
+| Step | What |
+|------|------|
+| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode |
+| 3 | Ray tracing bring-up: acceleration structures, ray-traced shadows, checked against the rasterizer |
+| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against |
+| 5 | Real-time path-traced lighting: reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes |
+| 8 | Environment: sky and time of day, volumetric fog and clouds, water |
+| 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output |
+| later | The rest of a game engine: gameplay, physics, audio, editor |
+
+Each step gets its own design. From step 2 on, performance is checked the
+way images are: frame-time numbers for a fixed scene, size and camera, and
+a regression fails. Working target on this laptop GPU: 1080p output, 60
+frames per second rasterized, 30 or more path-traced with upscaling.
