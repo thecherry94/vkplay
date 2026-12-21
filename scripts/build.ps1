@@ -1,0 +1,61 @@
+# Configure and build vkplay from a plain PowerShell.
+#   scripts/build.ps1                    debug build
+#   scripts/build.ps1 -Test              debug build + tests
+#   scripts/build.ps1 -Preset release    release build
+#   scripts/build.ps1 -Clean             wipe the preset's build directory first
+param(
+    [ValidateSet('debug', 'release')][string]$Preset = 'debug',
+    [switch]$Test,
+    [switch]$Clean
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+
+# Shells started before the toolchain was installed do not see the new PATH
+# or VULKAN_SDK, so read both from the registry.
+$registryPath = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                [Environment]::GetEnvironmentVariable('Path', 'User')
+$env:Path = $registryPath + ';' + $env:Path
+$sdk = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
+if ($sdk) { $env:VULKAN_SDK = $sdk }
+if (-not $env:VULKAN_SDK -or -not (Test-Path $env:VULKAN_SDK)) {
+    Write-Host 'build.ps1: VULKAN_SDK is not set. Run scripts/setup-toolchain.ps1.' -ForegroundColor Red
+    exit 1
+}
+
+# Load the x64 MSVC environment (compiler, linker, Windows SDK).
+if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = $null
+    if (Test-Path $vswhere) {
+        $vs = & $vswhere -latest -prerelease -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    }
+    if (-not $vs) {
+        Write-Host 'build.ps1: no Visual Studio with the C++ tools found. Run scripts/setup-toolchain.ps1.' -ForegroundColor Red
+        exit 1
+    }
+    $env:Path += ';' + (Split-Path -Parent $vswhere)   # VsDevCmd calls vswhere itself
+    Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+    Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
+}
+
+Push-Location $root
+try {
+    if ($Clean) {
+        $dir = Join-Path $root "build\$Preset"
+        if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+    }
+    cmake --preset $Preset
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    cmake --build --preset $Preset
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($Test) {
+        ctest --preset $Preset
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+}
+finally {
+    Pop-Location
+}
+exit 0
