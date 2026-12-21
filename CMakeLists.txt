@@ -116,7 +116,7 @@ vkplay_run_test(assets_bad_dir CODE 1 REGEX "no-such-assets" WORKDIR ${TEST_OUT}
     ARGS --scene triangle --assets no-such-assets --screenshot ${TEST_OUT}/assets_bad_dir.png)
 
 # Visible window that resizes, minimises, restores and closes itself.
-vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --validate --selftest)
+vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --scene shapes --validate --selftest)
 
 # book-begin: self-check-tests
 # The self-check itself: a validation error must end in exit code 3, and

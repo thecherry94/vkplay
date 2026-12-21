@@ -1,0 +1,65 @@
+#include "base/buffer.h"
+
+#include "base/log.h"
+
+bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible, GpuBuffer& out)
+{
+    const VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = usage,
+    };
+    VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
+    if (host_visible) {
+        // Written front to back, never read: lets the allocator pick
+        // write-combined memory. Mapped for the buffer's whole life.
+        alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    }
+    VmaAllocationInfo info = {};
+    const VkResult result = vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info);
+    if (result != VK_SUCCESS) {
+        log_error("cannot create a buffer of {} bytes (VkResult {})", size, static_cast<int>(result));
+        out = {};
+        return false;
+    }
+    out.mapped = host_visible ? info.pMappedData : nullptr;
+    out.size = size;
+    return true;
+}
+
+// book-begin: staging-upload
+bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out)
+{
+    GpuBuffer staging;
+    if (!buffer_create(gpu, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return false;
+
+    bool ok = buffer_write(gpu, staging, data, size) &&
+              buffer_create(gpu, size, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out);
+    if (ok) {
+        ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+            const VkBufferCopy region = {.size = size};
+            vkCmdCopyBuffer(cmd, staging.buffer, out.buffer, 1, &region);
+        });
+        if (!ok) buffer_destroy(gpu, out);
+    }
+    buffer_destroy(gpu, staging);
+    return ok;
+}
+// book-end: staging-upload
+
+bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size)
+{
+    // Copies and, where the memory type needs it, flushes.
+    const VkResult result = vmaCopyMemoryToAllocation(gpu.allocator, data, buffer.allocation, 0, size);
+    if (result != VK_SUCCESS) {
+        log_error("cannot write {} bytes to a buffer (VkResult {})", size, static_cast<int>(result));
+        return false;
+    }
+    return true;
+}
+
+void buffer_destroy(Gpu& gpu, GpuBuffer& buffer)
+{
+    if (buffer.buffer) vmaDestroyBuffer(gpu.allocator, buffer.buffer, buffer.allocation);
+    buffer = {};
+}

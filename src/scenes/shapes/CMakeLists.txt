@@ -1,0 +1,41 @@
+target_sources(vkplay_scenes PRIVATE shapes_scene.cpp)
+
+vkplay_compile_shaders(shapes_shaders shapes.slang)
+add_dependencies(vkplay_scenes shapes_shaders)
+
+# Tests: render with a hidden window, then inspect the PNG. check_shapes
+# makes its assertions about points in the world and finds their pixels
+# with the renderer's own camera maths, so it needs the pose it was shot from.
+add_executable(check_shapes check_shapes.cpp)
+target_link_libraries(check_shapes PRIVATE vkplay_base)
+
+set(SHAPES_START_POSE "0,1.5,4,0,-12")   # ShapesScene::start_pose()
+
+# shapes_test(<name> <width> <height> <pose> <mode> [extra vkplay args...])
+# adds the test <name> (render) and <name>_content (inspect).
+function(shapes_test name width height pose mode)
+    vkplay_run_test(${name} CODE 0 WORKDIR ${TEST_OUT}
+        ARGS --scene shapes --validate --size ${width}x${height} --screenshot ${TEST_OUT}/${name}.png ${ARGN})
+    add_test(NAME ${name}_content
+        COMMAND check_shapes ${TEST_OUT}/${name}.png ${width} ${height} ${pose} ${mode})
+    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name}_png)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name}_png)
+endfunction()
+
+# The scene's own start pose.
+shapes_test(shapes_start 1280 720 ${SHAPES_START_POSE} start)
+
+# From behind: the sphere is now in front of the cube, so occlusion is the
+# depth buffer's doing and not the drawing order's.
+shapes_test(shapes_back 1280 720 "0,1.5,-5,180,-12" back --camera 0,1.5,-5,180,-12)
+
+# A tall image: nothing may be stretched, the same world points must be hit.
+shapes_test(shapes_tall 400 900 ${SHAPES_START_POSE} start)
+
+# From 200 m straight above, 64x64: every pixel covers several ground squares.
+shapes_test(shapes_mips 64 64 "3,200,3,0,-90" mips --camera 3,200,3,0,-90)
+
+# The assets folder exists but the texture is not in it.
+file(MAKE_DIRECTORY ${TEST_OUT}/empty_assets)
+vkplay_run_test(shapes_missing_texture CODE 1 REGEX "uv_grid.png" WORKDIR ${TEST_OUT}
+    ARGS --scene shapes --assets ${TEST_OUT}/empty_assets --screenshot ${TEST_OUT}/shapes_missing_texture.png)

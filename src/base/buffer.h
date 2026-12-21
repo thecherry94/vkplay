@@ -1,0 +1,25 @@
+// GPU buffers: vertex and index data, uniform data, staging copies.
+#pragma once
+
+#include "base/gpu.h"
+
+struct GpuBuffer {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VmaAllocation allocation = VK_NULL_HANDLE;
+    void* mapped = nullptr;      // set for host-visible buffers only
+    VkDeviceSize size = 0;
+};
+
+// host_visible = the CPU writes to it directly (uniform data that changes
+// every frame, staging copies). Otherwise the buffer lives in GPU memory
+// and is filled through buffer_create_with_data.
+bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible, GpuBuffer& out);
+
+// A GPU-memory buffer with these contents: the data is written to a
+// temporary host-visible buffer and copied across. Blocks until done.
+bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out);
+
+// Writes to the start of a host-visible buffer.
+bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size);
+
+void buffer_destroy(Gpu& gpu, GpuBuffer& buffer);

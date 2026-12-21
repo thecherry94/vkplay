@@ -2,12 +2,15 @@
 add_library(vkplay_base STATIC
     app.cpp
     assets.cpp
+    buffer.cpp
     camera.cpp
     display_image.cpp
     gpu.cpp
+    image.cpp
     image_io.cpp
     log.cpp
     mesh_data.cpp
+    mesh_gpu.cpp
     options.cpp
     pipeline.cpp
     platform.cpp

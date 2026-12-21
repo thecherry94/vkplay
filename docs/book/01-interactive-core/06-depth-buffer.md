@@ -1,0 +1,89 @@
+# The depth buffer
+
+## Why
+
+Triangles are drawn in whatever order they come. Without further
+measures the one drawn last wins every pixel it covers, whether it is in
+front or behind. Sorting objects back to front is slow, and impossible
+when two objects interpenetrate. The picture has to come out right for
+any drawing order.
+
+## The idea
+
+Keep a second image of the same size as the picture that stores, per
+pixel, how far away the surface currently shown there is. Before a new
+fragment is written, its depth is compared with the stored one: if it is
+nearer it replaces colour and depth, otherwise it is discarded. After
+all triangles, every pixel shows the nearest surface.
+
+## The details
+
+**Reversed.** Following the projection chapter, nearer means a *greater*
+depth value. The buffer is cleared to 0 (infinitely far), and the test
+passes when the new value is greater or equal.
+
+**Format.** 32-bit float, the format reversed depth needs.
+
+**It belongs to the scene, and to a size.** The depth buffer must match
+the picture's size, so the scene recreates it whenever the foundation
+reports a new size. The foundation guarantees the GPU is idle at that
+moment, so the old image can be destroyed at once.
+
+**Not every renderer needs one** (a path tracer finds the nearest
+surface per ray instead), which is why the scene owns it and not the
+foundation.
+
+**Nothing is kept between frames.** Each frame starts from "undefined"
+contents, clears, and does not store the result afterwards. Telling the
+GPU that old contents are not needed and new ones need not be kept lets
+it skip work, which matters most on tile-based GPUs.
+
+**The pipeline must know.** Depth test, depth write and the depth format
+are part of the pipeline. A pipeline built without a depth format cannot
+be used while a depth image is bound, and the reverse.
+
+**Early testing.** Because our fragment shaders do not change depth, the
+GPU can test before running them and skip the shading of hidden
+fragments. Drawing roughly front to back therefore saves time, though it
+never changes the picture.
+
+## In our code
+
+Creating it, at every size change:
+
+{{code: src/scenes/shapes/shapes_scene.cpp#depth-create}}
+
+Using it in a frame:
+
+{{code: src/scenes/shapes/shapes_scene.cpp#depth-use}}
+
+The pipeline side is in the pipelines chapter
+({{code: src/base/pipeline.cpp#pipeline-state}}).
+
+## Checking it
+
+The scene draws ground, cube, sphere, always in that order. From the
+front the cube is nearer and must hide part of the sphere although the
+sphere is drawn later; from behind the sphere must hide part of the
+cube. Both views are tests (`shapes_start`, `shapes_back`), each
+asserting the colour at a world point that is covered in one view.
+
+{{figure: figures/01-shapes-back.png}}
+
+    build/debug/vkplay.exe --scene shapes --size 960x540 --camera 0,1.5,-5,180,-12 --screenshot docs/book/figures/01-shapes-back.png
+
+Resizing is covered by `--selftest`, which now runs this scene: the
+depth buffer is recreated at 800×600 and 1600×900 under validation.
+
+## What went wrong
+
+Nothing. The three places that must agree on "reversed" (the projection
+matrix, the clear value, the comparison) were written from one stated
+convention, and the first render was correct. Had one of them been the
+conventional way round, the picture would have been only sky: every
+fragment failing against a buffer cleared to "nearest".
+
+## Further reading
+
+- Vulkan specification, "Depth Test"
+- Edwin Catmull's 1974 thesis, where the z-buffer first appears

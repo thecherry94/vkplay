@@ -6,6 +6,9 @@
 // (0, 0) is the top-left corner of the image.
 #pragma once
 
+#include "base/buffer.h"
+#include "base/pipeline.h"
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -36,3 +39,23 @@ MeshData mesh_sphere(float radius, uint32_t segments, uint32_t rings);
 // Square in the y = 0 plane, facing up, `size` on a side, centred at the
 // origin. The texture repeats `uv_repeat` times across it.
 MeshData mesh_plane(float size, float uv_repeat);
+
+// ---- On the GPU ------------------------------------------------------------
+
+// How `Vertex` is laid out, for graphics_pipeline_create. Shader inputs:
+// location 0 position, 1 normal, 2 texture coordinate.
+VertexLayout mesh_vertex_layout();
+
+struct Mesh {
+    GpuBuffer vertices;
+    GpuBuffer indices;
+    uint32_t index_count = 0;
+};
+
+// Copies the mesh into GPU memory. Blocks until done.
+bool mesh_upload(Gpu& gpu, const MeshData& data, Mesh& out);
+void mesh_destroy(Gpu& gpu, Mesh& mesh);
+
+// Binds the mesh's buffers and draws it. Pipeline, descriptors and push
+// constants must be bound already.
+void mesh_draw(VkCommandBuffer cmd, const Mesh& mesh);

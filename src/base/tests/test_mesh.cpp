@@ -1,5 +1,6 @@
 // Unit tests for the mesh generators and image reading. No GPU needed.
 // Plain executable: returns the failure count.
+#include "base/image.h"
 #include "base/image_io.h"
 #include "base/mesh.h"
 
@@ -17,7 +18,7 @@ static int g_failures = 0;
         }                                                                        \
     } while (0)
 
-static bool near(float a, float b, float eps = 1e-4f)
+static bool close_to(float a, float b, float eps = 1e-4f)
 {
     return std::fabs(a - b) <= eps;
 }
@@ -25,7 +26,7 @@ static bool near(float a, float b, float eps = 1e-4f)
 static bool normals_are_unit(const MeshData& mesh)
 {
     for (const Vertex& v : mesh.vertices) {
-        if (!near(glm::length(v.normal), 1.0f)) return false;
+        if (!close_to(glm::length(v.normal), 1.0f)) return false;
     }
     return true;
 }
@@ -66,8 +67,8 @@ static void cube_is_well_formed()
     CHECK(normals_are_unit(cube));
     CHECK(triangles_face_outward(cube));
     for (const Vertex& v : cube.vertices) {
-        CHECK(near(std::fabs(v.position.x), 1.0f) && near(std::fabs(v.position.y), 1.0f) &&
-              near(std::fabs(v.position.z), 1.0f));
+        CHECK(close_to(std::fabs(v.position.x), 1.0f) && close_to(std::fabs(v.position.y), 1.0f) &&
+              close_to(std::fabs(v.position.z), 1.0f));
         CHECK(v.uv.x >= 0.0f && v.uv.x <= 1.0f && v.uv.y >= 0.0f && v.uv.y <= 1.0f);
     }
 }
@@ -79,7 +80,7 @@ static void cube_side_textures_are_upright()
     const MeshData cube = mesh_cube(1.0f);
     for (const Vertex& v : cube.vertices) {
         if (std::fabs(v.normal.y) > 0.5f) continue;
-        CHECK(near(v.uv.y, v.position.y > 0.0f ? 0.0f : 1.0f));
+        CHECK(close_to(v.uv.y, v.position.y > 0.0f ? 0.0f : 1.0f));
     }
 }
 
@@ -92,8 +93,8 @@ static void sphere_is_well_formed()
     CHECK(normals_are_unit(sphere));
     CHECK(triangles_face_outward(sphere));
     for (const Vertex& v : sphere.vertices) {
-        CHECK(near(glm::length(v.position), 0.5f));
-        CHECK(near(glm::length(v.position - v.normal * 0.5f), 0.0f));   // normal = direction from the centre
+        CHECK(close_to(glm::length(v.position), 0.5f));
+        CHECK(close_to(glm::length(v.position - v.normal * 0.5f), 0.0f));   // normal = direction from the centre
     }
 }
 
@@ -105,13 +106,13 @@ static void plane_is_well_formed()
     CHECK(indices_are_valid(plane));
     float max_u = 0.0f, max_v = 0.0f;
     for (const Vertex& v : plane.vertices) {
-        CHECK(near(v.position.y, 0.0f));
-        CHECK(near(std::fabs(v.position.x), 10.0f) && near(std::fabs(v.position.z), 10.0f));
-        CHECK(near(v.normal.y, 1.0f));
+        CHECK(close_to(v.position.y, 0.0f));
+        CHECK(close_to(std::fabs(v.position.x), 10.0f) && close_to(std::fabs(v.position.z), 10.0f));
+        CHECK(close_to(v.normal.y, 1.0f));
         max_u = std::max(max_u, v.uv.x);
         max_v = std::max(max_v, v.uv.y);
     }
-    CHECK(near(max_u, 10.0f) && near(max_v, 10.0f));
+    CHECK(close_to(max_u, 10.0f) && close_to(max_v, 10.0f));
     // Counter-clockwise seen from above.
     for (size_t i = 0; i < 6; i += 3) {
         const glm::vec3 a = plane.vertices[plane.indices[i]].position;
@@ -154,8 +155,18 @@ static void read_image_fails_for_a_missing_file()
     CHECK(!read_image("no-such-file.png", w, h, rgba));
 }
 
+static void mip_levels_halve_down_to_one()
+{
+    CHECK(mip_level_count(1, 1) == 1);
+    CHECK(mip_level_count(2, 2) == 2);
+    CHECK(mip_level_count(128, 128) == 8);
+    CHECK(mip_level_count(512, 256) == 10);
+    CHECK(mip_level_count(3, 5) == 3);       // 5 -> 2 -> 1
+}
+
 int main()
 {
+    mip_levels_halve_down_to_one();
     cube_is_well_formed();
     cube_side_textures_are_upright();
     sphere_is_well_formed();

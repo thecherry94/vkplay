@@ -13,3 +13,8 @@
 1. [The camera](01-interactive-core/01-camera.md)
 2. [Projection and reversed depth](01-interactive-core/02-projection-reversed-z.md)
 3. [Pipelines](01-interactive-core/03-pipelines.md)
+4. [Meshes](01-interactive-core/04-meshes.md)
+5. [Textures and mipmaps](01-interactive-core/05-textures-and-mipmaps.md)
+6. [The depth buffer](01-interactive-core/06-depth-buffer.md)
+7. [Getting data to shaders](01-interactive-core/07-binding-data.md)
+8. [First light](01-interactive-core/08-simple-lighting.md)
