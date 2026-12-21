@@ -95,6 +95,7 @@ add_executable(vkplay src/main.cpp)
 target_link_libraries(vkplay PRIVATE vkplay_base vkplay_scenes)
 
 add_subdirectory(src/scenes)
+add_subdirectory(tools)
 
 # ---- Tests of the program as a whole --------------------------------------
 # (Tests of one scene live in that scene's folder.)

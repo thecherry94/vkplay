@@ -1,0 +1,3 @@
+# Small programs that produce files we commit. Not part of the renderer.
+add_executable(make_uv_grid make_uv_grid.cpp)
+target_link_libraries(make_uv_grid PRIVATE vkplay_warnings stb)

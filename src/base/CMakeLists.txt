@@ -7,6 +7,7 @@ add_library(vkplay_base STATIC
     gpu.cpp
     image_io.cpp
     log.cpp
+    mesh_data.cpp
     options.cpp
     pipeline.cpp
     platform.cpp
@@ -37,3 +38,7 @@ add_test(NAME options COMMAND test_options)
 add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
+
+add_executable(test_mesh tests/test_mesh.cpp)
+target_link_libraries(test_mesh PRIVATE vkplay_base)
+add_test(NAME mesh COMMAND test_mesh)

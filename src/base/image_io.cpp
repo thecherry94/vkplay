@@ -2,8 +2,27 @@
 
 #include "base/log.h"
 
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#include <stb_image.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
+
+bool read_image(const std::filesystem::path& file, uint32_t& width, uint32_t& height, std::vector<uint8_t>& rgba)
+{
+    int w = 0, h = 0, channels = 0;
+    stbi_uc* data = stbi_load(file.string().c_str(), &w, &h, &channels, 4);   // 4: always RGBA
+    if (!data) {
+        log_error("cannot read image '{}': {}", file.string(), stbi_failure_reason());
+        return false;
+    }
+    width = static_cast<uint32_t>(w);
+    height = static_cast<uint32_t>(h);
+    rgba.assign(data, data + static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
+    stbi_image_free(data);
+    return true;
+}
 
 bool write_png(const std::filesystem::path& file, uint32_t width, uint32_t height, const uint8_t* rgba)
 {
