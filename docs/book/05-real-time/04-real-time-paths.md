@@ -70,11 +70,40 @@ court, against paths of up to twelve surfaces:
 We take three. The missing light is a real error, not noise, and the
 reference shows it only if it is told to stop there as well.
 
-**Not ending early.** Chance could end a path at its second surface, as
-early roulette does in [Faster paths](02-faster-paths.md). Without it the
-filtered pictures of six views have 3 % less error: 15.3 instead of 15.9.
-The price is time: 3.3 ms instead of 2.6 with `fast_roulette=1`. The
-triangles in one piece and the coarser textures of that chapter are used.
+**Ending early, but not too early.** Chance ends weak paths here from the second surface
+on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on with a chance
+equal to its share of the light, so a path that carries a fifth survives in one of five
+cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
+Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
+that swims. So a path lives on with *twice* its share, at most with certainty. What
+that brings, with one ray for all lights and close lamps first ([One ray for all
+lights](11-one-ray-for-all-lights.md)):
+
+| lives on with | passage: rays | swim | night lane: rays | swim | copper jug: rays | swim |
+|---|---|---|---|---|---|---|
+| certainty | 5.19 | 2.23 | 5.46 | 1.03 | 6.09 | 1.30 |
+| its share | 3.69 | 2.51 | 3.61 | 1.10 | 4.58 | 1.52 |
+| 1.5 times | 4.11 | 2.37 | 3.84 | 1.06 | 4.99 | 1.40 |
+| **twice** | 4.39 | 2.30 | 4.04 | 1.05 | 5.24 | 1.35 |
+| 3 times | 4.70 | 2.28 | 4.36 | 1.04 | 5.53 | 1.31 |
+
+Rays per pixel, and swim over blocks of 8×8 pixels in steps of 255: the noise alone, from
+two films with different random numbers (`realtime_on_cpu --noise 24`, 40 frames of 160x90
+pixels at 11 degrees, two pairs of films each, which differ by 0.1 in the passage and by 0.02
+elsewhere). Twice the share takes back three quarters of what
+early ending costs, and keeps between half and three quarters of the rays it saves.
+
+{{code: src/base/shaders/realtime_paths.slang#longer-life}}
+
+GAP: time and films on the GPU with twice the share.
+
+Cleverer rules were no better. With twice the share at the second surface and once at the third,
+or the other way round, the swim was what one factor for both reaches with as many rays, or
+more. In another rule, paths that had found light already ended sooner, and those that had found
+none lived longer: more swim for the same rays. And paths that leave a *smooth* surface could always
+live on, because the filter can do little there. At the jug that took away all of the loss, but
+with 5.74 rays, where three times the share needs 5.53 for 1.31. In the lane it cost 0.32 rays
+per pixel for 1.4 % less swim.
 
 **Limits.** One frame traces at most 100 million rays, one dispatch at most
 a million pieces of path, whatever the settings say. Large pictures are cut
