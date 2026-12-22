@@ -83,10 +83,10 @@ Comparison compare(const FloatImage& picture, const Reference& reference, const 
     c.differs = c.broken_pixels > 0;
     if (c.differs) return c;
 
-    const auto judge = [&](RegionResult& r, double variance, double reference_variance, double allowance) {
+    const auto judge = [&](RegionResult& r, double variance, double reference_variance, double allowance, double faint) {
         r.error = std::sqrt(variance);
         r.reference_error = std::sqrt(reference_variance);
-        const double difference = r.picture - r.reference, allowed = allowance * std::abs(r.reference);
+        const double difference = r.picture - r.reference, allowed = allowance * std::abs(r.reference) + faint;
         const double beyond = std::max(std::abs(difference) - allowed, 0.0);
         r.z = beyond == 0.0 ? 0.0 : std::copysign(beyond / std::max(r.error, 1e-12), difference);
         c.worst = std::max(c.worst, std::abs(r.z));
@@ -140,12 +140,15 @@ Comparison compare(const FloatImage& picture, const Reference& reference, const 
         noisier = ratios[ratios.size() / 2];
     }
 
+    double light[3] = {};       // of the whole reference
+    for (size_t i = 0; i < noise.size(); ++i) light[c.regions[i].channel] += noise[i].share * std::abs(c.regions[i].reference);
+
     double whole_variance[3] = {}, whole_reference_variance[3] = {};
     for (size_t i = 0; i < noise.size(); ++i) {
         const Noise& v = noise[i];
         RegionResult& r = c.regions[i];
         const double variance = std::max(v.seen, noisier * v.reference);
-        judge(r, variance, v.reference, rules.region_allowance);
+        judge(r, variance, v.reference, rules.region_allowance, rules.faint * light[r.channel]);
         RegionResult& w = c.whole[r.channel];
         w.channel = r.channel;
         w.picture += v.share * r.picture;
@@ -155,7 +158,7 @@ Comparison compare(const FloatImage& picture, const Reference& reference, const 
     }
     for (int channel = 0; channel < 3; ++channel) {
         RegionResult& w = c.whole[channel];
-        judge(w, whole_variance[channel], whole_reference_variance[channel], rules.allowance);
+        judge(w, whole_variance[channel], whole_reference_variance[channel], rules.allowance, 0.0);
         // 1.28 more, so that noise the other way hides it only once in ten.
         // The noisiest colour counts: a mistake may show in that one alone.
         if (w.reference > 0.0) c.detectable = std::max(c.detectable, rules.allowance + (c.limit + 1.2816) * w.error / w.reference);

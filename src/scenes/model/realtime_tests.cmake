@@ -23,7 +23,8 @@ set(realtime_light_sky --set sun_strength=0)
 set(realtime_light_dark --set sun_strength=0 --environment ${REFERENCE_MODELS}/black.hdr)
 set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/white.hdr)
 
-# realtime_converges(<scene> [number of a deliberate mistake])
+# realtime_converges(<scene> [number of a deliberate mistake | by_chance])
+# by_chance: lamps are not chosen on purpose.
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -35,7 +36,10 @@ function(realtime_converges name)
     set(settings --size ${REFERENCE_SIZE} --set rt_sum=1 --set rt_bounces=${bounces} ${realtime_light_${scene_light}})
     set(end is_right)
     set(suffix ${name})
-    if(ARGN)
+    if(ARGN STREQUAL "by_chance")
+        list(APPEND settings --set lights=0)
+        set(suffix ${name}_by_chance)
+    elseif(ARGN)
         list(APPEND settings --set break=${ARGN})
         set(end is_caught)
         set(suffix break_${ARGN})
@@ -52,20 +56,30 @@ function(realtime_converges name)
         set(file ${cpu})
         set(allowance 0.004)
         set(must_find 0.006)    # what is allowed, and 0.2 % for the noise
+        set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
             if(name MATCHES "^(floor|mirror|sheet|metals|rough)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
+            if(name STREQUAL "relief")
+                # Small pictures: a pixel covers three texels of the bumps. The rasterizer
+                # reads a coarser mip level there, the reference never does. Imitated on
+                # the CPU, one region gets 1.4 % brighter, the picture 0.2 %.
+                set(regions --region-allowance 0.02)
+            endif()
         endif()
-        if(name MATCHES "^(squares|squares2|panel|lamps|lamps1)$")
-            set(must_find 0.014)        # small lamps, found by chance only
+        if(name MATCHES "^(panel|lamps|lamps1)$")
+            set(must_find 0.009)        # small lamps
         endif()
-        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance} --must-find ${must_find})
+        if(suffix MATCHES "by_chance$")
+            set(must_find 0.014)        # they are noisier still
+        endif()
+        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance} ${regions} --must-find ${must_find})
         set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test})
         set_tests_properties(${test}_${end} PROPERTIES FIXTURES_REQUIRED ${test})
-        if(ARGN)
+        if(end STREQUAL "is_caught")
             set_tests_properties(${test}_${end} PROPERTIES PASS_REGULAR_EXPRESSION "pictures DIFFER")
         endif()
     endforeach()
@@ -77,6 +91,13 @@ endforeach()
 realtime_converges(corner 60)
 realtime_converges(floor 62)
 realtime_converges(sheet 63)
+# Lamps, found by chance as the paths did before they had a list of them; and
+# the mistakes of lights.slang.
+realtime_converges(lamps by_chance)
+realtime_converges(squares by_chance)
+foreach(mistake 80 81 82 83)
+    realtime_converges(lamps ${mistake})
+endforeach()
 # book-end: converges
 
 # The same noise in every frame (61) does not change what the mean of the
@@ -89,7 +110,7 @@ foreach(mistake 0 61)
         set(file ${TEST_OUT}/${name}.pfm)
         if(where STREQUAL "cpu")
             add_test(NAME ${name} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/metals.gltf ${scene_pose} ${settings}
-                --set break=${mistake} --frames 512 --out ${file})
+                --set break=${mistake} --exact 1 --frames 512 --out ${file})
             set_tests_properties(${name} PROPERTIES PROCESSORS 8 TIMEOUT 120)
             set(right realtime_cpu_metals)
         else()

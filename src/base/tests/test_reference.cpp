@@ -267,6 +267,27 @@ static void test_compare()
     for (float& v : rare.variance.rgb) v = 0.0f;   // a reference without noise: then it is a real difference
     CHECK(!compare(lucky, rare).same);
 
+    // An almost black region, where one pixel has met a rare path: many
+    // standard errors, but nothing that any eye or screen could show. A
+    // difference that could be seen is still one.
+    FloatImage speck = picture;
+    Reference night = reference;
+    for (int y = 32; y < 48; ++y) {
+        for (int x = 48; x < 64; ++x) {
+            for (int k = 0; k < 3; ++k) {
+                const size_t at = size_t(y * 128 + x) * 3 + size_t(k);
+                night.mean.rgb[at] = 1e-6f;
+                night.variance.rgb[at] = 1e-18f;
+                speck.rgb[at] = 5e-6f;
+            }
+        }
+    }
+    CHECK(compare(speck, night).same);
+    for (int y = 32; y < 48; ++y) {
+        for (int x = 48; x < 64; ++x) speck.rgb[size_t(y * 128 + x) * 3] = 5e-4f;
+    }
+    CHECK(compare(speck, night).differs);
+
     // 1 % too bright under noise of 50 % per pixel: no difference stands out,
     // and yet the picture must not count as right.
     const auto noisy = [&] { return uniform() < 0.5 ? 0.5 : 1.5; };
