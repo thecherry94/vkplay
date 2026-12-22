@@ -623,6 +623,7 @@ constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NV
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
+constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
@@ -1057,6 +1058,7 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
+    if (break_ == kBreakDrawOrder) std::ranges::stable_partition(visible, [](const ModelDraw* d) { return !d->masked; });
 
     // Depth first: cheap, without any material. The second time round only
     // the nearest surface of each pixel passes the depth test, and textures

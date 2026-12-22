@@ -76,7 +76,7 @@ struct Model {
     GpuBuffer indices, materials, instances;
     std::vector<GpuImage> textures;
     std::vector<VkSampler> samplers;
-    std::vector<ModelDraw> draws;      // opaque ones first
+    std::vector<ModelDraw> draws;      // what stands still, then what can move; of both, opaque ones first
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     glm::vec3 min = {}, max = {};
 };

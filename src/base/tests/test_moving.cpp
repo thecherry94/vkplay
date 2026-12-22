@@ -75,6 +75,29 @@ static void test_still()
     CHECK(scene.nodes.empty() && u.list().empty() && accel_moving_problem(u.list(), u.checked()).empty());
 }
 
+// What stands still does not say how far it has come: it leaves the image of
+// that alone. So nothing that moves may have been drawn before it, or a still
+// leaf in front of a moving thing takes over its movement.
+static void test_order()
+{
+    ModelData data;
+    CHECK(model_load(fs::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", data));
+    const uint32_t first_moving = static_cast<uint32_t>(data.instances.size()) - data.moving_instances;
+    int still_masked = 0, moving = 0, late = 0, masked_early = 0;
+    bool seen_masked[2] = {};
+    for (const ModelDraw& draw : model_draws(data)) {
+        const bool moves = draw.instance >= first_moving;
+        moving += moves;
+        still_masked += !moves && draw.masked;
+        late += !moves && moving > 0;
+        // Within each, parts with holes last: they are slower, and more of them is hidden by then.
+        masked_early += !draw.masked && seen_masked[moves];
+        seen_masked[moves] = seen_masked[moves] || draw.masked;
+    }
+    std::printf("order: %d moving parts, %d still ones with holes, %d still ones drawn after something that moves\n", moving, still_masked, late);
+    CHECK(moving > 0 && still_masked > 0 && late == 0 && masked_early == 0);
+}
+
 static void test_steps()
 {
     Uploaded u(busy_file());
@@ -311,6 +334,7 @@ int main(int argc, char** argv)
     g_out = argv[1];
     fs::create_directories(g_out);
     test_still();
+    test_order();
     test_steps();
     test_hidden();
     test_mistakes();

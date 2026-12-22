@@ -85,7 +85,12 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
         world_box(instance.world, p.min, p.max, draw.min, draw.max);
         draws.push_back(draw);
     }
+    // Parts with holes last: they are slower, and by then more of them is hidden.
+    // But first of all what stands still: it leaves the image `moved` of the
+    // G-buffer alone, so nothing may be in there yet where it covers something.
+    const size_t first_moving = data.instances.size() - data.moving_instances;
     std::stable_partition(draws.begin(), draws.end(), [](const ModelDraw& d) { return !d.masked; });
+    std::stable_partition(draws.begin(), draws.end(), [&](const ModelDraw& d) { return d.instance < first_moving; });
     return draws;
 }
 

@@ -20,6 +20,9 @@
 //   grower  0.6 at (1.9, 1.2, -4), plain blue, up to 1.8 times as large
 //   flipper 0.5 x 0.5 x 0.05 at (0.4, 2, -4): its width goes from 1 to -1 and
 //           back, so for a moment it is nothing, and then its own mirror image
+//   slat    0.12 x 0.7 x 0.02 at (0.8, 0.55, -1.6), and it stands still, in front
+//           of the slider's way. Its material may have holes but has none, so its
+//           outline is the same for rays and rasterizer
 // In moving_lamps two lamps are the only light, for paths that choose lamps:
 //   still   0.3 x 0.05 x 0.3 at (-0.8, 1.2, -2), warm
 //   slider  the same, bluish, from x = 0 to 1.6 and back in 4 seconds
@@ -199,10 +202,11 @@ bool write_moving_scene(const std::filesystem::path& dir)
     add_mesh(box({0.35f, 0.35f, 0.35f}), 3);
     add_mesh(box({0.6f, 0.6f, 0.6f}), 4);
     add_mesh(box({0.5f, 0.5f, 0.05f}), 1);
+    add_mesh(box({0.12f, 0.7f, 0.02f}), 5);
     std::string json = R"({
   "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
   "scene": 0,
-  "scenes": [{"nodes": [0, 1, 2, 4, 5, 6]}],
+  "scenes": [{"nodes": [0, 1, 2, 4, 5, 6, 7]}],
   "nodes": [
     {"name": "ground", "mesh": 0},
     {"name": "wall", "mesh": 1, "translation": [0, 1.25, -6.05]},
@@ -210,14 +214,16 @@ bool write_moving_scene(const std::filesystem::path& dir)
     {"name": "lamp", "mesh": 3, "translation": [0.675, 0.2, 0]},
     {"name": "slider", "mesh": 4, "translation": [-0.2, 0.5, -2]},
     {"name": "grower", "mesh": 5, "translation": [1.9, 1.2, -4]},
-    {"name": "flipper", "mesh": 6, "translation": [0.4, 2, -4]}
+    {"name": "flipper", "mesh": 6, "translation": [0.4, 2, -4]},
+    {"name": "slat", "mesh": 7, "translation": [0.8, 0.55, -1.6]}
   ],
   "materials": [
     {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "squares", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "lamp", "emissiveFactor": [1, 0.7, 0.3], "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "slider", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 1}},
-    {"name": "grower", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+    {"name": "grower", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "slat", "alphaMode": "MASK", "pbrMetallicRoughness": {"baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}}
   ],
   "textures": [{"source": 0}, {"source": 1}],
 )";
