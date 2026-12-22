@@ -10,7 +10,8 @@
 # From harmless to demanding: gpu_accel_moving, moving_gpu_small,
 # moving_gpu_rays_*, moving_gpu_clock*, moving_gpu_culling*, path_gpu_moving*,
 # moving_gpu_sum*, moving_gpu_light, moving_gpu_lamps*, moving_gpu_frames*, taa_things*,
-# moving_gpu_dlss, moving_gpu_reconstruction, moving_gpu_selftest.
+# moving_gpu_dlss*, moving_gpu_reconstruction, moving_gpu_lane, moving_gpu_selftest,
+# trails_gpu_* (9 to 12 runs each).
 set(moving_model ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf)
 set(moving_pose 0.3,1.3,0.6,0,-6)
 set(moving_scene --model ${moving_model} --validate --camera ${moving_pose})
@@ -103,6 +104,21 @@ foreach(device cpu gpu)
     path_judge(path_${device}_moving_lamps_fast_as_by_chance ok same ${device}:moving_lamps_chance ${device}:moving_lamps_fast)
     path_judge(path_${device}_moving_lamps_break_109_is_caught WRONG same ${device}:moving_lamps_chance ${device}:moving_lamps_break_109)
 endforeach()
+
+# The night lane, three seconds into the wind and lit by its lamps alone: the
+# large file as the renderer has it, with 76 of 917 instances that can move.
+# 104 as above. This does not see whether the moment is right: in the wind a
+# thing moves by less than a pixel here. trails_gpu_lane_* would notice.
+set(PATH_LANE "night_alley/night_alley_moving;0.3,1.5,-3.6,8,24")
+set(lane_light sky=0 sun_strength=0 bounces=3 samples=64 exposure=1.3)
+path_picture(moving_lane PATH_LANE "cpu;gpu" 160x96 ${lane_light} time=3 seed=1)
+path_picture(moving_lane_fast PATH_LANE "cpu;gpu" 160x96 ${lane_light} time=3 seed=2 fast=1)
+path_picture(moving_lane_break_104 PATH_LANE "cpu;gpu" 160x96 ${lane_light} time=3 seed=2 fast=1 break=104)
+path_judge(path_cpu_moving_lane_fast_as_reference ok same cpu:moving_lane cpu:moving_lane_fast)
+path_judge(path_cpu_moving_lane_break_104_is_caught WRONG same cpu:moving_lane cpu:moving_lane_break_104)
+path_judge(path_gpu_moving_lane_as_on_cpu ok same cpu:moving_lane gpu:moving_lane)
+path_judge(path_gpu_moving_lane_fast_as_on_cpu ok same cpu:moving_lane gpu:moving_lane_fast)
+path_judge(path_gpu_moving_lane_break_104_is_caught WRONG same cpu:moving_lane gpu:moving_lane_break_104)
 
 # Whenever something moves, the sum starts again; 107: it goes on.
 set(moving_sum ${moving_scene} --size 320x180 --frames 12 --set renderer=1 --set samples=16 --set samples_per_frame=4)
@@ -198,6 +214,47 @@ foreach(case chance:0:0 chosen:1:0 109:1:109 few_rays:1:0)
     endforeach()
 endforeach()
 
+# ---- Trails ---------------------------------------------------------------------------
+add_executable(check_trails check_trails.cpp)
+target_link_libraries(check_trails PRIVATE vkplay_base)
+add_test(NAME trails_checker COMMAND check_trails --self-test)
+
+# trails(<name> <room or lane> <size> <per cent> <per cent in a tile> <settings> [mistakes])
+# How much of what was seen 15 frames ago still shines through where something
+# has moved since? trails.cmake compares films with the same moment held still.
+# <settings> and [mistakes] are separated by spaces.
+set(trails_room_place -DMODEL=${moving_model} -DPOSE=${moving_pose})
+set(trails_room_light "sun_size=0.53")
+set(lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
+set(trails_lane_place -DMODEL=${lane}/night_alley_moving.gltf -DPOSE=0.2,3.0,-5.2,8,48 "-DOPTIONS=--environment ${lane}/night_sky.hdr")
+set(trails_lane_light "sun_strength=0 exposure=1.3")
+function(trails name place size all tile settings)
+    set(program vkplay)
+    if(name MATCHES "^cpu_")
+        set(program realtime_on_cpu)
+    endif()
+    add_test(NAME trails_${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${program}> -DCHECK=$<TARGET_FILE:check_trails>
+        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} "-DSETTINGS=${trails_${place}_light} ${settings}" "-DMISTAKES=${ARGN}"
+        -DOUT=${TEST_OUT}/trails_${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/trails.cmake)
+    set_tests_properties(trails_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 900)
+endfunction()
+# Our denoiser. The tile is the edge of a sun shadow, whose past knows nothing
+# of what casts it: 8 to 9 % there, 0.2 to 0.6 % altogether.
+trails(cpu_room room 256x144 1.5 12 "")
+# The upscalers mix finished pictures, so there a trail would be seen first.
+# 105: ours does not know that things move. 101: nobody is told of movement.
+# The limits are guesses, no GPU has run this yet.
+trails(gpu_room_ours room 640x360 2 15 "renderer=2 upscaler=1" 105)
+trails(gpu_lane_ours lane 640x360 3 20 "renderer=2 upscaler=1")
+if(VKPLAY_DLSS)
+    trails(gpu_room_dlss room 640x360 2 15 "renderer=2 upscaler=2 quality=1" 101)
+    trails(gpu_lane_dlss lane 640x360 3 20 "renderer=2 upscaler=2 quality=1")
+    if(VKPLAY_DLSS_RR)
+        trails(gpu_room_reconstruction room 640x360 2 15 "renderer=2 upscaler=3 quality=1" 101)
+        trails(gpu_lane_reconstruction lane 640x360 3 20 "renderer=2 upscaler=3 quality=1")
+    endif()
+endif()
+
 # ---- Upscalers ------------------------------------------------------------------------
 # As in taa_tests.cmake, with a camera that stands still and things that do
 # not. The worst place is the shadow of the sliding box: without light_changed
@@ -211,7 +268,7 @@ taa_test(things 1 105 0.8 8)
 set(moving_upscaled ${moving_scene} --size 640x360 --frames 16)
 if(VKPLAY_DLSS)
     # Do the shadows of moving things lag with DLSS, too? No motion vector tells
-    # of them. The answer says where the picture is worst; the limits are guesses.
+    # of them. The answer says where the picture is worst. (They do not, 2026-12-22.)
     vkplay_run_test(moving_gpu_dlss_things CODE 0 REGEX "DLSS: [a-zA-Z ]+, [0-9x]+ to 640x360" WITHOUT "${DLSS_IS_OUT}"
         ARGS ${taa_args_things} --size 640x360 --validate --set upscaler=2 --set quality=0 --screenshot ${TEST_OUT}/moving_gpu_dlss_things.png)
     add_test(NAME moving_gpu_dlss_things_content COMMAND check_taa ${TEST_OUT}/moving_gpu_dlss_things.png
@@ -227,6 +284,11 @@ if(VKPLAY_DLSS)
         set_tests_properties(moving_gpu_reconstruction PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
     endif()
 endif()
+# The night lane in the wind: many things, thousands of lamps, large textures.
+vkplay_run_test(moving_gpu_lane CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_moving.gltf --validate
+    --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 640x360 --frames 16
+    --set sun_strength=0 --set exposure=1.3 --set renderer=2 --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/moving_gpu_lane.png)
+set_tests_properties(moving_gpu_lane PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 vkplay_run_test(moving_gpu_selftest CODE 0 ARGS --scene model --model ${moving_model} --validate --selftest --set renderer=2
     --set upscaler=1 --set scale=0.6)
 set_tests_properties(moving_gpu_selftest PROPERTIES RUN_SERIAL ON)
@@ -235,7 +297,7 @@ set_tests_properties(moving_gpu_selftest PROPERTIES RUN_SERIAL ON)
 # been found right without a GPU.
 get_property(tests DIRECTORY PROPERTY TESTS)
 foreach(test ${tests})
-    if(test MATCHES "^(moving_gpu_|path_gpu_moving|taa_things_|taa_break_[0-9]+_things)" AND NOT test MATCHES "(_content|_same_picture|_as_on_cpu|_as_reference|_is_caught)$")
+    if(test MATCHES "^(moving_gpu_|trails_gpu_|path_gpu_moving|taa_things_|taa_break_[0-9]+_things)" AND NOT test MATCHES "(_content|_same_picture|_as_on_cpu|_as_reference|_is_caught)$")
         set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
     endif()
 endforeach()

@@ -159,6 +159,25 @@ exactly, with a post and a floor that move:
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
 
+**Trails** are what somebody would see first: a pale copy of a thing where it was a
+moment ago. To measure one, we film a moving scene and then hold the same moment still for
+as long, with the same renderer. Whatever a filter does to a scene at rest is in both
+pictures. What is left is the fault of movement. A third picture holds the moment 15
+frames earlier, and the question becomes a simple one: if the film were a mixture of
+"now" and "then", how much "then" would be in it?
+
+{{code: src/scenes/model/check_trails.cpp#trail-share}}
+
+Everything moves four times as fast as usual. In the moving scene our denoiser leaves
+0.2 % of the past, and at the worst place, the edge of a sun shadow, 8 %, which are 3 of
+255 steps (`trails_cpu_room`). Light that moves is harder than things that move: in
+the dark room with two lamps, 30 % of the old light is still there where the lamp was a
+quarter of a second ago. The denoiser waits until a change is more than noise, and by then the
+lamp is somewhere else.
+
+GAP: `trails_gpu_*`, the same with our upscaler, DLSS and Ray Reconstruction, in the
+moving scene and below the umbrellas of the night lane.
+
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the
 worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
@@ -231,6 +250,14 @@ moving scene, outdoors and with little noise, the error of the light was
 between 1.6 and 1.9 steps for the right version and for three broken ones alike.
 The test compares the number of frames in the mean instead, with everything
 moving four times as fast.
+
+**A trail that was none.** The first check for trails looked at one film of the
+night lane and announced: 42 % of the old picture is left behind an umbrella. Enlarged,
+there was nothing behind it. A filter's noise comes in patches several pixels wide, and the
+121 pixels it had judged held only a handful of them. By chance they looked
+more like the old picture than like the new one. Now there are at least three films with random
+numbers of their own. How far their answers lie apart says how much to believe
+them, and a check that cannot be sure says so: "too noisy, this says nothing".
 
 **Half a mirror.** The first draft moved the mirrored image with the mirror's
 own movement, as if it were painted on. In the floor that sinks, that
