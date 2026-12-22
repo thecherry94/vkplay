@@ -7,6 +7,7 @@ set(PATH_ROOM "path_scene;0,1.5,3.5,0,0")       # looking into the open room
 set(PATH_OBJECTS "test_scene;0,1.5,7,0,0")      # every kind of material
 set(PATH_NEAR "shadow_scene;-130.4,6.4,-100.3,45,-40")   # the tilted plane, far from the origin
 set(PATH_WIDE "shadow_scene;-5,4,-6,-139.4,-20.8")
+set(PATH_RELIEF "reference/relief;0,1.3,2.6,0,-14")      # normal maps on stretched and mirrored objects
 
 function(path_file out device name)
     set(${out} ${TEST_OUT}/path_${device}_${name}.png PARENT_SCOPE)
@@ -25,7 +26,7 @@ function(path_picture name place devices size)
         path_file(file ${device} ${name})
         if(device STREQUAL "cpu")
             add_test(NAME path_cpu_${name} COMMAND path_on_cpu ${model} ${camera} ${file} --size ${size} ${settings})
-            set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped.*wrote" TIMEOUT 180)
+            set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote" TIMEOUT 180)
         else()
             vkplay_run_test(path_gpu_${name} CODE 0 REGEX "samples per pixel, 0 paths dropped, 0 rays cut off"
                 ARGS --model ${model} --validate --camera ${camera} --size ${size} --set renderer=1 --set tonemapper=2
@@ -88,11 +89,22 @@ foreach(mistake 23 25)
     endforeach()
 endforeach()
 
+# Pictures that need not be the same but close, like those of a network that
+# removes noise (taa_tests.cmake, which uses the same limits). Not close enough:
+# bounces without colour, and nothing at all.
+set(NEAR_LIMITS 3 10 35)
+path_picture(black PATH_ROOM cpu 160x96 bounces=1 samples=1 exposure=-30)
+path_judge(path_cpu_near ok near cpu:room_few_a cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_not_25 WRONG near cpu:break_25 cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_not_black WRONG near cpu:black cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_needs_light WRONG near cpu:black cpu:black ${NEAR_LIMITS})
+
 # One bounce, no sky: what the G-buffer renderer shows with its shadows. One
 # sample is enough, because nothing is left to chance but the place in the
-# pixel. On the tilted plane far from the origin nothing may differ.
+# pixel. On the tilted plane far from the origin nothing may differ. (The
+# limit of `relief` is a guess, still to be confirmed on a GPU.)
 set(direct bounces=1 sky=0 exposure=-1 samples=1)
-foreach(case "objects;PATH_OBJECTS;0.3" "wide;PATH_WIDE;0.3" "room;PATH_ROOM;0.3" "near;PATH_NEAR;0.01")
+foreach(case "objects;PATH_OBJECTS;0.3" "wide;PATH_WIDE;0.3" "room;PATH_ROOM;0.3" "near;PATH_NEAR;0.01" "relief;PATH_RELIEF;0.3")
     list(GET case 0 name)
     list(GET case 1 place)
     list(GET case 2 allowed)
@@ -122,6 +134,29 @@ set_tests_properties(path_gpu_same_seed_same_picture PROPERTIES FIXTURES_REQUIRE
 vkplay_run_test(path_gpu_samples_decide CODE 0 REGEX "rendering 5 frame.*path tracer: 5 samples per pixel"
     ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --size 64x64 --set renderer=1 --set samples=5
          --screenshot ${TEST_OUT}/path_gpu_five.png)
+
+# A ray that has asked about 4096 holes gives up (raytrace.slang). That is no
+# answer, and must be counted as none, also for the first ray of a path. Seen
+# through 4000 sheets that are nothing but hole there is the sky; through 5000
+# there is none, and each of the 256 pixels says so.
+foreach(case "4000;0" "5000;256")
+    list(GET case 0 sheets)
+    list(GET case 1 cut_off)
+    set(layers ${TEST_OUT}/layers_${sheets}.gltf)
+    add_test(NAME path_layers_${sheets} COMMAND make_reference_scenes --layers ${sheets} ${layers})
+    set_tests_properties(path_layers_${sheets} PROPERTIES FIXTURES_SETUP path_layers_${sheets})
+    foreach(triangles 0 1)      # both ways to a surface; with opacity maps the hardware would not ask about holes
+        set(name layers_${sheets}_${triangles})
+        add_test(NAME path_cpu_${name} COMMAND path_on_cpu ${layers} 0,1,2,0,0 ${TEST_OUT}/path_cpu_${name}.png --size 16x16
+            --set samples=1 --set fast_triangles=${triangles})
+        vkplay_run_test(path_gpu_${name} CODE 0 REGEX "path tracer: 1 samples per pixel, 0 paths dropped, ${cut_off} rays cut off"
+            ARGS --model ${layers} --validate --camera 0,1,2,0,0 --size 16x16 --set renderer=1 --set samples=1
+                 --set fast_triangles=${triangles} --screenshot ${TEST_OUT}/path_gpu_${name}.png)
+        set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, ${cut_off} rays cut off")
+        set_tests_properties(path_cpu_${name} PROPERTIES FIXTURES_REQUIRED path_layers_${sheets})
+        set_tests_properties(path_gpu_${name} PROPERTIES FIXTURES_REQUIRED "path_layers_${sheets};fast_rays;accel_plan")
+    endforeach()
+endforeach()
 
 # For Ray Reconstruction each path goes through the centre of its pixel. With
 # the sun as a point, no sky and nothing that glows there is then no chance
@@ -178,6 +213,44 @@ fast_variant(cones "cpu;gpu" fast_1_compute fast_cones=1)            # brings th
 fast_variant(roulette "cpu;gpu" fast_1_compute fast_roulette=1)
 fast_variant(micromaps gpu fast_2_structures fast_micromaps=1)
 fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
+
+# How wrong cones are. The scenes above cannot tell, their textures have at
+# most 64 texels a side. This one is made to show it: small tiles of gold and
+# glaze, whose mean is neither. The same random numbers with and without cones;
+# seen on the CPU, with four seeds: 2.7 to 2.9 % less red, 9 to 10 % in the worst
+# region. Cones that claim the whole angle (mistake 90): 5.7 to 5.9 and 36 %.
+# (On a GPU, whose textures are compressed, still to be confirmed.)
+set(mosaic ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf)
+set(mosaic_pose 1.5,1.7,2.6,28,-18)
+foreach(case "sharp;fast_triangles=1" "cones;fast_cones=1" "wide;fast_cones=1;break=90")
+    list(POP_FRONT case name)
+    set(settings --set samples=256 --set bounces=8)
+    foreach(setting ${case})
+        list(APPEND settings --set ${setting})
+    endforeach()
+    add_test(NAME path_cpu_mosaic_${name} COMMAND path_on_cpu ${mosaic} ${mosaic_pose} ${TEST_OUT}/path_cpu_mosaic_${name}.pfm
+        --size 160x96 ${settings})
+    set_tests_properties(path_cpu_mosaic_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote"
+        PROCESSORS 6 TIMEOUT 180)
+    vkplay_run_test(path_gpu_mosaic_${name} CODE 0 REGEX "samples per pixel, 0 paths dropped, 0 rays cut off"
+        ARGS --model ${mosaic} --validate --camera ${mosaic_pose} --size 160x96 --set renderer=1 ${settings}
+             --screenshot ${TEST_OUT}/path_gpu_mosaic_${name}.pfm)
+    set_tests_properties(path_gpu_mosaic_${name} PROPERTIES FIXTURES_REQUIRED "fast_rays;accel_plan")
+    fast_label(fast_1_compute mosaic_${name})
+    foreach(device cpu gpu)
+        set_tests_properties(path_${device}_mosaic_${name} PROPERTIES FIXTURES_SETUP path_${device}_mosaic_${name})
+    endforeach()
+endforeach()
+foreach(device cpu gpu)
+    foreach(case "cones;ok" "wide;WRONG")
+        list(GET case 0 name)
+        list(GET case 1 verdict)
+        add_test(NAME path_${device}_mosaic_${name}_bias COMMAND check_path bias ${TEST_OUT}/path_${device}_mosaic_sharp.pfm
+            ${TEST_OUT}/path_${device}_mosaic_${name}.pfm 1 4 15)
+        set_tests_properties(path_${device}_mosaic_${name}_bias PROPERTIES PASS_REGULAR_EXPRESSION "pictures ${verdict}"
+            FIXTURES_REQUIRED "path_${device}_mosaic_sharp;path_${device}_mosaic_${name}")
+    endforeach()
+endforeach()
 
 # Bands that do not wait for each other change nothing, bit for bit. The one
 # larger picture here: it takes several bands (5) to a sample to show it.

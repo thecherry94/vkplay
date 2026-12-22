@@ -1,7 +1,7 @@
 // The reference path tracer as a program. CPU only.
 //   reference render  <scene.gltf> <pose> <out> [options]      writes <out>.pfm and <out>_variance.pfm
 //   reference compare <picture.pfm> <reference>                the renderer's picture against <reference>.pfm,
-//                                                              or against "white": 1 everywhere
+//                                                              or against "white": nothing but the light of white.hdr
 //   reference exact   <name|all> <dir> [--precision <share>] [options]   scenes with a known answer, from <dir>
 //   reference catch   <N> <scene.gltf> <pose> <reference> [options]      would the comparison notice mistake N?
 //                                                              0: does a right picture pass?
@@ -13,7 +13,9 @@
 //   --samples <n>      per pixel or probe (default 256)
 //   --size <W>x<H>     default 128x128
 //   --bounces <n>      default 0: no limit
-//   --allowance <share>   compare: relative difference not held against the picture (0.0001)
+//   --allowance <share>, --region-allowance <share>   relative difference not held against the whole picture (0.0001),
+//                      and against one of its 8 x 8 regions (the same if not given)
+//   --must-find <share>   a picture so noisy that a bias of this size could hide in it is refused (0.005)
 //   --light sun+sky | sky | dark | white      default sun+sky (the renderer's); white: uniform light of 1
 //   --multi-scatter none | kulla-conty | turquin | renderer
 //   --mistake <n>      make this one on purpose
@@ -38,8 +40,13 @@ using namespace ref;
 
 namespace {
 
+// The light of white.hdr: stb_image adds half a step to every .hdr mantissa,
+// so the renderer reads the 1 in it as 1 + 1/256.
+constexpr double kWhite = 257.0 / 256.0;
+
 struct Arguments {
-    double allowance = kAllowance;
+    CompareRules rules;
+    bool region_allowance_given = false;
     std::vector<std::string> plain;
     Settings settings;
     View view;
@@ -76,13 +83,18 @@ bool parse(int argc, char** argv, Arguments& a)
             ok = x != std::string::npos && number(value.substr(0, x), a.view.width) && number(value.substr(x + 1), a.view.height) &&
                  a.view.width > 0 && a.view.height > 0 && a.view.width <= 4096 && a.view.height <= 4096;
         } else if (arg == "--allowance") {
-            ok = number(value, a.allowance);
+            ok = number(value, a.rules.allowance) && a.rules.allowance >= 0.0;
+            if (!a.region_allowance_given) a.rules.region_allowance = a.rules.allowance;
+        } else if (arg == "--region-allowance") {
+            ok = number(value, a.rules.region_allowance) && a.rules.region_allowance >= 0.0;
+            a.region_allowance_given = true;
+        } else if (arg == "--must-find") {
+            ok = number(value, a.rules.must_find) && a.rules.must_find > 0.0;
         } else if (arg == "--bounces") {
             ok = number(value, a.settings.bounces);
         } else if (arg == "--light") {
             if (value == "sky" || value == "dark" || value == "white") a.settings.sun_light = dvec3(0.0);
-            // stb_image adds half a step to every .hdr mantissa: the renderer reads the 1 in white.hdr as 1 + 1/256.
-            if (value == "dark" || value == "white") a.settings.surroundings = {true, dvec3(value == "white" ? 257.0 / 256.0 : 0.0)};
+            if (value == "dark" || value == "white") a.settings.surroundings = {true, dvec3(value == "white" ? kWhite : 0.0)};
             ok = value == "sun+sky" || value == "sky" || value == "dark" || value == "white";
         } else if (arg == "--multi-scatter") {
             a.settings.material.multi_scatter = value == "kulla-conty" ? MultiScatter::KullaConty
@@ -134,12 +146,12 @@ int run_compare(const Arguments& a)
     if (!read_pfm(path_from_text(a.plain[1]), picture)) return 1;
     if (a.plain[2] == "white") {
         reference.mean = reference.variance = picture;
-        std::fill(reference.mean.rgb.begin(), reference.mean.rgb.end(), 1.0f);
+        std::fill(reference.mean.rgb.begin(), reference.mean.rgb.end(), float(kWhite));
         std::fill(reference.variance.rgb.begin(), reference.variance.rgb.end(), 0.0f);
     } else if (!reference_read(path_from_text(a.plain[2]), reference)) {
         return 1;
     }
-    const Comparison c = compare(picture, reference, 8, a.allowance);
+    const Comparison c = compare(picture, reference, a.rules);
     print(c);
     return c.same ? 0 : 1;
 }
@@ -207,15 +219,14 @@ int run_catch(const Arguments& a)
     View view = a.view;
     view.width = reference.mean.width;
     view.height = reference.mean.height;
-    const Comparison c = compare(to_image(trace_picture(scene, settings, view, a.samples)), reference);
+    const Comparison c = compare(to_image(trace_picture(scene, settings, view, a.samples)), reference, a.rules);
     print(c);
-    const bool wrong = c.error.empty() && !c.same;
     if (number_of_mistake == 0) {
         std::printf("a right picture %s\n", c.same ? "passes" : "is REFUSED");
         return c.same ? 0 : 1;
     }
-    std::printf("mistake %u (%s) is %s\n", number_of_mistake, mistake_name(settings.mistake), wrong ? "caught" : "NOT NOTICED");
-    return wrong ? 0 : 1;
+    std::printf("mistake %u (%s) is %s\n", number_of_mistake, mistake_name(settings.mistake), c.differs ? "caught" : "NOT NOTICED");
+    return c.differs ? 0 : 1;
 }
 
 // The stored files belong to this scene, these settings and this program:
@@ -265,11 +276,11 @@ int run_bias(const Arguments& a)
         Settings settings = a.settings;
         settings.seed = a.settings.seed + 2000 + uint64_t(t);
         const FloatImage image = to_image(trace_picture(scene, settings, view, a.samples));
-        if (t == 0) detectable = compare(image, reference).detectable;
+        if (t == 0) detectable = compare(image, reference, a.rules).detectable;
         for (size_t s = 0; s < std::size(kShares); ++s) {
             FloatImage biased = image;
             for (float& v : biased.rgb) v = float(v * (1.0 + kShares[s] * detectable));
-            found[s] += !compare(biased, reference).same;
+            found[s] += compare(biased, reference, a.rules).differs;
         }
     }
     std::printf("%llu samples per pixel; predicted: a bias of %.3f %% is found nine times in ten\n",

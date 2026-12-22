@@ -125,7 +125,7 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    uint32_t dropped = 0;
+    std::atomic<uint32_t> dropped = 0, cut_off = 0;
 
 private:
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
@@ -143,11 +143,14 @@ private:
         data.indices = scene_.indices;
         data.instances = scene_.instances;
         data.materials = scene_.materials;
-        const struct {
-            const PathFrame* frame;
-            const MotionCamera* motion;
-        } push = {&data, &motion};
         cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
+            PathFrame mine = data;
+            uint32_t counters[2] = {};
+            mine.counters = reinterpret_cast<VkDeviceAddress>(counters);
+            const struct {
+                const PathFrame* frame;
+                const MotionCamera* motion;
+            } push = {&mine, &motion};
             struct {
                 const void* push;
                 void* world;
@@ -158,6 +161,7 @@ private:
                          &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion, &gbuffer_.motion,
                          CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
+            cut_off += counters[1];
         });
         hdr.store();
         gbuffer_.motion.store();
@@ -173,7 +177,6 @@ private:
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
         };
-        std::atomic<uint32_t> dropped_now = 0;
         cpu_dispatch(cs_paths, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {};
@@ -191,9 +194,9 @@ private:
                 ImportedGlobals imported;
             } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, 0, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
-            dropped_now += counters[0];
+            dropped += counters[0];
+            cut_off += counters[1];
         });
-        dropped += dropped_now;
         diffuse_light.store();
         specular_light.store();
     }
@@ -342,8 +345,8 @@ int main(int argc, char** argv)
     std::vector<glm::dvec3> picture;
     for (const glm::vec4& c : settings.add_up ? renderer.sum.pixels : renderer.hdr.pixels) picture.push_back(glm::dvec3(c) / static_cast<double>(c.a));
     const glm::dvec3 mean = mean_of(picture);
-    std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
-                renderer.dropped, CpuImage::faults.load(), mean.r, mean.g, mean.b);
+    std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u rays cut off, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
+                renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
     if (renderer.dropped + CpuImage::faults > 0) return 1;
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
     if (truth_count == 0) return 0;

@@ -150,20 +150,17 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
     for (uint i = 0; i <= bounces; ++i) {
         // book-begin: next-hit
         Hit hit = {};
-        bool missed;
+        bool too_many;           // holes in the way: the ray was cut off, and did not find the sky
         if (i == 0) {
             // The camera sees what the rasterizer would draw: nothing before
             // the near plane, no backs of one-sided surfaces.
-            hit = trace_drawn(world, f.scene, origin, ray, f.view.camera.w, 1e9);
-            missed = !hit.found;
+            hit = trace_drawn(world, f.scene, origin, ray, f.view.camera.w, 1e9, too_many);
         } else {
             // Light is stopped by both sides, as for shadows.
-            bool too_many;
             hit = trace_closest_checked(world, f.scene, origin, direction, 0, 1e9, too_many);
-            gave_up += too_many ? 1 : 0;
-            missed = !hit.found && !too_many;
         }
-        if (missed) {
+        gave_up += too_many ? 1 : 0;
+        if (!hit.found && !too_many) {
             float weight = 1;    // from the camera there was no other way to find it
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
             if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;

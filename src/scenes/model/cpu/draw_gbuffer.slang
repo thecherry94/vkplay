@@ -27,7 +27,9 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     PathFrame* f = drawing.frame;
     if (any(id.xy >= f->view.size.xy)) return;
     const float3 ahead = view_ray(id.xy, f->view), ray = normalize(ahead);
-    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9);
+    bool gave_up;
+    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9, gave_up);
+    if (gave_up) add_to(&f->counters->gave_up, 1);
     if (!hit.found) {
         light_out[id.xy] = 0;
         depth_out[id.xy] = 0;

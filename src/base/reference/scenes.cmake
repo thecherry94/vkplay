@@ -31,9 +31,18 @@ set(REFERENCE_sphere1 sphere dark 0.6,0.3,0.2,60,0 --multi-scatter renderer --bo
 set(REFERENCE_squares2 squares dark 0.55,0.75,1.15,25,-24 --multi-scatter renderer --bounces 2)
 # Rough metals.
 set(REFERENCE_rough rough sky 0,1.3,2.9,0,-18 ${as_rendered})
-# Light from everywhere: what is not white here gains or loses energy.
+# Normal maps on things that are stretched and mirrored: do all ways to a
+# surface mean the same axes?
+set(REFERENCE_relief relief sun+sky 0,1.3,2.6,0,-14 ${as_rendered})
+# Light from everywhere: whatever does not vanish in it gains or loses energy.
+# Smooth metals in the first, rough ones in the second. The reference for the
+# second is not quite white, because it uses the same fitted polynomials as
+# the renderer: comparing the two cannot show how good that fit is. For this
+# the pictures are compared with white itself (reference_tests.cmake), and
+# test_pbr compares the fit with its integral.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet metals panel corner2 sphere1 squares2 rough furnace)
+set(REFERENCE_furnace_rough furnace_rough white 0.2,1,3.2,0,-14 ${as_rendered})
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel corner2 sphere1 squares2 rough furnace furnace_rough)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)
