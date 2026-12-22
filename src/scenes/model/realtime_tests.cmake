@@ -158,9 +158,15 @@ foreach(case one:0:1 filtered:1:12 mirror:1:12)
         --screenshot ${file}_gpu.pfm)
     set_tests_properties(realtime_cpu_signals_${name} realtime_cpu_signals_other_${name} realtime_gpu_signals_${name}
         PROPERTIES FIXTURES_SETUP realtime_signals_${name})
-    # Much closer than with other random numbers.
+    # Much closer than with other random numbers. In the scene with the mirror
+    # these change nothing: nobody blocks the sky, and what is mirrored is exact.
+    # There it is 0.2 of 255, from colours stored in 8 bits.
+    set(limit --better-than ${file}_other.pfm 0.4)
+    if(name STREQUAL mirror)
+        set(limit --at-most 0.5)
+    endif()
     add_test(NAME realtime_gpu_signals_${name}_as_on_cpu COMMAND compare_light ${file}_gpu.pfm ${file}_cpu.pfm
-        --better-than ${file}_other.pfm 0.4 --mean-within 0.01)
+        ${limit} --mean-within 0.01)
     set_tests_properties(realtime_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED realtime_signals_${name})
 endforeach()
 
