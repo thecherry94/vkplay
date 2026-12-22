@@ -1,0 +1,8 @@
+# name | options to add to: vkplay --scene model --model assets/models/showcase/showcase.gltf
+court | --camera 4.2,1.65,3.75,50,-3 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+gallery | --camera -4.3,1.6,-3.7,-125,-4 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+arch | --camera -0.3,1.6,1.4,-15,0 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.45
+vat | --camera 0.3,1.35,-1.4,28,-10 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.4
+ewer | --camera -0.9,0.75,3.3,-20,-18 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.4
+pigments | --camera 3.3,1.45,0.2,-130,-22 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+yarn | --camera 0.9,1.75,-2.2,-42,3 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
