@@ -168,7 +168,9 @@ with the copy.
 what the alias tables really do differs from the stored chance by at most
 1.6 · 10⁻⁸.
 
-**All light.** 300 000 samples each, against the exact sum:
+**All light.** 300 000 samples each, against the exact sum. Behind ± stands the
+*standard error*, how far such an estimate typically is from the truth ([Proving it
+right](03-proving-it-right.md#the-details) says where it comes from):
 
 | Picture | Exact | Estimate |
 |---------|-------|----------|
@@ -218,10 +220,7 @@ estimated for 0.106639. The three colours are within 0.1 % of a sum over
 3000 damaged ones, 1650 could still be read, and lookups in them stayed
 inside the tables.
 
-**Mistakes made on purpose.**
-
-Seventeen on the CPU, one at a time; sixteen
-were caught. Some of them:
+**Mistakes made on purpose.** Seventeen on the CPU, one at a time; sixteen were caught. Some of them:
 
 | Mistake | How it showed |
 |---------|---------------|

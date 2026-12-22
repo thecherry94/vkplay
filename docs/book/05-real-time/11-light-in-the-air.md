@@ -71,18 +71,21 @@ This is **equiangular sampling**.
 
 {{diagram: diagrams/fog-lamp.svg}}
 
-The lane has 8992 glowing triangles. As in [Choosing lamps](06-choosing-lamps.md)
+The [night lane](10-a-street-at-night.md) has 9000 glowing triangles. As in [Choosing
+lamps](06-choosing-lamps.md)
 the fog looks at several points on lamps, here each with its own place on the
-line, keeps one by the light it would bring, and sends one ray to it. That
-chapter weighs the chosen lamp against a path that finds the same lamp by
+line, keeps one by the light it would bring, and sends one ray to it. It draws them from the list
+for everywhere: the table of a [region](07-one-ray-for-all-lights.md) needs to know the place, and
+here the lamp comes first. The chapter on lamps weighs the chosen lamp against a path that finds the same lamp by
 chance. Here there is nothing to weigh: the ray to the surroundings brings
 only what it finds in the sky, never a lamp. And a lamp that shines straight
 into the camera is drawn as a surface; the fog in front of it hides a part,
 and adds only light that was turned on the way.
 
 The candidates do not choose independently. One looks in the first eighth of
-the list of lamps, the next in the second, and so on, and their places on the
-line move on by the golden ratio. This costs nothing. With two lamps it is
+the list of lamps, the next in the second, and so on. Their places on the
+line move on by the golden ratio: each lies 0.618 of the whole further, starting again at the
+beginning, and so falls into the largest gap that the others have left. This costs nothing. With two lamps it is
 worth 70 % more candidates, in the lane 20 %.
 
 **A quarter of the pixels.** Two rays for each pixel would be affordable but
@@ -101,8 +104,8 @@ picture. From there the mean of up to 32 frames is taken over.
 **Who may help whom?** The usual question is whether two pixels are equally far
 away. Here it is better to ask whether they look through equally much fog. Two
 walls at 200 and 300 metres in thick fog are both invisible, and their pixels
-can share everything. A pillar at 3 metres and the wall behind it cannot. From
-a third less fog on, nothing is shared. This rule serves the memory, the blur
+can share everything. A pillar at 3 metres and the wall behind it cannot. If one
+pixel looks through a third less fog than the other, nothing is shared any more. This rule serves the memory, the blur
 and the way back to full size.
 
 **Spread, not random.** The point on the line is not chosen by an ordinary
@@ -120,45 +123,10 @@ lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
 
 The filter was measured with two steps of the blur; now it takes three.
 
-**Steam** is thick fog in a small place, and it moves. Over a pot, over a
-manhole cover it rises, tears into billows and dissolves. With that the formula
-for what is hidden is gone, and the memory seems to be in trouble as well: what
-was here a frame ago is somewhere else now.
-
-Both become simple once two questions are kept apart. *How dense is it here?*
-changes all the time and has fine detail, but needs no rays. Every pixel of the
-picture walks through the plume itself, in 16 steps that depend on nothing
-random. The same moment gives the same picture, so nothing can flicker. *How
-bright is it here?* needs rays, but hardly changes, because the lamps and the
-walls stay where they are. Only the drops move. So the light is not kept in the
-picture, as for the fog, but in the world: around each plume lie 256 cells, and
-each holds the mean light of 48 frames. When the camera turns, nothing
-has to be found again. Only when it walks past, the memory gets shorter: the light in a
-cell is what the drops there turn *towards the camera*, so it holds as long as
-one sees the plume from about the same side, within 7 degrees.
-
-{{diagram: diagrams/steam-cells.svg}}
-
-The column is a cone with its tip cut off, three times as wide at the top as below. The wind
-leans it over, and it sways a little. Where a line of sight enters and leaves such a cone is a
-quadratic equation, so all 16 steps fall where there can be steam. The billows are **value
-noise**: random numbers on the corners of a grid with a smooth passage between
-them. The grid rises with the clock, and the higher, the more of the noise counts as a hole:
-the column tears into single wisps. The random numbers come from whole numbers
-only, which no GPU rounds, and they repeat after 128 cells, so that after days the
-position in the grid is still exact.
-
-The plumes are mixed into the finished picture, the nearest first, until nothing behind
-can be seen any more. What lies behind a plume, fog included, is dimmed. Fog in front of it stays, and dims what the plume adds:
-
-    picture = T · picture + (1 − T) · (fog in front + clear air in front · light in the steam)
-
-In front of a white wall in white light all of this must vanish, as with the fog.
-
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog
 undimmed. The reference path tracer
-does not know it, so there is no exact picture of a whole scene to compare
+does not know fog, so there is no exact picture of a whole scene to compare
 with, only the exact answers below.
 
 ## In our code
@@ -189,22 +157,6 @@ It is added before the upscaler, which then smooths it like everything else:
 
 {{code: src/scenes/model/model_scene.cpp#fog}}
 
-The steam: what each pixel does, and the light in the cells.
-
-{{code: src/base/shaders/steam_column.slang#steam-density}}
-
-{{code: src/base/shaders/steam_column.slang#steam-crossing}}
-
-{{code: src/base/shaders/steam.slang#steam-light}}
-
-{{code: src/base/steam.cpp#steam-memory}}
-
-{{code: src/base/shaders/steam.slang#steam-mix}}
-
-A model brings its plumes along in a file `steam.txt` in its folder, one line for
-each: place, radius, height, density, speed, and if wanted how far the wind carries
-it. At most eight.
-
 ## Checking it
 
     vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4
@@ -218,7 +170,7 @@ over which it falls to 37 %, `fog_forward` the number of the phase function.
 Without `fog` nothing is calculated. `fog_lamps` is the number of candidates,
 0 to 32; with 0, or with `lights=0`, lamps do not light the fog.
 
-By night, in the umbrella mender's lane:
+By night, in the lane:
 
     vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.1,1.15,4.9,0,-4
         --environment assets/models/night_alley/night_sky.hdr --set renderer=2
@@ -248,13 +200,11 @@ The beams in this test have a brightness of up to 0.62. Its picture has only
 64×36 pixels, so the blur is 15 to 30 times as wide there as in a real one;
 most of the 0.015 is beams that are blurred, not noise.
 
-**Is it calm?** Noise that a blur spreads out becomes large, faint clouds, and
-when the camera moves they crawl. One picture hardly shows it, a film does. In
+**Is it calm?** In fog, noise becomes large, faint clouds. In
 the lane, five frames of a slow walk towards the bar and four of a turn below
 the umbrellas were compared with the mean of 100 frames of a camera at rest at
-the same place. The numbers are changes from frame to frame that should not be
-there, in steps of 255, over blocks of 8×8 pixels (*swim*), and how far blocks
-of 32×32 have drifted in the whole film:
+the same place. The table shows [swim](04-denoising.md#checking-it), and *drift*, how far blocks
+of 32×32 pixels have wandered in the whole film:
 
 | Memory, steps of the blur, candidates | walk: swim, drift | turn: swim, drift |
 |---|---|---|
@@ -299,33 +249,6 @@ The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
 All 24 tests of the fog pass on the RTX 2000 Ada.
 
-**Steam.** `--set steam=1` switches on what `steam.txt` describes; other numbers make
-it thinner or denser. `--set time=5` holds it still.
-
-    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.45,1.5,-0.2,24,-12
-        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
-        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05
-        --set fog=0.04 --set steam=1 --set time=5
-
-{{figure: figures/05-steam.png}}
-
-`steam_on_cpu` has the density written down a second time, in double precision, and
-takes 3000 steps:
-
-| What | Result |
-|------|--------|
-| a calm column through its middle, for which there is a formula | 0.5391 gets through, 0.5395 is right |
-| billows from five sides, from above and from inside, at three moments, one after eleven days | at most 0.004 off on average; 0.16 in single pixels that look down the whole column |
-| white steam in white light | invisible within 0.0003 |
-| the same in white fog | within 0.0034 |
-| half in the shade of a box | 0.0012 off |
-| thick fog in the shade in front of steam in the sun | 0.0023 off |
-| two lamps | all pixels together within 1 % |
-| walking past two lamps' light at 1.4 m/s, 1.5 m away | 12 % off, 4 % when standing |
-| the lane, clock held, change per frame in blocks of 8×8 pixels | 0.22 of 255 over the cart, 0.08 over the manhole cover |
-
-GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", and films.
-
 **Mistakes made on purpose**, each caught:
 
 | `break=` | Mistake | How it shows |
@@ -337,10 +260,6 @@ GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", 
 | 134 | nothing throws a shadow | no beams |
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
-| 151 | steam is seen through walls | up to 0.17 off |
-| 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
-| 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
-| 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
 
 ## What went wrong
 
@@ -358,13 +277,9 @@ in view any more, so the memory rejected all of it by itself. A turn by 15
 degrees shows the mistake. Every deliberate mistake has to be seen failing
 once, or the test proves nothing.
 
-**Light lost in storage.** The first version kept its mean in 16-bit numbers
-without rounding. NVIDIA's GPUs cut off the digits that do not fit, a little
-each time, and a mean is stored again in every frame. The first tests did not
-see it, because their pictures rounded. With pictures that cut off as the GPU
-does, a mean of 64 frames kept 99.47 % of the light. Rounded before it is
-stored, it keeps all of it. The denoiser had the same mistake
-([Denoising](05-denoising.md)).
+**Light lost in storage.** The mean of many frames lost a little light each time it was
+stored, just as in the [denoiser](04-denoising.md#what-went-wrong): 0.53 % after 64 frames. The same
+line cured it. A mistake made once is worth looking for wherever the same thing is done.
 
 **Clouds nobody ordered.** The first pictures from the GPU looked like a foggy
 lane, with a little smoke below the lamps. There is no smoke in this scene.
@@ -384,42 +299,6 @@ its light in the fog is 28 % of all light.
 all of that went into starting threads: eight for every pass over a picture of
 a few hundred pixels, tens of thousands of times. Without threads for small
 pictures it takes nine seconds.
-
-**Steam that stood still.** On the GPU two pictures differed from the CPU's by up to 53 steps of
-255, all of it inside the steam. Noise, rounding, the filter on the ground were all suspected.
-Compared with other moments the GPU's picture fitted perfectly, to the moment 0: the renderer let its clock run only if
-something in the scene could move, and in the test's room nothing can. In the lane without wind the
-steam would have stood like cotton wool. All tests on the CPU had passed, since there the clock is
-another one. The comparison of the two is what found it.
-
-**Two milliseconds for a step into the steam.** Seen from the cart the density cost
-0.16 ms. With the camera inside a plume, where every pixel takes all its steps, it was
-1.96 ms. Each step looked up four noises, two of them only for the slow swaying of the
-column, and every noise stirred its eight corners one by one. Now sines sway the column, and
-the corners share what they have in common: about a fifth of the work.
-
-**A lamp inside the steam.** The tube below the canopy of the food cart hangs in the top of
-the plume. Light grows with one over the square of the distance, and in a cell with a lamp in
-it the mean of that has no end: now and then a place almost touched the lamp, and the cell
-shone for 48 frames. The steam changed by 8.5 steps of 255 per frame, in whole
-blocks of pixels. No lamp counts as closer than half a cell now, which brought it to 1.0,
-and 16 places per cell and frame instead of 4 to 0.24.
-
-**Light for somebody who has left.** Every test was made standing. The one for walking came
-last, more for completeness, and the steam was 45 % too dark. Steam in front of a lamp shines
-far more than steam beside it, and the cells still had the light for the place where the camera
-had been most of a second ago. On stopping, the steam would have lit up slowly. The
-memory now depends on how fast the direction changes. That costs calm just where nobody
-looks for it, while walking.
-
-**Boxes that were too wide.** The first cells filled a box as wide as the plume at its top. Near
-the pot, where steam is densest, one cell was wider than the whole column. Light between two
-lamps sags like a rope, and a straight line between two distant points runs above it: lamps
-were 12 % too bright. Now the cells fill the cone, and it is less than 1 %.
-
-**The order that did not matter.** Forgetting the fog in front of the steam (152) changed
-nothing at first. In evenly lit air fog and steam are equally bright, and then it makes no
-difference which is in front. The test now has fog in the shade before steam in the sun.
 
 ## Further reading
 
