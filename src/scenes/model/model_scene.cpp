@@ -86,8 +86,8 @@ private:
     VkExtent2D render_size() const;
     bool prepare_upscaling(const SceneFrame& output);
     SceneFrame at_render_size(const SceneFrame& output);
-    void add_motion(const SceneFrame& frame, FrameData& data) const;
-    const GpuImage& upscale(const SceneFrame& frame, const FrameData& data);
+    void add_motion(const SceneFrame& frame, FrameData& data);
+    const GpuImage& upscale(const SceneFrame& frame);
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -111,6 +111,7 @@ private:
     VkExtent2D output_size_ = {};
     uint64_t since_cut_ = 0;      // frames; the jitter starts anew after a cut
     glm::vec2 jitter_ = {}, previous_jitter_ = {};
+    glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
 
     // Settings, by panel or --set.
     float exposure_ = 0.0f;
@@ -313,7 +314,7 @@ SceneFrame ModelScene::at_render_size(const SceneFrame& output)
 }
 // book-end: render-size
 
-void ModelScene::add_motion(const SceneFrame& frame, FrameData& data) const
+void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
 {
     CameraState now = {frame.view, frame.proj, frame.camera_position}, before = frame.previous;
     if (break_ == kBreakJitterInMotion) {
@@ -326,10 +327,11 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data) const
     const float bias = break_ == kBreakNoMipBias ? 0.0f : upscaling_mip_bias(frame.extent.width, output_size_.width);
     data.jitter = {jitter_, std::clamp(bias + mip_bias_, -8.0f, 8.0f), 0.0f};
     if (break_ == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
+    depth_terms_ = previous_depth_terms(data.motion, data.view);
 }
 
 // From the lit picture at render size to one at output size, both HDR.
-const GpuImage& ModelScene::upscale(const SceneFrame& frame, const FrameData& data)
+const GpuImage& ModelScene::upscale(const SceneFrame& frame)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
@@ -350,7 +352,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame, const FrameData& da
         .dt = frame.dt,
     };
     taa_.mistake = static_cast<uint32_t>(break_);
-    taa_evaluate(taa_, inputs, previous_depth_terms(data.motion, data.view));
+    taa_evaluate(taa_, inputs, depth_terms_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -396,7 +398,7 @@ void ModelScene::draw(const SceneFrame& output)
                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                       VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     } else {
-        lit = &upscale(frame, data);
+        lit = &upscale(frame);
     }
     timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,

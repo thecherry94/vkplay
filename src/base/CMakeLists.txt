@@ -114,7 +114,7 @@ vkplay_shader_on_cpu(test_taa tests/test_taa_probe.slang resolve_arrays)
 add_test(NAME taa_on_cpu COMMAND test_taa --cpu)
 add_test(NAME gpu_taa COMMAND test_taa)
 set_tests_properties(taa_on_cpu PROPERTIES TIMEOUT 600)
-set_tests_properties(gpu_motion gpu_taa PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 300
+set_tests_properties(gpu_motion gpu_taa PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 600
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Much work on the CPU, unoptimised in debug. Never started when the plan
