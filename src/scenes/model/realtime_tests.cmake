@@ -153,6 +153,23 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 10 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
 endif()
 
+# How much water returns. Everywhere else the share that a material returns is
+# divided out and multiplied again, so nobody notices when it is wrong. In a
+# mirror that one looks through it is multiplied only. Seen flat, where water
+# mirrors most; the ground fills the picture. Truth: without looking through.
+add_test(NAME realtime_cpu_water_returns COMMAND realtime_on_cpu ${REFERENCE_MODELS}/water.gltf 0,0.3,0.6,0,-10 --fov 16 --size 96x48
+    ${realtime_light_white} --set denoise=0 --paths 64 --truth 1024 --at-most 1.4 --mean-within 0.004)
+set_tests_properties(realtime_cpu_water_returns PROPERTIES PROCESSORS 8 TIMEOUT 120)
+# Puddles in wet ground, walking past. What the denoiser remembers of a mirror's
+# light is that of what stands in it, and must not get into the ground beside
+# it (71: it does, and 2.7 % of the light are gone).
+foreach(mistake 0 71)
+    add_test(NAME realtime_cpu_puddles_${mistake} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/puddles.gltf 0,0.4,0.5,0,-14 --fov 20 --size 96x54
+        ${realtime_light_white} --set break=${mistake} --frames 16 --path move:0.006,0,0 --truth 1024 --at-most 2 --mean-within 0.004)
+    set_tests_properties(realtime_cpu_puddles_${mistake} PROPERTIES PROCESSORS 8 TIMEOUT 120)
+endforeach()
+set_tests_properties(realtime_cpu_puddles_71 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+
 # ---- The renderer ------------------------------------------------------------
 set(realtime_room --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --set renderer=2)
 set(realtime_room_pose 0,1.5,3.5,0,0)

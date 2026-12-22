@@ -24,6 +24,18 @@ public float3 facet_normal(Surface s, float3 v, float2 u)
     return normalize(local.x * t + local.y * b + local.z * s.n);
 }
 
+// How much of the light from l such a facet returns to v, seen or hidden by
+// others. The mean over all facets is what the mirror as a whole returns:
+// no fitted formula needed (material_shares has one, which is a sixth too low
+// for water seen flat).
+public float3 facet_returns(Surface s, float3 v, float3 h, float3 l)
+{
+    const float nl = dot(s.n, l), nv = dot(s.n, v);
+    if (!(nl > kMinCosine && nv > kMinCosine)) return 0;
+    const float alpha = ggx_alpha(s.roughness), a2 = alpha * alpha;
+    return f_schlick(surface_f0(s), dot(v, h)) * (v_smith(nv, nl, alpha) * nl * 2 * (nv + sqrt(a2 + (1 - a2) * nv * nv)));
+}
+
 // The probability, per solid angle, with which scattered_sample finds a direction.
 public float scattered_pdf(Surface s, float3 direction) { return max(dot(s.n, direction), 0) / kPi; }
 

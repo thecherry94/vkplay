@@ -431,6 +431,53 @@ void wet_foot(const fs::path& photo, const std::string& to, float tile, const st
     });
 }
 
+// An advertisement painted on the bricks long ago: the mender's umbrella in the
+// rain, below it the word on the shop's board. Shares the wall's photographs.
+void advert(const fs::path& photo, float tile, const std::function<vec3(vec3)>& color)
+{
+    Photo base, normal;
+    if (!base.read(fs::path(photo) += "_diff_1k.jpg") || !normal.read(fs::path(photo) += "_nor_gl_1k.jpg")) return;
+    const vec2 size(kAdvert.x1 - kAdvert.x0, kAdvert.y1 - kAdvert.y0);
+    const auto on_bricks = [=](int x, int y, int n) {   // where the wall's own coordinates are here
+        return vec2(kAdvert.x0 + (static_cast<float>(x) + 0.5f) / static_cast<float>(n) * size.x, -kAdvert.y1 + (static_cast<float>(y) + 0.5f) / static_cast<float>(n) * size.y) / tile;
+    };
+    constexpr int n = 2048;
+    save_color("advert_base.jpg", n, n, [&](int x, int y) {
+        const vec4 c = base.at(on_bricks(x, y, n));
+        const vec3 raw(to_linear(c.r), to_linear(c.g), to_linear(c.b)), brick = color(raw);
+        const vec2 p = (vec2(x, y) + 0.5f) / static_cast<float>(n) * size * vec2(1, -1) + vec2(-0.5f, 0.5f) * size;   // metres from the middle
+        const float uneven = 0.012f * noise2(p * 7.0f, 0, 0, 461);
+        const float edge = std::min(1.10f - std::abs(p.x), 0.98f - std::abs(p.y)) + uneven;   // from the field's border inwards
+        if (edge < 0) return brick;
+        const vec3 cream(0.40f, 0.335f, 0.215f), red(0.36f, 0.032f, 0.020f), green(0.030f, 0.095f, 0.080f);
+        vec3 c2 = cream;
+        // Rain in slanting strokes, but not below the umbrella.
+        const vec2 q = (p - vec2(0, 0.24f)) / 1.12f + vec2(uneven, uneven) * 0.4f;   // the umbrella's square
+        const vec2 r(p.x + 0.35f * p.y, p.y + 0.23f * std::floor((p.x + 0.35f * p.y) / 0.115f));
+        const vec2 drop((r.x / 0.115f - std::floor(r.x / 0.115f) - 0.5f) * 0.115f, (r.y / 0.31f - std::floor(r.y / 0.31f) - 0.5f) * 0.31f);
+        const bool dry = std::abs(q.x) < 0.52f && q.y < 0.10f;
+        if (p.y > -0.28f && !dry) c2 = glm::mix(c2, green, 0.8f * (1 - ramp(0.006f, 0.010f, to_segment(drop, {0, -0.055f}, {0, 0.055f}))));
+        const float canopy = glm::length((q - vec2(0, 0.02f)) / vec2(0.48f, 0.40f));
+        if (q.y > 0.02f) c2 = glm::mix(c2, red, ramp(1.0f, 0.98f, canopy));
+        const float line = ink(umbrella_picture(), q, 0.022f, 0.005f);
+        c2 = glm::mix(c2, q.y > 0.03f && canopy < 0.97f ? cream : green, line);
+        if (std::abs(p.x) < 0.95f && std::abs(p.y + 0.62f) < 0.23f) c2 = glm::mix(c2, green, grid_letters({p.x / 1.90f + 0.5f, 0.5f - (p.y + 0.62f) / 0.44f}, 5, 1, 0.15f, 462));
+        c2 = glm::mix(c2, green, ramp(0.0f, 0.004f, 0.012f - std::abs(edge - 0.055f)));
+        // Paint keeps the shades of the bricks below it, and is gone in patches, first near the ground.
+        const float shade = std::clamp((raw.r + raw.g + raw.b) / 3 / 0.12f, 0.35f, 1.35f);
+        const float patches = fbm2(p * 2.6f, 0, 0, 6, 463) + 0.35f * noise2(p * 38.0f, 0, 0, 464) - 0.16f * ramp(-0.35f, -1.0f, p.y);
+        const float cover = 0.86f * ramp(-0.42f, -0.02f, patches) * ramp(0.0f, 0.02f, edge);
+        return glm::mix(brick, c2 * (0.35f + 0.65f * shade), cover);
+    }, 84);
+    constexpr int half = 1024;
+    save_color("advert_normal.jpg", half, half, [&](int x, int y) {
+        vec3 sum(0);
+        for (int k = 0; k < 4; ++k) sum += vec3(normal.at(on_bricks(2 * x + k % 2, 2 * y + k / 2, n))) * 2.0f - 1.0f;
+        const vec3 s = glm::normalize(sum) * 0.5f + 0.5f;
+        return vec3(to_linear(s.x), to_linear(s.y), to_linear(s.z));   // save_color stores sRGB; the numbers themselves must arrive
+    }, 88);
+}
+
 vec3 weathered(vec3 c, vec2 p, uint32_t seed)
 {
     const float faded = fbm2(p * 5.0f, 0, 0, 5, seed), scratch = noise2(vec2(p.x * 160.0f, p.y * 14.0f), 0, 0, seed + 9);
@@ -479,6 +526,30 @@ void posters()   // four side by side, each 0.50 m x 0.72 m
         if (to_edge < 0.012f) c = vec3(0.50f, 0.47f, 0.40f);
         return weathered(c, p * 3.0f + static_cast<float>(k) * 7.0f, 391);
     }, 84);
+}
+
+// The bar's slate, 0.40 m x 0.64 m: a bowl, four dishes with their prices.
+void menu()
+{
+    constexpr int w = 512, h = 1024;
+    save_color("menu_base.jpg", w, h, [](int x, int y) {
+        const vec2 p(((static_cast<float>(x) + 0.5f) / w - 0.5f) * 0.40f, (0.5f - (static_cast<float>(y) + 0.5f) / h) * 0.64f);   // metres from the middle
+        const float wiped = fbm2(vec2(p.x * 9.0f + p.y * 4.0f, p.y * 15.0f), 0, 0, 5, 471), dust = noise2(p * 420.0f, 0, 0, 472);
+        const vec3 slate = vec3(0.022f, 0.030f, 0.027f) + vec3(0.035f) * ramp(-0.1f, 0.6f, wiped);
+        static const vec3 chalks[] = {{0.62f, 0.60f, 0.54f}, {0.62f, 0.46f, 0.12f}, {0.62f, 0.60f, 0.54f}, {0.60f, 0.24f, 0.20f}};
+        float chalk = ink(bowl_picture(), (p - vec2(0, 0.195f)) / 0.20f, 0.045f, 0.012f);
+        vec3 color = chalks[0];
+        chalk = std::max(chalk, 1 - ramp(0.0016f, 0.0028f, std::max(std::abs(p.y - 0.075f + 0.004f * std::sin(p.x * 30)), std::abs(p.x) - 0.155f)));
+        for (int row = 0; row < 4; ++row) {
+            const float middle = 0.022f - 0.086f * static_cast<float>(row);
+            if (std::abs(p.y - middle) > 0.043f) continue;
+            color = chalks[row];
+            for (int i = 0; i < 3; ++i) chalk = std::max(chalk, brushed(glyph(row * 3 + i * 5 + 2), (p - vec2(-0.140f + 0.062f * static_cast<float>(i), middle)) / 0.066f, 0.11f, 473 + static_cast<uint32_t>(row * 3 + i)));
+            if (p.x > 0.035f && p.x < 0.090f) chalk = std::max(chalk, 1 - ramp(0.0016f, 0.0026f, glm::length(vec2((p.x / 0.014f - std::floor(p.x / 0.014f) - 0.5f) * 0.014f, p.y - middle + 0.018f))));
+            for (int i = 0; i < 2 + row % 3; ++i) chalk = std::max(chalk, 1 - ramp(0.0018f, 0.0032f, to_segment(p, {0.108f + 0.014f * static_cast<float>(i), middle - 0.020f}, {0.112f + 0.014f * static_cast<float>(i), middle + 0.020f})));
+        }
+        return glm::mix(slate, color, chalk * (0.62f + 0.38f * ramp(-0.5f, 0.2f, dust)));
+    }, 88);
 }
 
 void windows()   // four lit windows in one sheet: curtain, paper and plant, blind, lamp shade
@@ -536,6 +607,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
     sign_sheet();
     light_sheet();
     posters();
+    menu();
     windows();
     shop_front();
     lantern();
@@ -561,6 +633,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
         if (to == "render") grade(sources / (from + "_diff_1k.jpg"), "inside_base.jpg", levels(0.42f, 0.46f, 0.45f, {1.0f, 0.98f, 0.93f}, 0.8f));   // painted walls indoors: less stained
         grade(sources / (from + "_diff_1k.jpg"), (to + "_base.jpg").c_str(), s.color);
         if (const float tile = to == "brick_dark" ? 1.9f : to == "brick_red" ? 1.25f : to == "plaster" ? 2.6f : 0.0f; tile > 0) wet_foot(sources / from, to, tile, s.color);
+        if (to == "brick_red") advert(sources / from, 1.25f, s.color);
         grade(sources / (from + "_nor_gl_1k.jpg"), (to + "_normal.jpg").c_str(), {});
         grade(sources / (from + "_arm_1k.jpg"), (to + "_orm.jpg").c_str(), {});
     }

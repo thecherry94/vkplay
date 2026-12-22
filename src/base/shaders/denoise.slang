@@ -74,7 +74,7 @@ struct Push {
 static const uint kRepairShort = 2, kAntiLag = 4, kMirrorMotion = 8, kByPixel = 16, kSharpPast = 32;
 // Deliberate mistakes (--set break=N); 66 is made in model_scene.cpp.
 static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69,
-                  kEdgeWidthUnknown = 70, kMovementIgnored = 106;
+                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106;
 
 static const float kQuickFrames = 6;        // in the fast mean
 static const float kSunFrames = 24;
@@ -129,6 +129,32 @@ float4 past_weights(float2 place, out int2 corner, float3 point, float3 plane, f
 
 bool looks_through(float roughness) { return push.frame->strength.w > 0 && is_mirror(roughness); }
 
+// book-begin: own-kind
+// Specular light means two things: that of the surface, or, on a mirror, the
+// light that falls on what is seen in it. At the edge of a puddle both stand
+// side by side, and must not be mixed: only weights of pixels that were of
+// the same kind stay. With them come some that blend_past reads further out.
+// alike: all of them were.
+float4 own_kind(int2 corner, float4 weights, bool mirror, out bool alike)
+{
+    alike = true;
+    if (push.frame->strength.w <= 0 || push.frame->options.z == kKindsMixed) return weights;
+    for (int i = 0; i < 16; ++i) {
+        const int2 step = int2(i & 3, i >> 2);
+        const bool outer_x = step.x == 0 || step.x == 3, outer_y = step.y == 0 || step.y == 3;
+        if (outer_x && outer_y) continue;
+        const int2 at = corner - 1 + step;
+        if (!inside(at)) continue;
+        const float4 there = past_guide.Load(int3(at, 0));
+        if (there.w <= 0 || looks_through(there.z) == mirror) continue;
+        alike = false;
+        if (!outer_x && !outer_y) weights[(step.y - 1) * 2 + step.x - 1] = 0;
+    }
+    const float sum = dot(weights, 1);
+    return sum > 0.05 ? weights / sum : float4(0);
+}
+// book-end: own-kind
+
 // The same for a surface seen in a mirror: `point` (relative to the previous
 // camera) and `plane` are its own.
 float4 past_mirror_weights(float2 place, out int2 corner, float3 point, float3 plane, float3 normal, float way)
@@ -163,11 +189,11 @@ float4 blend(Texture2D<float4> image, int2 corner, float4 weights)
 // Reading between pixels with straight lines blurs a little, and a history
 // that is read again in every frame blurs a little more each time. Curves
 // through four pixels (Catmull and Rom) keep edges. Only where all of the
-// inner four show the surface.
-float4 blend_past(Texture2D<float4> image, float2 place, int2 corner, float4 weights)
+// inner four show the surface, and all are `alike` (own_kind).
+float4 blend_past(Texture2D<float4> image, float2 place, int2 corner, float4 weights, bool alike)
 {
     const float4 straight = blend(image, corner, weights);
-    if ((push.frame->options.w & kSharpPast) == 0 || any(weights <= 0) || !inside(corner - 1) || !inside(corner + 2)) return straight;
+    if (!alike || (push.frame->options.w & kSharpPast) == 0 || any(weights <= 0) || !inside(corner - 1) || !inside(corner + 2)) return straight;
     const float2 t = place - 0.5 - floor(place - 0.5);
     const float2 w0 = t * (-0.5 + t * (1 - 0.5 * t)), w1 = 1 + t * t * (-2.5 + 1.5 * t), w2 = t * (0.5 + t * (2 - 1.5 * t)),
                  w3 = t * t * (-0.5 + 0.5 * t);
@@ -271,7 +297,7 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
     if (f->options.x != 0) {
         float2 motion = motion_image.Load(here);
         if (mistake == kMotionBackwards) motion = -motion;
-        const bool by_pixel = (f->options.w & kByPixel) != 0;
+        const bool by_pixel = (f->options.w & kByPixel) != 0, mirror = looks_through(roughness);
         const float2 place = float2(pixel) + 0.5 + motion + (by_pixel ? float2(0) : f->jitter.zw - f->jitter.xy);
         const float3 came = f->moved.w != 0 && mistake != kMovementIgnored ? moved_image.Load(here).xyz : 0;
         const float3 before = point + f->moved.xyz - came;     // the same point from the camera's previous position
@@ -280,10 +306,16 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         float sum = dot(weights, 1);
         if (sum > 0.05) {
             weights /= sum;
-            diffuse = blend_past(past_diffuse, place, corner, weights);
-            specular = blend_past(past_specular, place, corner, weights);
+            bool alike;
+            const float4 kin = own_kind(corner, weights, mirror, alike);
+            diffuse = blend_past(past_diffuse, place, corner, weights, true);
+            specular = blend_past(past_specular, place, corner, kin, alike);
             spread = blend(past_spread, corner, weights);
-            quick = blend_past(past_quick, place, corner, weights);
+            quick = blend_past(past_quick, place, corner, weights, alike);
+            if (!alike) {
+                spread.yz = blend(past_spread, corner, kin).yz;
+                quick.yw = blend(past_quick, corner, kin).yw;
+            }
         }
 
         // book-begin: mirror-history
@@ -294,7 +326,6 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         // A mirror that moves takes its picture along twice as far, but only
         // towards or away from its surface: along it, nothing changes.
         const float3 image_came = 2 * dot(came, g.surface.n) * g.surface.n;
-        const bool mirror = looks_through(roughness);
         const float4 mirrored = mirror ? mirror_place.Load(here) : float4(0);
         if (mirror) {
             specular = 0;
@@ -312,8 +343,9 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
                 float4 w = past_mirror_weights(places[i], image_corner, mirrored.xyz + f->moved.xyz, oct_decode(facing.zw), oct_decode(facing.xy), length(point) + mirrored.w);
                 const float total = dot(w, 1);
                 if (!(total > 0.05)) continue;
-                w /= total;
-                specular = blend_past(past_specular, places[i], image_corner, w);
+                bool alike;
+                w = own_kind(image_corner, w / total, true, alike);
+                specular = blend_past(past_specular, places[i], image_corner, w, alike);
                 spread.y = blend(past_spread, image_corner, w).y;
                 quick.y = blend(past_quick, image_corner, w).y;
                 break;
@@ -344,8 +376,9 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
                 float4 image_weights = past_weights(image_place, image_corner, before, g.geometric_normal, g.surface.n, lerp(0.95, 0.7, roughness));
                 const float image_sum = dot(image_weights, 1);
                 if (image_sum > 0.05) {
-                    image_weights /= image_sum;
-                    specular = blend_past(past_specular, image_place, image_corner, image_weights);
+                    bool alike;
+                    image_weights = own_kind(image_corner, image_weights / image_sum, false, alike);
+                    specular = blend_past(past_specular, image_place, image_corner, image_weights, alike);
                     const float4 image_spread = blend(past_spread, image_corner, image_weights);
                     spread.yz = image_spread.yz;
                     quick.y = blend(past_quick, image_corner, image_weights).y;

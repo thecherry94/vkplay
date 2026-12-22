@@ -88,7 +88,9 @@ same shadow its light is within 7 % of the truth.
 
 **Fog** looks only at the lamps in the list. A lamp that moves is found by
 chance on surfaces, but the fog's rays do not ask what they hit: it does not
-make the fog glow.
+make the fog glow. And the fog's memory of up to 32 frames asks only whether there was as much
+fog. Where a moving thing cuts a beam of light, the dark part of the beam follows
+late.
 
 **Lamps that move** are not chosen on purpose. The [list of
 lamps](../05-real-time/06-choosing-lamps.md) holds their corners as places in the world and is made once, so

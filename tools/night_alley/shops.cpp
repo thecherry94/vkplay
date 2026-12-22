@@ -321,7 +321,7 @@ void shutter(const mat4& place, const Hole& h, const char* material, float open)
     file.object("shutter", parts, place);
 }
 
-void steel_door(const mat4& place, const Hole& h, const char* paint)
+void steel_door(const mat4& place, const Hole& h, const char* paint, bool lit = false)   // lit: a barred pane, somebody is in the kitchen
 {
     Parts parts;
     const float w = h.x1 - h.x0, high = h.y1 - h.y0, mid = (h.x0 + h.x1) / 2, y = (h.y0 + h.y1) / 2;
@@ -330,6 +330,17 @@ void steel_door(const mat4& place, const Hole& h, const char* paint)
     put(parts, "steel dark", box({w - 0.03f, 0.07f, 0.095f}, 0.005f), at(mid, h.y1 - 0.017f, -0.11f));
     for (float dy : {-0.55f, 0.45f}) put(parts, paint, box({w - 0.30f, 0.62f, 0.02f}, 0.008f), at(mid, y + dy * 0.85f, -0.143f));
     put(parts, "steel", pipe({{mid + w * 0.32f, y - 0.12f, -0.145f}, {mid + w * 0.32f, y - 0.11f, -0.09f}, {mid + w * 0.32f, y + 0.06f, -0.09f}, {mid + w * 0.32f, y + 0.07f, -0.145f}}, 0.010f, 7));
+    if (lit) {
+        const SpareChance spare;
+        const mat4 pane = at(mid - 0.02f, y + 0.41f, 0);
+        put(parts, "window warm", picture(0.36f, 0.42f, vec2(0.008f), vec2(0.492f)), pane * at(0, 0, -0.1315f));
+        for (float s : {-1.0f, 1.0f}) {
+            put(parts, "steel dark", box({0.035f, 0.49f, 0.030f}, 0.003f), pane * at(s * 0.190f, 0, -0.123f));
+            put(parts, "steel dark", box({0.36f, 0.035f, 0.028f}, 0.003f), pane * at(0, s * 0.225f, -0.123f));
+        }
+        for (float x : {-0.09f, 0.0f, 0.09f}) put(parts, "steel", rod({x, -0.215f, -0.118f}, {x, 0.215f, -0.118f}, 0.005f, 6), pane);
+        put(parts, "steel", box({w - 0.16f, 0.24f, 0.006f}, 0.002f, 0.8f), at(mid, h.y0 + 0.17f, -0.143f));   // against kicks
+    }
     file.object("door", parts, place);
 }
 
@@ -344,7 +355,7 @@ void shops()
     mender(on_wall(1, 0, 0, 0.10f));
     shutter(on_wall(1, 0), {1.55f, 4.15f, 0.06f, 2.55f}, "shutter blue", 0.0f);
     shutter(on_wall(1, 0), {-15.20f, -12.60f, 0.06f, 2.60f}, "shutter", 0.35f);
-    steel_door(on_wall(1, 0), {-11.60f, -10.60f, 0.06f, 2.30f}, "enamel green");
+    steel_door(on_wall(1, 0), {-11.60f, -10.60f, 0.06f, 2.30f}, "enamel green", true);
     steel_door(on_wall(-1, 0, 0, 0.02f), {9.30f, 10.20f, 3.20f, 5.25f}, "enamel blue");
 }
 

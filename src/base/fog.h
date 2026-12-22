@@ -27,8 +27,8 @@ struct FogSettings {
     float height = 10.0f;       // metres of height over which it thins to 37 %
     float forward = 0.6f;       // -0.9 to 0.9: how much light keeps its direction; 0: scattered evenly
     uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
-    uint32_t frames = 16;       // in the mean; 1: no memory
-    uint32_t passes = 2;        // of the blur, each twice as wide as the one before
+    uint32_t frames = 32;       // in the mean; 1: no memory
+    uint32_t passes = 3;        // of the blur, each twice as wide as the one before
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
