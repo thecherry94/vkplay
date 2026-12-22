@@ -35,7 +35,7 @@ target_link_libraries(make_night_alley PRIVATE vkplay_base stb)
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
 target_link_libraries(preview_model PRIVATE vkplay_base)
 
-add_executable(check_showcase check_showcase.cpp mesh_builder.cpp ray_scene.cpp)
+add_executable(check_showcase check_showcase.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
 target_link_libraries(check_showcase PRIVATE vkplay_base)
 set(showcase ${CMAKE_SOURCE_DIR}/assets/models/showcase)
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/showcase)
@@ -47,6 +47,19 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     foreach(damage leak crack inside_out coplanar texture)
         add_test(NAME showcase_check_catches_${damage}
             COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+    endforeach()
+endif()
+
+add_executable(check_night_alley check_night_alley.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
+target_link_libraries(check_night_alley PRIVATE vkplay_base)
+set(alley ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
+file(MAKE_DIRECTORY ${TEST_OUT}/runs/night_alley)
+add_test(NAME night_alley_scene COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
+set_tests_properties(night_alley_scene PROPERTIES TIMEOUT 300)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    foreach(damage leak inside_out coplanar texture lamp water)
+        add_test(NAME night_alley_check_catches_${damage}
+            COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()
 endif()
 

@@ -25,11 +25,11 @@ void kerb(Parts& parts, float length, const mat4& place, float behind)
     for (float x = 0; x < length;) {
         const float w = std::min(rng.in(0.75f, 1.05f), length - x);
         if (w < 0.1f) break;
-        const float high = 0.105f + rng.in(-0.004f, 0.004f);
+        const float high = kFoot - 0.005f + rng.in(-0.002f, 0.002f);
         MeshData stone = rounded_box({w - 0.008f, 0.30f, 0.16f}, 0.016f, {2.0f, Grain::None, anywhere()}, {4, 1, 1});
         displace(stone, [](vec3 p) { return vec3(0, 0.003f * noise3(p * 7.0f, 21), 0.003f * noise3(p * 7.0f, 22)); });
         put(parts, "kerb", stone, place * at(x + w / 2, high - 0.15f, rng.in(-0.003f, 0.003f)));
-        put(parts, "paving", box({w - 0.010f, 0.20f, behind}, 0.008f, 2.0f), place * at(x + w / 2, high - 0.102f + rng.in(-0.002f, 0.002f), -0.085f - behind / 2) * turn(rng.in(-0.3f, 0.3f), {1, 0, 0}));
+        put(parts, "paving", box({w - 0.010f, 0.20f, behind}, 0.008f, 2.0f), place * at(x + w / 2, high - 0.102f + rng.in(-0.001f, 0.001f), -0.085f - behind / 2) * turn(rng.in(-0.3f, 0.3f), {1, 0, 0}));
         x += w;
     }
 }
@@ -43,8 +43,8 @@ void kerbs()
     file.object("lane kerbs", parts);
     parts.clear();
     kerb(parts, 2 * kCross, at(-kCross, 0, kFarWall + 0.75f), 0.85f);
-    kerb(parts, kCross - x - 0.085f, at(kCross, 0, kMouth - 0.35f) * turn_y(180), 0.85f);
-    kerb(parts, kCross - x - 0.085f, at(-x - 0.085f, 0, kMouth - 0.35f) * turn_y(180), 0.85f);
+    kerb(parts, kCross - x - 0.085f, at(kCross, 0, kMouth - 0.35f) * turn_y(180), 0.26f);
+    kerb(parts, kCross - x - 0.085f, at(-x - 0.085f, 0, kMouth - 0.35f) * turn_y(180), 0.26f);
     // Setts where the two pictures of the ground meet.
     for (int row = 0; row < 2; ++row) {
         for (float at_x = -1.80f; at_x < 1.80f;) {
@@ -73,8 +73,8 @@ void iron_in_the_ground()
     file.node("cover", cover, at(0.55f, 0, -9.0f) * turn_y(65));
     // A drain in the gutter: a frame, bars, darkness between them.
     parts.clear();
-    put(parts, "soot", box({0.36f, 0.02f, 0.50f}, 0.002f), at(0, -0.007f, 0));
-    for (float x : {-0.185f, 0.185f}) put(parts, "cast iron", box({0.03f, 0.04f, 0.56f}, 0.003f, 0.5f), at(x, -0.006f, 0));
+    put(parts, "soot", box({0.355f, 0.02f, 0.515f}, 0.002f), at(0, -0.0075f, 0));
+    for (float x : {-0.185f, 0.185f}) put(parts, "cast iron", box({0.03f, 0.04f, 0.57f}, 0.003f, 0.5f), at(x, -0.006f, 0));
     for (float z : {-0.265f, 0.265f}) put(parts, "cast iron", box({0.36f, 0.039f, 0.03f}, 0.003f, 0.5f), at(0, -0.006f, z));
     for (int i = 0; i < 9; ++i) put(parts, "cast iron", box({0.35f, 0.022f, 0.026f}, 0.003f, 0.5f), at(0, 0.002f, -0.216f + 0.054f * static_cast<float>(i)));
     const int drain = file.mesh("drain", parts);

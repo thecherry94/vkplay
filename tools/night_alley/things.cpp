@@ -51,7 +51,7 @@ int umbrella_mesh(const char* cloth, const char* trim)
     }
     put(parts, "steel", rod({0, 0.055f, 0}, {0, -0.76f, 0}, 0.0048f, 7));
     put(parts, "steel", rod({0, -0.35f, 0}, {0, -0.31f, 0}, 0.0115f, 8));
-    put(parts, "steel", turned({{0.016f, -0.012f, true}, {0.015f, 0.004f}, {0.008f, 0.020f, true}, {0, 0.020f}}, 10, 2, 1, 0.2f));
+    put(parts, "steel", turned({{0, -0.012f, true}, {0.016f, -0.012f, true}, {0.015f, 0.004f}, {0.008f, 0.020f, true}, {0, 0.020f}}, 10, 2, 1, 0.2f));
     put(parts, "wood light", pipe({{0, -0.70f, 0}, {0, -0.80f, 0}, {0.012f, -0.848f, 0}, {0.045f, -0.866f, 0}, {0.078f, -0.848f, 0}, {0.088f, -0.80f, 0}}, 0.0105f, 8, 3));
     return file.mesh(std::format("umbrella, {}", cloth), parts);
 }
@@ -91,7 +91,7 @@ void umbrellas()
         for (int i = 0; i < 8; ++i) {
             const vec3 p = low[static_cast<size_t>(1 + 2 * i)];
             put(bulbs, "lacquer", rod(p + vec3(0, 0.01f, 0), p + vec3(0, -0.035f, 0), 0.013f, 7));
-            put(bulbs, "festoon", turned({{0, -0.095f}, {0.024f, -0.082f}, {0.030f, -0.060f}, {0.014f, -0.032f, true}, {0, -0.031f}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
+            put(bulbs, "festoon", turned({{0, -0.095f}, {0.024f, -0.082f}, {0.030f, -0.060f}, {0.014f, -0.032f, true}}, 6, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
         file.object("string of bulbs", bulbs);
         for (int i = 0; i < r.count; ++i) {
@@ -118,8 +118,8 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
         put(parts, paint, pipe({crank + vec3(-0.01f, 0, s * 0.02f), crank + vec3(-0.12f, 0.01f, s * 0.045f), rear + vec3(0, 0, s * 0.058f)}, 0.0085f, 7));
         put(parts, paint, pipe({glm::mix(crank, seat, 0.88f) + vec3(0, 0, s * 0.012f), glm::mix(seat, rear, 0.4f) + vec3(0, 0, s * 0.040f), rear + vec3(0, 0, s * 0.058f)}, 0.0075f, 7));
         put(parts, paint, pipe({neck + vec3(0.004f, -0.02f, s * 0.045f), neck + vec3(0.045f, -0.16f, s * 0.050f), front + vec3(0, 0, s * 0.050f)}, 0.0095f, 7));
-        bar("chrome", rear + vec3(0, 0, s * 0.05f), rear + vec3(0, 0, s * 0.075f), 0.010f);
-        bar("chrome", front + vec3(0, 0, s * 0.045f), front + vec3(0, 0, s * 0.070f), 0.010f);
+        bar("chrome", rear + vec3(0, 0, s * 0.040f), rear + vec3(0, 0, s * 0.075f), 0.010f);
+        bar("chrome", front + vec3(0, 0, s * 0.040f), front + vec3(0, 0, s * 0.070f), 0.010f);
     }
     bar(paint, neck + vec3(0.002f, -0.02f, -0.05f), neck + vec3(0.002f, -0.02f, 0.05f), 0.013f);
     for (const vec3& hub : {rear, front}) {
@@ -129,7 +129,7 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
         put(parts, "chrome", turned({{0, -0.045f, true}, {0.022f, -0.045f, true}, {0.018f, -0.035f, true}, {0.018f, 0.035f, true}, {0.022f, 0.045f, true}, {0, 0.045f}}, 12, 1, 1, 0.2f), wheel);
         for (int i = 0; i < 28; ++i) {
             const float a = static_cast<float>(i) * 2 * kPi / 28, b = a + (i % 4 < 2 ? 0.75f : -0.75f), s = i % 2 ? 1.0f : -1.0f;
-            put(parts, "chrome", rod(hub + vec3(std::cos(b) * 0.020f, std::sin(b) * 0.020f, s * 0.036f), hub + vec3(std::cos(a) * (r - 0.045f), std::sin(a) * (r - 0.045f), 0), 0.0011f, 3));
+            put(parts, "chrome", rod(hub + vec3(std::cos(b) * 0.020f, std::sin(b) * 0.020f, s * (0.032f + 0.0015f * static_cast<float>(i % 5))), hub + vec3(std::cos(a) * (r - 0.045f), std::sin(a) * (r - 0.045f), 0), 0.0011f, 3));
         }
         // Mudguards: a curved strip above each wheel.
         const bool back = hub.x < 0.5f;
@@ -150,7 +150,7 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
     put(parts, "leather", saddle, glm::translate(mat4(1), seat + vec3(-0.02f, 0.145f, 0)));
     // Handlebar, swept back; grips, bell, brake levers.
     const vec3 stem = head + vec3(-0.022f, 0.10f, 0);
-    bar("chrome", head, stem, 0.0125f);
+    bar("chrome", glm::mix(head, neck, 0.15f), stem, 0.0125f);
     std::vector<vec3> handlebar = {stem + vec3(-0.17f, 0.055f, -0.285f), stem + vec3(-0.08f, 0.058f, -0.27f), stem + vec3(0.03f, 0.045f, -0.17f), stem + vec3(0.035f, 0.005f, -0.04f), stem + vec3(0.035f, 0.005f, 0.04f), stem + vec3(0.03f, 0.045f, 0.17f), stem + vec3(-0.08f, 0.058f, 0.27f), stem + vec3(-0.17f, 0.055f, 0.285f)};
     put(parts, "chrome", pipe(handlebar, 0.0110f, 8, 5));
     bar("chrome", stem, stem + vec3(0.035f, 0.005f, 0), 0.0125f);
@@ -164,7 +164,7 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
     put(parts, "chrome", turned({{0.070f, -0.002f, true}, {0.088f, -0.002f, true}, {0.088f, 0.002f, true}, {0.070f, 0.002f, true}, {0.070f, -0.002f}}, 28, 1, 1, 0.2f), drive);
     for (int i = 0; i < 5; ++i) {
         const float a = static_cast<float>(i) * 1.2566f;
-        bar("chrome", crank + vec3(0, 0, 0.045f), crank + vec3(std::cos(a) * 0.075f, std::sin(a) * 0.075f, 0.045f), 0.005f);
+        bar("chrome", crank + vec3(0, 0, 0.043f + 0.0008f * static_cast<float>(i)), crank + vec3(std::cos(a) * 0.075f, std::sin(a) * 0.075f, 0.045f), 0.005f);
     }
     bar("chrome", crank + vec3(0, 0, -0.07f), crank + vec3(0, 0, 0.07f), 0.012f);
     for (float s : {-1.0f, 1.0f}) {
@@ -185,7 +185,8 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
     const float bw = 0.17f, bd = 0.125f, bh = 0.115f;
     for (float y : {-bh, -bh * 0.33f, bh * 0.33f, bh}) {
         const float k = 1 + 0.12f * y / bh;
-        put(parts, "steel", tube({basket + vec3(-bd * k, y, -bw * k), basket + vec3(bd * k, y, -bw * k), basket + vec3(bd * k, y, bw * k), basket + vec3(-bd * k, y, bw * k)}, [=](float) { return y > 0.1f ? 0.0045f : 0.0022f; }, 5, true));
+        const vec3 corners[] = {{-bd * k, y, -bw * k}, {bd * k, y + 0.0006f, -bw * k}, {bd * k, y, bw * k}, {-bd * k, y + 0.0006f, bw * k}};
+        for (int i = 0; i < 4; ++i) put(parts, "steel", rod(basket + corners[i], basket + corners[(i + 1) % 4], y > 0.1f ? 0.0045f : 0.0022f, 6));
     }
     for (int side = 0; side < 4; ++side) {
         for (int i = 0; i < 9; ++i) {
@@ -197,7 +198,7 @@ void bicycle(const mat4& place)   // x forward, the wheels' line on the ground a
     }
     for (int i = 0; i < 7; ++i) {
         const float z = (static_cast<float>(i) - 3) * 0.042f;
-        put(parts, "steel", rod(basket + vec3(-bd * 0.88f, -bh, z), basket + vec3(bd * 0.88f, -bh, z), 0.0018f, 3));
+        put(parts, "steel", rod(basket + vec3(-bd * 0.88f, -bh + 0.0017f, z), basket + vec3(bd * 0.88f, -bh + 0.0017f, z), 0.0018f, 3));
     }
     put(parts, "cloth cream", box({0.17f, 0.10f, 0.22f}, 0.03f, 0.3f), glm::translate(mat4(1), basket + vec3(0, -0.055f, 0.01f)) * turn_y(8));
     put(parts, "chrome", turned({{0, -0.05f}, {0.030f, -0.035f}, {0.036f, 0.0f, true}, {0.032f, 0.004f, true}, {0, 0.012f}}, 16, 3, 1, 0.2f), glm::translate(mat4(1), neck + vec3(0.10f, 0.03f, 0)) * turn(-90, {0, 0, 1}));
@@ -221,7 +222,7 @@ int air_conditioner()   // its back at z = 0, 0.80 m wide
     for (int i = 0; i < 4; ++i) put(parts, "enamel cream", rod({0.03f, 0.022f, 0}, {0.236f, 0.018f, 0}, 0.004f, 5), fan * turn_y(45 + 90.0f * static_cast<float>(i)));
     for (int i = 0; i < 9; ++i) put(parts, "enamel cream", box({0.20f, 0.012f, 0.012f}, 0.002f), at(0.262f, 0.20f - 0.05f * static_cast<float>(i), z + d / 2 + 0.002f) * turn(25, {1, 0, 0}));
     for (float x : {-0.28f, 0.28f}) {
-        put(parts, "rust", box({0.035f, 0.035f, 0.40f}, 0.003f), at(x, -h / 2 - 0.016f, 0.20f));
+        put(parts, "rust", box({0.035f, 0.035f, 0.42f}, 0.003f), at(x, -h / 2 - 0.016f, 0.19f));
         put(parts, "rust", rod({x, -h / 2 - 0.02f, 0.36f}, {x, -h / 2 - 0.30f, 0.01f}, 0.012f, 5));
     }
     put(parts, "plastic pale", pipe({{0.39f, -0.10f, 0.12f}, {0.46f, -0.14f, 0.10f}, {0.47f, -0.35f, 0.05f}, {0.47f, -0.75f, 0.035f}}, 0.018f, 7, 4));
@@ -234,7 +235,7 @@ void vending_machine(const mat4& place)   // its back at z = 0
     const float w = 1.06f, h = 1.86f, d = 0.72f, face = d;
     // The case is a frame around the lit shelf.
     const auto xs = std::vector<float>{-w / 2, -w / 2 + 0.07f, w / 2 - 0.07f, w / 2}, ys = std::vector<float>{0, 0.86f, 1.76f, h};
-    put(parts, "enamel red", rounded_box({w, h, d - 0.16f}, 0.015f, {1.2f, Grain::None, anywhere()}), at(0, h / 2, (d - 0.16f) / 2));
+    put(parts, "enamel red", rounded_box({w - 0.006f, h - 0.006f, d - 0.16f}, 0.015f, {1.2f, Grain::None, anywhere()}), at(0, h / 2, (d - 0.16f) / 2));
     put(parts, "enamel red", wall_panel(xs, ys, [](int i, int j) { return !(i == 1 && j == 1); }, 0.20f, 0.010f, 1.2f), at(0, 0, face - 0.10f));
     put(parts, "vending light", picture(w - 0.16f, 0.88f), at(0, 1.31f, face - 0.155f));
     static const char* const colors[] = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "plastic dark"};
@@ -249,8 +250,10 @@ void vending_machine(const mat4& place)   // its back at z = 0
             put(parts, color, turned({{0, 0.004f, true}, {r * 0.85f, 0, true}, {r, 0.010f}, {r, high - 0.014f, true}, {r * 0.82f, high, true}, {0, high - 0.004f}}, 12, 1, 1, 0.1f), spot);
             put(parts, colors[rng.next() % 3], turned({{r + 0.0005f, high * 0.35f, true}, {r + 0.0008f, high * 0.36f}, {r + 0.0008f, high * 0.66f}, {r + 0.0005f, high * 0.67f, true}}, 12, 1, 1, 0.1f), spot);
         }
-        for (int i = 0; i < 9; ++i) put(parts, i % 4 == 1 ? "button red" : "button green", box({0.045f, 0.012f, 0.008f}, 0.002f), at(-0.40f + 0.10f * static_cast<float>(i), y - 0.001f, face - 0.043f));
+        for (int i = 0; i < 9; ++i) put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(-0.40f + 0.10f * static_cast<float>(i), y - 0.001f, face - 0.0435f));
     }
+    // Its sides: a picture as large as the machine, and a bent plate.
+    for (float s : {-1.0f, 1.0f}) put(parts, "vending side", picture(d - 0.18f, h - 0.10f), at(s * (w / 2 - 0.0015f), h / 2, (d - 0.16f) / 2) * turn_y(90.0f * s));
     // Lower half: slot, coin panel, flap.
     put(parts, "enamel white", box({0.60f, 0.28f, 0.012f}, 0.004f), at(-0.14f, 0.66f, face + 0.002f));
     put(parts, "signs", picture(0.24f, 0.24f, {0.752f, 0.752f}, {0.998f, 0.998f}), at(-0.28f, 0.66f, face + 0.0095f));
@@ -273,7 +276,7 @@ int crate(const char* plastic, bool full)   // 0.42 x 0.30 x 0.28 m, for bottles
         return wall_panel(xs, ys, [&](int i, int j) { return i == 0 || i + 2 == static_cast<int>(xs.size()) || j % 2 == 0 || j == 5; }, t, 0.0025f, 0.8f);
     };
     for (float s : {0.0f, 180.0f}) put(parts, plastic, side(w), turn_y(s) * at(0, 0, d / 2 - t / 2));
-    for (float s : {90.0f, 270.0f}) put(parts, plastic, side(d - 0.004f), turn_y(s) * at(0, 0, w / 2 - t / 2 - 0.0012f));
+    for (float s : {90.0f, 270.0f}) put(parts, plastic, side(d - 0.004f), turn_y(s) * at(0, 0.0008f, w / 2 - t / 2 - 0.0012f));
     put(parts, plastic, box({w - 0.02f, 0.012f, d - 0.02f}, 0.002f), at(0, 0.010f, 0));
     if (full) {
         for (int j = 0; j < 3; ++j) {
@@ -324,18 +327,18 @@ void crates_and_boxes()
         int mesh;
         float x, y, z, angle;
     };
-    for (const Spot& s : {Spot{blue, 1.80f, 0.107f, 2.92f, 88}, {yellow, 1.79f, 0.107f + 0.272f, 2.93f, 92}, {blue, 1.81f, 0.107f + 0.544f, 2.90f, 86}, {red, 1.77f, 0.107f, 2.44f, 97}, {blue, 1.78f, 0.107f + 0.272f, 2.45f, 90},
-                          {yellow, 1.42f, 0.0f, 2.62f, 20},
-                          {red, -1.95f, 0.107f, -11.2f, 93}, {red, -1.96f, 0.107f + 0.272f, -11.2f, 88}, {yellow, -1.94f, 0.107f, -11.65f, 90}}) {
+    for (const Spot& s : {Spot{blue, 1.80f, kFoot, 2.92f, 88}, {yellow, 1.79f, kFoot + 0.272f, 2.93f, 92}, {blue, 1.81f, kFoot + 0.544f, 2.90f, 86}, {red, 1.77f, kFoot, 2.44f, 97}, {blue, 1.78f, kFoot + 0.272f, 2.45f, 90},
+                          {yellow, 1.42f, 0.003f, 2.62f, 20},
+                          {red, -1.95f, kFoot, -11.2f, 93}, {red, -1.96f, kFoot + 0.272f, -11.2f, 88}, {yellow, -1.94f, kFoot, -11.65f, 90}}) {
         file.node("crate", s.mesh, at(s.x, s.y, s.z) * turn_y(s.angle));
     }
-    cardboard(at(1.93f, 0.107f, 0.40f) * turn_y(4), {0.46f, 0.36f, 0.40f}, false);
-    cardboard(at(1.95f, 0.467f, 0.43f) * turn_y(-9), {0.38f, 0.26f, 0.33f}, true);
-    cardboard(at(1.92f, 0.107f, -0.12f) * turn_y(-6), {0.40f, 0.30f, 0.44f}, false);
-    cardboard(at(1.94f, 0.107f, -11.9f) * turn_y(8), {0.50f, 0.40f, 0.42f}, false);
-    bin(at(-1.92f, 0.107f, -7.05f) * turn_y(90), "plastic green");
-    bin(at(-1.90f, 0.107f, -7.72f) * turn_y(86), "plastic green");
-    bin(at(1.90f, 0.107f, -15.3f) * turn_y(-88), "plastic dark");
+    cardboard(at(1.93f, kFoot, 0.40f) * turn_y(4), {0.46f, 0.36f, 0.40f}, false);
+    cardboard(at(1.95f, kFoot + 0.3615f, 0.43f) * turn_y(-9), {0.38f, 0.26f, 0.33f}, true);
+    cardboard(at(1.92f, kFoot, -0.12f) * turn_y(-6), {0.40f, 0.30f, 0.44f}, false);
+    cardboard(at(1.94f, kFoot, -11.9f) * turn_y(8), {0.50f, 0.40f, 0.42f}, false);
+    bin(at(-1.92f, kFoot, -7.05f) * turn_y(90), "plastic green");
+    bin(at(-1.90f, kFoot, -7.72f) * turn_y(86), "plastic green");
+    bin(at(1.90f, kFoot, -15.3f) * turn_y(-88), "plastic dark");
 }
 
 // ---- Stairs, pole, pipes, wires -----------------------------------------------
@@ -343,7 +346,7 @@ void crates_and_boxes()
 void stairs(const mat4& place)   // along x, from 6.55 up to a landing at 3.2 m
 {
     Parts parts;
-    const float x0 = 6.62f, x1 = 9.12f, top = 3.18f, foot = 0.107f, in = 0.06f, out = 0.86f, mid = (in + out) / 2;
+    const float x0 = 6.62f, x1 = 9.12f, top = 3.18f, foot = kFoot, in = 0.06f, out = 0.86f, mid = (in + out) / 2;
     const int count = 15;
     const vec3 run(x1 - x0, top - foot, 0), dir = glm::normalize(run);
     const float angle = glm::degrees(std::atan2(run.y, run.x));
@@ -354,7 +357,7 @@ void stairs(const mat4& place)   // along x, from 6.55 up to a landing at 3.2 m
     }
     put(parts, "tread", box({1.42f, 0.04f, out - in + 0.04f}, 0.004f, 0.5f), at(9.80f, top, mid));
     put(parts, "stair paint", box({1.44f, 0.12f, 0.04f}, 0.004f), at(9.80f, top - 0.06f, out + 0.02f));
-    for (float x : {9.15f, 10.45f}) put(parts, "stair paint", box({0.04f, 0.115f, out - in}, 0.004f), at(x, top - 0.06f, mid));
+    for (float x : {9.15f, 10.45f}) put(parts, "stair paint", box({0.04f, 0.115f, out - in + 0.02f}, 0.004f), at(x, top - 0.06f, mid));
     for (float x : {9.25f, 10.35f}) put(parts, "stair paint", rod({x, top - 0.10f, out - 0.03f}, {x, top - 0.75f, 0.0f}, 0.020f, 7));
     // Railings: posts, a hand rail, two thin rails.
     const auto rail = [&](vec3 a, vec3 b, int posts) {
@@ -365,9 +368,9 @@ void stairs(const mat4& place)   // along x, from 6.55 up to a landing at 3.2 m
         put(parts, "stair paint", rod(a + vec3(0, 1.0f, 0) - glm::normalize(b - a) * 0.02f, b + vec3(0, 1.0f, 0) + glm::normalize(b - a) * 0.02f, 0.021f, 8));
         for (float y : {0.35f, 0.68f}) put(parts, "stair paint", rod(a + vec3(0, y, 0), b + vec3(0, y, 0), 0.009f, 6));
     };
-    rail({x0 + 0.1f, foot + 0.12f, out}, {x1 - 0.02f, top + 0.02f, out}, 5);
-    rail({9.16f, top, out + 0.02f}, {10.47f, top, out + 0.02f}, 3);
-    rail({10.47f, top, out - 0.02f}, {10.47f, top, in}, 1);
+    rail({x0 + 0.1f, foot + 0.12f, out}, {x1 - 0.02f, top + 0.012f, out}, 5);
+    rail({9.16f, top - 0.01f, out + 0.02f}, {10.47f, top - 0.01f, out + 0.02f}, 3);
+    rail({10.471f, top + 0.003f, out - 0.05f}, {10.471f, top + 0.003f, in}, 1);
     file.object("iron stairs", parts, place);
 }
 
@@ -388,7 +391,7 @@ void pole()
     put(parts, "concrete pole", turned({{0.150f, -0.1f, true}, {0.135f, 3.0f}, {0.115f, 6.0f}, {0.095f, 9.0f, true}, {0, 9.0f}}, 20, 4, 1, 2.4f), at(foot.x, 0, foot.z));
     for (float y : {7.75f, 8.35f}) {
         put(parts, "rust", box({1.7f, 0.08f, 0.08f}, 0.005f), at(foot.x - 0.35f, y, foot.z + 0.12f));
-        for (float x : {-1.1f, -0.75f, 0.1f, 0.42f}) put(parts, "porcelain", turned({{0, 0, true}, {0.03f, 0, true}, {0.05f, 0.03f}, {0.03f, 0.05f}, {0.045f, 0.08f}, {0.025f, 0.11f}, {0, 0.12f}}, 12, 2, 1, 0.2f), at(foot.x + x, y + 0.04f, foot.z + 0.12f));
+        for (float x : {-1.1f, -0.75f, 0.1f, 0.42f}) put(parts, "porcelain", turned({{0, 0, true}, {0.03f, 0, true}, {0.05f, 0.03f}, {0.03f, 0.05f}, {0.045f, 0.08f}, {0.025f, 0.11f}, {0, 0.12f}}, 12, 2, 1, 0.2f), at(foot.x + x, y + 0.036f, foot.z + 0.12f));
     }
     // A transformer: a drum with cooling ribs.
     const mat4 drum = at(foot.x - 0.38f, 6.15f, foot.z + 0.02f);
@@ -433,7 +436,7 @@ void pipes()
         const mat4 w = on_wall(side, z, 0, setback);
         put(parts, material, pipe({{0, top, 0.10f}, {0, 0.42f, 0.10f}, {0, 0.30f, 0.12f}, {0, 0.22f, 0.24f}}, 0.048f, 12, 3), w);
         for (float y = 1.1f; y < top; y += 1.9f) {
-            put(parts, "steel dark", turned({{0.050f, 0, true}, {0.056f, 0.003f}, {0.056f, 0.035f}, {0.050f, 0.038f, true}}, 14, 1, 1, 0.5f), w * at(0, y, 0.10f));
+            put(parts, "steel dark", turned({{0.040f, 0, true}, {0.056f, 0.003f}, {0.056f, 0.035f}, {0.040f, 0.038f, true}}, 14, 1, 1, 0.5f), w * at(0, y, 0.10f));
             put(parts, "steel dark", box({0.03f, 0.03f, 0.09f}, 0.004f), w * at(0, y + 0.02f, 0.03f));
         }
     };
@@ -451,8 +454,8 @@ void pipes()
     }
     // Conduits to the meters, and the meters.
     const mat4 wall = on_wall(-1, 0);   // x = -z
-    for (int i = 0; i < 3; ++i) {
-        const float x = -4.35f + 0.42f * static_cast<float>(i);
+    for (int i = 0; i < 2; ++i) {
+        const float x = -0.42f + 0.36f * static_cast<float>(i);
         put(parts, "enamel grey", rounded_box({0.27f, 0.38f, 0.14f}, 0.016f, {0.8f, Grain::None, anywhere()}), wall * at(x, 1.72f, 0.09f));
         put(parts, "porcelain", turned({{0, 0, true}, {0.085f, 0, true}, {0.080f, 0.016f, true}, {0, 0.017f}}, 22, 1, 1, 0.3f), wall * at(x, 1.78f, 0.158f) * turn(90, {1, 0, 0}));
         put(parts, "signs", picture(0.12f, 0.06f, {0.262f, 0.90f}, {0.488f, 0.99f}), wall * at(x, 1.62f, 0.1615f));
@@ -464,6 +467,7 @@ void pipes()
     put(parts, "signs", picture(0.17f, 0.17f, {0.002f, 0.752f}, {0.248f, 0.998f}), wall * at(-3.09f, 1.82f, 0.2265f));
     put(parts, "steel", pipe({{-2.95f, 2.04f, 0.10f}, {-2.95f, 2.8f, 0.06f}, {-2.93f, 3.08f, 0.05f}}, 0.022f, 8), wall);
     file.object("pipes and meters", parts);
+
 }
 
 void posters()
@@ -483,7 +487,6 @@ void posters()
     poster(left, -1.78f, 1.70f, 2, -1.1f);
     poster(left, -1.23f, 1.74f, 1, 0.5f);
     poster(left, -0.68f, 1.69f, 3, 1.6f);
-    poster(left, 0.02f, 1.75f, 0, -0.6f);
     poster(right, -0.25f, 1.80f, 3, -0.9f);
     poster(right, -0.80f, 1.83f, 1, 1.0f);
     poster(right, 0.32f, 1.78f, 2, 0.7f);
@@ -522,11 +525,11 @@ void plants()
         return file.mesh(name, parts);
     };
     const int large = plant("tall plant", 0.17f, 15, 0.95f), small = plant("small plant", 0.11f, 11, 0.45f);
-    file.node("plant", large, at(-2.0f, 0.107f, -0.98f));
-    file.node("plant", small, at(-1.98f, 0.107f, -0.62f) * turn_y(60));
-    file.node("plant", large, at(1.98f, 0.107f, -9.32f) * turn_y(130));
-    file.node("plant", small, at(1.96f, 0.107f, -4.35f) * turn_y(200));
-    file.node("plant", small, at(1.93f, 0.107f, -4.75f) * turn_y(20) * glm::scale(mat4(1), vec3(1.25f)));
+    file.node("plant", large, at(-2.0f, kFoot, -0.98f));
+    file.node("plant", small, at(-1.98f, kFoot, -0.62f) * turn_y(60));
+    file.node("plant", large, at(1.98f, kFoot, -9.32f) * turn_y(130));
+    file.node("plant", small, at(1.96f, kFoot, -4.35f) * turn_y(200));
+    file.node("plant", small, at(1.93f, kFoot, -4.75f) * turn_y(20) * glm::scale(mat4(1), vec3(1.25f)));
 
     // Yellow leaves, washed together where water stands.
     MeshData fan = sheet(6, 3, [](float u, float v) {
@@ -562,7 +565,7 @@ void things()
     for (const Spot& s : {Spot{1, 0.35f, 5.55f, 0}, Spot{1, -0.9f, 2.95f, 0}, Spot{1, -2.7f, 5.75f, 0}, Spot{-1, 2.1f, 4.0f, 0}, Spot{-1, -3.4f, 5.35f, 0.12f}, Spot{-1, -9.2f, 6.1f, 0.02f}, Spot{1, -7.2f, 5.55f, 0.10f}, Spot{1, -12.6f, 4.2f, 0}, Spot{1, -12.6f, 5.1f, 0}, Spot{1, -12.6f, 6.0f, 0}, Spot{-1, -13.75f, 5.35f, 0.16f}, Spot{-1, -13.75f, 2.75f, 0.16f}}) {
         file.node("air conditioner", cooler, on_wall(s.side, s.z, s.y, s.setback));
     }
-    vending_machine(on_wall(1, -2.15f, 0.107f) * at(0, 0, 0.03f));
+    vending_machine(on_wall(1, -2.15f, kFoot) * at(0, 0, 0.03f));
     crates_and_boxes();
     stairs(on_wall(-1, 0, 0, 0.02f));
     pole();

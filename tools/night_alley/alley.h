@@ -35,6 +35,7 @@ namespace alley {
 inline constexpr float kPi = 3.14159265f;
 inline constexpr float kHalf = 2.2f;                              // the houses stand at x = -kHalf and kHalf
 inline constexpr float kNearEnd = 6.0f, kMouth = -16.0f;          // where the lane begins and meets the cross street
+inline constexpr float kFoot = 0.112f;                            // where things stand on the paving beside the lane
 inline constexpr float kFarWall = -21.5f, kCross = 11.0f;         // the houses across; half the length of that street
 inline constexpr float kGroundWide = 5.5f, kGroundLong = 22.0f;   // what the ground's pictures cover
 
@@ -47,6 +48,7 @@ using Parts = std::vector<Part>;
 void put(Parts& to, const char* material, MeshData mesh, const glm::mat4& where = glm::mat4(1), float crease = 60);
 glm::vec2 anywhere();                                             // a random offset for textures
 MeshData box(glm::vec3 size, float bevel = 0.004f, float uv = 1.0f);
+MeshData block(glm::vec3 size);                                   // twelve triangles, no more: for lamps
 MeshData plank(glm::vec3 size, float bevel = 0.004f, float uv = 1.1f);   // the texture's planks and fibres run along v
 MeshData rod(glm::vec3 a, glm::vec3 b, float radius, int sides = 8);
 MeshData pipe(const std::vector<glm::vec3>& points, float radius, int sides = 8, int steps = 4);   // smooth bends
@@ -96,7 +98,7 @@ struct House {
     const char* wall;
     float uv;                          // metres its texture covers
     std::vector<Hole> holes;
-    bool upper_floors = true;
+    const char* foot = nullptr;        // the material of its lowest 0.8 m, which the rain wets
 };
 void house(const char* name, const House& h);
 enum class Pane { Dark, Curtain, Paper, Blind, Lamp };

@@ -1,0 +1,155 @@
+// Checks the scene "the umbrella mender's lane" (tools/night_alley) without a GPU:
+//   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
+//   what: leak, inside_out, coplanar, texture, lamp, water
+// As check_showcase: it loads without a warning, is closed below the roofs,
+// nothing is inside out, no two surfaces lie in the same place, the cameras
+// have room. Besides: few lamps, and ground that is either water or damp
+// stone, because the renderer treats the first like a mirror.
+// --catch damages the loaded scene first and succeeds only if that is noticed.
+#include "scene_checks.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <string>
+
+using glm::vec2, glm::vec3;
+
+namespace {
+
+// The streets as the generator describes them (night_alley/alley.h).
+constexpr float kHalf = 2.2f, kNearEnd = 6.0f, kMouth = -16.0f, kFarWall = -21.5f, kCross = 11.0f;
+constexpr float kLowestRoof = 7.0f;
+
+// Light comes in from above the streets only.
+bool to_the_sky(vec3 o, vec3 d)
+{
+    if (d.y <= 0) return false;
+    const vec3 p = o + d * std::max((kLowestRoof - o.y) / d.y, 0.0f);
+    const bool lane = std::abs(p.x) < kHalf + 0.2f && p.z < kNearEnd + 0.05f && p.z > kFarWall;
+    const bool cross = std::abs(p.x) < kCross + 0.05f && p.z < kMouth + 0.05f && p.z > kFarWall - 0.12f;
+    return lane || cross;
+}
+
+void check_closed(const RayScene& scene)
+{
+    // In the lane, across the street, and in both shops.
+    const vec3 places[] = {{0.1f, 1.15f, 4.9f}, {-1.2f, 2.6f, 5.4f}, {0.6f, 2.0f, 2.4f}, {-0.4f, 1.2f, -1.0f}, {0.2f, 3.9f, -3.1f}, {0.0f, 1.5f, -6.0f}, {-0.6f, 4.1f, -8.5f},
+                           {0.4f, 1.3f, -10.5f}, {-0.8f, 3.4f, -14.0f}, {0.0f, 1.6f, -18.5f}, {-7.5f, 2.2f, -18.6f}, {8.0f, 3.0f, -18.4f}, {-3.1f, 1.6f, -2.4f}, {3.4f, 1.9f, -8.6f}};
+    RayCount count;
+    Rng rng(3);
+    for (const vec3& o : places) {
+        for (int i = 0; i < 25000; ++i) check_ray(scene, to_the_sky, o, random_direction(rng), count);
+    }
+    // Where houses, ground and shops meet.
+    std::vector<std::pair<vec3, vec3>> seams;
+    for (float side : {-1.0f, 1.0f}) {
+        seams.push_back({{side * kHalf, 0, kMouth}, {side * kHalf, 0, kNearEnd}});
+        seams.push_back({{side * kHalf, 0, kNearEnd}, {side * kHalf, kLowestRoof, kNearEnd}});
+        seams.push_back({{side * kHalf, 0, kMouth}, {side * kHalf, kLowestRoof, kMouth}});
+        seams.push_back({{side * kCross, 0, kFarWall}, {side * kCross, kLowestRoof, kFarWall}});
+        seams.push_back({{side * kCross, 0, kMouth}, {side * kCross, kLowestRoof, kMouth}});
+    }
+    seams.push_back({{-kCross, 0, kFarWall}, {kCross, 0, kFarWall}});
+    for (float z : {-0.8f, -6.3f, -11.3f}) seams.push_back({{-kHalf, 0, z}, {-kHalf, kLowestRoof, z}});
+    for (float z : {-3.9f, -9.6f}) seams.push_back({{kHalf, 0, z}, {kHalf, kLowestRoof, z}});
+    for (const auto& [a, b] : seams) {
+        for (size_t k = 0; k < 12; ++k) {
+            for (int i = 0; i < 400; ++i) {
+                const vec3 jitter(rng.in(-0.05f, 0.05f), rng.in(-0.05f, 0.05f), rng.in(-0.05f, 0.05f));
+                const vec3 to = glm::mix(a, b, rng.unit()) + jitter - places[k];
+                if (glm::length(to) > 0.2f) check_ray(scene, to_the_sky, places[k], glm::normalize(to), count);
+            }
+        }
+    }
+    log_info("{} rays from inside: {} leaks, {} backs", count.rays, count.leaks, count.backs);
+}
+
+// The picture that covers the whole lane: the largest.
+TextureData* ground_roughness(ModelData& m)
+{
+    TextureData* found = nullptr;
+    for (const MaterialData& material : m.materials) {
+        if (material.tex_metal_rough < 0) continue;
+        TextureData& t = m.textures[static_cast<size_t>(material.tex_metal_rough)];
+        if (!found || t.rgba.size() > found->rgba.size()) found = &t;
+    }
+    return found;
+}
+
+void check_water(ModelData& m)
+{
+    const TextureData* t = ground_roughness(m);
+    if (!t || t->height < 2048) {
+        problem("the ground's picture is missing");
+        return;
+    }
+    size_t water = 0, between = 0;
+    const size_t count = t->rgba.size() / 4;
+    for (size_t i = 0; i < count; ++i) {
+        const float roughness = static_cast<float>(t->rgba[i * 4 + 1]) / 255.0f;
+        water += roughness < 0.10f;
+        between += roughness >= 0.10f && roughness < 0.28f;
+    }
+    const float share = static_cast<float>(water) / static_cast<float>(count), unclear = static_cast<float>(between) / static_cast<float>(count);
+    log_info("{:.1f} % of the ground is water, {:.1f} % neither water nor damp stone", 100 * share, 100 * unclear);
+    if (share < 0.10f || share > 0.50f) problem("{:.1f} % of the ground is water", 100 * share);
+    if (unclear > 0.05f) problem("{:.1f} % of the ground is neither water nor damp stone", 100 * unclear);
+}
+
+// Damage for --catch.
+bool damage(ModelData& m, const std::string& what)
+{
+    if (what == "leak") {   // the longest house is gone
+        const auto size = [&](const Instance& i) { const Primitive& p = m.primitives[i.primitive]; return p.max.y - p.min.y > 6.5f ? p.max.x - p.min.x : 0.0f; };
+        m.instances.erase(std::max_element(m.instances.begin(), m.instances.end(), [&](const Instance& a, const Instance& b) { return size(a) < size(b); }));
+    } else if (what == "inside_out") {
+        Primitive& p = m.primitives[m.instances[0].primitive];
+        for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
+    } else if (what == "coplanar") {
+        m.instances.push_back(m.instances[0]);
+    } else if (what == "texture") {
+        m.textures[0].width -= 1;
+    } else if (what == "lamp") {
+        for (MaterialData& material : m.materials) material.emissive *= 3.0f;
+    } else if (what == "water") {
+        TextureData* t = ground_roughness(m);
+        if (!t) return false;
+        for (size_t i = 0; i < t->rgba.size(); i += 4) t->rgba[i + 1] = static_cast<uint8_t>(std::clamp(t->rgba[i + 1] + 30, 0, 255));
+    } else {
+        return false;
+    }
+    return true;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
+    if (argc != 3 && catch_what.empty()) {
+        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water]");
+        return 2;
+    }
+    const std::filesystem::path log_file = "alley_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
+    ModelData model;
+    if (!load_quietly(argv[1], log_file, model)) return 1;
+    if (!catch_what.empty() && !damage(model, catch_what)) return 2;
+
+    const RayScene scene = ray_scene_build(model);
+    const SceneLimits limits = {{-kCross, 0.1f, kFarWall}, {kCross, kLowestRoof, kNearEnd}, 1'500'000, 32.0f, 12'000};
+    check_size(scene, limits);
+    check_materials(model, limits.glow);
+    check_water(model);
+    check_closed(scene);
+    check_overlaps(scene);
+    check_poses(scene, argv[2], limits);
+    check_flight(scene, std::filesystem::path(argv[2]).parent_path() / "flight.txt", limits);
+
+    if (!catch_what.empty()) {
+        log_info("{}: {}", catch_what, problems() ? "noticed" : "NOT NOTICED");
+        return problems() ? 0 : 1;
+    }
+    log_info("{} problems", problems());
+    return problems() ? 1 : 0;
+}

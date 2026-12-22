@@ -1,4 +1,8 @@
 # name | options to add to: vkplay --scene model --model assets/models/night_alley/night_alley.gltf
-lane | --camera 0.1,1.15,4.9,0,-5 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
-bar | --camera 0.9,1.45,0.2,48,-4 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
-mender | --camera -1.0,1.5,-2.6,-42,1 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
+# Add --set renderer=1 (reference) or --set renderer=2 (real time). flight.txt is a walk through the lane.
+lane | --camera 0.1,1.15,4.9,0,-4 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+puddle | --camera 0.05,0.34,3.35,0,-2 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+bar | --camera 0.75,1.45,0.2,48,-4 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+mender | --camera -1.0,1.5,-2.9,-42,1 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+back | --camera -0.45,1.75,-13.2,-167,7 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.4
+umbrellas | --camera 0.3,1.5,-3.6,8,24 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3

@@ -17,10 +17,10 @@ using glm::mat4, glm::vec2, glm::vec3;
 int lantern_mesh(const char* glow)   // hangs from the origin
 {
     Parts parts;
-    put(parts, glow, turned({{0.070f, -0.44f}, {0.135f, -0.40f}, {0.165f, -0.29f}, {0.165f, -0.23f}, {0.135f, -0.12f}, {0.070f, -0.08f}}, 16, 2, 1, 0.435f), mat4(1), 80);
+    put(parts, glow, turned({{0.070f, -0.44f}, {0.135f, -0.40f}, {0.165f, -0.29f}, {0.165f, -0.23f}, {0.135f, -0.12f}, {0.070f, -0.08f}}, 14, 1, 1, 0.435f), mat4(1), 80);
     for (float y : {-0.455f, -0.085f}) put(parts, "lacquer", turned({{0, 0, true}, {0.078f, 0, true}, {0.080f, 0.030f, true}, {0, 0.032f}}, 16, 1, 1, 0.2f), at(0, y, 0));
     put(parts, "cable", rod({0, -0.055f, 0}, {0, 0.02f, 0}, 0.004f, 5));
-    put(parts, "cloth red", tube({vec3(0, -0.455f, 0), vec3(0, -0.56f, 0)}, [](float t) { return 0.004f + 0.007f * t; }, 6, false));
+    put(parts, "cloth red", tube({vec3(0, -0.449f, 0), vec3(0, -0.56f, 0)}, [](float t) { return 0.004f + 0.007f * t; }, 6, false));
     return file.mesh(std::format("lantern, {}", glow), parts);
 }
 
@@ -30,7 +30,7 @@ namespace {
 void blade(Parts& parts, vec2 size, float thick, const char* face, const char* rim)
 {
     put(parts, rim, rounded_box({size.x, size.y, thick}, 0.012f, {1.0f, Grain::None, anywhere()}));
-    for (float s : {1.0f, -1.0f}) put(parts, face, box({size.x - 0.07f, size.y - 0.07f, 0.012f}, 0.004f), at(0, 0, s * (thick / 2)));
+    for (float s : {1.0f, -1.0f}) put(parts, face, block({size.x - 0.07f, size.y - 0.07f, 0.012f}), at(0, 0, s * (thick / 2)));
 }
 void arms(Parts& parts, float reach, float y0, float y1)   // to a wall on the right
 {
@@ -58,7 +58,7 @@ void menders_sign()   // the first thing one sees
     Parts holders;
     arms(holders, reach, -0.8f, 0.8f);
     for (Part& p : holders) put(parts, p.material.c_str(), p.mesh, at(size.x / 2, 0, 0));
-    file.object("mender's sign", parts, at(kHalf + 0.10f - reach - size.x / 2, 4.38f, -4.35f));
+    file.object("mender's sign", parts, at(kHalf + 0.10f - reach - size.x / 2, 4.12f, -4.35f));
 }
 
 void bars_sign()
@@ -74,7 +74,7 @@ void bars_sign()
     Parts holders;
     arms(holders, 0.20f, -0.2f, 0.2f);
     for (Part& p : holders) put(parts, p.material.c_str(), p.mesh, turn_y(180) * at(0.40f, 0, 0));
-    file.object("bar's sign", parts, at(-(kHalf + 0.12f) + 0.20f + 0.40f, 3.92f, -0.98f));
+    file.object("bar's sign", parts, at(-(kHalf + 0.12f) + 0.20f + 0.40f, 3.34f, -0.66f));
 }
 
 void lit_box(vec3 where, vec2 size, bool right_half, float to_wall)   // to_wall: < 0 to the left
@@ -92,12 +92,12 @@ void lit_box(vec3 where, vec2 size, bool right_half, float to_wall)   // to_wall
 void wall_lamp(const mat4& place, const char* glow, float radius)   // a dish on a bent arm, shining down
 {
     Parts parts;
-    put(parts, "steel dark", turned({{0, 0, true}, {0.055f, 0, true}, {0.05f, 0.018f}, {0, 0.022f}}, 14, 1, 1, 0.3f), turn(90, {1, 0, 0}));
+    put(parts, "steel dark", turned({{0, -0.012f, true}, {0.055f, -0.012f, true}, {0.05f, 0.018f}, {0, 0.022f}}, 14, 1, 1, 0.3f), turn(90, {1, 0, 0}));
     put(parts, "steel dark", pipe({{0, 0, 0.01f}, {0, 0.06f, 0.12f}, {0, 0.08f, 0.25f}, {0, 0.02f, 0.34f}}, 0.011f, 7, 5));
     const mat4 head = at(0, -0.07f, 0.36f) * turn(14, {1, 0, 0});
     put(parts, "enamel green", turned({{radius, 0, true}, {radius * 0.98f, 0.012f}, {radius * 0.55f, radius * 0.45f}, {radius * 0.26f, radius * 0.62f, true}, {radius * 0.24f, radius * 0.95f, true}, {0, radius * 0.95f}}, 22, 3, 1, 0.4f), head, 40);
     put(parts, "enamel white", turned({{0, radius * 0.60f}, {radius * 0.5f, radius * 0.44f}, {radius * 0.95f, 0.010f}, {radius, 0}}, 22, 3, 1, 0.4f), head, 40);
-    put(parts, glow, turned({{0, -0.008f}, {radius * 0.55f, 0.004f}, {radius * 0.86f, 0.030f, true}, {0, 0.034f}}, 16, 2, 1, 0.2f), head);   // frosted glass
+    put(parts, glow, turned({{0, -0.008f}, {radius * 0.55f, 0.004f}, {radius * 0.86f, 0.030f, true}, {0, 0.034f}}, 12, 1, 1, 0.2f), head);   // frosted glass
     file.object("wall lamp", parts, place);
 }
 
@@ -167,6 +167,10 @@ void signs()
     lit_box({kHalf - 0.24f - 0.25f, 4.05f, -10.0f}, {0.50f, 1.90f}, true, 0.24f);
     lit_box({-(kHalf + 0.16f) + 0.20f + 0.24f, 3.75f, -11.75f}, {0.48f, 1.60f}, false, -0.20f);
     wall_lamp(on_wall(1, 0.95f, 2.95f), "dish", 0.17f);
+    for (float z : {-7.6f, -5.2f}) wall_lamp(on_wall(1, z, 3.42f, 0.10f), "dish", 0.085f);   // over the mender's board
+    wall_lamp(at(-0.9f, 3.05f, kNearEnd) * turn_y(180), "dish", 0.17f);                      // over the gate
+    wall_lamp(on_wall(-1, 1.30f, 2.78f), "dish", 0.17f);
+    tube_lamp(on_wall(1, 2.85f, 2.500f) * at(0, 0, 0.10f), 1.5f, "tube shutter");   // under the shutter's box
     wall_lamp(on_wall(1, -9.25f, 3.32f, 0.10f), "dish", 0.15f);
     tube_lamp(on_wall(-1, -9.75f, 5.42f, 0.02f), 0.9f, "tube cold");
     tube_lamp(on_wall(1, -13.9f, 3.05f), 1.2f, "tube cold");

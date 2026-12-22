@@ -1,5 +1,6 @@
-// The lane's pictures. The ground is painted as a whole, 2.7 mm per pixel, so
-// that no puddle comes twice; everything else repeats or shares a sheet.
+// The lane's pictures. The ground is painted as a whole, so that no puddle comes
+// twice: 2.7 mm per pixel across the lane and 5.4 mm along it, where it is seen
+// foreshortened. Everything else repeats or shares a sheet.
 #include "../paint.h"
 #include "alley.h"
 
@@ -92,7 +93,10 @@ constexpr Hollow kHollows[] = {
     {{-0.15f, 1.75f}, {1.10f, 1.15f}, 13}, {{0.75f, 2.6f}, {0.60f, 0.8f}, 8},   {{-0.55f, -0.7f}, {0.75f, 1.25f}, 11},
     {{0.95f, -1.6f}, {0.60f, 0.95f}, 10},  {{-0.35f, -3.9f}, {0.95f, 1.0f}, 11}, {{0.75f, -6.0f}, {0.85f, 1.35f}, 12},
     {{-0.7f, -8.3f}, {0.8f, 1.2f}, 11},    {{0.45f, -10.9f}, {0.9f, 1.3f}, 12},  {{-0.5f, -13.6f}, {1.1f, 1.1f}, 12},
-    {{0.5f, 4.6f}, {1.0f, 0.7f}, 10}};
+    {{0.5f, 4.6f}, {1.0f, 0.7f}, 10},
+    // Narrow ones in the gutters, and in the ruts of delivery vans.
+    {{-1.62f, 3.3f}, {0.26f, 1.1f}, 9},    {{1.66f, 1.55f}, {0.24f, 0.75f}, 9},  {{-1.66f, 0.2f}, {0.24f, 0.8f}, 8},  {{1.60f, -1.0f}, {0.26f, 0.8f}, 8},
+    {{1.25f, 3.9f}, {0.16f, 0.9f}, 7},     {{-1.02f, 4.2f}, {0.18f, 0.7f}, 7},  {{0.95f, 0.45f}, {0.15f, 0.7f}, 6},  {{1.66f, -5.2f}, {0.24f, 1.1f}, 8}};
 constexpr float kWaterLevel = -5.5f;
 // Drops still fall here, from wires and air conditioners: rings on the water.
 constexpr vec3 kDrips[] = {{0.42f, 1.25f, 0.34f}, {-0.72f, 2.15f, 0.26f}, {-0.40f, -1.05f, 0.30f}, {0.8f, -5.7f, 0.3f}, {0.3f, -11.0f, 0.3f}};
@@ -115,8 +119,8 @@ namespace {
 
 bool ground(const fs::path& sources)
 {
-    constexpr int w = 2048, h = 8192;
-    constexpr float pixel = kGroundWide * 1000 / w;   // millimetres
+    constexpr int w = 2048, h = 4096;
+    constexpr float pixel = kGroundWide * 1000 / w, pixel_long = kGroundLong * 1000 / h;   // millimetres
     Photo color, relief;
     if (!color.read(sources / "asphalt_02_diff_2k.jpg") || !relief.read(sources / "asphalt_02_disp_2k.jpg")) return false;
     const auto place = [](int x, int y) {
@@ -149,7 +153,7 @@ bool ground(const fs::path& sources)
         for (int x = 0; x < w; ++x) {
             const size_t i = static_cast<size_t>(y) * w + x;
             const vec2 p = place(x, y);
-            const vec3 n = glm::normalize(vec3(-(at_pixel(x + 1, y) - at_pixel(x - 1, y)), at_pixel(x, y + 1) - at_pixel(x, y - 1), 2 * pixel));
+            const vec3 n = glm::normalize(vec3(-(at_pixel(x + 1, y) - at_pixel(x - 1, y)) / (2 * pixel), (at_pixel(x, y + 1) - at_pixel(x, y - 1)) / (2 * pixel_long), 1));
             const float depth = under[i], water = ramp(-0.15f, 0.35f, depth);
             const float trench = ramp(0.0f, 0.015f, 0.42f - std::abs(p.y + 2.65f + 0.03f * noise2(vec2(p.x * 2, 1.5f), 0, 0, 311))) * ramp(-0.35f, -0.33f, p.x);
             vec3 c = vec3(color.at(p / 3.0f));
@@ -220,6 +224,49 @@ void drops()   // 0.25 m wide; heights in millimetres
         const float film = ramp(-0.2f, 0.4f, fbm2(vec2(x, y) * (4.0f / n), 4, 4, 4, 331));
         return vec3(1, height.at(x, y) > 0 ? 0.10f : 0.42f - 0.16f * film, 1);
     });
+}
+
+// Years of dust and wiping, for everything made of plastic, cardboard or clay:
+// 1 m wide, as a factor on the colour.
+void grime()
+{
+    constexpr int n = 1024;
+    const auto dirt = [](vec2 p) {
+        const float cloud = ramp(-0.10f, 0.45f, fbm2(p * 4.0f, 4, 4, 6, 335));
+        const float scuff = ramp(0.35f, 0.65f, noise2(vec2(p.x * 7.0f, p.y * 90.0f) + 0.0f, 7, 90, 336)) * ramp(0.0f, 0.4f, noise2(p * 5.0f, 5, 5, 337));
+        const float specks = ramp(0.50f, 0.62f, noise2(p * 70.0f, 70, 70, 338));
+        return vec3(cloud, scuff, specks);
+    };
+    save_color("grime_base.jpg", n, n, [&](int x, int y) {
+        const vec3 d = dirt(vec2(x, y) / static_cast<float>(n));
+        return glm::mix(vec3(0.95f), vec3(0.42f, 0.36f, 0.29f), 0.75f * d.x) * (1 - 0.35f * d.z) + vec3(0.04f) * d.y;
+    }, 84);
+    save_orm("grime_orm.jpg", n, n, [&](int x, int y) {
+        const vec3 d = dirt(vec2(x, y) / static_cast<float>(n));
+        return vec3(1, 0.55f + 0.35f * d.x + 0.15f * d.y, 1);
+    });
+}
+
+// The vending machine's side: waves, a moon, a can that never existed.
+void vending_side()
+{
+    constexpr int w = 256, h = 1024;
+    save_color("vending_side.jpg", w, h, [](int x, int y) {
+        const vec2 p(((static_cast<float>(x) + 0.5f) / w - 0.5f) * 0.54f, (0.5f - (static_cast<float>(y) + 0.5f) / h) * 1.76f);   // metres from the middle
+        vec3 c = glm::mix(vec3(0.42f, 0.030f, 0.020f), vec3(0.50f, 0.085f, 0.022f), saturate(p.y + 0.5f));
+        const vec3 cream(0.60f, 0.52f, 0.38f);
+        c = glm::mix(c, cream, 1 - ramp(0.170f, 0.173f, glm::length(p - vec2(0.02f, 0.42f))));
+        c = glm::mix(c, vec3(0.42f, 0.030f, 0.020f), ink(glyph(9), (p - vec2(0.02f, 0.42f)) / 0.24f, 0.12f));
+        for (int k = 0; k < 4; ++k) {
+            const float line = -0.20f - 0.15f * static_cast<float>(k) + 0.030f * std::sin(p.x * 16 + static_cast<float>(k) * 1.1f);
+            c = glm::mix(c, k % 2 ? vec3(0.03f, 0.14f, 0.17f) : cream, ramp(0.0f, 0.004f, 0.030f - std::abs(p.y - line)));
+        }
+        for (int i = 0; i < 3; ++i) c = glm::mix(c, cream, brushed(glyph(i * 4 + 3), (p - vec2(-0.13f + 0.14f * static_cast<float>(i), 0.09f)) / 0.115f, 0.14f, 440 + static_cast<uint32_t>(i)));
+        const float worn = fbm2(p * 9.0f, 0, 0, 5, 445);
+        c = glm::mix(c, c * 0.45f, ramp(0.05f, 0.5f, worn) * (0.4f + 0.6f * ramp(-0.2f, -0.85f, p.y)));
+        const float scratch = ramp(0.60f, 0.66f, noise2(vec2(p.x * 24.0f + p.y * 9.0f, p.y * 5.0f), 0, 0, 446)) * ramp(0.1f, 0.4f, worn);
+        return glm::mix(c, vec3(0.38f, 0.36f, 0.33f), 0.6f * scratch);
+    }, 88);
 }
 
 // ---- Signs, posters, cloths -------------------------------------------------
@@ -322,6 +369,28 @@ void shop_front()
     });
 }
 
+// A wall's lowest 0.8 m after rain: splashed and soaked, more at the bottom,
+// with runs of water. `tile` is how many metres the photograph covers.
+void wet_foot(const fs::path& photo, const std::string& to, float tile, const std::function<vec3(vec3)>& color)
+{
+    Photo base, orm;
+    if (!base.read(fs::path(photo) += "_diff_1k.jpg") || !orm.read(fs::path(photo) += "_arm_1k.jpg")) return;
+    const auto wet = [=](vec2 uv) {
+        const float x = uv.x * tile, y = (1 - uv.y) * tile, n = std::round(tile * 3.0f);
+        const float edge = 0.34f + 0.26f * noise2(vec2(uv.x * n, 0.5f), static_cast<int>(n), 0, 451) + 0.12f * noise2(vec2(uv.x * n * 3, y * 3), static_cast<int>(n) * 3, 0, 452);
+        const float runs = ramp(0.35f, 0.65f, noise2(vec2(uv.x * n * 9, y * 0.8f + x * 0.0f), static_cast<int>(n) * 9, 0, 453)) * ramp(0.78f, 0.45f, y);
+        return std::max(ramp(edge + 0.10f, edge - 0.10f, y), 0.8f * runs);
+    };
+    save_color((to + "_foot_base.jpg").c_str(), base.w, base.h, [&](int x, int y) {
+        const vec4 c = base.texel(x, y);
+        return color({to_linear(c.r), to_linear(c.g), to_linear(c.b)}) * (1 - 0.42f * wet((vec2(x, y) + 0.5f) / vec2(base.w, base.h)));
+    }, 84);
+    save_orm((to + "_foot_orm.jpg").c_str(), orm.w, orm.h, [&](int x, int y) {
+        const vec4 c = orm.texel(x, y);
+        return vec3(c.r, glm::mix(c.g, 0.30f + 0.12f * c.g, wet((vec2(x, y) + 0.5f) / vec2(orm.w, orm.h))), c.b);
+    });
+}
+
 vec3 weathered(vec3 c, vec2 p, uint32_t seed)
 {
     const float faded = fbm2(p * 5.0f, 0, 0, 5, seed), scratch = noise2(vec2(p.x * 160.0f, p.y * 14.0f), 0, 0, seed + 9);
@@ -331,7 +400,7 @@ vec3 weathered(vec3 c, vec2 p, uint32_t seed)
 
 void posters()   // four side by side, each 0.50 m x 0.72 m
 {
-    constexpr int w = 2048, h = 768;
+    constexpr int w = 2048, h = 1024;
     save_color("posters_base.jpg", w, h, [](int x, int y) {
         const float px = (static_cast<float>(x) + 0.5f) / w * 4;
         const int k = static_cast<int>(px);
@@ -421,6 +490,8 @@ bool write_textures(const fs::path& sources, const fs::path& out)
     paint_into(out);
     const bool ok = ground(sources);
     drops();
+    grime();
+    vending_side();
     sign_sheet();
     light_sheet();
     posters();
@@ -432,21 +503,22 @@ bool write_textures(const fs::path& sources, const fs::path& out)
         std::function<vec3(vec3)> color;
     };
     // Darker than in daylight photographs: the walls are wet.
-    for (const Source& s : {Source{"brick_wall_10", "brick_dark", levels(0.05f, 0.075f, 0.9f, {1.10f, 0.98f, 0.92f}, 1.2f)},
+    for (const Source& s : {Source{"brick_wall_10", "brick_dark", levels(0.05f, 0.105f, 0.9f, {1.10f, 0.98f, 0.92f}, 1.2f)},
                             Source{"red_brick_03", "brick_red", levels(0.12f, 0.12f, 1.0f, {1.08f, 0.96f, 0.90f}, 1.0f)},
-                            Source{"concrete_wall_006", "concrete", levels(0.10f, 0.14f, 1.1f, {0.98f, 1.0f, 1.0f}, 0.8f)},
-                            Source{"concrete_wall_003", "render", levels(0.42f, 0.24f, 1.4f, {1.0f, 0.98f, 0.93f}, 1.0f)},
-                            Source{"damaged_plaster", "plaster", levels(0.24f, 0.17f, 1.15f, {1.0f, 0.99f, 0.95f}, 1.1f)},
+                            Source{"concrete_wall_006", "concrete", levels(0.10f, 0.165f, 1.1f, {0.98f, 1.0f, 1.0f}, 0.8f)},
+                            Source{"concrete_wall_003", "render", levels(0.42f, 0.38f, 1.3f, {1.0f, 0.98f, 0.93f}, 1.0f)},
+                            Source{"damaged_plaster", "plaster", levels(0.24f, 0.21f, 1.15f, {1.0f, 0.99f, 0.95f}, 1.1f)},
                             Source{"long_white_tiles", "tiles", levels(0.50f, 0.36f, 1.2f, {0.96f, 1.0f, 0.98f}, 1.0f)},
                             Source{"black_painted_planks", "paint", levels(0.02f, 0.30f, 0.55f, {1.0f, 1.0f, 1.0f}, 0.2f)},
                             Source{"japanese_cedar_planks", "cedar", levels(0.22f, 0.13f, 1.0f, {1.05f, 0.95f, 0.85f}, 0.9f)},
                             Source{"painted_metal_shutter", "shutter", levels(0.25f, 0.20f, 1.1f, {1.0f, 1.0f, 1.0f}, 0.8f)},
                             Source{"worn_corrugated_iron", "iron_sheet", levels(0.25f, 0.18f, 1.1f, {1.0f, 1.0f, 1.0f}, 1.0f)},
-                            Source{"green_metal_rust", "enamel", levels(0.045f, 0.42f, 0.8f, {1.0f, 1.0f, 1.0f}, 0.25f)},
+                            Source{"green_metal_rust", "enamel", levels(0.045f, 0.50f, 0.8f, {1.0f, 1.0f, 1.0f}, 0.25f)},
                             Source{"rusty_metal_04", "rust", levels(0.10f, 0.09f, 1.0f, {1.05f, 0.98f, 0.92f}, 1.0f)},
-                            Source{"metal_plate", "tread", levels(0.08f, 0.10f, 0.9f, {1.0f, 1.0f, 1.0f}, 0.7f)}}) {
+                            Source{"metal_plate", "tread", levels(0.08f, 0.12f, 0.9f, {1.0f, 1.0f, 1.0f}, 0.7f)}}) {
         const std::string from = s.from, to = s.to;
         grade(sources / (from + "_diff_1k.jpg"), (to + "_base.jpg").c_str(), s.color);
+        if (const float tile = to == "brick_dark" ? 1.9f : to == "brick_red" ? 1.25f : to == "plaster" ? 2.6f : 0.0f; tile > 0) wet_foot(sources / from, to, tile, s.color);
         grade(sources / (from + "_nor_gl_1k.jpg"), (to + "_normal.jpg").c_str(), {});
         grade(sources / (from + "_arm_1k.jpg"), (to + "_orm.jpg").c_str(), {});
     }
@@ -467,8 +539,8 @@ bool write_sky(const fs::path& out)
             const vec3 across = d / (up + 0.25f);   // clouds are a flat layer
             const float cloud = ramp(-0.35f, 0.45f, fbm2(vec2(across.x, across.z) * 0.9f + 3.0f, 0, 0, 5, 421));
             const float ahead = 0.5f + 0.5f * glm::dot(d, glm::normalize(vec3(0.25f, 0, -1)));
-            const vec3 zenith = glm::mix(vec3(0.0050f, 0.0085f, 0.0190f), vec3(0.0160f, 0.0190f, 0.0300f), cloud);
-            const vec3 low = vec3(0.060f, 0.036f, 0.034f) * (0.35f + 0.65f * ahead) * (0.6f + 0.6f * cloud);
+            const vec3 zenith = glm::mix(vec3(0.0100f, 0.0200f, 0.0480f), vec3(0.0300f, 0.0400f, 0.0700f), cloud);
+            const vec3 low = vec3(0.075f, 0.052f, 0.056f) * (0.35f + 0.65f * ahead) * (0.6f + 0.6f * cloud);
             const vec3 c = d.y < 0 ? vec3(0.006f) : glm::mix(low, zenith, ramp(0.0f, 0.75f, std::pow(up, 0.7f)));
             for (int k = 0; k < 3; ++k) rgb.push_back(c[k]);
         }

@@ -1,5 +1,7 @@
 #include "alley.h"
 
+#include <algorithm>
+
 namespace alley {
 
 using glm::mat4, glm::vec2, glm::vec3;
@@ -17,14 +19,42 @@ vec2 anywhere()
     return {u, rng.unit()};
 }
 MeshData box(vec3 size, float bevel, float uv) { return rounded_box(size, bevel, {uv, Grain::None, anywhere()}); }
+MeshData block(vec3 size)
+{
+    MeshData all;
+    for (const mat4& face : {mat4(1), turn_y(90), turn_y(180), turn_y(270), turn(90, {1, 0, 0}), turn(-90, {1, 0, 0})}) {
+        const vec3 s = glm::abs(glm::mat3(glm::transpose(face)) * size);
+        append(all, moved(sheet(1, 1, [=](float u, float v) { return vec3((u - 0.5f) * s.x, (v - 0.5f) * s.y, s.z / 2); }, [](float u, float v) { return vec2(u, v); }), face));
+    }
+    return all;
+}
 MeshData plank(vec3 size, float bevel, float uv) { return rounded_box(size, bevel, {uv, Grain::AlongV, anywhere()}); }
 MeshData rod(vec3 a, vec3 b, float radius, int sides)
 {
     return tube({a, b}, [=](float) { return radius; }, sides, false, 0.5f);
 }
+// Long straight pieces beside short bends would make the curve shoot past its
+// points: they get more points, closer together towards the bend.
+std::vector<vec3> eased(const std::vector<vec3>& p)
+{
+    std::vector<vec3> out;
+    const auto length = [&](size_t i) { return glm::distance(p[i], p[i + 1]); };
+    for (size_t i = 0; i + 1 < p.size(); ++i) {
+        out.push_back(p[i]);
+        const float own = length(i);
+        std::vector<float> places;
+        if (i > 0) for (float d = length(i - 1); d < own * 0.45f; d *= 2.5f) places.push_back(d / own);
+        const size_t first = places.size();
+        if (i + 2 < p.size()) for (float d = length(i + 1); d < own * 0.45f; d *= 2.5f) places.push_back(1 - d / own);
+        std::reverse(places.begin() + static_cast<std::ptrdiff_t>(first), places.end());
+        for (float t : places) out.push_back(glm::mix(p[i], p[i + 1], t));
+    }
+    out.push_back(p.back());
+    return out;
+}
 MeshData pipe(const std::vector<vec3>& points, float radius, int sides, int steps)
 {
-    return tube(steps > 1 ? curve(points, steps) : points, [=](float) { return radius; }, sides, false, 0.5f);
+    return tube(steps > 1 ? curve(eased(points), steps) : points, [=](float) { return radius; }, sides, false, 0.5f);
 }
 MeshData disc(float radius, int sides) { return turned({{radius, 0, true}, {0, 0}}, sides, 1, 1, 1); }
 MeshData ring(float radius, float thick, int around, int sides)
@@ -54,7 +84,7 @@ namespace {
 using Stroke = std::vector<vec2>;
 using Strokes = std::vector<Stroke>;
 
-Stroke arc(vec2 centre, vec2 radius, float from, float to, int pieces = 9)
+Stroke arc(vec2 centre, vec2 radius, float from, float to, int pieces = 7)
 {
     Stroke s;
     for (int i = 0; i <= pieces; ++i) {
@@ -63,7 +93,7 @@ Stroke arc(vec2 centre, vec2 radius, float from, float to, int pieces = 9)
     }
     return s;
 }
-Stroke arc(vec2 centre, float radius, float from, float to, int pieces = 9) { return arc(centre, vec2(radius), from, to, pieces); }
+Stroke arc(vec2 centre, float radius, float from, float to, int pieces = 7) { return arc(centre, vec2(radius), from, to, pieces); }
 Stroke joined(std::initializer_list<Stroke> parts)
 {
     Stroke s;
@@ -140,10 +170,12 @@ Strokes fish_picture()
 MeshData neon(const Strokes& strokes, float size, float radius)
 {
     MeshData all;
+    int k = 0;
     for (const Stroke& stroke : strokes) {
-        std::vector<vec3> path;
-        for (const vec2& p : stroke) path.push_back(vec3(p * size, 0));
-        append(all, tube(path, [=](float) { return radius; }, 6, false));
+        std::vector<vec3> path;   // a little apart where strokes cross
+        for (const vec2& p : stroke) path.push_back(vec3(p * size, 0.0008f * static_cast<float>(k % 4)));
+        ++k;
+        append(all, tube(path, [=](float) { return radius; }, 5, false));
     }
     return all;
 }
