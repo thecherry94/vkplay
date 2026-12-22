@@ -25,12 +25,13 @@ uint hilbert(uint2 p)
 
 // Along the curve each number advances by an irrational step, which never
 // clumps, however many are taken (Roberts 2018, "The Unreasonable
-// Effectiveness of Quasirandom Sequences"). The steps are the powers of
-// g = 1.0970..., the solution of g^8 = g + 1, as 32-bit fractions: seven
-// numbers per pixel that together fill all combinations. Whole numbers wrap
-// around by themselves and never lose digits.
+// Effectiveness of Quasirandom Sequences"). Two numbers for a point of the
+// sun, three for the path, two for a point of the sky: each group fills its
+// square or cube evenly. The steps are powers of 1/1.3247 (g^3 = g + 1) and
+// 1/1.2207 (g^4 = g + 1), as 32-bit fractions; whole numbers wrap around by
+// themselves and never lose digits.
 static const uint kSteps[7] = {
-    3915259345u, 3569120481u, 3253582939u, 2965941329u, 2703729437u, 2464699081u, 2246800835u,
+    3242174889u, 2447445415u, 3518319155u, 2882110345u, 2360945575u, 3242174889u, 2447445415u,
 };
 static const uint kFrameStride = 288;    // steps along the curve from one frame to the next
 
