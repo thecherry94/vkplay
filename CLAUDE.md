@@ -87,7 +87,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Damaged Helmet and Sponza (licences).
 - `--set name=value` changes a scene setting (repeatable): for `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
-  break (deliberate mistakes 1-10 in `lighting.slang`, which tests must catch).
+  upscaler (0 none, 1 our own TAA, 2 DLSS: not built yet, falls back to 1), scale
+  (render size, 0.25-1), mip_bias,
+  break (deliberate mistakes 40-48: motion and TAA, see the book; 1-10 in `lighting.slang`, which tests must catch).
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
@@ -100,6 +102,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
   a scene from several sides before calling it right. The UI panel shows
   the current pose in the same form, so Philipp can hand over a view.
+- `--path <rule>` moves the camera by the same amount every frame of a
+  screenshot or benchmark (`orbit:0.3,4`, `move:x,y,z`, `turn:1`, or a jump:
+  `cut:7,x,y,z,yaw,pitch`); see `src/base/camera_path.h`.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -175,6 +180,11 @@ small module (plain structs, free functions); no structure ahead of need.
   compute in linear light; the display image encodes on write.
 - GLM matrices are copied to shaders unchanged: `slangc` runs with
   `-matrix-layout-column-major`, shaders write `mul(M, v)`.
+- Motion vectors: previous minus current position in render pixels, y down,
+  without jitter, from camera-relative positions. Passes before the upscaler
+  work at render size with a jittered projection; use `view.ahead`, not
+  `view.forward`, as the viewing direction. Jitter restarts after a cut.
+- History alternates per frame, not per frame slot.
 - Scenes light in HDR (`kHdrFormat`) and end with `tonemap_draw`.
 - Materials, instances, vertices are read through buffer addresses;
   textures come from one table by number, 0 = white / none.
@@ -263,6 +273,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
+| `src/base/motion.*`, `taa.*`, `upscaler.h` | Motion vectors and jitter; our temporal anti-aliasing with upscaling; the interface shared with DLSS |
+| `src/base/camera_path.*` | The scripted camera (`--path`) |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`, `gbuffer`, `raytrace`) and `tonemap` |
@@ -333,6 +345,12 @@ From step 2:
 - The surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn (no occlusion culling).
+
+From motion and TAA (step 5):
+
+- Only the camera moves so far. Objects need their previous world matrix
+  (`where_it_was` in `motion.slang`) and their own previous depth.
+- Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From step 3:
 

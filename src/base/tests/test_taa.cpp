@@ -1,0 +1,607 @@
+// Tests the temporal anti-aliasing on a small world that is worked out here
+// in double precision: patterned ground and wall, a post in front, sky.
+// Every frame's colours, depths and motion vectors are exact, so what is
+// wrong in the result is the fault of the filter.
+//   test_taa --cpu      without a GPU: the shader translated to C++ (in debug
+//                       builds without most of the deliberate mistakes)
+//   test_taa [gpu]      base/taa.h as the renderer uses it
+// Every deliberate mistake must be noticed by the test it is listed with.
+#include "base/buffer.h"
+#include "base/camera.h"
+#include "base/motion.h"
+#include "base/taa.h"
+#include "base/tests/picture_error.h"
+#include "base/tonemap.h"
+#include "base/vk_util.h"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/packing.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <limits>
+#include <memory>
+#include <thread>
+#include <vector>
+
+struct CpuGroups {   // what slangc generates for an entry point
+    uint32_t first[3], end[3];
+};
+extern "C" void resolve_arrays(CpuGroups* groups, void* entry_parameters, void* globals);
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+constexpr VkExtent2D kOutput = {168, 95};
+constexpr uint32_t kTile = 16;
+constexpr uint32_t kThreads = 4;
+int g_failures = 0;
+
+void expect(bool ok, const char* what)
+{
+    if (!ok) {
+        std::printf("FAIL %s\n", what);
+        ++g_failures;
+    }
+}
+
+void in_parallel(const std::function<void(uint32_t)>& part)
+{
+    std::vector<std::thread> threads;
+    for (uint32_t i = 0; i < kThreads; ++i) threads.emplace_back(part, i);
+    for (std::thread& t : threads) t.join();
+}
+
+// ---- The world ------------------------------------------------------------------
+struct Seen {
+    glm::dvec3 color;
+    double distance;        // along the viewing direction; 0 = sky
+};
+
+struct Camera {
+    glm::dvec3 position, right, up, forward;
+    double tan_x, tan_y;
+};
+
+Camera camera_of(const CameraPose& pose, VkExtent2D extent)
+{
+    const double yaw = double(pose.yaw) * kPi / 180, pitch = double(pose.pitch) * kPi / 180;
+    Camera c;
+    c.position = pose.position;
+    c.right = {std::cos(yaw), 0, -std::sin(yaw)};
+    c.forward = {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
+    c.up = glm::cross(c.right, c.forward);
+    c.tan_y = std::tan(double(pose.fov_y) * kPi / 360);
+    c.tan_x = c.tan_y * extent.width / extent.height;
+    return c;
+}
+
+// Waves that fade out where they are finer than a pixel, as a texture's mip
+// levels do. `footprint`: size of a pixel on the surface.
+double waves(double u, double v, double period, double footprint)
+{
+    return std::sin(2 * kPi * u / period) * std::sin(2 * kPi * v / period) * std::exp(-6 * std::pow(footprint / period, 2));
+}
+
+// What lies in direction c.forward + x * tan_x * right - y * tan_y * up.
+Seen look(const Camera& c, double x, double y, double pixel_size)
+{
+    const glm::dvec3 ray = c.forward + c.right * (x * c.tan_x) - c.up * (y * c.tan_y);
+    Seen seen = {glm::mix(glm::dvec3(0.5, 0.6, 0.8), glm::dvec3(0.15, 0.3, 0.7), std::clamp(glm::normalize(ray).y * 2, 0.0, 1.0)), 0};
+    double nearest = 1e30;
+    const auto nearer = [&](double t) { return t > 0.1 && t < nearest; };
+    // The ground, y = 0.
+    if (const double t = -c.position.y / ray.y; nearer(t)) {
+        const glm::dvec3 p = c.position + ray * t;
+        const double footprint = t * pixel_size / std::max(std::abs(glm::normalize(ray).y), 0.02);
+        nearest = t;
+        const double v = 0.3 + 0.2 * waves(p.x, p.z, 0.8, footprint) + 0.09 * waves(p.x, p.z, 0.11, footprint);
+        seen = {glm::dvec3(v, v * 0.95, v * 0.8), t};
+    }
+    // A wall at z = -6, 2.5 m high, hard-edged squares.
+    if (const double t = (-6 - c.position.z) / ray.z; nearer(t)) {
+        const glm::dvec3 p = c.position + ray * t;
+        if (p.y < 2.5 && std::abs(p.x) < 5) {
+            nearest = t;
+            const bool light = (static_cast<int>(std::floor(p.x / 0.3) + std::floor(p.y / 0.3)) & 1) != 0;
+            seen = {light ? glm::dvec3(0.7, 0.68, 0.6) : glm::dvec3(0.12, 0.2, 0.15), t};
+        }
+    }
+    // A post, 16 cm wide, 3 m high, leaning a little.
+    if (const double t = (-1.5 - c.position.z) / ray.z; nearer(t)) {
+        const glm::dvec3 p = c.position + ray * t;
+        if (std::abs(p.x - 0.25 - 0.1 * p.y) < 0.08 && p.y < 3 && p.y > 0) {
+            nearest = t;
+            seen = {glm::dvec3(0.9, 0.35, 0.05), t};
+        }
+    }
+    return seen;
+}
+
+double pixel_angle(const Camera& c, VkExtent2D extent) { return 2 * c.tan_y / extent.height; }
+
+// Many samples per pixel, averaged with the renderer's own filter.
+Picture reference(const CameraPose& pose)
+{
+    const Camera c = camera_of(pose, kOutput);
+    const double size = pixel_angle(c, kOutput);
+    constexpr int kGrid = 13;   // each way, over 3 x 3 pixels
+    Picture out = {kOutput.width, kOutput.height, std::vector<glm::dvec3>(size_t{kOutput.width} * kOutput.height)};
+    in_parallel([&](uint32_t part) {
+        for (uint32_t y = kOutput.height * part / kThreads; y < kOutput.height * (part + 1) / kThreads; ++y) {
+            for (uint32_t x = 0; x < kOutput.width; ++x) {
+                glm::dvec3 sum(0);
+                double weight = 0;
+                for (int i = 0; i < kGrid * kGrid; ++i) {
+                    const double dx = ((i % kGrid + 0.5) / kGrid - 0.5) * 3, dy = ((i / kGrid + 0.5) / kGrid - 0.5) * 3;
+                    const double w = sample_weight(dx, dy);
+                    sum += w * to_average(look(c, (x + 0.5 + dx) / kOutput.width * 2 - 1, (y + 0.5 + dy) / kOutput.height * 2 - 1, size).color);
+                    weight += w;
+                }
+                out.at(x, y) = from_average(sum / weight);
+            }
+        }
+    });
+    return out;
+}
+
+// One sample per pixel: what there is without anti-aliasing.
+Picture plain(const CameraPose& pose)
+{
+    const Camera c = camera_of(pose, kOutput);
+    Picture out = {kOutput.width, kOutput.height, {}};
+    for (uint32_t y = 0; y < kOutput.height; ++y) {
+        for (uint32_t x = 0; x < kOutput.width; ++x) {
+            out.pixels.push_back(look(c, (x + 0.5) / kOutput.width * 2 - 1, (y + 0.5) / kOutput.height * 2 - 1, pixel_angle(c, kOutput)).color);
+        }
+    }
+    return out;
+}
+
+// ---- One frame's inputs -----------------------------------------------------------
+struct Frame {
+    std::vector<glm::vec4> color;
+    std::vector<float> depth;
+    std::vector<glm::vec2> motion;
+    glm::vec2 jitter = {};
+    glm::vec4 previous_depth_terms = {};
+    float exposure = 1.0f;
+    bool reset = false;
+};
+
+glm::vec4 as_half(glm::vec4 v) { return glm::unpackHalf4x16(glm::packHalf4x16(v)); }
+
+Frame render(const CameraPose& now, const CameraPose& before, VkExtent2D size, uint64_t since_cut, bool mip_bias = true)
+{
+    const float scale = float(size.width) / float(kOutput.width), aspect = float(kOutput.width) / float(kOutput.height);
+    Frame f;
+    f.jitter = jitter_at(since_cut, scale);
+    f.reset = since_cut == 0;
+    const Camera c = camera_of(now, kOutput), d = camera_of(before, kOutput);
+    const glm::dvec3 moved = c.position - d.position;
+    // Texture detail as the output needs it: the mip bias.
+    const double detail = pixel_angle(c, mip_bias ? kOutput : size);
+    for (uint32_t y = 0; y < size.height; ++y) {
+        for (uint32_t x = 0; x < size.width; ++x) {
+            const double sx = (x + 0.5 - double(f.jitter.x)) / size.width * 2 - 1, sy = (y + 0.5 - double(f.jitter.y)) / size.height * 2 - 1;
+            const Seen seen = look(c, sx, sy, detail);
+            f.color.push_back(as_half(glm::vec4(glm::vec3(seen.color), 1)));
+            f.depth.push_back(seen.distance > 0 ? float(0.1 / seen.distance) : 0.0f);
+            const glm::dvec3 ray = c.forward + c.right * (sx * c.tan_x) - c.up * (sy * c.tan_y);
+            const glm::dvec3 then = seen.distance > 0 ? ray * seen.distance + moved : ray;
+            const double z = glm::dot(then, d.forward);
+            const glm::dvec2 was = {glm::dot(then, d.right) / z / d.tan_x, -glm::dot(then, d.up) / z / d.tan_y};
+            const glm::vec2 motion = glm::vec2((was - glm::dvec2(sx, sy)) * 0.5 * glm::dvec2(size.width, size.height));
+            f.motion.push_back(glm::unpackHalf2x16(glm::packHalf2x16(motion)));
+        }
+    }
+    const CameraState now_state = {camera_view(now), camera_projection(now.fov_y, aspect), now.position};
+    const CameraState before_state = {camera_view(before), camera_projection(before.fov_y, aspect), before.position};
+    f.previous_depth_terms = previous_depth_terms(
+        motion_camera(now_state, before_state, size),
+        view_rays(now_state.view, jittered_projection(now_state.proj, f.jitter, size), now.position, size));
+    return f;
+}
+
+// ---- The filter, on either processor -------------------------------------------------
+class Filter {
+public:
+    virtual ~Filter() = default;
+    // out: colour; w is not used.
+    virtual bool frame(const Frame& in, std::vector<glm::vec4>& out) = 0;
+};
+
+class CpuFilter final : public Filter {
+public:
+    CpuFilter(VkExtent2D render, VkExtent2D output, uint32_t mistake) : render_(render), output_(output), mistake_(mistake)
+    {
+        // Rubbish that must never be used.
+        history_.assign(size_t{output.width} * output.height, glm::vec4(777));
+        depth_.assign(size_t{render.width} * render.height, 777.0f);
+    }
+    bool frame(const Frame& in, std::vector<glm::vec4>& out) override
+    {
+        out.assign(history_.size(), glm::vec4(0));
+        uint32_t faults[kThreads] = {};
+        struct Push {
+            const glm::vec4* color;
+            const float* depth;
+            const glm::vec2* motion;
+            const float* previous_depth;
+            const glm::vec4* history;
+            glm::vec4* results;
+            uint32_t* faults;
+            glm::uvec4 size;
+            glm::vec4 jitter, terms;
+            float exposure;
+            uint32_t has_history, mistake, unused;
+        } push = {in.color.data(), in.depth.data(), in.motion.data(), depth_.data(), history_.data(), out.data(), nullptr,
+                  {render_.width, render_.height, output_.width, output_.height}, {in.jitter, jitter_}, in.previous_depth_terms,
+                  in.exposure, !fresh_ && !in.reset, mistake_, 0};
+        const uint32_t rows = (output_.height + 7) / 8;
+        in_parallel([&](uint32_t part) {
+            Push mine = push;
+            mine.faults = &faults[part];
+            void* globals[] = {&mine};
+            CpuGroups groups = {{0, rows * part / kThreads, 0}, {(output_.width + 7) / 8, rows * (part + 1) / kThreads, 1}};
+            if (groups.first[1] < groups.end[1]) resolve_arrays(&groups, nullptr, globals);
+        });
+        for (glm::vec4& v : out) v = as_half(v);
+        history_ = out;
+        depth_ = in.depth;
+        jitter_ = in.jitter;
+        fresh_ = false;
+        expect(faults[0] + faults[1] + faults[2] + faults[3] == 0, "nothing outside a picture is read");
+        return true;
+    }
+
+private:
+    VkExtent2D render_, output_;
+    uint32_t mistake_;
+    std::vector<glm::vec4> history_;
+    std::vector<float> depth_;
+    glm::vec2 jitter_ = {};
+    bool fresh_ = true;
+};
+
+class GpuFilter final : public Filter {
+public:
+    GpuFilter(Gpu& gpu, VkExtent2D render, VkExtent2D output, uint32_t mistake) : gpu_(gpu), render_(render), output_(output)
+    {
+        const VkImageUsageFlags input = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        const VkDeviceSize pixels = VkDeviceSize{render.width} * render.height, out = VkDeviceSize{output.width} * output.height;
+        ok_ = taa_create(gpu, taa_) && taa_resize(gpu, render, output, taa_) &&
+              image_create(gpu, {.extent = render, .format = kHdrFormat, .usage = input}, color_) &&
+              image_create(gpu, {.extent = render, .format = VK_FORMAT_D32_SFLOAT, .usage = input, .aspect = VK_IMAGE_ASPECT_DEPTH_BIT}, depth_) &&
+              image_create(gpu, {.extent = render, .format = VK_FORMAT_R16G16_SFLOAT, .usage = input}, motion_) &&
+              image_create(gpu, {.extent = output, .format = kHdrFormat, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT}, result_) &&
+              buffer_create(gpu, pixels * 16, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_) &&
+              buffer_create(gpu, out * 8, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, read_back_);
+        taa_.mistake = mistake;
+    }
+    ~GpuFilter() override
+    {
+        vkDeviceWaitIdle(gpu_.device);
+        taa_destroy(gpu_, taa_);
+        for (GpuImage* image : {&color_, &depth_, &motion_, &result_}) image_destroy(gpu_, *image);
+        for (GpuBuffer* buffer : {&staging_, &read_back_}) buffer_destroy(gpu_, *buffer);
+    }
+    bool frame(const Frame& in, std::vector<glm::vec4>& out) override
+    {
+        if (!ok_) return false;
+        const size_t pixels = in.color.size();
+        std::vector<uint8_t> bytes(pixels * 16);   // colour, then depth, then motion
+        for (size_t i = 0; i < pixels; ++i) {
+            const uint64_t color = glm::packHalf4x16(in.color[i]);
+            const uint32_t motion = glm::packHalf2x16(in.motion[i]);
+            std::memcpy(&bytes[i * 8], &color, 8);
+            std::memcpy(&bytes[pixels * 8 + i * 4], &in.depth[i], 4);
+            std::memcpy(&bytes[pixels * 12 + i * 4], &motion, 4);
+        }
+        std::vector<uint64_t> halves(size_t{output_.width} * output_.height);
+        const auto transfer = VK_PIPELINE_STAGE_2_COPY_BIT;
+        const auto compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+        const bool ran = buffer_write(gpu_, staging_, bytes.data(), bytes.size()) && gpu_run_commands(gpu_, [&](VkCommandBuffer cmd) {
+            const struct {
+                const GpuImage& image;
+                VkImageAspectFlags aspect;
+                VkDeviceSize offset;
+            } inputs[] = {{color_, VK_IMAGE_ASPECT_COLOR_BIT, 0}, {depth_, VK_IMAGE_ASPECT_DEPTH_BIT, pixels * 8},
+                          {motion_, VK_IMAGE_ASPECT_COLOR_BIT, pixels * 12}};
+            for (const auto& input : inputs) {
+                image_barrier(cmd, input.image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, compute, 0,
+                              transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, input.aspect);
+                const VkBufferImageCopy region = {.bufferOffset = input.offset, .imageSubresource = {input.aspect, 0, 0, 1},
+                                                  .imageExtent = {render_.width, render_.height, 1}};
+                vkCmdCopyBufferToImage(cmd, staging_.buffer, input.image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+                image_barrier(cmd, input.image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                              transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, input.aspect);
+            }
+            image_barrier(cmd, result_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, transfer, 0, compute,
+                          VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            taa_evaluate(taa_,
+                         {.cmd = cmd, .color = &color_, .depth = &depth_, .motion = &motion_, .output = &result_, .jitter = in.jitter,
+                          .exposure = in.exposure, .reset = in.reset, .dt = 1 / 60.0f},
+                         in.previous_depth_terms);
+            image_barrier(cmd, result_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, compute,
+                          VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, transfer, VK_ACCESS_2_TRANSFER_READ_BIT);
+            const VkBufferImageCopy region = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                              .imageExtent = {output_.width, output_.height, 1}};
+            vkCmdCopyImageToBuffer(cmd, result_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, read_back_.buffer, 1, &region);
+            // buffer_read copies from here.
+            const VkMemoryBarrier2 written = {
+                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = transfer, .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT};
+            const VkDependencyInfo dependency = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
+            vkCmdPipelineBarrier2(cmd, &dependency);
+        }) && buffer_read(gpu_, read_back_, halves.data(), halves.size() * 8);
+        out.clear();
+        for (uint64_t h : halves) out.push_back(glm::unpackHalf4x16(h));
+        return ran;
+    }
+
+private:
+    Gpu& gpu_;
+    VkExtent2D render_, output_;
+    Taa taa_;
+    GpuImage color_, depth_, motion_, result_;
+    GpuBuffer staging_, read_back_;
+    bool ok_ = false;
+};
+
+Gpu* g_gpu = nullptr;   // null: on the CPU
+
+std::unique_ptr<Filter> make_filter(VkExtent2D render, VkExtent2D output, uint32_t mistake)
+{
+    if (g_gpu) return std::make_unique<GpuFilter>(*g_gpu, render, output, mistake);
+    return std::make_unique<CpuFilter>(render, output, mistake);
+}
+
+VkExtent2D scaled(float scale)
+{
+    return {static_cast<uint32_t>(std::lround(float(kOutput.width) * scale)), static_cast<uint32_t>(std::lround(float(kOutput.height) * scale))};
+}
+
+// ---- Tests -----------------------------------------------------------------------------
+const CameraPose kStart = {.position = {0, 1.2f, 1.5f}, .yaw = 4, .pitch = -8};
+constexpr uint32_t kCutKept = 43, kJitterInMotion = 41, kNoMipBias = 47;   // made in model_scene.cpp; imitated here
+
+// Renders `frames` frames along a path and returns the last.
+Picture sequence(float scale, uint32_t frames, const std::function<CameraPose(uint32_t)>& path, uint32_t mistake,
+                 uint32_t cut_at = 0xffffffff)
+{
+    const VkExtent2D size = scaled(scale);
+    const std::unique_ptr<Filter> filter = make_filter(size, kOutput, mistake);
+    std::vector<glm::vec4> out;
+    glm::vec2 previous_jitter = {};
+    uint64_t since_cut = 0;
+    bool ok = true;
+    for (uint32_t i = 0; ok && i < frames; ++i, ++since_cut) {
+        const bool cut = i == 0 || i == cut_at;
+        if (cut) since_cut = 0;
+        Frame f = render(path(i), path(cut ? i : i - 1), size, since_cut, mistake != kNoMipBias);
+        if (mistake == kCutKept) f.reset = i == 0;
+        if (mistake == kJitterInMotion) {
+            for (glm::vec2& m : f.motion) m += (cut ? glm::vec2(0) : previous_jitter) - f.jitter;
+        }
+        previous_jitter = f.jitter;
+        ok = filter->frame(f, out);
+    }
+    expect(ok, "the filter runs");
+    Picture picture = {kOutput.width, kOutput.height, {}};
+    for (const glm::vec4& v : out) picture.pixels.push_back(glm::vec3(v));
+    if (!ok) picture.pixels.assign(size_t{kOutput.width} * kOutput.height, glm::dvec3(0));
+    return picture;
+}
+
+struct Judgement {
+    bool ok;
+    PictureError error, without;
+    double loss;
+};
+
+struct Limits {
+    double rms;       // as a share of the error without anti-aliasing
+    double loss;      // steps of 255 by which any tile may be worse than without
+};
+
+Judgement judge(const Picture& picture, const Picture& wanted, const Picture& without, Limits limits)
+{
+    Judgement j;
+    j.error = picture_error(picture, wanted, kTile);
+    j.without = picture_error(without, wanted, kTile);
+    j.loss = worst_loss(j.error, j.without);
+    j.ok = j.error.rms < limits.rms * j.without.rms && j.loss < limits.loss;
+    return j;
+}
+
+// Runs a case as it should be, then with each mistake that it must notice.
+void check(const char* name, float scale, uint32_t frames, const std::function<CameraPose(uint32_t)>& path, Limits limits,
+           std::vector<uint32_t> mistakes)
+{
+#ifndef NDEBUG
+    // Not optimised, the translated shader takes minutes for all of them.
+    if (!g_gpu) mistakes.clear();
+#endif
+    mistakes.insert(mistakes.begin(), 0);
+    const Picture wanted = reference(path(frames - 1)), without = plain(path(frames - 1));
+    for (uint32_t mistake : mistakes) {
+        const Judgement j = judge(sequence(scale, frames, path, mistake), wanted, without, limits);
+        std::printf("  %-22s scale %.2f  mistake %2u  error %6.2f (without %5.2f), worst tile %6.2f, worse than without by %6.2f  %s\n",
+                    name, scale, mistake, j.error.rms, j.without.rms, j.error.worst_tile, j.loss, j.ok ? "fine" : "WRONG");
+        if (mistake == 0) expect(j.ok, "the picture is close to one with many samples per pixel");
+        else expect(!j.ok, "the mistake is noticed");
+    }
+}
+
+void a_cut_is_a_fresh_start()
+{
+    CameraPose other = kStart;
+    other.position += glm::vec3(0.4f, 0.1f, -0.3f);
+    other.yaw += 11;
+    for (float scale : {1.0f, 0.5f}) {
+        const auto jump = [&](uint32_t i) { return i < 7 ? kStart : other; };
+        const Picture fresh = sequence(scale, 5, [&](uint32_t) { return other; }, 0);
+        const Picture cut = sequence(scale, 12, jump, 0, 7), kept = sequence(scale, 12, jump, kCutKept, 7);
+        const auto same = [&](const Picture& p) { return p.pixels == fresh.pixels; };
+        expect(same(cut), "five frames after a cut, the picture is that of a fresh start, bit for bit");
+        expect(!same(kept), "history kept after a cut is noticed");
+    }
+}
+
+// Light that is the same everywhere must stay exactly that, wherever the
+// camera goes: the weights add up to 1.
+void even_light_stays_even()
+{
+    for (float exposure : {0.01f, 1.0f, 50.0f}) {
+        const std::unique_ptr<Filter> filter = make_filter(scaled(0.5f), kOutput, 0);
+        std::vector<glm::vec4> out;
+        const glm::vec4 light = {0.7f, 0.2f, 30.0f, 1};
+        for (uint32_t i = 0; i < 12; ++i) {
+            CameraPose now = kStart, before = kStart;
+            now.yaw += 0.4f * float(i);
+            before.yaw += 0.4f * (float(i) - 1);
+            Frame f = render(now, before, scaled(0.5f), i);
+            f.exposure = exposure;
+            for (glm::vec4& c : f.color) c = light;
+            expect(filter->frame(f, out), "the filter runs");
+        }
+        double worst = 0;
+        for (const glm::vec4& c : out) {
+            for (int k = 0; k < 3; ++k) worst = std::max(worst, std::abs(double(c[k]) / double(light[k]) - 1));
+        }
+        std::printf("  even light, exposure %5.2f: worst error %.3f %%\n", exposure, worst * 100);
+        // A few steps of a 16-bit float (0.1 %), for the brightest in blue.
+        expect(worst < 0.004, "even light stays even");
+    }
+}
+
+void broken_numbers_do_not_spread()
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    const std::unique_ptr<Filter> filter = make_filter(scaled(0.5f), kOutput, 0);
+    std::vector<glm::vec4> out;
+    const auto all_plain = [&] {
+        for (const glm::vec4& c : out) {
+            for (int k = 0; k < 3; ++k) {
+                if (!(c[k] >= 0 && c[k] <= 65504)) return false;
+            }
+        }
+        return true;
+    };
+    bool plain_numbers = true;
+    for (uint32_t i = 0; i < 40; ++i) {
+        Frame f = render(kStart, kStart, scaled(0.5f), i);
+        if (i >= 2 && i < 8) {
+            for (size_t k = 0; k < f.color.size(); k += 7) {
+                f.color[k] = std::vector<glm::vec4>{{nan, 0.5f, 0.5f, 1}, {inf, 1, 1, 1}, {-3, 0.2f, -inf, 1}, {65504, 65504, 65504, 1}}[k / 7 % 4];
+            }
+            for (size_t k = 0; k < f.motion.size(); k += 11) {
+                f.motion[k] = std::vector<glm::vec2>{{nan, 0}, {inf, -inf}, {60000, -60000}, {0, nan}}[k / 11 % 4];
+            }
+        }
+        expect(filter->frame(f, out), "the filter runs");
+        plain_numbers = plain_numbers && all_plain();
+    }
+    expect(plain_numbers, "no NaN, no infinity, nothing negative comes out");
+    Picture picture = {kOutput.width, kOutput.height, {}};
+    for (const glm::vec4& v : out) picture.pixels.push_back(glm::vec3(v));
+    const Judgement j = judge(picture, reference(kStart), plain(kStart), {0.6, 3});
+    std::printf("  32 frames after broken numbers: error %.2f (without %.2f)\n", j.error.rms, j.without.rms);
+    expect(j.ok, "and the picture recovers");
+}
+
+// One pixel is 5000 times as bright as the rest for a single frame.
+void a_glint_does_not_blind()
+{
+    for (uint32_t mistake : {0u, 48u}) {
+        const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, mistake);
+        std::vector<glm::vec4> out;
+        double brightest = 0;
+        for (uint32_t i = 0; i < 24; ++i) {
+            Frame f = render(kStart, kStart, kOutput, i);
+            for (glm::vec4& c : f.color) c = {0.2f, 0.2f, 0.2f, 1};
+            if (i == 16) f.color[size_t{50} * kOutput.width + 50] = {1000, 1000, 1000, 1};
+            expect(filter->frame(f, out), "the filter runs");
+            if (i >= 16) {
+                for (const glm::vec4& c : out) brightest = std::max(brightest, double(c.g));
+            }
+        }
+        std::printf("  a glint of 1000 on 0.2, mistake %2u: brightest pixel %.3f\n", mistake, brightest);
+        expect(mistake == 0 ? brightest < 0.3 : brightest > 1, "a single glint hardly shows, unless plain light is averaged");
+    }
+}
+
+void odd_sizes_work()
+{
+    for (const VkExtent2D output : {VkExtent2D{1, 1}, VkExtent2D{2, 9}, VkExtent2D{17, 1}}) {
+        for (const VkExtent2D size : {VkExtent2D{1, 1}, output}) {
+            const std::unique_ptr<Filter> filter = make_filter(size, output, 0);
+            std::vector<glm::vec4> out;
+            for (uint32_t i = 0; i < 5; ++i) {
+                Frame f = render(kStart, kStart, size, i);
+                f.jitter = jitter_at(i, 0.5f);
+                for (glm::vec4& c : f.color) c = {0.5f, 0.5f, 0.5f, 1};
+                for (glm::vec2& m : f.motion) m = {0.3f, -0.2f};
+                expect(filter->frame(f, out), "the filter runs");
+            }
+            for (const glm::vec4& c : out) expect(std::abs(c.g - 0.5f) < 0.01f, "tiny pictures work");
+        }
+    }
+}
+
+void run_all()
+{
+    // A camera that stands still sees more with every frame.
+    const auto still = [](uint32_t) { return kStart; };
+    check("still", 1.0f, 64, still, {0.3, 1}, {41, 44});   // 45 needs an enlarged picture
+    check("still", 2 / 3.f, 64, still, {0.3, 2}, {44, 45});
+    check("still", 0.5f, 96, still, {0.35, 3}, {41, 44, 45, 47});
+    // One that moves must take the picture along. Every point of the ground
+    // moves another way.
+    const auto walk = [](uint32_t i) {
+        CameraPose p = kStart;
+        p.position += glm::vec3(0.006f, 0.001f, -0.011f) * float(i);
+        p.yaw += 0.31f * float(i);
+        return p;
+    };
+    check("walking", 1.0f, 40, walk, {0.75, 4}, {40, 41});
+    check("walking", 0.5f, 40, walk, {1.0, 8}, {40, 41});
+    // Sideways past the post: it uncovers the wall behind it.
+    const auto strafe = [](uint32_t i) {
+        CameraPose p = kStart;
+        p.position.x += 0.035f * float(i) - 0.4f;
+        return p;
+    };
+    check("past the post", 1.0f, 24, strafe, {0.85, 6}, {42});
+    check("past the post", 0.5f, 24, strafe, {1.0, 12}, {});   // 42 does little more harm here than half the samples do
+
+    a_cut_is_a_fresh_start();
+    even_light_stays_even();
+    broken_numbers_do_not_spread();
+    a_glint_does_not_blind();
+    odd_sizes_work();
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc > 1 && std::strcmp(argv[1], "--cpu") == 0) {
+        run_all();
+    } else {
+        Gpu gpu;
+        if (!gpu_create({.validate = true, .validate_required = true, .present = false, .selector = argc > 1 ? argv[1] : ""}, gpu)) {
+            return 1;
+        }
+        g_gpu = &gpu;
+        run_all();
+        gpu_destroy(gpu);
+        if (validation_error_count() > 0) ++g_failures;
+    }
+    if (g_failures == 0) std::printf("all anti-aliasing tests passed\n");
+    return g_failures == 0 ? 0 : 1;
+}

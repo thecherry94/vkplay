@@ -22,7 +22,7 @@ time to write and read it.
 
 ## The details
 
-**What is stored**, 18 bytes per pixel, 37 MB at 1920×1080, not counting
+**What is stored**, 22 bytes per pixel, 46 MB at 1920×1080, not counting
 the HDR image that was there before:
 
 | Data | Format | Bytes |
@@ -32,6 +32,7 @@ the HDR image that was there before:
 | Shading normal | 2 × 16 bits | 4 |
 | Geometric normal | 2 × 16 bits | 4 |
 | Roughness, occlusion | 2 × 8 bits | 2 |
+| Motion since the last frame ([part 5](../05-real-time/01-motion-and-history.md)) | 2 × 16-bit float | 4 |
 
 In an sRGB format only the three colours are encoded; the fourth channel,
 here metalness, stays linear.

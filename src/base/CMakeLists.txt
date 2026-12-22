@@ -107,7 +107,14 @@ add_dependencies(test_motion motion_test_shaders)
 vkplay_shader_on_cpu(test_motion tests/test_motion_probe.slang motion_of_points)
 add_test(NAME motion_on_cpu COMMAND test_motion --cpu)
 add_test(NAME gpu_motion COMMAND test_motion)
-set_tests_properties(gpu_motion PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
+add_executable(test_taa tests/test_taa.cpp)
+target_link_libraries(test_taa PRIVATE vkplay_base)
+add_dependencies(test_taa base_shaders)
+vkplay_shader_on_cpu(test_taa tests/test_taa_probe.slang resolve_arrays)
+add_test(NAME taa_on_cpu COMMAND test_taa --cpu)
+add_test(NAME gpu_taa COMMAND test_taa)
+set_tests_properties(taa_on_cpu PROPERTIES TIMEOUT 600)
+set_tests_properties(gpu_motion gpu_taa PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 300
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Much work on the CPU, unoptimised in debug. Never started when the plan

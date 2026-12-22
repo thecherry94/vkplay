@@ -133,3 +133,6 @@ set_tests_properties(shadow_simulated_2_content PROPERTIES PASS_REGULAR_EXPRESSI
 
 # Against the real renderer. Needs view 7 (sun visibility), sun_size and shadow_rays:
 include(shadow_tests.cmake)
+
+# ---- Motion and temporal anti-aliasing ----------------------------------------
+include(taa_tests.cmake)
