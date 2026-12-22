@@ -1,8 +1,13 @@
 #include "base/model.h"
 
 #include "base/log.h"
+#include "base/upload.h"
+
+#include <glm/gtc/packing.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <format>
 
 namespace {
 
@@ -16,7 +21,8 @@ VkSamplerAddressMode address_mode(SamplerDesc::Wrap wrap)
 }
 
 // Table numbers of all textures, in order.
-bool upload_textures(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out, std::vector<uint32_t>& numbers)
+bool upload_textures(Gpu& gpu, Uploader& uploader, const ModelData& data, TextureTable& table, Model& out,
+                     std::vector<uint32_t>& numbers)
 {
     std::vector<SamplerDesc> descs;
     for (const TextureData& texture : data.textures) {
@@ -31,8 +37,11 @@ bool upload_textures(Gpu& gpu, const ModelData& data, TextureTable& table, Model
             it = descs.insert(descs.end(), texture.sampler);
         }
         GpuImage image;
-        if (!texture_create(gpu, texture.rgba.data(), texture.width, texture.height, image, texture.srgb)) return false;
-        out.textures.push_back(image);
+        const bool uploaded = texture.baked.levels.empty()
+            ? upload_texture(uploader, texture_bake({texture.rgba.data(), texture.width, texture.height}, texture.srgb, {}, {}, false), image)
+            : upload_texture(uploader, texture.baked, image);
+        out.textures.push_back(image);   // also a half-finished one, so that it is destroyed
+        if (!uploaded) return false;
         numbers.push_back(texture_table_add(gpu, table, image.view, out.samplers[it - descs.begin()]));
         if (numbers.back() == UINT32_MAX) return false;
     }
@@ -48,43 +57,91 @@ bool is_mirrored(const glm::mat4& world)
 
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers)
 {
-    const auto number = [&](int texture) { return texture < 0 ? 0u : numbers[static_cast<size_t>(texture)]; };
+    const auto number = [&](int texture) {
+        return texture < 0 ? uint16_t{0} : static_cast<uint16_t>(numbers[static_cast<size_t>(texture)]);
+    };
+    // The largest 16-bit float is 65504; anything above would become infinite.
+    const auto half = [](float x) { return glm::packHalf1x16(std::clamp(x, -65504.0f, 65504.0f)); };
     std::vector<GpuMaterial> materials;
     for (const MaterialData& m : data.materials) {
+        // "alpha factor * texture < cutoff" needs one number, not two. With a
+        // factor of 0 everything is a hole.
+        float cutoff = 0.0f;
+        if (m.alpha_mask && m.alpha_cutoff > 0.0f) cutoff = m.base_color.a > 0.0f ? m.alpha_cutoff / m.base_color.a : 65504.0f;
         materials.push_back({
-            .base_color = m.base_color,
-            .emissive_metallic = glm::vec4(m.emissive, m.metallic),
-            .params = {m.roughness, m.normal_scale, m.occlusion_strength, m.alpha_mask ? m.alpha_cutoff : 0.0f},
-            .textures = {number(m.tex_base_color), number(m.tex_metal_rough), number(m.tex_normal), number(m.tex_occlusion)},
-            .more = {number(m.tex_emissive), 0, 0, 0},
+            .base_color = {half(m.base_color.r), half(m.base_color.g), half(m.base_color.b)},
+            .alpha_cutoff = half(cutoff),
+            .emissive = {half(m.emissive.r), half(m.emissive.g), half(m.emissive.b)},
+            .normal_scale = half(m.normal_scale),
+            .metallic = half(m.metallic),
+            .roughness = half(m.roughness),
+            .occlusion_strength = half(m.occlusion_strength),
+            .tex_base_color = number(m.tex_base_color),
+            .tex_metal_rough = number(m.tex_metal_rough),
+            .tex_normal = number(m.tex_normal),
+            .tex_occlusion = number(m.tex_occlusion),
+            .tex_emissive = number(m.tex_emissive),
         });
     }
     return materials;
 }
 
-GpuInstance gpu_instance(const ModelData& data, const Instance& instance)
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance)
 {
     const Primitive& p = data.primitives[instance.primitive];
+    const PackedPart& part = packed.parts[instance.primitive];
     const MaterialData& material = data.materials[p.material];
-    const glm::mat3 linear(instance.world);
-    const bool mirrored = is_mirrored(instance.world);
-    // The cofactor matrix: the inverse transpose times the determinant.
-    // The shader normalises, so the factor does not matter, only its
-    // sign; and unlike the inverse it exists for an object flattened to
-    // a plane.
-    const float sign = mirrored ? -1.0f : 1.0f;
-    const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
-                           glm::cross(linear[0], linear[1]) * sign);
     const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
-                           (mirrored ? kInstanceMirrored : 0u);
-    return {instance.world, glm::mat4(normal), {p.first_index, p.first_vertex, p.material, flags}};
+                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u);
+    const glm::mat4 rows = glm::transpose(instance.world);
+    return {
+        .world = {rows[0], rows[1], rows[2]},
+        .first_index = p.first_index,
+        .first_vertex = p.first_vertex,
+        .first_attribute = part.first_attribute,
+        .material_flags = p.material | flags << 24,
+        .uv_offset = part.uv_offset,
+        .uv_step = part.uv_step,
+    };
 }
+
+// book-begin: scene-data-problem
+std::string scene_data_problem(const ModelData& data, const PackedVertices& packed, const std::vector<GpuMaterial>& materials,
+                               const std::vector<GpuInstance>& instances, uint32_t texture_count)
+{
+    if (std::string problem = vertices_problem(data, packed); !problem.empty()) return problem;
+    if (materials.size() != data.materials.size() || materials.size() > (1u << 24)) return "materials are missing or too many";
+    for (size_t i = 0; i < materials.size(); ++i) {
+        const GpuMaterial& m = materials[i];
+        for (uint16_t texture : {m.tex_base_color, m.tex_metal_rough, m.tex_normal, m.tex_occlusion, m.tex_emissive}) {
+            if (texture >= texture_count) return std::format("material {}: a texture that does not exist", i);
+        }
+    }
+    if (instances.size() != data.instances.size()) return "objects are missing";
+    for (size_t i = 0; i < instances.size(); ++i) {
+        const GpuInstance& s = instances[i];
+        const auto bad = [&](const char* what) { return std::format("object {}: {}", i, what); };
+        if (data.instances[i].primitive >= data.primitives.size()) return bad("a part of a mesh that does not exist");
+        // vertices_problem has followed these three for every primitive.
+        const Primitive& p = data.primitives[data.instances[i].primitive];
+        const PackedPart& part = packed.parts[data.instances[i].primitive];
+        if (s.first_index != p.first_index || s.first_vertex != p.first_vertex || s.first_attribute != part.first_attribute) {
+            return bad("points at another object's vertices");
+        }
+        if (((s.material_flags >> 24 & kInstanceWideUv) != 0) != part.wide_uv) return bad("a wrong size of its vertices");
+        if ((s.material_flags & 0xffffff) >= materials.size()) return bad("a material that does not exist");
+    }
+    return {};
+}
+// book-end: scene-data-problem
 
 bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out)
 {
-    std::vector<uint32_t> numbers;
-    if (!upload_textures(gpu, data, table, out, numbers)) return false;
-    const std::vector<GpuMaterial> materials = gpu_materials(data, numbers);
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    PackedVertices packed;
+    if (!vertices_pack(data, packed)) return false;
+    out.position_bytes = data.vertices.size() * kPositionBytes;
 
     std::vector<GpuInstance> instances;
     out.min = glm::vec3(1e30f);
@@ -94,7 +151,6 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         ModelDraw draw = {
             .first_index = p.first_index,
             .index_count = p.index_count,
-            .first_vertex = p.first_vertex,
             .instance = static_cast<uint32_t>(instances.size()),
             .material = p.material,
             .masked = data.materials[p.material].alpha_mask,
@@ -113,18 +169,42 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
         out.draws.push_back(draw);
-        instances.push_back(gpu_instance(data, instance));
+        instances.push_back(gpu_instance(data, packed, instance));
     }
     std::stable_partition(out.draws.begin(), out.draws.end(), [](const ModelDraw& d) { return !d.masked; });
+    const auto packed_at = Clock::now();
 
+    // book-begin: upload
+    Uploader uploader;
+    std::vector<uint32_t> numbers;
+    std::vector<GpuMaterial> materials;
+    bool ok = uploader_create(gpu, uploader) && upload_textures(gpu, uploader, data, table, out, numbers);
+    if (ok) {
+        materials = gpu_materials(data, numbers);
+        const std::string problem = scene_data_problem(data, packed, materials, instances, table.count);
+        if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
+        ok = problem.empty();
+    }
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkBufferUsageFlags geometry = shader | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
     const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer) {
-        return buffer_create_with_data(gpu, usage, items.data(), items.size() * sizeof(items[0]), buffer);
+        return upload_buffer(uploader, usage, {reinterpret_cast<const uint8_t*>(items.data()), items.size() * sizeof(items[0])}, buffer);
     };
-    return upload(data.vertices, geometry, out.vertices) &&
-           upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices) &&
-           upload(materials, shader, out.materials) && upload(instances, shader, out.instances);
+    ok = ok && upload(packed.words, geometry, out.vertices) &&
+         upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices) &&
+         upload(materials, shader, out.materials) && upload(instances, shader, out.instances);
+    ok = uploader_finish(uploader) && ok;   // in any case
+    // book-end: upload
+    if (!ok) return false;
+
+    const auto ms = [](auto from, auto to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
+    const auto mib = [](VkDeviceSize bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); };
+    log_info("scene data on the GPU: vertices {:.2f} MiB ({:.2f} of it positions), indices {:.2f} MiB, {} materials and {} objects "
+             "{:.1f} KiB, {:.1f} MiB uploaded in {} submissions; {:.0f} ms packing, {:.0f} ms uploading",
+             mib(out.vertices.size), mib(out.position_bytes), mib(out.indices.size), materials.size(), instances.size(),
+             static_cast<double>(out.materials.size + out.instances.size) / 1024.0, mib(uploader.bytes), uploader.submits,
+             ms(start, packed_at), ms(packed_at, Clock::now()));
+    return true;
 }
 
 void model_destroy(Gpu& gpu, Model& model)

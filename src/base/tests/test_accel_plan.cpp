@@ -34,12 +34,18 @@ void refuses_wrong_inputs(const ModelData& data)
     broken("maxVertex too large", "vertices outside", [](Triangles& t, Range&) { t.maxVertex += 1u << 20; });
     broken("maxVertex too small", "above maxVertex", [](Triangles& t, Range&) { t.maxVertex -= 1; });
     broken("wrong stride", "vertex size", [](Triangles& t, Range&) { t.vertexStride = 32; });
-    broken("foreign vertices", "belongs to no buffer", [](Triangles& t, Range&) { t.vertexData.deviceAddress += 48; });
+    broken("foreign vertices", "belongs to no buffer", [](Triangles& t, Range&) { t.vertexData.deviceAddress += 12; });
+    broken("another number format", "vertex size", [](Triangles& t, Range&) { t.vertexFormat = VK_FORMAT_R16G16B16A16_SFLOAT; });
     broken("foreign indices", "belongs to no buffer", [](Triangles& t, Range&) { t.indexData.deviceAddress = 0; });
 
     AccelInputs shifted = inputs;
     shifted.indices.address += 2;
     expect("misaligned buffer", accel_inputs_problem(data, accel_describe(plan, shifted), shifted), "misaligned");
+    // The attributes lie behind the positions in the same buffer. A build that
+    // is given all of it could take them for positions.
+    AccelInputs whole = inputs;
+    whole.vertices.size *= 2;
+    expect("attributes as positions", accel_inputs_problem(data, accel_describe(plan, whole), whole), "more positions");
     AccelInputs small = inputs;
     small.vertices.size /= 2;
     expect("vertex buffer too small", accel_inputs_problem(data, accel_describe(plan, small), small), "vertices outside");
@@ -84,13 +90,15 @@ void refuses_wrong_objects(const ModelData& data)
         AccelPlan plan = good;
         for (auto& i : plan.instances) i.accelerationStructureReference = used[static_cast<size_t>(i.accelerationStructureReference)];
         damage(plan.instances[0]);
-        return accel_instances_problem(plan, data.instances.size(), compacted);
+        return accel_instances_problem(plan, data, compacted);
     };
     using Placed = VkAccelerationStructureInstanceKHR;
     CHECK(check(compacted, [](Placed&) {}).empty());
     expect("addresses from before compaction", check(loose, [](Placed&) {}), "will not exist");
     expect("no address", check(compacted, [](Placed& p) { p.accelerationStructureReference = 0; }), "will not exist");
     expect("number out of range", check(compacted, [](Placed& p) { p.instanceCustomIndex = 0xffffff; }), "out of range");
+    // Within range, but the triangles found there would be another object's.
+    expect("another object's number", check(compacted, [](Placed& p) { ++p.instanceCustomIndex; }), "other triangles");
     expect("flat transform", check(compacted, [](Placed& p) {
         for (auto& row : p.transform.matrix) row[2] = 0;
     }), "inverse");

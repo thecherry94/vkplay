@@ -116,7 +116,7 @@ The images:
 
 Directions, and the triangle's normal:
 
-{{code: src/base/shaders/gbuffer.slang#octahedral}}
+{{code: src/base/shaders/octahedral.slang#octahedral}}
 
 {{code: src/base/shaders/gbuffer.slang#triangle-normal}}
 

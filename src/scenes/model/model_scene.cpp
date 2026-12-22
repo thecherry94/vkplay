@@ -6,6 +6,7 @@
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/log.h"
+#include "base/mesh_order.h"
 #include "base/model.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
@@ -105,6 +106,10 @@ private:
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
+    // Only before the scene is created (--set), for measuring what each brings.
+    bool compress_textures_ = true;
+    bool mesh_order_ = true;      // triangles and vertices in the order the GPU likes best
+    bool lean_depth_ = true;      // the depth pass reads positions only
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
@@ -166,7 +171,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         if (!asset_path(init.assets, relative.c_str(), file)) return false;
     }
     ModelData data;
-    if (!model_load(file, data)) return false;
+    if (!model_load(file, data, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE})) return false;
+    if (mesh_order_) mesh_order_optimize(data);
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -213,7 +219,9 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     };
     if (!graphics_pipeline_create(gpu, desc, opaque_)) return false;
     desc.depth_only = true;
+    if (lean_depth_) desc.vertex_entry = "vs_depth";
     if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
+    desc.vertex_entry = "vs_main";
     desc.depth_only = false;
     desc.fragment_entry = "fs_masked";
     return graphics_pipeline_create(gpu, desc, masked_);
@@ -364,7 +372,7 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         vkCmdSetFrontFace(frame.cmd, draw.mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
         const Push push = {
             .frame = frame_data,
-            .vertices = vertices + draw.first_vertex * sizeof(ModelVertex),
+            .vertices = vertices,
             .instance = instances + draw.instance * sizeof(GpuInstance),
             .material = materials + draw.material * sizeof(GpuMaterial),
         };
@@ -470,6 +478,9 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 8);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
+    else if (name == "compress_textures") compress_textures_ = value != 0.0f;
+    else if (name == "mesh_order") mesh_order_ = value != 0.0f;
+    else if (name == "lean_depth") lean_depth_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
     else if (name == "sun_strength") sun_strength_ = value;

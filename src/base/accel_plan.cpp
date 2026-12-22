@@ -106,7 +106,7 @@ std::vector<AccelBlas> accel_describe(const AccelPlan& plan, const AccelInputs& 
                                      .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
                                      .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
                                      .vertexData = {.deviceAddress = (mesh.baked ? inputs.baked : inputs.vertices).address},
-                                     .vertexStride = mesh.baked ? sizeof(glm::vec3) : sizeof(ModelVertex),
+                                     .vertexStride = kPositionBytes,   // nothing but positions
                                      .maxVertex = part.first_vertex + part.vertex_count - 1,
                                      .indexType = VK_INDEX_TYPE_UINT32,
                                      .indexData = {.deviceAddress = inputs.indices.address},
@@ -153,6 +153,9 @@ AccelScratch accel_place_scratch(const std::vector<AccelBlas>& blas, VkDeviceSiz
 std::string accel_inputs_problem(const ModelData& data, const std::vector<AccelBlas>& blas, const AccelInputs& inputs)
 {
     if (inputs.indices.size > data.indices.size() * sizeof(uint32_t)) return "the index buffer is not the model's";
+    // Attributes follow the positions in the same buffer; taken for positions
+    // they would be anything at all, infinite and undefined included.
+    if (inputs.vertices.size > data.vertices.size() * kPositionBytes) return "more positions than the model has";
     for (size_t m = 0; m < blas.size(); ++m) {
         if (blas[m].geometries.size() != blas[m].ranges.size()) return std::format("mesh {} is described incompletely", m);
         for (size_t g = 0; g < blas[m].geometries.size(); ++g) {
@@ -169,7 +172,7 @@ std::string accel_inputs_problem(const ModelData& data, const std::vector<AccelB
                 t.indexData.deviceAddress == 0 || t.indexData.deviceAddress % sizeof(uint32_t) != 0) {
                 return bad("an address is empty or misaligned");
             }
-            if (t.vertexStride != (is_baked ? sizeof(glm::vec3) : sizeof(ModelVertex))) return bad("a wrong vertex size");
+            if (t.vertexStride != kPositionBytes || t.vertexFormat != VK_FORMAT_R32G32B32_SFLOAT) return bad("a wrong vertex size");
             if (range.primitiveOffset % sizeof(uint32_t) != 0) return bad("the index offset is not a multiple of 4");
             const uint64_t count = uint64_t(range.primitiveCount) * 3;
             if (range.primitiveOffset + count * sizeof(uint32_t) > inputs.indices.size) return bad("indices outside the buffer");
@@ -202,7 +205,7 @@ std::string accel_scratch_problem(const std::vector<AccelBlas>& blas, const Acce
     return next == blas.size() ? "" : "a build is missing";
 }
 
-std::string accel_instances_problem(const AccelPlan& plan, size_t instance_count, const std::vector<VkDeviceAddress>& addresses)
+std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data, const std::vector<VkDeviceAddress>& addresses)
 {
     if (addresses.size() != plan.meshes.size()) return "structures are missing";
     std::vector<std::pair<VkDeviceAddress, size_t>> known;
@@ -212,8 +215,15 @@ std::string accel_instances_problem(const AccelPlan& plan, size_t instance_count
         const VkDeviceAddress address = instance.accelerationStructureReference;
         const auto found = std::lower_bound(known.begin(), known.end(), std::make_pair(address, size_t(0)));
         if (address == 0 || found == known.end() || found->first != address) return "an object refers to a structure that will not exist";
-        if (instance.instanceCustomIndex + plan.meshes[found->second].parts.size() > instance_count) {
-            return "an object's number is out of range";
+        const std::vector<AccelPart>& parts = plan.meshes[found->second].parts;
+        if (instance.instanceCustomIndex + parts.size() > data.instances.size()) return "an object's number is out of range";
+        // A shader looks up the triangle it was told in that object's
+        // indices, so they must be the ones the structure was built from.
+        for (size_t i = 0; i < parts.size(); ++i) {
+            const Primitive& p = data.primitives[data.instances[instance.instanceCustomIndex + i].primitive];
+            if (p.first_index != parts[i].first_index || p.index_count != parts[i].index_count) {
+                return "an object's number belongs to other triangles";
+            }
         }
         glm::mat4 world(1.0f);
         for (int row = 0; row < 3; ++row) {

@@ -17,3 +17,7 @@ target_link_libraries(make_path_scene PRIVATE vkplay_base)
 # Numbers about glTF files: counts, loading time, how tangents compare.
 add_executable(model_stats model_stats.cpp)
 target_link_libraries(model_stats PRIVATE vkplay_base)
+
+# What scene data weighs on the GPU, and what packing it costs in precision.
+add_executable(data_stats data_stats.cpp)
+target_link_libraries(data_stats PRIVATE vkplay_base meshoptimizer bc7enc)

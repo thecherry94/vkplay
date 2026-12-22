@@ -68,8 +68,9 @@ public:
     // The scene's own controls: ImGui widgets, placed inside the base's panel.
     virtual void ui() {}
 
-    // Changes one setting by name (--set name=value), after create(). Returns
-    // false if there is no such setting.
+    // Changes one setting by name (--set name=value). Called before create(),
+    // so that a setting can decide how the scene is made. Returns false if
+    // there is no such setting.
     virtual bool set(std::string_view name, float value)
     {
         (void)name;

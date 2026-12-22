@@ -21,6 +21,7 @@ struct Gpu {
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
+    bool bc_textures = false;         // can read block-compressed textures (BC1 to BC7; every desktop GPU)
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.

@@ -449,8 +449,8 @@ bool main_loop(App& app)
     return true;
 }
 
-// What the command line changes about a scene that exists.
-bool apply_options(App& app)
+// --set, before the scene is created: some settings decide how it is.
+bool apply_settings(App& app)
 {
     for (const Setting& setting : app.options.settings) {
         if (!app.scene.set(setting.name, setting.value)) {
@@ -458,6 +458,11 @@ bool apply_options(App& app)
             return false;
         }
     }
+    return true;
+}
+
+bool place_camera(App& app)
+{
     // The scene says where the camera starts; --camera overrides position
     // and angles (already checked by the option parser).
     app.camera = app.scene.start_pose();
@@ -482,9 +487,10 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
                     gpu_timers_create(gpu, app.timers) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
                     (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) &&
+                    apply_settings(app) &&
                     scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .model = options.model,
                                        .environment = options.environment}) &&
-                    apply_options(app) &&
+                    place_camera(app) &&
                     scene.resize(gpu, app.display.extent) &&
                     (!headless                        ? main_loop(app)
                      : options.benchmark_path.empty() ? run_headless(app)

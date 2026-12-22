@@ -5,6 +5,7 @@
 #include "base/log.h"
 #include "base/platform.h"
 #include "base/tangents.h"
+#include "base/texture_cache.h"
 
 #define CGLTF_IMPLEMENTATION
 #ifdef _MSC_VER
@@ -197,6 +198,7 @@ struct Loader {
     std::string name;   // of the file, for messages
     cgltf_data* data = nullptr;
     ModelData& out;
+    const PictureSettings& settings;
 
     LoadWarnings warnings;
     std::set<std::string, std::less<>> lacking;   // extensions used in a way we cannot show
@@ -208,7 +210,9 @@ struct Loader {
     // Each picture with the textures made of it.
     std::vector<std::pair<cgltf_image*, std::vector<int>>> pictures;
     std::map<const cgltf_image*, size_t> picture_index;
-    std::atomic<size_t> next_picture = 0;
+    std::vector<const cgltf_image*> texture_images;   // of each texture
+    std::atomic<size_t> next_picture = 0;             // or next texture, when baking
+    std::atomic<size_t> baked_new = 0;
     std::atomic<bool> pictures_ok = true;
     std::vector<std::jthread> threads;   // last, so that they end before what they use
 
@@ -216,10 +220,14 @@ struct Loader {
     std::map<std::pair<uint32_t, std::array<float, 4>>, uint32_t> tinted;   // copies of materials with a vertex colour
     uint64_t tangent_budget = kTangentBudget;
 
-    int texture(const cgltf_texture_view& view, bool srgb);
+    int texture(const cgltf_texture_view& view, bool srgb, TextureUse use);
+    void texture_roles();
     void unsupported_extensions(const cgltf_material& source);
     bool materials();
     void decode_pictures();
+    bool bake(size_t number, uint32_t cores);
+    void bake_textures();
+    size_t picture_work() const { return settings.bake ? out.textures.size() : pictures.size(); }
     void images_begin();
     bool images_end();
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values);
@@ -237,7 +245,7 @@ SamplerDesc::Wrap wrap_mode(cgltf_wrap_mode mode)
 
 // The same picture used as a colour and as data becomes two textures,
 // because the GPU decodes one and not the other.
-int Loader::texture(const cgltf_texture_view& view, bool srgb)
+int Loader::texture(const cgltf_texture_view& view, bool srgb, TextureUse use)
 {
     if (!view.texture || !view.texture->image) return -1;
     SamplerDesc sampler;
@@ -255,7 +263,9 @@ int Loader::texture(const cgltf_texture_view& view, bool srgb)
         const auto [picture, first] = picture_index.try_emplace(image, pictures.size());
         if (first) pictures.push_back({image, {}});
         pictures[picture->second].second.push_back(it->second);
+        texture_images.push_back(image);
     }
+    out.textures[static_cast<size_t>(it->second)].role.uses |= use;
     return it->second;
 }
 
@@ -353,7 +363,7 @@ bool Loader::materials()
             return false;
         };
         if (source.has_pbr_metallic_roughness && fits_in(pbr.base_color_texture, "base colour")) {
-            m.tex_base_color = texture(pbr.base_color_texture, true);
+            m.tex_base_color = texture(pbr.base_color_texture, true, kUseColor);
         }
         if (source.unlit) {
             // Always in its own colour. Nearest to that comes black metal,
@@ -367,15 +377,15 @@ bool Loader::materials()
             unsupported_extensions(source);
             if (source.has_pbr_metallic_roughness && pbr.metallic_roughness_texture.texture) {
                 if (fits_in(pbr.metallic_roughness_texture, "roughness")) {
-                    m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false);
+                    m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false, kUseMetalRough);
                 } else if (pbr.metallic_roughness_texture.texture->image) {
                     m.metallic = 0.0f;   // the texture would have said where; most things are not metal
                 }
             }
-            if (fits_in(source.normal_texture, "normal")) m.tex_normal = texture(source.normal_texture, false);
-            if (fits_in(source.emissive_texture, "emissive")) m.tex_emissive = texture(source.emissive_texture, true);
+            if (fits_in(source.normal_texture, "normal")) m.tex_normal = texture(source.normal_texture, false, kUseNormal);
+            if (fits_in(source.emissive_texture, "emissive")) m.tex_emissive = texture(source.emissive_texture, true, kUseColor);
             else if (source.emissive_texture.texture && source.emissive_texture.texture->image) m.emissive = glm::vec3(0.0f);
-            if (fits_in(source.occlusion_texture, "occlusion")) m.tex_occlusion = texture(source.occlusion_texture, false);
+            if (fits_in(source.occlusion_texture, "occlusion")) m.tex_occlusion = texture(source.occlusion_texture, false, kUseOcclusion);
             if (m.tex_normal < 0) m.normal_scale = 1.0f;
             if (m.tex_occlusion < 0) m.occlusion_strength = 1.0f;
         }
@@ -393,6 +403,7 @@ bool Loader::materials()
     }
     out.materials.push_back({});   // for primitives without one
     uses.push_back({});
+    texture_roles();
 
     // "Required" means: rather not at all than wrongly.
     for (size_t i = 0; i < data->extensions_required_count; ++i) {
@@ -405,13 +416,14 @@ bool Loader::materials()
     return true;
 }
 
-// Decodes one picture, wherever it is stored.
-bool decode_image(const fs::path& gltf_file, cgltf_image& image, TextureData& out)
+// The file of one picture, wherever it is stored, and a name for messages.
+bool picture_bytes(const fs::path& gltf_file, const cgltf_image& image, std::vector<uint8_t>& bytes, std::string& label)
 {
-    const char* label = image.name ? image.name : image.uri && std::strlen(image.uri) < 200 ? image.uri : "(embedded)";
+    label = image.name ? image.name : image.uri && std::strlen(image.uri) < 200 ? image.uri : "(embedded)";
     if (image.buffer_view) {
-        const uint8_t* bytes = cgltf_buffer_view_data(image.buffer_view);
-        return bytes && read_image_memory(bytes, image.buffer_view->size, label, out.width, out.height, out.rgba);
+        const uint8_t* data = cgltf_buffer_view_data(image.buffer_view);
+        if (data) bytes.assign(data, data + image.buffer_view->size);
+        return data != nullptr;
     }
     if (!image.uri) return false;
     if (std::strncmp(image.uri, "data:", 5) == 0) {
@@ -422,27 +434,140 @@ bool decode_image(const fs::path& gltf_file, cgltf_image& image, TextureData& ou
         while (length > 0 && text[length - 1] == '=') --length;
         const size_t size = length * 3 / 4;
         const cgltf_options options = {};
-        void* bytes = nullptr;
-        if (cgltf_load_buffer_base64(&options, size, text, &bytes) != cgltf_result_success) return false;
-        const bool ok = read_image_memory(static_cast<const uint8_t*>(bytes), size, label, out.width, out.height, out.rgba);
-        std::free(bytes);
-        return ok;
+        void* unpacked = nullptr;
+        if (cgltf_load_buffer_base64(&options, size, text, &unpacked) != cgltf_result_success) return false;
+        const std::unique_ptr<void, decltype(&std::free)> owner(unpacked, std::free);
+        bytes.assign(static_cast<const uint8_t*>(unpacked), static_cast<const uint8_t*>(unpacked) + size);
+        return true;
     }
     std::string uri = image.uri;
     uri.resize(cgltf_decode_uri(uri.data()));      // %20 and the like; the result is UTF-8
-    return read_image(gltf_file.parent_path() / path_from_text(uri), out.width, out.height, out.rgba);
+    const fs::path path = gltf_file.parent_path() / path_from_text(uri);
+    label = path_text(path);
+    if (read_file(path, bytes)) return true;
+    log_error("cannot read image '{}': the file cannot be opened", label);
+    return false;
+}
+
+struct Picture {
+    std::vector<uint8_t> file;       // as stored: PNG or JPEG
+    std::string label;
+    std::vector<uint8_t> rgba;
+    uint32_t width = 0, height = 0;
+    bool open(const fs::path& gltf_file, const cgltf_image& image) { return picture_bytes(gltf_file, image, file, label); }
+    bool unpack() { return read_image_memory(file.data(), file.size(), label.c_str(), width, height, rgba); }
+    Pixels pixels() const { return {rgba.data(), width, height}; }
+};
+
+// What is known about the use of each texture once all materials are read.
+void Loader::texture_roles()
+{
+    std::vector<bool> paired(out.textures.size());
+    for (const MaterialData& m : out.materials) {
+        if (m.alpha_mask && m.tex_base_color >= 0) {
+            TextureRole& role = out.textures[static_cast<size_t>(m.tex_base_color)].role;
+            // Several materials may cut the same texture differently; the first wins.
+            if (!(role.uses & kUseMask)) role.alpha_cutoff = m.base_color.a > 0.0f ? m.alpha_cutoff / m.base_color.a : 2.0f;
+            role.uses |= kUseMask;
+        }
+        if (m.tex_metal_rough >= 0) {
+            // Small levels take in the roughness that their normal map lost.
+            // Only if every material pairs the two alike.
+            const size_t number = static_cast<size_t>(m.tex_metal_rough);
+            TextureRole wanted = out.textures[number].role;
+            wanted.normal_map = m.tex_normal;
+            wanted.normal_scale = m.normal_scale;
+            wanted.roughness = m.roughness;
+            TextureRole& role = out.textures[number].role;
+            if (!paired[number]) role = wanted;
+            else if (!(role == wanted)) role.normal_map = -1;
+            paired[number] = true;
+        }
+    }
+}
+
+// Raised whenever the same picture and role lead to other bytes than before.
+constexpr uint64_t kBakeVersion = 1;
+
+// book-begin: bake
+// One texture, ready for the GPU: from the cache if it has been made before,
+// and then the picture is not even unpacked.
+bool Loader::bake(size_t number, uint32_t cores)
+{
+    TextureData& texture = out.textures[number];
+    const TextureRole& role = texture.role;
+    Picture picture, normals;
+    if (!picture.open(file, *texture_images[number])) return false;
+    const bool with_normals = role.normal_map >= 0;
+    if (with_normals && !normals.open(file, *texture_images[static_cast<size_t>(role.normal_map)])) return false;
+
+    // The key: everything that has a say in the result.
+    std::string key;
+    if (!settings.cache.empty()) {
+        const std::string rest = std::format("{} {} {} {} {} {} {} {}", kBakeVersion, settings.compress, texture.srgb, role.uses,
+                                             role.uses & kUseMask ? role.alpha_cutoff : 0.0f, with_normals,
+                                             with_normals ? role.normal_scale : 0.0f, with_normals ? role.roughness : 0.0f);
+        for (uint64_t seed : {1, 2}) {
+            uint64_t h = hash_bytes({reinterpret_cast<const uint8_t*>(rest.data()), rest.size()}, seed);
+            h = hash_bytes(picture.file, h);
+            if (with_normals) h = hash_bytes(normals.file, h);
+            key += std::format("{:016x}", h);
+        }
+        if (texture_cache_load(settings.cache, key, texture.baked)) {
+            const TextureLevel& first = texture.baked.levels[0];
+            texture.width = first.width;
+            texture.height = first.height;
+            if (texture.baked.srgb == texture.srgb &&
+                texture.baked.format == texture_format(role, first.width, first.height, settings.compress)) {
+                return true;
+            }
+        }
+    }
+    if (!picture.unpack() || (with_normals && !normals.unpack())) return false;
+    if (std::max(picture.width, picture.height) > kMaxTextureSize) {
+        log_error("cannot use image '{}': more than {} pixels a side", picture.label, kMaxTextureSize);
+        return false;
+    }
+    texture.width = picture.width;
+    texture.height = picture.height;
+    texture.baked = texture_bake(picture.pixels(), texture.srgb, role, normals.pixels(), settings.compress, cores);
+    if (!key.empty()) texture_cache_store(settings.cache, key, texture.baked);
+    ++baked_new;
+    return true;
+}
+// book-end: bake
+
+// Takes textures until none is left. A model with few textures leaves cores
+// idle; they help with the blocks of each.
+void Loader::bake_textures()
+{
+    const uint32_t cores = std::clamp(std::thread::hardware_concurrency(), 2u, 16u);
+    const uint32_t each = std::max(cores / static_cast<uint32_t>(std::max<size_t>(out.textures.size(), 1)), 1u);
+    for (size_t i = next_picture++; i < out.textures.size() && pictures_ok; i = next_picture++) {
+        try {
+            if (!bake(i, each)) pictures_ok = false;
+        } catch (const std::exception& e) {   // an exception leaving a thread would end the program
+            log_error("{}: a texture cannot be loaded: {}", name, e.what());
+            pictures_ok = false;
+        }
+    }
 }
 
 // Takes pictures until none is left. The same picture used as a colour and
 // as data is unpacked once and copied, which costs next to nothing.
 void Loader::decode_pictures()
 {
+    if (settings.bake) return bake_textures();
     for (size_t i = next_picture++; i < pictures.size() && pictures_ok; i = next_picture++) {
         const auto& [image, users] = pictures[i];
         // An exception leaving a thread would end the program.
         try {
             TextureData& first = out.textures[static_cast<size_t>(users[0])];
-            if (!decode_image(file, *image, first)) pictures_ok = false;
+            Picture picture;
+            if (!picture.open(file, *image) || !picture.unpack()) pictures_ok = false;
+            first.width = picture.width;
+            first.height = picture.height;
+            first.rgba = std::move(picture.rgba);
             for (size_t k = 1; k < users.size(); ++k) {
                 TextureData& other = out.textures[static_cast<size_t>(users[k])];
                 other.width = first.width;
@@ -462,7 +587,7 @@ void Loader::decode_pictures()
 void Loader::images_begin()
 {
     const size_t count = std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 16) - 1;
-    for (size_t i = 0; i < std::min(count, pictures.size()); ++i) threads.emplace_back([this] { decode_pictures(); });
+    for (size_t i = 0; i < std::min(count, picture_work()); ++i) threads.emplace_back([this] { decode_pictures(); });
 }
 
 bool Loader::images_end()
@@ -767,7 +892,7 @@ bool Loader::scene()
 
 }   // namespace
 
-static bool load(const fs::path& file, ModelData& out)
+static bool load(const fs::path& file, ModelData& out, const PictureSettings& pictures)
 {
     const auto start = std::chrono::steady_clock::now();
     const std::string name = path_text(file);
@@ -825,7 +950,7 @@ static bool load(const fs::path& file, ModelData& out)
     }
 
     const auto parsed_at = std::chrono::steady_clock::now();
-    Loader loader = {.file = file, .name = name, .data = data.get(), .out = out};
+    Loader loader = {.file = file, .name = name, .data = data.get(), .out = out, .settings = pictures};
     for (size_t i = 0; i < data->extensions_used_count; ++i) {
         if (!is_known(data->extensions_used[i])) {
             loader.warnings.add("a glTF extension is not supported and ignored", data->extensions_used[i]);
@@ -835,7 +960,7 @@ static bool load(const fs::path& file, ModelData& out)
     if (ok) {
         loader.images_begin();
         ok = loader.scene();
-        if (!ok) loader.next_picture = loader.pictures.size();   // no more of them
+        if (!ok) loader.next_picture = loader.picture_work();   // no more of them
     }
     const auto geometry_at = std::chrono::steady_clock::now();
     ok = ok && loader.images_end();
@@ -847,15 +972,21 @@ static bool load(const fs::path& file, ModelData& out)
     log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures; {:.0f} ms reading, {:.0f} ms geometry, "
              "{:.0f} ms more for the pictures", name, out.indices.size() / 3, out.instances.size(), data->materials_count,
              out.textures.size(), ms(start, parsed_at), ms(parsed_at, geometry_at), ms(geometry_at, images_at));
+    if (pictures.bake) {
+        size_t total = 0;
+        for (const TextureData& t : out.textures) total += t.baked.bytes.size();
+        log_info("textures for the GPU: {:.1f} MiB, {} of {} made anew", static_cast<double>(total) / (1024.0 * 1024.0),
+                 loader.baked_new.load(), out.textures.size());
+    }
     return true;
 }
 
-bool model_load(const fs::path& file, ModelData& out)
+bool model_load(const fs::path& file, ModelData& out, const PictureSettings& pictures)
 {
     out = {};
     bool ok = false;
     try {
-        ok = load(file, out);
+        ok = load(file, out, pictures);
     } catch (const std::exception& e) {   // out of memory, above all
         log_error("cannot load the model: {}", e.what());
     }

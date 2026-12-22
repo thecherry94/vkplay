@@ -6,29 +6,41 @@
 #include "base/image.h"
 #include "base/model_data.h"
 #include "base/texture_table.h"
+#include "base/vertex_pack.h"
 
+#include <string>
 #include <vector>
 
-// Must match Material in shaders/scene_data.slang.
+// book-begin: gpu-structs
+// Must match StoredMaterial in shaders/scene_data.slang: 16 numbers of 16
+// bits, floats except for the textures' numbers (0 = none).
 struct GpuMaterial {
-    glm::vec4 base_color;
-    glm::vec4 emissive_metallic;       // rgb emissive, a metallic
-    glm::vec4 params;                  // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
-    glm::uvec4 textures;               // base colour, metal-rough, normal, occlusion; 0 = none
-    glm::uvec4 more;                   // emissive texture
+    uint16_t base_color[3];
+    uint16_t alpha_cutoff;             // divided by the base colour's alpha; 0 = opaque
+    uint16_t emissive[3];
+    uint16_t normal_scale;
+    uint16_t metallic, roughness, occlusion_strength;
+    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
 };
+static_assert(sizeof(GpuMaterial) == 32);
 
-// Must match Instance in shaders/scene_data.slang.
+// Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {
-    glm::mat4 world;
-    glm::mat4 normal;                  // turns normals (inverse transpose of world, unscaled), also under uneven scaling
-    glm::uvec4 geometry;               // first index, first vertex, material, flags (InstanceFlags)
+    glm::vec4 world[3];                // the matrix's upper three rows
+    uint32_t first_index;
+    uint32_t first_vertex;
+    uint32_t first_attribute;          // word in the vertex buffer
+    uint32_t material_flags;           // material: lower 24 bits; InstanceFlags: upper 8
+    glm::vec2 uv_offset, uv_step;
 };
+static_assert(sizeof(GpuInstance) == 80);
+// book-end: gpu-structs
 
 enum InstanceFlags : uint32_t {
     kInstanceMasked = 1,
     kInstanceDoubleSided = 2,
     kInstanceMirrored = 4,             // the transform turns the winding around
+    kInstanceWideUv = 8,               // texture coordinates are floats
 };
 
 // Whether a transform turns the winding of triangles around.
@@ -37,7 +49,6 @@ bool is_mirrored(const glm::mat4& world);
 // One draw call.
 struct ModelDraw {
     uint32_t first_index = 0, index_count = 0;
-    uint32_t first_vertex = 0;
     uint32_t instance = 0, material = 0;
     bool masked = false, double_sided = false;
     bool mirrored = false;
@@ -45,7 +56,9 @@ struct ModelDraw {
 };
 
 struct Model {
-    GpuBuffer vertices, indices, materials, instances;
+    GpuBuffer vertices;                // positions, then attributes (vertex_pack.h)
+    VkDeviceSize position_bytes = 0;   // how much of it is positions
+    GpuBuffer indices, materials, instances;
     std::vector<GpuImage> textures;
     std::vector<VkSampler> samplers;
     std::vector<ModelDraw> draws;      // opaque ones first
@@ -55,9 +68,17 @@ struct Model {
 // The data as the shaders read it. `numbers`: where each of the model's
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
-GpuInstance gpu_instance(const ModelData& data, const Instance& instance);
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance);
+
+// Says why shaders must not be given this; empty = nothing found. Whatever a
+// shader reads through an address follows from these numbers, and an address
+// outside a buffer can take the driver down. `texture_count`: textures in the
+// table.
+std::string scene_data_problem(const ModelData& data, const PackedVertices& packed, const std::vector<GpuMaterial>& materials,
+                               const std::vector<GpuInstance>& instances, uint32_t texture_count);
 
 // Uploads everything and adds the textures to the table. Entry 0 of the
-// table must be a white texture already. Blocks until done.
+// table must be a white texture already. Blocks until done. If it fails,
+// model_destroy releases what was made.
 bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out);
 void model_destroy(Gpu& gpu, Model& model);

@@ -114,7 +114,7 @@ inline void check_nodes(const ModelData& m)
 // Made-up places for the buffers.
 inline AccelInputs pretend_inputs(const ModelData& data, const AccelPlan& plan)
 {
-    return {.vertices = {0x10000, data.vertices.size() * sizeof(ModelVertex)},
+    return {.vertices = {0x10000, data.vertices.size() * kPositionBytes},
             .indices = {0x20000000, data.indices.size() * sizeof(uint32_t)},
             .baked = {0x40000000, plan.baked.size() * sizeof(glm::vec3)}};
 }
@@ -137,7 +137,7 @@ inline void check_plan(const char* name, const ModelData& data)
         i.accelerationStructureReference = addresses[static_cast<size_t>(i.accelerationStructureReference)];
     }
     for (const std::string& problem : {accel_inputs_problem(data, blas, inputs),
-                                       accel_instances_problem(placed_plan, data.instances.size(), addresses)}) {
+                                       accel_instances_problem(placed_plan, data, addresses)}) {
         if (problem.empty()) continue;
         std::printf("FAIL %s: %s\n", name, problem.c_str());
         ++g_failures;
