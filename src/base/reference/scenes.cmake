@@ -23,13 +23,14 @@ set(REFERENCE_corner corner sun+sky 3.3,2,0.4,74,-22 ${as_rendered})
 set(REFERENCE_sheet sheet sun+sky 0.2,0.6,2.7,2,3 ${as_rendered})
 set(REFERENCE_metals metals sky 0,1.3,2.9,0,-18 ${as_rendered})
 set(REFERENCE_panel panel dark 0,1.2,1.45,0,-3 ${as_rendered})
+set(REFERENCE_lamps lamps dark 0.3,1.15,2.6,6,-12 ${as_rendered})
 # Light scattered at most twice: is the limit counted right?
 set(REFERENCE_corner2 corner sun+sky 3.3,2,0.4,74,-22 --multi-scatter renderer --bounces 2)
 # Rough metals.
 set(REFERENCE_rough rough sky 0,1.3,2.9,0,-18 ${as_rendered})
 # Light from everywhere: what is not white here gains or loses energy.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet metals panel corner2 rough furnace)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet metals panel lamps corner2 rough furnace)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

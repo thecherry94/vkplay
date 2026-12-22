@@ -18,6 +18,8 @@
 //   rough    the same with rough metals, which need the correction for
 //            multiple scattering
 //   panel    a closed room lit by a glowing sheet only
+//   lamps    an open room lit by small lamps of every awkward kind: strong and
+//            weak, scaled, mirrored, with a picture, with holes
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -68,7 +70,7 @@ struct Look {
     vec3 base = vec3(1.0f);
     float metallic = 0.0f, roughness = 1.0f;
     vec3 emission = vec3(0.0f);
-    int base_texture = -1, metal_rough_texture = -1, normal_texture = -1;
+    int base_texture = -1, metal_rough_texture = -1, normal_texture = -1, emission_texture = -1;
     bool masked = false;
 };
 
@@ -105,6 +107,7 @@ struct File {
         if (look.metal_rough_texture >= 0) pbr += std::format(", \"metallicRoughnessTexture\": {{\"index\": {}}}", look.metal_rough_texture);
         std::string text = "{\"doubleSided\": true, \"pbrMetallicRoughness\": {" + pbr + "}";
         if (look.normal_texture >= 0) text += std::format(", \"normalTexture\": {{\"index\": {}}}", look.normal_texture);
+        if (look.emission_texture >= 0) text += std::format(", \"emissiveTexture\": {{\"index\": {}}}", look.emission_texture);
         if (look.masked) text += ", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5";
         const float most = std::max({look.emission.r, look.emission.g, look.emission.b});
         if (most > 0.0f) {
@@ -116,7 +119,8 @@ struct File {
         return material_count++;
     }
 
-    void add(const Mesh& mesh, const Look& look, const char* name)
+    // `scale`: of the node, not worked into the mesh.
+    void add(const Mesh& mesh, const Look& look, const char* name, vec3 scale = vec3(1.0f))
     {
         vec3 lo(1e9f), hi(-1e9f);
         for (vec3 p : mesh.positions) {
@@ -130,7 +134,8 @@ struct File {
         const int indices = accessor(mesh.indices, "SCALAR", 5123);
         next(meshes, std::format("{{\"primitives\": [{{\"attributes\": {{{}}}, \"indices\": {}, \"material\": {}}}]}}", attributes,
                                  indices, material(look)));
-        next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}}}", name, mesh_count++));
+        const std::string placed = scale == vec3(1.0f) ? "" : std::format(", \"scale\": [{}, {}, {}]", scale.x, scale.y, scale.z);
+        next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}{}}}", name, mesh_count++, placed));
     }
 
     // size x size pixels, colour(x, y) with (0, 0) the top left one.
@@ -385,6 +390,30 @@ File make_panel()
     return f;
 }
 
+File make_lamps()
+{
+    File f;
+    const int picture = f.texture(4, true, [](int x, int y) {
+        return x == y ? glm::u8vec4(255, 230, 120, 255) : (x + y) % 3 == 0 ? glm::u8vec4(60, 90, 220, 255) : glm::u8vec4(0, 0, 0, 255);
+    });
+    const int holes = f.texture(64, true, [](int x, int y) { return glm::u8vec4(255, 255, 255, kHoles[y / 8][x / 8] == '#' ? 255 : 0); });
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), {.base = vec3(0.7f), .roughness = 0.8f}, "floor");
+    f.add(sheet({-1.6f, 0, -1.6f}, {3.2f, 0, 0}, {0, 2, 0}), {.base = {0.8f, 0.75f, 0.65f}}, "back wall");
+    f.add(sheet({-1.6f, 0, 1.6f}, {0, 0, -3.2f}, {0, 2, 0}), {.base = {0.35f, 0.5f, 0.75f}, .roughness = 0.35f}, "blue wall");
+    f.add(box({0.1f, 0.35f, -0.5f}, vec3(0.7f), 30.0f), {.base = vec3(0.8f), .roughness = 0.6f}, "white box");
+    f.add(box({-0.85f, 0.25f, 0.35f}, vec3(0.5f), -20.0f), {.base = {0.95f, 0.8f, 0.5f}, .metallic = 1.0f, .roughness = 0.25f}, "metal box");
+    // Low and bright, near the floor; a ball stretched by its node; a sheet
+    // whose node mirrors it; one with a picture; one with holes; a large dim one.
+    f.add(box({1.15f, 0.2f, 0.35f}, {0.12f, 0.3f, 0.12f}, 15.0f), {.base = vec3(0.3f), .emission = {40, 22, 9}}, "bright lamp");
+    f.add(ball({-0.6f, 2.0f, -1.2f}, 0.1f, 1, false, false), {.base = vec3(0.5f), .emission = {4, 14, 11}}, "stretched ball", {1.5f, 0.75f, 0.8f});
+    f.add(sheet({-0.3f, 1.45f, -0.3f}, {0.25f, 0, 0}, {0, 0.1f, 0.2f}), {.base = vec3(0.5f), .emission = {25, 5, 12}}, "mirrored sheet", {-1, 1, 1});
+    f.add(sheet({0.9f, 0.9f, -1.5f}, {0.45f, 0, 0}, {0, 0.45f, 0}), {.base = vec3(0.4f), .emission = vec3(9), .emission_texture = picture}, "picture");
+    f.add(sheet({-1.4f, 1.3f, 0.2f}, {0, 0.5f, 0}, {0.35f, 0, 0.35f}),
+          {.base = vec3(0.6f), .emission = {6, 5, 3}, .base_texture = holes, .masked = true}, "sheet with holes");
+    f.add(sheet({0.5f, 1.9f, -1.0f}, {1, 0, 0}, {0, 0, 1}), {.base = vec3(0.6f), .emission = vec3(0.3f)}, "dim sheet");
+    return f;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -408,7 +437,8 @@ int main(int argc, char** argv)
                     make_sphere().write(dir / "sphere.gltf") && make_squares().write(dir / "squares.gltf") &&
                     make_mirror().write(dir / "mirror.gltf") && make_corner().write(dir / "corner.gltf") &&
                     make_sheet().write(dir / "sheet.gltf") && make_blocks(smooth).write(dir / "metals.gltf") &&
-                    make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf");
+                    make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
+                    make_lamps().write(dir / "lamps.gltf");
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;
