@@ -91,6 +91,7 @@ class Markdown(unittest.TestCase):
     def test_quotes_and_units(self):
         self.assertIn("“a” isn’t ‘b’", self.html("\"a\" isn't 'b'"))
         self.assertIn("16.6\u00a0ms", self.html("16.6 ms"))
+        self.assertIn("262\u00a0144 rays", self.html("262 144 rays"))
         self.assertIn('<code>"a"</code>', self.html('`"a"`').replace("&quot;", '"'))
         self.assertIn("10<sup>−11</sup>", self.html("10⁻¹¹"))
 

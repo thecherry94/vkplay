@@ -85,7 +85,7 @@ main { padding: 3.25rem 2.5rem 5rem 3.5rem; min-width: 0; }
 
 /* ---- Text ---- */
 article > * { max-width: var(--measure); }
-article > figure, article > .table, article > pre, article > section { max-width: var(--wide); }
+article > figure, article > .table, article > pre, article > .math, article > section { max-width: var(--wide); }
 h1, h2, h3, h4 { line-height: 1.2; font-weight: 600; text-wrap: balance; font-variant-numeric: lining-nums; }
 h1 { font-size: 2.5rem; letter-spacing: -.012em; margin: 0 0 2rem; }
 h1 .number { color: var(--quiet); font-weight: 400; margin-right: .15em; }

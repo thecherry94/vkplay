@@ -238,6 +238,7 @@ def typeset(text, before=""):
         previous = c
     text = _UNIT.sub("\u00a0", "".join(out))
     text = re.sub(r"(?<=\d) × (?=\d)", "\u00a0×\u00a0", text)
+    text = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "\u00a0", text)      # 262 144
     return _scripts(html.escape(text, quote=False))
 
 
