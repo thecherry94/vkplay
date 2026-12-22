@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 216">
+<path class="line" d="M0 184L408 184"/>
+<path class="line" d="M408 184L408 20"/>
+<rect class="solid light" x="211" y="35" width="30" height="10"/>
+<text class="small light middle" x="226" y="28">lamp</text>
+<path class="line dash quiet" d="M16 84L138 184"/>
+<circle class="solid" cx="16" cy="84" r="5"/>
+<text class="small" x="10" y="72">camera</text>
+<path class="line thin light" d="M138 184L119.6 123.8"/>
+<path class="solid light" d="M117.5 117.1L122.4 122.9L116.8 124.6Z"/>
+<text class="small light middle" x="117.5" y="111.1">sun</text>
+<path class="line thin light" d="M138 184L148.5 117.8"/>
+<path class="solid light" d="M149.6 110.9L151.4 118.3L145.6 117.4Z"/>
+<text class="small light middle" x="149.6" y="104.9">sky</text>
+<path class="line thin light" d="M138 184L215.6 57.1"/>
+<path class="solid light" d="M219.2 51.1L218.1 58.6L213.1 55.5Z"/>
+<path class="line view" d="M138 184L399.3 114.3"/>
+<path class="solid view" d="M408 112L400.3 118L398.3 110.7Z"/>
+<path class="line thin light" d="M408 112L389.6 51.8"/>
+<path class="solid light" d="M387.5 45.1L392.4 50.9L386.8 52.6Z"/>
+<path class="line thin light" d="M408 112L244.6 47.4"/>
+<path class="solid light" d="M238.1 44.8L245.7 44.6L243.5 50.1Z"/>
+<path class="line view" d="M408 112L336.6 177.9"/>
+<path class="solid view" d="M330 184L334 175.1L339.2 180.7Z"/>
+<path class="line thin light" d="M330 184L311.6 123.8"/>
+<path class="solid light" d="M309.5 117.1L314.4 122.9L308.8 124.6Z"/>
+<path class="line thin light" d="M330 184L237.7 56.2"/>
+<path class="solid light" d="M233.6 50.5L240.1 54.5L235.3 57.9Z"/>
+<path class="line dash view" d="M330 184L367 100.9"/>
+<path class="solid view" d="M370.7 92.6L370.5 102.4L363.6 99.3Z"/>
+<text class="strong middle" x="138" y="206">1</text>
+<text class="strong middle" x="424" y="117">2</text>
+<text class="strong middle" x="330" y="206">3</text>
+<circle class="solid" cx="138" cy="184" r="4.5"/>
+<circle class="solid" cx="408" cy="112" r="4.5"/>
+<circle class="solid" cx="330" cy="184" r="4.5"/>
+</svg>

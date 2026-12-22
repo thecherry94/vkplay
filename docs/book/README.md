@@ -151,4 +151,7 @@ should explain it. A word that is only stressed goes into the list
 - When a mistake teaches something, add it to *What went wrong* in the same
   commit as the fix. A later session will not remember it.
 - Explain the technique, not the file. The code reference shows the file.
-- Give numbers: sizes, formats, limits, timings measured on this machine.
+- Give numbers: sizes, formats, limits, timings measured on this machine. Say which
+  state of the program they belong to when a later change has made others of them.
+- What is still to be measured or photographed gets a paragraph that begins with GAP and
+  says what is missing.

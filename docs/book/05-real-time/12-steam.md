@@ -1,0 +1,160 @@
+# Steam
+
+## Why
+
+Over a pot, over a manhole cover, steam rises, tears into billows and
+dissolves. It is thick fog in a small place, and it moves. Both take away
+what the [fog](11-light-in-the-air.md) was built on. There is no formula any
+more for how much a line of sight hides, and the memory is in trouble as well:
+what was here a frame ago is somewhere else now.
+
+{{figure: figures/05-steam.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.45,1.5,-0.2,24,-12
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05
+        --set fog=0.04 --set steam=1 --set time=5
+
+## The idea
+
+Keep two questions apart.
+
+*How dense is it here?* changes all the time and has fine detail, but needs no
+rays. Every pixel of the picture walks through the plume itself, in 16 steps
+that depend on nothing random. The same moment gives the same picture, so
+nothing can flicker.
+
+*How bright is it here?* needs rays, but hardly changes, because the lamps and
+the walls stay where they are. Only the drops move. So the light is not kept in
+the picture, as for the fog, but in the world: around each plume lie 256 cells,
+and each holds the mean light of 48 frames. When the camera turns, nothing has
+to be found again.
+
+{{diagram: diagrams/steam-cells.svg}}
+
+## The details
+
+**The column** is a cone with its tip cut off, three times as wide at the top as
+below. The wind leans it over, and it sways a little. Where a line of sight
+enters and leaves such a cone is a quadratic equation, so all 16 steps fall
+where there can be steam.
+
+**The billows** are **value noise**: random numbers on the corners of a grid with
+a smooth passage between them. The grid rises with the clock, and the higher, the
+more of the noise counts as a hole: the column tears into single wisps. The random
+numbers come from whole numbers only, which no GPU rounds, and they repeat after
+128 cells, so that after days the position in the grid is still exact.
+
+**How long light is remembered.** The light in a cell is what the drops there turn
+*towards the camera*. So it holds as long as one sees the plume from about the
+same side, within 7 degrees. When the camera walks past, the memory gets shorter.
+
+**Into the picture.** The plumes are mixed into the finished picture, the nearest
+first, until nothing behind can be seen any more. T is the share of light that a
+plume lets through. What lies behind it, fog included, is dimmed by T. Fog in
+front of it stays, and dims what the plume adds:
+
+    picture = T · picture + (1 − T) · (fog in front + clear air in front · light in the steam)
+
+In front of a white wall in white light all of this must vanish, as with the fog.
+
+**What it leaves out.** Steam throws no shadow, not even on itself. Mirrors do not
+show it, and neither does the reference path tracer.
+
+## In our code
+
+{{code: src/base/shaders/steam_column.slang#steam-density}}
+
+{{code: src/base/shaders/steam_column.slang#steam-crossing}}
+
+{{code: src/base/shaders/steam.slang#steam-light}}
+
+{{code: src/base/steam.cpp#steam-memory}}
+
+{{code: src/base/shaders/steam.slang#steam-mix}}
+
+A model brings its plumes along in a file `steam.txt` in its folder, one line for
+each: place, radius, height, density, speed, and if wanted how far the wind carries
+it. At most eight. `--set steam=1` switches them on; other numbers make them
+thinner or denser. `--set time=5` holds them still.
+
+## Checking it
+
+`steam_on_cpu` has the density written down a second time, in double precision, and
+takes 3000 steps:
+
+| What | Result |
+|------|--------|
+| a calm column through its middle, for which there is a formula | 0.5391 gets through, 0.5395 is right |
+| billows from five sides, from above and from inside, at three moments, one after eleven days | at most 0.004 off on average; 0.16 in single pixels that look down the whole column |
+| white steam in white light | invisible within 0.0003 |
+| the same in white fog | within 0.0034 |
+| half in the shade of a box | 0.0012 off |
+| thick fog in the shade in front of steam in the sun | 0.0023 off |
+| two lamps | all pixels together within 1 % |
+| walking past two lamps' light at 1.4 m/s, 1.5 m away | 12 % off, 4 % when standing |
+| the lane, clock held, change per frame in blocks of 8×8 pixels | 0.22 of 255 over the cart, 0.08 over the manhole cover |
+
+**On the GPU.** All tests `steam_gpu_*` pass on the RTX 2000 Ada. Times in ms in the moving lane, 1920×1080 from
+1280×720 with fog, bloom and Ray Reconstruction:
+
+| View | "steam light" | "steam" | whole frame |
+|---|---|---|---|
+| down the lane | 0.12 | 0.12 | 14.78 |
+| before the food cart | 0.11 | 0.13 | 13.96 |
+| the camera inside the steam of the manhole | 0.11 | 1.15 | 15.72 |
+
+In the first version, inside a plume took 1.96 ms, and the light 0.34: the same rays, but for a quarter
+of the threads.
+
+**Mistakes made on purpose**, each caught:
+
+| `break=` | Mistake | How it shows |
+|---|---|---|
+| 151 | steam is seen through walls | up to 0.17 off |
+| 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
+| 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
+| 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
+
+## What went wrong
+
+**Steam that stood still.** On the GPU two pictures differed from the CPU's by up to 53 steps of
+255, all of it inside the steam. Noise, rounding, the filter on the ground were all suspected.
+Compared with other moments the GPU's picture fitted perfectly, to the moment 0: the renderer let its clock run only if
+something in the scene could move, and in the test's room nothing can. In the lane without wind the
+steam would have stood like cotton wool. All tests on the CPU had passed, since there the clock is
+another one. The comparison of the two is what found it.
+
+**Two milliseconds for a step into the steam.** Seen from the cart the density cost
+0.16 ms. With the camera inside a plume, where every pixel takes all its steps, it was
+1.96 ms. Each step looked up four noises, two of them only for the slow swaying of the
+column, and every noise stirred its eight corners one by one. Now sines sway the column, and
+the corners share what they have in common: about a fifth of the work.
+
+**A lamp inside the steam.** The tube below the canopy of the food cart hangs in the top of
+the plume. Light grows with one over the square of the distance, and in a cell with a lamp in
+it the mean of that has no end: now and then a place almost touched the lamp, and the cell
+shone for 48 frames. The steam changed by 8.5 steps of 255 per frame, in whole
+blocks of pixels. No lamp counts as closer than half a cell now, which brought it to 1.0,
+and 16 places per cell and frame instead of 4 to 0.24.
+
+**Light for somebody who has left.** Every test was made standing. The one for walking came
+last, more for completeness, and the steam was 45 % too dark. Steam in front of a lamp shines
+far more than steam beside it, and the cells still had the light for the place where the camera
+had been most of a second ago. On stopping, the steam would have lit up slowly. The
+memory now depends on how fast the direction changes. That costs calm just where nobody
+looks for it, while walking.
+
+**Boxes that were too wide.** The first cells filled a box as wide as the plume at its top. Near
+the pot, where steam is densest, one cell was wider than the whole column. Light between two
+lamps sags like a rope, and a straight line between two distant points runs above it: lamps
+were 12 % too bright. Now the cells fill the cone, and it is less than 1 %.
+
+**The order that did not matter.** Forgetting the fog in front of the steam (152) changed
+nothing at first. In evenly lit air fog and steam are equally bright, and then it makes no
+difference which is in front. The test now has fog in the shade before steam in the sun.
+
+## Further reading
+
+- Ken Perlin, *An Image Synthesizer*, SIGGRAPH 1985: where noise as a building
+  material for textures comes from

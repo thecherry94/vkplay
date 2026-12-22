@@ -62,7 +62,8 @@ now gives between 0.96 and 1.24 of its light, all others 1.00000.
 
 **Small numbers.** The images hold 11, 11 and 10 bits for red, green and blue,
 half the memory of 16-bit numbers. Vulkan allows the GPU to cut off digits
-that do not fit. Over 13 passes that would add up to 3 % of the glow lost, and
+that do not fit, which has already [cost the denoiser some light](04-denoising.md#what-went-wrong).
+Over 13 passes it would add up to 3 % of the glow lost, and
 6 % of its blue. We round in the shader to numbers the format holds exactly,
 so nothing is left to cut off. In the final 8 bits the result differs from
 that of 16-bit numbers by 0.11 of 255 typically and by 1.7 at worst.
@@ -135,8 +136,8 @@ Look at it with
 
 {{figure: figures/05-bloom.png}}
 
-The figure is one picture's light, developed three times by a program that is
-described further down:
+The figure is one picture's light, developed three times by a program for the CPU that is
+described below:
 
     vkplay --model assets/models/showcase/showcase.gltf --camera 0.3,1.35,-1.4,28,-10
         --set renderer=2 --set night=1 --set clouds=0.5 --set stars=1 --set moon=1
