@@ -1,8 +1,7 @@
 # A network that removes noise
 
-*(Everything marked GAP is still to be measured or photographed by the
-program itself: Ray Reconstruction is built and tested as far as that goes
-without a GPU, and has not run on one yet.)*
+*(One picture is still to be made by the program itself. Its place is marked
+GAP.)*
 
 ## Why
 

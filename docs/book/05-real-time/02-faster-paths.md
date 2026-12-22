@@ -8,9 +8,10 @@ and a frame at 60 frames per second has 16.7 ms for everything. Before we
 get clever about *which* paths to follow, the same paths can be followed
 faster.
 
-We tried twelve ways. Five stayed: together they take 3.4 ms instead of
-10.1 to 11.3 in Sponza at 1280x720. Seven gained nothing and are gone from
-the code, but not from this chapter.
+We tried twelve ways. Five stayed, and four of them are switched on: together
+they take 5.7 ms instead of 9.0 in Sponza at 1280x720, and 7.2 instead of 11.8
+in the dyer's court. The fifth is faster still, but pays for it with noise.
+Seven gained nothing and are gone from the code, but not from this chapter.
 
 ## The idea
 

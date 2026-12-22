@@ -176,8 +176,10 @@ the CPU run:
 | Walking and turning, 40 frames | 12.4 | 5.0 | | 9.1 |
 | Past a post, 24 frames | 12.4 | 4.1 | | 6.9 |
 
-Standing still, half size is as good as full size: it only takes longer to
-get there. In motion it is not.
+Standing still, half size ends as good as full size in this small world: it
+only takes longer to get there. In motion it does not, and in the real renderer
+not even at rest: there it is off by about twice as much, as the table further down
+shows.
 
 One number for the whole picture hides a trail behind the post, so the worst
 tile of 16x16 pixels is compared with the picture without anti-aliasing as
