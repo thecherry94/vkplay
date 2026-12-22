@@ -201,7 +201,7 @@ void bar_canopy(const mat4& place)
 
     for (int i = 0; i < 5; ++i) {
         const float x = 1.32f + 0.88f * static_cast<float>(i);
-        lantern(place * at(x, 2.665f, 1.03f) * turn_y(rng.in(-25, 25)) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}));
+        lantern(place * at(x, 2.665f, 1.03f) * turn_y(rng.in(-25, 25)) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}), 1);
     }
 }
 

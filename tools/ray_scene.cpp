@@ -165,11 +165,11 @@ void walk(const RayScene& scene, glm::vec3 o, glm::vec3 d, float t_min, float t_
 
 }   // namespace
 
-RayScene ray_scene_build(const ModelData& model)
+RayScene ray_scene_build(const ModelData& model, uint32_t first, uint32_t end)
 {
     RayScene scene;
     scene.model = &model;
-    for (uint32_t i = 0; i < model.instances.size(); ++i) {
+    for (uint32_t i = first; i < std::min(end, static_cast<uint32_t>(model.instances.size())); ++i) {
         const Instance& instance = model.instances[i];
         const Primitive& part = model.primitives[instance.primitive];
         // Mirroring turns the winding around; the front must stay the front.

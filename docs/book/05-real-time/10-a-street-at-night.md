@@ -92,18 +92,24 @@ This method is called **surface nets**.
 
 **A breath of wind.** The scene exists twice. In `night_alley.gltf` everything stands
 still, so that pictures can be compared. `night_alley_moving.gltf` is the same lane with
-[keys](../06-moving-worlds/01-things-that-move.md) for 29 things: umbrellas, the cloths of the bar and
-the cart, the tassels below the lanterns, and the cat's head and tail. They are quiet, 0.11 m/s
-at most; one should notice them only after a while.
+[keys](../06-moving-worlds/01-things-that-move.md) for 41 things: umbrellas, the cloths of the bar and
+the cart, lanterns with their tassels, strings of bulbs, and the cat's head and tail. They are quiet,
+0.12 m/s at most; one should notice them only after a while.
 
 Movement that repeats must not jump. The wind is a sum of sine curves, and each swings a whole
 number of times in 24 seconds. So pose *and* speed at the end are those of the beginning. The
 cat has its own clock, 31 seconds for the head and 23 for the tail; all three meet again only after
 24 · 31 · 23 seconds, almost five hours.
 
-The lanterns themselves hang still, and that is no matter of taste. The renderer aims its rays at
-lamps that stay where they are. A lamp that can move is found by chance only, and its light
-would be noise on the walls.
+**Lamps in the wind.** Each lantern swings about its own hook, by 4.8 degrees at most. Its tassel
+does what the lantern does, a quarter of a second later and 1.7 times as far: as a second pendulum
+below the first. A string of bulbs swings about the line between its ends, which stay where they are.
+
+No part of a lamp gets further than 4.2 cm from its place. The renderer
+[follows lamps that move](../06-moving-worlds/02-the-past-of-moving-things.md), but it worked out
+which lamps are near a wall once, for the places in the file. So lamps may sway, not
+travel. A few centimetres do little to the light on the walls. What one sees is the lantern
+itself, and its mirror image in the puddle.
 
 ## In our code
 
@@ -127,6 +133,10 @@ How a thing sways in the wind:
 
 {{code: tools/night_alley/wind.cpp#sways}}
 
+And how something follows that hangs below it:
+
+{{code: tools/night_alley/wind.cpp#follows}}
+
 ## Checking it
 
 `check_night_alley` loads the finished file and shoots 426 800 rays from places
@@ -142,16 +152,16 @@ Seven kinds of damage must be noticed (`night_alley_check_catches_*`): a missing
 inside out, a wall that is there twice, a picture of odd size, lamps three times as
 bright, ground that is neither water nor stone, and an umbrella 30 cm too close to the next.
 
-The file that moves has a check of its own. No lamp may move, nothing may be faster than 0.5 m/s, and
-at 24 moments nothing may touch what it does not touch at rest, neither things that stand still nor
-others that move. The most important one is the seam,
-where a movement starts again:
+The file that moves has a check of its own. Lamps must keep their size and stay within 30 cm of
+their place, nothing may be faster than 0.5 m/s, and at 48 moments no part of a thing may touch what it
+does not touch at rest, neither things that stand still nor others that move. The most
+important one is the seam, where a movement starts again:
 
 {{code: tools/scene_checks.cpp#check-seam}}
 
-Five kinds of damage prove it (`night_alley_moves_catches_*`): a lamp that moves, a last
-key that is missing, a wind eight times as fast, everything half a metre too low, and the
-cat's tail in the bar's door.
+Six kinds of damage prove it (`night_alley_moves_catches_*`): a lamp that wanders off by half a
+metre, a lamp that grows, a last key that is missing, a wind eight times as fast, everything half
+a metre too low, and two lanterns 20 cm apart.
 
 None of this says whether the scene is beautiful. For that, `preview_model` draws it
 on the CPU, and one has to look, name the weakest thing, change it, and look again.
@@ -201,6 +211,13 @@ are 1.05 m wide and hung 0.88 m apart. No picture had shown it, because one thin
 another looks like one rim before another. Now they hang 1.04 m apart, and neighbours swing in
 one rhythm. The check of the still scene looks at every umbrella since then: one rope, nothing
 else. On its first run it found one more, which hung in the pole that carries the wires.
+
+**A lantern was allowed to hit its beam.** The check for collisions excused whatever a thing
+touches at rest. A lantern touches the roof it hangs from; so it could have swung into any rafter of
+that roof. It did not, but nobody would have been told. Now each part is asked by itself: the cord
+may touch the roof, the paper may not. The check also asked one way only, whether an edge
+of the lantern cuts something. A thin rod can pass through the paper without touching one edge of it. Now
+the edges of both are asked.
 
 ## Further reading
 

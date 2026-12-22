@@ -92,7 +92,9 @@ void umbrellas()
             put(bulbs, "lacquer", rod(p + vec3(0, 0.01f, 0), p + vec3(0, -0.035f, 0), 0.013f, 7));
             put(bulbs, "festoon", turned({{0, -0.118f}, {0.032f, -0.104f}, {0.043f, -0.075f}, {0.032f, -0.046f}, {0.013f, -0.034f, true}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
-        file.object("string of bulbs", bulbs);
+        // It swings about the line between its ends, which stay where they are.
+        const Pivot ends = sways_about("ends of a string", at(0, low.front().y, low.front().z), {{0, 0, 1}, 1.5f, 1.6f, 0, 8});
+        file.node("string of bulbs", file.mesh("string of bulbs", bulbs), mat4(1), ends.node);
         const bool crowded = r.count > 3;   // umbrellas are 1.05 m wide: neighbours nearly touch, so they swing together and never sideways
         const float width = crowded ? 4.16f : 3.5f, loose = crowded ? 0.012f : 0.12f;
         for (int i = 0; i < r.count; ++i) {
@@ -410,7 +412,7 @@ void cart(const mat4& place)   // 1.6 m wide, open towards +Z
     }, [](float u, float v) { return vec2(glm::mix(0.256f, 0.494f, u), glm::mix(0.494f, 0.256f, v)); }), mat4(1), 60);
     sways("cart's cloth", file.mesh("cart's cloth", parts), place * at(0, 0.936f, 0.400f), {vec3(place[2]), 3, 4, 0, 9, true});
     for (vec3 p : {vec3(-0.40f, -0.002f, 0.90f), vec3(0.36f, -0.002f, 0.84f)}) file.node("stool", stool_mesh(), place * at(p.x, p.y, p.z) * turn_y(p.x * 70));
-    for (float x : {-0.66f, 0.66f}) lantern(place * at(x, 1.945f, 0.56f) * turn_y(x * 40));
+    for (float x : {-0.66f, 0.66f}) lantern(place * at(x, 1.945f, 0.56f) * turn_y(x * 40), 0.6f);
 }
 
 // ---- The one who lives here ------------------------------------------------------
