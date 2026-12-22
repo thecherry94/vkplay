@@ -55,17 +55,20 @@ public:
             light_found = &blurred_[i % 2];
         }
         pass(cs_apply, picture_, 0, light_found, &hdr);
+        light_ = light_found;
         newest_ = now;
         fresh_ = false;
         view_ = view;
     }
 
     const CpuImage& mean() const { return mean_[newest_]; }
+    CpuImage* light() const { return light_; }      // the finished one of the last picture, or null
 
 private:
     VkExtent2D picture_, size_;
     const void* world_;
     CpuImage found_[2], mean_[2], blurred_[2];
+    CpuImage* light_ = nullptr;
     uint32_t newest_ = 0;
     bool fresh_ = true;
     ViewRays view_;

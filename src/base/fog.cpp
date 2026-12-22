@@ -107,6 +107,7 @@ bool fog_resize(Gpu& gpu, VkExtent2D picture, Fog& fog)
 {
     for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
     fog.fresh = true;
+    fog.light = nullptr;
     if (picture.width == 0) return true;
     bool ok = true;
     for_each_image(fog, [&](GpuImage& image) {
@@ -133,6 +134,7 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
 {
     const VkExtent2D size = fog.mean[0].extent;
     const FogSettings s = fog_settings_checked(settings);
+    fog.light = nullptr;
     if (!fog.mean[0].image || s.density == 0.0f) return;
     const uint32_t past = fog.newest, now = 1 - fog.newest;
     const bool remembers = !fog.fresh && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
@@ -191,6 +193,7 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     gpu_timer_end(timers, cmd, timer);
 
     fog.newest = now;
+    fog.light = found;
     fog.fresh = false;
     fog.view = view;
 }

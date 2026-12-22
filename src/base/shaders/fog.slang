@@ -13,6 +13,7 @@
 // The light is kept as "seen through nothing but fog", before it is mixed
 // with the surface. So it changes slowly from pixel to pixel, even across the
 // edge of an object, and the edge stays sharp although the light is coarse.
+import air_light;
 import environment;
 import fog_lamps;
 import fog_medium;
@@ -61,7 +62,6 @@ static const uint kSameAtEveryHeight = 130, kTurnedBack = 131, kHistoryNotMoved 
 
 static const float kFarthest = 10000;       // metres of fog in front of the sky
 static const float kMost = 65000;           // nearly the largest 16-bit float
-static const float kTableShare = 0.25;      // of the rays to the surroundings, chosen by brightness
 
 uint2 fog_extent() { return (push.frame->view.size.xy + 1) / 2; }
 
@@ -108,13 +108,6 @@ float alike(float opacity_a, float opacity_b)
 }
 
 // ---- One point --------------------------------------------------------------------
-
-bool is_blocked(FogFrame* f, float3 origin, float3 direction)
-{
-    if (f->options.w == kNoShadows) return false;
-    bool gave_up;
-    return ray_blocked_checked(world, f->scene, origin, direction, 0, 1e9, gave_up);
-}
 
 // The light of one lamp, chosen together with a place of its own.
 float3 lamp_light_in(FogFrame* f, Way way, inout Random random)
@@ -166,25 +159,8 @@ void cs_scatter(uint3 id : SV_DispatchThreadID)
     float3 at = place_at(way, depth_hiding(hidden), f);
     at -= way.direction * min(leaving_offset(at, f->view.camera.xyz), 0.5 * distance(at, f->view.camera.xyz));   // not into the surface
 
-    const float g = f->medium.z, turned = f->options.w == kTurnedBack ? -1 : 1;
-    float3 light = 0;
-    if (any(f->sun_light.rgb > 0)) {
-        const float u = random_next(random);
-        const float3 to_sun = towards_sun(f->to_sun.xyz, f->to_sun.w, float2(u, random_next(random)));
-        if (!is_blocked(f, at, to_sun)) light = f->sun_light.rgb * phase(g, turned * dot(way.direction, to_sun));
-    }
-    // Most rays to the surroundings go where the fog turns light from, some
-    // to where the surroundings are bright; divided by the chance of both
-    // together neither a small bright spot nor a strong phase can stand out.
-    if (f->sun_light.w > 0 && any(f->environment.size.xy != 0)) {
-        const bool by_table = random_next(random) < kTableShare;
-        const float u = random_next(random);
-        const float2 pair = float2(u, random_next(random));
-        const float3 d = by_table ? environment_sample(f->environment, pair).direction : phase_sample(g, way.direction, pair);
-        const float turned_here = phase(g, dot(way.direction, d));
-        const float chance = lerp(turned_here, environment_pdf(f->environment, d), kTableShare);
-        if (chance > 0 && !is_blocked(f, at, d)) light += f->sun_light.w * environment_light(f->environment, d) * (turned_here / chance);
-    }
+    const AirLight air = {f->scene, f->environment, f->to_sun, f->sun_light, f->medium.z, f->options.w != kNoShadows, f->options.w == kTurnedBack};
+    float3 light = sun_and_sky(world, air, at, way.direction, random);
     if (f->lights.count > 0 && f->lights.candidates > 0) light += lamp_light_in(f, way, random);
     // Whatever is no plain number ends here: a comparison with NaN is false.
     to[pixel] = round_to_half(float4(select(light > 0, min(light, kMost), float3(0)), way.opacity));

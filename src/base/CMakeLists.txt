@@ -51,6 +51,7 @@ add_library(vkplay_base STATIC
     realtime_paths.cpp
     selftest.cpp
     shader.cpp
+    steam.cpp
     swapchain.cpp
     taa.cpp
     texture_bake.cpp
@@ -180,7 +181,7 @@ add_subdirectory(tests/fog)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang)
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
