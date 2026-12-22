@@ -137,6 +137,13 @@ bool glows(const MaterialData& m)
 
 }   // namespace
 
+bool light_list_leaves_out(const ModelData& data)
+{
+    const size_t moving = std::min<size_t>(data.moving_instances, data.instances.size());
+    return std::any_of(data.instances.end() - static_cast<std::ptrdiff_t>(moving), data.instances.end(),
+                       [&](const Instance& i) { return glows(data.materials[data.primitives[i.primitive].material]); });
+}
+
 // book-begin: build
 LightListData light_list_build(const ModelData& data, bool also_moving)
 {

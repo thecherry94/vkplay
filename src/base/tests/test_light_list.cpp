@@ -214,6 +214,11 @@ void check_moving(const std::string& models)
     CHECK(list.first.size() == data.instances.size() && list.first.back() == kNoLight);
     for (const LightTriangle& l : list.lights) CHECK(l.instance + data.moving_instances < data.instances.size());
 
+    CHECK(light_list_leaves_out(data));
+    data.moving_instances = 0;
+    CHECK(!light_list_leaves_out(data));
+    data.moving_instances = 1;
+
     CHECK(light_list_build(data, true).lights.size() == 24);    // mistake 109
 
     ModelData only;

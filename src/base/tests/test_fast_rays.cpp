@@ -272,7 +272,7 @@ void check_switches()
 {
     CHECK(chosen({}) == 0 && chosen({}, true) == kFast && !(kFast & kEarlyRoulette));
     CHECK(chosen({{"fast", 0.0f}}, true) == 0 && chosen({{"fast", 1.0f}}) == kFast);
-    CHECK(chosen({{"fast", 1.0f}, {"fast_roulette", 1.0f}}) == kAllFast);
+    CHECK(chosen({{"fast", 1.0f}, {"fast_roulette", 1.0f}}) == (kFast | kEarlyRoulette));
     uint32_t together = 0;
     for (const FastSwitch& s : kFastSwitches) {
         CHECK((together & s.feature) == 0);
@@ -292,6 +292,9 @@ void check_switches()
     FastChoice choice;
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
     CHECK(fast_features(choice, false) == 0);
+    // The real-time paths have a set of their own; single switches work on it as well.
+    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kFast) == kFast);
+    CHECK(fast_set(choice, "fast_roulette", 0) && fast_features(choice, true, kFastRealtime) == (kFastRealtime & ~kEarlyRoulette));
 
     for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
         for (const bool triangles : {false, true}) {
@@ -306,7 +309,8 @@ void check_switches()
         // Moving things: a bit more, exactly when triangles come in one piece.
         const uint32_t moving = fast_possible(f, true, true, true);
         CHECK(moving == (fast_possible(f, true, true) | (f & kCompactHits ? kMovingHits : 0u)));
-        if (f <= kAllFast && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
+        CHECK(fast_possible(f, true, true, true, true) == (moving & ~uint32_t{kNoLastLook}));
+        if ((f & ~kAllFast) == 0 && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
 }
 

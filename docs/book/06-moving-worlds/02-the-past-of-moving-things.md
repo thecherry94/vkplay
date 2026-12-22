@@ -233,6 +233,14 @@ found nothing in the way, and brought its light. Others met the lamp by chance
 where it was now, and brought it again, a little weaker, because somebody
 seemed to be aiming at it already.
 
+**The last look was needed after all.** Later the last surface of a path learned to
+ask the list for a lamp instead of sending one more ray
+([One ray for all lights](../05-real-time/11-one-ray-for-all-lights.md)). That spares
+the only ray that could have met a lamp that moves. With two surfaces per path, 3.9 %
+of the light in the scene with two lamps were gone. Neither change was wrong
+by itself, and git merged them without a word. The switch is now off wherever
+something that glows can move.
+
 **Stripes in the wrong direction.** Water that sinks takes its picture along,
 twice as far. The test for that said that the correction made things worse:
 an error of 0.112 with it, 0.076 without. The world of that test has upright

@@ -19,22 +19,23 @@ bool fast_set(FastChoice& choice, std::string_view name, float value)
     return false;
 }
 
-uint32_t fast_features(const FastChoice& choice, bool otherwise)
+uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all)
 {
-    uint32_t features = choice.all.value_or(otherwise) ? kFast : 0;
+    uint32_t features = choice.all.value_or(otherwise) ? all : 0;
     features |= choice.on;
     if (choice.on & kTextureCones) features |= kCompactHits;   // who asks for one gets what it needs
     features &= ~choice.off;
     return fast_possible(features, true, true);
 }
 
-uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves)
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves, bool lamps_move)
 {
     features &= kAllFast;
     if (!has_triangles) features &= ~uint32_t{kCompactHits};
     if (!(features & kCompactHits)) features &= ~uint32_t{kTextureCones};
     if (!has_micromaps) features &= ~uint32_t{kMicromaps};
     if (moves && (features & kCompactHits)) features |= kMovingHits;
+    if (lamps_move) features &= ~uint32_t{kNoLastLook};
     return features;
 }
 

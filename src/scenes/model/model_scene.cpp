@@ -105,7 +105,7 @@ constexpr struct {
     {"fast without bands", kFast & ~kBandsTogether},
     {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
     {"fast without cones", kFast & ~kTextureCones},
-    {"fast with roulette", kAllFast},
+    {"fast with roulette", kFast | kEarlyRoulette},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
     {"only triangles, cones", kCompactHits | kTextureCones},
@@ -192,6 +192,7 @@ private:
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool told_about_clock_ = false;
     LightList lights_;          // everything that glows and stands still, for renderers 1 and 2; may be empty
+    bool lamps_move_ = false;   // and something that glows does not
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
@@ -320,7 +321,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Who looks at it wants it fast; what is compared or measured is the
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
-    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_));
+    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_), renderer_ == 2 ? kFastRealtime : kFast);
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
@@ -390,6 +391,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
     light_list_create(gpu, *data_, lights_, break_ == kBreakMovingLamps);
+    lamps_move_ = light_list_leaves_out(*data_);
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -874,6 +876,7 @@ PathScene ModelScene::path_scene()
         .lights = light_list_ref(*gpu_, lights_),
         .moves = moves(),
         .version = moving_.version,
+        .lamps_move = lamps_move_,
     };
 }
 

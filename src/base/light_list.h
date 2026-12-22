@@ -60,6 +60,9 @@ constexpr uint32_t kBreakMovingLamps = 109;
 // The corners are places in the world and stay as they are made here, so what
 // can move is left out: those lamps are still found by chance.
 LightListData light_list_build(const ModelData& data, bool also_moving = false);
+// Whether there are such lamps. A path must not end early then in the belief
+// that all lamps have been asked for (kNoLastLook in fast_paths.h).
+bool light_list_leaves_out(const ModelData& data);
 
 // Says why shaders must not be given this list; empty = nothing found.
 std::string light_list_problem(const ModelData& data, const LightListData& list);

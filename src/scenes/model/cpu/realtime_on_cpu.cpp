@@ -26,6 +26,10 @@
 //     --mean-within S       fail if its mean light is off by more than this share
 //     --out <f.pfm|f.png>   writes the last picture
 //     --before <f.pfm|f.png>   and the one before it, to see what changes from one to the next
+//     --noise N             how much noise is in the last N pictures: everything is calculated a second
+//                           time with other random numbers, and only noise can differ. Three numbers in
+//                           steps of 255, as in tools/films/films.py: of single pixels, how much a pixel
+//                           changes from picture to picture, and the same of 8x8 pixels together (swim)
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -53,6 +57,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -103,14 +108,13 @@ public:
         sum = full;
     }
 
-    // The camera's next picture, with things where they are at `time`.
+    // The camera's next picture, with things where `move` has put them.
     // since_cut: 0 = nothing of the past may be used.
-    void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double time, const Settings& s)
+    void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, const Settings& s)
     {
-        const uint32_t version = objects_.moving.version;
-        move(objects_, time, since_cut == 0, s.paths.mistake);
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
-        if (objects_.moving.version != version) in_sum_ = 0;
+        if (objects_.moving.version != version_) in_sum_ = 0;
+        version_ = objects_.moving.version;
         draw_gbuffer(pose, before, since_cut, s);
         std::swap(mirror_place, past_mirror_place);
         std::swap(mirror_normals, past_mirror_normals);
@@ -290,7 +294,7 @@ private:
     PathLight light_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
-    Scene& objects_;
+    const Scene& objects_;      // shared by renderers, so none of them moves anything
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;
     PathScene scene_;
@@ -299,6 +303,7 @@ private:
     glm::vec2 jitter_ = {};
     RealtimeFrame frame_;
     uint32_t in_sum_ = 0;
+    uint32_t version_ = 0;      // of the scene, when it was drawn last
 };
 
 Picture exposed(const std::vector<glm::dvec3>& light, VkExtent2D extent, double exposure)
@@ -338,6 +343,52 @@ std::vector<glm::dvec3> light_of(const Renderer& renderer, const Settings& setti
     return light;
 }
 
+// Noise of a film, from the same film with other random numbers.
+class Noise {
+public:
+    void add(const Renderer& a, const Renderer& b, VkExtent2D extent, double exposure, bool counts)
+    {
+        const auto as_stored = [&](const Renderer& r, size_t i, int c) {
+            return stored(static_cast<double>(r.hdr.pixels[i][c]) * std::exp2(exposure));
+        };
+        const uint32_t across = extent.width / 8, down = extent.height / 8;
+        std::vector<glm::dvec3> now(size_t{extent.width} * extent.height), blocks(size_t{across} * down, glm::dvec3(0));
+        for (size_t i = 0; i < now.size(); ++i) {
+            for (int c = 0; c < 3; ++c) now[i][c] = as_stored(a, i, c) - as_stored(b, i, c);
+            const size_t x = i % extent.width / 8, y = i / extent.width / 8;
+            if (x < across && y < down) blocks[y * across + x] += now[i] / 64.0;
+        }
+        if (counts) {
+            // Two films differ by the noise of both: twice the variance.
+            pixels += mean_square(now) / 2;
+            if (!before_.empty()) {
+                flicker += mean_square(difference(now, before_)) / 2;
+                swim += mean_square(difference(blocks, blocks_before_)) / 2;
+                ++changes;
+            }
+            ++pictures;
+        }
+        before_ = std::move(now);
+        blocks_before_ = std::move(blocks);
+    }
+    double pixels = 0, flicker = 0, swim = 0;   // sums of variances
+    int pictures = 0, changes = 0;
+
+private:
+    static double mean_square(const std::vector<glm::dvec3>& v)
+    {
+        double sum = 0;
+        for (const glm::dvec3& x : v) sum += glm::dot(x, x) / 3;
+        return sum / static_cast<double>(v.size());
+    }
+    static std::vector<glm::dvec3> difference(std::vector<glm::dvec3> a, const std::vector<glm::dvec3>& b)
+    {
+        for (size_t i = 0; i < a.size(); ++i) a[i] -= b[i];
+        return a;
+    }
+    std::vector<glm::dvec3> before_, blocks_before_;
+};
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -370,7 +421,7 @@ int main(int argc, char** argv)
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
     VkExtent2D extent = {160, 90};
     CameraPath path;
-    uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1;
+    uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0;
     double at_most = 0, mean_within = 0;
     bool exact = false;
     std::string truth_file, out, out_before, environment_file;
@@ -390,6 +441,7 @@ int main(int argc, char** argv)
         } else if (option == "--frames") frames = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--paths") paths_per_pixel = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth") truth_count = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
+        else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
@@ -419,8 +471,8 @@ int main(int argc, char** argv)
         .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
-                  .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false,
-                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
+                  .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
+                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced, light_list_leaves_out(scene.data))},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
@@ -439,6 +491,11 @@ int main(int argc, char** argv)
         return 1;
     }
     static Renderer renderer(scene, lights, environment, extent, light);
+    std::unique_ptr<Renderer> other;
+    Settings other_settings = settings;
+    other_settings.paths.seed += 1337;
+    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, environment, extent, light);
+    Noise noise;
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -448,9 +505,12 @@ int main(int argc, char** argv)
             since_cut = 0;
             before = pose;
         }
-        const double time = set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f);
+        // Once for both renderers: a second time, nothing would have moved.
+        move(scene, set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f), since_cut == 0, count("break"));
+        if (other) other->draw(pose, before, since_cut, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
-        renderer.draw(pose, before, since_cut++, time, settings);
+        renderer.draw(pose, before, since_cut++, settings);
+        if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
         before = pose;
     }
     const std::vector<glm::dvec3> picture = light_of(renderer, settings);
@@ -459,6 +519,10 @@ int main(int argc, char** argv)
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
     std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
                 lights.lights.size());
+    if (noise.changes > 0) {
+        std::printf("noise: pixels %.3f, flicker %.3f, swim %.3f\n", std::sqrt(noise.pixels / noise.pictures), std::sqrt(noise.flicker / noise.changes),
+                    std::sqrt(noise.swim / noise.changes));
+    }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
     if (truth_count == 0) return 0;
