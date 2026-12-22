@@ -23,6 +23,7 @@ struct GraphicsPipelineDesc {
     const char* fragment_entry = "fs_main";
     VertexLayout vertex;
     VkFormat color_format = VK_FORMAT_UNDEFINED;
+    std::span<const VkFormat> color_formats;       // instead of color_format when several images are drawn into at once
     VkFormat depth_format = VK_FORMAT_UNDEFINED;   // UNDEFINED = no depth buffer, no depth test
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     bool dynamic_culling = false;                  // cull mode and front face are set while drawing instead

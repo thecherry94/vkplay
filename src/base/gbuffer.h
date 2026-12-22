@@ -1,0 +1,62 @@
+// The G-buffer: per pixel, the surface the camera sees there, written by the
+// rasterizer and read by the passes that light it. The shader side, and the
+// only way to read it, is shaders/gbuffer.slang.
+#pragma once
+
+#include "base/gpu.h"
+#include "base/image.h"
+#include "base/tonemap.h"   // kHdrFormat
+
+#include <glm/glm.hpp>
+
+#include <span>
+
+// book-begin: formats
+// 18 bytes per pixel, plus the HDR image.
+struct GBuffer {
+    GpuImage depth;              // D32_SFLOAT: near / distance, 0 = nothing there
+    GpuImage base_metal;         // R8G8B8A8_SRGB: base colour; alpha, which stays linear: metalness
+    GpuImage normal;             // R16G16_SNORM: shading normal, octahedral
+    GpuImage geometric_normal;   // R16G16_SNORM: the triangle's own normal, octahedral
+    GpuImage rough_occlusion;    // R8G8_UNORM: roughness, occlusion
+};
+
+constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
+// For the pipeline that fills it, in the order of GBufferTargets in
+// gbuffer.slang. Emission needs no image of its own: it goes straight into
+// the HDR image, to which the lighting pass adds.
+constexpr VkFormat kGBufferColorFormats[] = {
+    kHdrFormat, VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8_UNORM,
+};
+// book-end: formats
+
+// What the HDR image needs besides being sampled later.
+constexpr VkImageUsageFlags kGBufferHdrUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+
+// Must match ViewRays in shaders/gbuffer.slang.
+struct ViewRays {
+    glm::vec4 camera;                 // xyz: position, w: distance of the near plane
+    glm::vec4 right, down, forward;   // ray through (x, y), each -1..1: forward + x * right + y * down
+    glm::uvec4 size;                  // xy: the image in pixels
+};
+ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camera_position, VkExtent2D extent);
+
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out);
+void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer);
+
+// Between these two the G-buffer is drawn: all attachments bound, depth
+// cleared to infinitely far, viewport and scissor set. Everything else,
+// `hdr` included, is undefined where nothing gets drawn. Afterwards the
+// G-buffer is readable by compute shaders and `hdr` is in GENERAL, for them
+// to read and write.
+void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
+void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
+
+// The descriptor set through which compute shaders read it, given at
+// recording time (push descriptors): bindings 0 to 4 the G-buffer, 5 the HDR
+// image as a storage image. `more` adds the pass's own, from 6 on.
+constexpr uint32_t kGBufferHdrBinding = 5, kGBufferFirstFreeBinding = 6;
+bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
+                               std::span<const VkDescriptorSetLayoutBinding> more = {});
+void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer,
+                  const GpuImage& hdr, std::span<const VkWriteDescriptorSet> more = {});

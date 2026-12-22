@@ -8,6 +8,7 @@ add_library(vkplay_base STATIC
     compute.cpp
     display_image.cpp
     frustum.cpp
+    gbuffer.cpp
     gpu.cpp
     gpu_timers.cpp
     headless.cpp
@@ -73,8 +74,8 @@ vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
-vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang)
-foreach(test pbr tonemap)
+vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang)
+foreach(test pbr tonemap gbuffer)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
