@@ -151,6 +151,12 @@ worst of 16 regions. The test allows 4 and 15 %. A cone twenty times as wide,
 the whole angle a direction stands for (mistake 90), takes 5.7 to 5.9 and
 36 % and is refused.
 
+In a scene that was not made for it the bias is far smaller. In the seven views of
+the dyer's court (`poses.txt`; on the CPU, 160x96 pixels, 128 samples, the mean of two
+seeds) the light of the whole changes by -0.02 to +0.38 %, and that of the worst of
+16 regions by 1.5 to 3.0 %. The two seeds differ by up to 0.4 % and
+by nearly 6 % there, so the numbers for the regions are mostly noise.
+
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
 against 70 million points, none of which was decided wrongly.
