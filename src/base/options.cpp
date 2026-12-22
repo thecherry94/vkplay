@@ -70,6 +70,12 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--screenshot") {
             if (!value(v)) return result;
             o.screenshot_path = v;
+        } else if (arg == "--record") {
+            if (!value(v)) return result;
+            if (!parse_uint(v, o.record) || o.record == 0) {
+                result.error = "invalid --record value '" + std::string(v) + "' (expected a number of frames)";
+                return result;
+            }
         } else if (arg == "--benchmark") {
             if (!value(v)) return result;
             o.benchmark_path = v;
@@ -169,6 +175,8 @@ ParseResult parse_options(std::span<const char* const> args)
         result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
     } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
         result.error = "--path needs --screenshot or --benchmark";
+    } else if (o.record > 0 && o.screenshot_path.empty()) {
+        result.error = "--record needs --screenshot";
     }
     return result;
 }
@@ -198,6 +206,8 @@ const char* usage_text()
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
            "                       (<file>.pfm: the light itself, in linear floating point)\n"
+           "  --record <n>         a picture of each of the last n frames of a screenshot run:\n"
+           "                       shot.png becomes shot_0057.png and so on (frames count from 0)\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
            "                       measured by the benchmark (default 300)\n"
            "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"

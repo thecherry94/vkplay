@@ -80,6 +80,13 @@ static void flags_set_their_fields()
     CHECK(parse({"--validate"}).error.empty());
 }
 
+static void record_is_parsed()
+{
+    CHECK(parse({"--screenshot", "a.png", "--record", "4"}).options.record == 4);
+    CHECK(!parse({"--record", "4"}).error.empty());
+    CHECK(!parse({"--screenshot", "a.png", "--record", "0"}).error.empty());
+}
+
 static void several_options_combine()
 {
     const ParseResult r = parse({"--validate", "--screenshot", "a.png", "--frames", "5", "--size", "640x480"});
@@ -242,6 +249,7 @@ int main()
     benchmark_is_parsed();
     model_and_settings_are_parsed();
     pace_present_and_trace_are_parsed();
+    record_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

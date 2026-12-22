@@ -175,24 +175,24 @@ bool create_window(App& app)
 }
 
 // book-begin: screenshot
-bool save_screenshot(App& app)
+bool save_screenshot(App& app, const std::string& file)
 {
     // A .pfm holds the light itself, for tests that calculate with it.
-    if (app.options.screenshot_path.ends_with(".pfm")) {
+    if (file.ends_with(".pfm")) {
         FloatImage light;
         if (!app.scene.read_light(app.gpu, light)) {
             log_error("this scene cannot save its light as a .pfm file");
             return false;
         }
-        if (!write_pfm(path_from_text(app.options.screenshot_path), light)) return false;
-        log_info("wrote {}", app.options.screenshot_path);
+        if (!write_pfm(path_from_text(file), light)) return false;
+        log_info("wrote {}", file);
         return true;
     }
     std::vector<uint8_t> pixels;
     if (!display_image_read_pixels(app.gpu, app.display, pixels)) return false;
     const VkExtent2D size = app.display.extent;
-    if (!write_png(app.options.screenshot_path, size.width, size.height, pixels.data())) return false;
-    log_info("wrote {} ({}x{})", app.options.screenshot_path, size.width, size.height);
+    if (!write_png(file, size.width, size.height, pixels.data())) return false;
+    log_info("wrote {} ({}x{})", file, size.width, size.height);
     return true;
 }
 // book-end: screenshot
@@ -306,14 +306,25 @@ bool run_headless(App& app)
     const uint32_t frames = std::max(app.options.frames, app.scene.least_frames());
     log_info("rendering {} frame(s) without a window", frames);
     const float dt = static_cast<float>(kFixedTimeStep);
+    // book-begin: record
+    // --record: before a frame is drawn, the one before it is saved.
+    const std::string& file = app.options.screenshot_path;
+    const size_t dot = std::min(file.rfind('.'), file.size());
+    const auto save = [&](uint64_t frame) {
+        return save_screenshot(app, app.options.record == 0 ? file : std::format("{}_{:04}{}", file.substr(0, dot), frame, file.substr(dot)));
+    };
     const bool ok = headless_run(app.gpu, frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
+        if (index > 0 && index + app.options.record > frames) {
+            if (vkDeviceWaitIdle(app.gpu.device) != VK_SUCCESS || !save(index - 1)) app.failed = true;
+        }
+    // book-end: record
         gpu_timers_begin_frame(app.timers, cmd, slot);
         follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
     });
-    return ok && save_screenshot(app) && !app.failed;
+    return ok && save(frames - 1) && !app.failed;
 }
 
 // --benchmark: the same frames, as fast as possible, their GPU times kept.
