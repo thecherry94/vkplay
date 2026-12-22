@@ -488,9 +488,9 @@ uint32_t count_zero_area(const std::vector<ModelVertex>& vertices, const std::ve
     uint32_t count = 0;
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
         const glm::dvec3 a = vertices[indices[i]].position, b = vertices[indices[i + 1]].position, c = vertices[indices[i + 2]].position;
-        const glm::dvec3 ab = b - a, bc = c - b, ca = a - c;
+        const glm::dvec3 ab = b - a, bc = c - b, ca = a - c, normal = glm::cross(ab, ca);
         const double longest = std::max({glm::dot(ab, ab), glm::dot(bc, bc), glm::dot(ca, ca)});
-        if (glm::length(glm::cross(ab, ca)) <= 1e-6 * longest) ++count;
+        if (glm::dot(normal, normal) <= 1e-12 * longest * longest) ++count;
     }
     return count;
 }
@@ -688,6 +688,23 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
 
 bool Loader::scene()
 {
+    // Room for everything at once, so that the arrays need not move while
+    // they grow. Several parts may share the same data, so the counts in a
+    // file can add up to far more than it holds; its size is the limit.
+    size_t bytes = 0, vertices = 0, indices = 0;
+    for (size_t i = 0; i < data->buffers_count; ++i) bytes += data->buffers[i].size;
+    for (size_t i = 0; i < data->meshes_count; ++i) {
+        for (size_t k = 0; k < data->meshes[i].primitives_count; ++k) {
+            const cgltf_primitive& source = data->meshes[i].primitives[k];
+            const cgltf_accessor* positions = find_attribute(source, cgltf_attribute_type_position);
+            const size_t count = positions ? std::min(positions->count, kMaxVertices) : 0;
+            vertices = std::min(vertices + count, kMaxVertices);
+            indices = std::min(indices + (source.indices ? std::min(source.indices->count, kMaxVertices * 3) : count), kMaxVertices * 3);
+        }
+    }
+    out.vertices.reserve(std::min(vertices, bytes / 12));   // a position is at least that, in all but odd files
+    out.indices.reserve(std::min(indices, bytes));
+
     if (data->animations_count > 0) warnings.add("animations are ignored", data->animations[0].name);
     if (data->skins_count > 0) warnings.add("skins are ignored; the mesh keeps the shape it has in the file", data->skins[0].name);
     for (size_t i = 0; i < data->meshes_count; ++i) {
