@@ -61,7 +61,7 @@ try {
     cmake --build --preset $Preset
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($Test) {
-        ctest --preset $Preset --parallel 6
+        ctest --preset $Preset --parallel 1
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 }

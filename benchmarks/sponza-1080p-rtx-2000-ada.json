@@ -8,12 +8,12 @@
   "width": 1920,
   "height": 1080,
   "frames": 300,
-  "wall_ms_per_frame": 1.478392,
+  "wall_ms_per_frame": 1.470041,
   "passes": [
-    { "name": "frame", "median_ms": 1.433248, "p95_ms": 1.479040, "min_ms": 1.347168, "max_ms": 2.441280 },
-    { "name": "scene", "median_ms": 1.432304, "p95_ms": 1.477920, "min_ms": 1.346112, "max_ms": 2.439456 },
-    { "name": "gbuffer", "median_ms": 0.903232, "p95_ms": 0.934144, "min_ms": 0.869664, "max_ms": 1.650560 },
-    { "name": "lighting", "median_ms": 0.463872, "p95_ms": 0.491520, "min_ms": 0.432128, "max_ms": 1.228800 },
-    { "name": "tonemap", "median_ms": 0.046080, "p95_ms": 0.102400, "min_ms": 0.039680, "max_ms": 0.483328 }
+    { "name": "frame", "median_ms": 1.465280, "p95_ms": 1.477952, "min_ms": 1.325760, "max_ms": 1.733216 },
+    { "name": "scene", "median_ms": 1.464240, "p95_ms": 1.477536, "min_ms": 1.324640, "max_ms": 1.732096 },
+    { "name": "gbuffer", "median_ms": 0.934384, "p95_ms": 0.939264, "min_ms": 0.864448, "max_ms": 0.948320 },
+    { "name": "lighting", "median_ms": 0.427008, "p95_ms": 0.434176, "min_ms": 0.410624, "max_ms": 0.699392 },
+    { "name": "tonemap", "median_ms": 0.102912, "p95_ms": 0.104448, "min_ms": 0.038912, "max_ms": 0.105472 }
   ]
 }

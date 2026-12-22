@@ -38,14 +38,13 @@ surfaces. The start is therefore moved off along the plane's normal. Too
 little leaves speckles; too much moves the shadow. At 2 mm the ray misses
 the lowest 2 mm of the world, and 546 pixels are wrong in a close-up.
 
-We use 0.1 mm plus a hundred-thousandth of the distance from the camera,
-because points further away are known less exactly: 0.11 mm at 1 m, 10 mm
-at 1 km. We did not search for the largest offset that passes; it lies
-below 2 mm for the close-up of the shelf. One gap is known. The offset
-looks at the distance from the camera, not from the origin. With both
-camera and surface 1 km from the origin, the G-buffer test found positions
-up to 0.21 mm wrong at a distance of 1 m, more than the offset there. No
-shadow test looks at such a place; the tilted plane is 164 m out.
+We use 0.1 mm, plus a hundred-thousandth of the distance from the camera,
+because points further away are known less exactly, plus half a millionth
+of the largest coordinate, because the numbers themselves get coarser away
+from the origin: 0.11 mm at 1 m, 10 mm at 1 km. The last part was missing
+at first. A review calculated that beyond about 4 km from the origin rays
+would start inside their own surface. No picture test looks at such a
+place; the tilted plane is 164 m out.
 
 **Not a minimum distance instead.** Ignoring hits in the first centimetres
 of the ray also hides the speckles. But the test shelf hangs 20 mm above
@@ -195,8 +194,13 @@ picture was refused:
 | 8 | no offset | near | 2554 |
 | 9 | sun of double size | soft | brightness 0.060 where 0 is expected |
 
-A tenth mistake, using the shading normal instead of the triangle's, can be
-switched on but has no test yet.
+A tenth mistake, using the shading normal instead of the triangle's, is
+caught in the wide view, but by only 15 pixels on the sphere.
+
+**From visibility to picture.** A proven view 7 is worth nothing if the
+picture does not use it. `shade_uses_the_shadows` compares three pictures:
+wherever view 7 is black, the lit picture must equal the one without a
+sun, and wherever it is white, be brighter.
 
 Most counts agree with the checker's own drawings to a few pixels. Two do
 not. The sun is off by 0.3 degrees here, but only turned by 0.3 degrees
@@ -210,7 +214,7 @@ every pixel and asks whether it finds what the rasterizer drew: the same
 distance and the same triangle plane. White is yes, black no, grey sky in
 both. The test allows black pixels at outlines but no black block of 3 × 3.
 There is none in the test scene or in three views of the shadow scene. In
-Sponza at 960 × 540, 3534 of 518 400 pixels (0.7 %) disagree, almost all at
+Sponza at 960 × 540, 3413 of 518 400 pixels (0.7 %) disagree, almost all at
 outlines and at the edges of leaves, where the ray reads the finest texture
 level and the rasterizer a filtered one.
 
@@ -218,7 +222,7 @@ level and the rasterizer a filtered one.
 
 | GPU | G-buffer | lighting, one shadow ray per pixel | frame |
 |-----|----------|------------------------------------|-------|
-| RTX 2000 Ada | 0.90 to 0.94 ms | 0.46 ms | 1.43 to 1.50 ms |
+| RTX 2000 Ada | 0.93 to 0.94 ms | 0.42 to 0.51 ms | 1.45 to 1.49 ms |
 | Intel Arc Pro | 2.65 ms | 0.97 ms | 3.84 ms |
 
 Before this part a frame took 0.92 to 0.94 ms on the NVIDIA GPU. The
@@ -254,6 +258,28 @@ the tests:
   each object. The 20 mm post was met by fewer than 30 of 4800 rays, which
   the test reported because it counts them. Rays are now aimed at the
   objects' surfaces.
+
+- The view that compares rays with the rasterizer showed one small black
+  spot in Sponza. The renderer was right and the view wrong. The model
+  contains some triangles twice, front to back in the same place; after
+  meeting the back one, the search went on behind it and missed the front
+  one.
+- A review by reading found what no test had: a number typed into the
+  "shadow rays" slider arrived unchecked. −1 would have meant four billion
+  rays per pixel, and another graphics timeout.
+
+{{figure: figures/03-shadows.png}}
+
+{{figure: figures/03-visibility.png}}
+
+{{figure: figures/03-soft.png}}
+
+The shadow scene lit, its view 7, and the box under a sun of 4 degrees
+with 64 rays per pixel:
+
+    build/release/vkplay.exe --model assets/models/shadow_scene.gltf --size 960x540 --camera -5,4,-6,-139.4,-20.8 --screenshot docs/book/figures/03-shadows.png
+    (the same with --set view=7 --set tonemapper=2, as 03-visibility.png)
+    build/release/vkplay.exe --model assets/models/shadow_scene.gltf --size 960x540 --camera 0.6,1.4,-1.2,-150,-35 --set sun_size=4 --set shadow_rays=64 --screenshot docs/book/figures/03-soft.png
 
 ## Further reading
 

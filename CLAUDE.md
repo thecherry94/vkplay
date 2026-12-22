@@ -8,9 +8,16 @@ by Claude; Philipp steers.
 
 ## Where we are (2026-12-22)
 
-Steps 0, 1 and 2 are done (tags `step-0-foundation`,
-`step-1-interactive-core`, `step-2-real-scenes`). Work continues on the
-Windows laptop; roadmap step 3 is next and needs its own short design.
+Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
+`step-2-real-scenes`, `step-3-first-rays`). Work continues on the Windows
+laptop with step 4, the reference path tracer.
+
+**GPU safety (after two driver resets on 2026-12-22, both very likely
+ours):** one program on the GPU at a time, also across agents (`ctest -j1`
+for anything that renders); check the Windows log afterwards; never test a
+mistake that makes the GPU read wrong addresses, stale structures or
+damaged models: check those on the CPU. Bound every loop and the work per
+dispatch in shaders.
 
 ## Later: the Linux port
 
@@ -63,12 +70,15 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   git-ignored `assets/downloaded`. Never commit them or pictures of
   Damaged Helmet and Sponza (licences).
 - `--set name=value` changes a scene setting (repeatable): for `model`
-  exposure, tonemapper, view (debug views 0-5), culling, sun_*.
+  exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
+  break (deliberate mistakes 1-10 in `lighting.slang`, which tests must catch).
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
   Baseline: Sponza 1920x1080, 0.93 ms on the RTX 2000 Ada.
-- Tests run in parallel, each in `build/<preset>/test-out/runs/<name>`.
+- Each test runs in `build/<preset>/test-out/runs/<name>`.
+- `--pace <n>` measures how evenly frames reach a real window, `--trace
+  <file>` records the controls. GPU time alone says nothing about that.
 - `--scene <name>` picks the scene; the default is the first in
   `src/scenes/scenes.cpp` (currently `shapes`).
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
@@ -152,6 +162,9 @@ small module (plain structs, free functions); no structure ahead of need.
 - Scenes light in HDR (`kHdrFormat`) and end with `tonemap_draw`.
 - Materials, instances, vertices are read through buffer addresses;
   textures come from one table by number, 0 = white / none.
+- The model scene rasterizes a G-buffer (`gbuffer.*`, read only through
+  `load_surface`), lights it in a compute shader, then tone-maps. A hit's
+  custom index + geometry index is the `GpuInstance` that was hit.
 - The material maths is `shaders/pbr.slang`, tested by `gpu_pbr`; change it
   only together with that test (reference, reciprocity, furnace).
 - Uniform structs shared between C++ and Slang contain only `float4` and
@@ -232,9 +245,11 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
 | `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
+| `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
+| `src/base/gbuffer.*` | The G-buffer |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
-| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`) and `tonemap` |
+| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`, `gbuffer`, `raytrace`) and `tonemap` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
@@ -299,8 +314,19 @@ From step 2:
 - Computed tangents are averaged, not MikkTSpace. A second texture
   coordinate set and texture transforms are ignored with a warning; blended
   materials are drawn opaque; animations are ignored.
-- The surroundings are a formula (`sky.slang`), and nothing casts shadows.
+- The surroundings are a formula (`sky.slang`) and are not blocked by
+  anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn (no occlusion culling).
+
+From step 3:
+
+- Coarse meshes show a faceted edge where light turns to shadow.
+- Soft shadows are grainy with few rays (denoising: step 5).
+- Masked parts read the finest texture level along rays, the rasterizer a
+  filtered one: leaf edges differ slightly.
+- 43 % of shaded G-buffer fragments in Sponza are hidden (estimate): a
+  depth prepass is the most promising saving. Do not sort by nearest box.
+- Intel's first structure build after a driver update takes up to 40 s.
 
 ## Machines
 
@@ -322,8 +348,8 @@ RenderDoc is installed for frame inspection.
 | 0 | Toolchain, self-checking loop, triangle | done (tag `step-0-foundation`) |
 | 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | done (tag `step-1-interactive-core`) |
 | 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping; GPU timers and a benchmark mode; screenshots without a window | done (tag `step-2-real-scenes`) |
-| 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | in progress |
-| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | |
+| 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
+| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | in progress |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
