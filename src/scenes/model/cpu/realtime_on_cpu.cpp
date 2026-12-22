@@ -439,7 +439,7 @@ int main(int argc, char** argv)
     static Renderer renderer(scene, lights, environment, extent, light);
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
-    other_settings.paths.seed += 1000;
+    other_settings.paths.seed += 1337;
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, environment, extent, light);
     Noise noise;
     CameraPose before = start;
