@@ -205,16 +205,18 @@ The first test on the RTX 2000 Ada, 640x360 to 1280x720:
 | moving mirror, without the distance | 0.221 |
 | moving mirror, with the distance | 0.108 |
 
-In the dyer's court, 1920x1080 output, median ms with the camera turning, all
-five fast paths on:
+In the dyer's court, 1920x1080 output, median ms with the camera turning, the
+better of two runs, other programs busy on the CPU:
 
-| Paths traced at | paths | Ray Reconstruction | whole frame |
-|--|--|--|--|
-| 960x540 (performance) | 3.09 | 4.05 | 7.92 |
-| 1280x720 (quality) | 5.38 | 6.26 | 13.17 |
+| Paths traced at | Early roulette | paths | Ray Reconstruction | whole frame |
+|--|--|--|--|--|
+| 960x540 (performance) | off, as `fast` has it | 4.34 | 4.16 | 9.23 |
+| 960x540 | on | 3.17 | 4.09 | 7.98 |
+| 1280x720 (quality) | off, as `fast` has it | 7.62 | 6.45 | 15.16 |
+| 1280x720 | on | 5.49 | 6.33 | 12.92 |
 
-Without early roulette the paths take longer. In a window on a 60 Hz screen both
-arrived without a late frame in 600.
+A frame at 60 per second may take 16.7 ms, so the quality mode fits with 1.5 ms
+to spare. In a window on a 60 Hz screen, none of 300 frames was late in that mode.
 
 {{figure: figures/05-ray-reconstruction.png}}
 

@@ -128,8 +128,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   ultra performance); without DLSS our own takes over and the log says why.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
   one fresh path per pixel and frame (`reflections=0` leaves out the mirror
-  distance). Measured 2026-12-22, dyer's court, 1920x1080 output: quality=1
-  13.2 ms, quality=3 7.9 ms, 60 fps without a late frame in a window.
+  distance). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
+  quality=1 15.2 ms, quality=3 9.2 ms; with `fast_roulette=1` as well 12.9 to
+  13.6 and 8.0 to 8.4 ms. Only 1.5 ms are left at quality=1.
   `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
