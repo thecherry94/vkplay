@@ -14,6 +14,7 @@ void house(const char* name, const House& h)
     std::vector<float> also_x, also_y;
     for (const Hole& hole : h.holes) also_x.insert(also_x.end(), {hole.x0, hole.x1}), also_y.insert(also_y.end(), {hole.y0, hole.y1});
     if (h.foot) also_y.push_back(0.8f);
+    if (h.paint) also_x.insert(also_x.end(), {h.painted.x0, h.painted.x1}), also_y.insert(also_y.end(), {h.painted.y0, h.painted.y1});
     const auto unique = [](std::vector<float> v) {   // holes that share an edge must not make a cell without width
         std::sort(v.begin(), v.end());
         v.erase(std::unique(v.begin(), v.end(), [](float a, float b) { return b - a < 1e-3f; }), v.end());
@@ -28,17 +29,24 @@ void house(const char* name, const House& h)
     displace(wall, [&](vec3 p) { return vec3(0, 0, 0.006f * noise3(vec3(p.x, p.y, 0) * 0.9f, seed)); });
     Parts parts;
     put(parts, h.wall, wall, at(0, 0, -0.15f));
-    if (h.foot) {   // the front below 0.8 m in its own material, with the same normals
-        MeshData& all = parts[0].mesh;
-        std::vector<uint32_t> above, below;
+    // Moves a piece of the front into a material of its own; its vertices stay, so no seam shows.
+    const auto own_material = [&](const char* material, const Hole& piece) -> MeshData& {
+        MeshData rest = parts[0].mesh, moved = rest;
+        rest.indices.clear(), moved.indices.clear();
+        const MeshData& all = parts[0].mesh;
         for (size_t i = 0; i < all.indices.size(); i += 3) {
             const auto p = [&](size_t k) { return all.vertices[all.indices[i + k]].position; };
-            const vec3 middle_of = (p(0) + p(1) + p(2)) / 3.0f;
-            std::vector<uint32_t>& to = middle_of.y < 0.8f && middle_of.z > -0.02f ? below : above;
+            const vec3 m = (p(0) + p(1) + p(2)) / 3.0f;
+            std::vector<uint32_t>& to = m.x > piece.x0 && m.x < piece.x1 && m.y > piece.y0 && m.y < piece.y1 && m.z > -0.02f ? moved.indices : rest.indices;
             to.insert(to.end(), {all.indices[i], all.indices[i + 1], all.indices[i + 2]});
         }
-        parts.push_back({h.foot, all});
-        parts[0].mesh.indices = above, parts[1].mesh.indices = below;
+        parts[0].mesh = rest;
+        parts.push_back({material, moved});
+        return parts.back().mesh;
+    };
+    if (h.foot) own_material(h.foot, {h.x0 - 1, h.x1 + 1, -1.0f, 0.8f});
+    if (h.paint) {
+        for (Vertex& v : own_material(h.paint, h.painted).vertices) v.uv = {(v.position.x - h.painted.x0) / (h.painted.x1 - h.painted.x0), (h.painted.y1 - v.position.y) / (h.painted.y1 - h.painted.y0)};
     }
     // The coping, and a gutter pipe's worth of shadow below it.
     const float middle = (h.x0 + h.x1) / 2, w = h.x1 - h.x0;
@@ -107,7 +115,7 @@ void left_side()
     house_with_windows("bar house", {on_wall(-1, 0, 0, 0.12f), 0.76f, 6.34f, 7.7f, "render", 3.0f, {{1.25f, 4.75f, 1.013f, 2.25f}, {5.02f, 5.90f, 0.06f, 2.25f}}},
                        {{along(-1, -2.75f, -1.35f, 3.75f, 4.95f), Pane::Paper, 4, 3}, {along(-1, -5.45f, -4.05f, 3.75f, 4.95f), Pane::Dark, 4, 3}, {along(-1, -3.0f, -1.9f, 5.95f, 6.85f), Pane::Dark}, {along(-1, -5.3f, -4.2f, 5.95f, 6.85f), Pane::Dark}},
                        "wood dark");
-    house_with_windows("stair house", {on_wall(-1, 0, 0, 0.02f), 6.26f, 11.34f, 10.4f, "brick red", 1.25f, {{9.30f, 10.20f, 3.20f, 5.25f}}, "brick red foot"},
+    house_with_windows("stair house", {on_wall(-1, 0, 0, 0.02f), 6.26f, 11.34f, 10.4f, "brick red", 1.25f, {{9.30f, 10.20f, 3.20f, 5.25f}}, "brick red foot", kAdvert, "advert"},
                        {{along(-1, -8.3f, -7.3f, 3.9f, 5.3f), Pane::Dark}, {along(-1, -8.3f, -7.3f, 6.7f, 8.1f), Pane::Dark}, {along(-1, -10.6f, -9.6f, 6.7f, 8.1f), Pane::Curtain}}, "steel dark");
     house_with_windows("corner house left", {on_wall(-1, 0, 0, 0.16f), 11.26f, 15.96f, 8.6f, "concrete", 2.4f, {}},
                        {{along(-1, -13.2f, -12.2f, 3.6f, 4.9f), Pane::Dark}, {along(-1, -15.3f, -14.3f, 3.6f, 4.9f), Pane::Blind}, {along(-1, -13.2f, -12.2f, 6.2f, 7.5f), Pane::Dark}, {along(-1, -15.3f, -14.3f, 6.2f, 7.5f), Pane::Dark}}, "steel dark");
