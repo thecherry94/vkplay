@@ -53,7 +53,7 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_pat
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_compose)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
-vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/steam.slang cs_steam_light cs_steam)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/steam.slang cs_steam_light cs_steam_remember cs_steam)
 foreach(name draw_gbuffer realtime_paths realtime_compose fog steam)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp PROPERTIES
         COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")

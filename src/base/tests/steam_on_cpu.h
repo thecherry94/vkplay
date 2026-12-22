@@ -8,12 +8,13 @@
 #include "base/tests/denoiser_on_cpu.h"   // CpuGBuffer
 
 extern "C" void cs_steam_light(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_steam_remember(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_steam(CpuGroups* groups, void* entry_parameters, void* globals);
 
 class CpuSteam {
 public:
     // world: what the stand-in for raytrace.slang follows its rays through.
-    explicit CpuSteam(const void* world) : world_(world), cells_(size_t{kMaxPlumes} * kSteamCells, glm::vec4(777)) {}   // must never be used
+    explicit CpuSteam(const void* world) : world_(world), cells_(size_t{kSteamStored}, glm::vec4(777)) {}   // must never be used
 
     void draw(CpuGBuffer& gbuffer, CpuImage& hdr, CpuImage* fog_light, const PathScene& scene, const ViewRays& view, const PathLight& light,
               uint32_t frame, double clock, const std::vector<Plume>& plumes, const SteamSettings& settings, const FogSettings& fog)
@@ -32,8 +33,9 @@ public:
             CpuGBufferImages gbuffer;
             const void* world;
         } globals = {&push, &gbuffer.depth, &hdr, nullptr, fog_light ? fog_light : &hdr, CpuGBufferImages(gbuffer), world_};
-        CpuGroups cells = {{0, 0, 0}, {data.options.z * kSteamCells / 64, 1, 1}};
-        cs_steam_light(&cells, nullptr, &globals);
+        CpuGroups shares = {{0, 0, 0}, {data.options.z * kSteamCells * kSteamShares / 64, 1, 1}}, cells = {{0, 0, 0}, {data.options.z * kSteamCells / 64, 1, 1}};
+        cs_steam_light(&shares, nullptr, &globals);
+        cs_steam_remember(&cells, nullptr, &globals);
         cpu_dispatch(cs_steam, {hdr.width, hdr.height}, [&](const auto& go) { go(&globals); });
         hdr.store();
         fresh_ = false;
