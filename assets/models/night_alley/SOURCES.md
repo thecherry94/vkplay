@@ -12,8 +12,8 @@ Make it again (the photographs are only needed for the textures):
 
 ## Painted by our own code (`tools/night_alley/textures.cpp`)
 
-`night_sky.hdr`, `drops_*`, `signs_base`, `signs_light`, `posters_base`,
-`windows_light`, `front_light`, `lantern_light`. `ground_*` too, with the
+`night_sky.hdr`, `drops_*`, `grime_*`, `signs_base`, `signs_light`, `posters_base`,
+`carton_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`. `ground_*` too, with the
 stones and the colour of the asphalt taken from the photograph below.
 
 ## From photographs
@@ -21,7 +21,9 @@ stones and the colour of the asphalt taken from the photograph below.
 All from Poly Haven, all CC0 1.0 (public domain, no attribution required;
 https://polyhaven.com/license). Size 1k, the asphalt 2k. We changed the
 colours of the `_base` files and compressed all files again. Checksums of
-the originals: `scripts/night_alley.sha256`.
+the originals: `scripts/night_alley.sha256`. The `_foot_` files are the same photographs
+with our own stains of rain on the lowest 0.8 m; `inside_base` is a brighter,
+cleaner `render_base`.
 
 | Our files | Original files | Asset | Author |
 |-----------|----------------|-------|--------|

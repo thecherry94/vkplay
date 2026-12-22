@@ -1,0 +1,170 @@
+# A street at night
+
+## Why
+
+A renderer needs a scene that shows what it can do, and shows what it cannot.
+Most scenes one can download answer neither question: they were made for sunlight,
+or their licence forbids to publish a picture. For path tracing in real time the
+interesting case is a street at night, just after rain. There is no sun to do the
+work. Light comes from 85 lamps, counting a neon sign as one. Much of it arrives by
+detours, and 34 % of the ground is a mirror.
+
+So we built one: the umbrella mender's lane, 22 metres long, with a cross street and a
+lit shop window behind it, written by a program of ours.
+
+{{figure: figures/05-lane.png}}
+
+    preview_model assets/models/night_alley/night_alley.gltf 05-lane.png 0.1,1.15,4.9,0,-4
+        environment=assets/models/night_alley/night_sky.hdr sun_strength=0 exposure=1.3
+        width=960 height=540 samples=256
+
+The renderer shows the same view with `--scene model --model
+assets/models/night_alley/night_alley.gltf`, and the options that
+`assets/models/night_alley/poses.txt` lists for it.
+
+## The idea
+
+**First decide what the eye finds.** The red sign, its mirror image in the puddle,
+the moon over the water at the far end: these three lie on one line into the depth.
+Everything else is there to lead to them, or to be discovered later. Between the
+lights it stays dark. A street that is lit everywhere is a street by day.
+
+**Two colours of light.** Lamps on the left and in the shops are warm, the far end
+is cold. Where both meet on wet stone, each makes the other stronger.
+
+**Water is geometry's cheapest gift.** A puddle costs no triangle. It is a place in
+the ground's pictures where the roughness is low and the normal points straight up.
+
+## The details
+
+**Where a mirror image lies.** A sign hangs at height *s* and distance *D*; the
+camera is at height *c*. Its mirror image lies on the ground at
+
+    D · c / (c + s)
+
+in front of the camera. Our red sign: *D* = 9.25 m, *s* = 4.12 m, *c* = 1.15 m, so
+2.0 m ahead. A puddle has to be exactly there. This is why the largest hollow of
+the lane is where it is, and not where chance would have put it.
+
+**How strong it is.** Seen from above, a wet street mirrors 4 % in our material
+formula, and nobody notices. The view onto that point is 60 degrees from the
+vertical, which gives 7 %. From 34 cm above the ground, with the moon sign 25 m
+away, it is 78 degrees and 33 %. Low cameras like wet streets.
+
+The mirror image also has the better colour. A lantern that is 4.2 times as bright
+as white fades to a pale orange on the screen, because the tone mapper has no
+brighter orange left. 7 % of it is well inside the range and stays deep orange.
+
+**Two kinds of ground, nothing between.** The renderer follows mirrors up to a
+certain roughness like a second view of the scene: sharp and without noise. What is
+rougher has to be found by chance and filtered. So the ground is either water
+(roughness 0.05) or damp stone (0.32 and more), with a narrow border: 1.9 % of the
+ground is neither. In between would be the worst of both: too blurred for a mirror,
+too sharp for a filter.
+
+**One picture for the whole ground.** Asphalt repeats well, puddles do not. The
+lane's ground is one picture of 2048 x 4096 pixels: 2.7 mm per pixel across the lane,
+5.4 mm along it. Along the lane fewer are enough, because the street is seen at a flat
+angle: from 1.15 m above it, at 1920x1080, one pixel of the screen covers 5 mm of the
+ground in that direction 2.3 m ahead, and 24 mm at 5 m.
+
+**Lamps are triangles.** Everything that glows is made of triangles the renderer has
+to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of them
+together 9040. What counts besides their number is their size. A bare tube
+close to a wall lights a narrow strip of it extremely brightly; one path per
+pixel hits or misses it, and the wall seems to swim. A frosted cover gives 70 % of the
+light from more than twice the area, which is easier to find:
+
+| lamp, 0.9 m long | glowing area | radiance |
+|---|---|---|
+| bare tube, 28 mm thick | 0.08 m² | 12 |
+| frosted cover, 11 cm wide | 0.18 m² | 3.6 |
+
+**Wires.** The picture is traced at 1280x720 and enlarged. At the bicycle, three
+metres away, one pixel is 5 mm wide. The spokes of a real wheel, 2 mm thin, would be
+there in one frame and gone in the next. Ours have 4.2 mm, and to make up for it there
+are only 20 of them.
+
+**Shapes that are not made of boxes.** The cat on the crates is a formula: rounded
+bodies whose distances are blended where they touch. A grid is laid over it, every
+cell the surface passes through gets one point, and neighbouring points are joined.
+This method is called **surface nets**.
+
+## In our code
+
+The generator is a set of small files, one per kind of thing:
+
+{{file: tools/night_alley/alley.h}}
+
+Where water stands:
+
+{{code: tools/night_alley/textures.cpp#wet-ground}}
+
+And what that does to the roughness:
+
+{{code: tools/night_alley/textures.cpp#two-kinds}}
+
+From a distance formula to triangles:
+
+{{code: tools/night_alley/common.cpp#surface-nets}}
+
+## Checking it
+
+`check_night_alley` loads the finished file and shoots 426 800 rays from places
+where a camera could be. None may escape but to the sky, none may see the back of a
+surface. (A ray that slips through exactly at an edge proves nothing, so a back counts
+only when a ray right beside it sees one too.) It looks for two surfaces in the same place, for cameras inside of things,
+walks along the flight in `flight.txt`, and looks at the ground:
+
+{{code: tools/check_night_alley.cpp#check-water}}
+
+Six kinds of damage must be noticed (`night_alley_check_catches_*`): a missing house, a wall
+inside out, a wall that is there twice, a picture of odd size, lamps three times as
+bright, and ground that is neither water nor stone.
+
+None of this says whether the scene is beautiful. For that, `preview_model` draws it
+on the CPU, and one has to look, name the weakest thing, change it, and look again.
+
+GAP: time per frame of this scene in real time.
+
+GAP: how much less a wall swims beside the frosted cover than beside the bare tube
+(`tools/films/films.py` measures it).
+
+## What went wrong
+
+**1648 places where two surfaces coincide.** That was the first run of the check. On a
+picture one sees nothing of it; on the GPU such places flicker. Many were things that
+stood exactly *on* something: a bottle on a counter, a box on the pavement. Now things
+stand a little inside their support, or above it. Closer than 0.1 mm counts as the same
+place.
+
+{{code: tools/scene_checks.cpp#overlaps}}
+
+**Pipes below the ground.** Two of those places made no sense: drainpipes met
+themselves 6 and 12 cm below the ground. The curve ran through four points, one eight metres
+up and three close together at the bend. A smooth curve through points so unevenly
+spaced shoots past them. Long pieces now get extra points, closer together towards
+the bend.
+
+**Neon that turned white.** The first tubes had the colour of coral and looked white
+on the screen: more than 20 times as bright as white, there is no coral left. Real cameras show
+the colour in the glare around the tube, and we have no glare yet. So the board behind
+the letters glows as well, faintly and in deep red. The tubes may be white then; the sign
+still is red.
+
+**14 302 glowing triangles.** The first version had that many. The tiny buttons of the
+vending machine alone had 2916 of them, because each was a box with rounded edges.
+
+**A dark corner.** The first pictures had the red sign, the puddle, and around them
+nothing. The eye forgives darkness in the middle of a picture sooner than at its
+edges, where it reads as "unfinished". Lamps just outside the picture
+gave the bicycle, the posters and the crates an edge.
+
+## Further reading
+
+- Sarah F. Frisken Gibson, *Constrained Elastic Surface Nets*, 1998: the method that
+  turned the formula of a cat into triangles.
+- Sébastien Lagarde, *Water drop*, a series of articles from 2012 and 2013 on how rain
+  changes the look of materials.
+- Poly Haven, https://polyhaven.com: the photographs behind the walls, all CC0. The list
+  is in `assets/models/night_alley/SOURCES.md`.

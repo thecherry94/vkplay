@@ -5,4 +5,5 @@ puddle | --camera 0.05,0.34,3.35,0,-2 --environment assets/models/night_alley/ni
 bar | --camera 0.75,1.45,0.2,48,-4 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
 mender | --camera -1.0,1.5,-2.9,-42,1 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
 back | --camera -0.45,1.75,-13.2,-167,7 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.4
+cart | --camera 0.6,1.5,-14.6,12,-4 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.5
 umbrellas | --camera 0.3,1.5,-3.6,8,24 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
