@@ -118,6 +118,9 @@ make the same ones. A test scene must avoid what is not agreed.
 - The axes of a normal map are built [in the
   world](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), which
   makes a difference on objects stretched unevenly. The scene `relief` has some.
+- A normal that would mirror into the ground is [turned
+  up](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), by the same
+  rule in both. The scene `bumps` asks for it.
 - Textures are read at their finest level.
 - "At most N bounces" means light scattered up to N times between its source
   and the eye. Light found after the last scattering still counts.
@@ -210,7 +213,7 @@ largest z; anything above 4.35 is refused.
 | base colour squared | corner | 547 | 10 |
 | one bounce too few, of two | corner2 | 276 | 1 |
 | sky from below | sheet | 2826 | 6 |
-| back's normal not turned round | sheet | 38 | 2 |
+| back's normal not turned round | sheet | 199 | 1 |
 | sun not blocked | sheet | 34 | 3 |
 | normal map ignored | sheet | 52 | 2 |
 | holes filled | sheet | 23 | 1 |
@@ -219,9 +222,9 @@ largest z; anything above 4.35 is refused.
 A picture without a mistake was accepted in all 200 trials, 20 in each of
 ten scenes. Its largest z was 4.11.
 
-The weakest are the filled holes (23), the unblocked sun (34) and the normals
-of backs (38). They change a small part of one picture. A scene without the
-feature notices nothing: that is why `sheet` exists.
+The weakest are the filled holes (23) and the unblocked sun (34). They change a
+small part of one picture. A scene without the feature notices nothing: that is
+why `sheet` exists.
 
 **What stays unnoticed.** A limit of 16 bounces instead of none passes in
 every scene without a limit of its own. One bounce too few is found with a limit of
@@ -359,6 +362,14 @@ GAP: the same on the Intel GPU. Its texture units have other errors, so the
   average, 1.5 % too much in the upper rows. The tests had asked for a fixed
   number of samples, with which it cannot happen. Now each pixel is divided by
   the number of samples it has had.
+- A repair in one place made a test in another blind. "Back's normal not turned
+  round" was caught with a z of 38, until normals that point into their triangle were
+  folded out of it. After that the mistake passed: on a flat back, folding and turning
+  give the same normal. They differ where a normal leans. Turning reverses the way it
+  leans, folding keeps it. So `sheet` got a second sheet, whose normals lean
+  upwards and whose back is seen: z 199. The flip was also taken out of the shaders
+  once, and the three tests that render `sheet` on the CPU refused the picture. A test that has caught its
+  mistake once must go on doing so, which is why all mistakes are run every time.
 
 ## Further reading
 

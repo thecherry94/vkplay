@@ -88,6 +88,15 @@ same shadow its light is within 7 % of the truth.
 fog. Where a moving thing cuts a beam of light, the dark part of the beam follows
 late.
 
+**Light that glides.** When a lantern sways, the light on the wall changes by very little
+from frame to frame. Our denoiser has a [test for old light](../05-real-time/05-denoising.md),
+but it waits until a change is certain, and so small a one is not. The slow mean
+of 32 frames goes on, and the light is a third of a second late: shadows trail behind their
+lantern. So where things move, the slow mean is also pulled towards the fast one before
+anything is certain, by a fifth of the way per frame at most. What pulls is the
+mean of 25 pixels, and only their common level is changed. Chance pulls to and fro and cancels
+out over the frames. A real change always pulls the same way.
+
 **Lamps that move.** Paths choose lamps from a [list](../05-real-time/06-choosing-lamps.md)
 that holds their corners as places in the world. For a lamp that has moved on, rays would
 still be sent to where it was. So the corners must follow. Moving instances are the last ones
@@ -182,18 +191,45 @@ frames earlier, and the question becomes a simple one: if the film were a mixtur
 
 Everything moves four times as fast as usual. In the moving scene our denoiser leaves
 0.2 % of the past, and at the worst place, the edge of a sun shadow, 8 %, which are 3 of
-255 steps (`trails_cpu_room`). Light that moves is harder than things that move: in
-the dark room with two lamps, 30 % of the old light is still there where the lamp was a
-quarter of a second ago. The denoiser waits until a change is more than noise, and by then the
-lamp is somewhere else.
+255 steps (`trails_cpu_room`).
+
+**How late is the light?** Gliding light changes no pixel by much, so it is judged in blocks of
+8×8 pixels, where noise hardly counts. If a sixth of the light of 15 frames ago is still in the film,
+the light is two and a half frames late.
+
+{{code: src/scenes/model/check_trails.cpp#late}}
+
+In the dark room with two lamps, one gliding along, everything at its own speed (`trails_cpu_lamps`):
+
+| | frames late | light off by | swim |
+|---|---|---|---|
+| waiting until it is certain (106) | 19.0 | 3.8 steps | 0.13 |
+| the same, but satisfied with half the certainty | 12.6 | 2.6 | 0.19 |
+| pulled gently | 10.9 | 2.2 | 0.17 |
+
+Swim is what crawls from frame to frame in blocks of 8×8 pixels, in steps of 255. In the night lane,
+where there is far more noise, the pull raises it from 1.14 to 1.18, half the certainty to 1.22. For a lamp
+four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
+is met half way is recognised later as certain.
 
 The umbrellas of the night lane show both. Around them, where the sky has just come into
 view, nothing is left of them. But the lamps shine on cloth that swings and on glossy
 handles. That light is remembered where it was *on the umbrella*, while in truth it
-glides over it. So 10.5 % of the past is left, give or take 1.5, about 5 steps of 255.
+glides over it. In a picture of 256×144 pixels from the CPU, where hardly any sky is uncovered and
+the light decides, 10.5 % of the past was left before the gentle pull existed, about 5 steps of 255.
 
-GAP: `trails_gpu_*`, the same with our upscaler, DLSS and Ray Reconstruction, in the
-moving scene and below the umbrellas of the night lane.
+Behind the upscalers, on the RTX 2000 Ada (`trails_gpu_*`, 640×360, four times as fast):
+
+| Of the past is left | moving scene | with a mistake | below the umbrellas |
+|---|---|---|---|
+| our upscaler | 1.2 % | 4.1 % (105) | 1.5 % |
+| DLSS | 3.0 % | 3.9 % (101) | 1.7 % |
+| Ray Reconstruction | 1.7 % | 2.8 % (101) | 4.5 % |
+
+No thing leaves an outline behind. What is left, up to 47 % within one tile, are the front edges
+of sun shadows on the ground. They have no motion vector and are about two frames late.
+
+GAP: `trails_gpu_lamps_*`, gliding light in the renderer.
 
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the

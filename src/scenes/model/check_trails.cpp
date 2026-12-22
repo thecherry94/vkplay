@@ -1,10 +1,13 @@
 // Test tool: do things that move leave trails?
-//   check_trails <film> <still> <old> <count> <all> <tile> [<map.png>]
+//   check_trails <film> <still> <old> <count> <all> <tile> <late> [<map.png>]
 // `film`1.png to `film``count`.png are the last pictures of runs in which things
 // move. The others show moments held still for as long: `still` the same moment
 // as the film, `old` one a few frames earlier. All have random numbers of their
 // own. At most `all` per cent of the old picture may still shine through where
 // the picture has changed since, and at most `tile` per cent within any tile.
+// Light that glides over a wall changes no pixel by much. So it is judged in
+// blocks of 8 x 8 pixels: it may be at most `late` frames late (0: any number),
+// if `old` is 15 frames older than the film.
 // The map shows the first film, the first still, and four times their
 // difference.
 //   check_trails --self-test
@@ -28,6 +31,9 @@ namespace {
 constexpr uint32_t kTile = 32;
 constexpr double kChanged = 24;         // steps of 255 that count as a change
 constexpr size_t kEnoughInTile = 48;    // pixels
+constexpr uint32_t kBlock = 8;
+constexpr double kOlder = 15;           // frames between `old` and the film
+constexpr double kGlowing = 250;        // a lamp itself, or its mirror image: brighter than can be shown
 
 struct Shown {
     uint32_t width = 0, height = 0;
@@ -116,7 +122,55 @@ Estimate estimate(const std::vector<Share>& sets)
     return e;
 }
 
-bool judge(const std::vector<Set>& sets, double most, double most_in_tile)
+// book-begin: late
+// In blocks the noise is small enough that no change has to be left out. What
+// is old by L frames contains L / 15 of what was there 15 frames ago, as long
+// as the change is even.
+struct Late {
+    double frames = 0, unsure = 0;      // unsure: one standard error
+    double off = 0;                     // by how many steps of 255 the light is wrong
+    double change = 0;                  // and by how many it changes in 15 frames
+};
+Late lateness(const std::vector<Set>& sets)
+{
+    const uint32_t width = sets[0].film.width, columns = width / kBlock, rows = sets[0].film.height / kBlock;
+    const auto mean = [&](const Shown& s, uint32_t block, bool& glows) {
+        glm::dvec3 sum(0);
+        for (uint32_t i = 0; i < kBlock * kBlock; ++i) {
+            const glm::dvec3 c = s.pixels[size_t{block / columns * kBlock + i / kBlock} * width + block % columns * kBlock + i % kBlock];
+            glows = glows || std::max({c.r, c.g, c.b}) >= kGlowing;
+            sum += c;
+        }
+        return sum / double(kBlock * kBlock);
+    };
+    const size_t n = sets.size();
+    std::vector<Share> shares(n);
+    double off = 0, change = 0, count = 0;
+    for (uint32_t block = 0; block < columns * rows; ++block) {
+        bool glows = false;
+        std::vector<glm::dvec3> film, still, old;
+        for (const Set& s : sets) {
+            film.push_back(mean(s.film, block, glows));
+            still.push_back(mean(s.still, block, glows));
+            old.push_back(mean(s.old, block, glows));
+        }
+        if (glows) continue;
+        // Each product of two sets, so that no noise is multiplied with itself.
+        for (size_t i = 0; i < n; ++i) {
+            const size_t j = (i + 1) % n;
+            shares[i].product += glm::dot(film[i] - still[i], old[i] - still[j]);
+            shares[i].square += glm::dot(old[i] - still[i], old[j] - still[j]);
+            off += glm::dot(film[i] - still[i], film[j] - still[j]);
+            count += 3;
+        }
+    }
+    for (const Share& s : shares) change += s.square;
+    const Estimate e = estimate(shares);
+    return {e.percent / 100 * kOlder, e.unsure / 100 * kOlder, std::sqrt(std::max(off / count, 0.0)), std::sqrt(std::max(change / count, 0.0))};
+}
+// book-end: late
+
+bool judge(const std::vector<Set>& sets, double most, double most_in_tile, double most_late = 0)
 {
     const uint32_t width = sets[0].film.width, height = sets[0].film.height;
     for (const Set& set : sets) {
@@ -163,8 +217,11 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile)
         std::printf("most for certain in the %u x %u pixels from (%zu, %zu): %.2f %%, give or take %.2f (at least %.2f, limit %.2f), of %.0f steps in %.0f pixels\n", kTile,
                     kTile, where % columns * kTile, where / columns * kTile, worst.percent, worst.unsure, worst.certain(), most_in_tile, worst.contrast, worst.pixels);
     }
+    const Late late = lateness(sets);
+    std::printf("light is %.1f frames late, give or take %.1f (limit %.1f), and off by %.2f steps; in 15 frames it changes by %.2f\n", late.frames, late.unsure,
+                most_late, late.off, late.change);
     // Less than nothing would be a mistake, too: a past from the wrong side.
-    const bool ok = whole.certain() <= most && worst.certain() <= most_in_tile;
+    const bool ok = whole.certain() <= most && worst.certain() <= most_in_tile && (most_late == 0 || std::abs(late.frames) - 2 * late.unsure <= most_late);
     std::printf("trails %s\n", ok ? "ok" : "WRONG");
     return ok;
 }
@@ -230,6 +287,19 @@ int self_test()
     expect(!judge(partly, 20, 15), "nor one with a trail in a small part");
     expect(!judge(discs(-0.05), 2, 4), "nor one that is ahead");
     expect(!judge(discs(0, 100), 2, 4), "where nothing has moved, nothing is proven");
+    // Nothing moves, light gets brighter, and in the film is half way there.
+    const auto lit = [&](double film) {
+        std::vector<Set> sets = discs(0, 100);
+        const auto brighter = [](Shown& s, double by) {
+            for (size_t i = 0; i < s.pixels.size(); ++i) s.pixels[i] += by * static_cast<double>(i % s.width) / s.width;
+        };
+        for (Set& s : sets) {
+            brighter(s.film, film);
+            brighter(s.still, 60);
+        }
+        return sets;
+    };
+    expect(judge(lit(60), 5, 10, 2) && !judge(lit(30), 60, 80, 7) && judge(lit(30), 60, 80, 8), "light that is 7.5 frames late");
     std::vector<Set> two = discs(0);
     two[1].old = {128, 72, std::vector<glm::dvec3>(128 * 72)};
     expect(!judge(two, 2, 4), "sizes that do not fit are refused");
@@ -241,9 +311,9 @@ int self_test()
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::strcmp(argv[1], "--self-test") == 0) return self_test();
-    const int count = argc == 7 || argc == 8 ? std::atoi(argv[4]) : 0;
+    const int count = argc == 8 || argc == 9 ? std::atoi(argv[4]) : 0;
     if (count < 2 || count > 16) {
-        std::printf("usage: check_trails <film> <still> <old> <count: 2 to 16> <all> <tile> [<map.png>]\n");
+        std::printf("usage: check_trails <film> <still> <old> <count: 2 to 16> <all> <tile> <late> [<map.png>]\n");
         return 2;
     }
     std::vector<Set> sets(static_cast<size_t>(count));
@@ -251,8 +321,8 @@ int main(int argc, char** argv)
         const std::string ending = std::to_string(i + 1) + ".png";
         if (!load(argv[1] + ending, sets[i].film) || !load(argv[2] + ending, sets[i].still) || !load(argv[3] + ending, sets[i].old)) return 1;
     }
-    const bool ok = judge(sets, std::atof(argv[5]), std::atof(argv[6]));
+    const bool ok = judge(sets, std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7]));
     const Shown &film = sets[0].film, &still = sets[0].still;
-    if (argc == 8 && film.pixels.size() == still.pixels.size() && !write_map(argv[7], film, still)) return 1;
+    if (argc == 9 && film.pixels.size() == still.pixels.size() && !write_map(argv[8], film, still)) return 1;
     return ok ? 0 : 1;
 }

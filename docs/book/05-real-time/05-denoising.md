@@ -62,7 +62,8 @@ roughness decides between the two places.
 second mean over six frames knows better but is noisy. No single pixel can
 tell a change from chance, but 25 together can. Where the two means differ by
 more than three standard errors, the slow one is brought to the level of the
-fast one.
+fast one. (Light that glides, from a lamp in the wind, never changes that quickly:
+[the past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md).)
 
 **The à-trous filter.** Nine pixels are averaged, then nine with twice the
 distance, and so on. Four passes reach 15 pixels in every direction with 36

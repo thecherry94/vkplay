@@ -390,6 +390,13 @@ File make_sheet()
     const int bumps = f.texture(64, false, bumps_at);
     f.add(sheet({-2, 0, 2}, {4, 0, 0}, {0, 0, -4}), {.base = vec3(1.0f), .roughness = 0.8f, .base_texture = checks}, "floor");
     f.add(sheet({-0.4f, 1.3f, 0.7f}, {1.6f, 0, 0}, {0, 0.7f, -1.3f}), {.roughness = 0.7f, .base_texture = holes, .masked = true}, "sheet with holes");
+    // It turns its back to the camera, and its normals lean upwards. Turned round
+    // for the back they lean to the ground. If that is forgotten, seen_normal
+    // folds them out of the sheet, but then they still lean to the sky. On a back
+    // with upright normals the two are the same.
+    Mesh back = sheet({-0.75f, 0.0f, 0.5f}, {-0.6f, 0, 0}, {0, 0.6f, 0});
+    back.normals.assign(back.positions.size(), glm::normalize(vec3(0, 0.6f, -1)));
+    f.add(back, {.base = {0.7f, 0.7f, 0.7f}, .roughness = 0.8f}, "back of a sheet");
     f.add(sheet({-1.5f, 0.0f, -1.6f}, {3, 0, 0}, {0, 1.5f, 0}), {.base = {0.8f, 0.75f, 0.6f}, .roughness = 0.5f, .normal_texture = bumps}, "bumpy wall");
     f.add(ball({1.1f, 0.5f, 0.0f}, 0.5f, 3, false, true), {.base = {0.3f, 0.5f, 0.8f}, .roughness = 0.4f}, "smooth ball");
     return f;
