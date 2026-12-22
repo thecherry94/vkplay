@@ -238,6 +238,9 @@ Philipp wants a book that teaches every technique, generated later from
 - Figures are screenshots made by the program; the chapter gives the command.
 - Write the chapter in the same task as the code. Put real mistakes into
   *What went wrong* in the same commit as the fix, with the numbers seen.
+- `scripts/book.ps1 -Open` builds the readable book into `build/book`
+  (`tools/book/build_book.py`, Python only); broken references stop it.
+  New figures get a caption in `docs/book/captions.md`.
 - Check every number a chapter states against a measurement or a
   calculation before committing it.
 
