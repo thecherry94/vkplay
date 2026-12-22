@@ -1,7 +1,7 @@
 # Step 2 — real scenes, real materials, measured
 
 Date: 2026-12-22
-Status: awaiting approval
+Status: approved 2026-12-22
 Builds on: step 1 (tag `step-1-interactive-core`)
 
 ## Intent
