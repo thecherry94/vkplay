@@ -5,13 +5,33 @@ the first triangle to real-time path tracing. It is written while the code
 is written, so it describes what was actually built and what actually went
 wrong, not a cleaned-up memory of it.
 
-Nothing here is generated yet. The format is plain Markdown plus three
-kinds of reference, so that any generator (or a small script of our own)
-can turn it into pages later.
+The format is plain Markdown plus three kinds of reference. A script of
+our own, `tools/book/build_book.py`, turns it into pages.
+
+## Building it
+
+    scripts/book.ps1              # Windows; -Open shows the result
+    python3 tools/book/build_book.py    # the same anywhere else
+
+Python 3.9 or newer is all it needs: no packages, no network. The result
+is `build/book/index.html`, which opens with a double click, and
+`build/book/print.html`, the whole book in one file, from which the
+browser prints or saves a PDF.
+
+A reference that does not resolve, a missing figure, a broken link, a
+code block that is never closed or a table row with too many cells stops
+the build with a list of files and lines. The test `book_builds` builds
+the book, `book_converter` tests the script on small and hostile examples.
+Fonts and their licences: `tools/book/fonts/README.md`.
 
 ## Layout
 
-- `toc.md` lists the chapters in reading order.
+- `toc.md` lists the chapters in reading order. The title must be the
+  chapter's own. A `{{figure: ...}}` under a part's heading is the part's
+  picture on the title page.
+- `00-front` holds the foreword and the introduction. They teach no
+  technique, so the sections below do not apply to them.
+- `captions.md` has a caption and a description for every figure.
 - One folder per roadmap step (`00-foundation`, `01-interactive-core`, ...),
   one numbered file per technique.
 - `figures/` holds the pictures. Every figure is a screenshot made by the
@@ -21,7 +41,7 @@ can turn it into pages later.
 
 ## Chapter sections
 
-Every chapter has these, in this order:
+Every chapter has these, in this order (except in `00-front`):
 
 | Section | What goes in |
 |---------|--------------|
@@ -55,6 +75,30 @@ The test `book_references` (`tests/book_check.cmake`) fails when a
 reference does not resolve, when a chapter is missing from `toc.md`, or
 when a chapter lacks one of the sections. Moving or renaming code therefore
 means moving its markers in the same commit.
+
+Each stands on a line of its own, with an empty line before and after.
+Inside a sentence, `{{code:}}` and `{{file:}}` become a link, and the
+listing follows the paragraph, folded.
+
+## What the Markdown can do
+
+Headings, paragraphs, lists, tables, quotes, `code`, **bold**, *italic*,
+links to web pages and to other chapters (`[text](../folder/chapter.md)`,
+also with `#section`). HTML is shown as text, never obeyed. A pipe inside a
+table cell is written `\|`.
+
+Lines indented by four spaces are commands, program output or formulas. A
+block in which every line has an ` = ` or a sign such as · × √ is set as a
+formula: single letters slanted, `x_clip` with a small "clip", lines
+aligned at the equals signs. Fractions, sums and integrals can be written
+in TeX, `$...$` in a line or between two lines `$$`; `book_math.py` lists
+the commands it knows. A dollar sign that could be mistaken for one is
+written `\$`.
+
+**Bold** or *italic* on a new term in *Why*, *The idea* or *The details*
+puts it into the glossary, with the sentence it stands in. So that sentence
+should explain it. A word that is only stressed goes into the list
+`NOT_TERMS` in `build_book.py`.
 
 ## Rules for writing
 

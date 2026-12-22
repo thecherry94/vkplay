@@ -192,3 +192,16 @@ add_test(NAME book_references
 add_test(NAME book_check_rejects_broken_references
     COMMAND ${CMAKE_COMMAND} -DTESTS_DIR=${CMAKE_SOURCE_DIR}/tests
             -P ${CMAKE_SOURCE_DIR}/tests/book_check_selftest.cmake)
+
+# The book as pages (tools/book, scripts/book.ps1). Python is needed for
+# nothing else, so without it only these two tests are missing.
+find_package(Python3 3.9 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME book_converter
+        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/test_book.py)
+    add_test(NAME book_builds
+        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/build_book.py --out ${TEST_OUT}/book)
+    set_tests_properties(book_converter book_builds PROPERTIES TIMEOUT 60)
+else()
+    message(STATUS "no Python 3.9 or newer: the tests book_converter and book_builds are left out")
+endif()
