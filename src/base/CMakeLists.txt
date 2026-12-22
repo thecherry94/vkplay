@@ -7,6 +7,7 @@ add_library(vkplay_base STATIC
     camera.cpp
     compute.cpp
     display_image.cpp
+    frustum.cpp
     gpu.cpp
     gpu_timers.cpp
     headless.cpp
@@ -58,6 +59,10 @@ add_test(NAME benchmark_statistics COMMAND test_benchmark)
 add_executable(test_mesh tests/test_mesh.cpp)
 target_link_libraries(test_mesh PRIVATE vkplay_base)
 add_test(NAME mesh COMMAND test_mesh)
+
+add_executable(test_frustum tests/test_frustum.cpp)
+target_link_libraries(test_frustum PRIVATE vkplay_base)
+add_test(NAME view_culling COMMAND test_frustum)
 
 add_executable(test_model_data tests/test_model_data.cpp)
 target_link_libraries(test_model_data PRIVATE vkplay_base)

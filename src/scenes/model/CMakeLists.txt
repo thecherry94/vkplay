@@ -27,3 +27,24 @@ vkplay_run_test(set_unknown_name CODE 1 REGEX "no-such-setting"
 # Its start pose, HDR image and depth buffer through every resize.
 vkplay_run_test(model_selftest CODE 0 ARGS --scene model --validate --selftest)
 set_tests_properties(model_selftest PROPERTIES RUN_SERIAL ON)
+
+# Skipping objects out of view must not change the picture. The pose cuts
+# through the row of spheres.
+foreach(culling 0 1)
+    vkplay_run_test(model_culling_${culling} CODE 0 ARGS --scene model --camera -2.6,0.7,1.5,-30,-5 --set culling=${culling}
+        --screenshot ${TEST_OUT}/model_culling_${culling}.png)
+    set_tests_properties(model_culling_${culling} PROPERTIES FIXTURES_SETUP model_culling)
+endforeach()
+add_test(NAME model_culling_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/model_culling_0.png ${TEST_OUT}/model_culling_1.png)
+set_tests_properties(model_culling_same_picture PROPERTIES FIXTURES_REQUIRED model_culling)
+
+# Real models (cmake -P scripts/fetch-models.cmake). Reported as skipped when
+# they are not there; the pictures are for looking at.
+foreach(model DamagedHelmet MetalRoughSpheres Sponza)
+    set(file ${CMAKE_SOURCE_DIR}/assets/downloaded/${model}/glTF/${model}.gltf)
+    vkplay_run_test(real_${model} CODE 0 ARGS --model ${file} --validate --screenshot ${TEST_OUT}/real_${model}.png)
+    if(NOT EXISTS ${file})
+        set_tests_properties(real_${model} PROPERTIES DISABLED ON)
+    endif()
+endforeach()

@@ -8,8 +8,9 @@ by Claude; Philipp steers.
 
 ## Where we are (2026-12-22)
 
-Steps 0 and 1 are done, reviewed and tagged (`step-1-interactive-core`).
-Work continues on the Windows laptop with roadmap step 2.
+Steps 0, 1 and 2 are done (tags `step-0-foundation`,
+`step-1-interactive-core`, `step-2-real-scenes`). Work continues on the
+Windows laptop; roadmap step 3 is next and needs its own short design.
 
 ## Later: the Linux port
 
@@ -54,8 +55,20 @@ build/debug/vkplay.exe --help     # all options and the list of scenes
 
 From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Test`.
 
-- `--screenshot` uses a hidden window, renders `--frames` frames (default 3)
-  at `--size` (default 1280x720) with a fixed 1/60 s time step, and exits.
+- `--screenshot` needs no window and no desktop: it renders `--frames`
+  frames (default 3) at `--size` (default 1280x720) with a fixed 1/60 s
+  time step, and exits.
+- `--model <file>` shows a glTF file (implies `--scene model`). Test
+  models: `cmake -P scripts/fetch-models.cmake` downloads them into the
+  git-ignored `assets/downloaded`. Never commit them or pictures of
+  Damaged Helmet and Sponza (licences).
+- `--set name=value` changes a scene setting (repeatable): for `model`
+  exposure, tonemapper, view (debug views 0-5), culling, sun_*.
+- `--benchmark <file.json>` renders without a window and reports GPU time
+  per pass (release build!). Compare with
+  `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
+  Baseline: Sponza 1920x1080, 0.93 ms on the RTX 2000 Ada.
+- Tests run in parallel, each in `build/<preset>/test-out/runs/<name>`.
 - `--scene <name>` picks the scene; the default is the first in
   `src/scenes/scenes.cpp` (currently `shapes`).
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
@@ -100,8 +113,10 @@ A scene implements `Scene` (`src/base/scene.h`):
   a colour attachment (layout `COLOR_ATTACHMENT_OPTIMAL`, contents
   undefined; it must fill all of it), the camera matrices, `dt`, and the
   frame slot (per-frame GPU data must exist once per slot).
-- `ui()`: its own ImGui widgets inside the base's panel.
-- `start_pose()`: where the camera starts.
+- `ui()`: its own ImGui widgets inside the base's panel; `set()`: the same
+  settings by name.
+- Time its passes with `gpu_timer_begin/end(frame.timers, ...)`.
+- `start_pose()`: where the camera starts (asked after `create`).
 - `destroy(gpu)`.
 
 The foundation does the barriers around `draw`, draws the UI over the
@@ -134,8 +149,15 @@ small module (plain structs, free functions); no structure ahead of need.
   compute in linear light; the display image encodes on write.
 - GLM matrices are copied to shaders unchanged: `slangc` runs with
   `-matrix-layout-column-major`, shaders write `mul(M, v)`.
+- Scenes light in HDR (`kHdrFormat`) and end with `tonemap_draw`.
+- Materials, instances, vertices are read through buffer addresses;
+  textures come from one table by number, 0 = white / none.
+- The material maths is `shaders/pbr.slang`, tested by `gpu_pbr`; change it
+  only together with that test (reference, reciprocity, furnace).
 - Uniform structs shared between C++ and Slang contain only `float4` and
   `float4x4` members, so no padding rules are involved.
+- A SPIR-V capability the shader compiler introduces must be enabled as a
+  device feature in `gpu.cpp`; validation names it.
 - Do not name anything `near` or `far`: `windows.h` defines them as macros.
 
 ## Rules
@@ -192,6 +214,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/main.cpp` | Parse options, pick the scene, call `app_run` |
 | `src/base/app.*` | Window, main loop, camera input, screenshot mode |
 | `src/base/presenter.*` | Per-frame command buffers and sync; acquire → record → blit → present |
+| `src/base/headless.*` | The frame loop without a window (screenshots, benchmarks) |
+| `src/base/gpu_timers.*`, `benchmark.*` | GPU time per pass; statistics and JSON |
 | `src/base/swapchain.*` | Create / recreate / destroy the swapchain |
 | `src/base/display_image.*` | The offscreen image scenes draw into (`R8G8B8A8_SRGB`, plus an UNORM view for the UI), pixel read-back |
 | `src/base/scene.h` | The `Scene` interface, `SceneInit`, `SceneFrame` |
@@ -201,16 +225,23 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/buffer.*` | GPU buffers, staging upload, uniform writes |
 | `src/base/image.*` | Images (depth buffers), textures with mip chain, the sampler |
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
+| `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
+| `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
+| `src/base/frustum.*` | Skipping objects out of view |
+| `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
+| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`) and `tonemap` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
 | `src/base/selftest.*` | The `--selftest` script |
 | `src/base/options.*`, `log.*`, `image_io.*`, `platform.*` | Command line, logging, PNG/JPEG reading and PNG writing, executable directory |
-| `src/base/tests/` | Unit tests: options, camera, mesh generators and image reading |
+| `src/base/tests/` | Unit tests, and GPU tests of the material and tone-map shaders |
 | `src/scenes/scenes.*` | The list of scenes by name; the first is the default |
 | `src/scenes/shapes/` | Step 1: textured cube and sphere on a checkered ground; `check_shapes.cpp`, `check_ui.cpp` |
+| `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
+| `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
@@ -223,14 +254,11 @@ From the step-0 review:
 
 - The self-test asserts frame count and phase only, not that the swapchain
   size actually changed or that a minimised window was seen.
-- Screenshot mode has no time limit of its own.
 - `--gpu 2000` is read as an index, so it does not match the RTX 2000 by name.
 - Some Vulkan results are unchecked (`vkAllocateCommandBuffers` in
   `gpu_run_commands`, begin/end command buffer).
 - The swapchain falls back silently to a non-sRGB format if no sRGB one is offered.
-- `Shaders.cmake` tracks only the entry `.slang`; add `-depfile` once
-  shaders import modules.
-- No `glfwSetErrorCallback`; all tests share one `vkplay.log`; a bad
+- No `glfwSetErrorCallback`; a bad
   screenshot path is only noticed after rendering.
 
 From step 1:
@@ -240,10 +268,6 @@ From step 1:
   behind it is unit-tested.
 - `texture_create` does not ask whether the format can be blitted with
   filtering (true for 8-bit sRGB on desktop GPUs; not for compressed formats).
-- Scene UI values cannot be set from the command line, so a debug view
-  such as "show normals" cannot be captured in a screenshot yet.
-- Push descriptors per object are fine for a few objects only; step 2
-  replaces them with one table of all textures.
 - Nothing checks that per-frame uniform data exists once per frame slot
   (`SceneFrame::slot`): validation cannot see mapped-memory writes, and
   screenshots do not move the camera.
@@ -255,6 +279,17 @@ From step 1:
 - The panel's frame time is wrong for its first reading and after
   un-minimising. Vulkan failures inside the UI backend are logged but do
   not fail the run.
+
+From step 2:
+
+- Rough metals come out too dark (single scattering only; a white metal of
+  roughness 1 returns 0.31 of the light straight on). Correct it in step 4,
+  where the path tracer is the reference.
+- Computed tangents are averaged, not MikkTSpace. A second texture
+  coordinate set and texture transforms are ignored with a warning; blended
+  materials are drawn opaque; animations are ignored.
+- The surroundings are a formula (`sky.slang`), and nothing casts shadows.
+- Objects hidden behind others are still drawn (no occlusion culling).
 
 ## Machines
 
@@ -275,8 +310,8 @@ RenderDoc is installed for frame inspection.
 |------|------|--------|
 | 0 | Toolchain, self-checking loop, triangle | done (tag `step-0-foundation`) |
 | 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | done (tag `step-1-interactive-core`) |
-| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping; GPU timers and a benchmark mode; screenshots without a window | in progress |
-| 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | |
+| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping; GPU timers and a benchmark mode; screenshots without a window | done (tag `step-2-real-scenes`) |
+| 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | next |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | |
@@ -293,8 +328,4 @@ rasterized, 30 or more path-traced with upscaling. `src/base` is the
 engine in embryo: a capability enters it when a scene first needs it.
 
 Each step gets its own short design in `docs/superpowers/specs` before it
-is built. Notes for later steps from the review: the display image is sRGB
-and cannot be a storage image, so ray-traced output needs a float
-accumulation image plus a tone-map pass into it; ray tracing needs
-`VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT`; screenshot mode is
-vsync-limited, which matters once `--frames` means hundreds of samples.
+is built.

@@ -1,6 +1,7 @@
 #include "scenes/model/model_scene.h"
 
 #include "base/assets.h"
+#include "base/frustum.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/pipeline.h"
@@ -60,6 +61,8 @@ private:
     // Settings, by panel or --set.
     float exposure_ = 0.0f;
     int tonemapper_ = 0, view_ = 0;
+    bool culling_ = true;
+    uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
 };
@@ -238,8 +241,12 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     const VkDeviceAddress materials = buffer_address(*gpu_, model_.materials);
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    const Frustum frustum = frustum_from(frame.view_proj);
+    drawn_ = 0;
     VkPipeline bound = VK_NULL_HANDLE;
     for (const ModelDraw& draw : model_.draws) {
+        if (culling_ && !frustum_sees_box(frustum, draw.min, draw.max)) continue;
+        ++drawn_;
         const VkPipeline pipeline = draw.masked ? masked_ : opaque_;
         if (pipeline != bound) vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         bound = pipeline;
@@ -268,6 +275,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
 
 void ModelScene::ui()
 {
+    ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
+    ImGui::Checkbox("skip objects out of view", &culling_);
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops");
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0");
@@ -281,6 +290,7 @@ bool ModelScene::set(std::string_view name, float value)
     if (name == "exposure") exposure_ = value;
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
     else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 5);
+    else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
     else if (name == "sun_strength") sun_strength_ = value;

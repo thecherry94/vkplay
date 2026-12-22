@@ -6,3 +6,6 @@ CMakeUserPresets.json
 *.log
 # vulkaninfo --json drops these into the working directory
 VP_VULKANINFO_*.json
+
+# Test models from the internet; their licences do not allow committing them all.
+assets/downloaded/
