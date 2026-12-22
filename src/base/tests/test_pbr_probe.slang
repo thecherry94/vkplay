@@ -144,6 +144,17 @@ void add_up_cells(uint3 id : SV_DispatchThreadID)
     push.results[id.x] = float4(light, pdf) * (2 * PI / 128 / n);
 }
 
+// The normal of a bump as a viewer sees it. v and the triangle's normal come
+// in the places of the two directions.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void bent(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= push.count) return;
+    const Query q = push.queries[id.x];
+    push.results[id.x] = float4(seen_normal(q.n.xyz, q.v_roughness.xyz, q.l_metallic.xyz), 1);
+}
+
 // The first four numbers of the streams of a 256x256 image, sample `count`.
 [shader("compute")]
 [numthreads(64, 1, 1)]

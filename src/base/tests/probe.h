@@ -28,6 +28,7 @@ PROBE_ENTRY(sample_many);
 PROBE_ENTRY(sample_given);
 PROBE_ENTRY(add_up_cells);
 PROBE_ENTRY(numbers);
+PROBE_ENTRY(bent);
 #undef PROBE_ENTRY
 
 struct ProbeEntry {
