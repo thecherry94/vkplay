@@ -1,0 +1,98 @@
+// Tracing rays through a scene built by base/accel.h. Usable from any
+// shader stage. Whoever imports this binds the texture table as set 0.
+module raytrace;
+
+import scene_data;
+
+[[vk::binding(0, 0)]] Sampler2D textures[];
+
+// The buffers of a Model.
+public struct SceneRef {
+    public Vertex* vertices;
+    public uint* indices;
+    public Instance* instances;
+    public Material* materials;
+};
+
+public struct Hit {
+    public bool found;
+    public uint instance;     // number in SceneRef::instances
+    public uint triangle;     // counted within that instance
+    public float2 bary;       // weights of the triangle's second and third corner
+    public float t;
+    public bool front;        // seen from the side the mesh's winding (counter-clockwise) faces
+};
+
+// book-begin: alpha-test
+// Whether a masked part is solid at this point of a triangle. There are no
+// neighbouring pixels to derive a mip level from, so it is given: the finest.
+bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+{
+    const uint4 geometry = data.instances[instance].geometry;
+    const uint first = geometry.x + 3 * triangle;
+    const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
+    float2 uv = 0;
+    for (uint i = 0; i < 3; ++i) {
+        const Vertex v = data.vertices[geometry.y + data.indices[first + i]];
+        uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
+    }
+    const Material m = data.materials[geometry.z];
+    // Rays traced side by side may hit different materials.
+    const float alpha = textures[NonUniformResourceIndex(m.textures.x)].SampleLevel(uv, 0).a;
+    return m.base_color.a * alpha >= m.params.w;
+}
+// book-end: alpha-test
+
+RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = t_min;
+    ray.TMax = t_max;
+    return ray;
+}
+
+// book-begin: trace
+// Is there anything between t_min and t_max? Stops at the first thing found.
+public bool ray_blocked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                        float t_min, float t_max)
+{
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    // Only masked parts stop here to ask; opaque ones are settled by the hardware.
+    while (q.Proceed()) {
+        if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            solid_at(data, q.CandidateInstanceID() + q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex(),
+                     q.CandidateTriangleBarycentrics())) {
+            q.CommitNonOpaqueTriangleHit();
+        }
+    }
+    return q.CommittedStatus() != COMMITTED_NOTHING;
+}
+
+// The nearest hit between t_min and t_max.
+public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                         float t_min, float t_max)
+{
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    while (q.Proceed()) {
+        if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            solid_at(data, q.CandidateInstanceID() + q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex(),
+                     q.CandidateTriangleBarycentrics())) {
+            q.CommitNonOpaqueTriangleHit();
+        }
+    }
+    Hit hit = {};
+    if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
+        hit.found = true;
+        hit.instance = q.CommittedInstanceID() + q.CommittedGeometryIndex();
+        hit.triangle = q.CommittedPrimitiveIndex();
+        hit.bary = q.CommittedTriangleBarycentrics();
+        hit.t = q.CommittedRayT();
+        hit.front = q.CommittedTriangleFrontFace();
+    }
+    return hit;
+}
+// book-end: trace

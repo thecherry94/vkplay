@@ -56,6 +56,18 @@ struct Instance {
     glm::mat4 world = glm::mat4(1.0f);
 };
 
+// The primitives one mesh of the file became.
+struct MeshRange {
+    uint32_t first_primitive = 0, primitive_count = 0;
+};
+
+// One placed mesh. Its instances are first_instance + 0 .. primitive_count - 1,
+// in the order of the mesh's primitives.
+struct NodeData {
+    uint32_t mesh = 0, first_instance = 0;
+    glm::mat4 world = glm::mat4(1.0f);
+};
+
 struct ModelData {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
@@ -63,6 +75,8 @@ struct ModelData {
     std::vector<MaterialData> materials;   // the last one is the default material
     std::vector<TextureData> textures;
     std::vector<Instance> instances;
+    std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
+    std::vector<NodeData> nodes;           // only nodes that show something
 };
 
 // Reads a .gltf or .glb file with everything it refers to. Triangles only;

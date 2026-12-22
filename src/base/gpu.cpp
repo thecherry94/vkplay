@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cctype>
 #include <cstring>
+#include <iterator>
 #include <vector>
 
 namespace {
@@ -185,16 +186,44 @@ int type_rank(VkPhysicalDeviceType type)
     }
 }
 
-bool has_swapchain_extension(VkPhysicalDevice device)
+bool has_extension(VkPhysicalDevice device, const char* name)
 {
     uint32_t count = 0;
     vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
     std::vector<VkExtensionProperties> extensions(count);
     vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
-    return std::any_of(extensions.begin(), extensions.end(), [](const VkExtensionProperties& e) {
-        return std::strcmp(e.extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME) == 0;
+    return std::any_of(extensions.begin(), extensions.end(), [&](const VkExtensionProperties& e) {
+        return std::strcmp(e.extensionName, name) == 0;
     });
 }
+
+// book-begin: ray-support
+// Rays are traced from ordinary shaders ("ray query"). The third extension
+// is not used, but the first one demands it.
+constexpr const char* kRayExtensions[] = {
+    VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+    VK_KHR_RAY_QUERY_EXTENSION_NAME,
+    VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
+};
+
+// What the GPU lacks for tracing rays; empty = nothing.
+std::string missing_for_rays(VkPhysicalDevice device)
+{
+    for (const char* name : kRayExtensions) {
+        if (!has_extension(device, name)) return std::string("no ray tracing support (") + name + ")";
+    }
+    VkPhysicalDeviceRayQueryFeaturesKHR ray_query = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accel = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
+        .pNext = &ray_query,
+    };
+    VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &accel};
+    vkGetPhysicalDeviceFeatures2(device, &features);
+    if (!accel.accelerationStructure) return "ray tracing: acceleration structures are switched off";
+    if (!ray_query.rayQuery) return "ray tracing: ray queries are switched off";
+    return {};
+}
+// book-end: ray-support
 
 // Finds a queue family that can draw and, if asked for, present to a window.
 bool find_queue_family(VkInstance instance, VkPhysicalDevice device, bool present, uint32_t& family)
@@ -227,10 +256,12 @@ std::vector<Candidate> list_devices(VkInstance instance, bool present)
         vkGetPhysicalDeviceProperties(device, &c.props);
         if (c.props.apiVersion < kApiVersion) {
             c.reject = "driver does not support Vulkan 1.4";
-        } else if (present && !has_swapchain_extension(device)) {
+        } else if (present && !has_extension(device, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
             c.reject = "no swapchain support";
         } else if (!find_queue_family(instance, device, present, c.queue_family)) {
             c.reject = present ? "no queue that can draw and present" : "no queue that can draw";
+        } else {
+            c.reject = missing_for_rays(device);
         }
         candidates.push_back(c);
     }
@@ -281,7 +312,7 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
     const int chosen = select_device(candidates, desc.selector);
     if (chosen < 0) {
         if (desc.selector.empty()) {
-            log_error("no usable GPU found (need Vulkan 1.4 and a queue that can draw and present)");
+            log_error("no usable GPU found (need Vulkan 1.4, ray queries and a queue that can draw and present)");
         } else {
             log_error("no usable GPU matches --gpu '{}' (see the list above)", desc.selector);
         }
@@ -335,22 +366,33 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         .pNext = &features13,
         .pushDescriptor = VK_TRUE,
     };
+    VkPhysicalDeviceRayQueryFeaturesKHR ray_query = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR,
+        .pNext = &features14,
+        .rayQuery = VK_TRUE,
+    };
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR accel = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,
+        .pNext = &ray_query,
+        .accelerationStructure = VK_TRUE,
+    };
     // Anisotropic texture filtering: optional in Vulkan 1.0, required (with
     // at least 16x) of every Vulkan 1.4 device.
     const VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        .pNext = &features14,
+        .pNext = &accel,
         .features = {.samplerAnisotropy = VK_TRUE},
     };
     // book-end: device-features
-    const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));
+    if (desc.present) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &features,
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &queue,
-        .enabledExtensionCount = desc.present ? 1u : 0u,
-        .ppEnabledExtensionNames = extensions,
+        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+        .ppEnabledExtensionNames = extensions.data(),
     };
     const VkResult result = vkCreateDevice(gpu.physical, &info, nullptr, &gpu.device);
     if (result != VK_SUCCESS) {

@@ -1,5 +1,6 @@
 #include "scenes/model/model_scene.h"
 
+#include "base/accel.h"
 #include "base/assets.h"
 #include "base/compute.h"
 #include "base/frustum.h"
@@ -38,7 +39,12 @@ struct Push {
 // Must match Push in lighting.slang.
 struct LightingPush {
     VkDeviceAddress frame;
+    VkDeviceAddress vertices, indices, instances, materials;   // SceneRef in raytrace.slang
+    uint32_t first_row, row_count;
 };
+
+constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
+constexpr int kMaxShadowRays = 64;
 
 class ModelScene final : public Scene {
 public:
@@ -62,6 +68,7 @@ private:
     GpuImage white_;
     VkSampler sampler_ = VK_NULL_HANDLE;
     Model model_;
+    SceneAccel accel_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
@@ -80,6 +87,9 @@ private:
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
+    float sun_size_ = 0.0f;     // apparent diameter in degrees; the real one is 0.53
+    int shadow_rays_ = 1;       // per pixel; more only matter for a sun with a size
+    int break_ = 0;             // a deliberate mistake, see lighting.slang
 };
 
 // A place from which the whole model is in view, or, for a building one can
@@ -124,7 +134,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     const uint8_t white[4] = {255, 255, 255, 255};
     if (!texture_table_create(gpu, table_) || !sampler_create(gpu, sampler_) ||
         !texture_create(gpu, white, 1, 1, white_, false) ||
-        texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_)) {
+        texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_) ||
+        !accel_build(gpu, data, model_, accel_)) {
         return false;
     }
     start_ = pose_for(file, model_.min, model_.max);
@@ -166,7 +177,13 @@ bool ModelScene::create_pipelines(Gpu& gpu)
 
 bool ModelScene::create_lighting(Gpu& gpu)
 {
-    if (!gbuffer_set_layout_create(gpu, lighting_set_layout_)) return false;
+    const VkDescriptorSetLayoutBinding scene = {
+        .binding = kSceneBinding,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+        .descriptorCount = 1,
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+    };
+    if (!gbuffer_set_layout_create(gpu, lighting_set_layout_, {&scene, 1})) return false;
     const VkDescriptorSetLayout sets[] = {table_.layout, lighting_set_layout_};
     const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(LightingPush)};
     const VkPipelineLayoutCreateInfo layout_info = {
@@ -203,9 +220,10 @@ void ModelScene::draw(const SceneFrame& frame)
     const FrameData data = {
         .view_proj = frame.view_proj,
         .view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent),
-        .to_sun = glm::vec4(to_sun, 0.0f),
+        .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
         .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, 0.0f),
-        .options = {static_cast<uint32_t>(view_), 0, 0, 0},
+        .options = {static_cast<uint32_t>(view_), static_cast<uint32_t>(sun_size_ > 0.0f ? shadow_rays_ : 1),
+                    static_cast<uint32_t>(break_), 0},
     };
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
@@ -271,10 +289,42 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 {
     vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_);
     vkCmdBindDescriptorSets(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_layout_, 0, 1, &table_.set, 0, nullptr);
-    gbuffer_push(frame.cmd, lighting_layout_, 1, gbuffer_, hdr_);
-    const LightingPush push = {frame_data};
-    vkCmdPushConstants(frame.cmd, lighting_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-    vkCmdDispatch(frame.cmd, (frame.extent.width + 7) / 8, (frame.extent.height + 7) / 8, 1);   // groups of 8x8
+    const VkWriteDescriptorSetAccelerationStructureKHR scene = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+        .accelerationStructureCount = 1,
+        .pAccelerationStructures = &accel_.tlas,
+    };
+    const VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = &scene,
+        .dstBinding = kSceneBinding,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+    };
+    gbuffer_push(frame.cmd, lighting_layout_, 1, gbuffer_, hdr_, {&write, 1});
+
+    // book-begin: bands
+    // The operating system resets the graphics driver when one piece of work
+    // keeps the GPU busy for about two seconds. With many rays per pixel the
+    // image is therefore lit in bands, between which the GPU can be
+    // interrupted: at most about 60 000 pixels times 64 rays each.
+    const uint32_t rays = sun_size_ > 0.0f ? static_cast<uint32_t>(shadow_rays_) : 1u;
+    const uint32_t pixels = std::max(4'000'000u / rays, 1u);
+    const uint32_t rows = std::max(pixels / std::max(frame.extent.width, 1u) / 8 * 8, 8u);   // whole groups of 8x8
+    for (uint32_t first = 0; first < frame.extent.height; first += rows) {
+        const LightingPush push = {
+            .frame = frame_data,
+            .vertices = buffer_address(*gpu_, model_.vertices),
+            .indices = buffer_address(*gpu_, model_.indices),
+            .instances = buffer_address(*gpu_, model_.instances),
+            .materials = buffer_address(*gpu_, model_.materials),
+            .first_row = first,
+            .row_count = std::min(rows, frame.extent.height - first),
+        };
+        vkCmdPushConstants(frame.cmd, lighting_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+        vkCmdDispatch(frame.cmd, (frame.extent.width + 7) / 8, (push.row_count + 7) / 8, 1);
+    }
+    // book-end: bands
 }
 
 void ModelScene::ui()
@@ -283,21 +333,26 @@ void ModelScene::ui()
     ImGui::Checkbox("skip objects out of view", &culling_);
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops");
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
-    ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0");
+    ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg");
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg");
     ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f");
+    ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg");
+    ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays);
 }
 
 bool ModelScene::set(std::string_view name, float value)
 {
     if (name == "exposure") exposure_ = value;
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
-    else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 6);
+    else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 8);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
     else if (name == "sun_strength") sun_strength_ = value;
+    else if (name == "sun_size") sun_size_ = std::clamp(value, 0.0f, 90.0f);
+    else if (name == "shadow_rays") shadow_rays_ = std::clamp(static_cast<int>(value), 1, kMaxShadowRays);
+    else if (name == "break") break_ = std::max(static_cast<int>(value), 0);
     else return false;
     return true;
 }
@@ -318,6 +373,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
+    accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);
     image_destroy(gpu, white_);
     if (sampler_) vkDestroySampler(gpu.device, sampler_, nullptr);

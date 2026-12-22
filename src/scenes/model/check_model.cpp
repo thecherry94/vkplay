@@ -215,6 +215,27 @@ int main(int argc, char** argv)
         for (uint32_t x = 0; x < g_width; ++x) look(x, g_height - 1);
         std::printf("  %u dark pixels in the last column and row\n", dark);
         expect(g_width % 8 != 0 && g_height % 8 != 0 && dark == 0, "the picture is lit to its edges");
+    } else if (mode == "rays") {
+        // View 8: white where a ray finds what the rasterizer drew, grey
+        // where both see sky, black where they disagree. At outlines a pixel
+        // may fall on either side, so single black pixels are allowed there;
+        // a black 3x3 block is not an outline.
+        const auto black = [](uint32_t x, uint32_t y) { return g_pixels[(static_cast<size_t>(y) * g_width + x) * 4] < 64; };
+        size_t agree = 0, differ = 0, blocks = 0;
+        for (uint32_t y = 1; y + 1 < g_height; ++y) {
+            for (uint32_t x = 1; x + 1 < g_width; ++x) {
+                const uint8_t value = g_pixels[(static_cast<size_t>(y) * g_width + x) * 4];
+                agree += value > 192;
+                differ += value < 64;
+                bool all = true;
+                for (uint32_t k = 0; k < 9; ++k) all = all && black(x + k % 3 - 1, y + k / 3 - 1);
+                if (all && blocks++ < 5) std::printf("  rays and rasterizer disagree around (%u, %u)\n", x, y);
+            }
+        }
+        std::printf("  %zu pixels agree, %zu differ, %zu blocks of 3x3 differ\n", agree, differ, blocks);
+        expect(agree > g_width * g_height / 20, "something is in view");
+        expect(blocks == 0, "no area where rays and rasterizer disagree");
+        expect(differ * 200 < agree, "fewer than 0.5 % differ, all at outlines");
     } else if (mode == "exposure") {
         const Color dim = at("ground, two stops down", {0, 0, 2.5f});
         if (argc != 5 || !read_image(argv[4], g_width, g_height, g_pixels)) return 1;

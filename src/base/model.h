@@ -22,7 +22,17 @@ struct GpuMaterial {
 struct GpuInstance {
     glm::mat4 world;
     glm::mat4 normal;                  // turns normals (inverse transpose of world, unscaled), also under uneven scaling
+    glm::uvec4 geometry;               // first index, first vertex, material, flags (InstanceFlags)
 };
+
+enum InstanceFlags : uint32_t {
+    kInstanceMasked = 1,
+    kInstanceDoubleSided = 2,
+    kInstanceMirrored = 4,             // the transform turns the winding around
+};
+
+// Whether a transform turns the winding of triangles around.
+bool is_mirrored(const glm::mat4& world);
 
 // One draw call.
 struct ModelDraw {
@@ -30,7 +40,7 @@ struct ModelDraw {
     uint32_t first_vertex = 0;
     uint32_t instance = 0, material = 0;
     bool masked = false, double_sided = false;
-    bool mirrored = false;             // the transform turns the winding around
+    bool mirrored = false;
     glm::vec3 min = {}, max = {};      // bounds in the world
 };
 

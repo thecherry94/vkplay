@@ -22,6 +22,8 @@ endfunction()
 model_test(model_lit lit)
 model_test(model_roughness roughness --set view=3 --set tonemapper=2)
 model_test(model_metallic metallic --set view=4 --set tonemapper=2)
+# Do rays find what the rasterizer draws? In every scene with odd objects.
+model_test(model_rays rays --set view=8 --set tonemapper=2)
 model_test(model_color color --set view=1 --set tonemapper=2)
 model_test(model_normals normals --set view=2 --set tonemapper=2)
 model_test(model_geometric geometric --set view=6 --set tonemapper=2)
@@ -122,4 +124,4 @@ endforeach()
 set_tests_properties(shadow_simulated_2_content PROPERTIES PASS_REGULAR_EXPRESSION "by object:  ground [0-9]+\n.*expected 255, got 0 0 0.*shadows WRONG")
 
 # Against the real renderer. Needs view 7 (sun visibility), sun_size and shadow_rays:
-# include(shadow_tests.cmake)
+include(shadow_tests.cmake)

@@ -25,3 +25,41 @@ endfunction()
 foreach(name ${SHADOW_POSES} soft)
     shadow_test(${name})
 endforeach()
+
+# The rays themselves, in the same scene: what they hit must be what the
+# rasterizer drew.
+foreach(name wide sheets holes)
+    string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_${name}})
+    set(camera ${CMAKE_MATCH_2})
+    set(file ${TEST_OUT}/rays_${name}.png)
+    vkplay_run_test(rays_${name} CODE 0
+        ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
+             --set view=8 --set tonemapper=2 --screenshot ${file})
+    add_test(NAME rays_${name}_content COMMAND check_model ${file} ${camera} rays)
+    set_tests_properties(rays_${name} PROPERTIES FIXTURES_SETUP rays_${name})
+    set_tests_properties(rays_${name}_content PROPERTIES FIXTURES_REQUIRED rays_${name})
+endforeach()
+
+# Deliberate mistakes in the renderer (lighting.slang), each from the pose
+# where it shows most: the checker must refuse every one. None of them makes
+# the GPU read anything invalid.
+foreach(case "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8;near" "9;soft")
+    list(GET case 0 mistake)
+    list(GET case 1 name)
+    string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_${name}})
+    set(mode ${CMAKE_MATCH_1})
+    set(camera ${CMAKE_MATCH_2})
+    set(judge --mode ${mode})
+    set(more "")
+    if(mode STREQUAL "soft")
+        list(APPEND judge --sun-size 4)
+        set(more --set sun_size=4 --set shadow_rays=64)
+    endif()
+    set(file ${TEST_OUT}/break_${mistake}.png)
+    vkplay_run_test(break_${mistake} CODE 0
+        ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
+             --set view=7 --set tonemapper=2 --set break=${mistake} ${more} --screenshot ${file})
+    add_test(NAME break_${mistake}_is_caught COMMAND check_shadows ${file} ${camera} ${judge})
+    set_tests_properties(break_${mistake} PROPERTIES FIXTURES_SETUP break_${mistake})
+    set_tests_properties(break_${mistake}_is_caught PROPERTIES FIXTURES_REQUIRED break_${mistake} WILL_FAIL ON)
+endforeach()
