@@ -212,6 +212,10 @@ where there is far more noise, the pull raises it from 1.14 to 1.18, half the ce
 four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
 is met half way is recognised later as certain.
 
+The lanterns of the night lane sway so gently that nobody would have seen the difference. Looking
+down the lane, they change the light by about half a step of 255 in a quarter of a second, no more than the noise:
+how late it is cannot be said. The pull is for scenes in which light really travels.
+
 The umbrellas of the night lane show both. Around them, where the sky has just come into
 view, nothing is left of them. But the lamps shine on cloth that swings and on glossy
 handles. That light is remembered where it was *on the umbrella*, while in truth it
@@ -310,7 +314,10 @@ there was nothing behind it. A filter's noise comes in patches several pixels wi
 121 pixels it had judged held only a handful of them. By chance they looked
 more like the old picture than like the new one. Now there are at least three films with random
 numbers of their own. How far their answers lie apart says how much to believe
-them, and a check that cannot be sure says so: "too noisy, this says nothing".
+them, and a check that cannot be sure says so: "too noisy, this says nothing". The same check
+fell into the opposite trap with late light. Where no light had changed it reported "0.0 frames late,
+give or take 0.1", because it had turned sums of pure noise into zeros. Now it asks first whether
+the light has changed at all.
 
 **Half a mirror.** The first draft moved the mirrored image with the mirror's
 own movement, as if it were painted on. In the floor that sinks, that

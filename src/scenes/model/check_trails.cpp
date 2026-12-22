@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -127,7 +128,7 @@ Estimate estimate(const std::vector<Share>& sets)
 // is old by L frames contains L / 15 of what was there 15 frames ago, as long
 // as the change is even.
 struct Late {
-    double frames = 0, unsure = 0;      // unsure: one standard error
+    double frames = 0, unsure = 0;      // unsure: one standard error; infinite if the light has not changed for certain
     double off = 0;                     // by how many steps of 255 the light is wrong
     double change = 0;                  // and by how many it changes in 15 frames
 };
@@ -165,8 +166,12 @@ Late lateness(const std::vector<Set>& sets)
         }
     }
     for (const Share& s : shares) change += s.square;
+    double scatter = 0;
+    for (const Share& s : shares) scatter += (s.square - change / double(n)) * (s.square - change / double(n));
+    const bool changed = change > 3 * std::sqrt(scatter * double(n) / double(n - 1));       // three standard errors of the sum
     const Estimate e = estimate(shares);
-    return {e.percent / 100 * kOlder, e.unsure / 100 * kOlder, std::sqrt(std::max(off / count, 0.0)), std::sqrt(std::max(change / count, 0.0))};
+    return {e.percent / 100 * kOlder, changed ? e.unsure / 100 * kOlder : std::numeric_limits<double>::infinity(),
+            std::sqrt(std::max(off / count, 0.0)), std::sqrt(std::max(change / count, 0.0))};
 }
 // book-end: late
 
@@ -195,12 +200,16 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
     }
     const Estimate whole = estimate(all);
     std::printf("%.0f pixels have changed (%.2f %%), by %.0f steps of 255\n", whole.pixels, 100.0 * whole.pixels / (width * height), whole.contrast);
+    // The light first: it can glide without any pixel changing by much.
+    const Late late = lateness(sets);
+    std::printf("light is %.1f frames late, give or take %.1f (limit %.1f), and off by %.2f steps; in 15 frames it changes by %.2f\n", late.frames, late.unsure,
+                most_late, late.off, late.change);
     if (whole.pixels < 0.002 * width * height) {
         std::printf("too little has moved, this says nothing\n");
         return false;
     }
     std::printf("of the old picture %.2f %% are left, give or take %.2f (limit %.2f)\n", whole.percent, whole.unsure, most);
-    if (whole.unsure > most / 2) {
+    if (whole.unsure > most / 2 || (most_late > 0 && late.unsure > most_late / 2)) {
         std::printf("too noisy, this says nothing\n");
         return false;
     }
@@ -217,9 +226,6 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
         std::printf("most for certain in the %u x %u pixels from (%zu, %zu): %.2f %%, give or take %.2f (at least %.2f, limit %.2f), of %.0f steps in %.0f pixels\n", kTile,
                     kTile, where % columns * kTile, where / columns * kTile, worst.percent, worst.unsure, worst.certain(), most_in_tile, worst.contrast, worst.pixels);
     }
-    const Late late = lateness(sets);
-    std::printf("light is %.1f frames late, give or take %.1f (limit %.1f), and off by %.2f steps; in 15 frames it changes by %.2f\n", late.frames, late.unsure,
-                most_late, late.off, late.change);
     // Less than nothing would be a mistake, too: a past from the wrong side.
     const bool ok = whole.certain() <= most && worst.certain() <= most_in_tile && (most_late == 0 || std::abs(late.frames) - 2 * late.unsure <= most_late);
     std::printf("trails %s\n", ok ? "ok" : "WRONG");
@@ -300,6 +306,8 @@ int self_test()
         return sets;
     };
     expect(judge(lit(60), 5, 10, 2) && !judge(lit(30), 60, 80, 7) && judge(lit(30), 60, 80, 8), "light that is 7.5 frames late");
+    const Late nothing = lateness(discs(0, 100));
+    expect(std::isinf(nothing.unsure), "where the light has not changed, nobody can say how late it is");
     std::vector<Set> two = discs(0);
     two[1].old = {128, 72, std::vector<glm::dvec3>(128 * 72)};
     expect(!judge(two, 2, 4), "sizes that do not fit are refused");
