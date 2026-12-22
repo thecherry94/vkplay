@@ -132,6 +132,23 @@ float2 place_before(float3 point, ViewRays view)
     return (at + 1) * 0.5 * float2(view.size.xy);
 }
 
+// book-begin: curvature
+// How fast the surface turns away, per metre, along the line on which its
+// pixel moves: 1 / radius for a ball, 0 for a floor, negative for a hollow.
+// Read a few pixels apart, so that a normal map does not count as a shape.
+float curvature_along(int2 pixel, float2 motion, ViewRays view)
+{
+    const float far = length(motion);
+    if (!(far > 0.01)) return 0;
+    const int2 step = int2(round(motion / far * 3));
+    if (!inside(pixel - step) || !inside(pixel + step)) return 0;
+    const GSurface a = load_surface(uint2(pixel - step), view), b = load_surface(uint2(pixel + step), view);
+    if (!a.exists || !b.exists) return 0;
+    const float3 along = b.position - a.position;
+    return dot(b.surface.n - a.surface.n, along) / max(dot(along, along), 1e-8);
+}
+// book-end: curvature
+
 // book-begin: running-mean
 // One more number for a mean of `count` numbers so far, and for the spread of
 // the single numbers around it. Counting makes it the exact mean of all
@@ -192,11 +209,16 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         // book-begin: mirror-motion
         // What a smooth surface mirrors does not move with the surface. It
         // lies as far behind it as the thing is in front, and the place to
-        // look at is where that point was. Rough surfaces blur the mirrored
-        // picture until it sticks to them.
+        // look at is where that point was. A ball shows the world small and
+        // close behind its surface: the mirror equation, 1/image = 1/thing +
+        // 2/radius. Rough surfaces blur the mirrored picture until it sticks
+        // to them.
         if ((f->options.w & kMirrorMotion) != 0 && specular.a > 0) {
             const float closeness = spread.z > 0 ? spread.z : now_specular.a > 0 ? 1 / (1 + now_specular.a) : 1;
-            const float behind = min(1 / max(closeness, 1e-4) - 1, 10000);
+            const float thing = min(1 / max(closeness, 1e-4) - 1, 10000);
+            // Hollow mirrors can turn the image around; those are taken as flat.
+            const float curvature = max(curvature_along(int2(pixel), motion, f->view), 0);
+            const float behind = thing / (1 + 2 * curvature * thing);
             const float smooth = 1 - ggx_alpha(roughness);
             const float share = smooth * (sqrt(smooth) + ggx_alpha(roughness));      // of the way to the mirror's image
             const float2 image_place = place_before(point + normalize(point) * (behind * share) + f->moved.xyz, f->previous);

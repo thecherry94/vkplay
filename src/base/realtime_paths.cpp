@@ -65,11 +65,9 @@ VkPipeline trace_pipeline(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
 RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent)
 {
     const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
-    s.light_rays = std::min(s.light_rays, 2u);
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
-    while (s.bounces > 1 && pixels * realtime_rays(s.bounces, s.light_rays) > kMaxPathRaysPerFrame) --s.bounces;
+    while (s.bounces > 1 && pixels * realtime_rays(s.bounces, s.later_sky_rays) > kMaxPathRaysPerFrame) --s.bounces;
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
-    if (s.noise != NoisePattern::Independent) s.noise = NoisePattern::Even;
     return s;
 }
 
@@ -175,7 +173,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .triangles = scene.triangles,
                 .first_triangles = scene.first_triangles,
             },
-        .options = {frame, static_cast<uint32_t>(s.noise), s.sky_ray ? 1u : 0u, s.light_rays},
+        .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
     };
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
 

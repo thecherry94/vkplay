@@ -68,8 +68,8 @@ void follow_realtime(VkExtent2D extent, RealtimeSettings settings)
         expect(segments <= kMaxPathSegmentsPerDispatch || band.row_count <= 8, "segments per dispatch are limited");
     }
     expect(next_row == extent.height, "the bands cover the picture");
-    expect(s.bounces >= 1 && s.bounces <= kMaxRealtimeBounces && s.light_rays <= 2, "settings within limits");
-    expect(s.bounces == 1 || pixels * realtime_rays(s.bounces, s.light_rays) <= kMaxPathRaysPerFrame, "rays per frame are limited");
+    expect(s.bounces >= 1 && s.bounces <= kMaxRealtimeBounces, "settings within limits");
+    expect(s.bounces == 1 || pixels * realtime_rays(s.bounces, s.later_sky_rays) <= kMaxPathRaysPerFrame, "rays per frame are limited");
 }
 
 }   // namespace
@@ -78,7 +78,7 @@ int main()
 {
     for (const VkExtent2D extent : {VkExtent2D{1, 1}, VkExtent2D{960, 540}, VkExtent2D{1283, 717}, VkExtent2D{1920, 1080}, VkExtent2D{7680, 4320}}) {
         for (const uint32_t bounces : {0u, 1u, 3u, 8u, 4000000000u}) {
-            for (const uint32_t light_rays : {0u, 1u, 2u, 77u}) follow_realtime(extent, {.bounces = bounces, .light_rays = light_rays});
+            for (const bool more : {false, true}) follow_realtime(extent, {.bounces = bounces, .later_sky_rays = more});
         }
     }
     expect(realtime_settings_checked({}, {1920, 1080}).bounces == RealtimeSettings{}.bounces, "nothing is cut at 1920x1080");

@@ -49,13 +49,10 @@ struct LightSignals {
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
 // book-end: signals
 
-enum class NoisePattern : uint32_t { Independent, Even };   // Even: see noise_pattern.slang
-
 struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
-    NoisePattern noise = NoisePattern::Even;
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
-    uint32_t light_rays = 1;        // from later surfaces. 0: to the sun, 1: one to the sun or the sky, 2: one to each
+    bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
@@ -66,11 +63,11 @@ struct RealtimeSettings {
 // Limits that hold whatever the settings say, see pathtracer.h.
 constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realtime_paths.slang
 // Rays per pixel at most: to the sun and the sky from the visible surface;
-// then per bounce one onwards and `light_rays` (at least one) to lights,
-// where the last bounce only looks for the sky.
-constexpr uint32_t realtime_rays(uint32_t bounces, uint32_t light_rays)
+// then per bounce one onwards and one or two to lights, where the last
+// bounce only looks for the sky.
+constexpr uint32_t realtime_rays(uint32_t bounces, bool later_sky_rays)
 {
-    return 2 + bounces + (bounces - 1) * (light_rays > 1 ? 2 : 1);
+    return 2 + bounces + (bounces - 1) * (later_sky_rays ? 2 : 1);
 }
 // Within the limits, and with fewer bounces if the picture is so large that
 // one frame would trace more than kMaxPathRaysPerFrame.
@@ -82,7 +79,7 @@ std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& 
 // Must match RealtimeFrame in shaders/realtime_frame.slang.
 struct RealtimeFrame {
     PathFrame paths;
-    glm::uvec4 options = {};        // frame, noise pattern, sky ray, light rays
+    glm::uvec4 options = {};        // frame, sky ray, later sky rays
     glm::uvec4 show = {};           // debug view, pictures in the sum
 };
 

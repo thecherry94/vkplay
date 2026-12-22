@@ -824,8 +824,8 @@ void ModelScene::ui()
         };
         const auto stage = [&](const char* name, uint32_t bit) { ImGui::CheckboxFlags(name, &denoiser_settings_.stages, bit); };
         slider("surfaces per path", realtime_settings_.bounces, 1, kMaxRealtimeBounces);
-        slider("light rays from later surfaces", realtime_settings_.light_rays, 0, 2);
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
+        ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
             slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
@@ -917,9 +917,8 @@ bool ModelScene::set_realtime(std::string_view name, float value)
 {
     const auto count = [&](int least, uint32_t most) { return static_cast<uint32_t>(whole(value, least, static_cast<int>(most))); };
     if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
-    else if (name == "rt_noise") realtime_settings_.noise = static_cast<NoisePattern>(count(0, 1));
     else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
-    else if (name == "rt_light_rays") realtime_settings_.light_rays = count(0, 2);
+    else if (name == "rt_later_sky") realtime_settings_.later_sky_rays = value != 0.0f;
     else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
     else if (name == "rt_sum") add_up_ = value != 0.0f;
     else if (name == "denoise") denoise_ = value != 0.0f;

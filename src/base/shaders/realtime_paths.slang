@@ -9,7 +9,6 @@
 import environment;
 import gbuffer;
 import material_split;
-import noise_pattern;
 import path_surface;
 import pathtrace;       // mis_weight, broken, add_to; not its bindings
 import pbr;
@@ -56,52 +55,27 @@ bool is_blocked(RealtimeFrame* f, float3 origin, float3 direction, inout uint ga
     return result;
 }
 
-float brightness(float3 light) { return dot(light, float3(0.2126, 0.7152, 0.0722)); }
-
-// The directions a ray towards a light may take, and what it would bring if
-// nothing is in the way.
-struct LightRay {
-    float3 direction;
-    float3 light;
-};
-
-LightRay sun_ray(RealtimeFrame* f, PathSurface p, float3 v, float2 u)
-{
-    LightRay ray = {f->paths.to_sun.xyz, float3(0)};
-    if (f->paths.to_sun.w > 0) ray.direction = towards_sun(ray.direction, f->paths.to_sun.w, u);
-    const float cosine = dot(p.surface.n, ray.direction);
-    if (cosine > 0 && dot(p.geometric_normal, ray.direction) > 0) ray.light = brdf(p.surface, v, ray.direction) * f->paths.sun_light.rgb * cosine;
-    return ray;
-}
-
 // book-begin: light-rays
-// Light from the sun and the sky at a surface that a path has reached. With
-// one ray for both, the one that promises more is chosen more often, and
-// what it brings is divided by its chance: right on average.
+// Light at a surface that a path has reached: a ray to the sun and, if
+// wanted, one to the sky. Without that one the path finds the sky by itself,
+// when it leaves in the direction of a gap.
 float3 light_at(RealtimeFrame* f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up)
 {
-    LightRay sun = sun_ray(f, p, v, float2(random_next(random), random_next(random)));
-    LightRay sky = {float3(0, 1, 0), float3(0)};
-    const uint rays = f->options.w;
-    if (rays > 0 && f->paths.sun_light.w > 0) {
+    float3 light = 0;
+    float3 to_sun = f->paths.to_sun.xyz;
+    if (f->paths.to_sun.w > 0) to_sun = towards_sun(to_sun, f->paths.to_sun.w, float2(random_next(random), random_next(random)));
+    const float height = dot(p.surface.n, to_sun);
+    if (any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0 && !is_blocked(f, origin, to_sun, gave_up)) {
+        light += brdf(p.surface, v, to_sun) * f->paths.sun_light.rgb * height;
+    }
+    if (f->options.z > 0 && f->paths.sun_light.w > 0) {
         const EnvironmentSample e = environment_sample(f->paths.environment, float2(random_next(random), random_next(random)));
         const float cosine = dot(p.surface.n, e.direction);
-        if (e.pdf > 0 && cosine > 0 && dot(p.geometric_normal, e.direction) > 0) {
+        if (e.pdf > 0 && cosine > 0 && dot(p.geometric_normal, e.direction) > 0 && !is_blocked(f, origin, e.direction, gave_up)) {
             const float weight = f->paths.options.z == kSkyTwice ? 1 : mis_weight(e.pdf, brdf_pdf(p.surface, v, e.direction));
-            sky.direction = e.direction;
-            sky.light = brdf(p.surface, v, e.direction) * e.light * (f->paths.sun_light.w * cosine * weight / e.pdf);
+            light += brdf(p.surface, v, e.direction) * e.light * (f->paths.sun_light.w * cosine * weight / e.pdf);
         }
     }
-    const float from_sun = brightness(sun.light), from_sky = brightness(sky.light);
-    if (rays == 1 && from_sun > 0 && from_sky > 0) {
-        const float share = clamp(from_sun / (from_sun + from_sky), 0.1, 0.9);
-        const bool to_sun = random_next(random) < share;
-        sun.light *= to_sun ? 1 / share : 0;
-        sky.light *= to_sun ? 0 : 1 / (1 - share);
-    }
-    float3 light = 0;
-    if (any(sun.light > 0) && !is_blocked(f, origin, sun.direction, gave_up)) light += sun.light;
-    if (any(sky.light > 0) && !is_blocked(f, origin, sky.direction, gave_up)) light += sky.light;
     return light;
 }
 // book-end: light-rays
@@ -120,7 +94,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
     float3 light = 0, through = 1;
     distance_to_hit = 0;
     Cone cone = {0, cone_from(found)};
-    bool sky_ray_too = f->options.z > 0;    // from the surface the path leaves, a ray was sent to the sky as well
+    bool sky_ray_too = f->options.y > 0;    // from the surface the path leaves, a ray was sent to the sky as well
 
     for (uint i = 1; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
         Hit hit = {};
@@ -152,7 +126,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         const float3 v = -direction;
         origin = p.position + p.geometric_normal * leaving_offset(p.position, origin);
         light += through * light_at(f, p, v, origin, random, gave_up);
-        sky_ray_too = f->options.w > 0;
+        sky_ray_too = f->options.z > 0;
 
         const float3 u = float3(random_next(random), random_next(random), random_next(random));
         const BrdfSample b = brdf_sample(p.surface, v, u);
@@ -206,9 +180,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     const uint frame = f->paths.options.z == kFrozenNoise ? 0 : f->options.x;
     Random random = random_start(pixel, frame + f->paths.options.y * 0x9E3779B9u);
     float u[7];
-    for (uint i = 0; i < 7; ++i) {
-        u[i] = f->options.y == 0 ? random_next(random) : pattern(pixel, frame + f->paths.options.y * 4096, i);
-    }
+    for (uint i = 0; i < 7; ++i) u[i] = random_next(random);
     const float3 v = normalize(f->paths.view.camera.xyz - g.position);
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, f->paths.view.camera.xyz);
     uint gave_up = 0;
@@ -232,7 +204,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
         diffuse = (brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * light;
         specular = brdf_specular(s, v, b.direction) * light;
     }
-    if (f->options.z > 0 && f->paths.sun_light.w > 0) {
+    if (f->options.y > 0 && f->paths.sun_light.w > 0) {
         const EnvironmentSample e = environment_sample(f->paths.environment, float2(u[5], u[6]));
         const float cosine = dot(s.n, e.direction);
         if (e.pdf > 0 && cosine > 0 && dot(g.geometric_normal, e.direction) > 0 && !is_blocked(f, origin, e.direction, gave_up)) {

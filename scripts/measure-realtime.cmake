@@ -41,11 +41,11 @@ set(cases
     "court:as it is:"
     "court:two surfaces:rt_bounces=2"
     "court:six surfaces:rt_bounces=6"
-    "court:both light rays:rt_light_rays=2"
+    "court:sky rays from later surfaces:rt_later_sky=1"
     "court:no sky ray:rt_sky_ray=0"
     "court:no denoiser:denoise=0"
-    "court:random numbers:rt_noise=0"
     "court:three filter passes:denoise_passes=3"
+    "court:triangles in seven pieces:fast=0"
     "court:shadow rays only:renderer=0")
 file(MAKE_DIRECTORY ${OUT})
 set(number 0)

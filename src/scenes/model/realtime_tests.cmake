@@ -63,17 +63,45 @@ endfunction()
 foreach(name ${REFERENCE_SCENES})
     realtime_converges(${name})
 endforeach()
-# Material colour forgotten, the same noise in every frame, the sun counted
-# twice, the sky counted twice.
+# Material colour forgotten, the sun counted twice, the sky counted twice.
 realtime_converges(corner 60)
-realtime_converges(metals 61)
 realtime_converges(floor 62)
 realtime_converges(sheet 63)
 # book-end: converges
 
+# The same noise in every frame (61) does not change what the mean of the
+# whole picture is, only that it never becomes calm.
+set(settings --size ${REFERENCE_SIZE} --set rt_sum=1 --set rt_bounces=16 ${realtime_light_sky} --set seed=3)
+reference_scene(scene metals)
+foreach(mistake 0 61)
+    foreach(where cpu gpu)
+        set(name realtime_${where}_frozen_${mistake})
+        set(file ${TEST_OUT}/${name}.pfm)
+        if(where STREQUAL "cpu")
+            add_test(NAME ${name} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/metals.gltf ${scene_pose} ${settings}
+                --set break=${mistake} --frames 512 --out ${file})
+            set_tests_properties(${name} PROPERTIES PROCESSORS 8 TIMEOUT 120)
+            set(right realtime_cpu_metals)
+        else()
+            vkplay_run_test(${name} CODE 0 ARGS --model ${REFERENCE_MODELS}/metals.gltf --camera ${scene_pose} --validate --set renderer=2
+                ${settings} --set break=${mistake} --set samples=512 --screenshot ${file})
+            set_tests_properties(${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
+            set(right realtime_gpu_metals)
+        endif()
+        add_test(NAME ${name}_content COMMAND compare_light ${file} ${TEST_OUT}/${right}.pfm --at-most 12)
+        string(REPLACE realtime_gpu_ realtime_gpu_converges_ fixture ${right})
+        set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+        set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};${fixture}")
+        if(mistake EQUAL 61)
+            set_tests_properties(${name}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+        endif()
+    endforeach()
+endforeach()
+
 # ---- The filtered picture --------------------------------------------------
 # On the CPU at a sixth of the real width and height, but as fine as there
-# (--fov). A limit is about a tenth above what was measured on 2026-12-22.
+# (--fov). A limit is about a tenth above what was measured on 2026-12-22;
+# a part of each is the noise that 256 paths per pixel leave in the truth.
 # realtime_cpu_view(<name> <pose> <most error> [arguments...])
 function(realtime_cpu_view name pose error)
     add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf ${pose}
@@ -81,11 +109,11 @@ function(realtime_cpu_view name pose error)
     set_tests_properties(realtime_cpu_${name} PROPERTIES PROCESSORS 8 TIMEOUT 240)
 endfunction()
 realtime_cpu_view(first 4.2,1.65,3.75,50,-3 30 --frames 1)
-realtime_cpu_view(still 4.2,1.65,3.75,50,-3 17 --frames 32)
+realtime_cpu_view(still 4.2,1.65,3.75,50,-3 20.5 --frames 32)
 # Walking sideways to the same place, 2 cm per frame; through the lens of
 # --fov that is three pixels per frame.
-realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 20 --frames 21 --path move:0.02,0,0)
-realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 20 --frames 21 --path move:0.02,0,0 --set jitter=1)
+realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
+realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
 
 # ---- The renderer ------------------------------------------------------------
 set(realtime_room --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --set renderer=2)

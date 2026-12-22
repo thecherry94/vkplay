@@ -110,7 +110,6 @@ public:
         s.paths.most_light = 0;
         s.paths.mistake = 0;
         s.paths.features = 0;
-        s.paths.noise = NoisePattern::Independent;
         s.paths.seed = 77;
         const CpuImage emission = emission_;
         in_sum_ = 0;
@@ -172,7 +171,7 @@ private:
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), 0, 0},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles},
-            .options = {frame, static_cast<uint32_t>(s.noise), s.sky_ray ? 1u : 0u, s.light_rays},
+            .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
         };
         std::atomic<uint32_t> dropped_now = 0;
         cpu_dispatch(cs_paths, extent_, [&](const auto& go) {
@@ -272,7 +271,7 @@ int main(int argc, char** argv)
     const RealtimeSettings p;
     const DenoiserSettings d;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
-    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_noise", static_cast<float>(p.noise)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_light_rays", as_float(p.light_rays)},
+    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light}});
     FastChoice fast;
@@ -316,8 +315,8 @@ int main(int argc, char** argv)
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                              .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
-        .paths = {.bounces = count("rt_bounces"), .noise = static_cast<NoisePattern>(count("rt_noise")), .sky_ray = set["rt_sky_ray"] != 0,
-                  .light_rays = count("rt_light_rays"), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
+        .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0,
+                  .later_sky_rays = set["rt_later_sky"] != 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},

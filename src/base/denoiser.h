@@ -27,7 +27,7 @@ struct DenoiserSettings {
     uint32_t stages = kAllDenoiseStages;
     uint32_t most_frames = 32;      // in the mean. More: calmer and slower to react
     uint32_t passes = 4;            // of the filter, each reaching twice as far
-    float difference = 2.0f;        // how unlike a neighbour may be, in standard deviations
+    float difference = 3.0f;        // how unlike a neighbour may be, in standard deviations
     float old_light = 3.0f;         // how far old light may be off, in standard errors, before it counts as changed
     uint32_t mistake = 0;           // a deliberate one, see denoise.slang
 };
