@@ -139,7 +139,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `denoise_passes`, `denoise_difference`, `denoise_old_light`. The faster paths are on unless
   `rt_sum=1` or `fast=0`. Views 9-11 the raw light (diffuse, specular, sun),
   12-14 filtered, 15 frames in the mean, 16 noise left, 17 mirrored distance.
-  Mistakes 60-63 (paths), 64-70 (denoiser).
+  Mistakes 60-63, 142 (paths), 64-71 (denoiser).
 - `lights` (1): every surface aims at a lamp on purpose (`light_list.h`), weighed against finding
   it by chance; `rt_light_candidates` (4) points are looked at first at the visible surface,
   `rt_later_candidates` (1) at later ones; `light_candidates` for `renderer=1`. `light_regions`
@@ -156,8 +156,12 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   reference. Mistakes 130-136.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
-- Animated glTF files move by themselves; `animate` is the speed, `time` holds the clock for a
-  picture. `night_alley_moving.gltf` is the lane with a little wind.
+- Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
+  the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
+  of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
+  who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
+- `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
+  (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.1 ms per figure.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
   `--paths N` tells what perfect light would bring. Look at the court **and** the lane: a saving
   that was harmless in one doubled the swimming in the other.
@@ -277,6 +281,8 @@ small module (plain structs, free functions); no structure ahead of need.
 - Meshes are counter-clockwise seen from outside; pipelines cull back
   faces with `FRONT_FACE_COUNTER_CLOCKWISE`. Texture coordinate (0, 0) is
   the image's top-left corner.
+- Shading normals go through `seen_normal` (`pbr.slang`), once per way to a surface. After changing it remake
+  the references `bumps`, `relief`, `sheet` and all film truths.
 - Shaders read vertices, objects and materials only through the functions of
   `scene_data.slang`; normal maps through `normal_from_map` (z is not stored).
 - Colour textures are BC7 sRGB (small ones stay `R8G8B8A8_SRGB`) with a full mip chain; shaders
@@ -314,6 +320,8 @@ small module (plain structs, free functions); no structure ahead of need.
 - Shaders are Slang, next to the scene that uses them, compiled by `slangc`
   at build time to `<exe dir>/shaders/<name>.spv` (file names must be unique
   across scenes); entry points keep their names. Load with `shader_load`.
+- A deliberate mistake must be seen to change the picture before its test counts, and a repair needs two
+  tests: that it repairs, and that it leaves alone what was not broken.
 - Test first: add the failing test (CTest entry, unit test or image check),
   watch it fail, then implement.
 - Image checks assert colours at world points and find the pixels with the
@@ -408,7 +416,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
 | `src/base/bloom.*`, `auto_exposure.*`, `night_sky.*` | The glow of a lens, an eye that adapts, a calculated night |
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
-| `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers |
+| `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
+| `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
@@ -477,14 +487,15 @@ From step 2:
   logged); `model_stats` shows such numbers for any file.
 - Command-line paths outside the system code page do not work on Windows
   (names inside glTF files do).
-- Blended materials are drawn opaque; animations and skins are ignored.
+- Blended materials are drawn opaque. Morph targets, more than four joints per vertex and blending of
+  animations are missing; a damaged part of an animation is left out with a warning.
 - The surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn (no occlusion culling).
 
 From motion and TAA (step 5):
 
-- Things move as rigid pieces; skins and morph targets are ignored.
+- Mirrors do not know how the things seen in them move: mirror images of moving things are late.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From the real-time paths (step 5):
@@ -493,7 +504,8 @@ From the real-time paths (step 5):
   perfect lamp light would hardly calm the picture (`docs/superpowers/research/restir-plan.md`).
   Lost light: 2-3 % with three surfaces per path.
 - Fog: surfaces are lit as if the air were clear, light is scattered once, mirrors show none.
-- Early roulette is the largest source of noise that is left.
+- Early roulette (a path lives on with twice its share of light, `LONGER_LIFE`) costs about 1 % swim.
+  Once its share would save another 0.3 to 0.7 ms and cost 2 to 5 %.
 - The mirror image of the sun is calculated for its centre; a sun of a size
   is not blurred by it. Hollow mirrors are followed as if they were flat.
 - What a mirror shows in a second mirror, and rough metal, still get the old way: filtered
@@ -537,7 +549,7 @@ RenderDoc is installed for frame inspection.
 | 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
-| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things move, the lights stay |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
