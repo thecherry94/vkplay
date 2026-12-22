@@ -67,3 +67,4 @@
 4. [One path per pixel](05-real-time/04-real-time-paths.md)
 5. [From noise to a picture](05-real-time/05-denoising.md)
 6. [Through the lens](05-real-time/06-through-the-lens.md)
+7. [Light in the air](05-real-time/07-light-in-the-air.md)

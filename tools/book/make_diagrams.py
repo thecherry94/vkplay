@@ -940,12 +940,57 @@ def exposure_histogram():
     return d
 
 
+def fog_ray():
+    """One line of sight through the fog, from the side: where cs_scatter in
+    fog.slang puts its points, and which of them the sun reaches."""
+    d = Drawing(148)
+    scale, left, ground = 13.0, 18, 140
+    density, thinning = 0.05, 1 / 8.0                       # per metre at the ground; 1 / height
+    eye, target = (0.0, 1.6), (31.0, 4.0)                   # metres: along the ground, up
+    roof, thick, gap = 7.6, 0.45, (8.0, 17.0)
+    sun = polar(-28)                                        # towards it, in the picture
+    lean = sun[0] / -sun[1]                                 # metres sideways per metre up
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+
+    # The beam: from the gap's edges down to the ground.
+    d.path([(x(gap[0]), y(roof)), (x(gap[1]), y(roof)), (x(gap[1] - lean * roof), y(0)), (x(gap[0] - lean * roof), y(0))], "wash light", True)
+    d.line(x(-1), y(0), x(32), y(0))
+    d.box(x(31), y(roof + thick), 0.8 * scale, (roof + thick) * scale, "solid quiet")
+    for a, b in ((-1.0, gap[0]), (gap[1], 31.8)):
+        d.box(x(a), y(roof + thick), (b - a) * scale, thick * scale, "solid quiet")
+
+    way = math.hypot(target[0] - eye[0], target[1] - eye[1])
+    climb = (target[1] - eye[1]) / way
+    dense = density * math.exp(-eye[1] * thinning)
+    k = climb * thinning
+    whole = dense * (1 - math.exp(-k * way)) / k            # optical depth
+    hidden = 1 - math.exp(-whole)
+    d.line(x(eye[0]), y(eye[1]), x(target[0]), y(target[1]), "line view")
+    count, lit = 9, 0
+    for i in range(count):
+        depth = -math.log(1 - hidden * (i + 0.5) / count)
+        t = -math.log(1 - k * depth / dense) / k
+        px, py = eye[0] + (target[0] - eye[0]) * t / way, eye[1] + climb * t
+        at_roof = px + lean * (roof - py)
+        sees = gap[0] < at_roof < gap[1]
+        lit += sees
+        top = roof + 2.4 if sees else roof
+        d.line(x(px), y(py), x(px + lean * (top - py)), y(top), "line thin light" if sees else "line thin dash quiet")
+        d.dot(x(px), y(py), 4, "solid light" if sees else "solid view")
+    FACTS["fog-ray: opacity, points the sun reaches, of"] = (round(hidden, 2), lit, count)
+    d.dot(x(eye[0]), y(eye[1]), 5)
+    d.text(x(-0.9), y(eye[1]) + 18, "camera", "small")
+    d.text(x(gap[0] - 0.6), y(roof + 2.0), "to the sun", "small light end")
+    d.text(x(26), y(4.0) + 28, "line of sight", "small view middle")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
-    "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram}
+    "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "fog-ray": fog_ray}
 
 
 def all_diagrams():

@@ -1,0 +1,193 @@
+#include "base/fog.h"
+
+#include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
+namespace {
+
+static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 80 + 40 + sizeof(PathEnvironment) && sizeof(FogFrame) % 16 == 0);
+static_assert(offsetof(FogFrame, environment) % 16 == 8);
+
+// Must match Push in shaders/fog.slang.
+struct Push {
+    VkDeviceAddress frame;
+    uint32_t first_row, row_count;
+    int32_t spacing;
+    uint32_t unused;
+};
+
+// Bindings as in shaders/fog.slang.
+constexpr uint32_t kWorld = 6, kFound = 7, kPastFound = 8, kPastMean = 9, kFrom = 10, kTo = 11;
+
+template <typename Use>
+void for_each_image(Fog& fog, Use use)
+{
+    for (GpuImage* image : {&fog.found[0], &fog.found[1], &fog.mean[0], &fog.mean[1], &fog.blurred[0], &fog.blurred[1]}) use(*image);
+}
+
+}   // namespace
+
+FogSettings fog_settings_checked(FogSettings s)
+{
+    const auto within = [](float x, float least, float most, float otherwise) { return std::isfinite(x) ? std::clamp(x, least, most) : otherwise; };
+    s.density = within(s.density, 0.0f, 10.0f, 0.0f);
+    s.height = within(s.height, 0.1f, 1e5f, 10.0f);
+    s.forward = within(s.forward, -0.9f, 0.9f, 0.0f);
+    s.frames = std::clamp(s.frames, 1u, kMaxFogFrames);
+    s.passes = std::min(s.passes, kMaxFogPasses);
+    return s;
+}
+
+VkExtent2D fog_size(VkExtent2D picture) { return {(picture.width + 1) / 2, (picture.height + 1) / 2}; }
+
+std::vector<PathBand> fog_bands(VkExtent2D fog)
+{
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (2 * uint64_t{std::max(fog.width, 1u)});
+    const uint32_t most = static_cast<uint32_t>(std::max<uint64_t>(rows / 8 * 8, 8));   // whole groups of 8x8
+    std::vector<PathBand> bands;
+    for (uint32_t row = 0; row < fog.height; row += most) bands.push_back({row, std::min(most, fog.height - row), 0});
+    return bands;
+}
+
+FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const ViewRays* previous, const PathLight& light, const PathScene& scene,
+                   uint32_t frame)
+{
+    const ViewRays& before = previous ? *previous : view;
+    return {
+        .view = view,
+        .previous = before,
+        .moved = glm::vec4(glm::vec3(view.camera) - glm::vec3(before.camera), 0.0f),
+        .light = light,
+        .medium = {s.density, 1.0f / s.height, s.forward, 0.0f},
+        .options = {frame, previous ? 1u : 0u, s.frames, s.mistake},
+        .vertices = scene.vertices,
+        .indices = scene.indices,
+        .instances = scene.instances,
+        .materials = scene.materials,
+        .environment = scene.environment,
+    };
+}
+
+bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out)
+{
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    for (uint32_t i = kWorld; i <= kTo; ++i) {
+        bindings.push_back({
+            .binding = i,
+            .descriptorType = i == kWorld ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
+                              : i == kTo  ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
+                                          : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorCount = 1,
+            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        });
+    }
+    if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
+        !pass_layout_create(gpu, textures, out.set_layout, sizeof(Push), out.layout)) {
+        return false;
+    }
+    for (GpuBuffer& frame : out.frames) {
+        if (!buffer_create(gpu, sizeof(FogFrame), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, frame)) return false;
+    }
+    return compute_pipeline_create(gpu, "fog.spv", "cs_scatter", out.layout, out.scatter) &&
+           compute_pipeline_create(gpu, "fog.spv", "cs_remember", out.layout, out.remember) &&
+           compute_pipeline_create(gpu, "fog.spv", "cs_blur", out.layout, out.blur) &&
+           compute_pipeline_create(gpu, "fog.spv", "cs_apply", out.layout, out.apply);
+}
+
+bool fog_resize(Gpu& gpu, VkExtent2D picture, Fog& fog)
+{
+    for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
+    fog.fresh = true;
+    if (picture.width == 0) return true;
+    bool ok = true;
+    for_each_image(fog, [&](GpuImage& image) {
+        ok = ok && image_create(gpu, {.extent = fog_size(picture), .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, image);
+    });
+    return ok;
+}
+
+void fog_destroy(Gpu& gpu, Fog& fog)
+{
+    for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
+    for (GpuBuffer& frame : fog.frames) buffer_destroy(gpu, frame);
+    for (VkPipeline pipeline : {fog.scatter, fog.remember, fog.blur, fog.apply}) {
+        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
+    if (fog.layout) vkDestroyPipelineLayout(gpu.device, fog.layout, nullptr);
+    if (fog.set_layout) vkDestroyDescriptorSetLayout(gpu.device, fog.set_layout, nullptr);
+    fog = {};
+}
+
+// book-begin: draw
+void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+              const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings)
+{
+    const VkExtent2D size = fog.mean[0].extent;
+    const FogSettings s = fog_settings_checked(settings);
+    if (!fog.mean[0].image || s.density == 0.0f) return;
+    const uint32_t past = fog.newest, now = 1 - fog.newest;
+    const bool remembers = !fog.fresh && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
+    const FogFrame data = fog_frame(s, view, remembers ? &fog.view : nullptr, light, scene, frame);
+    buffer_write(gpu, fog.frames[slot], &data, sizeof(data));
+
+    if (fog.fresh) for_each_image(fog, [&](const GpuImage& image) { image_to_general(cmd, image); });
+    // The previous frame's passes must be done with the images written now,
+    // and whoever has lit the picture with that.
+    compute_barrier(cmd);
+
+    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+        .accelerationStructureCount = 1,
+        .pAccelerationStructures = &scene.tlas,
+    };
+    const VkWriteDescriptorSet world = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = &tlas,
+        .dstBinding = kWorld,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+    };
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fog.layout, 0, 1, &scene.textures, 0, nullptr);
+    gbuffer_push(cmd, fog.layout, 1, gbuffer, hdr, {&world, 1});
+
+    // One pass over a picture. Images bound for an earlier pass stay bound.
+    const auto pass = [&](VkPipeline pipeline, VkExtent2D extent, std::span<const PathBand> bands, int32_t spacing, std::initializer_list<PassImage> images) {
+        pass_images_push(cmd, fog.layout, images);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        for (const PathBand& band : bands) {
+            const Push push = {buffer_address(gpu, fog.frames[slot]), band.first_row, band.row_count, spacing, 0};
+            vkCmdPushConstants(cmd, fog.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+        }
+        compute_barrier(cmd);
+    };
+    const PathBand everything[] = {{0, size.height, 0}}, picture[] = {{0, hdr.extent.height, 0}};
+
+    uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
+    pass(fog.scatter, size, fog_bands(size), 0, {{kTo, &fog.found[now], true}});
+    gpu_timer_end(timers, cmd, timer);
+
+    timer = gpu_timer_begin(timers, cmd, "fog filter");
+    pass(fog.remember, size, everything, 0,
+         {{kFound, &fog.found[now]}, {kPastFound, &fog.found[past]}, {kPastMean, &fog.mean[past]}, {kTo, &fog.mean[now], true}});
+    const GpuImage* found = &fog.mean[now];
+    for (uint32_t i = 0; i < s.passes; ++i) {
+        pass(fog.blur, size, everything, 1 << i, {{kFrom, found}, {kTo, &fog.blurred[i % 2], true}});
+        found = &fog.blurred[i % 2];
+    }
+    gpu_timer_end(timers, cmd, timer);
+
+    timer = gpu_timer_begin(timers, cmd, "fog mix");
+    pass(fog.apply, hdr.extent, picture, 0, {{kFrom, found}});
+    gpu_timer_end(timers, cmd, timer);
+
+    fog.newest = now;
+    fog.fresh = false;
+    fog.view = view;
+}
+// book-end: draw

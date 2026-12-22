@@ -19,6 +19,7 @@ add_library(vkplay_base STATIC
     dlss.cpp
     dlss_rr.cpp
     fast_paths.cpp
+    fog.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
@@ -157,11 +158,13 @@ add_test(NAME path_plan COMMAND test_path_plan)
 # The denoiser on a small world whose light is known. Its shaders run on the
 # CPU, for which a debug build is too slow without optimisation.
 add_subdirectory(tests/denoiser)
+# The same for the fog, in a world of one box.
+add_subdirectory(tests/fog)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang)
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
