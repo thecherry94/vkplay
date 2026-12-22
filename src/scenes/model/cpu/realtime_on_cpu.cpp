@@ -6,6 +6,8 @@
 // with rays instead of the rasterizer (draw_gbuffer.slang).
 //   realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]...
 //     --size WxH            of the picture
+//     --fov <degrees>       vertical field of view, 60 by default. With a sixth of the height of the
+//                           real picture, 11 makes pixels as fine as there
 //     --set name=value      a setting of the model scene, as far as it has to do with this
 //     --environment <file>  light from a photograph (.hdr)
 //     --frames N            pictures to calculate; the last one counts
@@ -21,12 +23,12 @@
 // (base/tests/picture_error.h).
 #include "base/camera.h"
 #include "base/camera_path.h"
-#include "base/denoiser.h"
 #include "base/image_io.h"
 #include "base/motion.h"
 #include "base/pfm.h"
 #include "base/platform.h"
 #include "base/realtime_paths.h"
+#include "base/tests/denoiser_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
@@ -36,22 +38,15 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <string>
-#include <thread>
 #include <vector>
 
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
 ENTRY(cs_gbuffer);
 ENTRY(cs_paths);
 ENTRY(cs_compose);
-ENTRY(cs_accumulate);
-ENTRY(cs_repair);
-ENTRY(cs_filter);
-ENTRY(cs_sun);
 #undef ENTRY
-using Entry = void (*)(CpuGroups*, void*, void*);
 
 namespace {
 
@@ -60,27 +55,6 @@ struct ImportedGlobals {
     void* unused[4];
     const CpuScene* scene;
 };
-struct GBufferImages {
-    CpuImage *depth, *base_metal, *normal, *geometric_normal, *rough_occlusion;
-};
-
-// A picture's worth of 8x8 groups, rows of them to whichever thread is free.
-void run(Entry entry, VkExtent2D extent, const std::function<void(const std::function<void(void*)>&)>& with_globals)
-{
-    std::atomic<uint32_t> next = 0;
-    const auto work = [&] {
-        with_globals([&](void* globals) {
-            for (uint32_t row = next++; row * 8 < extent.height; row = next++) {
-                CpuGroups groups = {{0, row, 0}, {(extent.width + 7) / 8, row + 1, 1}};
-                entry(&groups, nullptr, globals);
-            }
-        });
-    };
-    std::vector<std::thread> threads;
-    for (uint32_t i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) threads.emplace_back(work);
-    for (std::thread& t : threads) t.join();
-}
-
 struct Settings {
     RealtimeSettings paths;
     DenoiserSettings denoiser;
@@ -91,7 +65,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(const Scene& scene, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), cpu_scene_{scene.nodes.data(), scene.triangles.data(), scene.textures.data()}
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), cpu_scene_{scene.nodes.data(), scene.triangles.data(), scene.textures.data()}
     {
         scene_ = {
             .vertices = address(scene.data.vertices),
@@ -104,12 +78,7 @@ public:
         hdr = half;
         diffuse_light = specular_light = half;
         sun_visibility = full;
-        depth_ = base_metal_ = normal_ = geometric_normal_ = rough_occlusion_ = full;
-        motion_ = half;
         sum = full;
-        for (Memory& m : memory_) m.guide = m.diffuse = m.specular = m.spread = m.quick = rubbish(half);
-        for (int i = 0; i < 2; ++i) diffuse_[i] = specular_[i] = rubbish(half);
-        sun_out_ = full;
     }
 
     // The camera's next picture. since_cut: 0 = nothing of the past may be used.
@@ -119,8 +88,11 @@ public:
         trace(since_cut, s);
         in_sum_ = s.add_up ? in_sum_ + 1 : 0;
         if (s.denoise && !s.add_up) {
-            denoise(since_cut == 0 && s.paths.mistake != 66, s.denoiser);
-            compose(diffuse_[newest_], specular_[newest_], light_.to_sun.w > 0 ? sun_out_ : sun_visibility, memory_[past_].diffuse, s);
+            const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
+                                                             .sun = &sun_visibility, .view = view_, .jitter = jitter_,
+                                                             .sun_has_size = light_.to_sun.w > 0,
+                                                             .reset = since_cut == 0 && s.paths.mistake != 66}, s.denoiser);
+            compose(*r.diffuse, *r.specular, *r.sun, *r.history, s);
         } else {
             compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
         }
@@ -153,16 +125,6 @@ public:
     uint32_t dropped = 0;
 
 private:
-    struct Memory {
-        CpuImage guide, diffuse, specular, spread, quick;
-    };
-    static CpuImage rubbish(CpuImage image)      // must never be used
-    {
-        for (glm::vec4& p : image.pixels) p = glm::vec4(777);
-        return image;
-    }
-    GBufferImages gbuffer() { return {&depth_, &base_metal_, &normal_, &geometric_normal_, &rough_occlusion_}; }
-
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
     {
         const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
@@ -182,19 +144,20 @@ private:
             const PathFrame* frame;
             const MotionCamera* motion;
         } push = {&data, &motion};
-        run(cs_gbuffer, extent_, [&](const auto& go) {
+        cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
             struct {
                 const void* push;
                 void* world;
                 CpuImage *light, *depth, *base_metal, *normal, *geometric_normal, *rough_occlusion, *motion;
-                GBufferImages unused;
+                CpuGBufferImages unused;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &hdr, &depth_, &base_metal_, &normal_, &geometric_normal_, &rough_occlusion_, &motion_,
-                         gbuffer(), {{}, &cpu_scene_}};
+            } globals = {&push, nullptr, &hdr, &gbuffer_.depth, &gbuffer_.base_metal, &gbuffer_.normal,
+                         &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion, &gbuffer_.motion,
+                         CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
         });
         hdr.store();
-        motion_.store();
+        gbuffer_.motion.store();
         emission_ = hdr;
     }
 
@@ -208,7 +171,7 @@ private:
             .options = {frame, static_cast<uint32_t>(s.noise), s.sky_ray ? 1u : 0u, s.light_rays},
         };
         std::atomic<uint32_t> dropped_now = 0;
-        run(cs_paths, extent_, [&](const auto& go) {
+        cpu_dispatch(cs_paths, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {};
             mine.paths.counters = reinterpret_cast<VkDeviceAddress>(counters);
@@ -220,58 +183,15 @@ private:
                 const void* push;
                 void* world;
                 CpuImage *diffuse, *specular, *sun;
-                GBufferImages gbuffer;
+                CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, gbuffer(), {{}, &cpu_scene_}};
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
             dropped_now += counters[0];
         });
         dropped += dropped_now;
         diffuse_light.store();
         specular_light.store();
-    }
-
-    // As denoise() in base/denoiser.cpp.
-    void denoise(bool reset, const DenoiserSettings& settings)
-    {
-        const DenoiserSettings s = denoiser_settings_checked(settings);
-        Memory &past = memory_[past_], &now = memory_[1 - past_];
-        const DenoiseFrame data = {
-            .view = view_,
-            .previous = fresh_ ? view_ : previous_view_,
-            .moved = fresh_ ? glm::vec4(0) : glm::vec4(glm::vec3(view_.camera) - glm::vec3(previous_view_.camera), 0.0f),
-            .jitter = {jitter_, previous_jitter_},
-            .options = {!fresh_ && !reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-            .strength = {s.difference, s.old_light, light_.to_sun.w > 0 ? 1.0f : 0.0f, 0.0f},
-        };
-        const auto pass = [&](Entry entry, int32_t spacing, CpuImage& in_diffuse, CpuImage& in_specular, CpuImage& out_diffuse, CpuImage& out_specular) {
-            const struct {
-                const DenoiseFrame* frame;
-                int32_t spacing;
-                uint32_t unused;
-            } push = {&data, spacing, 0};
-            struct {
-                const void* push;
-                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun;
-                GBufferImages gbuffer;
-            } globals = {&push, &geometric_normal_, &motion_, {&diffuse_light, &specular_light, &sun_visibility},
-                         {&now.guide, &in_diffuse, &in_specular, &now.spread, &now.quick},
-                         {&past.guide, &past.diffuse, &past.specular, &past.spread, &past.quick},
-                         {&now.guide, &out_diffuse, &out_specular, &now.spread, &now.quick}, {&now.diffuse, &now.specular}, &sun_out_, gbuffer()};
-            run(entry, extent_, [&](const auto& go) { go(&globals); });
-            for (CpuImage* image : {&now.guide, &out_diffuse, &out_specular, &now.spread, &now.quick, &now.diffuse, &now.specular}) image->store();
-        };
-        pass(cs_accumulate, 0, diffuse_[0], specular_[0], diffuse_[0], specular_[0]);
-        pass(cs_repair, 0, diffuse_[0], specular_[0], diffuse_[1], specular_[1]);
-        newest_ = 1;
-        for (uint32_t i = 0; (s.stages & kFilterNeighbours) && i < s.passes; ++i, newest_ = 1 - newest_) {
-            pass(cs_filter, 1 << i, diffuse_[newest_], specular_[newest_], diffuse_[1 - newest_], specular_[1 - newest_]);
-        }
-        if (light_.to_sun.w > 0) pass(cs_sun, 0, diffuse_[0], specular_[0], diffuse_[0], specular_[0]);
-        past_ = 1 - past_;
-        fresh_ = false;
-        previous_view_ = view_;
-        previous_jitter_ = jitter_;
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
@@ -281,26 +201,24 @@ private:
         struct {
             const void* push;
             CpuImage *lit, *diffuse, *specular, *sun, *history, *sum;
-            GBufferImages gbuffer;
+            CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, gbuffer(), {{}, &cpu_scene_}};
-        run(cs_compose, extent_, [&](const auto& go) { go(&globals); });
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+        cpu_dispatch(cs_compose, extent_, [&](const auto& go) { go(&globals); });
         hdr.store();
     }
 
     VkExtent2D extent_;
     PathLight light_;
+    CpuGBuffer gbuffer_;
+    CpuDenoiser denoiser_;
     CpuScene cpu_scene_;
     PathScene scene_;
-    CpuImage depth_, base_metal_, normal_, geometric_normal_, rough_occlusion_, motion_, emission_;
-    ViewRays view_, previous_view_;
-    glm::vec2 jitter_ = {}, previous_jitter_ = {};
+    CpuImage emission_;
+    ViewRays view_;
+    glm::vec2 jitter_ = {};
     RealtimeFrame frame_;
     uint32_t in_sum_ = 0;
-    Memory memory_[2];
-    CpuImage diffuse_[2], specular_[2], sun_out_;
-    uint32_t past_ = 0, newest_ = 0;
-    bool fresh_ = true;
 };
 
 Picture exposed(const std::vector<glm::dvec3>& light, VkExtent2D extent, double exposure)
@@ -376,6 +294,7 @@ int main(int argc, char** argv)
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
         else if (option == "--out") out = value;
+        else if (option == "--fov") start.fov_y = static_cast<float>(std::clamp(std::atof(value.c_str()), 1.0, 120.0));
         else if (option == "--environment") environment_file = value;
         else return usage("unknown option");
     }
@@ -403,7 +322,8 @@ int main(int argc, char** argv)
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
-        const CameraPose pose = camera_path_pose(path, start, frame);
+        CameraPose pose = camera_path_pose(path, start, frame);
+        pose.fov_y = start.fov_y;
         if (frame > 0 && camera_path_cuts(path, frame)) {
             since_cut = 0;
             before = pose;

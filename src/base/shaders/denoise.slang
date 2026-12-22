@@ -41,8 +41,8 @@ struct Push {
 [[vk::binding(10, 1)]] Texture2D<float4> guide;             // normal (octahedral), roughness, distance along the viewing direction; 0 = sky
 [[vk::binding(11, 1)]] Texture2D<float4> in_diffuse;        // rgb; a: number of frames, or, in cs_filter, variance
 [[vk::binding(12, 1)]] Texture2D<float4> in_specular;       // the same
-[[vk::binding(13, 1)]] Texture2D<float4> in_spread;         // variance of a single frame's diffuse, specular brightness; z: closeness of what is mirrored
-[[vk::binding(14, 1)]] Texture2D<float4> in_quick;          // brightness, diffuse and specular, over few frames; z: share of the sun, w: its frames
+[[vk::binding(13, 1)]] Texture2D<float4> in_spread;         // variance of a single frame's diffuse, specular brightness; z: closeness of what is mirrored; w: mean diffuse brightness
+[[vk::binding(14, 1)]] Texture2D<float4> in_quick;          // brightness, diffuse and specular, over few frames; z: share of the sun; w: mean specular brightness
 [[vk::binding(15, 1)]] Texture2D<float4> past_guide;        // the same five as the previous frame left them
 [[vk::binding(16, 1)]] Texture2D<float4> past_diffuse;
 [[vk::binding(17, 1)]] Texture2D<float4> past_specular;
@@ -222,7 +222,7 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
     }
 
     // A shadow that has moved on leaves only sun or only shade around here.
-    if (f->strength.z > 0 && quick.w > 0) {
+    if (f->strength.z > 0 && diffuse.a > 0) {
         float least = 1, greatest = 0;
         for (int y = -2; y <= 2; ++y) {
             for (int x = -2; x <= 2; ++x) {
@@ -245,9 +245,9 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
     if (now_specular.a > 0) spread.z = spread.z > 0 ? lerp(spread.z, 1 / (1 + now_specular.a), max(1 / specular.a, 0.1)) : 1 / (1 + now_specular.a);
     quick.x = lerp(quick.x, brightness(now_diffuse), 1 / min(diffuse.a, kQuickFrames));
     quick.y = lerp(quick.y, brightness(now_specular.rgb), 1 / min(specular.a, kQuickFrames));
-    const float sun_count = min(quick.w, kSunFrames - 1);
-    quick.z = lerp(quick.z, now_sun, 1 / (sun_count + 1));
-    quick.w = sun_count + 1;
+    quick.z = lerp(quick.z, now_sun, 1 / min(diffuse.a, kSunFrames));
+    spread.w = brightness(diffuse.rgb);
+    quick.w = brightness(specular.rgb);
 
     out_diffuse[pixel] = diffuse;
     out_specular[pixel] = specular;
@@ -321,51 +321,72 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
     }
     const Centre c = centre_at(pixel, about);
 
-    // The neighbourhood in the fast mean, and the spread that the means of
-    // single pixels had over time.
-    float2 mean = 0, square = 0, spread = 0, weight = 0;
+    // Around this pixel: how the fast mean scatters, how single frames did
+    // over time, and by how much the slow mean is ahead of the fast one.
+    float2 mean = 0, square = 0, spread = 0, lead = 0, lead_square = 0, level_sum = 0, level_square = 0, weight = 0, weight_square = 0;
     for (int y = -2; y <= 2; ++y) {
         for (int x = -2; x <= 2; ++x) {
             const int2 at = int2(pixel) + int2(x, y);
             if (!inside(at)) continue;
             const float2 w = likeness(c, at, guide.Load(int3(at, 0)));
-            const float2 quick = in_quick.Load(int3(at, 0)).xy;
-            mean += w * quick;
-            square += w * quick * quick;
-            spread += w * in_spread.Load(int3(at, 0)).xy;
+            const float4 there = in_spread.Load(int3(at, 0)), quick = in_quick.Load(int3(at, 0));
+            const float2 ahead = float2(there.w, quick.w) - quick.xy;
+            mean += w * quick.xy;
+            square += w * quick.xy * quick.xy;
+            spread += w * there.xy;
+            level_sum += w * float2(there.w, quick.w);
+            level_square += w * float2(there.w, quick.w) * float2(there.w, quick.w);
+            lead += w * ahead;
+            lead_square += w * ahead * ahead;
             weight += w;
+            weight_square += w * w;
         }
     }
-    weight = max(weight, 1e-6);      // the pixel itself always counts 1
+    // The pixel itself always counts 1, so nothing is divided by 0.
+    weight = max(weight, 1e-6);
     mean /= weight;
     square = max(square / weight - mean * mean, 0);
     spread /= weight;
+    if ((f->options.w & 16) != 0) spread = max(spread, in_spread.Load(here).xy);
+    if ((f->options.w & 32) != 0) {
+        const float2 own = float2(in_spread.Load(here).w, in_quick.Load(here).w);
+        const float2 others = max(weight - 1, 1e-6);
+        const float2 m = (level_sum - own) / others, sd = sqrt(max((level_square - own * own) / others - m * m, 0));
+        const float2 dim = select(weight > 3 && own > 0, min((m + 3 * sd) / max(own, 1e-6), 1), float2(1));
+        diffuse.rgb *= dim.x;
+        specular.rgb *= dim.y;
+    }
+    lead /= weight;
+    lead_square = max(lead_square / weight - lead * lead, 0);
 
     // book-begin: anti-lag
     // Light changes: a lamp goes out, the sun moves. The slow mean would show
-    // the old light for half a second. If it is further from what the fast
-    // mean finds around here than chance explains, it is brought back to that
-    // limit, and remembers fewer frames, so that it learns faster.
+    // the old light for half a second. The fast mean knows better but is
+    // noisy; only many pixels together can tell a change from chance. If the
+    // two means differ around here by more than their scatter explains, the
+    // slow one is brought to the level of the fast one, and remembers fewer
+    // frames, so that it learns faster.
     if ((f->options.w & kAntiLag) != 0) {
-        const float2 slow = float2(brightness(diffuse.rgb), brightness(specular.rgb));
-        const float2 reach = f->strength.y * sqrt(square + spread / kQuickFrames) + 1e-4;
-        const float2 kept = clamp(slow, max(mean - reach, 0), mean + reach);
-        const float2 factor = select(slow > 0, kept / max(slow, 1e-6), float2(1));
-        const float2 beyond = abs(slow - kept) / reach;
-        if (diffuse.a > kQuickFrames && beyond.x > 0) {
-            diffuse.rgb *= factor.x;
-            diffuse.a = max(diffuse.a / (1 + beyond.x), kQuickFrames);
+        const float2 chance = sqrt(lead_square * weight_square) / weight + 0.02 * mean + 1e-5;
+        const float2 changed = saturate(abs(lead) / (f->strength.y * chance) - 1);
+        const float2 level = mean / max(mean + lead, 1e-6);
+        if (diffuse.a > kQuickFrames) {
+            diffuse.rgb *= lerp(1, level.x, changed.x);
+            diffuse.a = lerp(diffuse.a, kQuickFrames, changed.x);
         }
-        if (specular.a > kQuickFrames && beyond.y > 0) {
-            specular.rgb *= factor.y;
-            specular.a = max(specular.a / (1 + beyond.y), kQuickFrames);
+        if (specular.a > kQuickFrames) {
+            specular.rgb *= lerp(1, level.y, changed.y);
+            specular.a = lerp(specular.a, kQuickFrames, changed.y);
         }
     }
     // book-end: anti-lag
+    keep_diffuse[pixel] = diffuse;
+    keep_specular[pixel] = specular;
 
     // book-begin: short-history
     // What has just come into view has one frame, and one frame is mostly
-    // noise. A coarse grid of neighbours stands in until there are more.
+    // noise. A coarse grid of neighbours stands in until there are more. Only
+    // in this frame's picture: kept, the blur would stay for many frames.
     const float shortest = min(diffuse.a, specular.a);
     if (shortest < kShortHistory && (f->options.w & kRepairShort) != 0) {
         const int spacing = int(5 - shortest);      // 4, 3, 2 pixels
@@ -386,13 +407,11 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
         }
         if (diffuse.a < kShortHistory) diffuse.rgb = diffuse_sum / total.x;
         if (specular.a < kShortHistory) specular.rgb = specular_sum / total.y;
-        // The spread over time says nothing yet; the one between neighbours does.
-        spread = max(spread, square);
     }
+    // The spread over time says nothing yet; the one between neighbours does.
+    if (shortest < kShortHistory) spread = max(spread, square);
     // book-end: short-history
 
-    keep_diffuse[pixel] = diffuse;
-    keep_specular[pixel] = specular;
     // The mean of n numbers scatters by 1/n of their own variance.
     out_diffuse[pixel] = float4(diffuse.rgb, min(spread.x / diffuse.a, kMost));
     out_specular[pixel] = float4(specular.rgb, min(spread.y / specular.a, kMost));
@@ -420,7 +439,7 @@ void cs_filter(uint3 id : SV_DispatchThreadID)
     }
     const Centre c = centre_at(pixel, about);
     const float2 level = float2(brightness(diffuse.rgb), brightness(specular.rgb));
-    const float2 allowed = f->strength.x * sqrt(max(float2(diffuse.a, specular.a), 0)) + 1e-3 * level + 1e-6;
+    const float2 noise = float2(diffuse.a, specular.a);
     const float reach = max(mirror_reach(c, in_spread.Load(here).z), 0.5);
 
     const float middle = 0.25;
@@ -433,7 +452,11 @@ void cs_filter(uint3 id : SV_DispatchThreadID)
             const float4 d = in_diffuse.Load(int3(at, 0)), s = in_specular.Load(int3(at, 0));
             const float far = length(float2(x, y)) * push.spacing / reach;
             float2 w = likeness(c, at, guide.Load(int3(at, 0))) * (x == 0 || y == 0 ? 0.125 : 0.0625);
-            w *= exp(-abs(float2(brightness(d.rgb), brightness(s.rgb)) - level) / allowed) * float2(1, exp(-far * far));
+            // The noise of both, so that each pixel means as much to the other:
+            // bright places, which are noisier, would lose light to dark ones.
+            const float2 there = float2(brightness(d.rgb), brightness(s.rgb));
+            const float2 allowed = f->strength.x * sqrt(0.5 * (noise + float2(d.a, s.a))) + 1e-3 * (level + there) + 1e-6;
+            w *= exp(-abs(there - level) / allowed) * float2(1, exp(-far * far));
             diffuse_sum += d * float2(w.x, w.x * w.x).xxxy;
             specular_sum += s * float2(w.y, w.y * w.y).xxxy;
             total += w;

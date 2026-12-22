@@ -43,7 +43,7 @@ DenoiserSettings denoiser_settings_checked(DenoiserSettings s)
     s.most_frames = std::clamp(s.most_frames, 1u, kMaxDenoiserFrames);
     s.passes = std::min(s.passes, kMaxFilterPasses);
     s.difference = within(s.difference, 0.0f, 100.0f, 2.0f);
-    s.old_light = within(s.old_light, 0.1f, 100.0f, 2.0f);
+    s.old_light = within(s.old_light, 0.1f, 100.0f, 3.0f);
     return s;
 }
 

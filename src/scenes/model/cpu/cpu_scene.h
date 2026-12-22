@@ -1,25 +1,18 @@
 // What the shaders of the model scene need to run on the CPU, translated to
 // C++ by slangc: a scene in memory, a tree for finding what a ray hits
-// (raytrace.slang), images. Used by path_on_cpu and realtime_on_cpu.
+// (raytrace.slang). Used by path_on_cpu and realtime_on_cpu.
 #pragma once
 
 #include "base/compact_triangles.h"
 #include "base/environment.h"
 #include "base/model.h"
+#include "base/tests/cpu_shader.h"
 
 #include <glm/glm.hpp>
-#include <glm/gtc/packing.hpp>
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <cstring>
 #include <vector>
-
-// What slangc generates for an entry point, see base/tests/probe.h.
-struct CpuGroups {
-    uint32_t first[3], end[3];
-};
 
 // Must match cpu/raytrace.slang.
 struct CpuTriangle {
@@ -38,48 +31,6 @@ struct CpuScene {
     const CpuNode* nodes;
     const CpuTriangle* triangles;
     const CpuTexture* textures;
-};
-
-// Any image of a shader; of a format with fewer numbers the first ones count.
-// Generated code reaches it through this table of functions, in this order
-// (IRWTexture in slangc's C++ prelude).
-struct CpuImage {
-    CpuImage() = default;
-    explicit CpuImage(VkExtent2D extent, bool half_floats = false)
-        : width(extent.width), height(extent.height), half(half_floats), pixels(size_t{extent.width} * extent.height) {}
-    CpuImage(const CpuImage&) = default;
-    CpuImage& operator=(const CpuImage&) = default;
-
-    virtual void get_dimensions() {}
-    virtual void load(const int32_t* at, void* out, size_t size)
-    {
-        const bool inside = at[0] >= 0 && at[1] >= 0 && at[0] < static_cast<int32_t>(width) && at[1] < static_cast<int32_t>(height);
-        const glm::vec4 value = inside ? pixels[static_cast<size_t>(at[1]) * width + static_cast<size_t>(at[0])] : glm::vec4(0);
-        if (!inside) ++faults;
-        std::memcpy(out, &value, size);
-    }
-    virtual void sample() {}
-    virtual void sample_level() {}
-    virtual void* ref_at(const uint32_t* at)
-    {
-        if (at[0] < width && at[1] < height) return &pixels[static_cast<size_t>(at[1]) * width + at[0]];
-        ++faults;
-        static thread_local glm::vec4 nowhere;
-        return &nowhere;
-    }
-    virtual ~CpuImage() = default;
-
-    // What the image's format keeps of what a shader has written.
-    void store()
-    {
-        if (!half) return;
-        for (glm::vec4& p : pixels) p = glm::unpackHalf4x16(glm::packHalf4x16(p));
-    }
-
-    uint32_t width = 0, height = 0;
-    bool half = false;                              // 16-bit floats
-    std::vector<glm::vec4> pixels;
-    static inline std::atomic<uint32_t> faults = 0; // accesses outside a picture, of all images together
 };
 
 struct Scene {

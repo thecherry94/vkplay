@@ -20,7 +20,7 @@ enum DenoiseStage : uint32_t {
     kRepairShort = 2,       // places that have just come into view borrow from around them
     kAntiLag = 4,           // light that has changed replaces the old light sooner
     kMirrorMotion = 8,      // mirrored things are followed as what they are, not with their mirror
-    kAllDenoiseStages = 15,
+    kAllDenoiseStages = 63,
 };
 
 struct DenoiserSettings {
@@ -28,7 +28,7 @@ struct DenoiserSettings {
     uint32_t most_frames = 32;      // in the mean. More: calmer and slower to react
     uint32_t passes = 4;            // of the filter, each reaching twice as far
     float difference = 2.0f;        // how unlike a neighbour may be, in standard deviations
-    float old_light = 2.0f;         // the same for light from earlier frames
+    float old_light = 3.0f;         // how far old light may be off, in standard errors, before it counts as changed
     uint32_t mistake = 0;           // a deliberate one, see denoise.slang
 };
 constexpr uint32_t kMaxDenoiserFrames = 1024, kMaxFilterPasses = 6;
