@@ -115,6 +115,9 @@ make the same ones. A test scene must avoid what is not agreed.
 - The triangle's own plane decides what is above a surface; light from below
   it counts as nothing, even if the shading normal faces it.
 - The back of a sheet with two sides is shaded with the normal turned round.
+- The axes of a normal map are built [in the
+  world](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), which
+  makes a difference on objects stretched unevenly. The scene `relief` has some.
 - Textures are read at their finest level.
 - "At most N bounces" means light scattered up to N times between its source
   and the eye. Light found after the last scattering still counts.
@@ -262,7 +265,9 @@ is that of the whole picture, in the colour where it is largest.
 `panel` and `squares` are the weak ones. Their paths find the light only by
 chance. In `floor` and `sheet` z is small because the regions are allowed
 0.25 %. (Measured before the last bounce was mended, see the chapter before;
-with 16 bounces that changes less than can be found.)
+with 16 bounces that changes less than can be found.) `sphere1`, `squares2`,
+`relief` and `furnace_rough` came later. So far only the CPU has judged the shader
+on them, and found it right.
 
 **The furnaces against white.** What vanishes in white light needs no second
 path tracer. `furnace` is smooth, `furnace_rough` is made of white metals of

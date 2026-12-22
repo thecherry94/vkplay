@@ -183,7 +183,8 @@ void scene_from_model(const ModelData& model, Scene& out)
                 // glTF 2.0: the bitangent is the cross product of normal and
                 // tangent, times w; that is, of both in the world. (A mirror
                 // must mirror it too, and that a cross product does not do.)
-                const dvec3 n = glm::normalize(normal * dvec3(v.normal)), tangent = glm::normalize(linear * dvec3(v.tangent));
+                const auto unit = [](const dvec3& a) { return a / std::max(glm::length(a), 1e-150); };   // 0 where an object is flat
+                const dvec3 n = unit(normal * dvec3(v.normal)), tangent = unit(linear * dvec3(v.tangent));
                 const double side = det < 0.0 ? -v.tangent.w : v.tangent.w;
                 t.corners[k] = {dvec3(world * glm::dvec4(dvec3(v.position), 1.0)), n, tangent, side * glm::cross(n, tangent), dvec2(v.u, v.v)};
             }
