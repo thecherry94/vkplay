@@ -70,25 +70,13 @@ that chose*. It is the old chance per square metre times one factor, stored in t
 table for each group. Whoever weighs a lamp that a bounce has hit asks the region where the
 bounce *began*.
 
-**Lamps in reach of the cache.** Before one lamp is kept, eight are looked at, and
-they lie anywhere in a list of 780 kB. Each look waits for memory. If the 64 pixels
-of an 8×8 block draw from the same 128 slots of the table, what one of them has read
-is there for the others. The slots are drawn anew for each block and each frame, with
-the table's own chances, so every lamp is as likely as before. Nothing has to be
-prepared or stored: the block's number starts a row of random numbers, and that row
-*is* the list of slots.
-
 ## In our code
 
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
 
-A block's lamps:
-
-{{code: src/base/shaders/lights.slang#blocks}}
-
 Each part has a switch, like the other [faster paths](02-faster-paths.md):
-`fast_later_ray`, `fast_visible_ray` and `fast_lamp_blocks`. With
-all of them off the picture is the old one, bit for bit.
+`fast_later_ray` and `fast_visible_ray`. With both off the picture is the old one, bit for
+bit.
 
 Regions and groups are made when the model is loaded:
 
@@ -174,6 +162,11 @@ Without the last look a lamp is found in one way only, by choosing a point on it
 very close to a lamp that way brings rare, extremely bright dots. The two ways with their weights
 exist to prevent just this. It saved 0.4 ms of 11.1. It is gone, and so is the habit of measuring
 noise in one scene.
+
+**Lamps in reach of the cache.** Before one lamp is kept, several are looked at, and they lie
+anywhere in a list of 780 kB, so each look waits for memory. We let the 64 pixels of a block
+draw from the same 128 slots, so that what one of them had read was there for the others. With
+regions, the night lane then took 12.91 ms instead of 12.88. It is gone.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
