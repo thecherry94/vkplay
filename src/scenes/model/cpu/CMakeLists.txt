@@ -39,7 +39,7 @@ add_custom_command(OUTPUT ${realtime_copies}
 add_executable(realtime_on_cpu realtime_on_cpu.cpp)
 target_link_libraries(realtime_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuffer)
-vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_compose)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 foreach(name draw_gbuffer realtime_paths realtime_compose)

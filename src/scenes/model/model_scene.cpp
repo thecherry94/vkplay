@@ -771,6 +771,10 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
     settings.features = fast_;
+    // The mean of many frames is to be exact. And Ray Reconstruction is told of
+    // the mirror, not of what stands in it; with less noise than it expects its
+    // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
+    settings.mirrors = settings.mirrors && !add_up_ && kind_ != UpscalerKind::RayReconstruction;
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
@@ -784,7 +788,8 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
             .hdr = &hdr_,
             .view = view,
             .jitter = jitter_,
-            .sun_has_size = light.to_sun.w > 0.0f,
+            .mirrors = settings.mirrors,
+            .sun_radius = light.to_sun.w,
             .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut,
         };
         denoiser_settings_.mistake = settings.mistake;
@@ -917,6 +922,7 @@ void ModelScene::ui()
         const auto stage = [&](const char* name, uint32_t bit) { ImGui::CheckboxFlags(name, &denoiser_settings_.stages, bit); };
         slider("surfaces per path", realtime_settings_.bounces, 1, kMaxRealtimeBounces);
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
+        ImGui::Checkbox("look through mirrors", &realtime_settings_.mirrors);
         ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
@@ -1012,6 +1018,8 @@ bool ModelScene::set_realtime(std::string_view name, float value)
     const auto count = [&](int least, uint32_t most) { return static_cast<uint32_t>(whole(value, least, static_cast<int>(most))); };
     if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
     else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
+    else if (name == "rt_mirrors") realtime_settings_.mirrors = value != 0.0f;
+    else if (name == "rt_mirror_blur") realtime_settings_.mirror_blur = count(0, 64);
     else if (name == "rt_later_sky") realtime_settings_.later_sky_rays = value != 0.0f;
     else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
     else if (name == "rt_sum") add_up_ = value != 0.0f;

@@ -36,13 +36,16 @@ public:
         CpuImage *diffuse = nullptr, *specular = nullptr, *sun = nullptr;
         ViewRays view = {};
         glm::vec2 jitter = {};
-        bool sun_has_size = false, reset = false;
+        float sun_radius = 0;
+        bool reset = false;
+        // What smooth surfaces show, now and in the previous frame; or none.
+        CpuImage *mirror_place = nullptr, *mirror_normals = nullptr, *past_mirror_place = nullptr, *past_mirror_normals = nullptr;
     };
     struct Result {
         CpuImage *diffuse, *specular, *sun, *history;
     };
 
-    explicit CpuDenoiser(VkExtent2D extent) : extent_(extent), sun_(extent)
+    explicit CpuDenoiser(VkExtent2D extent) : extent_(extent), sun_(extent), no_mirror_(extent)
     {
         CpuImage rubbish(extent, true);         // must never be used
         for (glm::vec4& p : rubbish.pixels) p = glm::vec4(777);
@@ -60,7 +63,7 @@ public:
             .moved = fresh_ ? glm::vec4(0) : glm::vec4(glm::vec3(in.view.camera) - glm::vec3(view_.camera), 0.0f),
             .jitter = {in.jitter, jitter_},
             .options = {!fresh_ && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-            .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, 0.0f},
+            .strength = {s.difference, s.old_light, in.sun_radius, in.mirror_place ? 1.0f : 0.0f},
         };
         const auto pass = [&](CpuEntry entry, int32_t spacing, int from, int to) {
             const struct {
@@ -70,13 +73,14 @@ public:
             } push = {&data, spacing, 0};
             struct {
                 const void* push;
-                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun;
+                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *mirrors[4];
                 CpuGBufferImages gbuffer;
             } globals = {&push, &in.gbuffer->geometric_normal, &in.gbuffer->motion, {in.diffuse, in.specular, in.sun},
                          {&now.guide, &diffuse_[from], &specular_[from], &now.spread, &now.quick},
                          {&past.guide, &past.diffuse, &past.specular, &past.spread, &past.quick},
                          {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick},
-                         {&now.diffuse, &now.specular}, &sun_, CpuGBufferImages(*in.gbuffer)};
+                         {&now.diffuse, &now.specular}, &sun_,
+                         {or_none(in.mirror_place), or_none(in.mirror_normals), or_none(in.past_mirror_place), or_none(in.past_mirror_normals)}, CpuGBufferImages(*in.gbuffer)};
             cpu_dispatch(entry, extent_, [&](const auto& go) { go(&globals); });
             for (CpuImage* image : {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick, &now.diffuse, &now.specular}) image->store();
         };
@@ -84,21 +88,23 @@ public:
         pass(cs_repair, 0, 0, 1);
         int newest = 1;
         for (uint32_t i = 0; (s.stages & kFilterNeighbours) && i < s.passes; ++i, newest = 1 - newest) pass(cs_filter, 1 << i, newest, 1 - newest);
-        if (in.sun_has_size) pass(cs_sun, 0, newest, 1 - newest);
+        if (in.sun_radius > 0) pass(cs_sun, 0, newest, 1 - newest);
         newest_ = 1 - newest_;
         fresh_ = false;
         view_ = in.view;
         jitter_ = in.jitter;
-        return {&diffuse_[newest], &specular_[newest], in.sun_has_size ? &sun_ : in.sun, &now.diffuse};
+        return {&diffuse_[newest], &specular_[newest], in.sun_radius > 0 ? &sun_ : in.sun, &now.diffuse};
     }
 
 private:
+    CpuImage* or_none(CpuImage* image) { return image ? image : &no_mirror_; }
+
     struct Memory {
         CpuImage guide, diffuse, specular, spread, quick;
     };
     VkExtent2D extent_;
     Memory memory_[2];
-    CpuImage diffuse_[2], specular_[2], sun_;
+    CpuImage diffuse_[2], specular_[2], sun_, no_mirror_;
     uint32_t newest_ = 0;
     bool fresh_ = true;
     ViewRays view_ = {};

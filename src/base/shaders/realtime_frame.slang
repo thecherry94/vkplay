@@ -6,7 +6,7 @@ import pathtrace;       // PathFrame
 // Must match RealtimeFrame in realtime_paths.cpp.
 public struct RealtimeFrame {
     public PathFrame paths;     // options.x: surfaces a path touches at most, limits.x: most light it may bring
-    public uint4 options;       // x: number of the frame, y: a sky ray from the visible surface, z: from later ones too
+    public uint4 options;       // x: number of the frame, y: a sky ray from the visible surface, z: from later ones too, w: look through mirrors
     public uint4 show;          // x: debug view, y: number of pictures in the sum, 0: none is wanted
 };
 

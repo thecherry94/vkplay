@@ -46,6 +46,7 @@
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
 ENTRY(cs_gbuffer);
 ENTRY(cs_paths);
+ENTRY(cs_mirrors);
 ENTRY(cs_compose);
 #undef ENTRY
 
@@ -80,6 +81,7 @@ public:
         const CpuImage half(extent, true), full(extent);
         hdr = half;
         diffuse_light = specular_light = half;
+        mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = half;
         sun_visibility = full;
         sum = full;
     }
@@ -93,8 +95,10 @@ public:
         if (s.denoise && !s.add_up) {
             const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
                                                              .sun = &sun_visibility, .view = view_, .jitter = jitter_,
-                                                             .sun_has_size = light_.to_sun.w > 0,
-                                                             .reset = since_cut == 0 && s.paths.mistake != 66}, s.denoiser);
+                                                             .sun_radius = light_.to_sun.w,
+                                                             .reset = since_cut == 0 && s.paths.mistake != 66,
+                                                             .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
+                                                             .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals}, s.denoiser);
             compose(*r.diffuse, *r.specular, *r.sun, *r.history, s);
         } else {
             compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
@@ -109,6 +113,7 @@ public:
         s.view = 0;
         s.paths.most_light = 0;
         s.paths.mistake = 0;
+        s.paths.mirrors = false;
         s.paths.features = 0;
         s.paths.seed = 77;
         const CpuImage emission = emission_;
@@ -125,6 +130,7 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals;
     uint32_t dropped = 0;
 
 private:
@@ -168,13 +174,15 @@ private:
     {
         const RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
         frame_ = {
-            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), 0, 0},
+            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), 0},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles},
-            .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
+            .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.mirrors ? 1u : 0u},
         };
+        std::swap(mirror_place, past_mirror_place);
+        std::swap(mirror_normals, past_mirror_normals);
         std::atomic<uint32_t> dropped_now = 0;
-        cpu_dispatch(cs_paths, extent_, [&](const auto& go) {
+        for (const CpuEntry entry : {cs_paths, cs_mirrors}) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {};
             mine.paths.counters = reinterpret_cast<VkDeviceAddress>(counters);
@@ -185,17 +193,17 @@ private:
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, 0, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct,
+                         0, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
             dropped_now += counters[0];
         });
         dropped += dropped_now;
-        diffuse_light.store();
-        specular_light.store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct}) image->store();
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
@@ -204,10 +212,10 @@ private:
         const RealtimeFrame* push = &frame_;
         struct {
             const void* push;
-            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum;
+            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
         cpu_dispatch(cs_compose, extent_, [&](const auto& go) { go(&globals); });
         hdr.store();
     }
@@ -272,7 +280,7 @@ int main(int argc, char** argv)
     const DenoiserSettings d;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
-                {"rt_clamp", p.most_light}, {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
+                {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)}, {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light}});
     FastChoice fast;
     CameraPose start;
@@ -315,7 +323,7 @@ int main(int argc, char** argv)
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                              .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
-        .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0,
+        .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),

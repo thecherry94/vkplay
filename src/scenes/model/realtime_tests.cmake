@@ -122,6 +122,9 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     # --fov that is three pixels per frame.
     realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
     realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
+    # The pool, walking past it: 8.9, but 13.0 with the light filtered on the
+    # water instead of on what is seen in it (rt_mirrors=0).
+    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 10 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
 endif()
 
 # ---- The renderer ------------------------------------------------------------
@@ -134,18 +137,24 @@ vkplay_run_test(realtime_gpu_small CODE 0 ARGS ${realtime_room} --camera ${realt
 
 # The same picture as on the CPU, noise included, before and after the filter:
 # rays, arithmetic, barriers and bindings are right. No textures in this room.
-foreach(case one:0:1 filtered:1:12)
+# `mirror` looks at a sheet that cs_mirrors looks through.
+reference_scene(scene mirror)
+foreach(case one:0:1 filtered:1:12 mirror:1:12)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 denoise)
     list(GET case 2 frames)
     set(arguments --size 160x96 --frames ${frames} --path move:0.02,0,0 --set denoise=${denoise} --set sun_size=0.53)
     set(file ${TEST_OUT}/realtime_signals_${name})
-    add_test(NAME realtime_cpu_signals_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
-        ${realtime_room_pose} ${arguments} --out ${file}_cpu.pfm)
-    add_test(NAME realtime_cpu_signals_other_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
-        ${realtime_room_pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
-    vkplay_run_test(realtime_gpu_signals_${name} CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} ${arguments}
+    set(model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf)
+    set(pose ${realtime_room_pose})
+    if(name STREQUAL mirror)
+        set(model ${REFERENCE_MODELS}/${scene_file}.gltf)
+        set(pose ${scene_pose})
+    endif()
+    add_test(NAME realtime_cpu_signals_${name} COMMAND realtime_on_cpu ${model} ${pose} ${arguments} --out ${file}_cpu.pfm)
+    add_test(NAME realtime_cpu_signals_other_${name} COMMAND realtime_on_cpu ${model} ${pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
+    vkplay_run_test(realtime_gpu_signals_${name} CODE 0 ARGS --model ${model} --validate --set renderer=2 --camera ${pose} ${arguments}
         --screenshot ${file}_gpu.pfm)
     set_tests_properties(realtime_cpu_signals_${name} realtime_cpu_signals_other_${name} realtime_gpu_signals_${name}
         PROPERTIES FIXTURES_SETUP realtime_signals_${name})

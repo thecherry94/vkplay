@@ -69,7 +69,7 @@ void follow_realtime(VkExtent2D extent, RealtimeSettings settings)
     }
     expect(next_row == extent.height, "the bands cover the picture");
     expect(s.bounces >= 1 && s.bounces <= kMaxRealtimeBounces, "settings within limits");
-    expect(s.bounces == 1 || pixels * realtime_rays(s.bounces, s.later_sky_rays) <= kMaxPathRaysPerFrame, "rays per frame are limited");
+    expect(s.bounces == 1 || pixels * realtime_rays(s.bounces, s.later_sky_rays, s.mirrors) <= kMaxPathRaysPerFrame, "rays per frame are limited");
 }
 
 }   // namespace
