@@ -165,8 +165,8 @@ set_tests_properties(moving_gpu_light_as_on_cpu PROPERTIES FIXTURES_REQUIRED mov
 # Two lamps again, one of which has moved: chosen on purpose or found by
 # chance, the mean of many frames without a filter has the same light. 109: the
 # list has the lamp where it no longer is. few_rays: with all switches that save
-# rays. One ends paths at the last surface (the second here), which asks the
-# list instead; left on with a lamp that moves, 3.9 % of the light were missing.
+# rays. (One that is gone ended paths at the last surface, which asked the list
+# instead: with a lamp that moves, 3.9 % of the light were missing.)
 set(moving_lamps_light 0,1.1,1,0,-10 --size 96x56 --set time=1.3 --set sky=0 --set sun_strength=0 --set rt_sum=1 --set rt_bounces=2)
 set(moving_lamps_model ${CMAKE_SOURCE_DIR}/assets/models/moving_lamps.gltf)
 foreach(case chance:0:0 chosen:1:0 109:1:109 few_rays:1:0)

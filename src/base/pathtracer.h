@@ -103,7 +103,6 @@ struct PathScene {
     LightListRef lights;                                 // may be empty
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
-    bool lamps_move = false;                             // light_list_leaves_out
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point

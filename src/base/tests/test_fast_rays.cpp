@@ -293,7 +293,7 @@ void check_switches()
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
     CHECK(fast_features(choice, false) == 0);
     // The real-time paths have a set of their own; single switches work on it as well.
-    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kFast) == kFast);
+    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == kFast);
     CHECK(fast_set(choice, "fast_roulette", 0) && fast_features(choice, true, kFastRealtime) == (kFastRealtime & ~kEarlyRoulette));
 
     for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
@@ -309,7 +309,6 @@ void check_switches()
         // Moving things: a bit more, exactly when triangles come in one piece.
         const uint32_t moving = fast_possible(f, true, true, true);
         CHECK(moving == (fast_possible(f, true, true) | (f & kCompactHits ? kMovingHits : 0u)));
-        CHECK(fast_possible(f, true, true, true, true) == (moving & ~uint32_t{kNoLastLook}));
         if ((f & ~kAllFast) == 0 && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
 }

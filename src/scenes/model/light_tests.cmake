@@ -63,6 +63,11 @@ foreach(way REFERENCE FAST)
     lamp_picture("cpu;gpu" ${name}_last lamps1 1024 agree ${LAMPS_${way}} light_candidates=8)
     lamp_picture("cpu;gpu" ${name}_last_sphere sphere1 512 agree ${LAMPS_${way}} light_candidates=4)
     lamp_picture("cpu;gpu" ${name}_last_squares squares2 1024 agree ${LAMPS_${way}} light_candidates=4)
+    # A table for each region of the scene.
+    lamp_picture("cpu;gpu" ${name}_regions lamps 1024 agree ${LAMPS_${way}} light_regions=1 light_candidates=2)
+    lamp_picture("cpu;gpu" ${name}_regions_panel panel 1024 agree ${LAMPS_${way}} light_regions=1 light_candidates=2)
+    # What a region prefers is not taken into account.
+    lamp_picture("cpu;gpu" ${name}_break_141 lamps 1024 DIFFER ${LAMPS_${way}} light_regions=1 light_candidates=2 break=141)
     # Deliberate mistakes (lights.slang): lamps counted twice; the angle at the
     # lamp forgotten; all lamps taken for equally likely; the mean of the
     # candidates not taken.

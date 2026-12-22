@@ -87,7 +87,7 @@ struct Settings {
 
 class Renderer {
 public:
-    Renderer(Scene& scene, const LightListData& lights, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
+    Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
         : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_)
     {
         scene_ = {
@@ -98,7 +98,8 @@ public:
             .environment = {address(environment.texels), address(environment.rows), address(environment.columns), environment.size, environment.params},
             .triangles = address(scene.compact.triangles),
             .first_triangles = address(scene.compact.first),
-            .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()), 0},
+            .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()), 0,
+                       reinterpret_cast<VkDeviceAddress>(regions), regions ? 1u : 0u},
         };
         const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
@@ -411,7 +412,7 @@ int main(int argc, char** argv)
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
-                {"lights", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
+                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
@@ -472,7 +473,7 @@ int main(int argc, char** argv)
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
-                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced, light_list_leaves_out(scene.data))},
+                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
@@ -490,11 +491,18 @@ int main(int argc, char** argv)
         std::printf("the list of lights is wrong: %s\n", problem.c_str());
         return 1;
     }
-    static Renderer renderer(scene, lights, environment, extent, light);
+    const LightRegionsData region_data = light_regions_build(lights, scene.data);
+    if (const std::string problem = light_regions_problem(lights, region_data); !problem.empty()) {
+        std::printf("the regions of the lights are wrong: %s\n", problem.c_str());
+        return 1;
+    }
+    const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
+                                                      address(region_data.slots));
+    static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;
-    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, environment, extent, light);
+    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     Noise noise;
     CameraPose before = start;
     uint32_t since_cut = 0;

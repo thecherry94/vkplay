@@ -192,7 +192,6 @@ private:
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool told_about_clock_ = false;
     LightList lights_;          // everything that glows and stands still, for renderers 1 and 2; may be empty
-    bool lamps_move_ = false;   // and something that glows does not
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
@@ -266,6 +265,8 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     bool choose_lights_ = true;                // --set lights: choose lamps on purpose, not only find them by chance
+    std::optional<bool> light_regions_;        // --set light_regions: from a table of the region one stands in
+    bool by_region() const { return light_regions_.value_or(renderer_ == 2); }   // the reference stays simple
     int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
     FastChoice fast_choice_;    // --set fast=..., before create
     uint32_t fast_ = 0;         // FastFeature: what is on
@@ -391,7 +392,6 @@ bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
     light_list_create(gpu, *data_, lights_, break_ == kBreakMovingLamps);
-    lamps_move_ = light_list_leaves_out(*data_);
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -873,10 +873,9 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
-        .lights = light_list_ref(*gpu_, lights_),
+        .lights = light_list_ref(*gpu_, lights_, by_region()),
         .moves = moves(),
         .version = moving_.version,
-        .lamps_move = lamps_move_,
     };
 }
 
@@ -1104,6 +1103,7 @@ void ModelScene::ui()
             ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
             ImGui::BeginDisabled(!choose_lights_);
             ImGui::SliderInt("candidates", &light_candidates_, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
         fast_ui();
@@ -1126,6 +1126,7 @@ void ModelScene::ui()
             ImGui::BeginDisabled(!choose_lights_);
             slider("candidates", realtime_settings_.light_candidates, 0, kMaxLightCandidates);
             slider("candidates of later surfaces", realtime_settings_.later_candidates, 0, kMaxLightCandidates);
+            if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
         ImGui::Checkbox("denoise", &denoise_);
@@ -1267,6 +1268,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "lights") choose_lights_ = value != 0.0f;
+    else if (name == "light_regions") light_regions_ = value != 0.0f;
     else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;
