@@ -1,0 +1,116 @@
+#include "base/compact_triangles.h"
+
+#include "base/log.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+
+namespace {
+
+constexpr float kNoDensity = -100.0f;   // no usable area: always the finest level
+
+glm::vec3 direction_or(glm::vec3 v, glm::vec3 fallback)
+{
+    const float length = glm::length(v);
+    return length > 0.0f && std::isfinite(length) ? v / length : fallback;
+}
+
+// The sphere on an octahedron, unfolded to the square -1 .. 1.
+glm::vec2 fold(glm::vec3 d)
+{
+    d = direction_or(d, glm::vec3(0, 0, 1));
+    d /= std::abs(d.x) + std::abs(d.y) + std::abs(d.z);
+    if (d.z >= 0.0f) return {d.x, d.y};
+    return {(1.0f - std::abs(d.y)) * (d.x >= 0.0f ? 1.0f : -1.0f), (1.0f - std::abs(d.x)) * (d.y >= 0.0f ? 1.0f : -1.0f)};
+}
+
+// Whole numbers around `middle`, so that 0 is stored exactly.
+uint32_t store(float x, int middle)
+{
+    return static_cast<uint32_t>(middle + static_cast<int>(std::lround(std::clamp(x, -1.0f, 1.0f) * static_cast<float>(middle - 1))));
+}
+
+glm::uvec4 bits(glm::vec3 v, uint32_t w)
+{
+    return {std::bit_cast<uint32_t>(v.x), std::bit_cast<uint32_t>(v.y), std::bit_cast<uint32_t>(v.z), w};
+}
+
+}   // namespace
+
+uint32_t pack_normal(glm::vec3 direction)
+{
+    const glm::vec2 e = fold(direction);
+    return store(e.x, 32768) | store(e.y, 32768) << 16;
+}
+
+uint32_t pack_tangent(glm::vec3 direction, float side)
+{
+    const glm::vec2 e = fold(direction);
+    return store(e.x, 32768) | store(e.y, 16384) << 16 | (side < 0.0f ? 1u << 31 : 0u);
+}
+
+uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
+{
+    uint32_t packed = 0;
+    const std::array textures = {m.tex_base_color, m.tex_metal_rough, m.tex_normal, m.tex_emissive};
+    for (size_t i = 0; i < textures.size(); ++i) {
+        if (textures[i] < 0) continue;
+        const TextureData& t = data.textures[static_cast<size_t>(textures[i])];
+        const float side = 0.5f * std::log2(std::max(static_cast<float>(t.width) * static_cast<float>(t.height), 1.0f));
+        packed |= static_cast<uint32_t>(std::clamp(std::lround(side * 16.0f), 0l, 255l)) << (8 * i);
+    }
+    return packed;
+}
+
+// book-begin: compact
+bool compact_triangles(const ModelData& data, CompactTriangles& out)
+{
+    out = {};
+    uint64_t count = 0;
+    for (const Instance& instance : data.instances) count += data.primitives[instance.primitive].index_count / 3;
+    if (count > kMaxCompactTriangles) {
+        log_warn("{} triangles are too many to keep each in one piece (at most {})", count, kMaxCompactTriangles);
+        return false;
+    }
+    out.triangles.reserve(static_cast<size_t>(count));
+    for (const Instance& instance : data.instances) {
+        const Primitive& p = data.primitives[instance.primitive];
+        const glm::mat3 linear(instance.world);
+        const bool mirrored = glm::determinant(linear) < 0.0f;
+        // As in gpu_instance: exists for flattened objects too.
+        const float sign = mirrored ? -1.0f : 1.0f;
+        const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
+                               glm::cross(linear[0], linear[1]) * sign);
+        out.first.push_back(static_cast<uint32_t>(out.triangles.size()));
+        for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
+            glm::vec3 at[3];
+            glm::vec2 uv[3];
+            uint32_t normals[3], tangents[3];
+            for (uint32_t k = 0; k < 3; ++k) {
+                const ModelVertex& v = data.vertices[p.first_vertex + data.indices[p.first_index + i + k]];
+                at[k] = instance.world * glm::vec4(v.position, 1.0f);
+                uv[k] = {v.u, v.v};
+                normals[k] = pack_normal(normal * v.normal);
+                // The shader finds the bitangent from the turned directions,
+                // and a mirror turns a cross product around.
+                tangents[k] = pack_tangent(linear * glm::vec3(v.tangent), v.tangent.w * sign);
+            }
+            const glm::vec3 edge1 = at[1] - at[0], edge2 = at[2] - at[0];
+            const glm::vec2 a = uv[1] - uv[0], b = uv[2] - uv[0];
+            const float area = glm::length(glm::cross(edge1, edge2)), uv_area = std::abs(a.x * b.y - a.y * b.x);
+            const float density = area > 0.0f && uv_area > 0.0f ? 0.5f * std::log2(uv_area / area) : kNoDensity;
+            out.triangles.push_back({
+                .uv01 = {std::bit_cast<uint32_t>(uv[0].x), std::bit_cast<uint32_t>(uv[0].y), std::bit_cast<uint32_t>(uv[1].x),
+                         std::bit_cast<uint32_t>(uv[1].y)},
+                .uv2_density_material = bits({uv[2], std::isfinite(density) ? density : kNoDensity}, p.material),
+                .corner_n0 = bits(at[0], normals[0]),
+                .edge1_n1 = bits(edge1, normals[1]),
+                .edge2_n2 = bits(edge2, normals[2]),
+                .tangents = {tangents[0], tangents[1], tangents[2], 0},
+            });
+        }
+    }
+    return true;
+}
+// book-end: compact

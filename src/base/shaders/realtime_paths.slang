@@ -29,7 +29,7 @@ struct PathsPush {
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specular_light;
 [[vk::binding(9, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> sun_visibility;
 
-static const uint MAX_REALTIME_BOUNCES = 8;     // kMaxRealtimeBounces in realtime_paths.h
+static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint SHORTEN_FROM = 2;             // paths may be ended by chance from this surface on
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
 

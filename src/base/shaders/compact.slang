@@ -1,0 +1,76 @@
+// Triangles as a path wants them: everything about one of them in one piece,
+// already in its place in the world. Written by base/compact_triangles.cpp;
+// both must match.
+module compact;
+
+// book-begin: compact-triangle
+// 96 bytes. The bits of numbers, so that whole numbers can sit in the gaps.
+public struct CompactTriangle {
+    public uint4 uv01;              // texture coordinates of the first and second corner
+    public uint4 uv2_density_material;   // of the third; how fine the texture lies (log2); number of the material
+    public uint4 corner_n0;         // first corner; normal there
+    public uint4 edge1_n1;          // from there to the second
+    public uint4 edge2_n2;          // and to the third
+    public uint4 tangents;          // at the three corners; w unused
+};
+// book-end: compact-triangle
+
+// What is needed at one point of it.
+public struct CompactPoint {
+    public float3 position;
+    public float3 across;           // at right angles to the triangle, twice its area long
+    public float3 normal, tangent, bitangent;
+    public float2 uv;
+    public float density;
+    public uint material;
+};
+
+// book-begin: octahedron
+// A direction in 32 bits: the sphere folded onto an octahedron, and that
+// unfolded to a square. (Cigolle et al., "A Survey of Efficient
+// Representations for Independent Unit Vectors", 2014.)
+float3 unfold(float2 e)
+{
+    float3 d = float3(e, 1 - abs(e.x) - abs(e.y));
+    const float below = max(-d.z, 0);
+    d.x += d.x >= 0 ? -below : below;
+    d.y += d.y >= 0 ? -below : below;
+    return normalize(d);
+}
+// book-end: octahedron
+
+float3 unpack_normal(uint bits)
+{
+    return unfold((float2(bits & 0xffff, bits >> 16) - 32768) / 32767);     // 32768 is exactly 0
+}
+
+// The highest bit says on which side the bitangent is.
+float3 unpack_tangent(uint bits, out float side)
+{
+    side = (bits >> 31) != 0 ? -1 : 1;
+    return unfold((float2(bits & 0xffff, (bits >> 16) & 0x7fff) - float2(32768, 16384)) / float2(32767, 16383));
+}
+
+public CompactPoint compact_point(CompactTriangle t, float2 bary)
+{
+    const float3 weights = float3(1 - bary.x - bary.y, bary);
+    const float3 edge1 = asfloat(t.edge1_n1.xyz), edge2 = asfloat(t.edge2_n2.xyz);
+    CompactPoint p;
+    p.position = asfloat(t.corner_n0.xyz) + bary.x * edge1 + bary.y * edge2;
+    p.across = cross(edge1, edge2);
+    p.uv = weights.x * asfloat(t.uv01.xy) + weights.y * asfloat(t.uv01.zw) + weights.z * asfloat(t.uv2_density_material.xy);
+    p.density = asfloat(t.uv2_density_material.z);
+    p.material = t.uv2_density_material.w;
+    const uint3 normals = uint3(t.corner_n0.w, t.edge1_n1.w, t.edge2_n2.w);
+    p.normal = 0;
+    p.tangent = 0;
+    p.bitangent = 0;
+    for (uint i = 0; i < 3; ++i) {
+        float side;
+        const float3 n = unpack_normal(normals[i]), along = unpack_tangent(t.tangents[i], side);
+        p.normal += weights[i] * n;
+        p.tangent += weights[i] * along;
+        p.bitangent += weights[i] * side * cross(n, along);
+    }
+    return p;
+}

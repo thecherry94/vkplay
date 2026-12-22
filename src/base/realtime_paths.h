@@ -62,7 +62,7 @@ struct RealtimeSettings {
 
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
-constexpr uint32_t kMaxRealtimeBounces = 8;   // MAX_REALTIME_BOUNCES in realtime_paths.slang
+constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realtime_paths.slang
 // Rays per pixel at most: to the sun and the sky from the visible surface;
 // then per bounce one onwards and `light_rays` (at least one) to lights,
 // where the last bounce only looks for the sky.
