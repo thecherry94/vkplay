@@ -330,7 +330,7 @@ int main(int argc, char** argv)
     std::vector<double> noise;
     for (const glm::dvec2& s : spread) {
         const double mean = s.x / samples;
-        if (samples > 1) noise.push_back((s.y / samples - mean * mean) * samples / (samples - 1.0) / (mean * mean + 1e-4));
+        if (samples > 1) noise.push_back((s.y / samples - mean * mean) * samples / (samples - 1.0) / (mean * mean + 1e-6));
     }
     std::sort(noise.begin(), noise.end());
     double noisy = 0;

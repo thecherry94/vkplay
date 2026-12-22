@@ -70,7 +70,8 @@ constexpr int kAllRays = 4095;
 // book-begin: sweep
 // --set sweep=1: another one of these every frame, each timed under its own
 // name. Measured in turns like this, all of them meet the same clock rates
-// and temperatures.
+// and temperatures. 1 leaves out the ray tracing pipelines, 2 has all.
+constexpr size_t kSweepCompute = 10;
 constexpr uint32_t kSweep[] = {
     0,                                                         // the reference
     kSideBySide,                                               // then each idea alone, on top of that one
@@ -153,7 +154,7 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     int rays_ = 0;              // PathFeature and StructureFeature
-    bool sweep_ = false;
+    int sweep_ = 0;
     PathSettings path_settings() const;
 };
 
@@ -234,7 +235,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if ((rays & kMicromaps) && !gpu.micromaps) log_warn("this GPU has no opacity micromaps, going on without");
     if (!accel_build(gpu, *data_, model_, accel_, {.layout = layout, .micromaps = (rays & kMicromaps) != 0})) return false;
 
-    if (sweep_ || (rays & (kCompactHits | kTextureCones))) {
+    if (sweep_ > 0 || (rays & (kCompactHits | kTextureCones))) {
         CompactTriangles compact;
         if (compact_triangles(*data_, compact) && !compact.triangles.empty()) {
             const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -383,8 +384,8 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
         .first_triangles = first_triangles_.buffer ? buffer_address(*gpu_, first_triangles_) : 0,
     };
     PathSettings settings = path_settings();
-    if (sweep_) settings.features = kSweep[frame.index % std::size(kSweep)];
-    const std::string name = sweep_ ? std::format("rays={}", settings.features) : "paths";
+    if (sweep_ > 0) settings.features = kSweep[frame.index % (sweep_ == 1 ? kSweepCompute : std::size(kSweep))];
+    const std::string name = sweep_ > 0 ? std::format("rays={}", settings.features) : "paths";
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, name.c_str());
     pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, scene, view, light, settings, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -567,7 +568,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "rays") rays_ = whole(value, 0, kAllRays);
-    else if (name == "sweep") sweep_ = value != 0.0f;
+    else if (name == "sweep") sweep_ = whole(value, 0, 2);
     else if (name == "furnace") furnace_ = value != 0.0f;
     else return false;
     return true;
