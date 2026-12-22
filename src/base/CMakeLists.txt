@@ -24,6 +24,7 @@ add_library(vkplay_base STATIC
     headless.cpp
     image.cpp
     image_io.cpp
+    light_list.cpp
     load_warnings.cpp
     log.cpp
     mesh_data.cpp
@@ -138,6 +139,11 @@ add_executable(test_fast_rays tests/test_fast_rays.cpp)
 target_link_libraries(test_fast_rays PRIVATE vkplay_base)
 add_test(NAME fast_rays COMMAND test_fast_rays)
 set_tests_properties(fast_rays PROPERTIES FIXTURES_SETUP fast_rays)
+
+add_executable(test_light_list tests/test_light_list.cpp)
+target_link_libraries(test_light_list PRIVATE vkplay_base)
+add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
+set_tests_properties(light_list PROPERTIES FIXTURES_SETUP light_list)
 
 add_executable(test_path_plan tests/test_path_plan.cpp)
 target_link_libraries(test_path_plan PRIVATE vkplay_base)
