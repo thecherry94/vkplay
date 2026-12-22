@@ -48,6 +48,7 @@
 #include "base/tests/denoiser_on_cpu.h"
 #include "base/tests/fog_on_cpu.h"
 #include "base/tests/picture_error.h"
+#include "base/tests/steam_on_cpu.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
 #include <algorithm>
@@ -79,6 +80,8 @@ struct Settings {
     RealtimeSettings paths;
     DenoiserSettings denoiser;
     FogSettings fog;
+    SteamSettings steam;
+    std::vector<Plume> plumes;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -88,7 +91,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -111,7 +114,7 @@ public:
 
     // The camera's next picture, with things where `move` has put them.
     // since_cut: 0 = nothing of the past may be used.
-    void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, const Settings& s)
+    void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double clock, const Settings& s)
     {
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
         if (objects_.moving.version != version_) in_sum_ = 0;
@@ -133,7 +136,10 @@ public:
         } else {
             compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
         }
-        if (s.fog.density > 0 && !s.add_up && s.view == 0) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
+        if (s.add_up || s.view != 0) return;
+        const bool foggy = s.fog.density > 0;
+        if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
+        steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -298,6 +304,7 @@ private:
     const Scene& objects_;      // shared by renderers, so none of them moves anything
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;
+    CpuSteam steam_;
     PathScene scene_;
     CpuImage emission_;
     ViewRays view_;
@@ -415,7 +422,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -478,6 +485,8 @@ int main(int argc, char** argv)
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
                 .passes = count("fog_passes"), .mistake = count("break")},
+        .steam = {.amount = set["steam"]},
+        .plumes = plumes_of_model(argv[1]),
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
@@ -510,10 +519,11 @@ int main(int argc, char** argv)
             before = pose;
         }
         // Once for both renderers: a second time, nothing would have moved.
-        move(scene, set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f), since_cut == 0, count("break"));
-        if (other) other->draw(pose, before, since_cut, other_settings);
+        const double clock = set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f);
+        move(scene, clock, since_cut == 0, count("break"));
+        if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
-        renderer.draw(pose, before, since_cut++, settings);
+        renderer.draw(pose, before, since_cut++, clock, settings);
         if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
         before = pose;
     }
