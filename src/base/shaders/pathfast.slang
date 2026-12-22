@@ -65,13 +65,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         if (i == 0) {
             hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9);
             missed = !hit.found;
-        } else if (i < bounces) {
+        } else {
             bool too_many;
             hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
             gave_up += too_many ? 1 : 0;
             missed = !hit.found && !too_many;
-        } else {
-            missed = !blocked(f->scene, origin, direction, gave_up);
         }
         if (missed && f->sun_light.w > 0) {
             float weight = 1;
@@ -96,7 +94,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         const float3 v = -direction;
         // book-begin: read-cache
         // Others have been here: what they found stands for the rest of the path.
-        // The surface's own glow is not in it; it was added above.
+        // The surface's own glow is not in it; it was added above. Asked at the
+        // last surface too: there the light would be lost otherwise.
         if (has(f, kReadCache) && i > 0) {
             float3 rest;
             if (cache_ends_path(f->cache, p.surface, v, p.position, p.geometric_normal, distance(p.position, origin), found_by_bounce, rest)) {
@@ -106,6 +105,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             }
         }
         // book-end: read-cache
+        if (i == bounces) break;
+
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
 

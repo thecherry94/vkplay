@@ -45,6 +45,23 @@ foreach(name ${REFERENCE_SCENES})
     set_tests_properties(pathtrace_${name}_is_right PROPERTIES FIXTURES_REQUIRED pathtrace_${name})
 endforeach()
 
+# The same without a GPU (cpu/path_on_cpu.cpp), where things glow: a lamp must
+# count however few surfaces a path may touch.
+foreach(name sphere sphere1 squares squares2)
+    reference_scene(scene ${name})
+    list(FIND scene_options "--bounces" at)
+    math(EXPR at "${at} + 1")
+    list(GET scene_options ${at} bounces)
+    foreach(fast 0 1)
+        set(test path_cpu_reference_${name}_fast_${fast})
+        add_test(NAME ${test} COMMAND path_on_cpu ${REFERENCE_MODELS}/${scene_file}.gltf ${scene_pose} ${TEST_OUT}/${test}.pfm
+            --size ${REFERENCE_SIZE} --set sun_strength=0 --set sky=0 --set samples=1024 --set bounces=${bounces} --set fast=${fast})
+        add_test(NAME ${test}_is_right COMMAND reference compare ${TEST_OUT}/${test}.pfm ${REFERENCE_PICTURES}/${name})
+        set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} PASS_REGULAR_EXPRESSION " 0 paths dropped.*wrote" TIMEOUT 180)
+        set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED ${test})
+    endforeach()
+endforeach()
+
 # Deliberate mistakes in the shader, <number of --set break>:<scene>. Fill in
 # the shader's own numbers; src/base/reference/CMakeLists.txt shows which
 # scene is best at which kind of mistake.

@@ -75,7 +75,8 @@ with p the probability of the way that found the direction and q that of the
 other way. The two weights add up to 1, so nothing is counted twice, and
 each way is trusted where it is good. The sample after the last bounce needs
 care: its partner is a ray too. One more ray is therefore sent beyond the
-last surface, only to ask whether the sky is there.
+last surface. Whatever it finds scatters no more light, but sends its own if
+it is the sky or something that glows.
 
 **Ending a path.** At most 16 surfaces. From the fourth on, **Russian
 roulette**: a path that still carries a share s of the light goes on with
@@ -253,6 +254,15 @@ number of terms is right to 0.011.
 1.006 everywhere, even from the empty sky. The light was 0.5, which an
 8-bit picture stores as 188 and which reads back as 0.503. The test now uses
 the value that belongs to 188.
+
+**Lamps that lit nothing.** For a while the ray beyond the last surface asked
+only whether the sky was there. Lamps are found by bouncing alone, so each one
+lost the light of the last bounce. Inside a glowing sphere, with one bounce,
+33 % of the red, 23 % of the green and 41 % of the blue were missing. With the
+usual 8 bounces it was 1.36 % of the blue, and with the 16 that the tests took
+0.05 %, too little to be refused. The independent tracer had it right. But the
+one scene made for counting bounces, `corner2`, has no lamp in it. Now
+`sphere1` and `squares2` do.
 
 ## Further reading
 
