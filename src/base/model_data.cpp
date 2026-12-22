@@ -1,8 +1,10 @@
 #include "base/model_data.h"
 
 #include "base/image_io.h"
+#include "base/load_warnings.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/tangents.h"
 
 #define CGLTF_IMPLEMENTATION
 #ifdef _MSC_VER
@@ -16,15 +18,19 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <initializer_list>
 #include <map>
 #include <memory>
-#include <span>
+#include <set>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <tuple>
 
@@ -32,7 +38,21 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr const char* kSupportedExtensions[] = {"KHR_materials_emissive_strength", "KHR_mesh_quantization"};
+// Extensions a file may ask for. Those for materials and textures can be
+// used in ways we cannot show; that is found out when they are read.
+constexpr std::string_view kKnownExtensions[] = {
+    "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
+    "KHR_materials_dispersion", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_iridescence",
+    "KHR_materials_pbrSpecularGlossiness", "KHR_materials_sheen", "KHR_materials_specular",
+    "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_volume", "KHR_mesh_quantization",
+    "KHR_texture_transform",
+};
+
+bool is_known(const char* extension)
+{
+    return std::find(std::begin(kKnownExtensions), std::end(kKnownExtensions), std::string_view(extension)) !=
+           std::end(kKnownExtensions);
+}
 
 const char* result_text(cgltf_result result)
 {
@@ -155,20 +175,55 @@ constexpr float kMaxNumber = 1e9f;                 // larger coordinates leave n
 constexpr size_t kMaxVertices = 1u << 25;          // 33 million, 1.6 GB
 constexpr size_t kMaxInstances = 1u << 20;
 
+// Which texture coordinates a texture uses, and how it moves them
+// (KHR_texture_transform). Our vertices carry one pair of coordinates, so
+// one mapping per material is applied to them while loading.
+struct UvMapping {
+    int set = 0;
+    glm::mat3x2 transform = glm::mat3x2(1.0f);
+    bool operator==(const UvMapping&) const = default;
+};
+
+// What a primitive needs to know of its material, apart from what the
+// renderer sees.
+struct MaterialUse {
+    UvMapping uv;
+    bool textured = false;
+    bool unlit = false;
+};
+
 struct Loader {
     fs::path file;
     std::string name;   // of the file, for messages
     cgltf_data* data = nullptr;
     ModelData& out;
 
+    LoadWarnings warnings;
+    std::set<std::string, std::less<>> lacking;   // extensions used in a way we cannot show
+
     // (image, srgb, wrap u, wrap v, nearest) -> index in out.textures
     std::map<std::tuple<const cgltf_image*, bool, int, int, bool>, int> texture_index;
-    std::vector<cgltf_image*> texture_images;   // source of each texture
+    std::map<std::string_view, cgltf_image*> image_files;   // the first image that names a file
+
+    // Each picture with the textures made of it.
+    std::vector<std::pair<cgltf_image*, std::vector<int>>> pictures;
+    std::map<const cgltf_image*, size_t> picture_index;
+    std::atomic<size_t> next_picture = 0;
+    std::atomic<bool> pictures_ok = true;
+    std::vector<std::jthread> threads;   // last, so that they end before what they use
+
+    std::vector<MaterialUse> uses;       // per material of the file, then the default
+    std::map<std::pair<uint32_t, std::array<float, 4>>, uint32_t> tinted;   // copies of materials with a vertex colour
+    uint64_t tangent_budget = kTangentBudget;
 
     int texture(const cgltf_texture_view& view, bool srgb);
-    void materials();
-    bool images();
+    void unsupported_extensions(const cgltf_material& source);
+    bool materials();
+    void decode_pictures();
+    void images_begin();
+    bool images_end();
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values);
+    bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
     bool primitive(const cgltf_primitive& source, const char* mesh_name);
     bool scene();
 };
@@ -184,58 +239,170 @@ SamplerDesc::Wrap wrap_mode(cgltf_wrap_mode mode)
 // because the GPU decodes one and not the other.
 int Loader::texture(const cgltf_texture_view& view, bool srgb)
 {
-    if (!view.texture) return -1;
-    if (!view.texture->image) {
-        log_warn("{}: a texture has no PNG or JPEG image; ignored", name);
-        return -1;
-    }
-    if (view.texcoord != 0 || view.has_transform) {
-        log_warn("{}: a second texture coordinate set or a texture transform is ignored", name);
-    }
+    if (!view.texture || !view.texture->image) return -1;
     SamplerDesc sampler;
     if (const cgltf_sampler* s = view.texture->sampler) {
         sampler = {wrap_mode(s->wrap_s), wrap_mode(s->wrap_t), s->mag_filter == cgltf_filter_type_nearest};
     }
     cgltf_image* image = view.texture->image;
+    if (image->uri && std::strncmp(image->uri, "data:", 5) != 0) {
+        image = image_files.try_emplace(image->uri, image).first->second;   // the same file listed twice
+    }
     const auto key = std::make_tuple(image, srgb, int(sampler.u), int(sampler.v), sampler.nearest);
     const auto [it, added] = texture_index.try_emplace(key, static_cast<int>(out.textures.size()));
     if (added) {
         out.textures.push_back({.srgb = srgb, .sampler = sampler});
-        texture_images.push_back(image);
+        const auto [picture, first] = picture_index.try_emplace(image, pictures.size());
+        if (first) pictures.push_back({image, {}});
+        pictures[picture->second].second.push_back(it->second);
     }
     return it->second;
 }
 
-void Loader::materials()
+// book-begin: uv-mapping
+UvMapping uv_mapping(const cgltf_texture_view& view)
+{
+    UvMapping m = {.set = view.texcoord};
+    if (view.has_transform) {
+        const cgltf_texture_transform& t = view.transform;
+        if (t.has_texcoord) m.set = t.texcoord;
+        const float c = std::cos(t.rotation), s = std::sin(t.rotation);
+        // Scaled, then turned, then moved. Columns: what u, v and 1 become.
+        // The extension's formula turns the other way than its own example;
+        // this is the example's way and that of Khronos' viewer.
+        m.transform = glm::mat3x2(c * t.scale[0], -s * t.scale[0], s * t.scale[1], c * t.scale[1], t.offset[0], t.offset[1]);
+    }
+    return m;
+}
+// book-end: uv-mapping
+
+// Extensions that make a material look different from what we draw. Values
+// that change nothing (a clear coat of strength 0) are fine.
+void Loader::unsupported_extensions(const cgltf_material& m)
+{
+    const auto lack = [&](bool used, const char* extension, const char* effect) {
+        if (!used) return;
+        lacking.insert(extension);
+        warnings.add(std::format("{} is not supported, {}", extension, effect), m.name);
+    };
+    const cgltf_pbr_metallic_roughness& pbr = m.pbr_metallic_roughness;
+    // These speak about what is not metal.
+    const bool all_metal = !(m.has_pbr_specular_glossiness && !m.has_pbr_metallic_roughness) &&
+                           (!m.has_pbr_metallic_roughness || (pbr.metallic_factor >= 1.0f && !pbr.metallic_roughness_texture.texture));
+    const auto any = [](const float (&colour)[3], float neutral) {
+        return colour[0] != neutral || colour[1] != neutral || colour[2] != neutral;
+    };
+    const cgltf_specular& s = m.specular;
+    lack(m.has_ior && !all_metal && m.ior.ior != 1.5f, "KHR_materials_ior", "drawn with the usual index of refraction 1.5");
+    lack(m.has_specular && !all_metal &&
+             (s.specular_factor != 1.0f || any(s.specular_color_factor, 1.0f) || s.specular_texture.texture || s.specular_color_texture.texture),
+         "KHR_materials_specular", "drawn with the usual reflection of 4 %");
+    lack(m.has_clearcoat && m.clearcoat.clearcoat_factor != 0.0f, "KHR_materials_clearcoat", "drawn without the coat");
+    lack(m.has_transmission && !all_metal && m.transmission.transmission_factor != 0.0f, "KHR_materials_transmission", "drawn opaque");
+    lack(m.has_diffuse_transmission && !all_metal && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
+         "KHR_materials_diffuse_transmission", "drawn opaque");
+    lack(m.has_volume && !all_metal && m.volume.thickness_factor != 0.0f, "KHR_materials_volume", "drawn as a surface");
+    lack(m.has_sheen && any(m.sheen.sheen_color_factor, 0.0f), "KHR_materials_sheen", "drawn without it");
+    lack(m.has_iridescence && m.iridescence.iridescence_factor != 0.0f, "KHR_materials_iridescence", "drawn without it");
+    lack(m.has_anisotropy && m.anisotropy.anisotropy_strength != 0.0f, "KHR_materials_anisotropy", "drawn equally rough in all directions");
+    lack(m.has_dispersion && m.dispersion.dispersion != 0.0f, "KHR_materials_dispersion", "drawn without it");
+    lack(m.has_pbr_specular_glossiness && !m.has_pbr_metallic_roughness, "KHR_materials_pbrSpecularGlossiness",
+         "drawn as if nothing were said about the surface");
+}
+
+bool Loader::materials()
 {
     for (size_t i = 0; i < data->materials_count; ++i) {
         const cgltf_material& source = data->materials[i];
+        const cgltf_pbr_metallic_roughness& pbr = source.pbr_metallic_roughness;
         MaterialData m;
+        MaterialUse use = {.unlit = source.unlit != 0};
         if (source.has_pbr_metallic_roughness) {
-            const cgltf_pbr_metallic_roughness& pbr = source.pbr_metallic_roughness;
             m.base_color = {pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2],
                             pbr.base_color_factor[3]};
             m.metallic = pbr.metallic_factor;
             m.roughness = pbr.roughness_factor;
-            m.tex_base_color = texture(pbr.base_color_texture, true);
-            m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false);
         }
         m.emissive = {source.emissive_factor[0], source.emissive_factor[1], source.emissive_factor[2]};
         if (source.has_emissive_strength) m.emissive *= source.emissive_strength.emissive_strength;
-        m.tex_normal = texture(source.normal_texture, false);
-        m.normal_scale = m.tex_normal >= 0 ? source.normal_texture.scale : 1.0f;
-        m.tex_occlusion = texture(source.occlusion_texture, false);
-        m.occlusion_strength = m.tex_occlusion >= 0 ? source.occlusion_texture.scale : 1.0f;
-        m.tex_emissive = texture(source.emissive_texture, true);
+        m.normal_scale = source.normal_texture.texture ? source.normal_texture.scale : 1.0f;
+        m.occlusion_strength = source.occlusion_texture.texture ? source.occlusion_texture.scale : 1.0f;
         m.alpha_mask = source.alpha_mode == cgltf_alpha_mode_mask;
         m.alpha_cutoff = source.alpha_cutoff;
         m.double_sided = source.double_sided != 0;
-        if (source.alpha_mode == cgltf_alpha_mode_blend) {
-            log_warn("{}: material '{}' is transparent; drawn opaque", name, source.name ? source.name : "");
+        if (source.alpha_mode == cgltf_alpha_mode_blend) warnings.add("a transparent material is drawn opaque", source.name);
+
+        // The first texture there is decides about the coordinates. One that
+        // needs others would land in the wrong places: better none.
+        const auto fits_in = [&](const cgltf_texture_view& view, const char* label) {
+            if (!view.texture) return false;
+            if (!view.texture->image) {
+                warnings.add("a texture has no PNG or JPEG image and is ignored", source.name);
+                return false;
+            }
+            const UvMapping uv = uv_mapping(view);
+            if (!use.textured) {
+                use.textured = true;
+                use.uv = uv;
+            }
+            if (uv == use.uv) return true;
+            if (uv.transform != use.uv.transform) lacking.insert("KHR_texture_transform");
+            warnings.add(std::format("the {} texture is placed differently from the material's first texture (another "
+                                     "KHR_texture_transform or set of coordinates), which is not supported; left out", label),
+                         source.name);
+            return false;
+        };
+        if (source.has_pbr_metallic_roughness && fits_in(pbr.base_color_texture, "base colour")) {
+            m.tex_base_color = texture(pbr.base_color_texture, true);
+        }
+        if (source.unlit) {
+            // Always in its own colour. Nearest to that comes black metal,
+            // which reflects next to nothing, glowing in that colour.
+            warnings.add("KHR_materials_unlit is drawn as a black surface that glows, so exposure changes it", source.name);
+            m.emissive = glm::vec3(m.base_color);
+            m.tex_emissive = m.tex_base_color;
+            m.base_color = glm::vec4(0, 0, 0, m.base_color.a);
+            m.metallic = m.roughness = m.normal_scale = m.occlusion_strength = 1.0f;
+        } else {
+            unsupported_extensions(source);
+            if (source.has_pbr_metallic_roughness && pbr.metallic_roughness_texture.texture) {
+                if (fits_in(pbr.metallic_roughness_texture, "roughness")) {
+                    m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false);
+                } else if (pbr.metallic_roughness_texture.texture->image) {
+                    m.metallic = 0.0f;   // the texture would have said where; most things are not metal
+                }
+            }
+            if (fits_in(source.normal_texture, "normal")) m.tex_normal = texture(source.normal_texture, false);
+            if (fits_in(source.emissive_texture, "emissive")) m.tex_emissive = texture(source.emissive_texture, true);
+            else if (source.emissive_texture.texture && source.emissive_texture.texture->image) m.emissive = glm::vec3(0.0f);
+            if (fits_in(source.occlusion_texture, "occlusion")) m.tex_occlusion = texture(source.occlusion_texture, false);
+            if (m.tex_normal < 0) m.normal_scale = 1.0f;
+            if (m.tex_occlusion < 0) m.occlusion_strength = 1.0f;
+        }
+        // Written so that NaN fails too.
+        const auto sane = [](std::initializer_list<float> values) {
+            return std::all_of(values.begin(), values.end(), [](float v) { return std::abs(v) <= kMaxNumber; });
+        };
+        if (!sane({m.base_color.r, m.base_color.g, m.base_color.b, m.base_color.a, m.emissive.r, m.emissive.g, m.emissive.b,
+                   m.metallic, m.roughness, m.normal_scale, m.occlusion_strength, m.alpha_cutoff})) {
+            log_error("cannot load '{}': material '{}' has an impossible value", name, printable(source.name));
+            return false;
         }
         out.materials.push_back(m);
+        uses.push_back(use);
     }
     out.materials.push_back({});   // for primitives without one
+    uses.push_back({});
+
+    // "Required" means: rather not at all than wrongly.
+    for (size_t i = 0; i < data->extensions_required_count; ++i) {
+        if (lacking.contains(std::string_view(data->extensions_required[i]))) {
+            log_error("cannot load '{}': it needs the glTF extension {} in a way that is not supported", name,
+                      data->extensions_required[i]);
+            return false;
+        }
+    }
+    return true;
 }
 
 // Decodes one picture, wherever it is stored.
@@ -266,75 +433,66 @@ bool decode_image(const fs::path& gltf_file, cgltf_image& image, TextureData& ou
     return read_image(gltf_file.parent_path() / path_from_text(uri), out.width, out.height, out.rgba);
 }
 
-// Unpacking PNG and JPEG is most of the loading time and each picture is
-// independent, so all processor cores share the work.
-bool Loader::images()
+// Takes pictures until none is left. The same picture used as a colour and
+// as data is unpacked once and copied, which costs next to nothing.
+void Loader::decode_pictures()
 {
-    std::atomic<size_t> next = 0;
-    std::atomic<bool> ok = true;
-    const auto work = [&] {
-        for (size_t i = next++; i < out.textures.size(); i = next++) {
-            // An exception leaving a thread would end the program.
-            try {
-                if (!decode_image(file, *texture_images[i], out.textures[i])) ok = false;
-            } catch (const std::exception& e) {
-                log_error("{}: a texture cannot be loaded: {}", name, e.what());
-                ok = false;
+    for (size_t i = next_picture++; i < pictures.size() && pictures_ok; i = next_picture++) {
+        const auto& [image, users] = pictures[i];
+        // An exception leaving a thread would end the program.
+        try {
+            TextureData& first = out.textures[static_cast<size_t>(users[0])];
+            if (!decode_image(file, *image, first)) pictures_ok = false;
+            for (size_t k = 1; k < users.size(); ++k) {
+                TextureData& other = out.textures[static_cast<size_t>(users[k])];
+                other.width = first.width;
+                other.height = first.height;
+                other.rgba = first.rgba;
             }
+        } catch (const std::exception& e) {
+            log_error("{}: a texture cannot be loaded: {}", name, e.what());
+            pictures_ok = false;
         }
-    };
-    const size_t count = std::clamp<size_t>(std::thread::hardware_concurrency(), 1, 8);
-    std::vector<std::thread> threads;
-    for (size_t i = 1; i < std::min(count, out.textures.size()); ++i) threads.emplace_back(work);
-    work();
-    for (std::thread& thread : threads) thread.join();
-    if (!ok) log_error("cannot load '{}': a texture is missing or damaged", name);
-    return ok;
+    }
 }
 
-// book-begin: tangents
-// A normal map stores directions relative to the surface: along the
-// texture's u, along its v, and straight out. The tangent says which way u
-// runs across each vertex. For each triangle it follows from how position
-// and texture coordinate change along two edges; vertices take the average.
-void compute_tangents(std::span<ModelVertex> vertices, std::span<const uint32_t> indices)
+// Unpacking PNG and JPEG is most of the loading time and each picture is
+// independent, so the processor cores share the work, while this thread
+// goes on with the geometry.
+void Loader::images_begin()
 {
-    std::vector<glm::vec3> along_u(vertices.size()), along_v(vertices.size());
-    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-        const uint32_t ids[3] = {indices[i], indices[i + 1], indices[i + 2]};
-        const ModelVertex &a = vertices[ids[0]], &b = vertices[ids[1]], &c = vertices[ids[2]];
-        const glm::vec3 e1 = b.position - a.position, e2 = c.position - a.position;
-        const float du1 = b.u - a.u, dv1 = b.v - a.v, du2 = c.u - a.u, dv2 = c.v - a.v;
-        const float area = du1 * dv2 - du2 * dv1;
-        if (area == 0.0f) continue;   // the texture is not stretched over this triangle at all
-        const float sign = area > 0.0f ? 1.0f : -1.0f;
-        for (uint32_t id : ids) {
-            along_u[id] += (e1 * dv2 - e2 * dv1) * sign;
-            along_v[id] += (e2 * du1 - e1 * du2) * sign;
-        }
-    }
-    for (size_t i = 0; i < vertices.size(); ++i) {
-        const glm::vec3 n = vertices[i].normal;
-        glm::vec3 t = along_u[i] - n * glm::dot(n, along_u[i]);   // into the surface plane
-        if (glm::dot(t, t) < 1e-20f) {
-            // No usable texture coordinates: any direction along the surface.
-            t = glm::cross(n, std::abs(n.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0));
-        }
-        // In glTF images v runs downwards and a normal map's green points up,
-        // so the bitangent is against growing v.
-        t = glm::normalize(t);
-        const float w = glm::dot(glm::cross(n, t), along_v[i]) > 0.0f ? -1.0f : 1.0f;
-        vertices[i].tangent = glm::vec4(t, w);
-    }
+    const size_t count = std::clamp<size_t>(std::thread::hardware_concurrency(), 2, 16) - 1;
+    for (size_t i = 0; i < std::min(count, pictures.size()); ++i) threads.emplace_back([this] { decode_pictures(); });
 }
-// book-end: tangents
 
-const cgltf_accessor* find_attribute(const cgltf_primitive& primitive, cgltf_attribute_type type)
+bool Loader::images_end()
+{
+    decode_pictures();
+    threads.clear();   // waits for them
+    if (!pictures_ok) log_error("cannot load '{}': a texture is missing or damaged", name);
+    return pictures_ok;
+}
+
+const cgltf_accessor* find_attribute(const cgltf_primitive& primitive, cgltf_attribute_type type, int set = 0)
 {
     for (size_t i = 0; i < primitive.attributes_count; ++i) {
-        if (primitive.attributes[i].type == type && primitive.attributes[i].index == 0) return primitive.attributes[i].data;
+        if (primitive.attributes[i].type == type && primitive.attributes[i].index == set) return primitive.attributes[i].data;
     }
     return nullptr;
+}
+
+// Triangles that cover nothing: two corners in one place, or all three on a
+// line as far as a float can tell. They cost a little and show nothing.
+uint32_t count_zero_area(const std::vector<ModelVertex>& vertices, const std::vector<uint32_t>& indices)
+{
+    uint32_t count = 0;
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const glm::dvec3 a = vertices[indices[i]].position, b = vertices[indices[i + 1]].position, c = vertices[indices[i + 2]].position;
+        const glm::dvec3 ab = b - a, bc = c - b, ca = a - c, normal = glm::cross(ab, ca);
+        const double longest = std::max({glm::dot(ab, ab), glm::dot(bc, bc), glm::dot(ca, ca)});
+        if (glm::dot(normal, normal) <= 1e-12 * longest * longest) ++count;
+    }
+    return count;
 }
 
 // All values of one attribute, whatever they are stored as.
@@ -389,12 +547,46 @@ bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vec
     return true;
 }
 
+// The number of a primitive's material. If all its vertices have the same
+// colour, that is a copy of the material with this colour in it.
+bool Loader::material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material)
+{
+    material = static_cast<uint32_t>(source.material ? cgltf_material_index(data, source.material) : data->materials_count);
+    const cgltf_accessor* accessor = find_attribute(source, cgltf_attribute_type_color);
+    if (!accessor) return true;
+    std::vector<float> values;
+    const size_t components = accessor->type == cgltf_type_vec4 ? 4 : 3;
+    if (!attribute(accessor, components == 4 ? cgltf_type_vec4 : cgltf_type_vec3, values)) return false;
+    std::array<float, 4> colour = {1, 1, 1, 1};
+    for (size_t i = 0; i < values.size(); ++i) {
+        const float value = std::clamp(values[i], 0.0f, 1.0f);
+        if (i < components) colour[i] = value;
+        if (std::abs(value - colour[i % components]) > 1e-4f) {
+            warnings.add("vertex colours that differ within one part of a mesh are not supported and ignored", mesh_name);
+            return true;
+        }
+    }
+    if (colour == std::array<float, 4>{1, 1, 1, 1}) return true;
+    const auto [it, added] = tinted.try_emplace({material, colour}, static_cast<uint32_t>(out.materials.size()));
+    if (added) {
+        MaterialData m = out.materials[material];
+        m.base_color *= glm::make_vec4(colour.data());
+        if (uses[material].unlit) m.emissive *= glm::make_vec3(colour.data());   // where its colour went
+        out.materials.push_back(m);
+    }
+    material = it->second;
+    return true;
+}
+
 bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
 {
+    const MaterialUse& use = uses[source.material ? cgltf_material_index(data, source.material) : data->materials_count];
+    uint32_t material = 0;
+    if (!material_of(source, mesh_name, material)) return false;
     const cgltf_accessor* positions = find_attribute(source, cgltf_attribute_type_position);
     const cgltf_accessor* normals = find_attribute(source, cgltf_attribute_type_normal);
     const cgltf_accessor* tangents = find_attribute(source, cgltf_attribute_type_tangent);
-    const cgltf_accessor* uvs = find_attribute(source, cgltf_attribute_type_texcoord);
+    const cgltf_accessor* uvs = find_attribute(source, cgltf_attribute_type_texcoord, use.uv.set);
 
     std::vector<float> p_values, n_values, t_values, uv_values;
     if (!attribute(positions, cgltf_type_vec3, p_values) || !attribute(normals, cgltf_type_vec3, n_values) ||
@@ -405,8 +597,8 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         log_error("cannot load '{}': mesh '{}' has indices stored in a way that is not supported", name, mesh_name);
         return false;
     }
-    if (find_attribute(source, cgltf_attribute_type_color)) {
-        log_warn("{}: the vertex colours of mesh '{}' are ignored", name, mesh_name);
+    if (use.textured && !uvs) {
+        warnings.add("a textured part of a mesh lacks the texture coordinates its material asks for", mesh_name);
     }
 
     const size_t vertex_count = positions->count;
@@ -427,8 +619,13 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         ModelVertex& v = vertices[i];
         v.position = glm::make_vec3(&p_values[i * 3]);
         if (uvs) {
-            v.u = uv_values[i * 2];
-            v.v = uv_values[i * 2 + 1];
+            const glm::vec2 uv = use.uv.transform * glm::vec3(uv_values[i * 2], uv_values[i * 2 + 1], 1.0f);
+            if (!(std::abs(uv.x) <= kMaxNumber && std::abs(uv.y) <= kMaxNumber)) {   // NaN fails too
+                log_error("cannot load '{}': a texture is moved impossibly far", name);
+                return false;
+            }
+            v.u = uv.x;
+            v.v = uv.y;
         }
         const glm::vec3 n = normals ? glm::make_vec3(&n_values[i * 3]) : glm::vec3(0, 0, 1);
         v.normal = glm::dot(n, n) > 0.0f ? glm::normalize(n) : glm::vec3(0, 0, 1);
@@ -450,17 +647,22 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         }
         vertices = std::move(flat);
     }
-    if (!tangents || !normals) {
-        compute_tangents(vertices, indices);
-    } else {
+    if (tangents && normals) {
         // Files are not always careful; a zero tangent would give NaN.
         for (ModelVertex& v : vertices) {
-            glm::vec3 t = glm::vec3(v.tangent);
-            t -= v.normal * glm::dot(v.normal, t);
-            if (glm::dot(t, t) < 1e-12f) t = glm::cross(v.normal, std::abs(v.normal.x) < 0.9f ? glm::vec3(1, 0, 0) : glm::vec3(0, 1, 0));
-            v.tangent = glm::vec4(glm::normalize(t), v.tangent.w < 0.0f ? -1.0f : 1.0f);
+            v.tangent = glm::vec4(usable_tangent(v.normal, glm::vec3(v.tangent)), v.tangent.w < 0.0f ? -1.0f : 1.0f);
         }
+    } else {
+        // Only a normal map makes the exact tangents worth their time and
+        // the vertices they may add.
+        TangentResult result = TangentResult::NoTextureCoordinates;
+        if (out.materials[material].tex_normal >= 0) result = tangents_mikktspace(vertices, indices, tangent_budget);
+        if (result == TangentResult::TooExpensive) {
+            warnings.add("too many triangles meet in one place for exact tangents; averaged ones are used", mesh_name);
+        }
+        if (result != TangentResult::Done) tangents_average(vertices, indices);
     }
+    out.zero_area_triangles += count_zero_area(vertices, indices);
 
     if (out.vertices.size() + vertices.size() > kMaxVertices || out.indices.size() + indices.size() > kMaxVertices * 3) {
         log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
@@ -471,7 +673,7 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         .index_count = static_cast<uint32_t>(indices.size()),
         .first_vertex = static_cast<uint32_t>(out.vertices.size()),
         .vertex_count = static_cast<uint32_t>(vertices.size()),
-        .material = static_cast<uint32_t>(source.material ? cgltf_material_index(data, source.material) : data->materials_count),
+        .material = material,
     };
     if (!vertices.empty()) p.min = p.max = vertices[0].position;
     for (const ModelVertex& v : vertices) {
@@ -486,18 +688,37 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
 
 bool Loader::scene()
 {
+    // Room for everything at once, so that the arrays need not move while
+    // they grow. Several parts may share the same data, so the counts in a
+    // file can add up to far more than it holds; its size is the limit.
+    size_t bytes = 0, vertices = 0, indices = 0;
+    for (size_t i = 0; i < data->buffers_count; ++i) bytes += data->buffers[i].size;
+    for (size_t i = 0; i < data->meshes_count; ++i) {
+        for (size_t k = 0; k < data->meshes[i].primitives_count; ++k) {
+            const cgltf_primitive& source = data->meshes[i].primitives[k];
+            const cgltf_accessor* positions = find_attribute(source, cgltf_attribute_type_position);
+            const size_t count = positions ? std::min(positions->count, kMaxVertices) : 0;
+            vertices = std::min(vertices + count, kMaxVertices);
+            indices = std::min(indices + (source.indices ? std::min(source.indices->count, kMaxVertices * 3) : count), kMaxVertices * 3);
+        }
+    }
+    out.vertices.reserve(std::min(vertices, bytes / 12));   // a position is at least that, in all but odd files
+    out.indices.reserve(std::min(indices, bytes));
+
+    if (data->animations_count > 0) warnings.add("animations are ignored", data->animations[0].name);
+    if (data->skins_count > 0) warnings.add("skins are ignored; the mesh keeps the shape it has in the file", data->skins[0].name);
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
         const uint32_t first = static_cast<uint32_t>(out.primitives.size());
+        const std::string mesh_name = printable(mesh.name);
         for (size_t k = 0; k < mesh.primitives_count; ++k) {
             const cgltf_primitive& source = mesh.primitives[k];
-            const char* mesh_name = mesh.name ? mesh.name : "";
             if (source.type != cgltf_primitive_type_triangles || !find_attribute(source, cgltf_attribute_type_position)) {
-                log_warn("{}: a part of mesh '{}' is not made of triangles; skipped", name, mesh_name);
+                warnings.add("a part of a mesh is not made of triangles and is skipped", mesh_name.c_str());
                 continue;
             }
             if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
-            if (!primitive(source, mesh_name)) return false;
+            if (!primitive(source, mesh_name.c_str())) return false;
         }
         out.meshes.push_back({first, static_cast<uint32_t>(out.primitives.size()) - first});
     }
@@ -548,6 +769,7 @@ bool Loader::scene()
 
 static bool load(const fs::path& file, ModelData& out)
 {
+    const auto start = std::chrono::steady_clock::now();
     const std::string name = path_text(file);
     cgltf_options options = {};
     options.file.read = open_file;
@@ -568,9 +790,8 @@ static bool load(const fs::path& file, ModelData& out)
     if (result == cgltf_result_success) {
         for (size_t i = 0; i < data->extensions_required_count; ++i) {
             const char* extension = data->extensions_required[i];
-            if (std::none_of(std::begin(kSupportedExtensions), std::end(kSupportedExtensions),
-                             [&](const char* known) { return std::strcmp(known, extension) == 0; })) {
-                log_error("cannot load '{}': it needs the glTF extension {}", name, extension);
+            if (!is_known(extension)) {
+                log_error("cannot load '{}': it needs the glTF extension {}", name, printable(extension));
                 return false;
             }
         }
@@ -603,11 +824,29 @@ static bool load(const fs::path& file, ModelData& out)
         return false;
     }
 
+    const auto parsed_at = std::chrono::steady_clock::now();
     Loader loader = {.file = file, .name = name, .data = data.get(), .out = out};
-    loader.materials();
-    if (!loader.scene() || !loader.images()) return false;
-    log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures", name, out.indices.size() / 3,
-             out.instances.size(), out.materials.size() - 1, out.textures.size());
+    for (size_t i = 0; i < data->extensions_used_count; ++i) {
+        if (!is_known(data->extensions_used[i])) {
+            loader.warnings.add("a glTF extension is not supported and ignored", data->extensions_used[i]);
+        }
+    }
+    bool ok = loader.materials();
+    if (ok) {
+        loader.images_begin();
+        ok = loader.scene();
+        if (!ok) loader.next_picture = loader.pictures.size();   // no more of them
+    }
+    const auto geometry_at = std::chrono::steady_clock::now();
+    ok = ok && loader.images_end();
+    const auto images_at = std::chrono::steady_clock::now();
+    loader.warnings.log(name);
+    if (!ok) return false;
+    if (out.zero_area_triangles > 0) log_info("{}: {} triangles have no area", name, out.zero_area_triangles);
+    const auto ms = [](auto from, auto to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
+    log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures; {:.0f} ms reading, {:.0f} ms geometry, "
+             "{:.0f} ms more for the pictures", name, out.indices.size() / 3, out.instances.size(), data->materials_count,
+             out.textures.size(), ms(start, parsed_at), ms(parsed_at, geometry_at), ms(geometry_at, images_at));
     return true;
 }
 

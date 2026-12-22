@@ -13,3 +13,7 @@ target_link_libraries(make_shadow_scene PRIVATE vkplay_base stb)
 # assets/models/path_scene.*
 add_executable(make_path_scene make_path_scene.cpp)
 target_link_libraries(make_path_scene PRIVATE vkplay_base)
+
+# Numbers about glTF files: counts, loading time, how tangents compare.
+add_executable(model_stats model_stats.cpp)
+target_link_libraries(model_stats PRIVATE vkplay_base)

@@ -30,7 +30,7 @@ root. We compute it once; nothing moves yet.
 **Two kinds of picture.** Colours are stored sRGB-encoded. Normals,
 roughness and metalness are plain numbers that happen to be stored as an
 image; decoding them as colours would falsify them. A picture used both
-ways is loaded twice.
+ways becomes two textures.
 
 **Channels.** glTF keeps roughness in green and metalness in blue of one
 image, and occlusion often in red of the same one.
@@ -43,6 +43,38 @@ computed from how position and texture coordinates change across each
 triangle. The fourth number, +1 or −1, records whether the texture is
 mirrored there.
 
+A normal map is *baked*: a tool computes it from a finer model, using
+certain tangents, and only the same tangents give the finer model's
+surface back. By common agreement, and by the glTF specification, these
+are the ones of **MikkTSpace**, a small library by Morten Mikkelsen. We
+use the original code. It weighs each triangle by its angle at the vertex
+and averages only over triangles that are connected and whose texture
+is the same way round. Where a texture is mirrored along an edge, the two
+sides need different tangents, so the vertices there are split in two. It
+runs only where a material has a normal map: elsewhere nobody would see
+it, and an average is quicker.
+
+**Moving a texture.** The extension `KHR_texture_transform` scales, turns
+and shifts a texture, and a mesh can carry several sets of texture
+coordinates for a texture to choose from. Our vertices have room for one
+pair of coordinates. If all textures of a material agree, the result is
+computed once, while loading, and the renderer never knows. If they do
+not, the first texture decides (base colour, then roughness, normal,
+emissive, occlusion) and those that disagree are left out: a texture in
+the wrong place looks worse than none.
+
+**Colours at the vertices** can multiply the material's. When all
+vertices of a part agree we put that colour into a copy of the material.
+Colours that vary are ignored with a warning.
+
+**Surfaces we cannot draw yet.** glTF has extensions for clear coats,
+glass, velvet and more. Our material model has none of these. The loader
+looks whether an extension is actually used (a clear coat of strength 0
+is not) and names what is missing. *Unlit* materials, always in their own
+colour, become black surfaces that glow in it, which is close: exposure
+still changes them, and once light bounces they light their
+surroundings.
+
 **What a file may leave out.** Normals (then every triangle is flat and
 needs its own vertices), tangents, texture coordinates, materials. Each
 has a defined fallback.
@@ -51,10 +83,19 @@ has a defined fallback.
 input. An index pointing past the last vertex would make the GPU read
 foreign memory. Every range is checked before anything is read, and an
 extension the file declares as *required* but we lack is an error, not a
-guess.
+guess. The same holds for one we have, used in a way we cannot show.
 
-**Speed.** Unpacking PNG and JPEG takes most of the loading time. The
-pictures are independent, so up to eight threads share them.
+**Saying it once.** A model with ten thousand glass parts must not write
+ten thousand lines. Warnings are collected by kind and logged at the end:
+the kind, the count, the first three names.
+
+**Speed.** Unpacking PNG and JPEG takes most of the loading time: for
+Sponza about 1.5 of 1.8 seconds of processor time, against 0.05 for the
+geometry. The pictures are independent, so up to sixteen threads share
+them, and the geometry is read meanwhile. That took Sponza from about
+0.25 to 0.17 seconds. It cannot get much faster this way: the slowest
+single picture sets the limit. A picture used both as a colour and as
+data is unpacked once and copied.
 
 ## In our code
 
@@ -62,9 +103,15 @@ What a loaded scene consists of:
 
 {{file: src/base/model_data.h}}
 
-Tangents:
+Tangents, exact and averaged:
 
-{{code: src/base/model_data.cpp#tangents}}
+{{code: src/base/tangents.cpp#mikktspace}}
+
+{{code: src/base/tangents.cpp#average}}
+
+Where a texture is moved to:
+
+{{code: src/base/model_data.cpp#uv-mapping}}
 
 Checking ranges with numbers one cannot trust:
 
@@ -82,6 +129,24 @@ vertices. Broken files must be refused with a reason: missing, empty,
 cut in half, an index out of range, an unknown extension, sizes and
 counts chosen to overflow. Unusual but valid ones must load: sparse data,
 and an image named 日本.png written in three different ways.
+
+`model_features` covers what the loader computes: tangents against values
+worked out by hand (two triangles of 90° and 45°, a mirrored pair of
+squares that must grow from 6 to 8 vertices), moved textures, vertex
+colours, every extension both in use and present without effect, and
+files made to be slow.
+
+The best check of the tangents came for free. Sponza brings its own, and
+`tools/model_stats` computes them again:
+
+| Sponza's own tangents against | mean | more than 1° off | mirrored wrongly |
+|---|---|---|---|
+| MikkTSpace | 0.007° | 0.00 % | 0 of 786 747 corners |
+| our former average | 2.9° | 24 % | 18 562 |
+
+Damaged Helmet has a normal map and no tangents. The average differed
+from MikkTSpace by 1.0° in the mean and by more than 10° at 0.8 % of the
+corners. Splitting adds no vertices to it: 14 556 before and after.
 
 ## What went wrong
 
@@ -115,10 +180,23 @@ contact another computer. The lesson is to ask of every number in a file
 not only "is it inside the data?" but also "how much work or memory does
 it cause?".
 
-A limit to know: our tangents are a simple
-average. Modelling tools bake normal maps against a specific algorithm
-(MikkTSpace), and where a file omits its tangents, ours can differ
-slightly along texture seams.
+**The specification contradicts itself.** The description of
+`KHR_texture_transform` gives a formula and an example, "the lower left
+quarter of the image". The formula turns the other way than the example.
+Two well-known viewers, Khronos' own among them, turn like the example,
+and so do we; the example is now a test.
+
+**A good library that trusts its input.** MikkTSpace is made for honest
+models. Its time grows with the square of the number of triangles that
+meet in one place, and its recursion gets as deep as there are triangles
+around a vertex. Reading its code before using it suggested three files
+that would hang or crash it: one triangle repeated 300 000 times, a fan of
+100 000 triangles, and 200 000 points closer together than a float can
+halve. (With our limit removed, the test with these three had not finished
+after 40 seconds; with it, all tests together take three.) So we count corners per place first and fall back to the
+average, with a warning, when there are too many. Triangles with two
+corners in one place are kept from it altogether: it searches the whole
+mesh for each.
 
 ## Further reading
 

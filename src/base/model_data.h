@@ -72,15 +72,19 @@ struct ModelData {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
     std::vector<Primitive> primitives;
-    std::vector<MaterialData> materials;   // the last one is the default material
+    std::vector<MaterialData> materials;   // the file's, the default one, then copies with a vertex colour in them
     std::vector<TextureData> textures;
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
     std::vector<NodeData> nodes;           // only nodes that show something
+    uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
 };
 
-// Reads a .gltf or .glb file with everything it refers to. Triangles only;
-// other primitives are skipped with a warning, as are animations. Missing
-// normals and tangents are computed. Logs the reason and returns false if the
-// file is missing, damaged or needs an extension we do not have.
+// Reads a .gltf or .glb file with everything it refers to. Triangles only.
+// What a file leaves out is computed: normals, and tangents (MikkTSpace if
+// there is a normal map, which may add vertices). Texture transforms, the
+// choice of texture coordinates and colours that are the same for a whole
+// primitive are worked into the vertices and materials. What we cannot show
+// is left out with a warning, one per kind; if the file calls it required,
+// or is missing or damaged, the reason is logged and the result is false.
 bool model_load(const std::filesystem::path& file, ModelData& out);

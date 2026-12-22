@@ -269,6 +269,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/image.*` | Images (depth buffers), textures with mip chain, the sampler |
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
 | `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
+| `src/base/tangents.*`, `load_warnings.*` | MikkTSpace and averaged tangents; one warning per kind and file |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
@@ -288,7 +289,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |
-| `tools/` | Small programs that produce committed files |
+| `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
 | `docs/book/` | The book's sources |
@@ -320,8 +321,6 @@ From step 1:
 - `mesh_sphere`'s texture U runs right to left seen from outside (the
   cube's runs left to right); no unit test pins the U direction. Decide
   before a real texture goes on a sphere.
-- The sphere has zero-area triangles at its poles: filter them when
-  step 3 builds acceleration structures.
 - The panel's frame time is wrong for its first reading and after
   un-minimising. Vulkan failures inside the UI backend are logged but do
   not fail the run.
@@ -330,13 +329,18 @@ From step 2:
 
 - No test notices a wrong barrier on the HDR image between frames, or per-
   frame data shared between slots; validation does not see either.
-- Vertex colours are ignored with a warning; indices stored sparsely are
-  refused.
+- glTF, each with one warning per kind and file: vertex colours that vary
+  within a primitive are ignored (constant ones go into a copy of the
+  material); textures of one material that need different coordinates or
+  transforms: the first wins, the others are left out; ior, specular,
+  clearcoat, transmission, sheen and the like are named but not drawn;
+  unlit is a black surface that glows. A file that calls such an extension
+  required is refused. Indices stored sparsely are refused.
+- Zero-area triangles are kept and counted (`ModelData::zero_area_triangles`,
+  logged); `model_stats` shows such numbers for any file.
 - Command-line paths outside the system code page do not work on Windows
   (names inside glTF files do).
-- Computed tangents are averaged, not MikkTSpace. A second texture
-  coordinate set and texture transforms are ignored with a warning; blended
-  materials are drawn opaque; animations are ignored.
+- Blended materials are drawn opaque; animations and skins are ignored.
 - The surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn (no occlusion culling).
