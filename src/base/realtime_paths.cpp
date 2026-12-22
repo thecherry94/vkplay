@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/fast_paths.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -43,6 +44,19 @@ void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
     paths.gave_up += counted.gave_up;
     const Counters zero = {};
     buffer_write(gpu, buffer, &zero, sizeof(zero));
+}
+
+// The pipeline for these features, or the plain one if it cannot be had.
+VkPipeline trace_pipeline(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
+{
+    const auto [entry, added] = paths.trace.try_emplace(features, VkPipeline{VK_NULL_HANDLE});
+    if (added && !compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", paths.layout, entry->second, features)) {
+        log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
+        entry->second = VK_NULL_HANDLE;
+    }
+    if (entry->second) return entry->second;
+    features = 0;
+    return paths.trace[0];
 }
 
 }   // namespace
@@ -97,7 +111,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
             return false;
         }
     }
-    return compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", out.layout, out.trace) &&
+    return compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", out.layout, out.trace[0]) &&
            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_compose", out.layout, out.compose);
 }
 
@@ -122,9 +136,10 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
         buffer_destroy(gpu, paths.counters[i]);
     }
     if (paths.dropped + paths.gave_up > 0) log_info("real-time paths: {} paths dropped, {} rays cut off", paths.dropped, paths.gave_up);
-    for (VkPipeline pipeline : {paths.trace, paths.compose}) {
+    for (const auto& [features, pipeline] : paths.trace) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
+    if (paths.compose) vkDestroyPipeline(gpu.device, paths.compose, nullptr);
     if (paths.layout) vkDestroyPipelineLayout(gpu.device, paths.layout, nullptr);
     if (paths.set_layout) vkDestroyDescriptorSetLayout(gpu.device, paths.set_layout, nullptr);
     LightSignals& s = paths.signals;
@@ -141,6 +156,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     const VkExtent2D extent = out.diffuse_light.extent;
     const RealtimeSettings s = realtime_settings_checked(settings, extent);
     collect_counters(gpu, paths, slot);
+    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false) & (kCompactHits | kTextureCones);
+    const VkPipeline trace = trace_pipeline(gpu, paths, features);
 
     RealtimeFrame data = {
         .paths =
@@ -148,13 +165,15 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .view = view,
                 .light = light,
                 .options = {s.bounces, s.seed, s.mistake, 0},
-                .limits = {s.most_light, 0.0f, 0.0f, 0.0f},
+                .limits = {s.most_light, static_cast<float>(features), 0.0f, 0.0f},
                 .vertices = scene.vertices,
                 .indices = scene.indices,
                 .instances = scene.instances,
                 .materials = scene.materials,
                 .counters = buffer_address(gpu, paths.counters[slot]),
                 .environment = scene.environment,
+                .triangles = scene.triangles,
+                .first_triangles = scene.first_triangles,
             },
         .options = {frame, static_cast<uint32_t>(s.noise), s.sky_ray ? 1u : 0u, s.light_rays},
     };
@@ -183,7 +202,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr, {&world, 1});
     const PassImage images[] = {{kDiffuseOut, &out.diffuse_light, true}, {kSpecularOut, &out.specular_light, true}, {kSunOut, &out.sun_visibility, true}};
     pass_images_push(cmd, paths.layout, images);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.trace);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, trace);
     // In portions, so that the GPU can be interrupted. They write different
     // rows and need not wait for each other.
     for (const PathBand& band : realtime_bands(extent, s)) {

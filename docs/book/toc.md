@@ -62,3 +62,4 @@
 ## Part 5 — Real time
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
+2. [Faster paths](05-real-time/02-faster-paths.md)

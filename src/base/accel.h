@@ -17,14 +17,9 @@ struct SceneAccel {
     GpuBuffer micromap_memory;
 };
 
-struct AccelOptions {
-    AccelLayout layout = AccelLayout::PerMesh;
-    bool micromaps = false;                                 // only used if the GPU has them (Gpu::micromaps)
-};
-
 // `model` must be the upload of `data`. A hit's custom index plus geometry
 // index is the number of the GpuInstance that was hit. Ready for compute
 // shaders on return. Blocks until done. On failure logs the reason, cleans
-// up and returns false.
-bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, AccelOptions options = {});
+// up and returns false. micromaps: build them too, if the GPU has them.
+bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, bool micromaps = false);
 void accel_destroy(Gpu& gpu, SceneAccel& accel);

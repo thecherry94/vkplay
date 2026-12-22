@@ -34,25 +34,6 @@ function(vkplay_compile_shaders target)
     add_custom_target(${target} DEPENDS ${outputs})
 endfunction()
 
-# One more .spv from a file, named <name>.spv and compiled with extra options:
-#
-#   vkplay_compile_shader_as(<existing target> <name> <file.slang> <option> ...)
-function(vkplay_compile_shader_as target name src)
-    set(in ${CMAKE_CURRENT_SOURCE_DIR}/${src})
-    set(out ${CMAKE_BINARY_DIR}/shaders/${name}.spv)
-    add_custom_command(
-        OUTPUT ${out}
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/shaders
-        COMMAND ${SLANGC} ${in} -target spirv -profile spirv_1_6 -fvk-use-entrypoint-name -matrix-layout-column-major ${ARGN}
-                -I ${CMAKE_SOURCE_DIR}/src/base/shaders -depfile ${out}.d -o ${out}
-        DEPENDS ${in}
-        DEPFILE ${out}.d
-        COMMENT "slangc ${src} as ${name}"
-        VERBATIM)
-    add_custom_target(${target}_${name} DEPENDS ${out})
-    add_dependencies(${target} ${target}_${name})
-endfunction()
-
 # Translates compute entry points to C++ and adds them to an executable, so
 # that a test can run the very same shader without a GPU:
 #

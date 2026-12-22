@@ -4,9 +4,11 @@ include(${CMAKE_SOURCE_DIR}/cmake/OptimisedDebug.cmake)
 # a module next to the importing file first and must find the stand-ins there.
 set(cpu_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_SOURCE_DIR}/src/base/shaders/pathfast.slang
+    ${CMAKE_SOURCE_DIR}/src/base/shaders/path_surface.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/environment.slang)
-add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang
+add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang ${cpu_dir}/path_surface.slang
+        ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang
     COMMAND ${CMAKE_COMMAND} -E make_directory ${cpu_dir}
     COMMAND ${CMAKE_COMMAND} -E copy ${cpu_sources} ${cpu_dir}
     DEPENDS ${cpu_sources} VERBATIM)
@@ -22,7 +24,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 # its own: it uses the renderer's own environment.slang.
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
-foreach(name pathtrace realtime_frame realtime_paths realtime_compose denoise)
+foreach(name pathtrace path_surface realtime_frame realtime_paths realtime_compose denoise)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")

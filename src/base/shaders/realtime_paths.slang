@@ -10,7 +10,8 @@ import environment;
 import gbuffer;
 import material_split;
 import noise_pattern;
-import pathtrace;       // surface_at, mis_weight, broken, add_to; not its bindings
+import path_surface;
+import pathtrace;       // mis_weight, broken, add_to; not its bindings
 import pbr;
 import pbr_sample;
 import random;
@@ -32,6 +33,20 @@ struct PathsPush {
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint SHORTEN_FROM = 2;             // paths may be ended by chance from this surface on
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
+
+// Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
+// only a test on the CPU asks at run time.
+static const uint kCompactHits = 2, kTextureCones = 4;
+[[vk::constant_id(0)]] const uint pipeline_features = 0;
+
+bool has(RealtimeFrame* f, uint feature)
+{
+    __target_switch
+    {
+    case cpp: return (uint(f->paths.limits.y) & feature) != 0;
+    default: return (pipeline_features & feature) != 0;
+    }
+}
 
 bool is_blocked(RealtimeFrame* f, float3 origin, float3 direction, inout uint gave_up)
 {
@@ -104,6 +119,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
     const float sky_strength = f->paths.sun_light.w;
     float3 light = 0, through = 1;
     distance_to_hit = 0;
+    Cone cone = {0, cone_from(found)};
     bool sky_ray_too = f->options.z > 0;    // from the surface the path leaves, a ray was sent to the sky as well
 
     for (uint i = 1; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
@@ -125,7 +141,12 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         }
         if (!hit.found) break;
 
-        const PathSurface p = surface_at(scene, hit, direction);
+        PathSurface p;
+        if (has(f, kCompactHits)) {
+            p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones), cone);
+        } else {
+            p = surface_at(scene, hit, direction);
+        }
         if (i == 1) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
         light += through * p.emission;
         const float3 v = -direction;
@@ -139,6 +160,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         through *= b.weight;
         found = b.pdf;
         direction = b.direction;
+        cone.spread += cone_from(b.pdf);
         if (i + 1 >= SHORTEN_FROM) {
             const float survive = min(max(through.x, max(through.y, through.z)), 0.95);
             if (!(random_next(random) < survive)) break;

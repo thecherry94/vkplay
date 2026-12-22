@@ -15,6 +15,7 @@ add_library(vkplay_base STATIC
     display_image.cpp
     environment.cpp
     dlss.cpp
+    fast_paths.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
@@ -37,8 +38,6 @@ add_library(vkplay_base STATIC
     pfm.cpp
     pipeline.cpp
     platform.cpp
-    ray_pipeline.cpp
-    ray_table.cpp
     presenter.cpp
     realtime_paths.cpp
     selftest.cpp
@@ -152,9 +151,6 @@ add_subdirectory(tests/denoiser)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang shaders/taa.slang
     shaders/realtime_paths.slang shaders/realtime_compose.slang shaders/denoise.slang)
-# pathfast as a ray tracing pipeline, for either extension that can sort.
-vkplay_compile_shader_as(base_shaders pathfast_ext shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderEXT)
-vkplay_compile_shader_as(base_shaders pathfast_nv shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderNV)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

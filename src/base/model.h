@@ -12,18 +12,19 @@
 #include <vector>
 
 // book-begin: gpu-structs
-// Must match StoredMaterial in shaders/scene_data.slang: 16 numbers of 16
-// bits, floats except for the textures' numbers (0 = none), and one of 32.
+// Must match StoredMaterial in shaders/scene_data.slang: 11 floats,
+// the textures' numbers in 16 bits each (0 = none), and one of 32. The floats
+// are whole ones: as halves they made pictures up to 0.06 % wrong.
 struct GpuMaterial {
-    uint16_t base_color[3];
-    uint16_t alpha_cutoff;             // divided by the base colour's alpha; 0 = opaque
-    uint16_t emissive[3];
-    uint16_t normal_scale;
-    uint16_t metallic, roughness, occlusion_strength;
-    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
+    float base_color[3];
+    float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
+    float emissive[3];
+    float normal_scale;
+    float metallic, roughness, occlusion_strength;
+    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive, unused;
     uint32_t texture_sizes;            // compact_triangles.h
 };
-static_assert(sizeof(GpuMaterial) == 36);
+static_assert(sizeof(GpuMaterial) == 60);
 
 // Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {

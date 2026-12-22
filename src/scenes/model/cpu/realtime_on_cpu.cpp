@@ -23,6 +23,7 @@
 // (base/tests/picture_error.h).
 #include "base/camera.h"
 #include "base/camera_path.h"
+#include "base/fast_paths.h"
 #include "base/image_io.h"
 #include "base/motion.h"
 #include "base/pfm.h"
@@ -73,6 +74,8 @@ public:
             .instances = address(scene.instances),
             .materials = address(scene.materials),
             .environment = {address(environment.texels), address(environment.rows), address(environment.columns), environment.size, environment.params},
+            .triangles = address(scene.compact.triangles),
+            .first_triangles = address(scene.compact.first),
         };
         const CpuImage half(extent, true), full(extent);
         hdr = half;
@@ -106,6 +109,7 @@ public:
         s.view = 0;
         s.paths.most_light = 0;
         s.paths.mistake = 0;
+        s.paths.features = 0;
         s.paths.noise = NoisePattern::Independent;
         s.paths.seed = 77;
         const CpuImage emission = emission_;
@@ -165,9 +169,9 @@ private:
     {
         const RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
         frame_ = {
-            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, 0, 0, 0},
+            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), 0, 0},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
-                      .environment = scene_.environment},
+                      .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles},
             .options = {frame, static_cast<uint32_t>(s.noise), s.sky_ray ? 1u : 0u, s.light_rays},
         };
         std::atomic<uint32_t> dropped_now = 0;
@@ -183,9 +187,10 @@ private:
                 const void* push;
                 void* world;
                 CpuImage *diffuse, *specular, *sun;
+                uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, 0, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
             dropped_now += counters[0];
         });
@@ -270,6 +275,7 @@ int main(int argc, char** argv)
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_noise", static_cast<float>(p.noise)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_light_rays", as_float(p.light_rays)},
                 {"rt_clamp", p.most_light}, {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light}});
+    FastChoice fast;
     CameraPose start;
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
     VkExtent2D extent = {160, 90};
@@ -284,7 +290,9 @@ int main(int argc, char** argv)
         if (option == "--size") {
             if (std::sscanf(value.c_str(), "%ux%u%c", &extent.width, &extent.height, &end) != 2 || extent.width - 1 > 4095 || extent.height - 1 > 4095) return usage("bad size");
         } else if (option == "--set") {
-            if (std::sscanf(value.c_str(), "%31[a-z_]=%f%c", name, &number, &end) != 2 || !set.contains(name) || !(std::abs(number) <= 1e6f)) return usage("bad setting");
+            if (std::sscanf(value.c_str(), "%31[a-z_]=%f%c", name, &number, &end) != 2 || !(std::abs(number) <= 1e6f)) return usage("bad setting");
+            if (fast_set(fast, name, number)) continue;
+            if (!set.contains(name)) return usage("bad setting");
             set[name] = number;
         } else if (option == "--path") {
             if (!parse_camera_path(value, path)) return usage("bad path");
@@ -309,7 +317,8 @@ int main(int argc, char** argv)
                              .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
         .paths = {.bounces = count("rt_bounces"), .noise = static_cast<NoisePattern>(count("rt_noise")), .sky_ray = set["rt_sky_ray"] != 0,
-                  .light_rays = count("rt_light_rays"), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break")},
+                  .light_rays = count("rt_light_rays"), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
+                  .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .denoise = set["denoise"] != 0,

@@ -8,6 +8,7 @@
 import compact;
 import environment;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
+__exported import path_surface;
 import pbr;
 import pbr_sample;
 import random;
@@ -52,59 +53,6 @@ static const uint ROULETTE_FROM = 4;           // the bounce after which paths m
 // long a loop runs.
 static const uint kNoCosine = 20, kWrongPdf = 21, kNoMisWeight = 22, kRouletteUnpaid = 23, kSunTwice = 24,
                   kColorlessBounce = 25, kNoOffset = 26;
-
-// book-begin: hit-surface
-struct PathSurface {
-    Surface surface;
-    float3 position;
-    float3 geometric_normal;    // the triangle's own, on the side the ray came from
-    float3 emission;
-};
-
-// The material where a ray hit: the same as surface_of in model.slang, which
-// draws the G-buffer, but the corners are blended here and textures are read
-// at full resolution. Many jittered samples per pixel do the filtering, and
-// filter the light rather than the texture.
-PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
-{
-    const Instance instance = load_instance(scene.instances + hit.instance);
-    const float3x3 linear = (float3x3)instance.world;
-    const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
-    float3 corners[3];
-    float3 normal = 0, tangent = 0, bitangent = 0;
-    float2 uv = 0;
-    PathSurface p;
-    p.position = 0;
-    for (uint i = 0; i < 3; ++i) {
-        const Vertex v = load_corner(scene, instance, 3 * hit.triangle + i);
-        corners[i] = mul(instance.world, float4(v.position_u.xyz, 1)).xyz;
-        p.position += weights[i] * corners[i];
-        normal += weights[i] * mul((float3x3)instance.normal, v.normal_v.xyz);
-        tangent += weights[i] * mul(linear, v.tangent.xyz);
-        bitangent += weights[i] * mul(linear, cross(v.normal_v.xyz, v.tangent.xyz) * v.tangent.w);
-        uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
-    }
-    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
-    const float length2 = dot(across, across);
-    p.geometric_normal = length2 > 0 ? across * ((dot(across, direction) > 0 ? -1 : 1) / sqrt(length2)) : -direction;
-
-    const Material m = load_material(scene.materials + instance.geometry.z);
-    float3 n = normalize(normal);
-    if (m.textures.z != 0) {
-        float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
-        t.xy *= m.params.y;
-        n = normalize(normalize(tangent) * t.x + normalize(bitangent) * t.y + n * t.z);
-    }
-    if (!hit.front) n = -n;     // every surface has two sides for light; only the camera looks through some
-    const float4 metal_rough = sample_finest(m.textures.y, uv);
-    p.surface.base_color = m.base_color.rgb * sample_finest(m.textures.x, uv).rgb;
-    p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
-    p.surface.roughness = saturate(m.params.x * metal_rough.g);
-    p.surface.n = n;
-    p.emission = m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
-    return p;
-}
-// book-end: hit-surface
 
 // Not a plain number? By its bits: a shader compiler may assume that numbers
 // are never NaN and drop a comparison that asks.

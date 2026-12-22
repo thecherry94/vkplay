@@ -1,12 +1,11 @@
-// What makes rays faster (docs/superpowers/research/fast-rays.md), as far as
-// it can be checked without a GPU: triangles in one piece, opacity maps, the
-// shader binding table. The GPU follows what is written here without asking,
+// What makes paths faster (base/fast_paths.h), as far as it can be checked
+// without a GPU: triangles in one piece, opacity maps, and who gets what when
+// something is switched on. The GPU follows what is written here without asking,
 // so all of this must pass before one sees any of it.
 #include "base/compact_triangles.h"
+#include "base/fast_paths.h"
 #include "base/model.h"
 #include "base/opacity.h"
-#include "base/pathtracer.h"
-#include "base/ray_table.h"
 #include "base/tests/test_accel_scenes.h"
 
 #include <bit>
@@ -206,7 +205,7 @@ void check_opacity(const char* name, const ModelData& data)
                 points ? 100.0 * static_cast<double>(asked) / static_cast<double>(points) : 0.0, wrong, g_failures - before);
 }
 
-// Maps on the structures of every layout, and what must be refused.
+// Maps on the structures, and what must be refused.
 void check_opacity_problems(const ModelData& data)
 {
     const OpacityMaps maps = opacity_maps(data, kMaxOpacityLevel);
@@ -232,89 +231,76 @@ void check_opacity_problems(const ModelData& data)
 
     const VkMicromapEXT micromap = std::bit_cast<VkMicromapEXT>(uint64_t{0x77});
     const AccelMemory indices = {0x60000000, maps.indices.size() * sizeof(int32_t)};
-    for (const AccelLayout layout : {AccelLayout::PerMesh, AccelLayout::Merged, AccelLayout::PerPart}) {
-        AccelPlan plan;
-        CHECK(accel_plan(data, plan, layout));
-        const auto attached = [&] {
-            std::vector<AccelBlas> blas = accel_describe(plan, pretend_inputs(data, plan));
-            accel_attach_opacity(plan, maps, indices.address, micromap, blas);
-            return blas;
-        };
-        std::vector<AccelBlas> blas = attached();
-        expect("opacity attached", accel_opacity_problem(plan, maps, indices, micromap, blas), "");
-        expect("still good inputs", accel_inputs_problem(data, blas, pretend_inputs(data, plan)), "");
-        expect("a buffer too short", accel_opacity_problem(plan, maps, {indices.address, 8}, micromap, blas), "outside the buffer");
-        size_t mesh = 0, part = 0;
-        for (size_t m = 0; m < blas.size(); ++m) {
-            for (size_t g = 0; g < blas[m].opacity.size(); ++g) {
-                if (blas[m].geometries[g].geometry.triangles.pNext) mesh = m, part = g;
-            }
+    AccelPlan plan;
+    CHECK(accel_plan(data, plan));
+    const auto attached = [&] {
+        std::vector<AccelBlas> blas = accel_describe(plan, pretend_inputs(data, plan));
+        accel_attach_opacity(plan, maps, indices.address, micromap, blas);
+        return blas;
+    };
+    std::vector<AccelBlas> blas = attached();
+    expect("opacity attached", accel_opacity_problem(plan, maps, indices, micromap, blas), "");
+    expect("still good inputs", accel_inputs_problem(data, blas, pretend_inputs(data, plan)), "");
+    expect("a buffer too short", accel_opacity_problem(plan, maps, {indices.address, 8}, micromap, blas), "outside the buffer");
+    size_t mesh = 0, part = 0;
+    for (size_t m = 0; m < blas.size(); ++m) {
+        for (size_t g = 0; g < blas[m].opacity.size(); ++g) {
+            if (blas[m].geometries[g].geometry.triangles.pNext) mesh = m, part = g;
         }
-        blas[mesh].opacity[part].indexBuffer.deviceAddress += 4;
-        expect("shifted by one", accel_opacity_problem(plan, maps, indices, micromap, blas), "another part");
-        blas = attached();
-        blas[mesh].geometries[part].geometry.triangles.pNext = nullptr;
-        expect("forgotten", accel_opacity_problem(plan, maps, indices, micromap, blas), "not attached");
     }
+    blas[mesh].opacity[part].indexBuffer.deviceAddress += 4;
+    expect("shifted by one", accel_opacity_problem(plan, maps, indices, micromap, blas), "another part");
+    blas = attached();
+    blas[mesh].geometries[part].geometry.triangles.pNext = nullptr;
+    expect("forgotten", accel_opacity_problem(plan, maps, indices, micromap, blas), "not attached");
 }
 
-// ---- The shader binding table -----------------------------------------------
+// ---- Switches ----------------------------------------------------------------
 
-void check_ray_table()
+// What --set makes of these names, in this order.
+uint32_t chosen(std::initializer_list<std::pair<const char*, float>> settings, bool otherwise = false)
 {
-    for (const RayTableLimits& limits : {RayTableLimits{32, 32, 64, 4096}, RayTableLimits{32, 32, 32, 4096}, RayTableLimits{32, 64, 64, 4096},
-                                         RayTableLimits{48, 16, 128, 4096}, RayTableLimits{16, 16, 256, 16}}) {
-        const VkDeviceAddress address = 0x7000;
-        const uint64_t size = ray_table_size(limits);
-        const RayTable table = ray_table_at(limits, address);
-        expect("shader binding table", ray_table_problem(table, limits, address, size), "");
-
-        // Each row holds its own handle.
-        std::vector<uint8_t> handles;
-        for (uint32_t i = 0; i < kRayTableRows * limits.handle_size; ++i) handles.push_back(static_cast<uint8_t>(1 + i / limits.handle_size));
-        const std::vector<uint8_t> bytes = ray_table_bytes(limits, handles);
-        CHECK(bytes.size() == size);
-        uint8_t number = 1;
-        for (const auto* row : {&table.start, &table.miss, &table.hit}) {
-            for (uint32_t i = 0; i < limits.handle_size; ++i) CHECK(bytes[row->deviceAddress - address + i] == number);
-            ++number;
-        }
-
-        const auto broken = [&](const char* what, const char* want, const std::function<void(RayTable&)>& change) {
-            RayTable bad = table;
-            change(bad);
-            expect(what, ray_table_problem(bad, limits, address, size), want);
-        };
-        broken("no address", "misaligned", [](RayTable& t) { t.miss.deviceAddress = 0; });
-        broken("a crooked address", "misaligned", [](RayTable& t) { t.hit.deviceAddress += 8; });
-        broken("beyond the end", "outside", [&](RayTable& t) { t.hit.deviceAddress += limits.base_alignment * 8ull; });
-        broken("before the start", "outside", [&](RayTable& t) { t.start.deviceAddress -= limits.base_alignment; });
-        broken("two in one place", "overlaps", [](RayTable& t) { t.hit.deviceAddress = t.miss.deviceAddress; });
-        broken("a row too many", "one row", [](RayTable& t) { t.start.size *= 2; });
-        broken("no distance", "distance", [](RayTable& t) { t.hit.stride = 0; });
-        broken("a callable shader", "callable", [](RayTable& t) { t.callable = t.hit; });
-        expect("a buffer too small", ray_table_problem(table, limits, address, size - limits.base_alignment), "outside");
-        expect("no limits", ray_table_problem(table, {}, address, size), "limits");
-    }
+    FastChoice choice;
+    for (const auto& [name, value] : settings) CHECK(fast_set(choice, name, value));
+    return fast_features(choice, otherwise);
 }
 
-void check_features()
+void check_switches()
 {
-    for (uint32_t f = 0; f <= 2 * kAllPathFeatures; ++f) {
-        for (const bool reorder : {false, true}) {
-            for (const bool triangles : {false, true}) {
-                const uint32_t got = path_features_checked(f, reorder, triangles);
-                CHECK(got <= kAllPathFeatures && path_features_checked(got, reorder, triangles) == got);
-                if (got & kReorder) CHECK(got & kPipeline);
-                if (got & kPipeline) CHECK(reorder && (got & kLateLight));
-                if (got & kOneLight) CHECK(got & kLateLight);
+    CHECK(chosen({}) == 0 && chosen({}, true) == kAllFast);
+    CHECK(chosen({{"fast", 0.0f}}, true) == 0 && chosen({{"fast", 1.0f}}) == kAllFast);
+    uint32_t together = 0;
+    for (const FastSwitch& s : kFastSwitches) {
+        CHECK((together & s.feature) == 0);
+        together |= s.feature;
+        // Alone, and as the only one missing, whichever is said first.
+        const uint32_t alone = s.feature == kTextureCones ? kCompactHits | kTextureCones : uint32_t{s.feature};
+        const uint32_t missing = kAllFast & ~(s.feature == kCompactHits ? kCompactHits | kTextureCones : uint32_t{s.feature});
+        CHECK(chosen({{s.setting, 1.0f}}) == alone && chosen({{"fast", 0.0f}, {s.setting, 1.0f}}, true) == alone);
+        CHECK(chosen({{s.setting, 0.0f}}) == 0 && chosen({{s.setting, 0.0f}}, true) == missing);
+        CHECK(chosen({{"fast", 1.0f}, {s.setting, 0.0f}}) == missing && chosen({{s.setting, 0.0f}, {"fast", 1.0f}}) == missing);
+        CHECK(chosen({{s.setting, 0.0f}, {s.setting, 1.0f}}) == alone && chosen({{s.setting, 1.0f}, {s.setting, 0.0f}}) == 0);
+        CHECK(fast_text(s.feature) == s.setting);
+    }
+    CHECK(together == kAllFast);
+    CHECK(chosen({{"fast_cones", 1.0f}, {"fast_triangles", 0.0f}}) == 0);    // cannot be had
+    CHECK(fast_text(0) == "off" && fast_text(kBandsTogether | kEarlyRoulette) == "fast_bands, fast_roulette");
+    FastChoice choice;
+    CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
+    CHECK(fast_features(choice, false) == 0);
+
+    for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
+        for (const bool triangles : {false, true}) {
+            for (const bool micromaps : {false, true}) {
+                const uint32_t got = fast_possible(f, triangles, micromaps);
+                CHECK((got & ~(f & kAllFast)) == 0 && fast_possible(got, triangles, micromaps) == got);
                 if (got & kTextureCones) CHECK(got & kCompactHits);
                 if (got & kCompactHits) CHECK(triangles);
+                if (got & kMicromaps) CHECK(micromaps);
             }
         }
+        if (f <= kAllFast && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
-    CHECK(path_features_checked(0, true, true) == 0);
-    CHECK(path_features_checked(kAllPathFeatures, true, true) == kAllPathFeatures);
 }
 
 // Pictures made ready for the GPU have no plain pixels any more. The maps must
@@ -346,8 +332,7 @@ int main(int argc, char** argv)
     check_opacity("test scene", data);
     check_opacity("awkward scene", awkward);
     check_opacity_problems(awkward);
-    check_ray_table();
-    check_features();
+    check_switches();
     check_baked(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "test_scene.gltf", data);
     if (g_failures == 0) std::printf("all fast ray tests passed\n");
     return g_failures == 0 ? 0 : 1;

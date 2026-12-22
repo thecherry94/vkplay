@@ -12,6 +12,7 @@
 #include "base/pathtracer.h"   // PathScene, PathLight, PathFrame
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 // book-begin: signals
@@ -58,6 +59,7 @@ struct RealtimeSettings {
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
+    uint32_t features = 0;          // FastFeature; what concerns hits is used here, see fast_paths.h
 };
 
 // book-begin: plan
@@ -87,7 +89,8 @@ struct RealtimeFrame {
 struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline trace = VK_NULL_HANDLE, compose = VK_NULL_HANDLE;
+    std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
+    VkPipeline compose = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
     GpuBuffer counters[kFramesInFlight];   // PathCounters
     LightSignals signals;
