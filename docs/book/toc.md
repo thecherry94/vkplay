@@ -63,3 +63,5 @@
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
+3. [One path per pixel](05-real-time/04-real-time-paths.md)
+4. [From noise to a picture](05-real-time/05-denoising.md)

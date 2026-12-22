@@ -7,11 +7,11 @@ picture. A frame at 60 frames per second has time for about one. So the
 question changes. It is no longer "how do we get the right light?" but "what
 is the most useful thing one path can find out, and in which form do we hand
 it on?" The answer has to please a filter, which will make the picture out
-of it ([next chapter](04-denoising.md)).
+of it ([next chapter](05-denoising.md)).
 
 {{figure: figures/05-paths-raw.png}}
 
-    realtime_on_cpu assets/models/path_scene.gltf 0,1.5,3.5,0,0 --size 640x360
+    realtime_on_cpu assets/models/path_scene.gltf 0,1.4,1.5,0,-6 --size 640x360
         --set sun_size=0.53 --set denoise=0 --out 05-paths-raw.png
 
 ## The idea
@@ -60,10 +60,10 @@ court, against paths of up to twelve surfaces:
 
 | surfaces | from the court | in the gallery |
 |---|---|---|
-| 2 | -9.2 % | -5.9 % |
-| 3 | -2.9 % | -2.0 % |
-| 4 | -1.0 % | -0.8 % |
-| 6 | -0.2 % | -0.1 % |
+| 2 | -8.3 % | -5.6 % |
+| 3 | -2.8 % | -1.8 % |
+| 4 | -1.0 % | -0.7 % |
+| 6 | -0.1 % | -0.1 % |
 
 We take three. The missing light is a real error, not noise, and the
 reference shows it only if it is told to stop there as well.
@@ -106,8 +106,9 @@ And the frame as a whole:
 A noisy picture cannot be compared with anything, but its mean can. With
 `rt_sum=1` all frames are added up without a filter, and the result must be
 the reference. `realtime_on_cpu` does this without a GPU: the same shaders,
-translated to C++. All eleven scenes with known light agree within 0.2 %
-after 1024 frames:
+translated to C++. After 512 frames ten of the eleven scenes with known
+light agree within 0.06 %. The eleventh, lit by a glowing panel that paths
+hit only by chance, is noisier and off by 0.3 %:
 
 {{code: src/scenes/model/realtime_tests.cmake#converges}}
 
@@ -128,12 +129,15 @@ To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 evenly over neighbouring pixels and frames should help a filter, because
 every neighbourhood then holds a fair selection. We built that: a Hilbert
 curve through the pixels and an irrational step along it. Then we compared
-filtered pictures with the truth, in four views and with three seeds each.
-The error is in steps of 255:
+filtered pictures with the truth. The error is in steps of 255:
 
-GAPTABLE
+| | even | independent |
+|---|---|---|
+| nine views | 16.66 | 16.36 |
+| four views, other numbers | 16.26 | 15.86 |
+| the same four, others again | 15.92 | 15.76 |
 
-Independent numbers were never worse. The even ones were built for seven
+On average independent numbers were never worse. The even ones were built for seven
 numbers per pixel, and a path uses many more after its first surface; there
 they are independent anyway, and that is where most of the noise comes from.
 The code is gone; it is in the history up to commit 5068193.

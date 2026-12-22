@@ -22,7 +22,7 @@ upscaler. Budget: 8 ms for paths and filter at 960x540 on the RTX 2000 Ada.
    images; the header says what is in them.
 2. **Denoiser** (`denoiser.*`), a plan after SVGF with ideas of ReBLUR: a
    mean over up to 32 frames along the motion vectors; mirrored things are
-   followed by their distance; a second, faster mean notices light that has
+   followed by their distance and the curvature of the mirror; a second, faster mean notices light that has
    changed; neighbours on the same surface fill what is missing.
 3. **Compose**: light times material, the sun, the sky, what glows.
 

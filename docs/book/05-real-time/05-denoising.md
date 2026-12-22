@@ -9,7 +9,7 @@ from somewhere else.
 
 {{figure: figures/05-paths-filtered.png}}
 
-    realtime_on_cpu assets/models/path_scene.gltf 0,1.5,3.5,0,0 --size 640x360
+    realtime_on_cpu assets/models/path_scene.gltf 0,1.4,1.5,0,-6 --size 640x360
         --set sun_size=0.53 --frames 32 --out 05-paths-filtered.png
 
 ## The idea
@@ -96,16 +96,36 @@ The test `denoiser_on_cpu` runs the shaders on a small calculated world whose
 light is known exactly, with noise of known size added. It checks the error,
 the mean, places without a past, a cut, light that changes, and input that
 is infinite, negative or no number at all. Six deliberate mistakes (64 to
-69) must show. The numbers:
+69) must show. The errors, in units of light:
 
-SMALLTABLE
+| | without | with |
+|---|---|---|
+| diffuse light, camera still, after 32 frames | 2.27 | 0.10 |
+| the same in the first frame | 2.27 | 0.32 |
+| camera moving | 2.27 | 0.15 |
+| stripes in a moving mirror, without and with following them | 0.38 | 0.25 |
+| 8 frames after the light fell to a quarter, without and with looking for it | 2.98 | 1.71 |
+| input without noise | 0 | 0.0003 |
 
 `realtime_cpu_first`, `_still`, `_moving` and `_jittered` do the same in the
 dyer's court against many paths of the same view. There, what does each step
-bring? Mean error over VIEWS views, in steps of 255; the truth itself still
-has a little noise:
+bring? Mean error over eleven cases (one first frame, five views after 32
+frames, five with a moving camera), in steps of 255; the truth itself still has a little noise:
 
-STAGETABLE
+| | error |
+|---|---|
+| no denoiser | 69.1 |
+| everything | 15.4 |
+| without the filter over neighbours | 26.1 |
+| three passes instead of four | 15.8 |
+| without borrowing for short histories | 16.0 |
+| without looking for changed light | 15.4 |
+| without following mirrored things | 15.3 |
+
+Borrowing matters where nothing else is there: in a first frame it is 25.5
+instead of 30.7. The last two steps gain nothing here, because in these views
+the light does not change and there is no large flat mirror. The small world
+above shows what they are for.
 
 On the GPU at 960x540: GAP ms in all, of it GAP for the history, GAP for the
 repair, GAP for the four passes of the filter.
@@ -117,7 +137,7 @@ To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 
 **Blur that never left.** Places without a past borrow from their
 neighbours. The borrowed light first went into the history, where it stayed
-for a full second. With input free of any noise, the picture was wrong by
+for 32 frames. With input free of any noise, the picture was wrong by
 0.133. Now only the picture borrows, the history does not: 0.0002.
 
 **The bright lost to the dark.** The filter was 1.1 % too dark. Bright pixels
@@ -128,7 +148,8 @@ about each other: 0.1 %.
 **A change nobody noticed.** Our first test for old light compared single
 pixels and never fired: 8 frames after the light had fallen to a quarter, the
 error was 2.44 with it and 2.44 without. The noise of a single pixel hides
-everything. Asking 25 pixels together brought LAG.
+everything. Asking 25 pixels together helps: 1.71 instead of 2.98 in the
+same test today.
 
 **White dots.** A path that finds a small bright thing by chance makes one
 pixel very bright. Its variance was averaged with that of its neighbours,
@@ -142,7 +163,7 @@ from 18.6 to 17.7. Dimming such pixels instead, the usual cure, lost up to
 mirror were flat. Walking past a brass jug smeared its reflections: error
 23.4, against 15.6 with that step switched off. The mirror equation brought
 it to 16.1. In the court the step gains nothing in total. We keep it for
-flat mirrors, where the small world shows the gain: 0.26 instead of 0.38 for
+flat mirrors, where the small world shows the gain: 0.25 instead of 0.38 for
 stripes seen in a moving mirror.
 
 **Tuning on the wrong picture.** The first settings were chosen on pictures
