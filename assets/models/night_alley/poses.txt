@@ -1,0 +1,4 @@
+# name | options to add to: vkplay --scene model --model assets/models/night_alley/night_alley.gltf
+lane | --camera 0.1,1.15,4.9,0,-5 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
+bar | --camera 0.9,1.45,0.2,48,-4 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
+mender | --camera -1.0,1.5,-2.6,-42,1 --set renderer=1 --set sun_strength=0 --environment assets/models/night_alley/night_sky.hdr --set exposure=1.5
