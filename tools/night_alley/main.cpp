@@ -46,6 +46,7 @@ void materials()
     // The lowest 0.8 m: splashed, darker and smoother.
     file.material(photo("brick dark foot", "brick_dark_foot_base.jpg", "brick_dark_normal.jpg", "brick_dark_foot_orm.jpg", vec3(1), 0.70f));
     file.material(photo("brick red foot", "brick_red_foot_base.jpg", "brick_red_normal.jpg", "brick_red_foot_orm.jpg", vec3(1), 0.70f));
+    file.material({.name = "advert", .roughness = 0.62f, .base = "advert_base.jpg", .normal = "advert_normal.jpg"});   // worn paint on "brick red"
     file.material(photo("plaster foot", "plaster_foot_base.jpg", "plaster_normal.jpg", "plaster_foot_orm.jpg", vec3(1), 0.75f));
     file.material(photo("tiles", "tiles_base.jpg", "tiles_normal.jpg", "tiles_orm.jpg", vec3(0.62f, 0.80f, 0.78f), 0.8f));
     file.material(photo("cedar", "cedar_base.jpg", "cedar_normal.jpg", "cedar_orm.jpg", vec3(1), 0.8f));
@@ -67,6 +68,7 @@ void materials()
     }
     for (const auto& [name, tint] : {std::pair{"cloth red", vec3(0.42f, 0.03f, 0.025f)}, {"cloth mustard", vec3(0.52f, 0.30f, 0.05f)}, {"cloth teal", vec3(0.04f, 0.20f, 0.22f)}, {"cloth cream", vec3(0.58f, 0.52f, 0.41f)}, {"cloth plum", vec3(0.17f, 0.05f, 0.14f)}}) plain(name, tint, 0.85f);
     file.material({.name = "signs", .roughness = 0.45f, .base = "signs_base.jpg"});
+    file.material({.name = "menu", .roughness = 0.75f, .base = "menu_base.jpg"});
     file.material({.name = "cloth signs", .roughness = 0.9f, .base = "signs_base.jpg", .both_sides = true});
     file.material({.name = "vending side", .roughness = 0.22f, .base = "vending_side.jpg"});
     file.material({.name = "carton", .roughness = 0.8f, .base = "carton_base.jpg"});
