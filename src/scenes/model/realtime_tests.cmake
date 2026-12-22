@@ -15,8 +15,9 @@ set(REALTIME_SUN --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
 # ---- The mean of many frames is the reference -----------------------------
 # book-begin: converges
 # Light that is only noisy, not wrong, must have the right mean. No filter,
-# one path per frame, a new place in the pixel each time. The allowance is for
-# what the renderer rounds: light to 11 bits, roughness and colours to 8.
+# one path per frame, a new place in the pixel each time. The CPU version stores
+# surfaces exactly. The renderer rounds colours and roughness to 8 bits, which
+# changes the light of a tile of `floor` by 1.25 %.
 set(realtime_light_sun+sky "")
 set(realtime_light_sky --set sun_strength=0)
 set(realtime_light_dark --set sun_strength=0 --environment ${REFERENCE_MODELS}/black.hdr)
@@ -49,10 +50,14 @@ function(realtime_converges name)
     set_tests_properties(realtime_gpu_converges_${suffix} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
     foreach(test realtime_cpu_${suffix} realtime_gpu_converges_${suffix})
         set(file ${cpu})
+        set(allowance 0.004)
         if(test MATCHES "gpu")
             set(file ${gpu})
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough)$")
+                set(allowance 0.015)    # colours and roughness between two 8-bit steps
+            endif()
         endif()
-        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance 0.004)
+        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance})
         set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test})
         set_tests_properties(${test}_${end} PROPERTIES FIXTURES_REQUIRED ${test})
         if(ARGN)

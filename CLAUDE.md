@@ -449,6 +449,12 @@ From the real-time paths (step 5):
 - The mirror image of the sun is calculated for its centre; a sun of a size
   is not blurred by it. Hollow mirrors are followed as if they were flat.
 - Like the motion vectors, the denoiser knows only a moving camera.
+- Our denoiser washes out fine sun shadows (the lattice in the dyer's court) and
+  dark joints. Ray Reconstruction (9.2 ms, ours 6.0 ms, both 960x540 to
+  1920x1080) and the reference keep them.
+- The court is 4 % too dark on average with `renderer=2` (tests allow 5 %); how
+  much of it is the three surfaces per path has not been taken apart.
+- The G-buffer's 8 bits change the light of a surface by up to 1.25 %.
 
 From step 3:
 

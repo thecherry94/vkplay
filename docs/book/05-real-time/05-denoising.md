@@ -127,8 +127,16 @@ instead of 29.7. The last two steps gain nothing here, because in these views
 the light does not change and there is no large flat mirror. The small world
 above shows what they are for.
 
-On the GPU at 960x540: GAP ms in all, of it GAP for the history, GAP for the
-repair, GAP for the four passes of the filter.
+On the RTX 2000 Ada at 960x540: 1.67 ms in all, of it 0.40 for the history, 0.43
+for the repair, 0.57 for the four passes of the filter and 0.23 for the sun's
+shadows.
+
+**Beside NVIDIA's network.** From 960x540 to 1920x1080, the whole frame takes
+6.0 ms with our denoiser and our upscaler, and 9.2 ms with [Ray
+Reconstruction](03-ray-reconstruction.md). The network's picture is better. The
+sun through a lattice draws sharp lines there and in the reference; ours washes
+them out, and dark floors lose the joints between their bricks. That is the
+next thing to improve.
 
 To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 (remaining noise), 17 (distance to what is mirrored).

@@ -71,7 +71,7 @@ reference shows it only if it is told to stop there as well.
 **Not ending early.** Chance could end a path at its second surface, as
 early roulette does in [Faster paths](02-faster-paths.md). Without it the
 filtered pictures of six views have 3 % less error: 15.3 instead of 15.9.
-The price is time: GAP ms instead of GAP with `fast_roulette=1`. The
+The price is time: 3.3 ms instead of 2.6 with `fast_roulette=1`. The
 triangles in one piece and the coarser textures of that chapter are used.
 
 **Limits.** One frame traces at most 100 million rays, one dispatch at most
@@ -119,13 +119,25 @@ forgotten (60), the same random numbers in every frame (61), sunlight counted
 twice (62), light of the sky counted twice (63).
 
 On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
-960x540 in the court: GAP ms, the gallery GAP ms.
+960x540 on the RTX 2000 Ada: 3.3 ms, in the court as in the gallery. Two surfaces
+cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
 (`cmake -P scripts/measure-realtime.cmake`)
 
 To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 10 (specular) and 11 (sun).
 
 ## What went wrong
+
+**One percent too dark, on the GPU only.** The CPU agreed with the references, the
+GPU did not: five of thirteen scenes were off, one tile by 1.25 %. The CPU
+version keeps a surface exactly as it is. The G-buffer keeps colours and
+roughness in 8 bits, and the test's materials lie badly: a roughness of 0.5 or
+0.3 falls exactly between two steps. When the CPU rounded in the same way, the
+largest difference shrank from 1.28 % to 0.43 %. The rest is the hardware's own:
+it reads sRGB colours back with about 8 bits of precision, and cuts off what a
+16-bit float cannot hold instead of rounding it. With that imitated too, half
+of all pixels were equal to the last digit. Nothing was wrong, so the test now
+allows those five scenes 1.5 %.
 
 **Better random numbers that were not better.** Numbers that are spread
 evenly over neighbouring pixels and frames should help a filter, because
