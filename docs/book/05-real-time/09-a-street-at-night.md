@@ -6,7 +6,7 @@ A renderer needs a scene that shows what it can do, and shows what it cannot.
 Most scenes one can download answer neither question: they were made for sunlight,
 or their licence forbids to publish a picture. For path tracing in real time the
 interesting case is a street at night, just after rain. There is no sun to do the
-work. Light comes from 85 lamps, counting a neon sign as one. Much of it arrives by
+work. Light comes from 87 lamps, counting a neon sign as one. Much of it arrives by
 detours, and 34 % of the ground is a mirror.
 
 So we built one: the umbrella mender's lane, 22 metres long, with a cross street and a
@@ -70,7 +70,7 @@ ground in that direction 2.3 m ahead, and 24 mm at 5 m.
 
 **Lamps are triangles.** Everything that glows is made of triangles the renderer has
 to choose among. A neon sign needs 1400 to 2500, a lit window two, and all of them
-together 9040. What counts besides their number is their size. A bare tube
+together 9090. What counts besides their number is their size. A bare tube
 close to a wall lights a narrow strip of it extremely brightly; one path per
 pixel hits or misses it, and the wall seems to swim. A frosted cover gives 70 % of the
 light from more than twice the area, which is easier to find:
