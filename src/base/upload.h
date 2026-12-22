@@ -40,7 +40,8 @@ bool uploader_create(Gpu& gpu, Uploader& out, VkDeviceSize segment_size = kUploa
 bool upload_buffer(Uploader& uploader, VkBufferUsageFlags usage, std::span<const uint8_t> data, GpuBuffer& out);
 
 // The same for a texture with its mip levels, to be sampled by any shader.
-bool upload_texture(Uploader& uploader, const TextureImage& image, GpuImage& out);
+// `also`: what else it is for (the test copies it back).
+bool upload_texture(Uploader& uploader, const TextureImage& image, GpuImage& out, VkImageUsageFlags also = 0);
 
 // Submits the rest, waits for everything and releases the staging memory.
 // False if anything went wrong since uploader_create. Must be called in any

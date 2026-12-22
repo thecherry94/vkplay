@@ -80,7 +80,7 @@ void run(Gpu& gpu)
     GpuBuffer buffer;
     // 64 KiB: the staging memory goes round several times.
     bool ok = uploader_create(gpu, uploader, 64 << 10);
-    for (size_t i = 0; i < images.size(); ++i) ok = ok && upload_texture(uploader, images[i], on_gpu[i]);
+    for (size_t i = 0; i < images.size(); ++i) ok = ok && upload_texture(uploader, images[i], on_gpu[i], VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     ok = ok && upload_buffer(uploader, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, numbers, buffer);
     ok = uploader_finish(uploader) && ok;
     CHECK(ok);

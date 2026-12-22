@@ -171,7 +171,7 @@ bool upload_buffer(Uploader& u, VkBufferUsageFlags usage, std::span<const uint8_
     });
 }
 
-bool upload_texture(Uploader& u, const TextureImage& image, GpuImage& out)
+bool upload_texture(Uploader& u, const TextureImage& image, GpuImage& out, VkImageUsageFlags also)
 {
     if (u.failed) return false;
     const StagingCursor before = u.cursor;
@@ -188,7 +188,7 @@ bool upload_texture(Uploader& u, const TextureImage& image, GpuImage& out)
     if (!image_create(*u.gpu,
                       {.extent = extent,
                        .format = texture_vk_format(image.format, image.srgb),
-                       .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                       .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | also,
                        .mip_levels = static_cast<uint32_t>(image.levels.size())},
                       out)) {
         u.failed = true;
