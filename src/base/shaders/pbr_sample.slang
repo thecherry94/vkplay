@@ -52,7 +52,7 @@ float specular_pdf(float3 n, float3 h, float nv, float alpha)
 // what each is expected to return towards v. Means over the colours, not
 // brightness as the eye sees it: that would leave strong blues to rare
 // samples of great weight.
-float specular_share(Surface s, float nv)
+public float specular_share(Surface s, float nv)
 {
     const float mirrored = dot(f_schlick(surface_f0(s), nv), float3(1.0 / 3));
     const float enters = 1 - f_schlick(float3(kDielectricF0), nv).x;

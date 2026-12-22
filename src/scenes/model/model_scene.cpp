@@ -3,6 +3,7 @@
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/compute.h"
+#include "base/denoiser.h"
 #include "base/dlss.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
@@ -13,6 +14,7 @@
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/realtime_paths.h"
 #include "base/taa.h"
 #include "base/tonemap.h"
 #include "base/upscaler.h"
@@ -54,6 +56,7 @@ struct LightingPush {
     uint32_t first_row, row_count;
 };
 
+constexpr int kLastSurfaceView = 8, kLastView = 17;
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
 constexpr int kMaxShadowRays = 64;
 constexpr uint64_t kMaxRaysPerFrame = 600'000'000;   // 64 per pixel at 3840x2160
@@ -76,6 +79,7 @@ public:
     void draw(const SceneFrame& frame) override;
     void ui() override;
     bool set(std::string_view name, float value) override;
+    bool set_realtime(std::string_view name, float value);
     CameraPose start_pose() const override { return start_; }
     uint32_t least_frames() const override;
     bool read_light(Gpu& gpu, FloatImage& out) override;
@@ -89,8 +93,13 @@ private:
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    // The debug views show the G-buffer, whichever renderer is chosen.
+    void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    PathScene path_scene();
+    // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
+    // 9 on show parts of the real-time paths.
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
+    bool realtime() const { return renderer_ == 2 && (view_ == 0 || view_ > kLastSurfaceView); }
+    bool adding_up() const { return realtime() && add_up_; }
 
     // Upscaling: everything up to the light is drawn at `render_size()`, tone
     // mapping happens at the size of the output.
@@ -98,6 +107,7 @@ private:
         UpscalerKind kind = UpscalerKind::None;
         int quality = 0;
         float scale = 1.0f;
+        bool paths = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
         bool operator==(const Upscaling&) const = default;
     };
     Upscaling wanted_upscaling() const;
@@ -126,6 +136,8 @@ private:
     GpuImage hdr_;
     Tonemap tonemap_;
     PathTracer paths_;
+    RealtimePaths realtime_;
+    Denoiser denoiser_;
     CameraPose start_;
     SkyMotion sky_motion_;
     Taa taa_;
@@ -151,7 +163,11 @@ private:
     int shadow_rays_ = 1;       // per pixel; more only matter for a sun with a size
     float sky_ = 1.0f;          // strength of the light from the surroundings
     int break_ = 0;             // a deliberate mistake, see lighting.slang and pathtrace.slang
-    int renderer_ = 0;          // 0: G-buffer, 1: path tracer
+    int renderer_ = 0;          // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
+    RealtimeSettings realtime_settings_;       // of renderer 2, as is what follows
+    DenoiserSettings denoiser_settings_;
+    bool denoise_ = true;
+    bool add_up_ = false;       // show the mean of all frames, without a filter: for tests
     int bounces_ = 8, samples_per_frame_ = 1;
     int samples_ = 0;           // per pixel, then stop; 0: 64 in a screenshot, no end in a window
     int seed_ = 0;
@@ -231,7 +247,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
-           pathtracer_create(gpu, table_.layout, paths_);
+           pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
+           denoiser_create(gpu, denoiser_);
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -317,7 +334,9 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_);
+           gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_) &&
+           realtime_paths_resize(gpu, asked_.paths ? extent : VkExtent2D{}, realtime_) &&
+           denoiser_resize(gpu, asked_.paths && !asked_.sum ? extent : VkExtent2D{}, denoiser_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -336,6 +355,7 @@ PathSettings ModelScene::path_settings() const
 
 uint32_t ModelScene::least_frames() const
 {
+    if (adding_up()) return samples_ > 0 ? static_cast<uint32_t>(samples_) : kScreenshotSamples;   // one per frame
     if (!path_tracing()) return 1;
     const PathSettings settings = path_settings();
     return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
@@ -344,6 +364,15 @@ uint32_t ModelScene::least_frames() const
 // The last frame's light, before exposure and tone mapping.
 bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
 {
+    if (adding_up()) {
+        if (realtime_.dropped > 0) {
+            log_error("{} paths were dropped: the light cannot be read exactly", realtime_.dropped);
+            return false;
+        }
+        if (realtime_.in_sum == 0 || !hdr_read_back(gpu, realtime_.sum, VK_IMAGE_LAYOUT_GENERAL, out)) return false;
+        for (float& value : out.rgb) value /= static_cast<float>(realtime_.in_sum);
+        return true;
+    }
     if (!path_tracing()) {
         const GpuImage& lit = kind_ == UpscalerKind::None ? hdr_ : upscaled_;
         return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
@@ -362,14 +391,15 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
 // ---- Upscaling ---------------------------------------------------------------
 // Deliberate mistakes (--set break=N) made here; the others are in
 // shaders/taa_core.slang and lighting.slang.
-constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47;
+constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
+              kBreakDenoiserIgnoresCut = 66;
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
-    // The reference collects samples of its own and stays untouched.
-    if (upscaler_ == 0 || path_tracing()) return {};
-    if (upscaler_ == 2 && !dlss_failed_) return {UpscalerKind::Dlss, quality_, 1.0f};
-    return {UpscalerKind::Taa, 0, scale_};
+    // What collects samples of its own stays untouched.
+    if (upscaler_ == 0 || path_tracing() || adding_up()) return {.paths = realtime(), .sum = adding_up()};
+    if (upscaler_ == 2 && !dlss_failed_) return {.kind = UpscalerKind::Dlss, .quality = quality_, .paths = realtime()};
+    return {.kind = UpscalerKind::Taa, .scale = scale_, .paths = realtime()};
 }
 
 // Sets DLSS up for this output size and says at which size to render. On
@@ -411,9 +441,13 @@ SceneFrame ModelScene::at_render_size(const SceneFrame& output)
     SceneFrame frame = output;
     previous_jitter_ = since_cut_ == 0 ? glm::vec2(0) : jitter_;
     jitter_ = {};
-    if (upscaler() == UpscalerKind::None) return frame;
+    if (upscaler() == UpscalerKind::None && !adding_up()) return frame;
     frame.extent = render_size();
     jitter_ = jitter_at(since_cut_, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width));
+    if (adding_up()) {   // every frame another place in the pixel, as in the path tracer
+        const uint32_t n = static_cast<uint32_t>(since_cut_) + 1;
+        jitter_ = {halton(n, 2) - 0.5f, halton(n, 3) - 0.5f};
+    }
     frame.proj = jittered_projection(output.proj, jitter_, frame.extent);
     frame.view_proj = frame.proj * frame.view;
     return frame;
@@ -477,7 +511,6 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    ++since_cut_;
     return upscaled_;
 }
 
@@ -510,12 +543,12 @@ void ModelScene::draw(const SceneFrame& output)
                  static_cast<ToneMapper>(tonemapper_));
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
+    ++since_cut_;
 }
 
-// The reference: slow, and right in the long run.
-void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+PathScene ModelScene::path_scene()
 {
-    const PathScene scene = {
+    return {
         .tlas = accel_.tlas,
         .textures = table_.set,
         .vertices = buffer_address(*gpu_, model_.vertices),
@@ -524,8 +557,13 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
         .materials = buffer_address(*gpu_, model_.materials),
         .environment = path_environment(*gpu_, environment_),
     };
+}
+
+// The reference: slow, and right in the long run.
+void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
-    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, scene, view, light, path_settings(), hdr_);
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light, path_settings(), hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -536,7 +574,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .view = view,
         .to_sun = light_in.to_sun,
         .sun_light = light_in.sun_light,
-        .options = {static_cast<uint32_t>(view_), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
+        .options = {static_cast<uint32_t>(view_ <= kLastSurfaceView ? view_ : 0), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
                     static_cast<uint32_t>(break_), 0},
     };
     add_motion(frame, data);
@@ -551,11 +589,53 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
+    if (realtime()) {
+        light_by_paths(frame, data.view, light_in);
+        return;
+    }
     timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
     light(frame, frame_data);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: passes
 }
+
+// book-begin: light-by-paths
+// The other way to light the G-buffer: noisy paths, a filter, and then the
+// picture put together. The upscaler follows as always.
+void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
+    RealtimeSettings settings = realtime_settings_;
+    settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
+    settings.mistake = static_cast<uint32_t>(break_);
+    uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
+    realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
+                        static_cast<uint32_t>(since_cut_), settings);
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+
+    FilteredLight filtered = unfiltered(realtime_);
+    if (denoise_ && !adding_up()) {
+        const DenoiserInputs inputs = {
+            .signals = &realtime_.signals,
+            .gbuffer = &gbuffer_,
+            .hdr = &hdr_,
+            .view = view,
+            .jitter = jitter_,
+            .sun_has_size = light.to_sun.w > 0.0f,
+            .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut,
+        };
+        denoiser_settings_.mistake = settings.mistake;
+        timer = gpu_timer_begin(frame.timers, frame.cmd, "denoise");
+        filtered = denoise(*gpu_, denoiser_, frame.cmd, frame.slot, frame.timers, inputs, denoiser_settings_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
+
+    timer = gpu_timer_begin(frame.timers, frame.cmd, "compose");
+    if (!realtime_compose(*gpu_, realtime_, frame.cmd, frame.slot, gbuffer_, hdr_, filtered, static_cast<uint32_t>(view_), add_up_)) {
+        log_error("cannot put the picture together");
+    }
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+}
+// book-end: light-by-paths
 
 void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data)
 {
@@ -650,7 +730,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 
 void ModelScene::ui()
 {
-    ImGui::Combo("renderer", &renderer_, "G-buffer\0path tracer\0");
+    ImGui::Combo("renderer", &renderer_, "G-buffer\0path tracer (reference)\0real-time paths\0");
     if (path_tracing()) {
         ImGui::Text("%u samples per pixel, %llu dropped", paths_.progress.sample, static_cast<unsigned long long>(paths_.dropped));
         ImGui::SliderInt("bounces", &bounces_, 1, static_cast<int>(kMaxBounces), "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -665,9 +745,30 @@ void ModelScene::ui()
         ImGui::Checkbox("skip objects out of view", &culling_);
         ImGui::Checkbox("draw depth first", &depth_first_);
     }
+    if (realtime()) {
+        const auto slider = [](const char* name, uint32_t& value, uint32_t least, uint32_t most) {
+            ImGui::SliderScalar(name, ImGuiDataType_U32, &value, &least, &most, "%u", ImGuiSliderFlags_AlwaysClamp);
+        };
+        const auto stage = [&](const char* name, uint32_t bit) { ImGui::CheckboxFlags(name, &denoiser_settings_.stages, bit); };
+        slider("surfaces per path", realtime_settings_.bounces, 1, kMaxRealtimeBounces);
+        slider("light rays from later surfaces", realtime_settings_.light_rays, 0, 2);
+        ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
+        ImGui::Checkbox("denoise", &denoise_);
+        if (denoise_) {
+            slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
+            slider("filter passes", denoiser_settings_.passes, 0, kMaxFilterPasses);
+            ImGui::SliderFloat("difference allowed", &denoiser_settings_.difference, 0.0f, 8.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            stage("filter neighbours", kFilterNeighbours);
+            stage("repair short histories", kRepairShort);
+            stage("replace old light", kAntiLag);
+            stage("follow mirrored things", kMirrorMotion);
+        }
+    }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
-    ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
+    ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
+                 "paths: diffuse\0paths: specular\0paths: sun\0filtered: diffuse\0filtered: specular\0filtered: sun\0"
+                 "frames in the mean\0remaining noise\0distance to what is mirrored\0");
     ImGui::Combo("upscaler", &upscaler_, "none\0our own\0DLSS\0");
     if (upscaler_ != 0) {
         if (upscaler_ == 2 && !dlss_failed_) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
@@ -687,7 +788,7 @@ bool ModelScene::set(std::string_view name, float value)
 {
     if (name == "exposure") exposure_ = value;
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
-    else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 8);
+    else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
@@ -697,7 +798,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "shadow_rays") shadow_rays_ = std::clamp(static_cast<int>(value), 1, kMaxShadowRays);
     else if (name == "sky") sky_ = value > 0.0f ? value : 0.0f;
     else if (name == "break") break_ = whole(value, 0, 1000);
-    else if (name == "renderer") renderer_ = whole(value, 0, 1);
+    else if (name == "renderer") renderer_ = whole(value, 0, 2);
     else if (name == "bounces") bounces_ = whole(value, 1, static_cast<int>(kMaxBounces));
     else if (name == "samples") samples_ = whole(value, 0, static_cast<int>(kMaxPathSamples));
     else if (name == "samples_per_frame") samples_per_frame_ = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
@@ -708,6 +809,26 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);
+    else return set_realtime(name, value);
+    return true;
+}
+
+// The settings of renderer 2.
+bool ModelScene::set_realtime(std::string_view name, float value)
+{
+    const auto count = [&](int least, uint32_t most) { return static_cast<uint32_t>(whole(value, least, static_cast<int>(most))); };
+    if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
+    else if (name == "rt_noise") realtime_settings_.noise = static_cast<NoisePattern>(count(0, 1));
+    else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
+    else if (name == "rt_light_rays") realtime_settings_.light_rays = count(0, 2);
+    else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
+    else if (name == "rt_sum") add_up_ = value != 0.0f;
+    else if (name == "denoise") denoise_ = value != 0.0f;
+    else if (name == "denoise_steps") denoiser_settings_.stages = count(0, kAllDenoiseStages);
+    else if (name == "denoise_frames") denoiser_settings_.most_frames = count(1, kMaxDenoiserFrames);
+    else if (name == "denoise_passes") denoiser_settings_.passes = count(0, kMaxFilterPasses);
+    else if (name == "denoise_difference") denoiser_settings_.difference = value;
+    else if (name == "denoise_old_light") denoiser_settings_.old_light = value;
     else return false;
     return true;
 }
@@ -726,6 +847,8 @@ void ModelScene::destroy(Gpu& gpu)
     if (lighting_set_layout_) vkDestroyDescriptorSetLayout(gpu.device, lighting_set_layout_, nullptr);
     lighting_set_layout_ = VK_NULL_HANDLE;
     pathtracer_destroy(gpu, paths_);
+    realtime_paths_destroy(gpu, realtime_);
+    denoiser_destroy(gpu, denoiser_);
     tonemap_destroy(gpu, tonemap_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
