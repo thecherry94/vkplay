@@ -13,7 +13,7 @@ public struct CompactTriangle {
     public uint4 corner_n0;         // first corner; normal there
     public uint4 edge1_n1;          // from there to the second
     public uint4 edge2_n2;          // and to the third
-    public uint4 tangents;          // at the three corners; w: 1 = its object moves, this is before that
+    public uint4 tangents;          // at the three corners; w: 1 = its object moves, this is before that; 2 = it is bent since
 };
 // book-end: compact-triangle
 

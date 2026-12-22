@@ -23,6 +23,7 @@
 #include "base/night_sky.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
+#include "base/skinning.h"
 #include "base/presenter.h"   // kFramesInFlight
 #include "base/realtime_paths.h"
 #include "base/taa.h"
@@ -140,6 +141,7 @@ private:
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
+    bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
     bool move_things(const SceneFrame& frame);
     // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
     // 9 on show parts of the real-time paths.
@@ -198,6 +200,8 @@ private:
     FastTriangles triangles_;                 // only if asked for at the start
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
+    Skinning skinning_;
+    uint32_t refits_ = kRefits;                // --set refits: between two builds of what bends; 0: never anew
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
@@ -209,6 +213,7 @@ private:
     SkyColours night_colours_ = {};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
+    VkPipeline bent_opaque_ = VK_NULL_HANDLE, bent_masked_ = VK_NULL_HANDLE;       // for skins
     VkPipeline moving_opaque_ = VK_NULL_HANDLE, moving_masked_ = VK_NULL_HANDLE;   // only in scenes that have use for them
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout lighting_layout_ = VK_NULL_HANDLE;
@@ -258,6 +263,7 @@ private:
     float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
+    uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
@@ -355,7 +361,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
-    if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE})) return false;
+    if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE}, animation_)) return false;
 
     plumes_ = plumes_of_model(file);
 
@@ -370,6 +376,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
+    if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -457,7 +464,12 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     desc.written_colors = UINT32_MAX;
     if (!graphics_pipeline_create(gpu, desc, moving_opaque_)) return false;
     desc.fragment_entry = "fs_moving_masked";
-    return graphics_pipeline_create(gpu, desc, moving_masked_);
+    if (!graphics_pipeline_create(gpu, desc, moving_masked_)) return false;
+    if (!deforms()) return true;
+    desc.vertex_entry = "vs_bent";
+    if (!graphics_pipeline_create(gpu, desc, bent_masked_)) return false;
+    desc.fragment_entry = "fs_moving";
+    return graphics_pipeline_create(gpu, desc, bent_opaque_);
 }
 
 bool ModelScene::create_lighting(Gpu& gpu)
@@ -639,6 +651,7 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
+constexpr int kBreakNoRefit = 163;          // and bent ones as they were in the first frame. Structures stay valid, only old
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
@@ -825,6 +838,24 @@ bool ModelScene::move_things(const SceneFrame& frame)
         }
     }
 
+    // book-begin: bend
+    // First the vertices, then the structures around them, then the top level.
+    if (deforms()) {
+        bool changed = false;
+        uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
+        bool bent = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(break_), changed);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+        timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
+        const bool forgotten = break_ == kBreakNoRefit && accel_.bent.ages[0] != kNeverBuilt;
+        if (bent && changed && !forgotten) bent = accel_bend(*gpu_, accel_, frame.cmd, refits_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+        if (!bent) {
+            tlas_ = VK_NULL_HANDLE;
+            return false;
+        }
+    }
+    // book-end: bend
+
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
     tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
     const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
@@ -934,6 +965,7 @@ PathScene ModelScene::path_scene()
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
+        .deforms = deforms(),
         .moves = moves(),
         .version = moving_.version,
     };
@@ -1055,6 +1087,9 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     // How far things have come lies behind the instances, see moving.h.
     const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
     const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= moving_.first_instance; };
+    // Bent ones are the last instances, in the order of the jobs.
+    const uint32_t first_bent = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size() - model_.skins.size());
+    const auto is_bent = [&](const ModelDraw& draw) { return deforms() && draw.instance >= first_bent; };
 
     const Frustum frustum = frustum_from(frame.view_proj);
     drawn_ = 0;
@@ -1069,7 +1104,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             .vertices = vertices,
             .instance = instances + draw.instance * sizeof(GpuInstance),
             .material = materials + draw.material * sizeof(GpuMaterial),
-            .movement = is_moving(draw) ? movement + (draw.instance - moving_.first_instance) * sizeof(GpuMovement) : 0,
+            .movement = is_bent(draw)   ? skinning_ways(*gpu_, skinning_, model_, draw.instance - first_bent)
+                        : is_moving(draw) ? movement + (draw.instance - moving_.first_instance) * sizeof(GpuMovement) : 0,
         };
         vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
@@ -1091,7 +1127,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         }
     }
     for (const ModelDraw* draw : visible) {
-        if (is_moving(*draw)) draw_one(*draw, draw->masked ? moving_masked_ : moving_opaque_);
+        if (is_bent(*draw)) draw_one(*draw, draw->masked ? bent_masked_ : bent_opaque_);
+        else if (is_moving(*draw)) draw_one(*draw, draw->masked ? moving_masked_ : moving_opaque_);
         else draw_one(*draw, draw->masked ? masked_ : opaque_);
     }
     // book-end: draw-loop
@@ -1309,6 +1346,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "depth_first") depth_first_ = value != 0.0f;
     else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
+    else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
+    else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
@@ -1371,7 +1410,7 @@ void ModelScene::destroy(Gpu& gpu)
 {
     dlss_.reset();   // before everything they were handed
     reconstruction_.reset();
-    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &moving_opaque_, &moving_masked_, &lighting_}) {
+    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &moving_opaque_, &moving_masked_, &bent_opaque_, &bent_masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
     }
@@ -1399,6 +1438,7 @@ void ModelScene::destroy(Gpu& gpu)
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);
     moving_destroy(gpu, moving_buffers_);
+    skinning_destroy(gpu, skinning_);
     light_list_destroy(gpu, lights_);
     data_.reset();
     accel_destroy(gpu, accel_);

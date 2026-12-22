@@ -326,6 +326,7 @@ void check_switches()
         // Moving things: a bit more, exactly when triangles come in one piece.
         const uint32_t moving = fast_possible(f, true, true, true);
         CHECK(moving == (fast_possible(f, true, true) | (f & kCompactHits ? kMovingHits : 0u)));
+        CHECK(fast_possible(f, true, true, true, true) == (moving | (f & kCompactHits ? kDeformingHits : 0u)));
         if ((f & ~kAllFast) == 0 && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
 }

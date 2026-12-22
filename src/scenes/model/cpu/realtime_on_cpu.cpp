@@ -198,8 +198,11 @@ private:
                 const PathFrame* frame;
                 const MotionCamera* motion;
                 const GpuMovement* movement;
-                uint32_t first_moving;
-            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX};
+                uint32_t first_moving, first_deformed;
+                const glm::vec3* ways;
+                const uint32_t* first_way;
+            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX,
+                      objects_.jobs.empty() ? UINT32_MAX : objects_.moving.first_instance + objects_.moving.first_deformed, objects_.ways.data(), objects_.first_way.data()};
             struct {
                 const void* push;
                 void* world;
@@ -414,7 +417,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"time", -1.0f}, {"animate", 1.0f}};
+        {"time", -1.0f}, {"animate", 1.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -470,7 +473,7 @@ int main(int argc, char** argv)
         if (!night) return environment_build_sky(out);
         return environment_build_night({.clouds = set["clouds"], .city = set["city"], .city_azimuth = set["city_azimuth"], .stars = set["stars"]}, out);
     };
-    if (!load(argv[1], scene) || !surroundings(environment)) return 1;
+    if (!load(argv[1], scene, set["animation"]) || !surroundings(environment)) return 1;
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
@@ -482,7 +485,8 @@ int main(int argc, char** argv)
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
-                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
+                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced,
+                                            !scene.jobs.empty() && count("break") != kBreakUnbent)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),

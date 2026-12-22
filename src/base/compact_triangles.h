@@ -12,7 +12,8 @@
 #include <vector>
 
 // Must match CompactTriangle in shaders/compact.slang: the bits of numbers.
-// tangents.w: 1 = its object moves, and this is the triangle before that.
+// tangents.w: 1 = its object moves, and this is the triangle before that; 2 =
+// it is bent by a skin, and of this only the texture coordinates stay true.
 struct CompactTriangle {
     glm::uvec4 uv01, uv2_density_material, corner_n0, edge1_n1, edge2_n2, tangents;
 };

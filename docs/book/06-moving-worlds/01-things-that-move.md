@@ -199,6 +199,19 @@ changes touched different files, so putting them together raised no conflict.
 `moving_hits` compares both ways to a surface, and found normals that were up
 to 47 degrees apart.
 
+**A quarter of a megabyte that takes half a minute.** Before anything is played, all keys are checked: in the
+order of time, no impossible numbers. The check went through the channels and looked at the keys of each. But
+channels may share their keys, and a glTF file may claim a million of them without holding a single
+one. An outside reader built such a file: 400 channels took 2.2 seconds, 5000 of them (328 KB) took 28. Now each
+stored number is looked at once. What is wrong is counted up along the list, and for a channel the difference
+of two counts says whether anything in its stretch is wrong. 2000 channels take as long as one.
+
+{{code: src/base/animation.cpp#animation-problem}}
+
+**Too strict.** The same reader found that one damaged key of an object which is never even drawn
+kept the whole model from loading. Before there were animations the same file had loaded. A model
+without its movement is still worth seeing, so a damaged channel is left out now, with a warning.
+
 ## Further reading
 
 - Khronos, *glTF 2.0 Specification*, section 3.11 (animations) and appendix C

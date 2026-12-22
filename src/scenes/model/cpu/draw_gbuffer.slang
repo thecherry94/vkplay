@@ -11,7 +11,9 @@ struct GBufferPush {
     PathFrame* frame;
     MotionCamera* motion;
     StoredMovement* movement;   // of the instances from first_moving on
-    uint first_moving;
+    uint first_moving, first_deformed;
+    float3* ways;               // of all deformed vertices, one after the other
+    uint* first_way;            // of the instances from first_deformed on
 };
 [[vk::push_constant]] ConstantBuffer<GBufferPush> drawing;
 [[vk::binding(0, 5)]] RaytracingAccelerationStructure no_world;
@@ -30,6 +32,14 @@ float3 way_of(Hit hit, SceneRef scene)
     if (hit.instance < drawing.first_moving) return 0;
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
+    if (hit.instance >= drawing.first_deformed) {
+        float3 way = 0;
+        for (uint i = 0; i < 3; ++i) {
+            const uint number = scene.indices[instance.geometry.x + 3 * hit.triangle + i];
+            way += weights[i] * drawing.ways[drawing.first_way[hit.instance - drawing.first_deformed] + number];
+        }
+        return way;
+    }
     float3 point = 0;
     for (uint i = 0; i < 3; ++i) point += weights[i] * load_corner(scene, instance, 3 * hit.triangle + i).position_u.xyz;
     return way_come(drawing.movement + (hit.instance - drawing.first_moving), point);

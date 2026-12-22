@@ -5,6 +5,8 @@
 #   cmake -DGPU=1 -DFRAMES=30 -P ...                   another GPU, fewer frames
 #   cmake -DPRETEND=1 -P ...                           makes the scenes and says what would run; no GPU
 #
+#   cmake -DSKINS=1 -P ...                             instead: figures of 4900 triangles, bent by joints
+#
 #   cmake -DBEFORE=<build folder> -P ...               also the night lane, where nothing moves, with
 #                                                      an older program and this one, in turns
 #
@@ -77,22 +79,42 @@ set(cases "20-still:20 things standing still:ours" "20:20 things:ours" "20-still
     "20:20 things, again:ours" "20-still:20 things standing still, Ray Reconstruction:reconstruction"
     "20:20 things, Ray Reconstruction:reconstruction" "100:100 things:ours" "400-still:400 things standing still:ours"
     "400:400 things:ours" "1600:1600 things:ours")
+# With SKINS: "skins" bends the vertices, "bent structures" refits or builds
+# their structures. What rays lose to structures that were only refitted shows
+# in "paths": never built anew, every 30 refits, always, and standing still.
+if(SKINS)
+    set(cases "")
+    foreach(count 1 10 50)
+        list(APPEND cases "${count}-still:${count} figures standing still:ours")
+        foreach(refits 0 30 1)
+            list(APPEND cases "${count}:${count} figures, refits=${refits}:ours")
+        endforeach()
+    endforeach()
+    list(APPEND cases "10-still:10 figures standing still, Ray Reconstruction:reconstruction" "10:10 figures, refits=30, Ray Reconstruction:reconstruction")
+endif()
 foreach(case IN LISTS cases)
     string(REGEX MATCH "^([0-9]+)([-a-z]*):([^:]*):(.*)$" matched "${case}")
     set(count ${CMAKE_MATCH_1})
     set(dir ${OUT}/${count}${CMAKE_MATCH_2})
     set(title ${CMAKE_MATCH_3})
     set(settings ${${CMAKE_MATCH_4}})
+    set(kind crowd)
+    if(SKINS)
+        set(kind figures)
+        if(title MATCHES "refits=([0-9]+)")
+            list(APPEND settings --set refits=${CMAKE_MATCH_1})
+        endif()
+    endif()
     set(still "")
     if(dir MATCHES "-still$")
         set(still --still)
     endif()
     file(MAKE_DIRECTORY ${dir})
-    execute_process(COMMAND ${BUILD}/make_motion_scene${ending} ${dir} --crowd ${count} ${still} RESULT_VARIABLE code)
+    execute_process(COMMAND ${BUILD}/make_motion_scene${ending} ${dir} --${kind} ${count} ${still} RESULT_VARIABLE code)
     if(NOT code EQUAL 0)
         message(FATAL_ERROR "no scene of ${count} things")
     endif()
-    measure("${title}" ${BUILD} --model ${dir}/crowd.gltf --camera 0,2.5,6.5,0,-25 ${settings})
+    measure("${title}" ${BUILD} --model ${dir}/${kind}.gltf --camera 0,2.5,6.5,0,-25 ${settings})
 endforeach()
 
 if(BEFORE)

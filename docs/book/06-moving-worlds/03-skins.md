@@ -1,0 +1,169 @@
+# Skins
+
+## Why
+
+A door is moved by one matrix. A walking figure is not: at the knee, skin that
+follows the thigh turns into skin that follows the shin. If thigh and shin were two
+rigid parts, there would be a gap behind the knee and an edge in front of it at every step.
+
+So the figure is one mesh, and inside it stands a skeleton. Its bones are called
+**joints**, and they are ordinary nodes that keys move, as in
+[Things that move](01-things-that-move.md). Each vertex hangs on up to four of them, on each
+with a **weight**. Now the vertices themselves move, thousands of them, each in its own way,
+in every frame. And everybody who has relied on a mesh staying as it is has to learn that:
+the rasterizer, the search trees for rays, motion vectors, and all the shortcuts.
+
+{{figure: figures/06-skins.png}}
+
+## The idea
+
+**Where does a joint put a vertex?** The mesh was made around the skeleton in one certain
+pose. The *inverse bind matrix* of a joint takes a vertex from there into the joint's own
+space: 10 cm below the knee, 3 cm to the left. The joint's place in the world today takes it
+out again. The product of the two is one matrix per joint, and
+
+    p = w₁ · M₁ p₀ + w₂ · M₂ p₀ + w₃ · M₃ p₀ + w₄ · M₄ p₀
+
+is the vertex: the mean of the places where its joints would each put it.
+
+{{diagram: diagrams/skin-blend.svg}}
+
+**In place.** Every bent object has a range of its own in the vertex buffer we already have.
+Once per frame a compute shader writes that range anew, before anybody reads it. Rasterizer and rays
+find a vertex where they always did and need not know that it was somewhere else a moment ago.
+
+**The way it has come** falls out of this for nothing. Before the shader overwrites a position, that
+is still the one from the last frame. New minus old is what the [motion
+vector](02-the-past-of-moving-things.md) wants to know, exact for each vertex.
+
+## The details
+
+**Straight lines where a curve would be right.** The mean of two places lies on the
+straight line between them. Half way between two joints that are 60 degrees apart, a column keeps
+only 87 % of its radius, at 90 degrees 71 %, and if one twists against the other by half a turn,
+nothing is left at all. Everybody who models figures knows this and puts more joints where much is
+bent. (Dual quaternions, see below, avoid it at a price.)
+
+**Normals** take the cofactors of the blended matrix, as they do for rigid objects. So a joint may stretch
+what hangs on it, and unevenly too. This is right as long as weights change
+slowly from vertex to vertex, and what every program does.
+
+**Weights must add up to 1.** Otherwise a vertex is pulled towards the origin of the
+world, by 1 % of the way there if 1 % is missing. We keep them as whole numbers out of 65535 and give what
+rounding leaves over to the heaviest. In our tests that moves no vertex by more than 0.01 mm.
+
+**Everything in the world.** The new positions are in world space, and the object's own matrix is
+the identity. (glTF demands it: the place of the node that carries the mesh does not count, only the
+joints do.) What if the joints mirror the figure? Then its triangles are turned inside out. We
+swap two corners of each when loading, and after that nobody has to think of it again.
+
+**A box around something that bends.** To skip what is out of view, a box is needed that holds all
+vertices, without looking at them. Each joint gets a box around the vertices that hang on it, once, when
+the model is loaded. A blended vertex lies *between* the places its joints would put it at. So the box around
+all the joints' boxes, each moved by its joint, holds it for certain.
+
+**Search trees that stretch.** Rays find triangles through a [tree of
+boxes](../03-first-rays/01-acceleration-structures.md). If the vertices move, the boxes
+no longer fit. The tree can be **refitted**: it stays as it is, and only its boxes are stretched around the
+triangles again. That is much quicker than building it. But the tree was made for another pose. The arm that
+hung beside the body is now stretched out, and a box that once held both is mostly empty. Rays have to look
+into it all the same. So each tree is **built anew** after 30 refits, half a second: the oldest first,
+and never more than 25 000 triangles in one frame, or one mesh if it alone is larger.
+
+GAP: what refits and builds cost, and what rays lose (`cmake -DSKINS=1 -P scripts/measure-moving.cmake`).
+
+**What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
+vertex number, same flags, and only of something that was built. Because our vertices never change their
+addresses, the first ones hold by themselves, and one check when loading is enough. The last one is
+checked in every frame. So are the joints' matrices: a vertex that is "not a number" makes a triangle vanish,
+which a refit does not allow. A skin with a useless matrix keeps its last pose.
+
+**Shortcuts that have to stand back.** The [fast paths](../05-real-time/02-faster-paths.md) keep each
+triangle in one piece, position included. For bent meshes that is out of date after one frame. They are
+marked, and whoever hits one looks at the vertices. A lamp that bends is not in the list of lamps and is
+found by chance. In scenes without skins none of this is even part of the shaders.
+
+## In our code
+
+The shader, with everything it does for a vertex:
+
+{{code: src/base/shaders/skin.slang#skin}}
+
+Around it: who must be done before it writes, and who waits until it has.
+
+{{code: src/base/skinning.cpp#record}}
+
+Which trees are built anew in this frame:
+
+{{code: src/base/accel_plan.cpp#choose-builds}}
+
+And how a refit differs from a build: by one word and the old tree.
+
+{{code: src/base/accel.cpp#accel-bend}}
+
+The box:
+
+{{code: src/base/moving.cpp#deformed-box}}
+
+## Checking it
+
+**An exact answer.** `tools/make_motion_scene` writes a test scene twice. `skin_scene.gltf` has columns with
+joints: one bends, one is its mirror image, one is stretched unevenly and twists, and a flag with holes
+waves on three joints. `skin_scene_posed.gltf` is the same scene after 1.3 seconds, an ordinary still
+file whose vertices the tool has worked out itself in double precision. With the same random numbers both
+must give the same picture. On the CPU they differ by 0.01 of 255 steps
+(`path_cpu_skins_slow_as_posed`).
+
+{{code: src/scenes/model/skin_tests.cmake#posed}}
+
+**The shader against plain C++:** translated to C++ it puts all vertices exactly where the other one does,
+over 300 frames in any order (`skin`). The same test looks after what is easily forgotten: that no word is written
+that belongs to somebody else, that nothing has come from anywhere when time stands still, and that every
+vertex is inside its box.
+
+**The filters** must remember a bent surface as they do a rigid one. The number of frames in each pixel's
+mean differs by 0.65 steps between two runs with other random numbers, and by 8.5 if the ways
+are forgotten (`skins_cpu_frames_162`).
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 160 | no inverse bind matrices | `skin`, `path_cpu_skins_break_160` |
+| 161 | normals are not turned | `skin`, `path_cpu_skins_break_161` |
+| 162 | the ways are forgotten | `skin`, `skins_cpu_frames_162` |
+| 163 | trees are not refitted: rays see the first pose | `skins_gpu_rays_break_163` |
+| 164 | boxes stay as they were loaded | `skin` |
+| 165 | triangles in one piece are used as they were loaded | `path_cpu_skins_break_165` |
+
+On the RTX 2000 Ada the compute pass, builds, refits, rays and path traced pictures passed all their
+tests in the first run, with validation and in this order. GAP: the upscalers.
+
+## What went wrong
+
+**Equal and wrong.** The first comparison of the bent scene with its exact answer was perfect: one pixel of
+57 600 differed. In both pictures the columns were black. The tool had made them inside out, and since both
+files came from the same tool, both had the same fault. A comparison only finds what is different. Somebody
+has to look at the picture as well.
+
+**Holes with two rims.** The first run on the GPU failed one test: frames in the mean, 31 steps off in one
+tile. Enlarged, everything that bends was right. What differed were the rims of the round holes in the flag. The
+rasterizer reads the picture with the holes filtered, the stand-in on the CPU does not, and each sees
+the hole end at another pixel. That test now looks from above, where the flag is not in view; rays and
+path traced pictures judge the flag.
+
+**A small file with much to do.** Every placed object with a skin has vertices of its own. A file of a few hundred
+bytes may claim a mesh of a million vertices, all zero, and place it forty times. Without skins that
+is one mesh. With skins it would have been forty, several gigabytes. Nobody had thought of it until somebody
+else found the same kind of hole in the [loading of animations](01-things-that-move.md). Now two million
+vertices and 4096 parts are the limit, and whatever many skins share is read once.
+
+**The second figure would have been bent twice.** If only one object uses a mesh, its vertices can be
+used up; if there are two, each needs a copy. The first version made the copy for the second
+object from the first one's vertices, which were bent already. It was found by reading, before the first test ran.
+
+## Further reading
+
+- Nadia Magnenat-Thalmann, Richard Laperrière and Daniel Thalmann, *Joint-Dependent Local Deformations for Hand Animation
+  and Object Grasping*, 1988: where the weighted mean comes from
+- Ladislav Kavan, Steven Collins, Jiří Žára and Carol O'Sullivan, *Skinning with Dual Quaternions*, 2007: bending without
+  getting thinner
+- The [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), sections on skins

@@ -97,11 +97,17 @@ float cone_level(float level_at_size_1, uint log_sizes, uint which)
 // The same as surface_at from one read of 96 bytes, instead of an object,
 // three indices and three vertices one after the other. Without `cones`,
 // textures are read at full resolution and `cone` is left alone. `moves`:
-// there are objects that move, and theirs has to be read after all.
+// there are objects that move, and theirs has to be read after all. `deforms`:
+// some are bent by skins; of those only the vertices are right.
 public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, uint* first_triangles, Hit hit, float3 origin,
-                                   float3 direction, bool cones, bool moves, inout Cone cone)
+                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone)
 {
     const CompactTriangle triangle = triangles[first_triangles[hit.instance] + hit.triangle];
+    if (deforms && triangle.tangents.w == 2) {
+        const PathSurface bent = surface_at(scene, hit, direction);
+        if (cones) cone.width += cone.spread * distance(bent.position, origin);
+        return bent;
+    }
     const CompactPoint c = compact_point(triangle, hit.bary, moves && triangle.tangents.w != 0, scene.instances + hit.instance);
     PathSurface p;
     p.position = c.position;

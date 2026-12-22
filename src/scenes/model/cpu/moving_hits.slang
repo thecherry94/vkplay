@@ -44,7 +44,7 @@ void cs_hits(uint3 id : SV_DispatchThreadID)
     hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz));
     Cone cone = {0, 0.01};
     Answer second = answer(compact_surface(hits.scene, hits.triangles, hits.first_triangles, hit, 0, a.direction.xyz,
-                                           hits.cones != 0, hits.moves != 0, cone));
+                                           hits.cones != 0, hits.moves != 0, hits.moves != 0, cone));
     // How fine the texture lies: once worked out from the corners in the world, once as the renderer does it.
     const CompactPoint c = compact_point(hits.triangles[hits.first_triangles[a.instance] + a.triangle], a.bary, hits.moves != 0,
                                          hits.scene.instances + a.instance);

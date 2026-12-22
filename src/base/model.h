@@ -78,6 +78,8 @@ struct Model {
     std::vector<VkSampler> samplers;
     std::vector<ModelDraw> draws;      // what stands still, then what can move; of both, opaque ones first
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
+    GpuBuffer rest;                    // undeformed vertices of meshes with skins (skin.h); empty if there are none
+    std::vector<SkinJob> skins;        // what bends them, checked
     glm::vec3 min = {}, max = {};
 };
 

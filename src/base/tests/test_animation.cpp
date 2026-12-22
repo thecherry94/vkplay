@@ -258,6 +258,15 @@ static void test_choices()
     f.keys(0, "translation", t, v).clip("walk").keys(1, "scale", t, v).clip("grow").keys(0, "scale", t, v).keys(1, "translation", t, v).clip("run");
     CHECK(f.load(m) && m.animation.clips.size() == 2 && m.moving_instances == 2);
     CHECK(says("only the first of several animations of an object is played") && says("'run'"));
+    // Or one is chosen by its number, and nobody is told of the others.
+    const auto play = [&](uint32_t number) {
+        ModelData chosen;
+        CHECK(model_load(g_out / "ldr_file.gltf", chosen, {}, number));
+        std::string names;
+        for (const AnimationClip& c : chosen.animation.clips) names += c.name + ' ';
+        return names;
+    };
+    CHECK(play(kAllAnimations) == "walk grow " && play(0) == "walk " && play(2) == "run " && play(3) == "walk grow ");
     // What moves without showing anything is no concern of ours.
     MovingFile empty = one_mesh();
     empty.keys(2, "translation", empty.floats({0, 1}, 1), empty.floats({0, 0, 0, 1, 1, 1}, 3)).clip("ghost");
@@ -315,17 +324,41 @@ static void test_damaged()
         return f;
     };
     const std::vector<float> places = {0, 0, 0, 1, 1, 1};
-    CHECK(with({0, 1}, places, 3, "translation").load(m));
-    CHECK(!with({0, nan}, places, 3, "translation").load(m));
-    CHECK(!with({1, 0}, places, 3, "translation").load(m) && says("order"));
-    CHECK(!with({0, 1}, {0, 0, 0, nan, 1, 1}, 3, "translation").load(m));
-    CHECK(!with({0, 1}, {0, 0, 0, 1e20f, 1, 1}, 3, "translation").load(m));
+    CHECK(with({0, 1}, places, 3, "translation").load(m) && m.moving_instances > 0);
+    // Damaged keys: the model is shown, only that part of it does not move.
+    const auto stands_still = [&](const MovingFile& f, const std::string& why) {
+        const bool loaded = f.load(m);
+        CHECK(loaded && m.moving_instances == 0 && m.animation.clips.empty() && !m.instances.empty());
+        CHECK(says("a damaged part of an animation is left out") && says(why));
+    };
+    stands_still(with({0, nan}, places, 3, "translation"), "times cannot be read");
+    stands_still(with({1, 0}, places, 3, "translation"), "order");
+    stands_still(with({0, 1}, {0, 0, 0, nan, 1, 1}, 3, "translation"), "keys cannot be read");
+    stands_still(with({0, 1}, {0, 0, 0, 1e20f, 1, 1}, 3, "translation"), "keys cannot be read");
+    stands_still(with({}, {}, 3, "translation"), "no keys");
+    stands_still(with({0, 1}, places, 3, "rotation"), "keys cannot be read");                       // three numbers are no rotation
+    stands_still(with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "rotation"), "no direction");
+    stands_still(with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "translation"), "keys cannot be read");
+    // One bad part takes no other with it. A slope may be zero, a value not.
+    MovingFile half = with({0, 1}, places, 3, "translation");
+    half.keys(0, "rotation", half.floats({1, 0}, 1), half.floats({0, 0, 0, 1, 0, 0, 0, 1}, 4)).clip("half");
+    half.animations.clear();
+    const int t = half.floats({0, 1}, 1);
+    half.keys(0, "translation", t, half.floats(places, 3)).keys(0, "rotation", t, half.floats({0, 0, 0, 1, 0, 0, 0, 0}, 4));
+    half.keys(0, "scale", t, half.floats({0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 2, 2, 2, 0, 0, 0}, 3), "CUBICSPLINE").clip("half");
+    CHECK(half.load(m) && m.moving_instances > 0 && m.animation.clips.size() == 1 && m.animation.clips[0].channels.size() == 2 && says("no direction"));
+    const auto turning = [&](const std::vector<float>& values) { return with({0, 1}, values, 4, "rotation", "CUBICSPLINE"); };
+    CHECK(turning({0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0}).load(m) && m.moving_instances > 0);
+    stands_still(turning({0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1}), "no direction");
+    // Nor does one of a node that shows nothing.
+    MovingFile ghost;
+    ghost.nodes = R"({"mesh":0},{"translation":[1,1,1]})";
+    ghost.scene = "0,1";
+    ghost.keys(1, "rotation", ghost.floats({1, 0}, 1), ghost.floats({0, 0, 0, 0, 0, 0, 0, 0}, 4)).clip("ghost");
+    CHECK(ghost.load(m) && m.instances.size() == 1);
+    // Fewer values than keys: refused by the reader of glTF files itself.
     CHECK(!with({0, 1, 2}, places, 3, "translation").load(m));                 // three times, two places
     CHECK(!with({0, 1}, places, 3, "translation", "CUBICSPLINE").load(m));     // needs six
-    CHECK(!with({0, 1}, places, 3, "rotation").load(m));                       // three numbers are no rotation
-    CHECK(!with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "rotation").load(m) && says("no direction"));
-    CHECK(!with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "translation").load(m));
-    CHECK(!with({}, {}, 3, "translation").load(m));
     MovingFile outside = with({0, 1}, places, 3, "translation");
     outside.accessors += R"(,{"bufferView":0,"componentType":5126,"count":1000000,"type":"VEC3"})";
     CHECK(!outside.keys(0, "scale", outside.count - 2, outside.count).clip("outside").load(m));
@@ -341,8 +374,28 @@ static void test_damaged()
         huge.scene += std::format(",{}", i + 1);
         huge.keys(i, "translation", huge.count, huge.count + 1 + i);
     }
-    CHECK(!huge.clip("huge").load(m) && says("more than"));
-    CHECK(m.instances.empty() && m.animation.nodes.empty());
+    CHECK(huge.clip("huge").load(m) && says("too many keys") && m.instances.size() == 21 && m.moving_instances == 12);     // 12 million values fit
+
+    // The same million keys named by one channel or by two thousand: they are
+    // checked once. (An outside reader measured 2.2 s for 400 and 28 s for 5000.)
+    const auto time_for = [&](int channels) {
+        MovingFile f;
+        f.nodes = R"({"mesh":0})";
+        f.scene = "0";
+        f.accessors += R"(,{"componentType":5126,"count":1000000,"type":"SCALAR"},{"componentType":5126,"count":1000000,"type":"VEC3"})";
+        for (int i = 1; i <= channels; ++i) {
+            f.nodes += R"(,{"mesh":0})";
+            f.scene += std::format(",{}", i);
+            f.keys(i, "translation", f.count, f.count + 1);
+        }
+        f.clip("shared");
+        const auto start = std::chrono::steady_clock::now();
+        CHECK(f.load(m) && m.moving_instances == static_cast<uint32_t>(channels));
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    const double one = time_for(1), many = time_for(2000);
+    std::printf("a million keys: named by 1 channel %.0f ms, by 2000 %.0f ms\n", one, many);
+    CHECK(many < 5 * one + 200);
 }
 
 int main(int argc, char** argv)

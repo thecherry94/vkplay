@@ -41,6 +41,8 @@ struct Builder {
     VkQueryPool queries = VK_NULL_HANDLE;
 
     bool describe();
+    void set_aside();
+    bool make_bent();
     bool build_micromap();
     bool build_loose();
     bool compact();
@@ -136,13 +138,13 @@ bool create_structures(Gpu& gpu, const std::vector<VkDeviceSize>& sizes, VkAccel
     return true;
 }
 
-VkAccelerationStructureBuildGeometryInfoKHR build_info(const AccelBlas& blas)
+VkAccelerationStructureBuildGeometryInfoKHR build_info(const AccelBlas& blas, bool bends = false)
 {
     return {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
         .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
-                 VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR,
+                 (bends ? VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) : VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR)),
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
         .geometryCount = static_cast<uint32_t>(blas.geometries.size()),
         .pGeometries = blas.geometries.data(),
@@ -168,6 +170,53 @@ bool Builder::describe()
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }
+
+// Meshes that bend are not built here but in every frame; the rest of the
+// builder need not know them.
+void Builder::set_aside()
+{
+    const auto first = blas.end() - static_cast<ptrdiff_t>(plan.bending);
+    out.bent.blas.assign(std::make_move_iterator(first), std::make_move_iterator(blas.end()));
+    blas.erase(first, blas.end());
+}
+
+// book-begin: make-bent
+// Room for them, and for the working memory of their builds and refits. They
+// are not compacted: built anew, one may be larger than it was.
+bool Builder::make_bent()
+{
+    AccelBent& bent = out.bent;
+    if (bent.blas.empty()) return true;
+    std::vector<VkDeviceSize> sizes;
+    for (AccelBlas& b : bent.blas) {
+        std::vector<uint32_t> counts;
+        uint64_t total = 0;
+        for (const auto& range : b.ranges) {
+            counts.push_back(range.primitiveCount);
+            total += range.primitiveCount;
+        }
+        if (total > limits.maxPrimitiveCount || counts.size() > limits.maxGeometryCount) {
+            log_error("acceleration structures: a mesh with {} triangles in {} parts is too large for this GPU", total, counts.size());
+            return false;
+        }
+        const VkAccelerationStructureBuildGeometryInfoKHR info = build_info(b, true);
+        VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
+        vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, counts.data(), &size);
+        b.size = size.accelerationStructureSize;
+        b.scratch = std::max(size.buildScratchSize, size.updateScratchSize);
+        sizes.push_back(b.size);
+        bent.triangles.push_back(static_cast<uint32_t>(total));
+        bent.ages.push_back(kNeverBuilt);
+    }
+    if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, bent.memory, out.blas)) return false;
+    const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
+    bent.places = accel_place_scratch(bent.blas, alignment, kScratchBudget);
+    if (!create_aligned(gpu, bent.places.size, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, bent.scratch)) return false;
+    log_info("{} structures bend, {:.2f} MiB and {:.2f} MiB to work with", bent.blas.size(), static_cast<double>(bent.memory.size) / (1024.0 * 1024.0),
+             static_cast<double>(bent.scratch.size) / (1024.0 * 1024.0));
+    return safe(accel_scratch_problem(bent.blas, bent.places, {buffer_address(gpu, bent.scratch), bent.scratch.size}, alignment));
+}
+// book-end: make-bent
 
 // book-begin: micromap
 // One micromap array for the whole scene. The structures refer to it, so it
@@ -237,6 +286,7 @@ bool Builder::build_micromap()
 
 bool Builder::build_loose()
 {
+    if (blas.empty()) return true;         // everything bends
     std::vector<VkDeviceSize> sizes;
     for (AccelBlas& b : blas) {
         std::vector<uint32_t> counts;
@@ -300,6 +350,7 @@ bool Builder::build_loose()
 // Copies every structure into a buffer that is only as large as needed.
 bool Builder::compact()
 {
+    if (blas.empty()) return true;
     std::vector<VkDeviceSize> sizes(blas.size());
     if (!ok(vkGetQueryPoolResults(gpu.device, queries, 0, static_cast<uint32_t>(sizes.size()),
                                   sizes.size() * sizeof(VkDeviceSize), sizes.data(), sizeof(VkDeviceSize),
@@ -468,7 +519,8 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
         accel_destroy(gpu, out);
         return accel_build(gpu, data, model, out, false);
     }
-    const bool built = described && builder.build_loose() && builder.compact() && builder.build_tlas();
+    if (described) builder.set_aside();
+    const bool built = described && builder.build_loose() && builder.compact() && builder.make_bent() && builder.build_tlas();
     builder.clean_up();
     if (!built) {
         accel_destroy(gpu, out);
@@ -481,6 +533,40 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
              std::chrono::duration<double, std::milli>(Clock::now() - start).count());
     return true;
 }
+
+// book-begin: accel-bend
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every)
+{
+    AccelBent& bent = accel.bent;
+    const std::vector<uint8_t> builds = accel_choose_builds(bent.ages, bent.triangles, every);
+    if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
+    const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
+    const VkDeviceAddress scratch = buffer_address(gpu, bent.scratch);
+
+    // The frame before may still trace rays through these structures, or build
+    // its top level from them, and its builds have used the same working memory.
+    barrier(cmd, kBuild | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kWrite, kBuild, kRead | kWrite);
+    for (const AccelBatch& batch : bent.places.batches) {
+        std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
+        std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
+        for (size_t i = batch.first; i < batch.end; ++i) {
+            VkAccelerationStructureBuildGeometryInfoKHR info = build_info(bent.blas[i], true);
+            if (!builds[i]) {                   // in place: the old one becomes the new one
+                info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+                info.srcAccelerationStructure = structures[i];
+            }
+            info.dstAccelerationStructure = structures[i];
+            info.scratchData.deviceAddress = scratch + bent.places.offsets[i];
+            infos.push_back(info);
+            ranges.push_back(bent.blas[i].ranges.data());
+        }
+        vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
+        barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+    }
+    for (size_t i = 0; i < builds.size(); ++i) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
+    return true;
+}
+// book-end: accel-bend
 
 // book-begin: accel-move
 VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
@@ -516,6 +602,8 @@ void accel_destroy(Gpu& gpu, SceneAccel& accel)
     }
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);
-    for (GpuBuffer* buffer : {&accel.tlas_memory, &accel.blas_memory, &accel.micromap_memory}) buffer_destroy(gpu, *buffer);
+    for (GpuBuffer* buffer : {&accel.tlas_memory, &accel.blas_memory, &accel.micromap_memory, &accel.bent.memory, &accel.bent.scratch}) {
+        buffer_destroy(gpu, *buffer);
+    }
     accel = {};
 }

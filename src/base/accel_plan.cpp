@@ -118,7 +118,12 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         if (number == UINT32_MAX) {
             number = static_cast<uint32_t>(out.meshes.size());
             if (!baked) shared[node.mesh] = number;
-            AccelMesh mesh = {.baked = baked};
+            AccelMesh mesh = {.baked = baked, .bends = node.skin != kNoSkin};
+            if (!mesh.bends && out.bending > 0) {
+                log_error("acceleration structures: a mesh that keeps its shape comes after one that bends");
+                return false;
+            }
+            out.bending += mesh.bends;
             for (uint32_t i = 0; i < range.primitive_count; ++i) {
                 if (!add_part(data, range.first_primitive + i, baked ? &node : nullptr, out, mesh)) return false;
             }
@@ -307,6 +312,35 @@ std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<con
         if (a.accelerationStructureReference == 0) continue;      // left out: nobody reads the rest
         if (a.accelerationStructureReference != b.accelerationStructureReference) return "a moving object refers to another structure";
         if (!accel_usable(transform_of(a))) return "a moving object's transform has no usable inverse";
+    }
+    return {};
+}
+
+// book-begin: choose-builds
+std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, uint32_t every, uint64_t budget)
+{
+    std::vector<uint8_t> builds(ages.size());
+    std::vector<size_t> old;
+    for (size_t i = 0; i < ages.size(); ++i) {
+        if (ages[i] == kNeverBuilt) builds[i] = 1;          // whatever it costs: there is nothing to refit
+        else if (every > 0 && ages[i] >= every) old.push_back(i);
+    }
+    std::stable_sort(old.begin(), old.end(), [&](size_t a, size_t b) { return ages[a] > ages[b]; });
+    uint64_t used = 0;
+    for (const size_t i : old) {
+        if (used > 0 && used + triangles[i] > budget) break;    // it is the oldest next time
+        builds[i] = 1;
+        used += std::max(triangles[i], 1u);
+    }
+    return builds;
+}
+// book-end: choose-builds
+
+std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count)
+{
+    if (ages.size() != count || builds.size() != count) return "a structure that bends is missing";
+    for (size_t i = 0; i < count; ++i) {
+        if (!builds[i] && ages[i] == kNeverBuilt) return std::format("structure {} would be refitted before it was built", i);
     }
     return {};
 }

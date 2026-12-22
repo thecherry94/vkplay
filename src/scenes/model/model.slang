@@ -12,7 +12,7 @@ struct Push {
     uint* vertices;           // of the whole model
     StoredInstance* instance;
     StoredMaterial* material;
-    StoredMovement* movement; // for vs_moving only
+    StoredMovement* movement; // for vs_moving and vs_bent only
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
@@ -123,6 +123,18 @@ MovingVsOut vs_moving(uint id : SV_VertexID)
     MovingVsOut o;
     o.o = vs_main(id);
     o.came = way_come(push.movement, load_position(push.vertices, push.instance.first_vertex + id));
+    return o;
+}
+
+// Bent by a skin: `movement` then leads to the way of each vertex, three
+// numbers, which skin.slang has left there.
+[shader("vertex")]
+MovingVsOut vs_bent(uint id : SV_VertexID)
+{
+    MovingVsOut o;
+    o.o = vs_main(id);
+    float* way = (float*)push.movement + 3 * id;
+    o.came = float3(way[0], way[1], way[2]);
     return o;
 }
 

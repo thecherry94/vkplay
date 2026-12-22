@@ -39,6 +39,8 @@ add_library(vkplay_base STATIC
     model_data.cpp
     motion.cpp
     moving.cpp
+    skin.cpp
+    skinning.cpp
     night_sky.cpp
     ngx.cpp
     opacity.cpp
@@ -137,6 +139,11 @@ add_executable(test_shader_capabilities tests/test_shader_capabilities.cpp)
 target_link_libraries(test_shader_capabilities PRIVATE vkplay_base)
 add_test(NAME shader_capabilities COMMAND test_shader_capabilities ${CMAKE_BINARY_DIR}/shaders)
 
+add_executable(test_skin tests/test_skin.cpp)
+target_link_libraries(test_skin PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_skin shaders/skin.slang cs_skin)
+add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
+
 add_executable(test_moving tests/test_moving.cpp)
 target_link_libraries(test_moving PRIVATE vkplay_base)
 add_test(NAME moving_things COMMAND test_moving ${TEST_OUT}/runs/moving_things)
@@ -181,7 +188,8 @@ add_subdirectory(tests/fog)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang)
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang
+    shaders/skin.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -268,6 +276,15 @@ set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_pl
 add_test(NAME gpu_accel_moving COMMAND test_accel moving)
 set_tests_properties(moving_things PROPERTIES FIXTURES_SETUP accel_plan)
 set_tests_properties(gpu_accel_moving PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 240
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR} FIXTURES_REQUIRED accel_plan)
+
+# Skins: first the compute pass alone, read back; then vertices, structures and
+# rays together. Neither before their CPU tests have passed.
+add_dependencies(test_skin base_shaders)
+add_test(NAME gpu_skin COMMAND test_skin gpu)
+add_test(NAME gpu_accel_skins COMMAND test_accel skins)
+set_tests_properties(skin PROPERTIES FIXTURES_SETUP accel_plan)
+set_tests_properties(gpu_skin gpu_accel_skins PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 240
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR} FIXTURES_REQUIRED accel_plan)
 
 # Only when the C++ copy of the same lookups is right.

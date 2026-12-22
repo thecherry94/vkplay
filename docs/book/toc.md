@@ -84,3 +84,4 @@
 
 1. [Things that move](06-moving-worlds/01-things-that-move.md)
 2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)
+3. [Skins](06-moving-worlds/03-skins.md)

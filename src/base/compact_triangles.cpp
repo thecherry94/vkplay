@@ -78,6 +78,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out)
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
         const bool moves = out.first.size() >= still;
+        const uint32_t kind = out.first.size() >= data.instances.size() - data.skinned.size() ? 2u : moves ? 1u : 0u;
         const glm::mat4 world = moves ? glm::mat4(1.0f) : instance.world;
         const glm::mat3 linear(world);
         const bool mirrored = glm::determinant(linear) < 0.0f;
@@ -110,7 +111,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out)
                 .corner_n0 = bits(at[0], normals[0]),
                 .edge1_n1 = bits(edge1, normals[1]),
                 .edge2_n2 = bits(edge2, normals[2]),
-                .tangents = {tangents[0], tangents[1], tangents[2], moves ? 1u : 0u},
+                .tangents = {tangents[0], tangents[1], tangents[2], kind},
             });
         }
     }

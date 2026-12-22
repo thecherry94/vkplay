@@ -152,6 +152,9 @@ LightListData light_list_build(const ModelData& data)
         return list;
     }
 
+    // A lamp that is bent has its corners only on the GPU. It is left out:
+    // whoever hits it counts all of its light (light_claim).
+    const size_t firm = data.instances.size() - data.skinned.size();
     std::vector<Thumbnail> pictures(data.textures.size());
     std::vector<bool> made(data.textures.size());
     std::vector<double> power;
@@ -161,7 +164,7 @@ LightListData light_list_build(const ModelData& data)
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
         const MaterialData& m = data.materials[p.material];
-        list.first.push_back(glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
+        list.first.push_back(number < firm && glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
         if (list.first.back() == kNoLight) continue;
 
         const size_t texture = static_cast<size_t>(std::max(m.tex_emissive, 0));

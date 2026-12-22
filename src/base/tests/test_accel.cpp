@@ -3,12 +3,14 @@
 // double precision, written without looking at how the GPU side does it.
 //   test_accel [GPU name or number]
 //   test_accel moving [GPU name or number]   things that move: the top level built anew for each moment
+//   test_accel skins [GPU name or number]    meshes that bend: vertices, refits and builds as well
 // One GPU per run. Anything suspicious ends it before the next piece of work
 // is submitted: a GPU sent to the wrong memory can take the desktop down.
 #include "base/accel.h"
 #include "base/compute.h"
 #include "base/gpu.h"
 #include "base/moving.h"
+#include "base/skinning.h"
 #include "base/tests/test_accel_scenes.h"
 
 #include <algorithm>
@@ -631,23 +633,103 @@ void check_moving(Gpu& gpu, const ModelData& data)
 }
 // book-end: moving
 
+// book-begin: skins
+// Meshes bent by joints, at one moment after another: vertices written, their
+// structures built, refitted and built anew, and the top level around them. What
+// rays find must be where plain arithmetic puts the vertices.
+void check_skins(Gpu& gpu, const ModelData& data)
+{
+    ModelData own = data;
+    Loaded loaded;
+    MovingBuffers buffers;
+    Skinning skinning;
+    const bool ready = load(gpu, own, loaded);
+    MovingScene scene = ready ? moving_scene(own, loaded.model.moving, loaded.model.draws) : MovingScene{};
+    if (!ready || !moving_create(gpu, scene, loaded.model, buffers) || !skinning_create(gpu, scene, loaded.model, skinning)) {
+        std::printf("FAIL skins: cannot build what they need\n");
+        ++g_failures;
+        skinning_destroy(gpu, skinning);
+        moving_destroy(gpu, buffers);
+        unload(gpu, loaded);
+        return;
+    }
+    CHECK(loaded.accel.bent.blas.size() == 4 && loaded.accel.bent.ages == std::vector<uint32_t>(4, kNeverBuilt));
+    // Built, refitted three times (once without any change, so not at all),
+    // built anew after two refits, refitted again.
+    const double moments[] = {0, 0.37, 1.3, 1.3, 1.9, 2.9, 3.5};
+    uint32_t frame = 0;
+    for (const double time : moments) {
+        if (g_failures > 0 || validation_error_count() > 0) break;     // nothing more is submitted
+        moving_step(scene, time, false);
+        const uint32_t slot = frame++ % kFramesInFlight;
+        const bool ran = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+            bool changed = false;
+            bool ok = skinning_record(gpu, skinning, cmd, slot, scene, loaded.model, frame == 1, 0, changed);
+            if (ok && changed) ok = accel_bend(gpu, loaded.accel, cmd, 2);
+            loaded.tlas = ok ? accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown) : VK_NULL_HANDLE;
+            if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model, {})) loaded.tlas = VK_NULL_HANDLE;
+        });
+        if (!ran || !loaded.tlas) {
+            std::printf("FAIL skins: cannot bend them as at %.2f s\n", time);
+            ++g_failures;
+            break;
+        }
+        ModelData placed = data;
+        uint32_t first_joint = 0;
+        for (const SkinnedPart& part : data.skinned) {
+            first_joint = 0;
+            for (uint32_t i = 0; i < part.skin; ++i) first_joint += static_cast<uint32_t>(data.skins[i].joints.size());
+            const Primitive& p = data.primitives[part.primitive];
+            for (uint32_t v = 0; v < p.vertex_count; ++v) {
+                placed.vertices[p.first_vertex + v] = skin_vertex(data.rest[part.first_rest + v], data.weights[part.first_rest + v],
+                                                                  std::span(scene.joints).subspan(first_joint), part.side);
+            }
+        }
+        const std::vector<Object> objects = reference_objects(placed);
+        const std::vector<Ray> rays = make_rays(objects, 4000, 2000);
+        std::vector<Expected> expected(rays.size());
+        on_all_cores(rays.size(), [&](size_t i) { expected[i] = search(placed, objects, rays[i]); });
+        std::vector<Result> results;
+        if (!shoot(gpu, loaded, rays, results)) {
+            std::printf("FAIL skins: cannot trace\n");
+            ++g_failures;
+            break;
+        }
+        Tally tally;
+        tally.seen.resize(objects.size());
+        compare(rays, expected, results, objects, tally);
+        std::printf("skins at %.2f s, %u frames after a build: %zu rays, %zu wrong, %zu skipped, %zu misses, %zu through a hole\n", time,
+                    loaded.accel.bent.ages[0], tally.rays, tally.wrong, tally.skipped, tally.misses, tally.holes);
+        CHECK(tally.wrong == 0 && tally.gave_up == 0 && tally.misses >= 100 && tally.holes > 0);
+        CHECK(static_cast<double>(tally.skipped) < kMaxSkipped * static_cast<double>(tally.rays));
+        for (size_t i = 0; i < objects.size(); ++i) CHECK(tally.seen[i][1] >= 50);
+    }
+    CHECK(loaded.accel.bent.ages == std::vector<uint32_t>(4, 2));
+    skinning_destroy(gpu, skinning);
+    moving_destroy(gpu, buffers);
+    unload(gpu, loaded);
+}
+// book-end: skins
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
     ModelData data;
     if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "test_scene.gltf", data)) return 1;
-    const bool moving = argc > 1 && std::string(argv[1]) == "moving";
+    const bool skins = argc > 1 && std::string(argv[1]) == "skins";
+    const bool moving = skins || (argc > 1 && std::string(argv[1]) == "moving");
     const std::string selector = argc > (moving ? 2 : 1) ? argv[moving ? 2 : 1] : "";
     if (moving) {
         data = {};
-        if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", data)) return 1;
-        check_plan("moving scene", data);
+        if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / (skins ? "skin_scene.gltf" : "moving_scene.gltf"), data)) return 1;
+        check_plan(skins ? "skins" : "moving scene", data);
         if (g_failures > 0) return 1;      // not fit to be shown to a GPU
         Gpu gpu;
         if (!gpu_create({.validate = true, .validate_required = true, .present = false, .selector = selector}, gpu)) return 1;
         gpu.wait_limit_seconds = kWaitSeconds;
-        check_moving(gpu, data);
+        if (skins) check_skins(gpu, data);
+        else check_moving(gpu, data);
         gpu_destroy(gpu);
         CHECK(validation_error_count() == 0);
         if (g_failures == 0) std::printf("rays find moving things where they are\n");

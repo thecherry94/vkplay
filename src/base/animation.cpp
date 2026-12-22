@@ -41,8 +41,25 @@ float clip_time(double time, float length)
 
 }   // namespace
 
+// book-begin: animation-problem
+// A small file can name the same million keys in thousands of channels. So each
+// number is looked at once, and what is wrong is counted up to every place;
+// for a channel, two of these counts tell whether anything lies between them.
 std::string animation_problem(const AnimationData& data)
 {
+    const auto count_up = [](size_t size, size_t step, const auto& is_wrong) {
+        std::vector<uint32_t> before(size + step);
+        for (size_t i = 0; i < size; ++i) before[i + step] = before[i] + (is_wrong(i) ? 1 : 0);
+        return before;
+    };
+    const std::vector<float>& t = data.times;
+    const std::vector<uint32_t> odd_times = count_up(t.size(), 1, [&](size_t i) { return !(std::abs(t[i]) <= kMaxNumber); });
+    const std::vector<uint32_t> steps_back = count_up(t.size(), 1, [&](size_t i) { return i > 0 && !(t[i - 1] <= t[i]); });
+    const std::vector<uint32_t> odd_values = count_up(data.values.size(), 1, [&](size_t i) { return !sensible(data.values[i]); });
+    // Of a cubic spline every third number is a rotation; between them are slopes.
+    const auto no_direction = [&](size_t i) { return !(glm::length(data.values[i]) > 1e-3f); };
+    const std::vector<uint32_t> still = count_up(data.values.size(), 1, no_direction), still_of_three = count_up(data.values.size(), 3, no_direction);
+
     for (const AnimationClip& clip : data.clips) {
         if (!(clip.length >= 0.0f && clip.length <= kMaxNumber)) return "an animation has an impossible length";
         for (const AnimationChannel& c : clip.channels) {
@@ -52,17 +69,12 @@ std::string animation_problem(const AnimationData& data)
                 uint64_t{c.first_value} + per_key * c.key_count > data.values.size()) {
                 return "an animation refers to keys that do not exist";
             }
-            const float* times = data.times.data() + c.first_key;
-            for (uint32_t i = 0; i < c.key_count; ++i) {
-                const bool in_order = std::abs(times[i]) <= kMaxNumber && (i == 0 || times[i - 1] <= times[i]);
-                if (!in_order) return "an animation's keys are not in the order of time";
-            }
-            for (uint64_t i = 0; i < per_key * c.key_count; ++i) {
-                const glm::vec4& v = data.values[c.first_value + i];
-                if (!sensible(v)) return "an animation has an impossible value (infinite, undefined or huge)";
-                const bool is_value = per_key == 1 || i % 3 == 1;   // the others are slopes
-                if (c.target == KeyTarget::Rotation && is_value && !(glm::length(v) > 1e-3f)) return "an animation has a rotation with no direction";
-            }
+            const size_t first = c.first_key, end = first + c.key_count, value = c.first_value, value_end = value + per_key * c.key_count;
+            if (odd_times[end] != odd_times[first] || steps_back[end] != steps_back[first + 1]) return "an animation's keys are not in the order of time";
+            if (odd_values[value_end] != odd_values[value]) return "an animation has an impossible value (infinite, undefined or huge)";
+            if (c.target != KeyTarget::Rotation) continue;
+            const bool turns = per_key == 1 ? still[value_end] == still[value] : still_of_three[value_end + 1] == still_of_three[value + 1];
+            if (!turns) return "an animation has a rotation with no direction";
         }
     }
     for (size_t i = 0; i < data.nodes.size(); ++i) {
@@ -79,6 +91,7 @@ std::string animation_problem(const AnimationData& data)
     }
     return {};
 }
+// book-end: animation-problem
 
 // book-begin: animation-value
 glm::vec4 animation_value(const AnimationData& data, const AnimationChannel& c, float time)

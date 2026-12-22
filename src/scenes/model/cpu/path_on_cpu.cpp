@@ -78,7 +78,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -102,7 +102,7 @@ int main(int argc, char** argv)
         }
     }
     static Scene scene;
-    if (!load(argv[1], scene)) return 1;
+    if (!load(argv[1], scene, set["animation"])) return 1;
     move(scene, set["time"], true, static_cast<uint32_t>(set["break"]));
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
@@ -120,7 +120,8 @@ int main(int argc, char** argv)
     const PathSettings checked = path_settings_checked(
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
-                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced) |
+                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced,
+                                            !scene.jobs.empty() && set["break"] != kBreakUnbent) |
                               (checked.light_candidates > 0 ? kLampsInShader : 0);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
