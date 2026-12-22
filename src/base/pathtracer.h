@@ -9,10 +9,12 @@
 #include "base/image.h"
 #include "base/environment.h"
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/ray_pipeline.h"
 
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 // EnvironmentRef of shaders/environment.slang as it lies behind an address:
@@ -24,6 +26,25 @@ struct PathEnvironment {
 };
 PathEnvironment path_environment(Gpu& gpu, const Environment& environment);
 
+// book-begin: features
+// Ways to trace the same light faster, to be added up (--set rays=N). 0 is
+// the reference, pathtrace.slang; the others run pathfast.slang.
+enum PathFeature : uint32_t {
+    kSideBySide = 1,         // the bands of one sample at the same time
+    kQuickCamera = 2,        // camera rays let the hardware pick the triangle first
+    kCompactHits = 4,        // each triangle in one piece (compact_triangles.h)
+    kLateLight = 8,          // the material's part of the light first, then the rays, then the sky's
+    kTextureCones = 16,      // coarser textures after a bounce; needs kCompactHits. Slightly biased
+    kOneLight = 32,          // sun or sky by chance, one shadow ray; needs kLateLight. More noise
+    kEarlyRoulette = 64,     // paths may end from the second surface on. More noise
+    kPipeline = 128,         // a ray tracing pipeline instead of ray queries; includes kLateLight
+    kReorder = 256,          // which sorts its invocations after each hit; needs kPipeline
+    kAllPathFeatures = 511,
+};
+// book-end: features
+// With everything that some of them need, and without what the GPU cannot do.
+uint32_t path_features_checked(uint32_t features, bool can_reorder, bool has_triangles);
+
 struct PathSettings {
     uint32_t bounces = 8;            // surfaces a path touches at most, 1 to kMaxBounces
     uint32_t samples = 0;            // per pixel, then the picture is finished; 0: go on
@@ -31,6 +52,7 @@ struct PathSettings {
     uint32_t seed = 0;               // another seed, other random numbers
     float most_light = 0.0f;         // limit for one path's light; 0: none. Darkens the picture: not for references
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
+    uint32_t features = 0;           // PathFeature
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
 };
 
@@ -74,6 +96,7 @@ struct PathScene {
     VkDescriptorSet textures = VK_NULL_HANDLE;           // of the TextureTable
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     PathEnvironment environment;
+    VkDeviceAddress triangles = 0, first_triangles = 0;  // compact_triangles.h; 0: not there
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -85,16 +108,25 @@ struct PathFrame {
     ViewRays view = {};
     PathLight light;
     glm::uvec4 options = {};         // bounces, seed, mistake, furnace
-    glm::vec4 limits = {};           // most light
+    glm::vec4 limits = {};           // most light, features
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress counters = 0;
     PathEnvironment environment;
+    VkDeviceAddress triangles = 0, first_triangles = 0;
+};
+
+// pathfast.slang for one choice of features.
+struct FastPaths {
+    VkPipeline compute = VK_NULL_HANDLE;
+    RayPipeline rays;
+    bool usable = false;
 };
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline trace = VK_NULL_HANDLE, show = VK_NULL_HANDLE;
+    std::map<uint32_t, FastPaths> fast;                  // created when first asked for
     GpuBuffer frames[kFramesInFlight];                   // PathFrame
     GpuBuffer counters[kFramesInFlight];                 // read back by the CPU
     GpuImage sum;                                        // light and number of samples, 32-bit float
@@ -102,6 +134,7 @@ struct PathTracer {
     PathFrame last;                                      // what the sum was made with
     PathProgress progress;
     uint64_t dropped = 0, gave_up = 0;                   // paths that came to no plain number; rays cut off
+    uint32_t asked = 0;                                  // the features last asked for
     bool used = false;
 };
 

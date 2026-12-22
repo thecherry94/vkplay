@@ -7,6 +7,7 @@ add_library(vkplay_base STATIC
     benchmark.cpp
     buffer.cpp
     camera.cpp
+    compact_triangles.cpp
     compute.cpp
     display_image.cpp
     environment.cpp
@@ -24,10 +25,13 @@ add_library(vkplay_base STATIC
     mesh_gpu.cpp
     model.cpp
     model_data.cpp
+    opacity.cpp
     options.cpp
     pathtracer.cpp
     pipeline.cpp
     platform.cpp
+    ray_pipeline.cpp
+    ray_table.cpp
     presenter.cpp
     selftest.cpp
     shader.cpp
@@ -98,12 +102,19 @@ target_compile_definitions(test_environment PRIVATE SOURCE_DIR="${CMAKE_SOURCE_D
 add_test(NAME environment COMMAND test_environment ${TEST_OUT}/runs/environment)
 set_tests_properties(environment PROPERTIES TIMEOUT 240)
 
+add_executable(test_fast_rays tests/test_fast_rays.cpp)
+target_link_libraries(test_fast_rays PRIVATE vkplay_base)
+add_test(NAME fast_rays COMMAND test_fast_rays)
+
 add_executable(test_path_plan tests/test_path_plan.cpp)
 target_link_libraries(test_path_plan PRIVATE vkplay_base)
 add_test(NAME path_plan COMMAND test_path_plan)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang)
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang)
+# The same file as a ray tracing pipeline, for either extension that can sort.
+vkplay_compile_shader_as(base_shaders pathfast_ext shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderEXT)
+vkplay_compile_shader_as(base_shaders pathfast_nv shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderNV)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

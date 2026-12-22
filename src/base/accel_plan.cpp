@@ -31,9 +31,77 @@ bool needs_baking(const glm::mat4& world)
 }
 // book-end: needs-baking
 
+// One part of a mesh; with `node`, its vertices are put in their place in the
+// world and kept in the plan.
+bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, AccelPlan& plan, AccelMesh& mesh)
+{
+    const Primitive& p = data.primitives[primitive];
+    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, primitive};
+    if (node) {
+        if (plan.baked.size() + p.vertex_count > kMaxBakedVertices) {
+            log_error("acceleration structures: flattened objects with more than {} vertices", kMaxBakedVertices);
+            return false;
+        }
+        part.first_vertex = static_cast<uint32_t>(plan.baked.size());
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            plan.baked.push_back(node->world * glm::vec4(data.vertices[p.first_vertex + v].position, 1.0f));
+        }
+    }
+    mesh.parts.push_back(part);
+    return true;
+}
+
+// book-begin: instances
+// Structure `number`, placed once. Its parts are the objects from
+// `first_object` on.
+VkAccelerationStructureInstanceKHR place(uint32_t number, uint32_t first_object, const NodeData& node, bool baked)
+{
+    const glm::mat4 world = baked ? glm::mat4(1.0f) : node.world;
+    VkAccelerationStructureInstanceKHR instance = {};
+    // Vulkan wants three rows of four; GLM stores four columns.
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
+    }
+    instance.instanceCustomIndex = first_object & 0xffffffu;
+    instance.mask = 0xff;
+    // Front and back are told apart in the object's own space, where a
+    // mirroring transform has no effect. A baked object has been
+    // mirrored before it got here.
+    const bool flip = baked && is_mirrored(node.world);
+    instance.flags = (VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR |
+                      (flip ? VK_GEOMETRY_INSTANCE_TRIANGLE_FLIP_FACING_BIT_KHR : 0)) & 0xff;
+    instance.accelerationStructureReference = number;   // the address follows once it is built
+    return instance;
+}
+// book-end: instances
+
+// book-begin: merged
+// Neighbours in the list of nodes share one structure, so that the number of
+// an object is still the first one's plus the part's. Mirrored objects have
+// front and back swapped, which is said for a whole structure at a time.
+bool plan_merged(const ModelData& data, AccelPlan& out)
+{
+    bool last_mirrored = false;
+    for (const NodeData& node : data.nodes) {
+        if (data.meshes[node.mesh].primitive_count == 0) continue;
+        const bool mirrored = is_mirrored(node.world);
+        if (out.meshes.empty() || mirrored != last_mirrored) {
+            out.instances.push_back(place(static_cast<uint32_t>(out.meshes.size()), node.first_instance, node, true));
+            out.meshes.push_back({.baked = true});
+        }
+        last_mirrored = mirrored;
+        const MeshRange& range = data.meshes[node.mesh];
+        for (uint32_t i = 0; i < range.primitive_count; ++i) {
+            if (!add_part(data, range.first_primitive + i, &node, out, out.meshes.back())) return false;
+        }
+    }
+    return true;
+}
+// book-end: merged
+
 }   // namespace
 
-bool accel_plan(const ModelData& data, AccelPlan& out)
+bool accel_plan(const ModelData& data, AccelPlan& out, AccelLayout layout)
 {
     out = {};
     // An instance's number has 24 bits to travel in.
@@ -41,52 +109,29 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         log_error("acceleration structures: cannot handle {} objects", data.instances.size());
         return false;
     }
-    std::vector<uint32_t> shared(data.meshes.size(), UINT32_MAX);   // the structure of each mesh, once there is one
+    if (layout == AccelLayout::Merged) return plan_merged(data, out);
+
+    // The structure of each mesh, or of each of its parts, once there is one.
+    const bool alone = layout == AccelLayout::PerPart;
+    std::vector<uint32_t> shared(alone ? data.primitives.size() : data.meshes.size(), UINT32_MAX);
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
         const bool baked = needs_baking(node.world);
-        uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
-        if (number == UINT32_MAX) {
-            number = static_cast<uint32_t>(out.meshes.size());
-            if (!baked) shared[node.mesh] = number;
-            AccelMesh mesh = {.baked = baked};
-            for (uint32_t i = 0; i < range.primitive_count; ++i) {
-                const Primitive& p = data.primitives[range.first_primitive + i];
-                AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count,
-                                  !data.materials[p.material].alpha_mask};
-                if (baked) {
-                    if (out.baked.size() + p.vertex_count > kMaxBakedVertices) {
-                        log_error("acceleration structures: flattened objects with more than {} vertices", kMaxBakedVertices);
-                        return false;
-                    }
-                    part.first_vertex = static_cast<uint32_t>(out.baked.size());
-                    for (uint32_t v = 0; v < p.vertex_count; ++v) {
-                        out.baked.push_back(node.world * glm::vec4(data.vertices[p.first_vertex + v].position, 1.0f));
-                    }
+        const uint32_t step = alone ? 1 : std::max(range.primitive_count, 1u);
+        for (uint32_t first = 0; first < range.primitive_count; first += step) {
+            uint32_t& known = shared[alone ? range.first_primitive + first : node.mesh];
+            uint32_t number = baked ? UINT32_MAX : known;
+            if (number == UINT32_MAX) {
+                number = static_cast<uint32_t>(out.meshes.size());
+                if (!baked) known = number;
+                AccelMesh mesh = {.baked = baked};
+                for (uint32_t i = first; i < first + step; ++i) {
+                    if (!add_part(data, range.first_primitive + i, baked ? &node : nullptr, out, mesh)) return false;
                 }
-                mesh.parts.push_back(part);
+                out.meshes.push_back(std::move(mesh));
             }
-            out.meshes.push_back(std::move(mesh));
+            out.instances.push_back(place(number, node.first_instance + first, node, baked));
         }
-
-        // book-begin: instances
-        const glm::mat4 world = baked ? glm::mat4(1.0f) : node.world;
-        VkAccelerationStructureInstanceKHR instance = {};
-        // Vulkan wants three rows of four; GLM stores four columns.
-        for (int row = 0; row < 3; ++row) {
-            for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
-        }
-        instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-        instance.mask = 0xff;
-        // Front and back are told apart in the object's own space, where a
-        // mirroring transform has no effect. A baked object has been
-        // mirrored before it got here.
-        const bool flip = baked && is_mirrored(node.world);
-        instance.flags = (VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR |
-                          (flip ? VK_GEOMETRY_INSTANCE_TRIANGLE_FLIP_FACING_BIT_KHR : 0)) & 0xff;
-        instance.accelerationStructureReference = number;   // the address follows once it is built
-        // book-end: instances
-        out.instances.push_back(instance);
     }
     return true;
 }
@@ -215,6 +260,8 @@ std::string accel_instances_problem(const AccelPlan& plan, size_t instance_count
         if (instance.instanceCustomIndex + plan.meshes[found->second].parts.size() > instance_count) {
             return "an object's number is out of range";
         }
+        // Added to row numbers of the shader binding table, which has one row.
+        if (instance.instanceShaderBindingTableRecordOffset != 0) return "an object asks for a row of the shader binding table that does not exist";
         glm::mat4 world(1.0f);
         for (int row = 0; row < 3; ++row) {
             for (int column = 0; column < 4; ++column) world[column][row] = instance.transform.matrix[row][column];

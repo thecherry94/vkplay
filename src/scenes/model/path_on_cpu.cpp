@@ -1,12 +1,16 @@
-// Test tool: the path tracer's own shader (shaders/pathtrace.slang),
-// translated to C++ by slangc and run on the CPU. Only following a ray and
+// Test tool: the path tracer's own shaders (shaders/pathtrace.slang, and
+// shaders/pathfast.slang with --set rays=N), translated to C++ by slangc and run on the CPU. Only following a ray and
 // reading a texture are done another way (cpu/raytrace.slang).
 //   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
 // Takes the model scene's settings that concern the path tracer and writes
 // what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
 // for finding mistakes in the shader before a GPU runs it, and afterwards for
 // telling mistakes of the shader from those of its surroundings.
+// Also says how noisy one sample is: a faster variant is only better if its
+// time times this number is smaller.
 #include "base/camera.h"
+#include "base/compact_triangles.h"
+#include "base/environment.h"
 #include "base/image_io.h"
 #include "base/model.h"
 #include "base/pathtracer.h"
@@ -26,6 +30,7 @@ struct CpuGroups {
     uint32_t first[3], end[3];
 };
 extern "C" void cs_trace(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_fast(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
 
@@ -68,7 +73,8 @@ struct CpuImage {
     std::vector<glm::vec4> pixels;
 };
 
-// Everything the shader declares outside its functions, in its order.
+// Everything a shader declares outside its functions, in its order; first of
+// pathtrace.slang, then of pathfast.slang.
 struct Globals {
     const Push* push;
     void* world;
@@ -76,6 +82,15 @@ struct Globals {
     CpuImage* hdr;
     void* gbuffer_images[5];
     const CpuScene* scene;
+};
+struct FastGlobals {
+    uint32_t pipeline_features;        // only GPUs look at it
+    const Push* push;
+    void* world;
+    CpuImage* sum;
+    CpuImage* hdr;
+    const CpuScene* scene;
+    void* gbuffer_images[5];
 };
 
 struct Scene {
@@ -86,6 +101,7 @@ struct Scene {
     std::vector<CpuNode> nodes;
     std::vector<std::vector<glm::vec4>> texels;
     std::vector<CpuTexture> textures;
+    CompactTriangles compact;
 };
 
 // A tree of boxes: triangles sorted along the longest side, halved.
@@ -123,6 +139,39 @@ float linear(uint8_t stored, bool srgb)
     return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
 }
 
+// Each mip level behind the one before, every texel the mean of four.
+void add_mip_levels(std::vector<glm::vec4>& texels, uint32_t width, uint32_t height)
+{
+    size_t from = 0;
+    while (width > 1 || height > 1) {
+        const uint32_t w = std::max(width / 2, 1u), h = std::max(height / 2, 1u);
+        const size_t to = texels.size();
+        for (uint32_t y = 0; y < h; ++y) {
+            for (uint32_t x = 0; x < w; ++x) {
+                const auto at = [&](uint32_t i, uint32_t k) {
+                    return texels[from + size_t{std::min(2 * y + k, height - 1)} * width + std::min(2 * x + i, width - 1)];
+                };
+                texels.push_back((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) * 0.25f);
+            }
+        }
+        from = to;
+        width = w;
+        height = h;
+    }
+}
+
+// All light of the sky, as luminance: what Environment::params.x is.
+float all_sky_light()
+{
+    constexpr int kDirections = 20000;
+    double sum = 0;
+    for (int i = 0; i < kDirections; ++i) {
+        const float y = 1 - (static_cast<float>(i) + 0.5f) * 2 / kDirections, r = std::sqrt(1 - y * y), phi = 2.3999632f * static_cast<float>(i);
+        sum += glm::dot(environment_sky({r * std::cos(phi), y, r * std::sin(phi)}), glm::vec3(0.2126f, 0.7152f, 0.0722f));
+    }
+    return static_cast<float>(sum / kDirections * 4 * 3.14159265358979);
+}
+
 bool load(const char* file, Scene& scene)
 {
     if (!model_load(file, scene.data)) return false;
@@ -139,6 +188,7 @@ bool load(const char* file, Scene& scene)
         const auto mode = [](SamplerDesc::Wrap wrap) { return static_cast<uint32_t>(wrap); };
         numbers.push_back(static_cast<uint32_t>(sizes.size()));
         sizes.push_back({t.width, t.height, t.sampler.nearest ? 1 : 0, mode(t.sampler.u) + 4 * mode(t.sampler.v)});
+        add_mip_levels(texels, t.width, t.height);
         scene.texels.push_back(std::move(texels));
     }
     for (size_t i = 0; i < sizes.size(); ++i) scene.textures.push_back({scene.texels[i].data(), sizes[i]});
@@ -157,7 +207,7 @@ bool load(const char* file, Scene& scene)
                                        {number, i, scene.instances.back().geometry.w, 0}});
         }
     }
-    if (scene.triangles.empty()) return false;
+    if (scene.triangles.empty() || !compact_triangles(data, scene.compact)) return false;
     build(scene, 0, static_cast<uint32_t>(scene.triangles.size()));
     return true;
 }
@@ -182,7 +232,7 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
-        {"sun_elevation", 36.39f}, {"exposure", 0.0f}};
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"rays", 0.0f}};
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
     VkExtent2D extent = {320, 180};
@@ -210,17 +260,21 @@ int main(int argc, char** argv)
     const glm::mat4 view = camera_view(pose);
     const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
+    const uint32_t features = path_features_checked(count("rays"), false, true);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
         .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
                              std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                   .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
         .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
-        .limits = {set["clamp"], 0, 0, 0},
+        .limits = {set["clamp"], static_cast<float>(features), 0, 0},
         .vertices = address(scene.data.vertices),
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),
         .materials = address(scene.materials),
+        .environment = {.params = {all_sky_light(), 0, 0, 0}},
+        .triangles = address(scene.compact.triangles),
+        .first_triangles = address(scene.compact.first),
     };
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data()};
     CpuImage sum;
@@ -230,6 +284,8 @@ int main(int argc, char** argv)
     // Rows of 8 pixels to whichever thread is free.
     const uint32_t samples = std::max(count("samples"), 1u);
     std::atomic<uint32_t> next = 0, dropped = 0;
+    std::vector<glm::dvec2> spread(sum.pixels.size());       // sum of each sample's luminance, and of its square
+    const auto luminance = [](const glm::vec4& p) { return static_cast<double>(glm::dot(glm::vec3(p), glm::vec3(0.2126f, 0.7152f, 0.0722f))); };
     const auto work = [&] {
         PathFrame mine = frame;
         uint32_t counters[2] = {};
@@ -238,8 +294,14 @@ int main(int argc, char** argv)
             for (uint32_t sample = 0; sample < samples; ++sample) {
                 const Push push = {&mine, row * 8, std::min(8u, extent.height - row * 8), sample};
                 Globals globals = {&push, nullptr, &sum, nullptr, {}, &cpu_scene};
+                FastGlobals fast_globals = {0, &push, nullptr, &sum, nullptr, &cpu_scene, {}};
                 CpuGroups groups = {{0, 0, 0}, {(extent.width + 7) / 8, 1, 1}};
-                cs_trace(&groups, nullptr, &globals);
+                if (features == 0) cs_trace(&groups, nullptr, &globals);
+                else cs_fast(&groups, nullptr, &fast_globals);
+                for (size_t i = size_t{row} * 8 * extent.width; i < size_t{push.first_row + push.row_count} * extent.width; ++i) {
+                    const double total = luminance(sum.pixels[i]), one = total - spread[i].x;
+                    spread[i] = {total, spread[i].y + one * one};
+                }
             }
         }
         dropped += counters[0];
@@ -263,6 +325,18 @@ int main(int argc, char** argv)
     total /= static_cast<double>(sum.pixels.size());
     std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, mean light %.5f %.5f %.5f\n", samples,
                 dropped.load(), total.x, total.y, total.z);
+    // Each pixel's variance relative to its brightness, so that dark places
+    // count too; the brightest hundredth is left out, it is chance.
+    std::vector<double> noise;
+    for (const glm::dvec2& s : spread) {
+        const double mean = s.x / samples;
+        if (samples > 1) noise.push_back((s.y / samples - mean * mean) * samples / (samples - 1.0) / (mean * mean + 1e-4));
+    }
+    std::sort(noise.begin(), noise.end());
+    double noisy = 0;
+    const size_t counted = noise.size() - noise.size() / 100;
+    for (size_t i = 0; i < counted; ++i) noisy += noise[i];
+    if (counted > 0) std::printf("rays=%u: relative variance of one sample %.4f\n", features, noisy / static_cast<double>(counted));
     if (!write_png(argv[3], extent.width, extent.height, rgba.data())) return 1;
     std::printf("wrote %s\n", argv[3]);
     return 0;
