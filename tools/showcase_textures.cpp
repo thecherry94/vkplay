@@ -2,15 +2,11 @@
 // height field, so colour, relief, roughness and occlusion belong together.
 #include "showcase_textures.h"
 
-#include "base/image_io.h"
-#include "base/platform.h"
 #include "mesh_builder.h"
-
-#include <stb_image_write.h>   // its code is compiled into image_io.cpp
+#include "paint.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <functional>
 #include <string>
 
@@ -18,102 +14,6 @@ namespace fs = std::filesystem;
 using glm::vec2, glm::vec3, glm::vec4;
 
 namespace {
-
-fs::path g_out;
-bool g_ok = true;
-
-float saturate(float x) { return std::clamp(x, 0.0f, 1.0f); }
-float ramp(float lo, float hi, float x)
-{
-    const float t = saturate((x - lo) / (hi - lo));
-    return t * t * (3 - 2 * t);
-}
-float to_linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
-float to_srgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
-uint8_t byte(float c) { return static_cast<uint8_t>(saturate(c) * 255.0f + 0.5f); }
-
-struct Field {
-    int w, h;
-    std::vector<float> v;
-    Field(int width, int height, const std::function<float(float, float)>& f) : w(width), h(height), v(static_cast<size_t>(width) * height)
-    {
-        for (int y = 0; y < h; ++y) {
-            for (int x = 0; x < w; ++x) {
-                v[static_cast<size_t>(y) * w + x] = f((static_cast<float>(x) + 0.5f) / static_cast<float>(w), (static_cast<float>(y) + 0.5f) / static_cast<float>(h));
-            }
-        }
-    }
-    float at(int x, int y) const { return v[static_cast<size_t>((y % h + h) % h) * w + (x % w + w) % w]; }
-};
-
-void save(const char* name, int w, int h, const std::vector<uint8_t>& rgba, int quality = 90)
-{
-    std::vector<uint8_t> bytes;
-    const auto collect = [](void* out, void* data, int n) {
-        const auto* from = static_cast<uint8_t*>(data);
-        auto* to = static_cast<std::vector<uint8_t>*>(out);
-        to->insert(to->end(), from, from + n);
-    };
-    const bool png = std::string_view(name).ends_with(".png");
-    const int done = png ? stbi_write_png_to_func(collect, &bytes, w, h, 4, rgba.data(), w * 4)
-                         : stbi_write_jpg_to_func(collect, &bytes, w, h, 4, rgba.data(), quality);
-    std::FILE* file = done ? std::fopen((g_out / name).string().c_str(), "wb") : nullptr;
-    const bool written = file && std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
-    if (file) std::fclose(file);
-    if (!written) std::printf("cannot write %s\n", name);
-    g_ok = g_ok && written;
-}
-
-// color(x, y) in linear light.
-void save_color(const char* name, int w, int h, const std::function<vec3(int, int)>& color, int quality = 90)
-{
-    std::vector<uint8_t> rgba;
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            const vec3 c = color(x, y);
-            rgba.insert(rgba.end(), {byte(to_srgb(c.x)), byte(to_srgb(c.y)), byte(to_srgb(c.z)), 255});
-        }
-    }
-    save(name, w, h, rgba, quality);
-}
-
-// Occlusion in red, roughness in green, metalness in blue.
-void save_orm(const char* name, int w, int h, const std::function<vec3(int, int)>& orm)
-{
-    std::vector<uint8_t> rgba;
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            const vec3 c = orm(x, y);
-            rgba.insert(rgba.end(), {byte(c.x), byte(c.y), byte(c.z), 255});
-        }
-    }
-    save(name, w, h, rgba, 88);
-}
-
-// Heights and the size of a pixel in the same unit.
-void save_normal(const char* name, const Field& height, float pixel, int quality = 90)
-{
-    std::vector<uint8_t> rgba;
-    for (int y = 0; y < height.h; ++y) {
-        for (int x = 0; x < height.w; ++x) {
-            const float dx = (height.at(x + 1, y) - height.at(x - 1, y)) / (2 * pixel);
-            const float up = (height.at(x, y - 1) - height.at(x, y + 1)) / (2 * pixel);
-            const vec3 n = glm::normalize(vec3(-dx, -up, 1));
-            rgba.insert(rgba.end(), {byte(n.x * 0.5f + 0.5f), byte(n.y * 0.5f + 0.5f), byte(n.z * 0.5f + 0.5f), 255});
-        }
-    }
-    save(name, height.w, height.h, rgba, quality);
-}
-
-// How far a point lies below its surroundings, 0 .. 1 for `depth`.
-float hollow(const Field& f, int x, int y, int reach, float depth)
-{
-    float sum = 0;
-    for (const auto& [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) {
-        sum += f.at(x + dx * reach, y + dy * reach);
-    }
-    return saturate((sum / 8 - f.at(x, y)) / depth);
-}
 
 void limewash()   // 2.5 m wide; heights in millimetres
 {
@@ -378,43 +278,11 @@ void paper()   // the shade of a lantern, once around and from top to bottom
     });
 }
 
-// A downloaded picture, its colours moved to where the scene needs them and
-// its size reduced by a stronger compression.
-void grade(const fs::path& sources, const char* from, const char* to, const std::function<vec3(vec3)>& change)
-{
-    uint32_t w = 0, h = 0;
-    std::vector<uint8_t> rgba;
-    if (!read_image(sources / from, w, h, rgba)) {
-        g_ok = false;
-        return;
-    }
-    if (change) {
-        for (size_t i = 0; i < rgba.size(); i += 4) {
-            const vec3 c = change({to_linear(static_cast<float>(rgba[i]) / 255.0f), to_linear(static_cast<float>(rgba[i + 1]) / 255.0f),
-                                   to_linear(static_cast<float>(rgba[i + 2]) / 255.0f)});
-            for (int k = 0; k < 3; ++k) rgba[i + k] = byte(to_srgb(c[k]));
-        }
-    }
-    save(to, static_cast<int>(w), static_cast<int>(h), rgba, 84);
-}
-
-// Contrast around a middle value, then a tint; stays between 0.02 and 0.58
-// (the compression may overshoot).
-std::function<vec3(vec3)> levels(float middle, float to, float contrast, vec3 tint, float keep_color)
-{
-    return [=](vec3 c) {
-        const float grey = glm::dot(c, vec3(0.2126f, 0.7152f, 0.0722f));
-        const float k = to * std::pow(std::max(grey, 0.001f) / middle, contrast) / std::max(grey, 0.001f);
-        return glm::clamp(glm::mix(vec3(grey), c, keep_color) * k * tint, vec3(0.02f), vec3(0.58f));
-    };
-}
-
 }   // namespace
 
 bool write_showcase_textures(const fs::path& sources, const fs::path& out)
 {
-    g_out = out;
-    g_ok = true;
+    paint_into(out);
     limewash();
     glaze();
     weave();
@@ -433,9 +301,9 @@ bool write_showcase_textures(const fs::path& sources, const fs::path& out)
                             Source{"rough_wood", "beam", levels(0.10f, 0.12f, 0.9f, {1.22f, 0.98f, 0.76f}, 1.0f)},
                             Source{"oak_wood_planks", "oak", levels(0.19f, 0.20f, 1.25f, {1.08f, 0.98f, 0.88f}, 1.1f)}}) {
         const std::string from = s.from, to = s.to;
-        grade(sources, (from + "_diff_1k.jpg").c_str(), (to + "_base.jpg").c_str(), s.color);
-        grade(sources, (from + "_nor_gl_1k.jpg").c_str(), (to + "_normal.jpg").c_str(), {});
-        grade(sources, (from + "_arm_1k.jpg").c_str(), (to + "_orm.jpg").c_str(), {});
+        grade(sources / (from + "_diff_1k.jpg"), (to + "_base.jpg").c_str(), s.color);
+        grade(sources / (from + "_nor_gl_1k.jpg"), (to + "_normal.jpg").c_str(), {});
+        grade(sources / (from + "_arm_1k.jpg"), (to + "_orm.jpg").c_str(), {});
     }
-    return g_ok;
+    return paint_ok();
 }
