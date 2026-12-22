@@ -30,11 +30,12 @@ set(REFERENCE_corner2 corner sun+sky 3.3,2,0.4,74,-22 --multi-scatter renderer -
 # scattering too?
 set(REFERENCE_sphere1 sphere dark 0.6,0.3,0.2,60,0 --multi-scatter renderer --bounces 1)
 set(REFERENCE_squares2 squares dark 0.55,0.75,1.15,25,-24 --multi-scatter renderer --bounces 2)
+set(REFERENCE_lamps1 lamps dark 0.3,1.15,2.6,6,-12 --multi-scatter renderer --bounces 1)
 # Rough metals.
 set(REFERENCE_rough rough sky 0,1.3,2.9,0,-18 ${as_rendered})
 # Light from everywhere: what is not white here gains or loses energy.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet metals panel lamps corner2 sphere1 squares2 rough furnace)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet metals panel lamps corner2 sphere1 squares2 lamps1 rough furnace)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

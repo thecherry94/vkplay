@@ -9,10 +9,18 @@
 set(LAMPS_REFERENCE "lights=1")
 set(LAMPS_FAST "lights=1;fast=1")
 
+# "agree" says little about a noisy picture. So it must also be one in which 1 %
+# too much or too little light would have been noticed.
+set(LAMPS_agree "nine times in ten: 0\\.[0-9]+ %.*pictures agree")
+set(LAMPS_DIFFER "pictures DIFFER")
+
 # lamp_picture(<devices> <name> <reference scene> <samples> <verdict: agree or DIFFER> [name=value ...])
 function(lamp_picture devices name scene samples verdict)
     reference_scene(scene ${scene})
-    set(settings "")
+    set(settings --set bounces=16)
+    if(scene_options MATCHES "--bounces;([0-9]+)")
+        set(settings --set bounces=${CMAKE_MATCH_1})
+    endif()
     foreach(setting ${ARGN})
         list(APPEND settings --set ${setting})
     endforeach()
@@ -21,7 +29,7 @@ function(lamp_picture devices name scene samples verdict)
         set(file ${TEST_OUT}/lamps_${device}_${name}.pfm)
         if(device STREQUAL "cpu")
             add_test(NAME path_cpu_${test} COMMAND path_on_cpu ${REFERENCE_MODELS}/${scene_file}.gltf ${scene_pose} ${file} --size ${REFERENCE_SIZE}
-                --set sky=0 --set sun_strength=0 --set bounces=16 --set samples=${samples} ${settings})
+                --set sky=0 --set sun_strength=0 --set samples=${samples} ${settings})
             set_tests_properties(path_cpu_${test} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped.*wrote" TIMEOUT 180)
         else()
             pathtrace_picture(path_gpu_${test} ${scene} ${file} ${settings})
@@ -34,7 +42,7 @@ function(lamp_picture devices name scene samples verdict)
         add_test(NAME path_${device}_${test}_content COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${scene})
         set_tests_properties(path_${device}_${test} PROPERTIES FIXTURES_SETUP path_${device}_${test})
         set_tests_properties(path_${device}_${test}_content PROPERTIES FIXTURES_REQUIRED path_${device}_${test}
-            PASS_REGULAR_EXPRESSION "pictures ${verdict}")
+            PASS_REGULAR_EXPRESSION "${LAMPS_${verdict}}")
     endforeach()
 endfunction()
 
@@ -42,6 +50,7 @@ endfunction()
 # `squares` and `sphere` have an answer known without tracing (reference_exact_*
 # proves the references). `lamps` has every awkward kind of lamp.
 lamp_picture("cpu;gpu" by_chance lamps 1024 agree lights=0)
+lamp_picture("cpu;gpu" by_chance_last lamps1 1024 agree lights=0)
 foreach(way REFERENCE FAST)
     string(TOLOWER ${way} name)
     lamp_picture("cpu;gpu" ${name}_one lamps 1024 agree ${LAMPS_${way}} light_candidates=1)
@@ -49,6 +58,11 @@ foreach(way REFERENCE FAST)
     lamp_picture("cpu;gpu" ${name}_squares squares 1024 agree ${LAMPS_${way}} light_candidates=4)
     lamp_picture("cpu;gpu" ${name}_sphere sphere 512 agree ${LAMPS_${way}} light_candidates=4)
     lamp_picture("cpu;gpu" ${name}_panel panel 1024 agree ${LAMPS_${way}} light_candidates=8)
+    # Light scattered once or twice only: the lamp that the last surface
+    # chooses and the one that the last bounce hits must share as well.
+    lamp_picture("cpu;gpu" ${name}_last lamps1 1024 agree ${LAMPS_${way}} light_candidates=8)
+    lamp_picture("cpu;gpu" ${name}_last_sphere sphere1 512 agree ${LAMPS_${way}} light_candidates=4)
+    lamp_picture("cpu;gpu" ${name}_last_squares squares2 1024 agree ${LAMPS_${way}} light_candidates=4)
     # Deliberate mistakes (lights.slang): lamps counted twice; the angle at the
     # lamp forgotten; all lamps taken for equally likely; the mean of the
     # candidates not taken.
@@ -57,15 +71,6 @@ foreach(way REFERENCE FAST)
     endforeach()
 endforeach()
 # book-end: lamp-tests
-
-# Few bounces: what the last surface finds, or does not, must be the same too.
-set(PATH_LAMPS "reference/lamps;0.3,1.15,2.6,6,-12")
-foreach(bounces 1 2 3)
-    foreach(lights 0 1)
-        path_picture(lamps_${bounces}_bounces_${lights} PATH_LAMPS cpu 96x96 sky=0 sun_strength=0 exposure=-1 samples=2048 bounces=${bounces} lights=${lights} seed=${lights})
-    endforeach()
-    path_judge(path_cpu_lamps_${bounces}_bounces_agree ok same cpu:lamps_${bounces}_bounces_0 cpu:lamps_${bounces}_bounces_1)
-endforeach()
 
 # Without lamps nothing changes, bit for bit.
 foreach(fast 0 1)
