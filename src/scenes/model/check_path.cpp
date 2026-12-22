@@ -6,9 +6,15 @@
 //   check_path noise <few1> <few2> <many1> <many2> <factor>
 //                                                `many` have `factor` times the samples: is their noise less by its root?
 //   check_path furnace <a.png> <light>           is everything as bright as the uniform light around it?
+//   check_path bias <right.pfm> <other.pfm> <least> <most> <region>
+//                                                two pictures in linear light with the same random numbers: does the light
+//                                                of the whole differ by <least> to <most> percent, and by at most <region>
+//                                                percent in the worst of 4x4 regions?
 // The verdict is printed as "pictures ok" or "pictures WRONG".
 // Exit codes: 0 ok, 1 wrong or unreadable, 2 bad command line.
 #include "base/image_io.h"
+#include "base/pfm.h"
+#include "base/platform.h"
 
 #include <algorithm>
 #include <cmath>
@@ -189,10 +195,57 @@ bool furnace(const Picture& a, double light)
 }
 // book-end: furnace
 
+// book-begin: bias
+// Some faster ways are allowed to be a little wrong. How wrong, chance would
+// hide; but where both pictures follow the same paths, it is the same chance in
+// both, and what is left is the bias. The largest of the three colours counts.
+// It must also not be too small: then the picture does not show what it is for.
+bool biased(const FloatImage& right, const FloatImage& other, double least, double most, double most_in_region)
+{
+    if (right.width != other.width || right.height != other.height || right.width < 4 || right.height < 4) {
+        std::printf("the pictures differ in size, or are too small\n");
+        return false;
+    }
+    constexpr uint32_t kGrid = 4;
+    double sums[kGrid * kGrid][3][2] = {}, whole[3][2] = {};
+    for (uint32_t y = 0; y < right.height; ++y) {
+        for (uint32_t x = 0; x < right.width; ++x) {
+            const size_t at = (size_t{y} * right.width + x) * 3;
+            const uint32_t region = y * kGrid / right.height * kGrid + x * kGrid / right.width;
+            for (size_t c = 0; c < 3; ++c) {
+                const double both[2] = {right.rgb[at + c], other.rgb[at + c]};
+                for (int k = 0; k < 2; ++k) {
+                    sums[region][c][k] += both[k];
+                    whole[c][k] += both[k];
+                }
+            }
+        }
+    }
+    const auto off = [](const double (&s)[3][2]) {
+        double worst = 0;
+        for (int c = 0; c < 3; ++c) {
+            const double percent = 100.0 * (s[c][1] - s[c][0]) / std::max(s[c][0], 1e-9);
+            if (!(std::abs(percent) <= std::abs(worst))) worst = percent;     // not a number counts as worst
+        }
+        return worst;
+    };
+    double worst = 0;
+    for (const auto& region : sums) {
+        const double percent = off(region);
+        if (!(std::abs(percent) <= std::abs(worst))) worst = percent;
+    }
+    const double all = off(whole);
+    std::printf("light of the whole %+.2f %% (from %.2f to %.2f %% allowed), of the worst region %+.2f %% (%.2f %%)\n", all, least, most,
+                worst, most_in_region);
+    return std::abs(all) >= least && std::abs(all) <= most && std::abs(worst) <= most_in_region;
+}
+// book-end: bias
+
 int usage()
 {
     std::printf("usage: check_path same <a> <b> | raster <path> <raster> [--allowed <percent>] |\n"
-                "       noise <few1> <few2> <many1> <many2> <factor> | furnace <a> <light>\n");
+                "       noise <few1> <few2> <many1> <many2> <factor> | furnace <a> <light> |\n"
+                "       bias <right.pfm> <other.pfm> <least> <most> <region>\n");
     return 2;
 }
 
@@ -217,6 +270,10 @@ int main(int argc, char** argv)
     } else if (mode == "furnace" && argc == 4 && std::atof(argv[3]) > 0) {
         if (!read(argv[2], p[0])) return 1;
         ok = furnace(p[0], std::atof(argv[3]));
+    } else if (mode == "bias" && argc == 7) {
+        FloatImage right, other;
+        if (!read_pfm(path_from_text(argv[2]), right) || !read_pfm(path_from_text(argv[3]), other)) return 1;
+        ok = biased(right, other, std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]));
     } else {
         return usage();
     }

@@ -204,6 +204,44 @@ fast_variant(roulette "cpu;gpu" fast_1_compute fast_roulette=1)
 fast_variant(micromaps gpu fast_2_structures fast_micromaps=1)
 fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
 
+# How wrong cones are. The scenes above cannot tell, their textures have at
+# most 64 texels a side. This one is made to show it: small tiles of gold and
+# glaze, whose mean is neither. The same random numbers with and without cones;
+# seen on the CPU, with four seeds: 2.7 to 2.9 % less red, 9 to 10 % in the worst
+# region. Cones that claim the whole angle (mistake 90): 5.7 to 5.9 and 36 %.
+# (On a GPU, whose textures are compressed, still to be confirmed.)
+set(mosaic ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf)
+set(mosaic_pose 1.5,1.7,2.6,28,-18)
+foreach(case "sharp;fast_triangles=1" "cones;fast_cones=1" "wide;fast_cones=1;break=90")
+    list(POP_FRONT case name)
+    set(settings --set samples=256 --set bounces=8)
+    foreach(setting ${case})
+        list(APPEND settings --set ${setting})
+    endforeach()
+    add_test(NAME path_cpu_mosaic_${name} COMMAND path_on_cpu ${mosaic} ${mosaic_pose} ${TEST_OUT}/path_cpu_mosaic_${name}.pfm
+        --size 160x96 ${settings})
+    set_tests_properties(path_cpu_mosaic_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote"
+        PROCESSORS 6 TIMEOUT 180)
+    vkplay_run_test(path_gpu_mosaic_${name} CODE 0 REGEX "samples per pixel, 0 paths dropped, 0 rays cut off"
+        ARGS --model ${mosaic} --validate --camera ${mosaic_pose} --size 160x96 --set renderer=1 ${settings}
+             --screenshot ${TEST_OUT}/path_gpu_mosaic_${name}.pfm)
+    set_tests_properties(path_gpu_mosaic_${name} PROPERTIES FIXTURES_REQUIRED "fast_rays;accel_plan")
+    fast_label(fast_1_compute mosaic_${name})
+    foreach(device cpu gpu)
+        set_tests_properties(path_${device}_mosaic_${name} PROPERTIES FIXTURES_SETUP path_${device}_mosaic_${name})
+    endforeach()
+endforeach()
+foreach(device cpu gpu)
+    foreach(case "cones;ok" "wide;WRONG")
+        list(GET case 0 name)
+        list(GET case 1 verdict)
+        add_test(NAME path_${device}_mosaic_${name}_bias COMMAND check_path bias ${TEST_OUT}/path_${device}_mosaic_sharp.pfm
+            ${TEST_OUT}/path_${device}_mosaic_${name}.pfm 1 4 15)
+        set_tests_properties(path_${device}_mosaic_${name}_bias PROPERTIES PASS_REGULAR_EXPRESSION "pictures ${verdict}"
+            FIXTURES_REQUIRED "path_${device}_mosaic_sharp;path_${device}_mosaic_${name}")
+    endforeach()
+endforeach()
+
 # Bands that do not wait for each other change nothing, bit for bit. The one
 # larger picture here: it takes several bands (5) to a sample to show it.
 set(bands 640x360 bounces=16 samples=2 seed=3)

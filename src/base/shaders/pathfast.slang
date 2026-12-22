@@ -18,6 +18,10 @@ import sun_ray;         // leaving_offset
 // Must match FastFeature in fast_paths.h. The others concern the C++ side.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
 
+// A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
+// cone takes the whole angle a direction stands for, twenty times too much.
+static const uint kConeTooWide = 90;
+
 // book-begin: features
 // Fixed when the pipeline is created, so the compiler removes what is
 // switched off. Only a test on the CPU asks at run time.
@@ -102,7 +106,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         through *= b.weight;
         found_by_bounce = b.pdf;
         direction = b.direction;
-        cone.spread += cone_from(b.pdf);
+        cone.spread += cone_from(b.pdf) * (mistake == kConeTooWide ? 20 : 1);
 
         if (i + 1 >= roulette_from) {
             const float survive = min(max(through.x, max(through.y, through.z)), 0.95);

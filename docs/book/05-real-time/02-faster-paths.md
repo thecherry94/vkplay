@@ -36,7 +36,7 @@ What we kept:
    beforehand, so that a ray need not stop and ask.
 
 The first two and the last change nothing but rounding. Cones change the
-picture slightly. Early roulette adds noise, so much that `fast` leaves it
+picture, by an amount that depends on its textures and is measured below. Early roulette adds noise, so much that `fast` leaves it
 out; it has a switch of its own. The slow version
 stays, as the reference that the fast one is held against.
 
@@ -135,6 +135,22 @@ same axes of the normal map is a matter of the independent references too:
 fourteen of their pictures are traced on the CPU both ways
 (`path_cpu_reference_*_fast_0` and `_1`).
 
+**How wrong cones are.** Noise hides a small bias. But with the same random
+numbers both pictures follow the same paths and have the same noise, so what is
+left between them is the bias:
+
+{{code: src/scenes/model/check_path.cpp#bias}}
+
+The scenes above cannot show it. Their textures have at most 64 texels a side,
+and cones hardly touch those. `mosaic` is made for it: tiles of
+gold leaf and blue glaze, 16 texels wide on textures of 1024, half of them metal
+and none lying quite even. The average of gold and glaze is neither, so
+this is about as bad as it gets. On the CPU, 160x96 pixels with 256 samples and four
+seeds, cones take 2.7 to 2.9 % of the red out of the picture, and 9 to 10 % in the
+worst of 16 regions. The test allows 4 and 15 %. A cone twenty times as wide,
+the whole angle a direction stands for (mistake 90), takes 5.7 to 5.9 and
+36 % and is refused.
+
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
 against 70 million points, none of which was decided wrongly.
@@ -189,6 +205,11 @@ same clock rate and temperature:
 {{code: src/scenes/model/model_scene.cpp#sweep}}
 
 ## What went wrong
+
+**A test that could not fail.** Cones were tested like the other switches, on
+scenes without large textures. There even a cone twenty times too wide passed,
+and the chapter said they change the picture "slightly", without a number.
+`mosaic` came later, and the number with it.
 
 **Seven ideas that lost.** They were measured before the textures were
 compressed, on top of all five parts, early roulette included. All of them
