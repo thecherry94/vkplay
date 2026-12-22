@@ -28,7 +28,7 @@ target_link_libraries(make_showcase PRIVATE vkplay_base stb)
 
 # assets/models/night_alley: "the umbrella mender's lane", our second scene.
 add_executable(make_night_alley night_alley/main.cpp night_alley/common.cpp night_alley/textures.cpp night_alley/street.cpp
-    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_night_alley PRIVATE vkplay_base stb)
 
 # A picture of any glTF file without a GPU, for building scenes.
@@ -55,11 +55,16 @@ target_link_libraries(check_night_alley PRIVATE vkplay_base)
 set(alley ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/night_alley)
 add_test(NAME night_alley_scene COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
-set_tests_properties(night_alley_scene PROPERTIES TIMEOUT 300)
+add_test(NAME night_alley_moves COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
+set_tests_properties(night_alley_scene night_alley_moves PROPERTIES TIMEOUT 300)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     foreach(damage leak inside_out coplanar texture lamp water)
         add_test(NAME night_alley_check_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
+    endforeach()
+    foreach(damage lamp_moves jump hurry collision)
+        add_test(NAME night_alley_moves_catches_${damage}
+            COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()
 endif()
 

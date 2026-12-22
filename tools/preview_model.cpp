@@ -7,7 +7,8 @@
 //       sun and shadow, 5 geometric normals), width, height, samples, bounces, threads, exposure,
 //       sun_azimuth, sun_elevation, sun_strength, sun_size, sky (strength of the
 //       computed sky or the photograph), tonemapper (0 neutral, 1 ACES), aux (1: also writes
-//       <out>.light.pfm, .albedo.pfm and .normal.pfm, the light and guides for a denoiser)
+//       <out>.light.pfm, .albedo.pfm and .normal.pfm, the light and guides for a denoiser),
+//       time (seconds into the file's animations)
 #include "base/camera.h"
 #include "base/environment.h"
 #include "base/image_io.h"
@@ -325,7 +326,7 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {{"view", 0.f},        {"width", 640.f},        {"height", 360.f},      {"samples", 32.f},
                                         {"bounces", 5.f},     {"threads", 12.f},       {"exposure", 0.f},      {"sun_azimuth", 47.49f},
                                         {"sun_elevation", 36.39f}, {"sun_strength", 3.f}, {"sun_size", 0.53f},
-                                        {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f}};
+                                        {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f},         {"time", 0.f}};
     EnvironmentData surroundings;
     for (int i = 4; i < argc; ++i) {
         const std::string text = argv[i];
@@ -342,6 +343,12 @@ int main(int argc, char** argv)
     }
     ModelData model;
     if (!model_load(argv[1], model)) return 1;
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    if (!model.animation.clips.empty()) animation_worlds(model.animation, set["time"], poses, worlds);
+    for (const NodeData& node : model.nodes) {
+        for (uint32_t i = 0; !worlds.empty() && node.moving != kNoNode && i < model.meshes[node.mesh].primitive_count; ++i) model.instances[node.first_instance + i].world = worlds[node.moving];
+    }
     const RayScene scene = ray_scene_build(model);
 
     const float az = glm::radians(set["sun_azimuth"]), el = glm::radians(set["sun_elevation"]);

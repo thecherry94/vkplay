@@ -227,6 +227,115 @@ void check_flight(const RayScene& scene, const std::filesystem::path& file, cons
     if (turning > 45.0f) problem("the flight turns by {:.0f} degrees/s", turning);
 }
 
+namespace {
+
+// The still instances that a thing touches: edges of its triangles that pass through theirs.
+void touched(const ModelData& m, const RayScene& still, const NodeData& node, const glm::mat4& world, std::set<uint32_t>& by)
+{
+    std::vector<RayHit> hits;
+    const MeshRange mesh = m.meshes[node.mesh];
+    for (uint32_t k = mesh.first_primitive; k < mesh.first_primitive + mesh.primitive_count; ++k) {
+        const Primitive& p = m.primitives[k];
+        const auto corner = [&](uint32_t at) { return vec3(world * glm::vec4(m.vertices[p.first_vertex + m.indices[p.first_index + at]].position, 1)); };
+        for (uint32_t i = 0; i < p.index_count; ++i) {
+            const vec3 a = corner(i), b = corner(i % 3 == 2 ? i - 2 : i + 1);
+            const float length = glm::length(b - a);
+            if (length < 1e-5f) continue;
+            ray_all(still, a, (b - a) / length, 0.0f, length, hits);
+            for (const RayHit& hit : hits) by.insert(still.triangles[hit.triangle].instance);
+        }
+    }
+}
+
+// book-begin: check-seam
+// Where a movement starts again: the same value, and no sharper bend than elsewhere on its way.
+void check_seam(const AnimationData& data, const AnimationClip& clip, const AnimationChannel& channel)
+{
+    constexpr float step = 1.0f / 60;
+    const auto value = [&](float time) { return animation_value(data, channel, time); };
+    const auto bend = [](const glm::vec4& before, const glm::vec4& here, const glm::vec4& after) { return glm::length(after - 2.0f * here + before); };
+    float usual = 0;
+    for (float t = step; t + step < clip.length; t += step) usual = std::max(usual, bend(value(t - step), value(t), value(t + step)));
+    const float gap = glm::length(value(0) - value(clip.length)), seam = bend(value(clip.length - step), value(0), value(step));
+    if (gap > 1e-4f || seam > 1.2f * usual + 1e-5f) problem("'{}' jumps when it starts again: by {:.5f}, bends by {:.5f}, elsewhere {:.5f} at most", clip.name, gap, seam, usual);
+}
+// book-end: check-seam
+
+// Sixty times a second: how fast the corners of the things are, in m/s, and how far they turn, in degrees.
+std::pair<float, float> speed_and_turn(const ModelData& m, const std::vector<NodeData>& things, float seconds)
+{
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> now, before;
+    float fastest = 0, widest = 0;
+    for (int frame = 0; frame <= static_cast<int>(seconds * 60); ++frame) {
+        animation_worlds(m.animation, frame / 60.0, poses, now);
+        for (const NodeData& thing : things) {
+            const glm::mat4 &world = now[thing.moving], was = frame ? before[thing.moving] : world;
+            const MeshRange mesh = m.meshes[thing.mesh];
+            for (uint32_t k = mesh.first_primitive; k < mesh.first_primitive + mesh.primitive_count; ++k) {
+                for (int c = 0; c < 8; ++c) {
+                    const vec3 lo = m.primitives[k].min, hi = m.primitives[k].max;
+                    const glm::vec4 p(c & 1 ? hi.x : lo.x, c & 2 ? hi.y : lo.y, c & 4 ? hi.z : lo.z, 1);
+                    fastest = std::max(fastest, glm::length(vec3(world * p - was * p)) * 60);
+                }
+            }
+            const glm::mat3 turned = glm::mat3(world) * glm::transpose(glm::mat3(thing.world));
+            widest = std::max(widest, glm::degrees(std::acos(std::clamp((turned[0][0] + turned[1][1] + turned[2][2] - 1) / 2, -1.0f, 1.0f))));
+        }
+        before = now;
+    }
+    return {fastest, widest};
+}
+
+}   // namespace
+
+void check_moves(const ModelData& m, const MoveLimits& limits)
+{
+    if (m.moving_instances == 0 || m.animation.clips.empty()) return problem("nothing moves");
+    const size_t first_moving = m.instances.size() - m.moving_instances;
+    for (size_t i = first_moving; i < m.instances.size(); ++i) {
+        const uint32_t material = m.primitives[m.instances[i].primitive].material;
+        const vec3 glow = m.materials[material].emissive;
+        if (std::max({glow.x, glow.y, glow.z}) > 0) problem("a lamp moves (material {})", material);
+    }
+    float longest = 0;
+    for (const AnimationClip& clip : m.animation.clips) {
+        longest = std::max(longest, clip.length);
+        for (const AnimationChannel& channel : clip.channels) check_seam(m.animation, clip, channel);
+    }
+    std::vector<NodeData> things;
+    for (const NodeData& node : m.nodes) {
+        if (node.moving != kNoNode) things.push_back(node);
+    }
+    const auto [fastest, widest] = speed_and_turn(m, things, longest);
+    if (fastest > limits.fastest) problem("something moves at {:.2f} m/s", fastest);
+    if (widest > limits.widest) problem("something turns by {:.0f} degrees", widest);
+
+    // What a thing touches where the file puts it, it hangs from or stands on. More than that is a collision.
+    ModelData others = m;
+    others.instances.resize(first_moving);
+    const RayScene still = ray_scene_build(others);
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> now;
+    constexpr int kMoments = 24;
+    size_t touches = 0;
+    for (const NodeData& thing : things) {
+        std::set<uint32_t> at_rest, later;
+        touched(m, still, thing, thing.world, at_rest);
+        for (int i = 0; i < kMoments; ++i) {
+            animation_worlds(m.animation, (i + 0.5) * longest / kMoments, poses, now);
+            touched(m, still, thing, now[thing.moving], later);
+        }
+        for (const uint32_t i : later) {
+            if (at_rest.contains(i)) continue;
+            ++touches;
+            const vec3 at = thing.world[3], other = others.instances[i].world[3];
+            problem("the thing at ({:.2f}, {:.2f}, {:.2f}) runs into instance {} at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z, i, other.x, other.y, other.z);
+        }
+    }
+    log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not", things.size(), longest, fastest, widest, touches);
+}
+
 void check_size(const RayScene& scene, const SceneLimits& limits)
 {
     log_info("{} triangles in the scene, {} stored", scene.triangles.size(), scene.model->indices.size() / 3);

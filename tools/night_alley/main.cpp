@@ -162,6 +162,7 @@ int main(int argc, char** argv)
     alley::shops();
     alley::signs();
     alley::things();
+    alley::write_movements();
     const ModelFile& f = alley::file;
     std::printf("%zu triangles stored, %zu shown; %d materials, %d meshes, %d objects, %d pictures; %.2f MB of geometry\n", f.triangles_stored, f.triangles_shown,
                 f.material_count, f.mesh_count, f.node_count, f.image_count, static_cast<double>(f.bin.size()) / 1e6);

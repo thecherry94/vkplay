@@ -90,6 +90,21 @@ bodies whose distances are blended where they touch. A grid is laid over it, eve
 cell the surface passes through gets one point, and neighbouring points are joined.
 This method is called **surface nets**.
 
+**A breath of wind.** The scene exists twice. In `night_alley.gltf` everything stands
+still, so that pictures can be compared. `night_alley_moving.gltf` is the same lane with
+[keys](../06-moving-worlds/01-things-that-move.md) for 29 things: umbrellas, the cloths of the bar and
+the cart, the tassels below the lanterns, and the cat's head and tail. They are quiet, 0.11 m/s
+at most; one should notice them only after a while.
+
+Movement that repeats must not jump. The wind is a sum of sine curves, and each swings a whole
+number of times in 24 seconds. So pose *and* speed at the end are those of the beginning. The
+cat has its own clock, 31 seconds for the head and 23 for the tail; all three meet again only after
+24 · 31 · 23 seconds, almost five hours.
+
+The lanterns themselves hang still, and that is no matter of taste. The renderer aims its rays at
+lamps that stay where they are. A lamp that can move is found by chance only, and its light
+would be noise on the walls.
+
 ## In our code
 
 The generator is a set of small files, one per kind of thing:
@@ -108,6 +123,10 @@ From a distance formula to triangles:
 
 {{code: tools/night_alley/common.cpp#surface-nets}}
 
+How a thing sways in the wind:
+
+{{code: tools/night_alley/wind.cpp#sways}}
+
 ## Checking it
 
 `check_night_alley` loads the finished file and shoots 426 800 rays from places
@@ -121,6 +140,15 @@ walks along the flight in `flight.txt`, and looks at the ground:
 Six kinds of damage must be noticed (`night_alley_check_catches_*`): a missing house, a wall
 inside out, a wall that is there twice, a picture of odd size, lamps three times as
 bright, and ground that is neither water nor stone.
+
+The file that moves has a check of its own. No lamp may move, nothing may be faster than 0.5 m/s, and
+at 24 moments nothing may touch what it does not touch at rest. The most important one is the seam,
+where a movement starts again:
+
+{{code: tools/scene_checks.cpp#check-seam}}
+
+Four kinds of damage prove it (`night_alley_moves_catches_*`): a lamp that moves, a last
+key that is missing, a wind eight times as fast, and things half a metre too low.
 
 None of this says whether the scene is beautiful. For that, `preview_model` draws it
 on the CPU, and one has to look, name the weakest thing, change it, and look again.
@@ -159,6 +187,10 @@ vending machine alone had 2916 of them, because each was a box with rounded edge
 nothing. The eye forgives darkness in the middle of a picture sooner than at its
 edges, where it reads as "unfinished". Lamps just outside the picture
 gave the bicycle, the posters and the crates an edge.
+
+**Two umbrellas that hung from nothing.** Of the 17 umbrellas over the lane, two ended just below
+their wire. Nobody had seen it. The check for collisions did: as soon as they swayed, their tips
+touched a wire that they did not touch at rest. The tips are 6 mm longer now.
 
 ## Further reading
 

@@ -4,6 +4,8 @@
 
 #include "mesh_builder.h"
 
+#include <glm/gtc/quaternion.hpp>
+
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -27,6 +29,13 @@ struct Part {
     MeshData mesh;
 };
 
+// How one object turns: at each key of its animation a rotation, and how fast
+// it changes there (per second). In between a cubic spline.
+struct Turning {
+    int node;
+    std::vector<glm::quat> values, slopes;
+};
+
 struct ModelFile {
     std::vector<uint8_t> bin;
     std::string views, accessors, meshes, nodes, materials, images, textures;
@@ -40,11 +49,22 @@ struct ModelFile {
     // Parts of the same material become one. Returns the mesh's number.
     int mesh(const std::string& name, const std::vector<Part>& parts);
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1));
+    // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
+    int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at);
+    // Starts again after the last of `times` (seconds). All animations play at once.
+    void animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things);
     void object(const std::string& name, const std::vector<Part>& parts, const glm::mat4& at = glm::mat4(1));
     // <dir>/<name>.gltf and <name>.bin; `generator`: the program, for the file's header.
+    // If anything moves, also <name>_moving.gltf, the same scene with the keys
+    // in <name>_moving.bin. It shares all else with the first, which stands still.
     bool write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const;
 
 private:
+    std::vector<uint8_t> keys;          // what <name>_moving.bin holds
+    std::string key_views, key_accessors, animations;
+    int key_view_count = 0;             // each has one accessor
+    int keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra = "");
+    std::string json(const std::string& name, const std::string& generator, bool moving) const;
     int view(const void* data, size_t size, int stride = 0);
     int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "");
     int texture(const char* name);

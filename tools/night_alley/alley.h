@@ -116,9 +116,24 @@ void house(const char* name, const House& h);
 enum class Pane { Dark, Curtain, Paper, Blind, Lamp };
 void window(const glm::mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill = true);
 
+// What moves, only in night_alley_moving.gltf (wind.cpp). Each thing hangs from
+// or turns about its own origin.
+struct Sway {
+    glm::vec3 blown;                   // where the wind carries its lower end
+    float lean, swing, aside;          // degrees: with the wind, to and fro, and across
+    int swings;                        // to and fro within 24 seconds, or up to two more
+    bool one_way = false;              // there is something behind it
+};
+void sways(const std::string& name, int mesh, const glm::mat4& place, const Sway& s);
+struct Stop {
+    float time, degrees;
+};
+void turns(const std::string& name, int mesh, const glm::mat4& place, glm::vec3 axis, const std::vector<Stop>& stops);
+void write_movements();
+
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
-int lantern_mesh();
+void lantern(const glm::mat4& place);                             // hangs from the origin
 int stool_mesh();
 
 }   // namespace alley

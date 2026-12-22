@@ -1,6 +1,8 @@
 // Checks the scene "the umbrella mender's lane" (tools/night_alley) without a GPU:
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
+//   check_night_alley <night_alley_moving.gltf> moves [--catch what]
 //   what: leak, inside_out, coplanar, texture, lamp, water
+//         and for "moves": lamp_moves, jump, hurry, collision
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
 // have room. Besides: few lamps, and ground that is either water or damp
@@ -118,10 +120,38 @@ bool damage(ModelData& m, const std::string& what)
         TextureData* t = ground_roughness(m);
         if (!t) return false;
         for (size_t i = 0; i < t->rgba.size(); i += 4) t->rgba[i + 1] = static_cast<uint8_t>(std::clamp(t->rgba[i + 1] + 30, 0, 255));
+    } else if (m.moving_instances == 0) {
+        return false;
+    } else if (what == "lamp_moves") {
+        m.materials[m.primitives[m.instances.back().primitive].material].emissive = glm::vec3(1);
+    } else if (what == "jump") {   // the last key is missing
+        for (AnimationClip& clip : m.animation.clips) {
+            for (AnimationChannel& c : clip.channels) --c.key_count;
+        }
+    } else if (what == "hurry") {
+        for (float& time : m.animation.times) time /= 8;
+        for (AnimationClip& clip : m.animation.clips) {
+            clip.length /= 8;
+            for (const AnimationChannel& c : clip.channels) {
+                for (uint32_t i = 0; c.step == KeyStep::Cubic && i < 3 * c.key_count; ++i) m.animation.values[c.first_value + i] *= i % 3 == 1 ? 1.0f : 8.0f;
+            }
+        }
+    } else if (what == "collision") {   // everything that moves stands half a metre further down
+        for (NodePose& pose : m.animation.rest) pose.translation.y -= 0.5f;
     } else {
         return false;
     }
     return true;
+}
+
+int verdict(const std::string& catch_what)
+{
+    if (!catch_what.empty()) {
+        log_info("{}: {}", catch_what, problems() ? "noticed" : "NOT NOTICED");
+        return problems() ? 0 : 1;
+    }
+    log_info("{} problems", problems());
+    return problems() ? 1 : 0;
 }
 
 }   // namespace
@@ -130,14 +160,20 @@ int main(int argc, char** argv)
 {
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water]");
+        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water]\n"
+                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_moves|jump|hurry|collision]");
         return 2;
     }
-    const std::filesystem::path log_file = "alley_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
+    const bool moves = std::string(argv[2]) == "moves";   // the same scene; only what is new about it
+    const std::filesystem::path log_file = std::string(moves ? "alley_moves" : "alley_check") + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
     ModelData model;
     if (!load_quietly(argv[1], log_file, model)) return 1;
     if (!catch_what.empty() && !damage(model, catch_what)) return 2;
 
+    if (moves) {
+        check_moves(model, {0.5f, 25.0f});
+        return verdict(catch_what);
+    }
     const RayScene scene = ray_scene_build(model);
     const SceneLimits limits = {{-kCross, 0.1f, kFarWall}, {kCross, kLowestRoof, kNearEnd}, 1'500'000, 32.0f, 12'000};
     check_size(scene, limits);
@@ -147,11 +183,5 @@ int main(int argc, char** argv)
     check_overlaps(scene);
     check_poses(scene, argv[2], limits);
     check_flight(scene, std::filesystem::path(argv[2]).parent_path() / "flight.txt", limits);
-
-    if (!catch_what.empty()) {
-        log_info("{}: {}", catch_what, problems() ? "noticed" : "NOT NOTICED");
-        return problems() ? 0 : 1;
-    }
-    log_info("{} problems", problems());
-    return problems() ? 1 : 0;
+    return verdict(catch_what);
 }
