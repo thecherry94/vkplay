@@ -61,9 +61,13 @@ round or too blurred.
 directions towards bright parts of the sky and combines two ways of choosing
 with weights. The CPU does not. It follows the material and lets the path
 run into light. That is noisier and cannot count anything twice.
-Compiled code is not shared, not even the material formula. That formula
+What light does is not shared, not even the material formula. That formula
 exists here in two more spellings: with vectors in the tracer, by angles in
-the exact answers.
+the exact answers. What *is* shared is how a scene gets into memory: both
+programs read the file, its pictures and its missing tangents with the same
+loader (`model_load`), and the camera's pose with the same function. A
+mistake in there is in both pictures and cannot be seen here. Those parts have
+tests of their own.
 
 **A mean and its error.** One sample of a pixel varies with some variance.
 The mean of n samples varies with a n-th of it. The square root of that is
@@ -89,10 +93,19 @@ regions find errors that are strong but local, or that cancel.
 
 **What a passed test means.** "No difference found" is worth as much as the
 smallest difference that would have been found. The comparison prints it:
-the bias of the whole picture it would notice nine times in ten.
+the bias of the whole picture it would notice nine times in ten, in the
+noisiest of the three colours. If that is more than 0.5 %, the verdict is
+neither right nor wrong but "too noisy to judge", and the test fails. A
+test with few samples may ask for less, but has to say so. And a deliberate
+mistake counts as caught only by a difference, never by noise.
 
 **What is not held against the renderer.** A relative difference of
-0.01 %, for 32-bit arithmetic. And the average must be taken in light, so
+0.01 %, for 32-bit arithmetic. Two scenes are allowed more, `floor` and
+`sheet`, because the GPU's texture units turn the stored sRGB numbers into
+light with few bits: 188 becomes 0.5039 instead of 0.5029, 0.2 % too much.
+That concerns whatever wears this texture, so a *region* of these scenes may be
+0.25 % off. The picture as a whole may not: 0.01 % for `floor`, 0.05 %
+for `sheet`. And the average must be taken in light, so
 the picture is saved before tone mapping, as floating-point numbers. In an
 8-bit PNG a step is up to several percent of a dark value.
 
@@ -220,33 +233,51 @@ made a little brighter, and counted how often that was noticed.
 
 | Scene | Samples | Predicted | Noticed there | At half of it |
 |-------|---------|-----------|---------------|---------------|
-| corner | 512 | 0.116 % | 40 of 40 | 2 of 40 |
-| panel | 128 | 2.06 % | 39 of 40 | 4 of 40 |
+| corner | 512 | 0.161 % | 40 of 40 | 13 of 40 |
+| panel | 128 | 2.12 % | 39 of 40 | 4 of 40 |
 
 Pictures without a bias were never refused. So the prediction can be
-trusted. For 4096 samples per pixel, as the renderer's tests take, and a
-renderer as noisy as the CPU tracer:
+trusted. (It is made for the noisiest colour alone. In `corner` the others are
+cleaner and find more.)
 
-| Scene | Bias found | | Scene | Bias found |
-|-------|------------|-|-------|------------|
-| sphere | 0.031 % | | floor | 0.050 % |
-| mirror | 0.038 % | | rough | 0.058 % |
-| sheet | 0.039 % | | metals | 0.061 % |
-| corner2 | 0.043 % | | panel | 0.39 % |
-| squares | 0.047 % | | corner | 0.049 % |
+**The renderer**, on the RTX 2000 Ada, 4096 samples per pixel. The difference
+is that of the whole picture, in the colour where it is largest.
 
-The panel is the weak one. Its paths find the light only by chance.
+| Scene | Largest z, of 4.35 | Difference | Bias that would be found |
+|-------|--------------------|------------|--------------------------|
+| floor | 0.4 | -0.013 % | 0.056 % |
+| sphere | 2.6 | -0.032 % | 0.068 % |
+| squares | 2.4 | +0.033 % | 0.30 % |
+| mirror | 1.9 | -0.007 % | 0.078 % |
+| corner | 2.5 | +0.011 % | 0.053 % |
+| corner, 2 bounces | 2.6 | +0.013 % | 0.053 % |
+| sheet | 0.7 | +0.041 % | 0.079 % |
+| metals | 2.3 | -0.005 % | 0.052 % |
+| rough | 2.3 | +0.012 % | 0.056 % |
+| panel | 2.6 | +0.155 % | 0.33 % |
+| furnace | 2.1 | -0.006 % | 0.038 % |
 
-**The renderer.** Not judged yet: the tests are written
-(`src/scenes/model/reference_tests.cmake`) and wait for the GPU path tracer.
+`panel` and `squares` are the weak ones. Their paths find the light only by
+chance. In `floor` and `sheet` z is small because the regions are allowed
+0.25 %. (Measured before the last bounce was mended, see the chapter before;
+with 16 bounces that changes less than can be found.)
 
-| Scene | largest z | difference of the whole picture | bias that would be found |
-|-------|-----------|---------------------------------|--------------------------|
-| GPU RESULTS TO COME | | | |
+**The renderer with mistakes.** On the left on the GPU, on the right the same
+shader translated to C++ and run on the CPU with 256 samples
+(`path_cpu_reference_break_*`), which needs no GPU at all.
 
-GAP: the shader's deliberate mistakes and by how much each is caught.
+| Mistake | Scene | z, GPU | z, CPU |
+|---------|-------|--------|--------|
+| 20 cosine missing | floor | 285 | 247 |
+| 21 wrong density | sphere | not yet run | 368 |
+| 22 two ways to find light, no weights | metals | 124 | 163 |
+| 23 roulette without compensation | sheet | 14 | 8.5 |
+| 24 sun counted twice | floor | 375 | 378 |
+| 25 bounces without colour | corner | 537 | 394 |
+| 26 rays start on the surface | corner | 297 | 71 |
 
-GAP: the same on the Intel GPU.
+GAP: the same on the Intel GPU. Its texture units have other errors, so the
+0.05 % for the whole of `sheet` may not fit there.
 
 ## What went wrong
 
@@ -262,9 +293,20 @@ GAP: the same on the Intel GPU.
   a clue; loosening the limits would have hidden all three.
 - The same run "agreed" with mistake 21, a wrong density. Its values were
   so wild (a standard error of 10^11 times the picture) that no difference
-  was significant. A picture in which not even a bias of 5 % would show now
-  counts as wrong.
-
+  was significant. A picture in which not even a bias of 5 % would show
+  then counted as wrong.
+- That rule was too weak in two ways. It asked the *least* noisy colour, and
+  5 % is a lot. A picture 1 % too bright, with every pixel half or one and a
+  half times as bright by the toss of a coin, passed. Now the noisiest colour
+  counts and the limit is 0.5 %, which every picture in the table above
+  keeps. The rule had also hidden that mistake 21 was never really
+  *found*: in `metals` the largest z was 2.2. Smooth metals make it explode;
+  among rough surfaces it is an honest error of up to 9 %, z 368, and the
+  test now looks there.
+- The allowance for the texture units was given to the whole picture too. So
+  `floor` and `sheet`, both darkened by 0.23 %, passed with a z of 2.4 and
+  3.4, while this chapter promised to find 0.05 % and 0.04 %. Now they are
+  refused with 42 and 37.
 - The first exact answer for the mirror was wrong, not the tracer. In
   one colour the two differed by 0.09 % with a standard error of 0.004 %, a z
   of 22. The answer was added up over microfacets in equal steps of

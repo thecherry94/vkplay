@@ -25,7 +25,7 @@ function(path_picture name place devices size)
         path_file(file ${device} ${name})
         if(device STREQUAL "cpu")
             add_test(NAME path_cpu_${name} COMMAND path_on_cpu ${model} ${camera} ${file} --size ${size} ${settings})
-            set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped.*wrote" TIMEOUT 180)
+            set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote" TIMEOUT 180)
         else()
             vkplay_run_test(path_gpu_${name} CODE 0 REGEX "samples per pixel, 0 paths dropped, 0 rays cut off"
                 ARGS --model ${model} --validate --camera ${camera} --size ${size} --set renderer=1 --set tonemapper=2

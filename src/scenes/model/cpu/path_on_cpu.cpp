@@ -218,7 +218,7 @@ VkDeviceAddress address(const std::vector<T>& items)
 
 int usage()
 {
-    std::printf("usage: path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...\n");
+    std::printf("usage: path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png|.pfm> [--size WxH] [--set name=value]...\n");
     return 2;
 }
 
@@ -282,7 +282,7 @@ int main(int argc, char** argv)
 
     // Rows of 8 pixels to whichever thread is free.
     const uint32_t samples = std::max(count("samples"), 1u);
-    std::atomic<uint32_t> next = 0, dropped = 0;
+    std::atomic<uint32_t> next = 0, dropped = 0, gave_up = 0;
     std::vector<glm::dvec2> spread(sum.pixels.size());       // sum of each sample's luminance, and of its square
     const auto luminance = [](const glm::vec4& p) { return static_cast<double>(glm::dot(glm::vec3(p), glm::vec3(0.2126f, 0.7152f, 0.0722f))); };
     const auto work = [&] {
@@ -304,6 +304,7 @@ int main(int argc, char** argv)
             }
         }
         dropped += counters[0];
+        gave_up += counters[1];
     };
     std::vector<std::thread> threads;
     for (uint32_t i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 6u); ++i) threads.emplace_back(work);
@@ -324,8 +325,8 @@ int main(int argc, char** argv)
         rgba.push_back(255);
     }
     total /= static_cast<double>(sum.pixels.size());
-    std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, mean light %.5f %.5f %.5f\n", samples,
-                dropped.load(), total.x, total.y, total.z);
+    std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, %u rays cut off, mean light %.5f %.5f %.5f\n", samples,
+                dropped.load(), gave_up.load(), total.x, total.y, total.z);
     // Each pixel's variance relative to its brightness, so that dark places
     // count too; the brightest hundredth is left out, it is chance.
     std::vector<double> noise;

@@ -267,10 +267,34 @@ static void test_compare()
     for (float& v : rare.variance.rgb) v = 0.0f;   // a reference without noise: then it is a real difference
     CHECK(!compare(lucky, rare).same);
 
+    // 1 % too bright under noise of 50 % per pixel: no difference stands out,
+    // and yet the picture must not count as right.
+    const auto noisy = [&] { return uniform() < 0.5 ? 0.5 : 1.5; };
+    FloatImage hidden = picture;
+    for (float& v : hidden.rgb) v *= float(1.01 * noisy());
+    CHECK(!compare(hidden, reference).same && !compare(hidden, reference).differs);
+    // Noise in one colour is enough for that.
+    FloatImage one_colour = picture;
+    for (size_t i = 0; i < one_colour.rgb.size(); i += 3) one_colour.rgb[i] *= float(noisy());
+    CHECK(!compare(one_colour, reference).same);
+
+    // Some differences are known: textures are read with limited precision.
+    // That excuses a region, not the picture as a whole.
+    const CompareRules known = {.region_allowance = 0.0025};
+    FloatImage tinted = picture, darker = picture;
+    for (int y = 32; y < 48; ++y) {
+        for (int x = 48; x < 64; ++x) tinted.rgb[size_t(y * 128 + x) * 3 + 1] *= 1.002f;
+    }
+    for (float& v : darker.rgb) v *= 0.998f;
+    const Reference exact = {picture, {128, 128, std::vector<float>(picture.rgb.size(), 1e-8f)}};
+    CHECK(compare(tinted, exact).differs && compare(tinted, exact, known).same);
+    CHECK(compare(darker, exact, known).differs);
+    CHECK(compare(darker, exact, {.allowance = 0.0025, .region_allowance = 0.0025}).same);
+
     // Noise so strong that nothing could be found proves nothing.
     FloatImage wild = picture;
     for (float& v : wild.rgb) v *= float(std::exp(8.0 * normal(g_random)));
-    CHECK(!compare(wild, reference).same && compare(wild, reference).detectable > kTooNoisy);
+    CHECK(!compare(wild, reference).same && compare(wild, reference).too_noisy);
 
     FloatImage broken = picture;
     broken.rgb[1000] = std::numeric_limits<float>::quiet_NaN();
