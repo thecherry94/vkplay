@@ -124,14 +124,15 @@ vkplay_run_test(path_gpu_samples_decide CODE 0 REGEX "rendering 5 frame.*path tr
          --screenshot ${TEST_OUT}/path_gpu_five.png)
 
 # For Ray Reconstruction each path goes through the centre of its pixel. With
-# nothing but glowing surfaces there is then no chance left in the picture:
-# two seeds, one picture. Not so when paths go anywhere within the pixel.
-set(glow bounces=1 samples=1 sun_strength=0 sky=0)
+# the sun as a point, no sky and nothing that glows there is then no chance
+# left in the picture: two seeds, one picture. Not so when paths go anywhere
+# within the pixel.
+set(sun_alone bounces=1 samples=1 sky=0)
 foreach(fast 0 1)     # the reference and the faster ways (below)
     foreach(centred 0 1)
         set(name centred_${centred}_fast_${fast})
         foreach(seed 0 1)
-            path_picture(${name}_${seed} PATH_ROOM cpu 160x90 ${glow} centred=${centred} seed=${seed} fast=${fast})
+            path_picture(${name}_${seed} PATH_WIDE cpu 160x90 ${sun_alone} centred=${centred} seed=${seed} fast=${fast})
         endforeach()
         path_file(first cpu ${name}_0)
         path_file(second cpu ${name}_1)
