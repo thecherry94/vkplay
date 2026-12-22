@@ -74,8 +74,9 @@ This is **equiangular sampling**.
 The [night lane](10-a-street-at-night.md) has 9000 glowing triangles. As in [Choosing
 lamps](06-choosing-lamps.md)
 the fog looks at several points on lamps, here each with its own place on the
-line, keeps one by the light it would bring, and sends one ray to it. That
-chapter weighs the chosen lamp against a path that finds the same lamp by
+line, keeps one by the light it would bring, and sends one ray to it. It draws them from the list
+for everywhere: the table of a [region](07-one-ray-for-all-lights.md) needs to know the place, and
+here the lamp comes first. The chapter on lamps weighs the chosen lamp against a path that finds the same lamp by
 chance. Here there is nothing to weigh: the ray to the surroundings brings
 only what it finds in the sky, never a lamp. And a lamp that shines straight
 into the camera is drawn as a surface; the fog in front of it hides a part,
@@ -103,8 +104,8 @@ picture. From there the mean of up to 32 frames is taken over.
 **Who may help whom?** The usual question is whether two pixels are equally far
 away. Here it is better to ask whether they look through equally much fog. Two
 walls at 200 and 300 metres in thick fog are both invisible, and their pixels
-can share everything. A pillar at 3 metres and the wall behind it cannot. From
-a third less fog on, nothing is shared. This rule serves the memory, the blur
+can share everything. A pillar at 3 metres and the wall behind it cannot. If one
+pixel looks through a third less fog than the other, nothing is shared any more. This rule serves the memory, the blur
 and the way back to full size.
 
 **Spread, not random.** The point on the line is not chosen by an ordinary

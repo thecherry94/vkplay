@@ -7,6 +7,10 @@ divides the noise by the square root of N, so for a tenth of the noise a
 pixel needs a hundred paths. We have one. The other ninety-nine must come
 from somewhere else.
 
+And the picture must not only look right, it must also be calm. Noise that a filter spreads out
+does not vanish, it becomes a faint patch several pixels wide. In the next frame the patch is
+elsewhere, and the wall seems to crawl. That is what we call **swim**. No single picture shows it.
+
 {{figure: figures/05-paths-filtered.png}}
 
     realtime_on_cpu assets/models/path_scene.gltf 0,1.4,1.5,0,-6 --size 640x360
@@ -149,16 +153,14 @@ shadows. Later chapters have added to it: at 1280x720 it now takes 4.53 ms in th
 the [night lane](10-a-street-at-night.md).
 
 **Is it calm?** A person who flew through the court said it looked "like when you are
-mildly hallucinating". We had judged single pictures, and there all was well. The fault
-was in what changes from one picture to the next. Noise that a filter spreads out does not
-vanish, it becomes a faint patch several pixels wide. In the next frame the patch is
-elsewhere, and the wall seems to crawl.
+mildly hallucinating". We had judged single pictures, and there all was well. That is how we
+learned about swim.
 
 {{figure: figures/05-swim.png}}
 
 So from here on films are judged. The picture is averaged over blocks of 8×8 pixels, which
-removes fine grain and keeps patches. How much a block changes from one frame to the
-next, beyond what is right, is what we call **swim**, in steps of 255. What is right can be
+removes fine grain and keeps patches. Swim, as a number, is how much a block changes from one
+frame to the next beyond what is right, in steps of 255. What is right can be
 known in two ways:
 
 - `tools/films/films.py` films a flight and calculates the correct picture of five

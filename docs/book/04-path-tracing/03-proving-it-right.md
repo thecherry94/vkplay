@@ -103,7 +103,7 @@ mistake counts as caught only by a difference, never by noise.
 0.01 %, for 32-bit arithmetic. Two scenes are allowed more, `floor` and
 `sheet`, because the GPU's texture units turn the stored sRGB numbers into
 light with few bits: 188 becomes 0.5039 instead of 0.5029, 0.2 % too much.
-That concerns whatever wears this texture, so a *region* of these scenes may be
+That concerns whatever wears this texture, so a region of these scenes may be
 0.25 % off. The picture as a whole may not: 0.01 % for `floor`, 0.05 %
 for `sheet`. And the average must be taken in light, so
 the picture is saved before tone mapping, as floating-point numbers. In an

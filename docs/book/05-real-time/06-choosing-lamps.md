@@ -32,8 +32,7 @@ sampling](../04-path-tracing/02-following-light.md#the-details).
 **What if the lamp we picked is useless here,** far away or behind our back?
 Look at several points before spending a ray on one. Looking costs a little
 arithmetic, a ray costs a search through the scene. This is **resampled
-importance sampling**, RIS for short, and also the first building block of
-ReSTIR.
+importance sampling**, RIS for short.
 
 ## The details
 
@@ -101,7 +100,8 @@ before. More noise, the same mean.
 and mirrored objects have their real area. Holes are asked for at the chosen
 point. Every lamp shines from both sides, because that is how a bounce sees
 it. Triangles without area stay in the list, so that places can be counted
-off, with a chance of zero.
+off, with a chance of zero. Lamps on things that move stand at the end of the list, and their corners
+[follow them](../06-moving-worlds/02-the-past-of-moving-things.md).
 
 **The last surface** chooses a lamp like all others. The weights assume that
 the bounce is followed too, so the ray that leaves the last surface must still
@@ -227,9 +227,6 @@ the passage. What to do about that fills the [next chapter](07-one-ray-for-all-l
 GAP: the same for the reference path tracer: the time of its pass with `lights=0` and with 1, 8 and
 32 candidates, in the dyer's court and in Sponza.
 
-Lamps on things that move are the end of the list, and their corners follow them; [chapter
-6.2](../06-moving-worlds/02-the-past-of-moving-things.md) says how.
-
 On the RTX 2000 Ada the tests with the labels `lamps_1_reference` and
 `lamps_2_fast` pass.
 
@@ -241,7 +238,8 @@ The four mistakes are 28 to 166 % off.
 {{figure: figures/05-lamps.png}}
 
 What a person sees is the picture after the filter, and in motion. Swim on four flights through the
-court (`tools/films/films.py`, on the RTX 2000 Ada; the figure is a frame of the first):
+court (`tools/films/films.py`, on the RTX 2000 Ada; the figure shows a frame of the first with our
+filter):
 
 | flight | our filter, by chance | chosen | Ray Reconstruction, by chance | chosen |
 |---|---|---|---|---|
@@ -255,8 +253,8 @@ Reconstruction from 7.92 to 6.66. The passage gains most: its only lights are a
 neon sign, lanterns and coals.
 
 **What would perfect light bring?** After this, the next step seemed clear:
-reservoirs (ReSTIR), which pass good samples on from frame to frame and from pixel
-to pixel. They are a lot of work and would cost about a millisecond. Before
+**reservoirs** (the method is called ReSTIR, and RIS is its first building block), which pass good
+samples on from frame to frame and from pixel to pixel. They are a lot of work and would cost about a millisecond. Before
 building something that makes light calmer, one can find out what calmer light is
 worth: take it from a computer that has time. The CPU version of the renderer
 follows as many paths per pixel as we like, and hands their mean to the same

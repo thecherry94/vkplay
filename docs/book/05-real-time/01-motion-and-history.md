@@ -31,8 +31,8 @@ moved out of the way, the old picture shows the thing, not what is behind.
 
 The method is called **temporal anti-aliasing**, TAA for short. A filter that also
 makes a small picture large is an **upscaler**. NVIDIA's DLSS is one, with a neural
-network in place of our rules ([chapter 5.5](05-ray-reconstruction.md)), and wants
-the same inputs. Ours runs on every GPU and is what remains when DLSS is missing.
+network in place of our rules ([A network that removes noise](05-ray-reconstruction.md)), and
+wants the same inputs. Ours runs on every GPU and is what remains when DLSS is missing.
 
 ## The details
 
@@ -217,6 +217,8 @@ step up, and only on NVIDIA GPUs) sees the same inputs:
 Standing still ours is closer to the average, because it is an average; DLSS
 sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
+GAP: this table for the Intel GPU.
+
 {{figure: figures/05-anti-aliasing.png}}
 
     vkplay --model assets/models/motion_scene.gltf --camera 0,1.2,1.5,4,-8 --size 640x360
@@ -230,8 +232,6 @@ What history does when nobody asks whether it is still right (mistake 42):
     vkplay --model assets/models/motion_scene.gltf --camera -0.4,1.2,1.5,4,-8 --size 640x360
         --path move:0.02,0,0 --frames 24 --set tonemapper=2 --set upscaler=1 --set scale=1
         --screenshot x.png       (right: with --set break=42)
-
-GAP: the same on the Intel GPU.
 
 **A scene of our own.** From here on we measure in *the dyer's court* as well. It is made by
 a program of ours, so that its pictures may be published: a yard with a pool, and beside

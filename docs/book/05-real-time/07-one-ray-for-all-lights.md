@@ -16,8 +16,8 @@ faster, but which rays we can do without.
 Three savings, the first of which gave this chapter its name.
 
 **Share a ray.** At every surface a path touches, we asked each kind of light on its own: a ray
-to the sun, one to the sky, one to a lamp. Most of these answers hardly
-matter. By night the sky is nearly black, and still every surface sent a ray
+to the sun, one to a lamp, and from the surface in the pixel one to the sky as well. Most of these
+answers hardly matter. By night the sky is nearly black, and still every pixel sent a ray
 to it.
 
 Before any ray is sent we already know what each light *would* bring if
@@ -171,7 +171,7 @@ lived on with a chance *equal* to its share of light:
 Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
 nothing that could be measured here.
 
-**How long should a path live?** So the rule was changed, with everything else on:
+**How long should a path live?** So other factors were tried, with everything else on:
 
 | lives on with | passage: rays | swim | night lane: rays | swim | copper jug: rays | swim |
 |---|---|---|---|---|---|---|

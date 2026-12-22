@@ -169,8 +169,8 @@ what the alias tables really do differs from the stored chance by at most
 1.6 · 10⁻⁸.
 
 **All light.** 300 000 samples each, against the exact sum. Behind ± stands the
-*standard error*, how far such an estimate typically is from the truth ([chapter
-4.3](03-proving-it-right.md#the-details) says where it comes from):
+*standard error*, how far such an estimate typically is from the truth ([Proving it
+right](03-proving-it-right.md#the-details) says where it comes from):
 
 | Picture | Exact | Estimate |
 |---------|-------|----------|
