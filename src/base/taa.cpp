@@ -19,7 +19,8 @@ struct Push {
     float exposure;
     uint32_t has_history;
     uint32_t mistake;
-    uint32_t unused;
+    uint32_t things_move;
+    glm::vec4 previous_ahead;
 };
 
 constexpr VkDescriptorType kBindings[] = {
@@ -32,6 +33,7 @@ constexpr VkDescriptorType kBindings[] = {
     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // output
     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // new history
     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // depth, kept
+    VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // how far things have moved
 };
 constexpr uint32_t kBindingCount = static_cast<uint32_t>(std::size(kBindings));
 
@@ -110,7 +112,7 @@ void taa_destroy(Gpu& gpu, Taa& taa)
 }
 
 // book-begin: evaluate
-void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_depth_terms)
+void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_depth_terms, const TaaMoved& moved)
 {
     const VkCommandBuffer cmd = inputs.cmd;
     const uint32_t before = taa.newest, now = 1 - before;
@@ -142,6 +144,8 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
         {.imageView = inputs.output->view, .imageLayout = general},
         {.imageView = taa.history[now].view, .imageLayout = general},
         {.imageView = taa.depth[now].view, .imageLayout = general},
+        // Something has to be bound; where nothing moves, nobody reads it.
+        {.imageView = (moved.image ? moved.image : inputs.motion)->view, .imageLayout = readable},
     };
     VkWriteDescriptorSet writes[kBindingCount];
     for (uint32_t i = 0; i < kBindingCount; ++i) {
@@ -158,7 +162,8 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
         .exposure = std::isfinite(inputs.exposure) ? std::exp2(std::clamp(inputs.exposure, -13.0f, 13.0f)) : 1.0f,
         .has_history = !taa.fresh && !inputs.reset,
         .mistake = taa.mistake,
-        .unused = 0,
+        .things_move = moved.image != nullptr,
+        .previous_ahead = glm::vec4(moved.previous_ahead, 0.0f),
     };
     vkCmdPushConstants(cmd, taa.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.resolve);

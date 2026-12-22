@@ -133,7 +133,7 @@ static void test_worlds()
     d.clips = {{"table", 4, {{.pose = 0, .target = KeyTarget::Rotation, .first_key = 0, .key_count = 2, .first_value = 0}}},
                {"box", 2, {{.pose = 1, .target = KeyTarget::Translation, .first_key = 2, .key_count = 2, .first_value = 2}}}};
     CHECK(animation_problem(d).empty());
-    std::vector<Pose> poses;
+    std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
     const auto place = [&](size_t node) { return worlds[node] * glm::vec4(0, 0, 0, 1); };
     animation_worlds(d, 0, poses, worlds);
@@ -218,7 +218,7 @@ static void test_file()
     // At rest, animation and loader agree on where everything is.
     AnimationData rest = m.animation;
     rest.clips.clear();
-    std::vector<Pose> poses;
+    std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
     animation_worlds(rest, 0, poses, worlds);
     for (uint32_t i = 1; i < 4; ++i) CHECK(close_to(worlds[m.nodes[i].moving], m.nodes[i].world));
@@ -284,7 +284,7 @@ static void test_choices()
     many.clip("many");
     CHECK(many.load(m) && m.moving_instances == 299);
     CHECK(m.animation.times.size() == 100000 && m.animation.values.size() == 100000);   // shared, as in the file
-    std::vector<Pose> poses;
+    std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < 100; ++i) animation_worlds(m.animation, 777.7 * i, poses, worlds);

@@ -38,13 +38,14 @@ struct MovingScene {
     uint32_t version = 0;                  // another number whenever something has moved
     bool started = false;
 
-    std::vector<Pose> poses;               // working memory
+    std::vector<NodePose> poses;               // working memory
     std::vector<glm::mat4> nodes;
 };
 
 // Deliberate mistakes (--set break=N) made here; the others are in
 // shaders/model.slang, taa_core.slang, denoise.slang and model_scene.cpp.
 constexpr int kBreakNothingCame = 101;     // nothing ever came from anywhere
+constexpr int kBreakCameTwice = 102;       // counted from the frame before the last: what is kept per frame slot
 constexpr int kBreakOldBoxes = 103;        // the boxes for skipping what is out of view stay where they were
 
 // `instances`: those that move, as the model was uploaded with them. Takes the

@@ -74,7 +74,8 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
-        {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f}};
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
+        {"time", 0.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -99,12 +100,14 @@ int main(int argc, char** argv)
     }
     static Scene scene;
     if (!load(argv[1], scene)) return 1;
+    move(scene, set["time"], true);
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const glm::mat4 view = camera_view(pose);
     const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
-    const uint32_t features = fast_possible(fast_features(fast, false), true, false);
+    const uint32_t features = fast_possible(fast_features(fast, false), true, false,
+                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
         .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),

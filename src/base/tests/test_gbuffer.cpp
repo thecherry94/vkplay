@@ -91,7 +91,7 @@ bool Probe::create()
         .shader_file = "test_gbuffer_probe.spv",
         .vertex_entry = "vs_fill",
         .fragment_entry = "fs_fill",
-        .color_formats = kGBufferColorFormats,
+        .color_formats = gbuffer_color_formats(false),
         .depth_format = kGBufferDepthFormat,
         .cull = VK_CULL_MODE_NONE,
         .layout = draw_layout,

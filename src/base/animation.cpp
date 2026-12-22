@@ -73,7 +73,7 @@ std::string animation_problem(const AnimationData& data)
             if (!sensible(node.fixed[c])) return "a moving object has an impossible place";
         }
     }
-    for (const Pose& pose : data.rest) {
+    for (const NodePose& pose : data.rest) {
         const glm::vec4 r(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w);
         if (!sensible(glm::vec4(pose.translation, 0)) || !sensible(glm::vec4(pose.scale, 0)) || !sensible(r)) return "a moving object has an impossible place";
     }
@@ -110,7 +110,7 @@ glm::vec4 animation_value(const AnimationData& data, const AnimationChannel& c, 
 }
 // book-end: animation-value
 
-glm::mat4 pose_matrix(const Pose& pose)
+glm::mat4 pose_matrix(const NodePose& pose)
 {
     glm::mat4 m = glm::mat4_cast(pose.rotation);
     for (int axis = 0; axis < 3; ++axis) m[axis] *= pose.scale[axis];
@@ -119,14 +119,14 @@ glm::mat4 pose_matrix(const Pose& pose)
 }
 
 // book-begin: animation-worlds
-void animation_worlds(const AnimationData& data, double time, std::vector<Pose>& poses, std::vector<glm::mat4>& worlds)
+void animation_worlds(const AnimationData& data, double time, std::vector<NodePose>& poses, std::vector<glm::mat4>& worlds)
 {
     poses = data.rest;
     for (const AnimationClip& clip : data.clips) {
         const float t = clip_time(time, clip.length);
         for (const AnimationChannel& channel : clip.channels) {
             const glm::vec4 v = animation_value(data, channel, t);
-            Pose& pose = poses[channel.pose];
+            NodePose& pose = poses[channel.pose];
             switch (channel.target) {
             case KeyTarget::Translation: pose.translation = v; break;
             case KeyTarget::Rotation: pose.rotation = glm::quat(v.w, v.x, v.y, v.z); break;

@@ -23,7 +23,7 @@ struct DenoiseFrame {
     float4 moved;               // xyz: camera position now minus before
     float4 jitter;              // xy: of this frame, zw: of the previous one; pixels
     uint4 options;              // x: 1 = there is a past, y: most frames in a mean, z: deliberate mistake, w: DenoiseStage bits
-    float4 strength;            // x: how unlike a neighbour may be, in standard deviations; y: the same for old light; z: sun has a size
+    float4 strength;            // x: how unlike a neighbour may be, in standard deviations; y: the same for old light; z: sun has a size; w: 1 = things move
 };
 struct Push {
     DenoiseFrame* frame;
@@ -56,11 +56,13 @@ struct Push {
 [[vk::binding(25, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> keep_diffuse;     // cs_repair: for the next frame
 [[vk::binding(26, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> keep_specular;
 [[vk::binding(27, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> out_sun;
+[[vk::binding(28, 1)]] Texture2D<float4> moved_image;       // how far the point has come by itself, in metres; only if things move
 
 // Must match DenoiseStage in denoiser.h.
 static const uint kRepairShort = 2, kAntiLag = 4, kMirrorMotion = 8;
 // Deliberate mistakes (--set break=N); 66 is made in model_scene.cpp.
-static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69;
+static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69,
+                  kMovementIgnored = 106;
 
 static const float kQuickFrames = 6;        // in the fast mean
 static const float kSunFrames = 24;
@@ -194,7 +196,8 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         float2 motion = motion_image.Load(here);
         if (mistake == kMotionBackwards) motion = -motion;
         const float2 place = float2(pixel) + 0.5 - f->jitter.xy + motion + f->jitter.zw;
-        const float3 before = point + f->moved.xyz;            // the same point from the camera's previous position
+        const float3 came = f->strength.w != 0 && mistake != kMovementIgnored ? moved_image.Load(here).xyz : 0;
+        const float3 before = point + f->moved.xyz - came;     // the same point from the camera's previous position
         int2 corner;
         float4 weights = past_weights(place, corner, before, g.geometric_normal, g.surface.n, 0.7);
         float sum = dot(weights, 1);
@@ -221,7 +224,10 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
             const float behind = thing / (1 + 2 * curvature * thing);
             const float smooth = 1 - ggx_alpha(roughness);
             const float share = smooth * (sqrt(smooth) + ggx_alpha(roughness));      // of the way to the mirror's image
-            const float2 image_place = place_before(point + normalize(point) * (behind * share) + f->moved.xyz, f->previous);
+            // A mirror that moves takes its picture along twice as far, but
+            // only towards or away from its surface: along it, nothing changes.
+            const float3 image_came = lerp(came, 2 * dot(came, g.surface.n) * g.surface.n, share);
+            const float2 image_place = place_before(point + normalize(point) * (behind * share) + f->moved.xyz - image_came, f->previous);
             const float apart = length(image_place - place);
             if (apart > 0.05) {
                 int2 image_corner;

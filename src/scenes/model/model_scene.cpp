@@ -14,6 +14,7 @@
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
+#include "base/moving.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/presenter.h"   // kFramesInFlight
@@ -51,7 +52,7 @@ struct FrameData {
 
 // Must match Push in model.slang.
 struct Push {
-    VkDeviceAddress frame, vertices, instance, material;
+    VkDeviceAddress frame, vertices, instance, material, movement;
 };
 
 // Must match Push in lighting.slang.
@@ -124,6 +125,8 @@ private:
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
+    bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
+    bool move_things(const SceneFrame& frame);
     // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
     // 9 on show parts of the real-time paths.
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
@@ -165,9 +168,15 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
+    MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
+    MovingBuffers moving_buffers_;
+    VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
+    double clock_ = 0.0;                      // seconds since the start of the animation
+    bool told_about_clock_ = false;
     Environment environment_;   // for the path tracer: the computed sky or a photograph
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
+    VkPipeline moving_opaque_ = VK_NULL_HANDLE, moving_masked_ = VK_NULL_HANDLE;   // only in scenes that have use for them
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout lighting_layout_ = VK_NULL_HANDLE;
     VkPipeline lighting_ = VK_NULL_HANDLE;
@@ -195,12 +204,15 @@ private:
     uint64_t since_cut_ = 0;      // frames; the jitter starts anew after a cut
     glm::vec2 jitter_ = {}, previous_jitter_ = {};
     glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
+    glm::vec3 depth_of_moved_ = {};
 
     // Settings, by panel or --set.
     float exposure_ = 0.0f;
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
+    float speed_ = 1.0f;        // of the animation: 0 = everything rests, 1 = as in the file
+    float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
     uint32_t drawn_ = 0;   // objects drawn in the last frame
@@ -294,6 +306,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         return false;
     }
     start_ = pose_for(file, model_.min, model_.max);
+    moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
+    if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -301,7 +315,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
+    return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_, moves()) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
@@ -334,8 +348,9 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     }
     GraphicsPipelineDesc desc = {
         .shader_file = "model.spv",
-        .color_formats = kGBufferColorFormats,
+        .color_formats = gbuffer_color_formats(moves()),
         .depth_format = kGBufferDepthFormat,
+        .written_colors = kGBufferStillColors,
         .dynamic_culling = true,
         .layout = layout_,
     };
@@ -344,7 +359,15 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
     desc.depth_only = false;
     desc.fragment_entry = "fs_masked";
-    return graphics_pipeline_create(gpu, desc, masked_);
+    if (!graphics_pipeline_create(gpu, desc, masked_)) return false;
+    if (!moves()) return true;
+    // Objects that move leave one number more behind: how far they have come.
+    desc.vertex_entry = "vs_moving";
+    desc.fragment_entry = "fs_moving";
+    desc.written_colors = UINT32_MAX;
+    if (!graphics_pipeline_create(gpu, desc, moving_opaque_)) return false;
+    desc.fragment_entry = "fs_moving_masked";
+    return graphics_pipeline_create(gpu, desc, moving_masked_);
 }
 
 bool ModelScene::create_lighting(Gpu& gpu)
@@ -421,7 +444,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_) &&
+           gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
 }
@@ -496,6 +519,7 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
 constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NVIDIA's library refuses
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
               kBreakDenoiserIgnoresCut = 66;
+constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
@@ -591,6 +615,7 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
     data.jitter = {jitter_, std::clamp(bias + mip_bias_, -8.0f, 8.0f), 0.0f};
     if (break_ == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
     depth_terms_ = previous_depth_terms(data.motion, data.view);
+    depth_of_moved_ = previous_depth_of_moved(data.motion, data.view);
 }
 
 // From the lit picture at render size to one at output size, both HDR.
@@ -629,7 +654,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         }
     } else {
         taa_.mistake = static_cast<uint32_t>(break_);
-        taa_evaluate(taa_, inputs, depth_terms_);
+        taa_evaluate(taa_, inputs, depth_terms_, {moves() ? &gbuffer_.moved : nullptr, depth_of_moved_});
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
@@ -654,9 +679,39 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 }
 // book-end: reconstruct
 
+// book-begin: move-things
+// Everything that moves, brought to where it is in this frame, for the
+// rasterizer and for rays. Before anything is drawn. False: something about it
+// is not safe to hand to the GPU, and this frame must not be drawn.
+bool ModelScene::move_things(const SceneFrame& frame)
+{
+    if (hold_ >= 0.0f) clock_ = hold_;
+    else if (moving_.started) clock_ += static_cast<double>(frame.dt) * static_cast<double>(speed_);
+    const uint32_t version = moving_.version;
+    const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
+    moving_step(moving_, clock_, since_cut_ == 0, break_);
+    moving_draws(moving_, model_.draws, break_);
+    if (moving_.version != version) {
+        realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
+        if (path_tracing() && !fresh_paths() && since_cut_ > 0 && !told_about_clock_) {
+            log_warn("things move, so the reference starts again in every frame; --set time=<seconds> stops the clock");
+            told_about_clock_ = true;
+        }
+    }
+
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
+    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
+    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_);
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+    return ok;
+}
+// book-end: move-things
+
 bool ModelScene::draw(const SceneFrame& output)
 {
     if (!prepare_upscaling(output)) return false;
+    tlas_ = accel_.tlas;
+    if (moves() && !move_things(output)) return false;
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
@@ -690,7 +745,7 @@ bool ModelScene::draw(const SceneFrame& output)
 PathScene ModelScene::path_scene()
 {
     return {
-        .tlas = accel_.tlas,
+        .tlas = tlas_,
         .textures = table_.set,
         .vertices = buffer_address(*gpu_, model_.vertices),
         .indices = buffer_address(*gpu_, model_.indices),
@@ -699,6 +754,8 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .moves = moves(),
+        .version = moving_.version,
     };
 }
 
@@ -811,6 +868,10 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     const VkDeviceAddress materials = buffer_address(*gpu_, model_.materials);
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    // How far things have come lies behind the instances, see moving.h.
+    const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
+    const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= moving_.first_instance; };
+
     const Frustum frustum = frustum_from(frame.view_proj);
     drawn_ = 0;
     VkPipeline bound = VK_NULL_HANDLE;
@@ -824,13 +885,14 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             .vertices = vertices,
             .instance = instances + draw.instance * sizeof(GpuInstance),
             .material = materials + draw.material * sizeof(GpuMaterial),
+            .movement = is_moving(draw) ? movement + (draw.instance - moving_.first_instance) * sizeof(GpuMovement) : 0,
         };
         vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     };
     std::vector<const ModelDraw*> visible;
     for (const ModelDraw& draw : model_.draws) {
-        if (!culling_ || frustum_sees_box(frustum, draw.min, draw.max)) visible.push_back(&draw);
+        if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
 
@@ -843,7 +905,10 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             if (!draw->masked) draw_one(*draw, depth_);
         }
     }
-    for (const ModelDraw* draw : visible) draw_one(*draw, draw->masked ? masked_ : opaque_);
+    for (const ModelDraw* draw : visible) {
+        if (is_moving(*draw)) draw_one(*draw, draw->masked ? moving_masked_ : moving_opaque_);
+        else draw_one(*draw, draw->masked ? masked_ : opaque_);
+    }
     // book-end: draw-loop
 
     if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
@@ -857,7 +922,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
     const VkWriteDescriptorSetAccelerationStructureKHR scene = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
         .accelerationStructureCount = 1,
-        .pAccelerationStructures = &accel_.tlas,
+        .pAccelerationStructures = &tlas_,
     };
     const VkWriteDescriptorSet write = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -929,6 +994,16 @@ void ModelScene::ui()
             stage("follow mirrored things", kMirrorMotion);
         }
     }
+    if (moves()) {
+        ImGui::SliderFloat("speed of moving things", &speed_, 0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        float length = 0.0f, now = static_cast<float>(clock_);
+        for (const AnimationClip& clip : moving_.animation.clips) length = std::max(length, clip.length);
+        if (ImGui::SliderFloat("clock", &now, 0.0f, length, "%.2f s")) {   // to a moment, and stay there
+            clock_ = now;
+            hold_ = -1.0f;
+            speed_ = 0.0f;
+        }
+    }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
@@ -980,6 +1055,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
+    else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
+    else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
@@ -1029,7 +1106,7 @@ void ModelScene::destroy(Gpu& gpu)
 {
     dlss_.reset();   // before everything they were handed
     reconstruction_.reset();
-    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &lighting_}) {
+    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &moving_opaque_, &moving_masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
     }
@@ -1052,6 +1129,7 @@ void ModelScene::destroy(Gpu& gpu)
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);
+    moving_destroy(gpu, moving_buffers_);
     data_.reset();
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);

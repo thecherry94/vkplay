@@ -224,6 +224,12 @@ set_tests_properties(texture_bake PROPERTIES FIXTURES_SETUP upload_plan)
 set_tests_properties(gpu_upload PROPERTIES FIXTURES_REQUIRED upload_plan)
 set_tests_properties(vertex_pack PROPERTIES FIXTURES_SETUP accel_plan)   # a GPU test must not run on data that is wrong
 set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_plan)
+# The top level built anew for one moment after another. Only once the checks
+# in moving_things have passed as well.
+add_test(NAME gpu_accel_moving COMMAND test_accel moving)
+set_tests_properties(moving_things PROPERTIES FIXTURES_SETUP accel_plan)
+set_tests_properties(gpu_accel_moving PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 240
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR} FIXTURES_REQUIRED accel_plan)
 
 # Only when the C++ copy of the same lookups is right.
 add_executable(test_environment_gpu tests/test_environment_gpu.cpp)

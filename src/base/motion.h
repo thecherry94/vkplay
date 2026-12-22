@@ -50,6 +50,9 @@ MotionCamera motion_camera(const CameraState& now, const CameraState& before, Vk
 // if nothing but the camera has moved. `view` is the one the depth was drawn
 // with, jitter included.
 glm::vec4 previous_depth_terms(const MotionCamera& motion, const ViewRays& view);
+// If the point itself has come `m` metres since then, the divisor above is
+// smaller by dot(this, m) * depth.
+glm::vec3 previous_depth_of_moved(const MotionCamera& motion, const ViewRays& view);
 
 // ---- The sky ---------------------------------------------------------------
 // Nothing is drawn where the sky is, so nothing writes its motion either.
@@ -59,7 +62,8 @@ struct SkyMotion {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
 };
-bool sky_motion_create(Gpu& gpu, SkyMotion& out);
+// `moves`: as the G-buffer was created with.
+bool sky_motion_create(Gpu& gpu, SkyMotion& out, bool moves = false);
 void sky_motion_destroy(Gpu& gpu, SkyMotion& sky);
 // The addresses of this frame's ViewRays and MotionCamera.
 void sky_motion_draw(const SkyMotion& sky, VkCommandBuffer cmd, VkDeviceAddress view, VkDeviceAddress motion);

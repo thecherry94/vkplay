@@ -75,8 +75,11 @@ void check_compact(const char* name, const ModelData& data)
     for (size_t n = 0; n < data.instances.size() && g_failures == before; ++n) {
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        const glm::mat3 m(instance.world);
-        const bool mirrored = is_mirrored(instance.world);
+        // What moves is kept as it was modelled, and says so.
+        const bool moves = n >= data.instances.size() - data.moving_instances;
+        const glm::mat4 world = moves ? glm::mat4(1.0f) : instance.world;
+        const glm::mat3 m(world);
+        const bool mirrored = is_mirrored(world);
         const glm::mat3 turns = glm::mat3(glm::cross(m[1], m[2]), glm::cross(m[2], m[0]), glm::cross(m[0], m[1])) * (mirrored ? -1.0f : 1.0f);
         CHECK(compact.first[n] == next);
         next += p.index_count / 3;
@@ -91,15 +94,15 @@ void check_compact(const char* name, const ModelData& data)
             const glm::vec2 uvs[3] = {{real(t.uv01.x), real(t.uv01.y)}, {real(t.uv01.z), real(t.uv01.w)},
                                       {real(t.uv2_density_material.x), real(t.uv2_density_material.y)}};
             const uint32_t normals[3] = {t.corner_n0.w, t.edge1_n1.w, t.edge2_n2.w};
-            CHECK(t.uv2_density_material.w == p.material);
+            CHECK(t.uv2_density_material.w == p.material && t.tangents.w == (moves ? 1u : 0u));
             CHECK(std::isfinite(real(t.uv2_density_material.z)));
             for (int k = 0; k < 3; ++k) {
                 const ModelVertex& v = data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + static_cast<uint32_t>(k)]];
-                const glm::vec3 want = instance.world * glm::vec4(v.position, 1.0f);
+                const glm::vec3 want = world * glm::vec4(v.position, 1.0f);
                 worst_place = std::max(worst_place, double(glm::length(corner + edges[k] - want)));
                 CHECK(uvs[k] == glm::vec2(v.u, v.v));
                 // What surface_at in pathtrace.slang turns them into.
-                const glm::vec3 normal = turns * v.normal, tangent = glm::mat3(instance.world) * glm::vec3(v.tangent);
+                const glm::vec3 normal = turns * v.normal, tangent = m * glm::vec3(v.tangent);
                 if (glm::length(normal) > 0) worst_normal = std::max(worst_normal, glm::length(normal_of(normals[k]) - glm::dvec3(glm::normalize(normal))));
                 if (glm::length(tangent) > 0) worst_tangent = std::max(worst_tangent, glm::length(tangent_of(t.tangents[k]) - glm::dvec3(glm::normalize(tangent))));
                 const float side = v.tangent.w * (mirrored ? -1.0f : 1.0f);
@@ -300,6 +303,9 @@ void check_switches()
                 if (got & kMicromaps) CHECK(micromaps);
             }
         }
+        // Moving things: a bit more, exactly when triangles come in one piece.
+        const uint32_t moving = fast_possible(f, true, true, true);
+        CHECK(moving == (fast_possible(f, true, true) | (f & kCompactHits ? kMovingHits : 0u)));
         if (f <= kAllFast && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
 }
@@ -329,6 +335,10 @@ int main(int argc, char** argv)
     check_directions();
     check_compact("test scene", data);
     check_compact("awkward scene", awkward);
+    ModelData moving;
+    CHECK(model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", moving));
+    CHECK(moving.moving_instances > 0 && moving.moving_instances < moving.instances.size());
+    check_compact("moving scene", moving);
     check_order();
     check_opacity("test scene", data);
     check_opacity("awkward scene", awkward);

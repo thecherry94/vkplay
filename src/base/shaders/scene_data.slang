@@ -25,6 +25,20 @@ public struct StoredInstance {
     public float2 uv_offset, uv_step;
 };
 
+// How an object that can move has got here since the last frame: its matrix
+// now minus the one then. Applied to a point of the mesh it gives the way that
+// point has come. Must match GpuMovement in model.h.
+public struct StoredMovement {
+    public float4 rows[3];
+};
+
+public float3 way_come(StoredMovement* movement, float3 p)
+{
+    const StoredMovement m = *movement;
+    const float4 point = float4(p, 1);
+    return float3(dot(m.rows[0], point), dot(m.rows[1], point), dot(m.rows[2], point));
+}
+
 // Sixteen numbers of 16 bits: floats, except for the textures' numbers. And
 // how large the textures are, for rays that choose a mip level.
 public struct StoredMaterial {

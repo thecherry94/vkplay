@@ -23,7 +23,7 @@ struct Push {
 constexpr uint32_t kMotion = 6, kNoisyDiffuse = 7, kNoisySpecular = 8, kNoisySun = 9, kGuide = 10, kInDiffuse = 11, kInSpecular = 12,
                    kInSpread = 13, kInQuick = 14, kPastGuide = 15, kPastDiffuse = 16, kPastSpecular = 17, kPastSpread = 18, kPastQuick = 19,
                    kOutGuide = 20, kOutDiffuse = 21, kOutSpecular = 22, kOutSpread = 23, kOutQuick = 24, kKeepDiffuse = 25,
-                   kKeepSpecular = 26, kOutSun = 27;
+                   kKeepSpecular = 26, kOutSun = 27, kMoved = 28;
 
 template <typename Use>
 void for_each_image(Denoiser& d, Use use)
@@ -50,10 +50,10 @@ DenoiserSettings denoiser_settings_checked(DenoiserSettings s)
 bool denoiser_create(Gpu& gpu, Denoiser& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = kMotion; i <= kOutSun; ++i) {
+    for (uint32_t i = kMotion; i <= kMoved; ++i) {
         bindings.push_back({
             .binding = i,
-            .descriptorType = i >= kOutGuide ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorType = i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
             .descriptorCount = 1,
             .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         });
@@ -119,7 +119,7 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
         .moved = d.fresh ? glm::vec4(0) : glm::vec4(glm::vec3(in.view.camera) - glm::vec3(d.view.camera), 0.0f),
         .jitter = {in.jitter, d.jitter},
         .options = {!d.fresh && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-        .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, 0.0f},
+        .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, in.gbuffer->moved.image ? 1.0f : 0.0f},
     };
     buffer_write(gpu, d.frames[slot], &data, sizeof(data));
 
@@ -129,14 +129,15 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
 
     gbuffer_push(cmd, d.layout, 1, *in.gbuffer, *in.hdr);
     const VkDescriptorImageInfo motion_info = {.imageView = in.gbuffer->motion.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    const VkWriteDescriptorSet motion = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstBinding = kMotion,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-        .pImageInfo = &motion_info,
-    };
-    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, d.layout, 1, 1, &motion);
+    // Something has to be bound; where nothing moves, nobody reads it.
+    const VkDescriptorImageInfo moved_info = {.imageView = (in.gbuffer->moved.image ? in.gbuffer->moved : in.gbuffer->motion).view,
+                                              .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet motion[2];
+    for (uint32_t i = 0; i < 2; ++i) {
+        motion[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i == 0 ? kMotion : kMoved, .descriptorCount = 1,
+                     .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = i == 0 ? &motion_info : &moved_info};
+    }
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, d.layout, 1, 2, motion);
 
     // One pass over the picture. Images bound for an earlier pass stay bound.
     const auto pass = [&](const char* name, VkPipeline pipeline, int32_t spacing, std::initializer_list<PassImage> images) {

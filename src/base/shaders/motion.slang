@@ -30,11 +30,13 @@ public float2 motion_vector(float3 point, float3 previous_point, MotionCamera m)
     return clamp(motion, -kNowhere, kNowhere);
 }
 
-// The same point a frame ago, if it stands still in the world. An object
-// that moves will come with its previous world matrix instead:
-// mul(previous_world, vertex) - previous camera position, per vertex.
-public float3 where_it_was(float3 from_camera, MotionCamera m)
+// The same point a frame ago. `came`: how far it has come by itself since
+// then, in the world; 0 for what stands still. That difference, and not the
+// place a frame ago, is what objects bring along (GpuMovement in
+// base/model.h): it is small, so it keeps its digits wherever in the world
+// the object is.
+public float3 where_it_was(float3 from_camera, MotionCamera m, float3 came = 0)
 {
-    return from_camera + m.moved.xyz;
+    return from_camera + m.moved.xyz - came;
 }
 // book-end: motion-vector

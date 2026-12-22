@@ -97,7 +97,7 @@ static void test_steps()
     // and where it was; the box holds it; the list for the rays agrees.
     std::mt19937 random(3);
     std::uniform_real_distribution<double> moment(0.0, 2.0);
-    std::vector<Pose> poses;
+    std::vector<NodePose> poses;
     std::vector<glm::mat4> nodes;
     double before = 0.75, worst = 0, worst_before = 0;
     int mirrored = 0;
@@ -200,6 +200,19 @@ static void test_mistakes()
     CHECK(u.scene.movement[0].rows[0] == glm::vec4(0));
     moving_draws(u.scene, u.draws, kBreakOldBoxes);
     CHECK(u.draws[u.scene.parts[0].draw].min == box);
+    Uploaded right(busy_file()), twice(busy_file());
+    for (Uploaded* one : {&right, &twice}) {
+        moving_step(one->scene, 0.25, false);
+        moving_step(one->scene, 0.5, false, one == &twice ? kBreakCameTwice : 0);
+    }
+    float longest = 0;
+    for (size_t i = 0; i < right.scene.movement.size(); ++i) {
+        for (int row = 0; row < 3; ++row) {
+            CHECK(twice.scene.movement[i].rows[row] == right.scene.movement[i].rows[row] * 2.0f);
+            longest = std::max(longest, glm::length(right.scene.movement[i].rows[row]));
+        }
+    }
+    CHECK(longest > 0.05f);
 }
 
 static void expect(const char* what, const std::string& got, const char* want)

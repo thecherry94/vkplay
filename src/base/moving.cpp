@@ -46,7 +46,8 @@ void moving_step(MovingScene& scene, double time, bool cut, int mistake)
         if (shown) scene.worlds[i] = now;
 
         const glm::mat4 rows = glm::transpose(scene.worlds[i]);
-        const glm::mat4 came = glm::transpose(from_here ? glm::mat4(0.0f) : scene.worlds[i] - before);
+        const float times = mistake == kBreakCameTwice ? 2.0f : 1.0f;
+        const glm::mat4 came = glm::transpose(from_here ? glm::mat4(0.0f) : (scene.worlds[i] - before) * times);
         const uint32_t mirrored = is_mirrored(scene.worlds[i]) ? kInstanceMirrored << 24 : 0u;
         for (uint32_t k = object.first; k < object.first + object.count; ++k) {
             GpuInstance& instance = scene.instances[k];

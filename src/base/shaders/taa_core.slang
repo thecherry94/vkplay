@@ -18,7 +18,8 @@ public struct TaaParams {
     public float exposure;           // factor
     public uint has_history;
     public uint mistake;             // deliberate, see below
-    public uint unused;
+    public uint things_move;         // 0: `came` is never asked for
+    public float4 previous_ahead;    // previous_depth_of_moved in base/motion.h
 };
 
 // Positions are pixels; every pixel asked for lies inside its picture.
@@ -26,6 +27,7 @@ public interface ITaaPictures {
     float3 color(int2 pixel);             // of this frame, at render size
     float depth(int2 pixel);
     float2 motion(int2 pixel);
+    float3 came(int2 pixel);              // how far the point has moved through the world since the last frame
     float previous_depth(int2 pixel);
     float4 history(float2 position);      // at output size, interpolated between the 4 nearest pixels
 };
@@ -37,7 +39,8 @@ public struct TaaPixel {
 
 // Deliberate mistakes (break=N in the model scene; motion.h and
 // model_scene.cpp have the others).
-static const uint kMotionSign = 40, kNeverReject = 42, kHalfPixelOff = 44, kJitterIgnored = 45, kPlainAverage = 48;
+static const uint kMotionSign = 40, kNeverReject = 42, kHalfPixelOff = 44, kJitterIgnored = 45, kPlainAverage = 48,
+                  kMovementIgnored = 105;
 
 // ---- Colours ----------------------------------------------------------------
 static const float kBrightest = 65504;   // of a 16-bit float
@@ -111,7 +114,8 @@ bool was_hidden<P : ITaaPictures>(P pictures, int2 pixel, float2 motion, TaaPara
     const float2 size = float2(p.size.xy);
     const float2 ndc = (float2(pixel) + 0.5) / size * 2 - 1;
     const float depth = pictures.depth(pixel);
-    const float divisor = p.previous_depth.x + dot(p.previous_depth.yz, ndc) + p.previous_depth.w * depth;
+    float divisor = p.previous_depth.x + dot(p.previous_depth.yz, ndc) + p.previous_depth.w * depth;
+    if (p.things_move != 0 && p.mistake != kMovementIgnored) divisor -= dot(p.previous_ahead.xyz, pictures.came(pixel)) * depth;
     if (!(divisor > 0)) return true;      // it was behind the camera
     const float expected = depth / divisor;
 

@@ -3,7 +3,6 @@
 #include "base/log.h"
 #include "base/vk_util.h"
 
-#include <array>
 #include <vector>
 
 namespace {
@@ -12,9 +11,11 @@ constexpr VkPipelineStageFlags2 kDepthStages =
     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 
 // Everything but depth, in the order of kGBufferColorFormats after the HDR image.
-std::array<const GpuImage*, 5> color_images(const GBuffer& g)
+std::vector<const GpuImage*> color_images(const GBuffer& g)
 {
-    return {&g.base_metal, &g.normal, &g.geometric_normal, &g.rough_occlusion, &g.motion};
+    std::vector<const GpuImage*> images = {&g.base_metal, &g.normal, &g.geometric_normal, &g.rough_occlusion, &g.motion};
+    if (g.moved.image) images.push_back(&g.moved);
+    return images;
 }
 
 bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, GpuImage& out)
@@ -65,20 +66,21 @@ ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camer
 }
 // book-end: view-rays
 
-bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out)
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves)
 {
     return target_create(gpu, extent, kGBufferDepthFormat, true, out.depth) &&
            target_create(gpu, extent, kGBufferColorFormats[1], false, out.base_metal) &&
            target_create(gpu, extent, kGBufferColorFormats[2], false, out.normal) &&
            target_create(gpu, extent, kGBufferColorFormats[3], false, out.geometric_normal) &&
            target_create(gpu, extent, kGBufferColorFormats[4], false, out.rough_occlusion) &&
-           target_create(gpu, extent, kGBufferColorFormats[5], false, out.motion);
+           target_create(gpu, extent, kGBufferColorFormats[5], false, out.motion) &&
+           (!moves || target_create(gpu, extent, kGBufferColorFormats[6], false, out.moved));
 }
 
 void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer)
 {
     for (GpuImage* image : {&gbuffer.depth, &gbuffer.base_metal, &gbuffer.normal, &gbuffer.geometric_normal,
-                            &gbuffer.rough_occlusion, &gbuffer.motion}) {
+                            &gbuffer.rough_occlusion, &gbuffer.motion, &gbuffer.moved}) {
         image_destroy(gpu, *image);
     }
 }
@@ -100,8 +102,9 @@ void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
     image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 
-    // Only depth is cleared. The rest is undefined where nothing was drawn,
-    // and nothing reads it there.
+    // Only depth is cleared, and `moved`, which most of the scene does not
+    // write. The rest is undefined where nothing was drawn, and nothing reads
+    // it there.
     const auto color = [](const GpuImage& image) {
         return VkRenderingAttachmentInfo{
             .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
@@ -111,10 +114,9 @@ void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
             .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
         };
     };
-    const VkRenderingAttachmentInfo colors[] = {
-        color(hdr), color(gbuffer.base_metal), color(gbuffer.normal), color(gbuffer.geometric_normal),
-        color(gbuffer.rough_occlusion), color(gbuffer.motion),
-    };
+    std::vector<VkRenderingAttachmentInfo> colors = {color(hdr)};
+    for (const GpuImage* image : color_images(gbuffer)) colors.push_back(color(*image));
+    if (gbuffer.moved.image) colors.back().loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     const VkRenderingAttachmentInfo depth = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
         .imageView = gbuffer.depth.view,
@@ -127,8 +129,8 @@ void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
         .renderArea = {{0, 0}, gbuffer.depth.extent},
         .layerCount = 1,
-        .colorAttachmentCount = static_cast<uint32_t>(std::size(colors)),
-        .pColorAttachments = colors,
+        .colorAttachmentCount = static_cast<uint32_t>(colors.size()),
+        .pColorAttachments = colors.data(),
         .pDepthAttachment = &depth,
     };
     vkCmdBeginRendering(cmd, &rendering);

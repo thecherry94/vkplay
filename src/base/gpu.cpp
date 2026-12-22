@@ -446,7 +446,9 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &accel,
-        .features = {.samplerAnisotropy = VK_TRUE, .textureCompressionBC = offered_features.textureCompressionBC},
+        // independentBlend: a pipeline may write some images and leave others
+        // alone; every GPU that traces rays can do it.
+        .features = {.independentBlend = VK_TRUE, .samplerAnisotropy = VK_TRUE, .textureCompressionBC = offered_features.textureCompressionBC},
     };
     // book-end: device-features
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));

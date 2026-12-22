@@ -2,11 +2,13 @@
 // compares every answer with a search through all triangles on the CPU, in
 // double precision, written without looking at how the GPU side does it.
 //   test_accel [GPU name or number]
+//   test_accel moving [GPU name or number]   things that move: the top level built anew for each moment
 // One GPU per run. Anything suspicious ends it before the next piece of work
 // is submitted: a GPU sent to the wrong memory can take the desktop down.
 #include "base/accel.h"
 #include "base/compute.h"
 #include "base/gpu.h"
+#include "base/moving.h"
 #include "base/tests/test_accel_scenes.h"
 
 #include <algorithm>
@@ -235,6 +237,7 @@ struct Loaded {
     VkSampler sampler = VK_NULL_HANDLE;
     Model model;
     SceneAccel accel;
+    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;      // what rays are shot at
 };
 
 bool load(Gpu& gpu, const ModelData& data, Loaded& out)
@@ -244,7 +247,8 @@ bool load(Gpu& gpu, const ModelData& data, Loaded& out)
            texture_create(gpu, white, 1, 1, out.white) &&
            texture_table_add(gpu, out.table, out.white.view, out.sampler) == 0 &&
            model_upload(gpu, data, out.table, out.model) && validation_error_count() == 0 &&
-           accel_build(gpu, data, out.model, out.accel) && validation_error_count() == 0;
+           accel_build(gpu, data, out.model, out.accel) && validation_error_count() == 0 &&
+           (out.tlas = out.accel.tlas, true);
 }
 
 void unload(Gpu& gpu, Loaded& l)
@@ -320,7 +324,7 @@ bool shoot(Gpu& gpu, const Loaded& l, const std::vector<Ray>& rays, std::vector<
             const VkWriteDescriptorSetAccelerationStructureKHR scene = {
                 .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
                 .accelerationStructureCount = 1,
-                .pAccelerationStructures = &l.accel.tlas,
+                .pAccelerationStructures = &l.tlas,
             };
             const VkWriteDescriptorSet write = {
                 .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -560,12 +564,95 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
     }
 }
 
+// book-begin: moving
+// Things at one moment after another, in both frame slots in turn: what rays
+// find must be where the animation puts it, in its new size, mirrored if it is
+// now, and nowhere if it has shrunk to nothing.
+void check_moving(Gpu& gpu, const ModelData& data)
+{
+    ModelData own = data;
+    Loaded loaded;
+    MovingBuffers buffers;
+    if (!load(gpu, own, loaded)) {
+        std::printf("FAIL moving scene: cannot build the acceleration structures\n");
+        ++g_failures;
+        unload(gpu, loaded);
+        return;
+    }
+    MovingScene scene = moving_scene(own, loaded.model.moving, loaded.model.draws);
+    CHECK(loaded.tlas == VK_NULL_HANDLE && !scene.objects.empty() && moving_create(gpu, scene, loaded.model, buffers));
+    // 1 s: the flipper has no width; from then on it is its own mirror image.
+    const double moments[] = {0, 0.37, 1, 1.7, 2.9, 2.9, 3.5};
+    uint32_t frame = 0;
+    size_t hidden = 0, mirrored = 0;
+    for (const double time : moments) {
+        if (g_failures > 0 || validation_error_count() > 0) break;     // nothing more is submitted
+        moving_step(scene, time, false);
+        const uint32_t slot = frame++ % kFramesInFlight;
+        const bool ran = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+            loaded.tlas = accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown);
+            if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model)) loaded.tlas = VK_NULL_HANDLE;
+        });
+        if (!ran || !loaded.tlas) {
+            std::printf("FAIL moving scene: cannot move things to %.2f s\n", time);
+            ++g_failures;
+            break;
+        }
+        ModelData placed = data;
+        for (size_t i = 0; i < scene.objects.size(); ++i) {
+            const MovingObject& o = scene.objects[i];
+            for (uint32_t k = o.first; k < o.first + o.count; ++k) {
+                placed.instances[scene.first_instance + k].world = scene.shown[i] ? scene.worlds[i] : glm::mat4(0.0f);
+            }
+            hidden += !scene.shown[i];
+            mirrored += is_mirrored(scene.worlds[i]);
+        }
+        const std::vector<Object> objects = reference_objects(placed);
+        const std::vector<Ray> rays = make_rays(objects, 4000, 2000);
+        std::vector<Expected> expected(rays.size());
+        on_all_cores(rays.size(), [&](size_t i) { expected[i] = search(placed, objects, rays[i]); });
+        std::vector<Result> results;
+        if (!shoot(gpu, loaded, rays, results)) {
+            std::printf("FAIL moving scene: cannot trace\n");
+            ++g_failures;
+            break;
+        }
+        Tally tally;
+        tally.seen.resize(objects.size());
+        compare(rays, expected, results, objects, tally);
+        std::printf("moving scene at %.2f s: %zu rays, %zu wrong, %zu skipped, %zu misses\n", time, tally.rays, tally.wrong, tally.skipped, tally.misses);
+        CHECK(tally.wrong == 0 && tally.gave_up == 0 && tally.misses >= 100);
+        CHECK(static_cast<double>(tally.skipped) < kMaxSkipped * static_cast<double>(tally.rays));
+        for (size_t i = 0; i < objects.size(); ++i) CHECK(objects[i].radius < kVanishing || tally.seen[i][1] >= 50);
+    }
+    CHECK(hidden == 1 && mirrored >= 3);
+    moving_destroy(gpu, buffers);
+    unload(gpu, loaded);
+}
+// book-end: moving
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
     ModelData data;
     if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "test_scene.gltf", data)) return 1;
+    const bool moving = argc > 1 && std::string(argv[1]) == "moving";
+    const std::string selector = argc > (moving ? 2 : 1) ? argv[moving ? 2 : 1] : "";
+    if (moving) {
+        data = {};
+        if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", data)) return 1;
+        check_plan("moving scene", data);
+        if (g_failures > 0) return 1;      // not fit to be shown to a GPU
+        Gpu gpu;
+        if (!gpu_create({.validate = true, .validate_required = true, .present = false, .selector = selector}, gpu)) return 1;
+        gpu.wait_limit_seconds = kWaitSeconds;
+        check_moving(gpu, data);
+        gpu_destroy(gpu);
+        CHECK(validation_error_count() == 0);
+        if (g_failures == 0) std::printf("rays find moving things where they are\n");
+        return g_failures == 0 ? 0 : 1;
+    }
     const ModelData awkward = awkward_scene(data);
     check_nodes(data);
     check_plan("test scene", data);
@@ -573,7 +660,7 @@ int main(int argc, char** argv)
     if (g_failures > 0) return 1;          // not fit to be shown to a GPU
 
     Gpu gpu;
-    const GpuDesc desc = {.validate = true, .validate_required = true, .present = false, .selector = argc > 1 ? argv[1] : ""};
+    const GpuDesc desc = {.validate = true, .validate_required = true, .present = false, .selector = selector};
     if (!gpu_create(desc, gpu)) return 1;
     gpu.wait_limit_seconds = kWaitSeconds;
     check_model(gpu, "test scene", data, 20000, 10000);

@@ -12,11 +12,13 @@ import taa_core;
 [[vk::binding(6, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> output_image;
 [[vk::binding(7, 0)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> new_history;
 [[vk::binding(8, 0)]] [[vk::image_format("r32f")]] RWTexture2D<float> kept_depth;
+[[vk::binding(9, 0)]] Texture2D<float4> moved_image;     // only if things_move
 
 struct Pictures : ITaaPictures {
     float3 color(int2 pixel) { return color_image.Load(int3(pixel, 0)).rgb; }
     float depth(int2 pixel) { return depth_image.Load(int3(pixel, 0)); }
     float2 motion(int2 pixel) { return motion_image.Load(int3(pixel, 0)); }
+    float3 came(int2 pixel) { return moved_image.Load(int3(pixel, 0)).xyz; }
     float previous_depth(int2 pixel) { return previous_depth_image.Load(int3(pixel, 0)); }
     float4 history(float2 position) { return history_image.SampleLevel(history_sampler, position / float2(push.size.zw), 0); }
 };

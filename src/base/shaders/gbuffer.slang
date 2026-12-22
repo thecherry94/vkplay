@@ -50,7 +50,8 @@ public float3 triangle_normal(float3 from_camera)
 }
 // book-end: triangle-normal
 
-// Order and formats: kGBufferColorFormats in base/gbuffer.h.
+// Order and formats: kGBufferColorFormats in base/gbuffer.h. A seventh one,
+// for things that move, is written by model.slang alone.
 public struct GBufferTargets {
     public float4 light : SV_Target0;             // the HDR image: starts with what the surface emits
     public float4 base_metal : SV_Target1;

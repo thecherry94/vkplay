@@ -15,9 +15,9 @@ extern "C" void cs_filter(CpuGroups* groups, void* entry_parameters, void* globa
 extern "C" void cs_sun(CpuGroups* groups, void* entry_parameters, void* globals);
 
 struct CpuGBuffer {
-    CpuImage depth, base_metal, normal, geometric_normal, rough_occlusion, motion;
+    CpuImage depth, base_metal, normal, geometric_normal, rough_occlusion, motion, moved;
     CpuGBuffer() = default;
-    explicit CpuGBuffer(VkExtent2D extent) : motion(extent, true)
+    explicit CpuGBuffer(VkExtent2D extent) : motion(extent, true), moved(extent, true)
     {
         depth = base_metal = normal = geometric_normal = rough_occlusion = CpuImage(extent);
     }
@@ -37,6 +37,7 @@ public:
         ViewRays view = {};
         glm::vec2 jitter = {};
         bool sun_has_size = false, reset = false;
+        bool things_move = false;               // then gbuffer->moved counts
     };
     struct Result {
         CpuImage *diffuse, *specular, *sun, *history;
@@ -60,7 +61,7 @@ public:
             .moved = fresh_ ? glm::vec4(0) : glm::vec4(glm::vec3(in.view.camera) - glm::vec3(view_.camera), 0.0f),
             .jitter = {in.jitter, jitter_},
             .options = {!fresh_ && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-            .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, 0.0f},
+            .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, in.things_move ? 1.0f : 0.0f},
         };
         const auto pass = [&](CpuEntry entry, int32_t spacing, int from, int to) {
             const struct {
@@ -70,13 +71,13 @@ public:
             } push = {&data, spacing, 0};
             struct {
                 const void* push;
-                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun;
+                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *moved;
                 CpuGBufferImages gbuffer;
             } globals = {&push, &in.gbuffer->geometric_normal, &in.gbuffer->motion, {in.diffuse, in.specular, in.sun},
                          {&now.guide, &diffuse_[from], &specular_[from], &now.spread, &now.quick},
                          {&past.guide, &past.diffuse, &past.specular, &past.spread, &past.quick},
                          {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick},
-                         {&now.diffuse, &now.specular}, &sun_, CpuGBufferImages(*in.gbuffer)};
+                         {&now.diffuse, &now.specular}, &sun_, &in.gbuffer->moved, CpuGBufferImages(*in.gbuffer)};
             cpu_dispatch(entry, extent_, [&](const auto& go) { go(&globals); });
             for (CpuImage* image : {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick, &now.diffuse, &now.specular}) image->store();
         };
