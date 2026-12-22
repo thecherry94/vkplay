@@ -1,7 +1,8 @@
 # DLSS — notes from the integration
 
-Date: 2026-12-22. SDK 310.9.16. Nothing here has run on a GPU yet; the CPU
-parts are tested (`upscaler_conventions`).
+Date: 2026-12-22. SDK 310.9.16. Super Resolution has run on a GPU (numbers at
+the end), Ray Reconstruction has not. The CPU parts are tested
+(`upscaler_conventions`, `guides_on_cpu`).
 
 Marks: **[G]** DLSS Programming Guide 310.9.16 (section), **[RR]** Ray
 Reconstruction Integration Guide at the same tag, **[H]** SDK headers,
@@ -113,7 +114,7 @@ Also: jitter phases from `upscaler_jitter_phases`, texture level bias from
   error [G 8.1].
 - The DLL is signed and the driver checks that; never patch or strip it.
 - RenderDoc does not support programs using DLSS [G 8.6].
-- Ray Reconstruction has its own rules, below.
+- Ray Reconstruction has more rules, below.
 
 ## Validation messages
 
@@ -125,32 +126,84 @@ mark. If one turns out to be NGX's own doing: check that the object in it is
 not one of ours, then exempt exactly this ID for exactly that kind of object
 in `on_debug_message`, with a comment.
 
-## What Ray Reconstruction would need
+## Ray Reconstruction
+
+Built, compiled and tested on the CPU; **it has not run on a GPU yet**.
+Further marks: **[S]** NVIDIA's Vulkan sample `vk_denoise_dlssrr`, **[X]**
+NVIDIA's path tracing SDK RTXPT.
 
 One network for denoising and upscaling in place of Super Resolution: another
-library (`nvngx_dlssd.dll`, 48 MB), three more headers, the feature
-`RayReconstruction`. Same size query, jitter and motion. No exposure input and
-no dynamic resolution [RR 3.3, 3.7]. All guides at render size, not noisy:
+library (`nvngx_dlssd.dll`), three more headers, the feature
+`RayReconstruction`. Driver 580 or newer [RR]. Same size query and motion. No
+exposure, sharpening or dynamic resolution [RR 3.3, 3.7]. Belongs before tone
+mapping, like DLSS.
 
-| Input | Format | Our G-buffer today |
+| Input (render size) | What it wants | What we give |
 |---|---|---|
-| colour, noisy | HDR | `hdr_` |
-| depth | hardware depth allowed (`InUseHWDepth`) | there |
-| motion | RG16F | being built |
-| diffuse albedo | not sRGB; sky 0.5 | missing: base colour * (1 - metalness), written linear |
-| specular albedo | not sRGB; sky 0 | missing: `EnvBRDFApprox2` from the guide's appendix, of F0, roughness², N·V |
-| normals | world space, RGB16F advised; sky 0 | octahedral RG16: needs unpacking |
-| roughness | linear, may sit in the normals' alpha ("packed") | `rough_occlusion.r`: goes into that alpha |
-| specular motion vectors, *or* specular hit distance | RG16F, or R16F in metres plus world-to-view and view-to-clip matrices (row major, left multiplication); sky 65504 | missing: the path tracer writes the distance of the first mirror-like hit |
+| colour | noisy, HDR, linear | `hdr_`: one path per pixel, or the rasterizer's light |
+| depth | hardware depth allowed (`InUseHWDepth`) | D32, flag DepthInverted |
+| motion, jitter | as DLSS; at least 32 jitters [RR 3.6] | the same as for DLSS; `kRayReconstructionJitters` |
+| diffuse albedo | linear, never sRGB; sky 0.5 | RGBA16F: base colour * (1 - metalness), or the tone-mapped glow if larger |
+| specular albedo | linear; sky 0 | RGBA16F: the guide's formula, plus our multiple scattering |
+| normals, roughness | world space, 16-bit float; roughness as painted in the fourth channel ("packed"); sky 0 | RGBA16F |
+| specular hit distance | metres, with the two matrices; nothing hit 65504 [RR 3.4.9] | R32F: one ray in the mirror direction |
 
-So: one compute pass that writes three images (diffuse albedo, specular
-albedo, normal + roughness) and one more output of the path tracer. The
-sampling matters too: independent random numbers per pixel and frame, no
-patterns shared across the screen, no checkerboard; ReSTIR's reuse should be
-randomised [RR 3.5]. 32 jitter positions or more [RR 3.6].
+### Decisions
 
-Its price at 1920x1080 is higher than that of Super Resolution; the guide has
-tables per GPU, but not for the RTX 2000 Ada. Measure.
+- **Matrices are handed over unchanged**, without jitter. "Row major, left
+  multiplication" [RR 3.4.9] is, number for number, what GLM has in memory for
+  column vectors. [S] does the same. `upscaler_conventions` checks it.
+- **Jitter sign.** [S] moves the sampling point by j and hands over -j. We
+  hand over how far the *picture* moves: the same.
+- **Packed roughness is not squared.** The guide's formula squares it itself.
+- **A mirror ray of our own for the distance,** not the path tracer's first
+  bounce: guides must not be noisy. It costs one ray per pixel;
+  `--set reflections=0` leaves it out, to measure what it brings.
+- **Glow counts as diffuse albedo.** The guide does not mention glowing
+  surfaces. [X] does something similar.
+- **The guide's `saturate(50 * g)` is left out** of the specular formula: it
+  makes a pure blue metal stop mirroring.
+- **Default preset** [RR 3.13].
+- **One NGX, several features.** `ngx.cpp` starts it for the first and stops
+  it after the last, so Super Resolution and Ray Reconstruction can coexist.
+  If only one is missing, the other still works.
+- **Fallbacks.** `upscaler=3` without Ray Reconstruction: rasterized light goes
+  to DLSS, then to our own; the path tracer goes back to accumulating.
+
+### Price, according to NVIDIA
+
+Memory with the default preset: 154 MB for 1920x1080 output, 268 MB for
+2560x1440, 579 MB for 3840x2160 (RTX 40 and 50) [RR]. Our four guide images add
+28 bytes per render pixel: 14.5 MB at 960x540.
+
+Time for 960x540 to 1920x1080 [RR]: RTX 4070 1.33 ms, 4080 1.06, 4090 0.77.
+(The labels in the text of the PDF are shifted by one line against the
+numbers.) The RTX 2000 Ada is not listed. Over the ten GPUs in both guides Ray
+Reconstruction takes 1.9 to 2.3 times as long as Super Resolution with preset
+M. We measured 2.32 ms for the latter, so expect **4.4 to 5.3 ms [I]**.
+
+### Open
+
+- Which way y points in the projection it expects [I]: we pass Vulkan's, like
+  [S]. `test_dlss_rr` prints the error both ways for a mirror.
+- Rough surfaces: the mirror ray's distance is right for a mirror and a guess
+  for the rest. Specular motion vectors (`specular_motion`) are the alternative.
+- Surfaces seen in a mirror are described by the mirror's guides. [RR] and [X]
+  suggest carrying on to the first rough surface.
+- The random numbers of the path tracer are independent, as [RR 3.5] asks.
+  ReSTIR's will not be.
+- Moving objects have no motion vectors yet.
+
+### First runs on a GPU, from harmless to risky
+
+One at a time, looking at the Windows log after each.
+
+1. `ctest -j1 -R "^gpu_dlss$"`: Super Resolution, which now goes through `ngx.cpp`.
+2. `ctest -j1 -R "^dlss_"  -E rr`: the same in the scene.
+3. `ctest -j1 -R "^gpu_dlss_rr$"`: Ray Reconstruction alone, no rays traced.
+4. `ctest -j1 -R "^dlss_rr_renderer_0$"`: with the rasterizer and mirror rays.
+5. `ctest -j1 -R "^dlss_rr_renderer_1$"`: with the path tracer.
+6. Sponza and the showcase at 1920x1080 with `--benchmark`.
 
 ## First runs (2026-12-22, RTX 2000 Ada, driver 597.01)
 

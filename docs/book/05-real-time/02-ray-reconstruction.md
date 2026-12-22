@@ -1,0 +1,233 @@
+# A network that removes noise
+
+*(Everything marked GAP is still to be measured or photographed by the
+program itself: Ray Reconstruction is built and tested as far as that goes
+without a GPU, and has not run on one yet.)*
+
+## Why
+
+Our path tracer needs hundreds of samples per pixel for a clean picture. At
+60 pictures per second there is time for about one, at a quarter of the
+pixels. Such a picture is right on average and useless to look at: in the
+test pattern of this chapter a single sample is off by as much as the light
+itself.
+
+The last chapter's trick, collecting samples from old frames, is not enough.
+In motion a pixel's history lasts a few frames, not hundreds. What is missing
+has to come from the neighbours, and the hard question is which neighbours
+show the same light and which are the other side of an edge.
+
+One can write rules for that by hand: a *denoiser*, followed by an upscaler.
+NVIDIA's DLSS does it with neural networks that were trained on finished
+pictures. **Super Resolution** is the part that enlarges a clean picture. **Ray
+Reconstruction** takes the noisy one and does both steps at once. That has a
+reason beyond speed: a denoiser that runs first smooths away exactly the fine
+detail from which the upscaler would have built its larger picture.
+
+It is a closed library for one maker's GPUs. So it stays an option: nothing
+in the renderer depends on it, and without it our own upscaler or the slow
+reference takes over.
+
+## The idea
+
+A noisy pixel is the product of two things: the light that arrives, which we
+know badly, and what the surface does with it, which we know exactly. A wall
+with a poster looks noisy as a whole, but the poster is not noisy at all; the
+G-buffer has it.
+
+So the network gets, besides the noisy picture, clean pictures of everything
+the renderer knows for certain. These are the **guides**: images that say what
+the surface in a pixel is like, without any light and without any noise. With
+them it can divide the surface's colour out, smooth the light over a wide
+area, and put the poster back in full sharpness.
+
+What it wants to know:
+
+| Guide | The question it answers |
+|---|---|
+| depth, motion | Where was this point in the last picture? |
+| diffuse albedo | What colour does the surface scatter back? |
+| specular albedo | How much, and in which colour, does it mirror? |
+| normal | Which neighbours face the same way and get the same light? |
+| roughness | How sharp are its reflections? |
+| distance of the reflection | How does the thing in the mirror move? |
+
+## The details
+
+**The last row** is the least obvious. A mirror moves with its wall, but what
+is seen in it does not. It moves as if it stood behind the wall, as far as it
+really stands in front. Walk past a mirror 5 m away that shows something
+15 m from it: the image in it moves like a thing 20 m away, a quarter as far
+on the screen as the frame. With the wall's motion vector, the history of the
+reflection would be fetched from the wrong place and smeared. From the
+distance and the camera's matrices the network works out the right one.
+
+We find that distance with one extra ray per pixel in the exact mirror
+direction. The path tracer has such a distance for free, but in a random
+direction, and a guide must not be noisy.
+
+**How much a surface mirrors** depends on the angle. The specular albedo is the
+share of light, arriving evenly from everywhere, that leaves towards the
+viewer. Calculating it means an integral over all directions; NVIDIA's guide
+gives a fitted formula, and our material adds the light that meets several
+facets. Against sampling the real material:
+
+| Roughness | 0.1 | 0.25 | 0.5 | 0.75 | 1.0 |
+|---|---|---|---|---|---|
+| Gold, largest error at any angle | 0.03 | 0.03 | 0.04 | 0.11 | 0.21 |
+| the same up to 72 degrees from the normal | 0.03 | 0.03 | 0.02 | 0.04 | 0.09 |
+
+**Roughness as painted.** The formula works with roughness squared. The image
+handed over must hold the plain value; it is squared on the other side.
+
+**Linear, not sRGB.** The albedos are factors in a calculation with light. We
+keep them as 16-bit floats.
+
+**The sky** has no surface. The guide names values for it: diffuse 0.5,
+everything else 0, and 65504, the largest 16-bit float, for a reflection that
+meets nothing.
+
+**What glows** is not mentioned there. A lamp or a screen usually has a black
+base colour, so the guides would say "nothing here" where the picture is
+brightest. We put the glow, squeezed into 0 to 1, where the diffuse albedo
+would be, if it is the larger of the two.
+
+**Signs.** Motion is previous minus current, in render pixels, y down. The
+jitter is how far the *picture* moves. NVIDIA's own example hands over the
+opposite of its jitter, which looks like a contradiction until one sees that
+it moves the *sampling point*: a sample taken further to the right moves the
+picture to the left.
+
+**Matrices.** The guide asks for "row major order" and "left multiplication".
+We have neither: columns, and the matrix on the left of the point. The two
+differences cancel. A point written as a row, times the transposed matrix, is
+the same sum of products, and a transposed matrix stored by rows is, number for
+number, the original stored by columns. So nothing is to be done, which is worth
+a test, because the usual reflex is to transpose once.
+
+**Random numbers** must be independent from pixel to pixel and from frame to
+frame. The usual well-spread patterns, chosen to look pleasant in a single
+frame, would be taken for texture. Our shadow rays used the same numbers in
+every frame, so that a still picture stands still; for Ray Reconstruction
+they change.
+
+**Jitter.** At half size our upscaler goes through 32 places per pixel, at full
+size through 8. Here it is always at least 32.
+
+**A picture per frame.** The reference path tracer adds up samples as long as
+nothing changes. For Ray Reconstruction it starts anew every frame, with one
+sample through the middle of each pixel, since the whole picture is shifted by
+the jitter already. The limit on work per frame still holds. At 960x540 and
+1920x1080 one sample with 8 bounces fits; at 3840x2160 only 3 bounces do, and
+the number is lowered rather than a part of the picture left out.
+
+**What it costs.** From NVIDIA's tables, 960x540 to 1920x1080: 1.33 ms on an
+RTX 4070, 154 MB of memory. Our GPU is not in them. Across the GPUs that are,
+Ray Reconstruction takes 1.9 to 2.3 times as long as Super Resolution, for
+which we measured 2.32 ms. That suggests 4.4 to 5.3 ms out of the 16.7 ms of a
+frame. GAP: measured time and memory. The guide images take 28 bytes per render
+pixel, 14.5 MB at 960x540.
+
+## In our code
+
+What goes in:
+
+{{code: src/base/dlss_rr.h#inputs}}
+
+The signs and matrices, derived:
+
+{{code: src/base/dlss_rr.cpp#signs}}
+
+{{code: src/base/dlss_rr.cpp#create-feature}}
+
+{{code: src/base/dlss_rr.cpp#evaluate}}
+
+Both kinds of DLSS run through NVIDIA's NGX library. What they share, above
+all the question whether they can run here and if not why, is in one place:
+
+{{code: src/base/ngx.cpp#availability}}
+
+The guides, and the arithmetic behind them:
+
+{{code: src/base/shaders/guides_core.slang#guides}}
+
+{{code: src/base/shaders/guides_core.slang#environment-brdf}}
+
+{{code: src/base/shaders/guides.slang#reflection-distance}}
+
+One picture per frame, whatever was asked for:
+
+{{code: src/base/pathtracer.cpp#one-frame}}
+
+And the scene, which puts it together:
+
+{{code: src/scenes/model/model_scene.cpp#reconstruct}}
+
+## Checking it
+
+    vkplay --model models/path_scene.gltf --camera 0,1.5,3.5,0,0 --set renderer=1 --set upscaler=3 --set quality=3 --screenshot x.png
+
+`quality` goes from 0 (full size) to 4 (a third); 3 is half size.
+`reflections=0` leaves the distance of reflections out. With `renderer=0` the
+rasterizer's light goes in instead of the path tracer's.
+
+Without a GPU:
+
+- `guides_on_cpu` runs the guides' shader code as C++ and compares the specular
+  albedo with 4000 samples of the material per angle.
+- `upscaler_conventions` checks the matrices as the guide describes their use,
+  and the moving mirror's arithmetic against the camera's projection. It also
+  tries the noisy test pattern on a simple accumulator: error 0.393 for plain
+  enlarging, 0.158 with the right signs, 0.187 to 0.221 with a wrong jitter,
+  0.279 and 0.280 with a wrong motion. So the pattern can tell the signs apart.
+- `path_cpu_centred_*` renders only glowing surfaces with two seeds. If every
+  path goes through its pixel's centre, the two files are identical.
+
+With one:
+
+- `gpu_dlss_rr` shows that pattern to Ray Reconstruction. It must come out with
+  less than half the error of plain enlarging, and every wrong sign must be
+  worse. For a mirror it prints the error with the distance, without it, and
+  with the y axis turned over.
+- `dlss_rr_renderer_0` and `_1` run it in the scene, with the validation layers.
+
+GAP: the results of both. GAP: figures: one sample per pixel, the same after Ray
+Reconstruction, the reference; a moving mirror with and without the distance.
+
+## What went wrong
+
+**The code that was never compiled.** The switch for Ray Reconstruction was
+used in the build script and never declared, and CMake takes an unknown name
+for "off". So every build replaced it with its stand-in for builds without the
+SDK. Everything compiled, all tests passed, and the script even said so in one
+line among hundreds: "Building without DLSS Ray Reconstruction". It was noticed
+only when the library was missing beside the program. A feature that may be
+absent without an error needs somebody to look whether it is there.
+
+**A formula trusted too far.** The specular albedo was expected to be within
+0.06 everywhere. For very rough metal at grazing angles it is off by 0.21, and
+an independent calculation showed that the test was right and the fit is that
+coarse. It stayed, because it is the formula NVIDIA names; the test now
+states what it can do. The first version also lacked the light that meets
+several facets, which is a mistake of our own: with it left out the error for
+rough gold is 0.68.
+
+**No reflection for blue.** NVIDIA's version of the formula drops part of the
+mirrored light when the *green* part of the surface's reflectance is below
+0.02, as a way to mark materials without any reflection. A pure blue metal has
+no green. Ours leaves that factor out.
+
+**Two owners of one number.** The option "through the middle of the pixel" went
+into an unused number of the path tracer's settings. At the same time, faster
+variants of the path tracer were written elsewhere and took the same one.
+Merged carelessly, one option would have switched on the other. It showed
+because the work was merged before it was finished.
+
+## Further reading
+
+- NVIDIA, "DLSS-RR Integration Guide" and "DLSS Programming Guide", in the
+  repository github.com/NVIDIA/DLSS
+- NVIDIA, `vk_denoise_dlssrr`, a small Vulkan example
+- "Ray Tracing Gems", chapter 32, 2019: the formula for the specular albedo
+- Christoph Schied and others, "Spatiotemporal Variance-Guided Filtering", High
+  Performance Graphics 2017: a denoiser with rules written by hand
