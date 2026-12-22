@@ -225,6 +225,9 @@ vkplay_run_test(validation_error_exit_code CODE 3 REGEX "validation error"
     ARGS --validate --inject-error validation --list-gpus)
 vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE"
     ARGS --validate --inject-error sync --list-gpus)
+# The layer would keep quiet about the eleventh message of a kind.
+vkplay_run_test(validation_counts_them_all CODE 3 REGEX "20 validation error"
+    ARGS --validate --inject-error many --list-gpus)
 # book-end: self-check-tests
 
 # The book (docs/book) quotes the code by reference. This fails when a

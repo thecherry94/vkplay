@@ -1,0 +1,60 @@
+# Settings that change in the middle of a run, as they do when somebody uses
+# the panel, and what happens when something fails there. Included from
+# CMakeLists.txt.
+set(change_scene --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 640x360 --validate
+    --set tonemapper=2)
+
+# Through all renderers and upscalers that every build has, and back: the last
+# picture is that of a run in which nothing changed. (Without an upscaler no
+# frame depends on earlier ones.)
+vkplay_run_test(change_nothing CODE 0 ARGS ${change_scene} --frames 20 --screenshot ${TEST_OUT}/change_nothing.png)
+vkplay_run_test(change_everything CODE 0 ARGS ${change_scene} --frames 20
+    --set upscaler=1@2 --set scale=0.6@4 --set renderer=1@6 --set bounces=3@8 --set fast=1@9 --set renderer=0@11 --set scale=1@13
+    --set upscaler=0@15 --set bounces=8@16 --screenshot ${TEST_OUT}/change_everything.png)
+add_test(NAME change_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/change_nothing.png ${TEST_OUT}/change_everything.png)
+set_tests_properties(change_nothing change_everything PROPERTIES FIXTURES_SETUP change)
+set_tests_properties(change_leaves_no_trace PROPERTIES FIXTURES_REQUIRED change)
+
+# No memory for the images of a new upscaler in frame 3. The frames stay
+# black, nothing half-made reaches the GPU, and once there is memory again the
+# next change of settings brings the picture back. The run counts as failed.
+vkplay_run_test(change_without_memory CODE 1 REGEX "frame 3 could not be drawn.*wrote" ARGS ${change_scene} --frames 20
+    --inject-error memory --set upscaler=1@3 --set upscaler=0@8 --screenshot ${TEST_OUT}/change_without_memory.png)
+add_test(NAME change_without_memory_recovers COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/change_nothing.png ${TEST_OUT}/change_without_memory.png)
+set_tests_properties(change_without_memory PROPERTIES FIXTURES_SETUP change_without_memory)
+set_tests_properties(change_without_memory_recovers PROPERTIES FIXTURES_REQUIRED "change;change_without_memory")
+
+# A setting that does not exist, noticed when its frame comes.
+vkplay_run_test(change_unknown CODE 1 REGEX "no setting 'nonsense'" ARGS ${change_scene} --frames 5
+    --set nonsense=1@3 --screenshot ${TEST_OUT}/change_unknown.png)
+
+# NVIDIA's upscalers: from one to the other, to another quality, and what
+# happens when they refuse (break=49): one black frame, then our own.
+if(VKPLAY_DLSS)
+    vkplay_run_test(change_dlss CODE 0 ARGS ${change_scene} --frames 20 --set upscaler=2 --set quality=3@4 --set quality=0@7
+        --set upscaler=1@10 --set upscaler=2@13 --set upscaler=0@16 --screenshot ${TEST_OUT}/change_dlss.png)
+    vkplay_run_test(change_dlss_refuses CODE 0 REGEX "DLSS gave up" ARGS ${change_scene} --frames 20 --set upscaler=2
+        --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_refuses.png)
+    set(names change_dlss change_dlss_refuses)
+    if(VKPLAY_DLSS_RR)
+        vkplay_run_test(change_dlss_rr CODE 0 ARGS ${change_scene} --frames 20 --set renderer=1 --set upscaler=3
+            --set quality=3@4 --set upscaler=2@7 --set upscaler=3@9 --set renderer=0@12 --set upscaler=0@16
+            --screenshot ${TEST_OUT}/change_dlss_rr.png)
+        vkplay_run_test(change_dlss_rr_refuses CODE 0 REGEX "Ray Reconstruction gave up" ARGS ${change_scene} --frames 20
+            --set renderer=1 --set upscaler=3 --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_rr_refuses.png)
+        list(APPEND names change_dlss_rr change_dlss_rr_refuses)
+    endif()
+    set_tests_properties(${names} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+endif()
+
+# Light as numbers (.pfm) when the limit on the work per frame ends the last
+# frame in the middle of a sample: the furnace looked at from outside is 1
+# everywhere, however many samples a pixel has had.
+vkplay_run_test(change_light_in_mid_sample CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
+    --camera 0,60,0,0,60 --size 1920x1080 --validate --set renderer=1 --set samples_per_frame=4 --set furnace=1
+    --screenshot ${TEST_OUT}/change_light_in_mid_sample.pfm)
+add_test(NAME change_light_in_mid_sample_content COMMAND reference compare ${TEST_OUT}/change_light_in_mid_sample.pfm white)
+set_tests_properties(change_light_in_mid_sample PROPERTIES FIXTURES_SETUP change_light_in_mid_sample)
+set_tests_properties(change_light_in_mid_sample_content PROPERTIES FIXTURES_REQUIRED change_light_in_mid_sample)

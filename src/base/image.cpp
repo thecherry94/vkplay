@@ -52,7 +52,8 @@ bool image_create(Gpu& gpu, const ImageDesc& desc, GpuImage& out)
         .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
     };
     const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO};
-    VkResult result = vmaCreateImage(gpu.allocator, &image_info, &alloc_info, &out.image, &out.allocation, nullptr);
+    VkResult result = gpu.out_of_memory ? VK_ERROR_OUT_OF_DEVICE_MEMORY
+                                        : vmaCreateImage(gpu.allocator, &image_info, &alloc_info, &out.image, &out.allocation, nullptr);
     if (result != VK_SUCCESS) {
         log_error("cannot create a {}x{} image (VkResult {})", desc.extent.width, desc.extent.height,
                   static_cast<int>(result));
@@ -120,6 +121,7 @@ bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t heig
         // book-begin: mip-chain
         ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             const VkPipelineStageFlags2 transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+            const VkPipelineStageFlags2 shaders = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 
             // Every level will be written first: level 0 by the copy, the
             // others by a blit.
@@ -165,14 +167,14 @@ bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t heig
                 // Done with the source level: make it readable by shaders.
                 mip_barrier(cmd, out.image, level - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, transfer, VK_ACCESS_2_TRANSFER_READ_BIT,
-                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                            shaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
                 w = next_w;
                 h = next_h;
             }
             // The last level was only ever written.
             mip_barrier(cmd, out.image, levels - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                        shaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         });
         // book-end: mip-chain
         if (!ok) image_destroy(gpu, out);

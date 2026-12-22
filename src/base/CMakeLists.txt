@@ -151,7 +151,7 @@ add_dependencies(vkplay_base base_shaders)
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang tests/test_environment_probe.slang)
-foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload)
+foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -176,7 +176,8 @@ add_test(NAME guides_on_cpu COMMAND test_guides)
 # Exit code 77: no DLSS here (other GPU, build without it), nothing tested.
 # Never started when the CPU says the signs are wrong.
 set_tests_properties(upscaler_conventions PROPERTIES FIXTURES_SETUP upscaler_conventions)
-set_tests_properties(gpu_dlss gpu_dlss_rr PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON
+# Slow in debug builds: 160 s for the second one on a busy computer.
+set_tests_properties(gpu_dlss gpu_dlss_rr PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON TIMEOUT 600
     FIXTURES_REQUIRED upscaler_conventions)
 
 # ---- Motion vectors and temporal anti-aliasing ---------------------------------

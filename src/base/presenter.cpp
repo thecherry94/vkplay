@@ -133,9 +133,13 @@ FrameResult presenter_acquire(Gpu& gpu, Presenter& p)
 {
     FrameSlot& frame = p.frames[p.frame_index];
 
-    vkWaitForFences(gpu.device, 1, &frame.done, VK_TRUE, UINT64_MAX);
+    VkResult result = vkWaitForFences(gpu.device, 1, &frame.done, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS) {
+        log_error("the GPU did not finish an earlier frame (VkResult {})", static_cast<int>(result));
+        return FrameResult::Failed;
+    }
 
-    VkResult result = vkAcquireNextImageKHR(gpu.device, p.swapchain.handle, UINT64_MAX, frame.acquired,
+    result = vkAcquireNextImageKHR(gpu.device, p.swapchain.handle, UINT64_MAX, frame.acquired,
                                             VK_NULL_HANDLE, &p.image_index);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         p.stale = true;

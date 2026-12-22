@@ -16,7 +16,8 @@ bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool h
         alloc_info.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
     }
     VmaAllocationInfo info = {};
-    const VkResult result = vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info);
+    const VkResult result = gpu.out_of_memory ? VK_ERROR_OUT_OF_DEVICE_MEMORY
+                                              : vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info);
     if (result != VK_SUCCESS) {
         log_error("cannot create a buffer of {} bytes (VkResult {})", size, static_cast<int>(result));
         out = {};
@@ -39,6 +40,18 @@ bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* dat
         ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             const VkBufferCopy region = {.size = size};
             vkCmdCopyBuffer(cmd, staging.buffer, out.buffer, 1, &region);
+            // Waiting for the commands to finish is not enough: only a barrier
+            // makes what they wrote visible to later ones.
+            const VkMemoryBarrier2 written = {
+                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT,
+            };
+            const VkDependencyInfo dependency = {
+                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
+            vkCmdPipelineBarrier2(cmd, &dependency);
         });
         if (!ok) buffer_destroy(gpu, out);
     }

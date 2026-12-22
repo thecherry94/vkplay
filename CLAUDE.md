@@ -117,7 +117,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms at the same noise.
   `cmake -P scripts/measure-rays.cmake` measures
   each part on and off; what was tried and lost is in the book (05-real-time/02).
-- `--set` is applied before `create()`. `compress_textures`
+- `--set name=value@frame` changes it from that frame on, as if somebody used the
+  panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
   (1/0) decides how the model scene is made.
 - Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$" -E "_as_on_cpu$"`.
   Leave the `-E` out and ctest also starts the GPU renders those tests compare
@@ -154,8 +155,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - Exit codes: `0` ok, `1` runtime failure, `2` bad command line,
   `3` validation errors were reported. Treat `3` as a failed run.
 - Validation (Debug builds, or `--validate`) includes synchronisation
-  validation. `--inject-error validation|sync` commits a deliberate offence
+  validation. `--inject-error validation|sync|many` commits a deliberate offence
   to prove the chain still ends in exit code 3; two tests rely on it.
+- `--inject-error memory` lets every buffer and image fail in frames 3 to 5; a frame
+  that cannot be drawn is black, the run goes on and ends with exit code 1.
+  `break=49`: NVIDIA's upscaler refuses.
 - Each run writes `vkplay.log` into the working directory. Validation
   messages are prefixed `vulkan:`.
 - One kind of validation error is logged but not counted: synchronisation inside

@@ -51,7 +51,11 @@ bool headless_run(Gpu& gpu, uint32_t frames,
 
         // The only thing that ever holds the CPU back: the slot's previous
         // frame must be finished before its command buffer is reused.
-        vkWaitForFences(gpu.device, 1, &slot.done, VK_TRUE, UINT64_MAX);
+        if (const VkResult waited = vkWaitForFences(gpu.device, 1, &slot.done, VK_TRUE, UINT64_MAX); waited != VK_SUCCESS) {
+            log_error("the GPU did not finish an earlier frame (VkResult {})", static_cast<int>(waited));
+            ok = false;
+            break;
+        }
         vkResetFences(gpu.device, 1, &slot.done);
         vkResetCommandPool(gpu.device, slot.pool, 0);
 
@@ -88,7 +92,10 @@ bool headless_run(Gpu& gpu, uint32_t frames,
         }
     }
 
-    vkDeviceWaitIdle(gpu.device);
+    if (const VkResult waited = vkDeviceWaitIdle(gpu.device); waited != VK_SUCCESS) {
+        log_error("the GPU did not finish the last frames (VkResult {})", static_cast<int>(waited));
+        ok = false;
+    }
     for (Slot& slot : slots) {
         if (slot.done) vkDestroyFence(gpu.device, slot.done, nullptr);
         if (slot.pool) vkDestroyCommandPool(gpu.device, slot.pool, nullptr);

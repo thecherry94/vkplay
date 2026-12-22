@@ -347,6 +347,14 @@ GAP: the same on the Intel GPU. Its texture units have other errors, so the
 - The first pose for the box in the corner hid its shadow behind the box.
   The mistake "sun not blocked" would have had little to show.
 
+- The renderer's sum of samples was divided by one number for the whole
+  picture. But the limit on the work per frame can end the last frame in the
+  middle of a sample, and then the rows at the top have had one more. With 4
+  samples per frame at 1920x1080 a surface of brightness 1 read 1.0089 on
+  average, 1.5 % too much in the upper rows. The tests had asked for a fixed
+  number of samples, with which it cannot happen. Now each pixel is divided by
+  the number of samples it has had.
+
 ## Further reading
 
 - Eric Veach, *Robust Monte Carlo Methods for Light Transport Simulation*,

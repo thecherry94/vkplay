@@ -407,8 +407,14 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
         log_error("acceleration structures: {} objects are more than this GPU can place", plan.instances.size());
         return false;
     }
-    const bool built = builder.describe() && (!micromaps || !gpu.micromaps || builder.build_micromap()) &&
-                       builder.build_loose() && builder.compact() && builder.build_tlas();
+    const bool described = builder.describe();
+    if (described && micromaps && gpu.micromaps && !builder.build_micromap()) {
+        log_warn("no opacity micromaps, going on without");   // they only make rays faster
+        builder.clean_up();
+        accel_destroy(gpu, out);
+        return accel_build(gpu, data, model, out, false);
+    }
+    const bool built = described && builder.build_loose() && builder.compact() && builder.build_tlas();
     builder.clean_up();
     if (!built) {
         accel_destroy(gpu, out);
