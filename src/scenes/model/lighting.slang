@@ -99,7 +99,7 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
 
     // Surfaces seen at a flat angle: a tiny shift on screen is a long way
     // in depth.
-    const float raster_t = dot(g.position - camera, frame.view.forward.xyz);
+    const float raster_t = dot(g.position - camera, frame.view.ahead.xyz);
     const float pixel_size = 2 * length(frame.view.down.xyz) / frame.view.size.y;
     const float slope = 1 / max(abs(dot(n, normalize(ray))), 0.01);
     const bool same_place = abs(hit.t - raster_t) <= raster_t * (1e-5 + 0.05 * pixel_size * slope);

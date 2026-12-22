@@ -1,0 +1,11 @@
+// Copies a floating-point image from the GPU to the CPU, for tests that
+// judge light instead of colours on a screen.
+#pragma once
+
+#include "base/image.h"
+#include "base/pfm.h"
+
+// The image must be R16G16B16A16_SFLOAT or R32G32B32A32_SFLOAT, created with
+// VK_IMAGE_USAGE_TRANSFER_SRC_BIT, and must not be in use by the GPU. `layout`
+// is the one it is in; it is put back. Alpha is dropped. Blocks until done.
+bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatImage& out);

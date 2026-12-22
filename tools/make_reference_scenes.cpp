@@ -1,0 +1,427 @@
+// Writes the scenes the path tracers are judged by: <dir>/<name>.gltf, each a
+// single file.
+//   make_reference_scenes <dir>          (the committed ones: assets/models/reference)
+//
+// With an answer known without tracing (src/base/reference/exact.cpp
+// describes them a second time, on purpose without sharing code):
+//   floor    twelve 1 m tiles in one plane, 4 along x, 3 along z, around the
+//            origin: nothing can shade or light anything else
+//   furnace  shapes that reflect all light: in uniform light they vanish
+//   sphere   closed, radius 1, glowing, grey, seen from inside
+//   squares  two 1 m squares facing each other 1 m apart, both glowing
+//   mirror   a smooth metal on the ground in front of a board of four colours
+// Small mixtures, for comparing two path tracers:
+//   corner   a white box between a red and a green wall: light that bounced
+//   sheet    a sheet with holes, seen from below; a wall with a normal map;
+//            a sphere with smoothed normals
+//   metals   blocks from smooth to rough (metals up to roughness 0.3)
+//   rough    the same with rough metals, which need the correction for
+//            multiple scattering
+//   panel    a closed room lit by a glowing sheet only
+// And two environment pictures for the renderer, white.hdr (1 everywhere) and
+// black.hdr.
+//
+// Everything but the sphere's facets is made of flat pieces without vertex
+// normals, so shading normal and plane agree. All single sheets have two
+// sides. Emission is given with KHR_materials_emissive_strength.
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
+#include <glm/glm.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+using glm::vec2;
+using glm::vec3;
+
+std::string base64(const std::vector<uint8_t>& bytes)
+{
+    static const char* kDigits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string text;
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        uint32_t v = 0;
+        for (size_t k = 0; k < 3; ++k) v = v << 8 | (i + k < bytes.size() ? bytes[i + k] : 0u);
+        for (size_t k = 0; k < 4; ++k) text += i + k > bytes.size() ? '=' : kDigits[v >> (18 - 6 * k) & 63];
+    }
+    return text;
+}
+
+struct Mesh {
+    std::vector<vec3> positions, normals;   // normals may be empty: flat
+    std::vector<vec2> uvs;                  // may be empty
+    std::vector<uint16_t> indices;
+};
+
+struct Look {
+    vec3 base = vec3(1.0f);
+    float metallic = 0.0f, roughness = 1.0f;
+    vec3 emission = vec3(0.0f);
+    int base_texture = -1, metal_rough_texture = -1, normal_texture = -1;
+    bool masked = false;
+};
+
+struct File {
+    std::vector<uint8_t> bin;
+    std::string views, accessors, meshes, nodes, materials, images, textures;
+    int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0;
+
+    static void next(std::string& list, const std::string& item) { list += (list.empty() ? "\n    " : ",\n    ") + item; }
+
+    int view(const void* data, size_t size)
+    {
+        while (bin.size() % 4 != 0) bin.push_back(0);
+        const size_t at = bin.size();
+        bin.resize(at + size);
+        std::memcpy(bin.data() + at, data, size);
+        next(views, std::format("{{\"buffer\": 0, \"byteOffset\": {}, \"byteLength\": {}}}", at, size));
+        return view_count++;
+    }
+
+    template <typename T>
+    int accessor(const std::vector<T>& data, const char* type, int component, const std::string& more = "")
+    {
+        next(accessors, std::format("{{\"bufferView\": {}, \"componentType\": {}, \"count\": {}, \"type\": \"{}\"{}}}",
+                                    view(data.data(), data.size() * sizeof(T)), component, data.size(), type, more));
+        return accessor_count++;
+    }
+
+    int material(const Look& look)
+    {
+        std::string pbr = std::format("\"baseColorFactor\": [{}, {}, {}, 1], \"metallicFactor\": {}, \"roughnessFactor\": {}",
+                                      look.base.r, look.base.g, look.base.b, look.metallic, look.roughness);
+        if (look.base_texture >= 0) pbr += std::format(", \"baseColorTexture\": {{\"index\": {}}}", look.base_texture);
+        if (look.metal_rough_texture >= 0) pbr += std::format(", \"metallicRoughnessTexture\": {{\"index\": {}}}", look.metal_rough_texture);
+        std::string text = "{\"doubleSided\": true, \"pbrMetallicRoughness\": {" + pbr + "}";
+        if (look.normal_texture >= 0) text += std::format(", \"normalTexture\": {{\"index\": {}}}", look.normal_texture);
+        if (look.masked) text += ", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5";
+        const float most = std::max({look.emission.r, look.emission.g, look.emission.b});
+        if (most > 0.0f) {
+            const vec3 e = look.emission / most;
+            text += std::format(", \"emissiveFactor\": [{}, {}, {}], \"extensions\": {{\"KHR_materials_emissive_strength\": "
+                                "{{\"emissiveStrength\": {}}}}}", e.r, e.g, e.b, most);
+        }
+        next(materials, text + "}");
+        return material_count++;
+    }
+
+    void add(const Mesh& mesh, const Look& look, const char* name)
+    {
+        vec3 lo(1e9f), hi(-1e9f);
+        for (vec3 p : mesh.positions) {
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+        std::string attributes = std::format("\"POSITION\": {}", accessor(mesh.positions, "VEC3", 5126,
+            std::format(", \"min\": [{}, {}, {}], \"max\": [{}, {}, {}]", lo.x, lo.y, lo.z, hi.x, hi.y, hi.z)));
+        if (!mesh.normals.empty()) attributes += std::format(", \"NORMAL\": {}", accessor(mesh.normals, "VEC3", 5126));
+        if (!mesh.uvs.empty()) attributes += std::format(", \"TEXCOORD_0\": {}", accessor(mesh.uvs, "VEC2", 5126));
+        const int indices = accessor(mesh.indices, "SCALAR", 5123);
+        next(meshes, std::format("{{\"primitives\": [{{\"attributes\": {{{}}}, \"indices\": {}, \"material\": {}}}]}}", attributes,
+                                 indices, material(look)));
+        next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}}}", name, mesh_count++));
+    }
+
+    // size x size pixels, colour(x, y) with (0, 0) the top left one.
+    int texture(int size, bool nearest, const std::function<glm::u8vec4(int, int)>& colour)
+    {
+        std::vector<uint8_t> pixels, png;
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                const glm::u8vec4 c = colour(x, y);
+                pixels.insert(pixels.end(), {c.r, c.g, c.b, c.a});
+            }
+        }
+        stbi_write_png_to_func(
+            [](void* out, void* data, int n) {
+                auto* to = static_cast<std::vector<uint8_t>*>(out);
+                to->insert(to->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + n);
+            },
+            &png, size, size, 4, pixels.data(), size * 4);
+        next(images, std::format("{{\"bufferView\": {}, \"mimeType\": \"image/png\"}}", view(png.data(), png.size())));
+        next(textures, std::format("{{\"source\": {}, \"sampler\": {}}}", texture_count, nearest ? 1 : 0));
+        return texture_count++;
+    }
+
+    bool write(const std::filesystem::path& file) const
+    {
+        std::string scene_nodes;
+        for (int i = 0; i < mesh_count; ++i) scene_nodes += (i ? ", " : "") + std::to_string(i);
+        std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_reference_scenes\"},\n"
+                           "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"],\n"
+                           "  \"scene\": 0,\n  \"scenes\": [{\"nodes\": [" + scene_nodes + "]}],\n";
+        const auto list = [&json](const char* name, const std::string& items) {
+            if (!items.empty()) json += std::format("  \"{}\": [{}\n  ],\n", name, items);
+        };
+        list("nodes", nodes);
+        list("meshes", meshes);
+        list("materials", materials);
+        if (texture_count > 0) {
+            json += "  \"samplers\": [{\"magFilter\": 9729, \"minFilter\": 9987}, {\"magFilter\": 9728, \"minFilter\": 9987}],\n";
+        }
+        list("textures", textures);
+        list("images", images);
+        list("accessors", accessors);
+        list("bufferViews", views);
+        json += std::format("  \"buffers\": [{{\"byteLength\": {}, \"uri\": \"data:application/octet-stream;base64,{}\"}}]\n}}\n",
+                            bin.size(), base64(bin));
+        std::ofstream out(file, std::ios::binary);
+        out << json;
+        out.close();
+        if (!out) std::printf("cannot write %s\n", file.string().c_str());
+        return bool(out);
+    }
+};
+
+// A sheet from one corner along two edges; seen from the side where
+// `along_u` x `along_v` points away. The texture's u runs along the first
+// edge, v against the second (upwards in the picture).
+Mesh sheet(vec3 corner, vec3 along_u, vec3 along_v)
+{
+    return {.positions = {corner, corner + along_u, corner + along_u + along_v, corner + along_v},
+            .uvs = {{0, 1}, {1, 1}, {1, 0}, {0, 0}},
+            .indices = {0, 1, 2, 0, 2, 3}};
+}
+
+void append(Mesh& mesh, const Mesh& more)
+{
+    const uint16_t first = uint16_t(mesh.positions.size());
+    mesh.positions.insert(mesh.positions.end(), more.positions.begin(), more.positions.end());
+    mesh.uvs.insert(mesh.uvs.end(), more.uvs.begin(), more.uvs.end());
+    for (uint16_t i : more.indices) mesh.indices.push_back(uint16_t(first + i));
+}
+
+// Turned about the vertical through its middle; the first side is the top.
+Mesh box(vec3 middle, vec3 size, float degrees, bool open_top = false)
+{
+    const float a = glm::radians(degrees);
+    const vec3 x = vec3(std::cos(a), 0, -std::sin(a)) * size.x, y = vec3(0, size.y, 0), z = vec3(std::sin(a), 0, std::cos(a)) * size.z;
+    const vec3 o = middle - (x + y + z) * 0.5f;
+    Mesh mesh;
+    if (!open_top) append(mesh, sheet(o + y + z, x, -z));
+    append(mesh, sheet(o, x, z));
+    append(mesh, sheet(o + z, x, y));
+    append(mesh, sheet(o + x, -x, y));
+    append(mesh, sheet(o, z, y));
+    append(mesh, sheet(o + x + z, -z, y));
+    return mesh;
+}
+
+// An icosahedron, every triangle split into four `splits` times, facing in
+// or out.
+Mesh ball(vec3 middle, float radius, int splits, bool inwards, bool smooth)
+{
+    const float t = (1.0f + std::sqrt(5.0f)) / 2.0f;
+    std::vector<vec3> p = {{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0}, {0, -1, t}, {0, 1, t},
+                           {0, -1, -t}, {0, 1, -t}, {t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1}};
+    std::vector<uint16_t> tri = {0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+                                 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1};
+    for (vec3& v : p) v = glm::normalize(v);
+    for (int s = 0; s < splits; ++s) {
+        std::map<std::pair<uint16_t, uint16_t>, uint16_t> middles;
+        const auto between = [&](uint16_t a, uint16_t b) {
+            const auto [it, added] = middles.try_emplace(std::minmax(a, b), uint16_t(p.size()));
+            if (added) p.push_back(glm::normalize(p[a] + p[b]));
+            return it->second;
+        };
+        std::vector<uint16_t> finer;
+        for (size_t i = 0; i < tri.size(); i += 3) {
+            const uint16_t a = tri[i], b = tri[i + 1], c = tri[i + 2], ab = between(a, b), bc = between(b, c), ca = between(c, a);
+            finer.insert(finer.end(), {a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca});
+        }
+        tri = std::move(finer);
+    }
+    Mesh mesh;
+    for (vec3 v : p) {
+        mesh.positions.push_back(middle + v * radius);
+        if (smooth) mesh.normals.push_back(inwards ? -v : v);
+    }
+    for (size_t i = 0; i < tri.size(); i += 3) {
+        if (inwards) std::swap(tri[i + 1], tri[i + 2]);
+    }
+    mesh.indices = std::move(tri);
+    return mesh;
+}
+
+glm::u8vec4 stored_normal(vec3 n)
+{
+    n = glm::normalize(n) * 127.5f + 127.5f;
+    return {uint8_t(std::lround(n.x)), uint8_t(std::lround(n.y)), uint8_t(std::lround(n.z)), 255};
+}
+
+File make_floor()
+{
+    File f;
+    const int leaning_u = f.texture(4, true, [](int, int) { return glm::u8vec4(171, 128, 247, 255); });   // 20 degrees towards +u
+    const int leaning_up = f.texture(4, true, [](int, int) { return glm::u8vec4(128, 171, 247, 255); });  // 20 degrees, picture's up
+    const int colour = f.texture(4, true, [](int, int) { return glm::u8vec4(188, 128, 64, 255); });
+    const int metal_rough = f.texture(4, true, [](int, int) { return glm::u8vec4(0, 153, 51, 255); });    // roughness 0.6, metalness 0.2
+    const Look looks[12] = {
+        {.base = vec3(0.5f), .roughness = 1.0f},
+        {.base = vec3(0.9f), .roughness = 0.5f},
+        {.base = {0.8f, 0.2f, 0.1f}, .roughness = 0.3f},
+        {.base = vec3(0.0f), .roughness = 0.2f},
+        {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.3f},
+        {.base = {1.0f, 0.77f, 0.34f}, .metallic = 1.0f, .roughness = 0.2f},
+        {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 0.6f},
+        {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 1.0f},
+        {.base = {0.3f, 0.6f, 0.9f}, .metallic = 0.5f, .roughness = 0.5f},
+        {.base = vec3(0.8f), .roughness = 0.6f, .normal_texture = leaning_u},
+        {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 0.3f, .normal_texture = leaning_up},
+        {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 1.0f, .base_texture = colour, .metal_rough_texture = metal_rough},
+    };
+    for (int i = 0; i < 12; ++i) {
+        f.add(sheet({float(i % 4) - 2.0f, 0.0f, float(i / 4) - 0.5f}, {1, 0, 0}, {0, 0, -1}), looks[i], "tile");
+    }
+    return f;
+}
+
+File make_furnace()
+{
+    File f;
+    const Look plastic = {.roughness = 0.0f}, metal = {.metallic = 1.0f, .roughness = 0.0f};
+    f.add(box({-1.2f, 0.6f, 0.0f}, vec3(0.8f), 30.0f), plastic, "plastic box");
+    f.add(box({-0.1f, 0.5f, -0.6f}, vec3(0.8f), 20.0f), metal, "metal box");
+    f.add(box({1.1f, 0.5f, 0.0f}, {1.0f, 0.7f, 0.8f}, -15.0f, true), plastic, "open plastic box");
+    f.add(box({0.1f, -0.7f, 0.4f}, {1.2f, 0.5f, 0.8f}, 10.0f, true), metal, "open metal box");
+    return f;
+}
+
+File make_sphere()
+{
+    File f;
+    f.add(ball({0, 0, 0}, 1.0f, 3, true, false), {.base = {0.5f, 0.3f, 0.7f}, .roughness = 1.0f, .emission = {0.5f, 0.7f, 0.3f}}, "sphere");
+    return f;
+}
+
+File make_squares()
+{
+    File f;
+    f.add(sheet({-0.5f, 0.0f, 0.5f}, {1, 0, 0}, {0, 0, -1}), {.base = {0.8f, 0.5f, 0.3f}, .roughness = 1.0f, .emission = {0.1f, 0.2f, 0.4f}}, "lower");
+    f.add(sheet({-0.5f, 1.0f, -0.5f}, {1, 0, 0}, {0, 0, 1}), {.base = {0.6f, 0.9f, 0.8f}, .roughness = 0.8f, .emission = {1.0f, 0.5f, 0.2f}}, "upper");
+    return f;
+}
+
+File make_mirror()
+{
+    File f;
+    f.add(sheet({-1.0f, 0.0f, 1.0f}, {2, 0, 0}, {0, 0, -2}), {.base = {0.9f, 0.6f, 0.3f}, .metallic = 1.0f, .roughness = 0.0f}, "mirror");
+    const vec3 colours[4] = {{1, 0.1f, 0.1f}, {0.1f, 2, 0.1f}, {0.1f, 0.1f, 3}, {1, 1, 0.1f}};   // lower left, lower right, upper left, upper right
+    for (int i = 0; i < 4; ++i) {
+        f.add(sheet({float(i % 2) - 1.0f, 0.2f + float(i / 2), -1.5f}, {1, 0, 0}, {0, 1, 0}),
+              {.base = vec3(0.0f), .metallic = 1.0f, .roughness = 0.0f, .emission = colours[i]}, "board");
+    }
+    return f;
+}
+
+File make_corner()
+{
+    File f;
+    f.add(sheet({-2, 0, 2}, {4, 0, 0}, {0, 0, -4}), {.base = vec3(0.7f), .roughness = 0.9f}, "floor");
+    f.add(sheet({-2, 0, -2}, {4, 0, 0}, {0, 2.5f, 0}), {.base = {0.75f, 0.08f, 0.06f}, .roughness = 0.9f}, "red wall");
+    f.add(sheet({-2, 0, 2}, {0, 0, -4}, {0, 2.5f, 0}), {.base = {0.08f, 0.6f, 0.1f}, .roughness = 0.9f}, "green wall");
+    f.add(box({-0.6f, 0.55f, -0.6f}, {1.0f, 1.1f, 1.0f}, 25.0f), {.base = vec3(0.85f), .roughness = 0.5f}, "white box");
+    return f;
+}
+
+// '#' is solid. Nothing maps the pattern onto itself.
+constexpr const char* kHoles[8] = {"########", "#....###", "#.######", "#...##.#", "#.######", "#.###..#", "#####..#", "########"};
+
+File make_sheet()
+{
+    File f;
+    const int checks = f.texture(8, true, [](int x, int y) {
+        return (x + y) % 2 ? glm::u8vec4(230, 200, 120, 255) : glm::u8vec4(60, 90, 170, 255);
+    });
+    const int holes = f.texture(64, true, [](int x, int y) { return glm::u8vec4(220, 120, 60, kHoles[y / 8][x / 8] == '#' ? 255 : 0); });
+    // Dents and bumps leaning up to about 25 degrees, smooth, so that it
+    // hardly matters how textures are interpolated.
+    const int bumps = f.texture(64, false, [](int x, int y) {
+        const float a = (float(x) + 0.5f) / 64.0f * 12.5663706f, b = (float(y) + 0.5f) / 64.0f * 6.28318531f;
+        return stored_normal({0.45f * std::sin(a), 0.35f * std::sin(b), 1.0f});
+    });
+    f.add(sheet({-2, 0, 2}, {4, 0, 0}, {0, 0, -4}), {.base = vec3(1.0f), .roughness = 0.8f, .base_texture = checks}, "floor");
+    f.add(sheet({-0.4f, 1.3f, 0.7f}, {1.6f, 0, 0}, {0, 0.7f, -1.3f}), {.roughness = 0.7f, .base_texture = holes, .masked = true}, "sheet with holes");
+    f.add(sheet({-1.5f, 0.0f, -1.6f}, {3, 0, 0}, {0, 1.5f, 0}), {.base = {0.8f, 0.75f, 0.6f}, .roughness = 0.5f, .normal_texture = bumps}, "bumpy wall");
+    f.add(ball({1.1f, 0.5f, 0.0f}, 0.5f, 3, false, true), {.base = {0.3f, 0.5f, 0.8f}, .roughness = 0.4f}, "smooth ball");
+    return f;
+}
+
+File make_blocks(const Look (&looks)[4])
+{
+    File f;
+    f.add(sheet({-2.5f, 0, 1.5f}, {5, 0, 0}, {0, 0, -4}), {.base = {0.6f, 0.5f, 0.4f}, .roughness = 0.8f}, "floor");
+    f.add(sheet({-2.5f, 0, -1.7f}, {5, 0, 0}, {0, 1.6f, 0}), {.base = {0.2f, 0.45f, 0.7f}, .roughness = 0.7f}, "wall");
+    for (int i = 0; i < 4; ++i) {
+        f.add(box({-1.65f + 1.1f * float(i), 0.45f, i % 2 ? -0.5f : -0.1f}, {0.7f, 0.9f, 0.7f}, 20.0f + 17.0f * float(i)), looks[i], "block");
+    }
+    return f;
+}
+
+File make_panel()
+{
+    File f;
+    const float w = 1.5f, h = 2.4f;
+    f.add(sheet({-w, 0, w}, {2 * w, 0, 0}, {0, 0, -2 * w}), {.base = vec3(0.6f), .roughness = 0.6f}, "floor");
+    f.add(sheet({-w, h, -w}, {2 * w, 0, 0}, {0, 0, 2 * w}), {.base = vec3(0.8f)}, "ceiling");
+    f.add(sheet({-w, 0, -w}, {2 * w, 0, 0}, {0, h, 0}), {.base = vec3(0.75f)}, "back wall");
+    f.add(sheet({w, 0, w}, {-2 * w, 0, 0}, {0, h, 0}), {.base = vec3(0.75f)}, "front wall");
+    f.add(sheet({-w, 0, w}, {0, 0, -2 * w}, {0, h, 0}), {.base = {0.7f, 0.1f, 0.08f}}, "red wall");
+    f.add(sheet({w, 0, -w}, {0, 0, 2 * w}, {0, h, 0}), {.base = {0.1f, 0.5f, 0.12f}}, "green wall");
+    f.add(sheet({-0.6f, 2.2f, -0.6f}, {1.2f, 0, 0}, {0, 0, 1.2f}), {.base = vec3(0.5f), .emission = {5.0f, 4.2f, 3.0f}}, "panel");
+    f.add(box({-0.55f, 0.6f, -0.6f}, {0.7f, 1.2f, 0.7f}, 20.0f), {.base = vec3(0.8f), .roughness = 0.9f}, "white box");
+    f.add(box({0.55f, 0.35f, 0.0f}, {0.7f, 0.7f, 0.7f}, -25.0f), {.base = {0.95f, 0.8f, 0.5f}, .metallic = 1.0f, .roughness = 0.3f}, "metal box");
+    return f;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) {
+        std::printf("usage: make_reference_scenes <dir>\n");
+        return 2;
+    }
+    const std::filesystem::path dir = argv[1];
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const Look smooth[4] = {{.base = {1.0f, 0.77f, 0.34f}, .metallic = 1.0f, .roughness = 0.1f},
+                            {.base = {0.7f, 0.1f, 0.1f}, .roughness = 0.1f},
+                            {.base = {0.9f, 0.9f, 0.9f}, .metallic = 1.0f, .roughness = 0.3f},
+                            {.base = {0.2f, 0.6f, 0.3f}, .roughness = 0.5f}};
+    const Look rough[4] = {{.base = {1.0f, 0.77f, 0.34f}, .metallic = 1.0f, .roughness = 0.5f},
+                           {.base = {0.95f, 0.95f, 0.95f}, .metallic = 1.0f, .roughness = 0.7f},
+                           {.base = {0.95f, 0.64f, 0.54f}, .metallic = 1.0f, .roughness = 1.0f},
+                           {.base = {0.8f, 0.8f, 0.8f}, .metallic = 0.5f, .roughness = 0.8f}};
+    const bool ok = make_floor().write(dir / "floor.gltf") && make_furnace().write(dir / "furnace.gltf") &&
+                    make_sphere().write(dir / "sphere.gltf") && make_squares().write(dir / "squares.gltf") &&
+                    make_mirror().write(dir / "mirror.gltf") && make_corner().write(dir / "corner.gltf") &&
+                    make_sheet().write(dir / "sheet.gltf") && make_blocks(smooth).write(dir / "metals.gltf") &&
+                    make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf");
+    const auto environment = [&](const char* name, float light) {
+        const std::vector<float> pixels(16 * 8 * 3, light);
+        std::vector<uint8_t> bytes;
+        stbi_write_hdr_to_func(
+            [](void* out, void* data, int n) {
+                auto* to = static_cast<std::vector<uint8_t>*>(out);
+                to->insert(to->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + n);
+            },
+            &bytes, 16, 8, 3, pixels.data());
+        std::ofstream out(dir / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+        out.close();
+        return bool(out);
+    };
+    return ok && environment("white.hdr", 1.0f) && environment("black.hdr", 0.0f) ? 0 : 1;
+}

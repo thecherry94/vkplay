@@ -1,0 +1,67 @@
+{
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1, 2, 3, 4, 5, 6]}],
+  "nodes": [
+    {"name": "ground", "mesh": 0},
+    {"name": "wall", "mesh": 1, "translation": [0, 1.25, -6.05]},
+    {"name": "post", "mesh": 2, "translation": [0.25, 1.5, -1.5], "rotation": [0, 0, -0.052336, 0.998630]},
+    {"name": "rail", "mesh": 3, "translation": [-1.9, 0.5, -3], "rotation": [0, 0, 0.008727, 0.999962]},
+    {"name": "rail", "mesh": 3, "translation": [-1.9, 0.8, -3], "rotation": [0, 0, 0.026177, 0.999657]},
+    {"name": "rail", "mesh": 3, "translation": [-1.9, 1.1, -3], "rotation": [0, 0, 0.043619, 0.999048]},
+    {"name": "rail", "mesh": 3, "translation": [-1.9, 1.5, -3], "rotation": [0, 0, 0.104528, 0.994522]}
+  ],
+  "materials": [
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "wall", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "post", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "rail", "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.8, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+  ],
+  "textures": [{"source": 0}, {"source": 1}],
+  "images": [{"bufferView": 16, "mimeType": "image/png"}, {"bufferView": 17, "mimeType": "image/png"}],
+  "meshes": [
+    {"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]},
+    {"primitives": [{"attributes": {"POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6}, "indices": 7, "material": 1}]},
+    {"primitives": [{"attributes": {"POSITION": 8, "NORMAL": 9, "TEXCOORD_0": 10}, "indices": 11, "material": 2}]},
+    {"primitives": [{"attributes": {"POSITION": 12, "NORMAL": 13, "TEXCOORD_0": 14}, "indices": 15, "material": 3}]}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-6, 0, -6], "max": [6, 0, 6]},
+    {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3"},
+    {"bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2"},
+    {"bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR"},
+    {"bufferView": 4, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-5, -1.25, -0.05], "max": [5, 1.25, 0.05]},
+    {"bufferView": 5, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 6, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 7, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 8, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-0.08, -1.5, -0.08], "max": [0.08, 1.5, 0.08]},
+    {"bufferView": 9, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 10, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 11, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 12, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-1.5, -0.015, -0.015], "max": [1.5, 0.015, 0.015]},
+    {"bufferView": 13, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 14, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 15, "componentType": 5123, "count": 36, "type": "SCALAR"}
+  ],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 96, "byteLength": 32},
+    {"buffer": 0, "byteOffset": 128, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 140, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 428, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 716, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 908, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 980, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 1268, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 1556, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 1748, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 1820, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 2108, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 2396, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 2588, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 2660, "byteLength": 177251},
+    {"buffer": 0, "byteOffset": 179912, "byteLength": 272}
+  ],
+  "buffers": [{"uri": "motion_scene.bin", "byteLength": 180184}]
+}

@@ -2,6 +2,7 @@
 // texture table is bound; everything else is read through buffer addresses.
 import gbuffer;
 import model_frame;
+import motion;
 import pbr;
 import scene_data;
 
@@ -55,9 +56,12 @@ float4 vs_depth(uint id : SV_VertexID) : SV_Position
 }
 // book-end: vertex-pulling
 
+// The bias is for pictures that will be enlarged. Without one, exactly the
+// plain read.
 float4 sample(uint number, float2 uv)
 {
-    return textures[number].Sample(uv);
+    const float bias = push.frame.jitter.z;
+    return bias == 0 ? textures[number].Sample(uv) : textures[number].SampleBias(uv, bias);
 }
 
 // book-begin: surface
@@ -84,7 +88,9 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked)
     const float occlusion = 1 + m.params.z * (sample(m.textures.w, i.uv).r - 1);
     const float3 emissive = m.emissive_metallic.rgb * sample(m.more.x, i.uv).rgb;
 
-    return gbuffer_pack(s, triangle_normal(i.from_camera), occlusion, emissive);
+    const MotionCamera camera = push.frame.motion;
+    const float2 motion = motion_vector(i.from_camera, where_it_was(i.from_camera, camera), camera);
+    return gbuffer_pack(s, triangle_normal(i.from_camera), occlusion, emissive, motion);
 }
 // book-end: surface
 

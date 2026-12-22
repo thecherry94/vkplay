@@ -1,0 +1,35 @@
+{
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_reference_scenes"},
+  "extensionsUsed": ["KHR_materials_emissive_strength"],
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1]}],
+  "nodes": [
+    {"name": "lower", "mesh": 0},
+    {"name": "upper", "mesh": 1}
+  ],
+  "meshes": [
+    {"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]},
+    {"primitives": [{"attributes": {"POSITION": 3, "TEXCOORD_0": 4}, "indices": 5, "material": 1}]}
+  ],
+  "materials": [
+    {"doubleSided": true, "pbrMetallicRoughness": {"baseColorFactor": [0.8, 0.5, 0.3, 1], "metallicFactor": 0, "roughnessFactor": 1}, "emissiveFactor": [0.25, 0.5, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 0.4}}},
+    {"doubleSided": true, "pbrMetallicRoughness": {"baseColorFactor": [0.6, 0.9, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 0.8}, "emissiveFactor": [1, 0.5, 0.2], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 1}}}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, 0, -0.5], "max": [0.5, 0, 0.5]},
+    {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2"},
+    {"bufferView": 2, "componentType": 5123, "count": 6, "type": "SCALAR"},
+    {"bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, 1, -0.5], "max": [0.5, 1, 0.5]},
+    {"bufferView": 4, "componentType": 5126, "count": 4, "type": "VEC2"},
+    {"bufferView": 5, "componentType": 5123, "count": 6, "type": "SCALAR"}
+  ],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 48, "byteLength": 32},
+    {"buffer": 0, "byteOffset": 80, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 92, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 140, "byteLength": 32},
+    {"buffer": 0, "byteOffset": 172, "byteLength": 12}
+  ],
+  "buffers": [{"byteLength": 184, "uri": "data:application/octet-stream;base64,AAAAvwAAAAAAAAA/AAAAPwAAAAAAAAA/AAAAPwAAAAAAAAC/AAAAvwAAAAAAAAC/AAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAEAAgAAAAIAAwAAAAC/AACAPwAAAL8AAAA/AACAPwAAAL8AAAA/AACAPwAAAD8AAAC/AACAPwAAAD8AAAAAAACAPwAAgD8AAIA/AACAPwAAAAAAAAAAAAAAAAAAAQACAAAAAgADAA=="}]
+}

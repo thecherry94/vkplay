@@ -1,0 +1,65 @@
+// The material of shaders/pbr.slang, written a second time from the formulas
+// (docs/book/02-real-scenes/03-physically-based-materials.md) in double
+// precision. Shares no code with the shader, on purpose: the two are
+// compared.
+//
+// Directions point away from the surface. n: normal, v: to the viewer,
+// l: to the light, h: halfway between.
+#pragma once
+
+#include <glm/glm.hpp>
+
+namespace ref {
+
+using glm::dvec2;
+using glm::dvec3;
+
+constexpr double kPi = 3.14159265358979323846;
+
+// Light that bounces between microfacets more than once is missing from the
+// formula and makes rough metals too dark. Usual corrections, the first two
+// for the metallic part only:
+enum class MultiScatter {
+    None,
+    KullaConty,   // Kulla and Conty 2017: a second, wide lobe with exactly the missing energy; reciprocal
+    Turquin,      // Turquin 2019: the first lobe made brighter; not reciprocal
+    Renderer,     // What shaders/pbr.slang defines: Kulla and Conty for every surface, the missing share
+                  // from a fitted polynomial, faded out below roughness 0.35. To compare the two path
+                  // tracers, both must mean the same material; how good the fit is, gpu_pbr tests.
+};
+
+struct Surface {
+    dvec3 base = dvec3(1.0);
+    double metallic = 0.0, roughness = 1.0;
+    dvec3 n = {0, 1, 0};
+};
+
+// What of the material is used. The defaults are the real thing.
+struct MaterialRules {
+    MultiScatter multi_scatter = MultiScatter::None;
+    bool lambert = false;               // base / pi and nothing else: for scenes with a textbook answer
+    bool roughness_not_squared = false; // deliberate mistakes, see tracer.h
+    bool pdf_without_masking = false;
+};
+
+double alpha_of(double roughness, const MaterialRules& rules);
+
+// Outgoing per incoming light, without the cosine.
+dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules);
+
+// Choosing a direction to follow. Two ways, each used half the time (metals
+// without a second lobe need only the first): towards where the boundary
+// reflects, and spread like the cosine. The density returned is that of the
+// mixture, per solid angle, so the choice made does not matter afterwards.
+bool sample_direction(const Surface& s, dvec3 v, dvec3 u, const MaterialRules& rules, dvec3& l);
+double sample_density(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules);
+
+// Two directions that form a right-handed system with n.
+void frame_of(dvec3 n, dvec3& x, dvec3& y);
+
+// Share of uniform light a perfectly reflecting rough boundary returns after
+// one bounce, seen under the cosine nv; and its average over all directions.
+double single_scatter_albedo(double nv, double alpha);
+double single_scatter_average(double alpha);
+
+}   // namespace ref

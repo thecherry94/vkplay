@@ -1,6 +1,7 @@
 #include "base/options.h"
 
 #include "base/camera.h"
+#include "base/camera_path.h"
 
 #include <charconv>
 #include <cmath>
@@ -120,6 +121,16 @@ ParseResult parse_options(std::span<const char* const> args)
                 return result;
             }
             o.camera = v;
+        } else if (arg == "--path") {
+            if (!value(v)) return result;
+            CameraPath path;
+            if (!parse_camera_path(v, path)) {
+                result.error = "invalid --path value '" + std::string(v) +
+                               "' (expected move:x,y,z or turn:degrees or orbit:degrees[,distance], each per frame, "
+                               "or cut:frame,x,y,z,yaw,pitch)";
+                return result;
+            }
+            o.path = v;
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
@@ -153,6 +164,8 @@ ParseResult parse_options(std::span<const char* const> args)
     if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) +
             int(o.pace_frames > 0) > 1) {
         result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
+    } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
+        result.error = "--path needs --screenshot or --benchmark";
     }
     return result;
 }
@@ -171,10 +184,13 @@ const char* usage_text()
            "                       the path tracer (--set renderer=1); without it, a computed sky\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
            "                       tonemapper (0-2), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
-           "                       sun_elevation, sun_strength, sun_size, shadow_rays; how it is loaded:\n"
+           "                       sun_elevation, sun_strength, sun_size, shadow_rays, upscaler\n"
+           "                       (0 none, 1 our own anti-aliasing, 2 DLSS), scale (0.25-1: size of\n"
+           "                       the picture before upscaling), mip_bias; how it is loaded:\n"
            "                       compress_textures, mesh_order, lean_depth (0/1)\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
+           "                       (<file>.pfm: the light itself, in linear floating point)\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
            "                       measured by the benchmark (default 300)\n"
            "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"
@@ -182,6 +198,10 @@ const char* usage_text()
            "  --camera <x,y,z,yaw,pitch>\n"
            "                       start the camera here instead of the scene's own pose: position\n"
            "                       in metres, angles in degrees (yaw turns left, pitch looks up)\n"
+           "  --path <rule>        move the camera by the same amount in every frame of a screenshot\n"
+           "                       or benchmark: move:x,y,z (metres), turn:degrees,\n"
+           "                       orbit:degrees[,distance] around a point that far ahead (default 5);\n"
+           "                       or cut:frame,x,y,z,yaw,pitch: jump there in that frame\n"
            "  --ui                 draw the UI panel in screenshot mode too\n"
            "  --assets <dir>       folder with textures and models (default: 'assets' beside the\n"
            "                       executable, then the one in the source tree)\n"

@@ -6,6 +6,7 @@
 #include "base/camera.h"
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
+#include "base/pfm.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -42,6 +43,12 @@ struct SceneFrame {
     glm::mat4 proj = glm::mat4(1.0f);
     glm::mat4 view_proj = glm::mat4(1.0f);
     glm::vec3 camera_position = {};
+
+    // The same camera in the previous frame. In the first frame, and when
+    // the camera jumped, `cut` is set and this is the current camera: nothing
+    // from earlier frames may show.
+    CameraState previous;
+    bool cut = true;
 };
 
 class Scene {
@@ -78,11 +85,14 @@ public:
         return false;
     }
 
-    // Where the camera starts unless --camera says otherwise. Asked after create().
     // How many frames a screenshot takes at least; asked after resize(). For
     // scenes whose picture gets better over several frames.
     virtual uint32_t least_frames() const { return 1; }
+    // The light of the last frame as numbers, before tone mapping, for a
+    // screenshot into a .pfm file. The GPU is idle.
+    virtual bool read_light(Gpu&, FloatImage&) { return false; }
 
+    // Where the camera starts unless --camera says otherwise. Asked after create().
     virtual CameraPose start_pose() const { return {}; }
 
     // Release everything create() and resize() made. The GPU is idle when

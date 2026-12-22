@@ -7,6 +7,7 @@ add_library(vkplay_base STATIC
     benchmark.cpp
     buffer.cpp
     camera.cpp
+    camera_path.cpp
     compute.cpp
     display_image.cpp
     environment.cpp
@@ -15,6 +16,7 @@ add_library(vkplay_base STATIC
     gbuffer.cpp
     gpu.cpp
     gpu_timers.cpp
+    hdr_readback.cpp
     headless.cpp
     image.cpp
     image_io.cpp
@@ -25,14 +27,17 @@ add_library(vkplay_base STATIC
     mesh_order.cpp
     model.cpp
     model_data.cpp
+    motion.cpp
     options.cpp
     pathtracer.cpp
+    pfm.cpp
     pipeline.cpp
     platform.cpp
     presenter.cpp
     selftest.cpp
     shader.cpp
     swapchain.cpp
+    taa.cpp
     texture_bake.cpp
     texture_cache.cpp
     texture_image.cpp
@@ -68,6 +73,10 @@ add_test(NAME options COMMAND test_options)
 add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
+
+add_executable(test_camera_path tests/test_camera_path.cpp)
+target_link_libraries(test_camera_path PRIVATE vkplay_base)
+add_test(NAME camera_path COMMAND test_camera_path)
 
 add_executable(test_benchmark tests/test_benchmark.cpp)
 target_link_libraries(test_benchmark PRIVATE vkplay_base)
@@ -121,7 +130,7 @@ target_link_libraries(test_path_plan PRIVATE vkplay_base)
 add_test(NAME path_plan COMMAND test_path_plan)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang)
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/sky_motion.slang shaders/taa.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -148,6 +157,26 @@ endforeach()
 set_tests_properties(upscaler_conventions PROPERTIES FIXTURES_SETUP upscaler_conventions)
 set_tests_properties(gpu_dlss PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON
     FIXTURES_REQUIRED upscaler_conventions)
+
+# ---- Motion vectors and temporal anti-aliasing ---------------------------------
+# Each runs on the GPU and, its shader translated to C++, on the CPU.
+vkplay_compile_shaders(motion_test_shaders tests/test_motion_probe.slang tests/test_motion_draw.slang)
+add_executable(test_motion tests/test_motion.cpp)
+target_link_libraries(test_motion PRIVATE vkplay_base)
+add_dependencies(test_motion motion_test_shaders)
+vkplay_shader_on_cpu(test_motion tests/test_motion_probe.slang motion_of_points)
+add_test(NAME motion_on_cpu COMMAND test_motion --cpu)
+add_test(NAME gpu_motion COMMAND test_motion)
+add_executable(test_taa tests/test_taa.cpp)
+target_link_libraries(test_taa PRIVATE vkplay_base)
+add_dependencies(test_taa base_shaders)
+vkplay_shader_on_cpu(test_taa tests/test_taa_probe.slang resolve_arrays)
+add_test(NAME taa_on_cpu COMMAND test_taa --cpu)
+add_test(NAME gpu_taa COMMAND test_taa)
+set_tests_properties(taa_on_cpu PROPERTIES TIMEOUT 600)
+set_tests_properties(gpu_motion gpu_taa PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 600
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
 # Much work on the CPU, unoptimised in debug. Never started when the plan
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
@@ -164,3 +193,4 @@ add_test(NAME gpu_environment COMMAND test_environment_gpu)
 set_tests_properties(environment PROPERTIES FIXTURES_SETUP environment)
 set_tests_properties(gpu_environment PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
     FIXTURES_REQUIRED environment WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_subdirectory(reference)

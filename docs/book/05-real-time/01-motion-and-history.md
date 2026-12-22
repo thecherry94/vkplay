@@ -1,0 +1,268 @@
+# Motion and history
+
+*(Everything marked GAP is still to
+be measured or photographed by the program itself.)*
+
+## Why
+
+One ray through the middle of each pixel decides its colour. Thin things
+break into dots, edges become stairs, and as soon as the camera moves both
+crawl. In our small test world one sample per pixel is on average 12.4 of
+255 steps away from a picture with 169 samples per pixel.
+
+Ten samples per pixel would cure it and cost ten times as much. But the
+last ten frames have already been paid for, and most of what they show is
+still in view. The same trick answers a second question: if old frames can
+supply missing samples, each new one may be drawn *smaller* than the screen.
+At half the width and height, a quarter of the pixels are shaded. Real-time
+path tracing depends on that.
+
+## The idea
+
+Three parts:
+
+1. **Jitter.** Every frame looks through a slightly different place in each
+   pixel.
+2. **Motion vectors.** For every pixel, the renderer notes how far the point
+   seen there has moved on the screen since the last frame.
+3. **History.** A picture of the output size collects the samples. Each
+   frame it is shifted along the motion vectors and the new samples are
+   added.
+
+The hard part is knowing when the history is wrong: when something has
+moved out of the way, the old picture shows the thing, not what is behind.
+
+NVIDIA's DLSS wants the same inputs. Ours runs on every GPU and is what
+remains when DLSS is missing.
+
+## The details
+
+**Where to look.** Shifts drawn at random clump. The Halton sequence mirrors
+the digits of the frame number at the decimal point, in base 2 for x and
+base 3 for y, which spreads any number of points evenly. We use 8 per
+*output* pixel before starting again: 8 at full size, 18 at two thirds, 32
+at half. The shift is added to the projection matrix. Everything that turns
+a pixel back into a point in the world must use the same shifted matrix,
+or shadow rays start up to half a pixel beside their surface.
+
+**Sign and unit.** Motion is the previous position minus the current one, in
+pixels of the rendered picture, y down, *without* the jitter. A camera that
+stands still gives zero, although the picture trembles.
+
+**Far from the origin.** The usual way multiplies the world position with
+this frame's matrix and with the last one's. A 32-bit float holds about
+seven digits; a kilometre from the origin, sixteenths of a millimetre are
+the finest it can tell apart, and the matrices' own large entries cancel
+badly. Working with positions relative to the camera avoids it: the world
+position minus the camera, and for the previous frame that plus the
+camera's step. At 1920x1080, against double precision:
+
+| From the origin | World coordinates, worst | Relative to the camera, worst |
+|---|---|---|
+| 0 m | 0.0006 pixels | 0.0003 pixels |
+| 1 km | 0.31 pixels | 0.0002 pixels |
+| 10 km | 2.6 pixels | 0.0002 pixels |
+
+**The sky** is infinitely far away: it moves when the camera turns and not
+when it walks. A triangle at depth 0 fills in its motion where nothing was
+drawn.
+
+**Placing the samples.** With the picture shifted by the jitter, render
+pixel *i* holds what belongs at *i* + 0.5 - jitter. An output pixel looks at
+the nine render pixels around it and weights each by its distance, measured
+in *output* pixels, with a Gauss curve. At half size most output pixels have
+no sample close by in a given frame. The sum of the weights says so: it is
+stored with the history, and the new colour is the mean of all samples so
+far, each with its weight. A limit on the stored weight (48 standing still,
+12 in motion; a frame brings about 1.4 at full size and a quarter of that at
+half) makes old samples fade.
+
+**Reading the history.** The place it is read from is rarely the centre of a
+pixel. Interpolating in a straight line blurs a little, every frame, on top
+of the last blur. A Catmull-Rom curve through four pixels each way keeps
+edges. The sixteen reads become nine by letting the GPU interpolate the
+middle pair.
+
+**Whose motion?** The smooth edge of a post contains some of the background.
+It must move with the post, so the motion is taken from the nearest to the
+camera of the nine pixels.
+
+**What was hidden.** From the depth of a pixel and the camera's step follows
+the depth it must have had before. If all four pixels at the old place were
+at least 2 % nearer, something stood in front, and the history is dropped.
+
+**What changed in other ways.** Moving shadows and highlights have no motion
+vector. The nine current colours give a mean and a standard deviation; a
+history colour further away than 1.25 deviations is pulled back to that
+distance (variance clipping). Standing still we allow 3. None of nine
+numbers can be more than 2.83 deviations from their mean, so nothing that is
+still visible in the neighbourhood is cut off, and the picture can converge.
+The comparison is made in brightness and two colour differences (YCoCg),
+because neighbouring colours mostly differ in brightness.
+
+**Glints.** One sample of 1000 among samples of 0.2 dominates any average.
+Averaging c / (1 + brightness) instead, and undoing it afterwards, lets it
+count as one bright sample. In the test, the brightest pixel after such a
+glint is 0.25; averaging plain light gives 40.
+
+**Cuts.** After a jump nothing old is valid. The frame loop says so, the
+history is ignored, and the jitter starts from the beginning, so the picture
+is the same, bit for bit, as if the program had just started there.
+
+**Two of everything.** While one history image is read, the next is written.
+They alternate from frame to frame. That is not the same as the frame slot:
+slots exist because the CPU must not overwrite what the GPU still reads,
+whereas here each frame needs precisely what the one before it wrote. A
+barrier makes it wait for that.
+
+**Textures** choose their level of detail by how far apart neighbouring
+pixels are. In a half-size picture they are twice as far apart, and the
+texture would be read one level too coarse for the final picture. So
+log2(render width / output width) is added: -1 at half size.
+
+**What 16 bits cost.** History is stored as 16-bit floats, with steps of up
+to 0.1 % of a value. When a new frame's share is 3 %, a difference
+below about 1.7 % can be rounded away and never closes. On screen that is at
+most about 2 of 255 steps.
+
+## In our code
+
+{{code: src/base/motion.cpp#jitter}}
+
+{{code: src/base/motion.cpp#motion-camera}}
+
+{{code: src/base/shaders/motion.slang#motion-vector}}
+
+An object that moves will bring its previous world matrix to
+`where_it_was`; nothing else changes.
+
+The filter itself knows nothing about images, only about "the colour at this
+pixel". That is what lets a test run it without a GPU.
+
+{{code: src/base/shaders/taa_core.slang#resolve}}
+
+{{code: src/base/shaders/taa_core.slang#disocclusion}}
+
+{{code: src/base/shaders/taa_core.slang#catmull-rom}}
+
+{{code: src/base/shaders/taa_core.slang#weighted-space}}
+
+{{code: src/base/taa.cpp#evaluate}}
+
+In the model scene, everything before the upscaler sees a smaller, shifted
+frame; without an upscaler it sees the frame itself, and the pictures are
+the old ones.
+
+{{code: src/scenes/model/model_scene.cpp#render-size}}
+
+## Checking it
+
+A still screenshot says nothing about any of this, so the camera can follow
+a rule:
+
+    vkplay --model models/motion_scene.gltf --path orbit:0.3,4 --frames 40 --set upscaler=1 --set scale=0.5 --screenshot x.png
+
+`motion_on_cpu` and `gpu_motion` compare jitter, motion and signs with
+double precision; the second also draws a triangle and the sky.
+
+`taa_on_cpu` and `gpu_taa` feed the filter from a small world calculated
+exactly, and compare the result with 169 samples per pixel averaged by the
+same curve. Error in steps of 255, root mean square over the picture, from
+the CPU run:
+
+| | One sample per pixel | Full size | Two thirds | Half |
+|---|---|---|---|---|
+| Standing still, 64 frames (half: 96) | 12.4 | 2.2 | 2.3 | 2.2 |
+| Walking and turning, 40 frames | 12.4 | 5.0 | | 9.1 |
+| Past a post, 24 frames | 12.4 | 4.1 | | 6.9 |
+
+Standing still, half size is as good as full size: it only takes longer to
+get there. In motion it is not.
+
+One number for the whole picture hides a trail behind the post, so the worst
+tile of 16x16 pixels is compared with the picture without anti-aliasing as
+well. Deliberate mistakes (`--set break=N`) prove that each test would
+notice:
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 40 | motion with the wrong sign | walking |
+| 41 | jitter left in the motion | standing still, walking |
+| 42 | history never rejected | past the post |
+| 43 | history kept after a cut | cut |
+| 44 | half a pixel off | standing still |
+| 45 | jitter forgotten when placing samples | standing still, enlarged |
+| 46 | jitter forgotten in the rays | rays against rasterizer |
+| 47 | no texture bias | standing still, half size |
+| 48 | plain average | glint |
+
+The tests `taa_*` repeat most of this in the real renderer against a
+picture four times as large each way.
+
+In the real renderer, at 640x360 on the RTX 2000 Ada, against a picture with
+16 times as many pixels. The error is a root mean square in steps of 255; in
+brackets, as a share of the picture without anti-aliasing. DLSS (the next
+step up, and only on NVIDIA GPUs) sees the same inputs:
+
+| | None | Ours, full size | Ours, half | DLSS, full size | DLSS, half |
+|---|---|---|---|---|---|
+| Standing still | 7.06 | 1.49 (0.21) | 2.89 (0.41) | 4.78 (0.68) | 4.75 (0.67) |
+| Walking and turning | 6.94 | 6.39 (0.92) | 11.58 (1.67) | 4.99 (0.72) | 5.56 (0.80) |
+| Past a post | 7.04 | 5.08 (0.72) | | | 5.49 (0.78) |
+
+Standing still ours is closer to the average, because it is an average; DLSS
+sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
+
+GAP: the same on the Intel GPU.
+
+GAP: GPU time of the pass `upscale`, and of a whole frame at 0.5, 0.67 and 1.
+
+GAP: figures: the rails and the wall without, with, and at half size; the
+trail of mistake 42.
+
+## What went wrong
+
+**A mistake that hardly mattered.** Forgetting the jitter when placing the
+samples (45) was expected to ruin the still picture. At full size the error
+rose from 2.0 to only 2.6: averaged over all shifts, samples assigned to the
+middle of their pixel give a slightly wider filter and nothing worse. When
+enlarging, the error was 6.9 and 10.2 instead of 2, because there the
+position decides which output pixel a sample belongs to. The test now looks
+for it where it does harm.
+
+**Half the samples hide a trail.** Never rejecting history (42) is plain to
+see at full size: the worst tile is 23 steps worse than without any
+anti-aliasing. At half size the ordinary error just beside the post is
+already as large, and the same test could not tell the two apart. It is only
+made at full size.
+
+**Two settings that made no difference.** Trusting moving history twice as
+far, or clipping it less tightly (2 deviations instead of 1.25), was
+expected to trade trails for smoothness. The errors of the whole pictures
+changed by at most 0.7 steps, the larger changes all for the worse. The
+tight values stayed.
+
+**Bent squares.** At half size and turning quickly, the chequered wall behind
+the thin ropes came out bent. Each pixel takes its motion from the nearest
+surface among its neighbours, so that edges stay whole. Next to a rope that
+is the rope, which moves differently from the wall behind it, and at half
+size the neighbourhood reaches twice as far into the wall. The simulated
+world has no ropes and did not show it. It is not solved: the limits of the
+tests `taa_moving_*` say what is, and DLSS does not have the problem.
+
+**A test that could not fail.** Mistake 43 keeps the history after a cut, and
+the first real run did not notice: the picture was the right one, bit for
+bit. The test's camera jumped 10 cm upwards as well as turning, so every
+depth differed, and the depth test threw the old picture away by itself. Now
+the camera only turns, and the mistake is up to 122 steps wrong.
+
+## Further reading
+
+- Brian Karis, "High Quality Temporal Supersampling", SIGGRAPH 2014 course
+  "Advances in Real-Time Rendering in Games"
+- Marco Salvi, "An Excursion in Temporal Supersampling", Game Developers
+  Conference 2016
+- Lei Yang, Shiqiu Liu, Marco Salvi, "A Survey of Temporal Antialiasing
+  Techniques", Computer Graphics Forum 39(2), 2020
+- John Halton, "Algorithm 247: Radical-inverse quasi-random point
+  sequence", Communications of the ACM 7(12), 1964
