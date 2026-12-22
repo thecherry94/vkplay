@@ -175,6 +175,11 @@ the dark room with two lamps, 30 % of the old light is still there where the lam
 quarter of a second ago. The denoiser waits until a change is more than noise, and by then the
 lamp is somewhere else.
 
+The umbrellas of the night lane show both. Around them, where the sky has just come into
+view, nothing is left of them. But the lamps shine on cloth that swings and on glossy
+handles. That light is remembered where it was *on the umbrella*, while in truth it
+glides over it. So 10.5 % of the past is left, give or take 1.5, about 5 steps of 255.
+
 GAP: `trails_gpu_*`, the same with our upscaler, DLSS and Ray Reconstruction, in the
 moving scene and below the umbrellas of the night lane.
 
