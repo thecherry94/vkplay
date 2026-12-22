@@ -58,7 +58,7 @@ add_test(NAME night_alley_scene COMMAND check_night_alley ${alley}/night_alley.g
 add_test(NAME night_alley_moves COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
 set_tests_properties(night_alley_scene night_alley_moves PROPERTIES TIMEOUT 300)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    foreach(damage leak inside_out coplanar texture lamp water)
+    foreach(damage leak inside_out coplanar texture lamp water crowd)
         add_test(NAME night_alley_check_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()

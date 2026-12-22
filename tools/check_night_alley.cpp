@@ -1,12 +1,13 @@
 // Checks the scene "the umbrella mender's lane" (tools/night_alley) without a GPU:
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
 //   check_night_alley <night_alley_moving.gltf> moves [--catch what]
-//   what: leak, inside_out, coplanar, texture, lamp, water
+//   what: leak, inside_out, coplanar, texture, lamp, water, crowd
 //         and for "moves": lamp_moves, jump, hurry, collision, meeting
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
-// have room. Besides: few lamps, and ground that is either water or damp
-// stone, because the renderer treats the first like a mirror.
+// have room. Besides: few lamps, umbrellas that touch their rope and nothing
+// else, and ground that is either water or damp stone, because the renderer
+// treats the first like a mirror.
 // --catch damages the loaded scene first and succeeds only if that is noticed.
 #include "scene_checks.h"
 
@@ -101,6 +102,13 @@ void check_water(ModelData& m)
 }
 // book-end: check-water
 
+// The umbrellas over the lane are all that has its origin there.
+bool is_umbrella(const NodeData& n)
+{
+    const vec3 at = n.world[3];
+    return at.y > 4 && std::abs(at.x) < 1.65f && at.z < -5 && at.z > -15;
+}
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -120,6 +128,11 @@ bool damage(ModelData& m, const std::string& what)
         TextureData* t = ground_roughness(m);
         if (!t) return false;
         for (size_t i = 0; i < t->rgba.size(); i += 4) t->rgba[i + 1] = static_cast<uint8_t>(std::clamp(t->rgba[i + 1] + 30, 0, 255));
+    } else if (what == "crowd") {   // one umbrella hangs 30 cm closer to the next
+        const auto one = std::find_if(m.nodes.begin(), m.nodes.end(), [](const NodeData& n) { return is_umbrella(n) && std::abs(n.world[3].z + 7.9f) < 0.01f; });
+        if (one == m.nodes.end()) return false;
+        one->world[3].x += 0.30f;
+        for (uint32_t i = 0; i < m.meshes[one->mesh].primitive_count; ++i) m.instances[one->first_instance + i].world = one->world;
     } else if (m.moving_instances == 0) {
         return false;
     } else if (what == "lamp_moves") {
@@ -163,7 +176,7 @@ int main(int argc, char** argv)
 {
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water]\n"
+        log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd]\n"
                   "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_moves|jump|hurry|collision|meeting]");
         return 2;
     }
@@ -184,6 +197,7 @@ int main(int argc, char** argv)
     check_water(model);
     check_closed(scene);
     check_overlaps(scene);
+    check_hanging(scene, is_umbrella, 17);
     check_poses(scene, argv[2], limits);
     check_flight(scene, std::filesystem::path(argv[2]).parent_path() / "flight.txt", limits);
     return verdict(catch_what);

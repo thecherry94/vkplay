@@ -133,13 +133,14 @@ How a thing sways in the wind:
 where a camera could be. None may escape but to the sky, none may see the back of a
 surface. (A ray that slips through exactly at an edge proves nothing, so a back counts
 only when a ray right beside it sees one too.) It looks for two surfaces in the same place, for cameras inside of things,
+for umbrellas that touch anything but their rope,
 walks along the flight in `flight.txt`, and looks at the ground:
 
 {{code: tools/check_night_alley.cpp#check-water}}
 
-Six kinds of damage must be noticed (`night_alley_check_catches_*`): a missing house, a wall
+Seven kinds of damage must be noticed (`night_alley_check_catches_*`): a missing house, a wall
 inside out, a wall that is there twice, a picture of odd size, lamps three times as
-bright, and ground that is neither water nor stone.
+bright, ground that is neither water nor stone, and an umbrella 30 cm too close to the next.
 
 The file that moves has a check of its own. No lamp may move, nothing may be faster than 0.5 m/s, and
 at 24 moments nothing may touch what it does not touch at rest, neither things that stand still nor
@@ -194,9 +195,12 @@ gave the bicycle, the posters and the crates an edge.
 their wire. Nobody had seen it. The check for collisions did: as soon as they swayed, their tips
 touched a wire that they did not touch at rest. The tips are 6 mm longer now.
 
-The same check found four pairs of umbrellas whose rims pass into each other, even at
-rest. In the two rows of four they hang only 0.88 m apart on average. They still do. But neighbours in
-these rows swing in one rhythm, so that one does not saw through the other.
+**Umbrellas inside of umbrellas.** That check compares with the state at rest, and so it had
+to ask what touches at rest. The answer: four pairs of umbrellas passed into each other. They
+are 1.05 m wide and hung 0.88 m apart. No picture had shown it, because one thin rim inside
+another looks like one rim before another. Now they hang 1.04 m apart, and neighbours swing in
+one rhythm. The check of the still scene looks at every umbrella since then: one rope, nothing
+else. On its first run it found one more, which hung in the pole that carries the wires.
 
 ## Further reading
 

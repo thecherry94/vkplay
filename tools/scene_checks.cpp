@@ -261,6 +261,36 @@ void check_seam(const AnimationData& data, const AnimationClip& clip, const Anim
 }
 // book-end: check-seam
 
+}   // namespace
+
+void check_hanging(const RayScene& scene, const std::function<bool(const NodeData&)>& hangs, size_t expected)
+{
+    const ModelData& m = *scene.model;
+    std::vector<size_t> node_of(m.instances.size());
+    for (size_t n = 0; n < m.nodes.size(); ++n) {
+        for (uint32_t i = 0; i < m.meshes[m.nodes[n].mesh].primitive_count; ++i) node_of[m.nodes[n].first_instance + i] = n;
+    }
+    size_t count = 0;
+    for (size_t n = 0; n < m.nodes.size(); ++n) {
+        if (!hangs(m.nodes[n])) continue;
+        ++count;
+        std::set<uint32_t> instances;
+        std::set<size_t> others;
+        touched(m, scene, m.nodes[n], m.nodes[n].world, instances);
+        for (const uint32_t i : instances) others.insert(node_of[i]);
+        others.erase(n);
+        if (others.size() == 1) continue;
+        std::string numbers;
+        for (const size_t other : others) numbers += std::format(" {}", other);
+        const vec3 at = m.nodes[n].world[3];
+        problem("what hangs at ({:.2f}, {:.2f}, {:.2f}) touches {} objects instead of one:{}", at.x, at.y, at.z, others.size(), numbers);
+    }
+    log_info("{} things hang over the lane", count);
+    if (count != expected) problem("{} things hang over the lane, not {}", count, expected);
+}
+
+namespace {
+
 // Sixty times a second: how fast the corners of the things are, in m/s, and how far they turn, in degrees.
 std::pair<float, float> speed_and_turn(const ModelData& m, const std::vector<NodeData>& things, float seconds)
 {
@@ -353,9 +383,13 @@ void check_moves(const ModelData& m, const MoveLimits& limits)
         const vec3 at = things[touch.first].world[3], other = both ? things[touch.second].world[3] : m.instances[touch.second - things.size()].world[3];
         problem("the thing at ({:.2f}, {:.2f}, {:.2f}) runs into {} at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z, both ? "another" : std::format("instance {}", touch.second - things.size()), other.x, other.y, other.z);
     }
-    const auto pairs = std::count_if(at_rest.begin(), at_rest.end(), [&](const Touch& touch) { return touch.second < things.size(); });
-    log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not, {} pairs touch at rest already",
-             things.size(), longest, fastest, widest, touches, pairs);
+    for (const Touch& touch : at_rest) {
+        if (touch.second >= things.size()) continue;
+        const vec3 at = things[touch.first].world[3], other = things[touch.second].world[3];
+        problem("the things at ({:.2f}, {:.2f}, {:.2f}) and ({:.2f}, {:.2f}, {:.2f}) touch before they move", at.x, at.y, at.z, other.x, other.y, other.z);
+    }
+    log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not",
+             things.size(), longest, fastest, widest, touches);
 }
 
 void check_size(const RayScene& scene, const SceneLimits& limits)

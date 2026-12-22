@@ -74,7 +74,7 @@ void umbrellas()
         int count, first;
     };
     int next = 0;
-    for (const Rope& r : {Rope{-6.6f, 5.35f, 0.30f, 3, 0}, Rope{-7.9f, 5.0f, 0.34f, 4, 1}, Rope{-9.3f, 5.45f, 0.30f, 3, 3}, Rope{-10.9f, 5.1f, 0.36f, 4, 2}, Rope{-12.6f, 5.5f, 0.32f, 3, 4}}) {
+    for (const Rope& r : {Rope{-6.6f, 5.35f, 0.30f, 3, 0}, Rope{-7.9f, 5.0f, 0.34f, 4, 1}, Rope{-9.3f, 5.45f, 0.30f, 3, 3}, Rope{-10.9f, 5.1f, 0.36f, 4, 2}, Rope{-12.8f, 5.5f, 0.32f, 3, 4}}) {
         const auto hang = [&](float x) { return r.y - r.sag * (1 - (x / 2.3f) * (x / 2.3f)); };
         std::vector<vec3> path;
         for (int i = 0; i <= 16; ++i) {
@@ -93,9 +93,10 @@ void umbrellas()
             put(bulbs, "festoon", turned({{0, -0.118f}, {0.032f, -0.104f}, {0.043f, -0.075f}, {0.032f, -0.046f}, {0.013f, -0.034f, true}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
         file.object("string of bulbs", bulbs);
-        const bool crowded = r.count > 3;   // neighbours nearly touch, so they swing together and never sideways
+        const bool crowded = r.count > 3;   // umbrellas are 1.05 m wide: neighbours nearly touch, so they swing together and never sideways
+        const float width = crowded ? 4.16f : 3.5f, loose = crowded ? 0.012f : 0.12f;
         for (int i = 0; i < r.count; ++i) {
-            const float x = -1.75f + 3.5f * (static_cast<float>(i) + 0.5f) / static_cast<float>(r.count) + rng.in(-0.12f, 0.12f);
+            const float x = width * ((static_cast<float>(i) + 0.5f) / static_cast<float>(r.count) - 0.5f) + rng.in(-loose, loose);
             sways("hung umbrella", open[static_cast<size_t>((r.first + next++) % 5)], at(x, hang(x) - 0.06f, r.z) * turn(rng.in(-9, 9), {1, 0, 0}) * turn(rng.in(-9, 9), {0, 0, 1}) * turn_y(rng.in(0, 45)), crowded ? Sway{{0, 0, 1}, 2.0f, 2.2f, 0, 7, false, i > 0} : Sway{{0.15f, 0, 1}, 2.0f, 2.2f, 1.5f, 7});
         }
     }
