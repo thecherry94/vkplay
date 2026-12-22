@@ -1,0 +1,44 @@
+# The umbrella mender's lane: where everything comes from
+
+An original scene. The geometry, its design, the signs with their invented
+letters and the file `night_alley.gltf` are written by `tools/night_alley`;
+nothing was modelled after an existing place, brand, game or film. Camera
+poses: `poses.txt`.
+
+Make it again (the photographs are only needed for the textures):
+
+    cmake -P scripts/fetch-night-alley-sources.cmake
+    build/release/make_night_alley assets/models/night_alley assets/downloaded/night_alley_sources
+
+## Painted by our own code (`tools/night_alley/textures.cpp`)
+
+`night_sky.hdr`, `drops_*`, `grime_*`, `signs_base`, `signs_light`, `posters_base`,
+`carton_base`, `menu_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`. `ground_*` too, with the
+stones and the colour of the asphalt taken from the photograph below.
+
+## From photographs
+
+All from Poly Haven, all CC0 1.0 (public domain, no attribution required;
+https://polyhaven.com/license). Size 1k, the asphalt 2k. We changed the
+colours of the `_base` files and compressed all files again. Checksums of
+the originals: `scripts/night_alley.sha256`. The `_foot_` files are the same photographs
+with our own stains of rain on the lowest 0.8 m, the `advert_` files the red bricks with
+our own advertisement painted on them; `inside_base` is a brighter,
+cleaner `render_base`.
+
+| Our files | Original files | Asset | Author |
+|-----------|----------------|-------|--------|
+| `ground_*` | `asphalt_02_diff`, `_disp` | https://polyhaven.com/a/asphalt_02 | Rob Tuytel |
+| `brick_dark_base`, `brick_dark_normal`, `brick_dark_orm` | `brick_wall_10_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/brick_wall_10 | Dimitrios Savva |
+| `brick_red_base`, `brick_red_normal`, `brick_red_orm` | `red_brick_03_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/red_brick_03 | Rob Tuytel |
+| `concrete_base`, `concrete_normal`, `concrete_orm` | `concrete_wall_006_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi, Charlotte Baglioni |
+| `render_base`, `render_normal`, `render_orm` | `concrete_wall_003_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/concrete_wall_003 | Dimitrios Savva, Rico Cilliers |
+| `plaster_base`, `plaster_normal`, `plaster_orm` | `damaged_plaster_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/damaged_plaster | Amal Kumar |
+| `tiles_base`, `tiles_normal`, `tiles_orm` | `long_white_tiles_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/long_white_tiles | Jenelle van Heerden, Sergej Majboroda |
+| `paint_base`, `paint_normal`, `paint_orm` | `black_painted_planks_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/black_painted_planks | Dimitrios Savva |
+| `cedar_base`, `cedar_normal`, `cedar_orm` | `japanese_cedar_planks_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/japanese_cedar_planks | Charlotte Baglioni, Rico Cilliers |
+| `shutter_base`, `shutter_normal`, `shutter_orm` | `painted_metal_shutter_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/painted_metal_shutter | Dario Barresi, Rico Cilliers, Charlotte Baglioni |
+| `iron_sheet_base`, `iron_sheet_normal`, `iron_sheet_orm` | `worn_corrugated_iron_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/worn_corrugated_iron | Jenelle van Heerden, Dimitrios Savva |
+| `enamel_base`, `enamel_normal`, `enamel_orm` | `green_metal_rust_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/green_metal_rust | Rob Tuytel |
+| `rust_base`, `rust_normal`, `rust_orm` | `rusty_metal_04_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/rusty_metal_04 | Amal Kumar |
+| `tread_base`, `tread_normal`, `tread_orm` | `metal_plate_diff`, `_nor_gl`, `_arm` | https://polyhaven.com/a/metal_plate | Rob Tuytel |

@@ -68,6 +68,7 @@
 5. [From noise to a picture](05-real-time/05-denoising.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
 8. [Through the lens](05-real-time/08-through-the-lens.md)
+9. [A street at night](05-real-time/09-a-street-at-night.md)
 
 ## Part 6 — Moving worlds
 

@@ -5,3 +5,4 @@
 *.bin binary
 *.jpg binary
 *.pfm binary
+*.hdr binary
