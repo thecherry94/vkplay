@@ -69,3 +69,47 @@ foreach(model DamagedHelmet MetalRoughSpheres Sponza)
         set_tests_properties(real_${model} PROPERTIES DISABLED ON)
     endif()
 endforeach()
+
+# ---- Shadows ----------------------------------------------------------------
+add_executable(check_shadows check_shadows.cpp)
+target_link_libraries(check_shadows PRIVATE vkplay_base)
+include(shadow_poses.cmake)
+
+# The checker describes the scene a second time; both must be the same.
+set(shadow_cameras "")
+foreach(name ${SHADOW_POSES} soft)
+    string(REGEX REPLACE "^[a-z]+:" "" camera ${SHADOW_${name}})
+    list(APPEND shadow_cameras ${camera})
+endforeach()
+add_test(NAME shadow_checker_knows_the_scene
+    COMMAND check_shadows --scene ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf ${shadow_cameras})
+
+# book-begin: shadow-breakages
+# The checker tested on pictures it makes itself: a right one (0) must pass
+# from every pose, and one broken on purpose must be noticed from the pose
+# that is there for it. `check_shadows` lists what the numbers mean;
+# `check_shadows --catch <N> <all poses>` prints who notices what.
+foreach(name ${SHADOW_POSES} soft)
+    add_test(NAME shadow_checker_passes_${name} COMMAND check_shadows --catch 0 ${name}=${SHADOW_${name}})
+endforeach()
+foreach(pair 1:wide 2:holes 3:wide 4:box 5:holes 6:shelf 7:shelf 8:shelf 9:room 10:sheets 11:box 12:post 13:shelf 14:room
+        15:near 15:middle 15:far 16:sheets 17:soft 18:soft 19:soft 20:soft)
+    string(REGEX MATCH "^([0-9]+):([a-z]+)$" pair ${pair})
+    set(name ${CMAKE_MATCH_2})
+    add_test(NAME shadow_checker_catches_${CMAKE_MATCH_1}_${name} COMMAND check_shadows --catch ${CMAKE_MATCH_1} ${name}=${SHADOW_${name}})
+endforeach()
+# book-end: shadow-breakages
+
+# The same through picture files, as the renderer's pictures will arrive.
+string(REGEX REPLACE "^[a-z]+:" "" camera ${SHADOW_wide})
+foreach(breakage 0 2)
+    set(file ${TEST_OUT}/shadow_simulated_${breakage}.png)
+    add_test(NAME shadow_simulated_${breakage} COMMAND check_shadows --simulate ${breakage} --out ${file} ${camera})
+    add_test(NAME shadow_simulated_${breakage}_content COMMAND check_shadows ${file} ${camera})
+    set_tests_properties(shadow_simulated_${breakage} PROPERTIES FIXTURES_SETUP shadow_simulated_${breakage})
+    set_tests_properties(shadow_simulated_${breakage}_content PROPERTIES FIXTURES_REQUIRED shadow_simulated_${breakage})
+endforeach()
+set_tests_properties(shadow_simulated_2_content PROPERTIES PASS_REGULAR_EXPRESSION "by object:  ground [0-9]+\n.*expected 255, got 0 0 0.*shadows WRONG")
+
+# Against the real renderer. Needs view 7 (sun visibility), sun_size and shadow_rays:
+# include(shadow_tests.cmake)
