@@ -135,12 +135,13 @@ endforeach()
 # usual: whoever forgets that things move starts again there, or takes the past
 # from somewhere else. Two runs with other random numbers differ by 0.6 on the
 # CPU, the mistakes by 5.5 (106, the least) to 27 (108). The rasterizer's
-# outlines are not quite those of the rays on the CPU, hence the larger limit.
+# outlines are not quite those of the rays on the CPU, hence the larger limit:
+# 0.5 on the GPU, 2.9 with 106.
 # Without early roulette: more noise also makes the denoiser start again more
 # often, 1.2 instead of 0.6, and this is about movement.
 set(moving_frames ${moving_pose} --size 160x96 --frames 24 --set animate=4 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
 set(moving_limit_cpu 1)
-set(moving_limit_gpu 3)
+set(moving_limit_gpu 1.5)
 add_test(NAME moving_cpu_frames COMMAND realtime_on_cpu ${moving_model} ${moving_frames} --out ${TEST_OUT}/moving_cpu_frames.pfm)
 set_tests_properties(moving_cpu_frames PROPERTIES FIXTURES_SETUP moving_cpu_frames)
 foreach(mistake 0 101 102 106 108)
