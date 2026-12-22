@@ -21,6 +21,7 @@ struct Gpu {
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
+    bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;
@@ -31,6 +32,7 @@ struct GpuDesc {
     bool validate_required = false;   // fail instead of warn when they are missing
     bool present = true;              // false = never shows anything: no window system needed
     std::string selector;             // empty = auto; all digits = index; else part of the name
+    bool dlss = false;                // enable what DLSS needs, where offered; never a reason to fail
 };
 
 // With desc.present, glfwInit() must have been called. Logs every GPU and the one selected.
@@ -51,3 +53,17 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind);
 
 // Number of validation-layer errors reported so far in this process.
 uint32_t validation_error_count();
+
+// While one of these exists, validation messages from this thread also name
+// `what`: for libraries that make Vulkan calls of their own on our device.
+// Their errors count like ours.
+class ValidationOrigin {
+public:
+    explicit ValidationOrigin(const char* what);
+    ~ValidationOrigin();
+    ValidationOrigin(const ValidationOrigin&) = delete;
+    ValidationOrigin& operator=(const ValidationOrigin&) = delete;
+
+private:
+    const char* before_;
+};

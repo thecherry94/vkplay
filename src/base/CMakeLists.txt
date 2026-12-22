@@ -9,6 +9,7 @@ add_library(vkplay_base STATIC
     camera.cpp
     compute.cpp
     display_image.cpp
+    dlss.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
@@ -31,6 +32,7 @@ add_library(vkplay_base STATIC
     texture_table.cpp
     tonemap.cpp
     ui.cpp
+    upscaler.cpp
     vk_util.cpp
     vma_impl.cpp
 )
@@ -45,7 +47,7 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf)
+    PRIVATE stb cgltf dlss_sdk)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
@@ -62,6 +64,10 @@ add_test(NAME benchmark_statistics COMMAND test_benchmark)
 add_executable(test_mesh tests/test_mesh.cpp)
 target_link_libraries(test_mesh PRIVATE vkplay_base)
 add_test(NAME mesh COMMAND test_mesh)
+
+add_executable(test_upscaler tests/test_upscaler.cpp)
+target_link_libraries(test_upscaler PRIVATE vkplay_base)
+add_test(NAME upscaler_conventions COMMAND test_upscaler)
 
 add_executable(test_frustum tests/test_frustum.cpp)
 target_link_libraries(test_frustum PRIVATE vkplay_base)
@@ -82,7 +88,7 @@ add_dependencies(vkplay_base base_shaders)
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang)
-foreach(test accel pbr tonemap gbuffer)
+foreach(test accel pbr tonemap gbuffer dlss)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -90,6 +96,11 @@ foreach(test accel pbr tonemap gbuffer)
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+# Exit code 77: no DLSS here (other GPU, build without it), nothing tested.
+# Never started when the CPU says the signs are wrong.
+set_tests_properties(upscaler_conventions PROPERTIES FIXTURES_SETUP upscaler_conventions)
+set_tests_properties(gpu_dlss PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON
+    FIXTURES_REQUIRED upscaler_conventions)
 # Much work on the CPU, unoptimised in debug. Never started when the plan
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
