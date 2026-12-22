@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <string_view>
 
 using glm::mat4, glm::vec2, glm::vec3;
 
@@ -25,11 +26,12 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 
 int ModelFile::view(const void* data, size_t size, int stride)
 {
+    std::vector<uint8_t>& bin = bins.back();
     while (bin.size() % 4 != 0) bin.push_back(0);
     const size_t offset = bin.size();
     bin.resize(offset + size);
     std::memcpy(bin.data() + offset, data, size);
-    views += std::format("{}\n    {{\"buffer\": 0, \"byteOffset\": {}, \"byteLength\": {}{}}}", view_count ? "," : "", offset, size,
+    views += std::format("{}\n    {{\"buffer\": {}, \"byteOffset\": {}, \"byteLength\": {}{}}}", view_count ? "," : "", bins.size() - 1, offset, size,
                          stride ? std::format(", \"byteStride\": {}", stride) : "");
     return view_count++;
 }
@@ -77,7 +79,7 @@ void ModelFile::material(const Material& m)
     material_index[m.name] = material_count++;
 }
 
-int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts)
+int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(vec3)>& hold)
 {
     std::string primitives;
     size_t triangles = 0;
@@ -115,13 +117,30 @@ int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts)
         } else {
             ia = accessor(view(m.indices.data(), m.indices.size() * 4), m.indices.size(), "SCALAR", 5125);
         }
+        std::string bent;
+        if (hold) {
+            std::vector<uint8_t> joints;
+            std::vector<uint16_t> weights;
+            for (const vec3& v : p) {
+                const Hold h = hold(v);
+                int left = 65535;
+                for (int k = 3; k >= 0; --k) {   // the first gets what rounding leaves
+                    const int w = k ? static_cast<int>(std::lround(h.weights[k] * 65535.0f)) : left;
+                    left -= w;
+                    joints.insert(joints.begin() + static_cast<std::ptrdiff_t>(joints.size() / 4 * 4), static_cast<uint8_t>(w ? h.joints[k] : 0));
+                    weights.insert(weights.begin() + static_cast<std::ptrdiff_t>(weights.size() / 4 * 4), static_cast<uint16_t>(w));
+                }
+            }
+            const int ja = accessor(view(joints.data(), joints.size(), 4), p.size(), "VEC4", 5121);
+            bent = std::format(", \"JOINTS_0\": {}, \"WEIGHTS_0\": {}", ja, accessor(view(weights.data(), weights.size() * 2, 8), p.size(), "VEC4", 5123, ", \"normalized\": true"));
+        }
         const auto found = material_index.find(material_name);
         if (found == material_index.end()) {
             std::printf("no material '%s'\n", material_name.c_str());
             std::exit(1);
         }
-        primitives += std::format("{}{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}}}, \"indices\": {}, \"material\": {}}}",
-                                  primitives.empty() ? "" : ", ", pa, na, ta, ia, found->second);
+        primitives += std::format("{}{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}}}, \"indices\": {}, \"material\": {}}}",
+                                  primitives.empty() ? "" : ", ", pa, na, ta, bent, ia, found->second);
         triangles += m.indices.size() / 3;
     }
     meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, primitives);
@@ -161,7 +180,7 @@ mat4 ModelFile::below(int above, const mat4& at) const
 void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, int above)
 {
     const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}", name, mesh_number);
-    nodes.push_back({what + as_matrix(at), what + as_matrix(below(above, at)), above, at});
+    nodes.push_back({ends.empty() ? what + as_matrix(at) : "", what + as_matrix(below(above, at)), above, at, ends.size()});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
     ++node_count;
 }
@@ -169,77 +188,113 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, i
 int ModelFile::node_that_moves(const std::string& name, int mesh_number, const mat4& at, int above)
 {
     const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}", name, mesh_number);
-    nodes.push_back({what + as_turn_and_place(at), what + as_turn_and_place(below(above, at)), above, at});
+    nodes.push_back({ends.empty() ? what + as_turn_and_place(at) : "", what + as_turn_and_place(below(above, at)), above, at, ends.size()});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
     ++node_count;
     return static_cast<int>(nodes.size()) - 1;
 }
 
-int ModelFile::pivot(const std::string& name, const mat4& at)
+int ModelFile::pivot(const std::string& name, const mat4& at, int above)
 {
-    nodes.push_back({"", std::format("\"name\": \"{}\"", name) + as_turn_and_place(at), -1, at});
+    nodes.push_back({"", std::format("\"name\": \"{}\"", name) + as_turn_and_place(below(above, at)), above, at, std::max<size_t>(ends.size(), 1)});
     return static_cast<int>(nodes.size()) - 1;
 }
 
-// Views and accessors of the keys are numbered from 0 here; json() puts them behind all others.
-int ModelFile::keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra)
+void ModelFile::bent_node(const std::string& name, int mesh_number, const std::vector<Joint>& joints)
 {
-    const size_t offset = keys.size(), size = numbers.size() * sizeof(float);
-    keys.resize(offset + size);
-    std::memcpy(keys.data() + offset, numbers.data(), size);
-    key_views += std::format(",\n    {{\"buffer\": 1, \"byteOffset\": {}, \"byteLength\": {}}}", offset, size);
-    key_accessors += std::format(",\n    {{\"bufferView\": {}, \"componentType\": 5126, \"count\": {}, \"type\": \"{}\"{}}}", view_count + key_view_count, count, type, extra);
-    return accessor_count + key_view_count++;
+    std::string list;
+    std::vector<mat4> inverse_binds;
+    for (const Joint& j : joints) {
+        list += std::format("{}{}", list.empty() ? "" : ", ", j.node);
+        inverse_binds.push_back(glm::inverse(j.bind));
+    }
+    const int binds = accessor(view(inverse_binds.data(), inverse_binds.size() * sizeof(mat4)), inverse_binds.size(), "MAT4", 5126);
+    skins += std::format("{}\n    {{\"joints\": [{}], \"inverseBindMatrices\": {}}}", skin_count ? "," : "", list, binds);
+    nodes.push_back({"", std::format("\"name\": \"{}\", \"mesh\": {}, \"skin\": {}", name, mesh_number, skin_count++), -1, mat4(1), std::max<size_t>(ends.size(), 1)});
+    triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
+    ++node_count;
 }
 
-void ModelFile::animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things)
+int ModelFile::keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra)
+{
+    return accessor(view(numbers.data(), numbers.size() * sizeof(float)), count, type, 5126, extra);
+}
+
+void ModelFile::animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things, const std::vector<Shifting>& shifts)
 {
     const int input = keys_accessor(times, "SCALAR", times.size(), std::format(", \"min\": [{}], \"max\": [{}]", times.front(), times.back()));
     std::string samplers, channels;
-    for (size_t i = 0; i < things.size(); ++i) {
-        std::vector<float> numbers;   // per key: the slope before it, its value, the slope after it
+    int count = 0;
+    const auto channel = [&](int node, const char* path, const char* type, const std::vector<float>& numbers) {
+        samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}, \"interpolation\": \"CUBICSPLINE\"}}", count ? "," : "", input, keys_accessor(numbers, type, 3 * times.size()));
+        channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"{}\"}}}}", count ? "," : "", count, node, path);
+        ++count;
+    };
+    // Per key: the slope before it, its value, the slope after it.
+    for (const Turning& t : things) {
+        std::vector<float> numbers;
         for (size_t k = 0; k < times.size(); ++k) {
-            const glm::quat &q = things[i].values[k], &s = things[i].slopes[k];
-            for (const glm::quat& each : {s, q, s}) numbers.insert(numbers.end(), {each.x, each.y, each.z, each.w});
+            for (const glm::quat& each : {t.slopes[k], t.values[k], t.slopes[k]}) numbers.insert(numbers.end(), {each.x, each.y, each.z, each.w});
         }
-        samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}, \"interpolation\": \"CUBICSPLINE\"}}", i ? "," : "", input, keys_accessor(numbers, "VEC4", 3 * times.size()));
-        channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}}", i ? "," : "", i, things[i].node);
+        channel(t.node, "rotation", "VEC4", numbers);
     }
-    animations += std::format("{}\n    {{\"name\": \"{}\", \"samplers\": [{}\n    ], \"channels\": [{}\n    ]}}", animations.empty() ? "" : ",", name, samplers, channels);
+    for (const Shifting& s : shifts) {
+        std::vector<float> numbers;
+        for (size_t k = 0; k < times.size(); ++k) {
+            for (const vec3& each : {s.slopes[k], s.values[k], s.slopes[k]}) numbers.insert(numbers.end(), {each.x, each.y, each.z});
+        }
+        channel(s.node, "translation", "VEC3", numbers);
+    }
+    animations += std::format("{}\n    {{\"name\": \"{}\", \"samplers\": [{}\n    ], \"channels\": [{}\n    ]}}", animation_count++ ? "," : "", name, samplers, channels);
 }
 
 void ModelFile::object(const std::string& name, const std::vector<Part>& parts, const mat4& at) { node(name, mesh(name, parts), at); }
 
-std::string ModelFile::json(const std::string& name, const std::string& generator, bool moving) const
+void ModelFile::next_file(const std::string& next)
 {
-    std::string roots, list;
+    ends.push_back(end());
+    bins.emplace_back();
+    suffix = next;
+}
+
+std::string ModelFile::json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all) const
+{
+    const bool still = file == 0;
+    const auto has = [&](const Node& n) { return still ? !n.still.empty() : n.since <= file; };
+    std::string roots, list, buffers;
     std::vector<std::string> children(nodes.size());
-    for (size_t i = 0; moving && i < nodes.size(); ++i) {
-        std::string& of = nodes[i].above < 0 ? roots : children[static_cast<size_t>(nodes[i].above)];
-        of += std::format("{}{}", of.empty() ? "" : ", ", i);
-    }
-    for (int i = 0; !moving && i < node_count; ++i) roots += std::format("{}{}", i ? ", " : "", i);
+    int number = 0;
     for (size_t i = 0; i < nodes.size(); ++i) {
-        if (!moving && nodes[i].still.empty()) continue;
-        list += std::format("{}\n    {{{}{}}}", list.empty() ? "" : ",", moving ? nodes[i].moving : nodes[i].still, children[i].empty() ? "" : ", \"children\": [" + children[i] + "]");
+        if (!has(nodes[i])) continue;
+        std::string& of = still || nodes[i].above < 0 ? roots : children[static_cast<size_t>(nodes[i].above)];
+        of += std::format("{}{}", of.empty() ? "" : ", ", number++);
     }
-    const std::string more_buffers = moving ? std::format(", {{\"uri\": \"{}_moving.bin\", \"byteLength\": {}}}", name, keys.size()) : "";
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (!has(nodes[i])) continue;
+        list += std::format("{}\n    {{{}{}}}", list.empty() ? "" : ",", still ? nodes[i].still : nodes[i].moving, children[i].empty() ? "" : ", \"children\": [" + children[i] + "]");
+    }
+    for (size_t i = 0; i <= file; ++i) buffers += std::format("{}{{\"uri\": \"{}{}.bin\", \"byteLength\": {}}}", i ? ", " : "", name, all[i].suffix, bins[i].size());
+    const End& e = all[file];
+    const auto part = [](const std::string& text, size_t length) { return std::string_view(text).substr(0, length); };
+    const auto optional = [&](const char* what, const std::string& text, size_t length) { return length ? std::format("  \"{}\": [{}\n  ],\n", what, part(text, length)) : ""; };
     return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
         "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
-        "{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
+        "{}{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
-        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{{\"uri\": \"{}.bin\", \"byteLength\": {}}}{}]\n}}\n",
-        generator, roots, moving ? std::format("  \"animations\": [{}\n  ],\n", animations) : "", list, materials, images, textures, meshes, accessors + (moving ? key_accessors : ""),
-        views + (moving ? key_views : ""), name, bin.size(), more_buffers);
+        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
+        generator, roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), part(images, e.images),
+        part(textures, e.textures), part(meshes, e.meshes), part(accessors, e.accessors), part(views, e.views), buffers);
 }
 
 bool ModelFile::write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const
 {
-    const std::string still = json(name, generator, false);
-    if (!write_file(dir / (name + ".gltf"), still.data(), still.size()) || !write_file(dir / (name + ".bin"), bin.data(), bin.size())) return false;
-    if (animations.empty()) return true;
-    const std::string moving = json(name, generator, true);
-    return write_file(dir / (name + "_moving.gltf"), moving.data(), moving.size()) && write_file(dir / (name + "_moving.bin"), keys.data(), keys.size());
+    std::vector<End> all = ends;
+    all.push_back(end());
+    for (size_t i = 0; i < all.size(); ++i) {
+        const std::string text = json(name, generator, i, all), file = name + all[i].suffix;
+        if (!write_file(dir / (file + ".gltf"), text.data(), text.size()) || !write_file(dir / (file + ".bin"), bins[i].data(), bins[i].size())) return false;
+    }
+    return true;
 }

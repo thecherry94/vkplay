@@ -109,6 +109,7 @@ void turns(const std::string& name, int mesh, const mat4& place, vec3 axis, cons
 
 void write_movements()   // when all meshes are made
 {
+    file.next_file("_moving");
     for (const Movement& m : movements) {
         if (!m.things.empty()) file.animation(m.name, m.times, m.things);
     }

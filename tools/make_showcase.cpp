@@ -1013,6 +1013,6 @@ int main(int argc, char** argv)
     bucket_and_bench();
     plants();
     std::printf("%zu triangles stored, %zu shown; %d materials, %d meshes, %d objects, %d pictures; %.2f MB of geometry\n", g_file.triangles_stored,
-                g_file.triangles_shown, g_file.material_count, g_file.mesh_count, g_file.node_count, g_file.image_count, static_cast<double>(g_file.bin.size()) / 1e6);
+                g_file.triangles_shown, g_file.material_count, g_file.mesh_count, g_file.node_count, g_file.image_count, static_cast<double>(g_file.bins[0].size()) / 1e6);
     return g_file.write(dir, "showcase", "make_showcase") ? 0 : 1;
 }
