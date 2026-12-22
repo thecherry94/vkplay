@@ -23,8 +23,12 @@ target_link_libraries(check_showcase PRIVATE vkplay_base)
 set(showcase ${CMAKE_SOURCE_DIR}/assets/models/showcase)
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/showcase)
 add_test(NAME showcase_scene COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
-# The check itself, on a scene damaged on purpose.
-foreach(damage leak crack inside_out coplanar texture)
-    add_test(NAME showcase_check_catches_${damage}
-        COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
-endforeach()
+set_tests_properties(showcase_scene PROPERTIES TIMEOUT 300)
+# The check itself, on a scene damaged on purpose. In release builds only:
+# unoptimised, each run takes about a minute.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    foreach(damage leak crack inside_out coplanar texture)
+        add_test(NAME showcase_check_catches_${damage}
+            COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+    endforeach()
+endif()
