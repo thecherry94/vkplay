@@ -197,9 +197,6 @@ translated to C++ by the shader compiler and run on the CPU through the same
 comparison: directions agree to 1.2 · 10⁻⁷ in 262 144 queries. That proves
 the text of the shader, not the driver's sine and arctangent.
 
-Pictures: *(figure missing: the photographs as backgrounds, once the path
-tracer draws them.)*
-
 ## What went wrong
 
 **Noise that hides itself.** Both ways of choosing must give the same light

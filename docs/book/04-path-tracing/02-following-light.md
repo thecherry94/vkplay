@@ -208,10 +208,29 @@ green on the white walls beside the coloured ones is light that has bounced:
 
     build/release/path_on_cpu.exe assets/models/path_scene.gltf 0,1.5,3.5,0,0 docs/book/figures/04-room-on-cpu.png --size 480x270 --set samples=256 --set bounces=16 --set exposure=-1
 
-*Gap, to be filled by the GPU runs: pixels that differ for the four poses
-(`path_gpu_direct_*`), GPU against CPU (`path_gpu_*_as_on_cpu`), the same
-seven mistakes on the GPU, time per frame on both GPUs, figures of the room,
-Sponza and the helmet.*
+**On the GPU.** The same room with 2048 samples:
+
+{{figure: figures/04-room.png}}
+
+    build/release/vkplay.exe --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 960x540 --set renderer=1 --set samples=2048 --set bounces=16 --set exposure=-1 --screenshot docs/book/figures/04-room.png
+
+| Check | Result on the RTX 2000 Ada |
+|-------|----------------------------|
+| Furnace: blocks return | 0.946 to 1.005 of the light |
+| Noise with 4 times the samples | 1.87 times smaller, expected 2 |
+| Against the CPU, room and objects | no block of 180 off by more than 1.4 standard errors |
+| One bounce, no sky, against the rasterizer | 10, 6, 0 and 0 pixels of 57 600 differ, at outlines |
+| The seven deliberate mistakes | all caught |
+| Sponza, 64 samples, the Intel GPU against this one | means of 8 × 8 pixels at most 1 step of 255 apart |
+
+**What it costs.** One sample per pixel in Sponza, up to 8 bounces:
+
+| GPU | 640 × 360 | 1920 × 1080 |
+|-----|-----------|-------------|
+| RTX 2000 Ada | 2.6 ms | 24 ms |
+| Intel Arc Pro | 54 ms | not measured |
+
+A still of Sponza at 960 × 540 with 1024 samples takes 8 seconds.
 
 ## What went wrong
 
