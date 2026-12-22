@@ -168,6 +168,11 @@ asks in every pixel whether a ray finds what the rasterizer drew.
 | 103 | the boxes for [culling](../02-real-scenes/09-view-culling.md) stay behind | `moving_things`, `moving_gpu_culling_*` |
 | 104 | triangles in one piece not placed | `moving_hits`, `path_cpu_moving_break_104` |
 
+Scenes in which nothing moves must not change at all. Six pictures of them
+(reference, fast paths, real-time paths; a test room, the material test and
+the dyer's court) were traced on the CPU before and after this chapter: the same,
+bit for bit.
+
 On the CPU, everything before the GPU's part takes 0.03 ms for 100 things,
 0.11 ms for 400 and 0.48 ms for 1600 (`model_stats`, laptop, release build).
 

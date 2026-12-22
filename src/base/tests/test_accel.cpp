@@ -247,8 +247,7 @@ bool load(Gpu& gpu, const ModelData& data, Loaded& out)
            texture_create(gpu, white, 1, 1, out.white) &&
            texture_table_add(gpu, out.table, out.white.view, out.sampler) == 0 &&
            model_upload(gpu, data, out.table, out.model) && validation_error_count() == 0 &&
-           accel_build(gpu, data, out.model, out.accel) && validation_error_count() == 0 &&
-           (out.tlas = out.accel.tlas, true);
+           accel_build(gpu, data, out.model, out.accel) && validation_error_count() == 0;
 }
 
 void unload(Gpu& gpu, Loaded& l)
@@ -521,6 +520,7 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
         unload(gpu, loaded);
         return;
     }
+    loaded.tlas = loaded.accel.tlas;
     const std::vector<Object> objects = reference_objects(data);
     Tally tally;
     tally.seen.resize(objects.size());
@@ -580,7 +580,7 @@ void check_moving(Gpu& gpu, const ModelData& data)
         return;
     }
     MovingScene scene = moving_scene(own, loaded.model.moving, loaded.model.draws);
-    CHECK(loaded.tlas == VK_NULL_HANDLE && !scene.objects.empty() && moving_create(gpu, scene, loaded.model, buffers));
+    CHECK(loaded.accel.tlas == VK_NULL_HANDLE && !scene.objects.empty() && moving_create(gpu, scene, loaded.model, buffers));
     // 1 s: the flipper has no width; from then on it is its own mirror image.
     const double moments[] = {0, 0.37, 1, 1.7, 2.9, 2.9, 3.5};
     uint32_t frame = 0;
