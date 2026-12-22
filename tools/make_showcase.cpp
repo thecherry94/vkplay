@@ -21,17 +21,14 @@
 // through the lattice. Solid things are closed bodies that reach into each
 // other: no cracks, and no two surfaces in the same plane.
 #include "mesh_builder.h"
+#include "model_file.h"
 #include "showcase_textures.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <filesystem>
-#include <format>
-#include <fstream>
 #include <map>
-#include <set>
 #include <string>
 
 using glm::mat4, glm::vec2, glm::vec3;
@@ -40,198 +37,12 @@ namespace {
 
 constexpr float kPi = 3.14159265f;
 
-// ---- The file --------------------------------------------------------------
-
-struct Material {
-    const char* name;
-    vec3 color = vec3(1);
-    float roughness = 1, metallic = 0;
-    const char *base = nullptr, *normal = nullptr, *orm = nullptr;
-    float normal_scale = 1;
-    vec3 emissive = vec3(0);            // factor times strength
-    const char* light = nullptr;        // emissive picture
-    bool both_sides = false, holes = false;
-};
-
-struct Part {
-    std::string material;
-    MeshData mesh;
-};
-
-struct File {
-    std::vector<uint8_t> bin;
-    std::string views, accessors, meshes, nodes, materials, images, textures;
-    int view_count = 0, accessor_count = 0, mesh_count = 0, node_count = 0, material_count = 0, image_count = 0;
-    std::map<std::string, int> material_index, image_index;
-    size_t triangles_stored = 0, triangles_shown = 0;
-    std::vector<size_t> mesh_triangles;
-    std::set<std::string> smooth_materials;
-
-    int view(const void* data, size_t size, int stride = 0)
-    {
-        while (bin.size() % 4 != 0) bin.push_back(0);
-        const size_t offset = bin.size();
-        bin.resize(offset + size);
-        std::memcpy(bin.data() + offset, data, size);
-        views += std::format("{}\n    {{\"buffer\": 0, \"byteOffset\": {}, \"byteLength\": {}{}}}", view_count ? "," : "", offset, size,
-                             stride ? std::format(", \"byteStride\": {}", stride) : "");
-        return view_count++;
-    }
-    int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "")
-    {
-        accessors += std::format("{}\n    {{\"bufferView\": {}, \"componentType\": {}, \"count\": {}, \"type\": \"{}\"{}}}",
-                                 accessor_count ? "," : "", v, component, count, type, extra);
-        return accessor_count++;
-    }
-    int texture(const char* name)
-    {
-        const auto [it, added] = image_index.try_emplace(name, image_count);
-        if (added) {
-            images += std::format("{}\n    {{\"uri\": \"textures/{}\"}}", image_count ? "," : "", name);
-            textures += std::format("{}\n    {{\"source\": {}, \"sampler\": 0}}", image_count ? "," : "", image_count);
-            ++image_count;
-        }
-        return it->second;
-    }
-    void material(const Material& m)
-    {
-        std::string s = std::format("{}\n    {{\"name\": \"{}\", ", material_count ? "," : "", m.name);
-        if (m.holes) s += "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5, ";
-        if (m.both_sides) s += "\"doubleSided\": true, ";
-        const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
-        if (strength > 0) {
-            const vec3 factor = m.emissive / strength;
-            s += std::format("\"emissiveFactor\": [{:.4g}, {:.4g}, {:.4g}], \"extensions\": {{\"KHR_materials_emissive_strength\": "
-                             "{{\"emissiveStrength\": {:.4g}}}}}, ",
-                             factor.x, factor.y, factor.z, strength);
-        }
-        if (m.light) s += std::format("\"emissiveTexture\": {{\"index\": {}}}, ", texture(m.light));
-        if (m.normal) s += std::format("\"normalTexture\": {{\"index\": {}, \"scale\": {:.4g}}}, ", texture(m.normal), m.normal_scale);
-        if (m.orm) s += std::format("\"occlusionTexture\": {{\"index\": {}}}, ", texture(m.orm));
-        s += std::format("\"pbrMetallicRoughness\": {{\"baseColorFactor\": [{:.4g}, {:.4g}, {:.4g}, 1], \"metallicFactor\": {:.4g}, "
-                         "\"roughnessFactor\": {:.4g}",
-                         m.color.x, m.color.y, m.color.z, m.metallic, m.roughness);
-        if (m.base) s += std::format(", \"baseColorTexture\": {{\"index\": {}}}", texture(m.base));
-        if (m.orm) s += std::format(", \"metallicRoughnessTexture\": {{\"index\": {}}}", texture(m.orm));
-        materials += s + "}}";
-        if (m.roughness * (m.orm ? 0.5f : 1.0f) < 0.5f || m.metallic > 0) smooth_materials.insert(m.name);
-        material_index[m.name] = material_count++;
-    }
-    int mesh(const std::string& name, const std::vector<Part>& parts)
-    {
-        std::string primitives;
-        size_t triangles = 0;
-        // Parts of the same material become one.
-        std::map<std::string, MeshData> joined;
-        for (const Part& part : parts) append(joined[part.material], part.mesh);
-        for (const auto& [material_name, m] : joined) {
-            std::vector<vec3> p, n;
-            std::vector<vec2> t;
-            vec3 lo(1e9f), hi(-1e9f);
-            for (const Vertex& v : m.vertices) {
-                p.push_back(v.position), n.push_back(v.normal), t.push_back(v.uv);
-                lo = glm::min(lo, v.position), hi = glm::max(hi, v.position);
-            }
-            const int pa = accessor(view(p.data(), p.size() * 12), p.size(), "VEC3", 5126,
-                                    std::format(", \"min\": [{}, {}, {}], \"max\": [{}, {}, {}]", lo.x, lo.y, lo.z, hi.x, hi.y, hi.z));
-            // Normals in fewer bits: 8 for rough things, 16 where a reflection would show the steps.
-            const bool fine = smooth_materials.contains(material_name);
-            std::vector<int8_t> n8;
-            std::vector<int16_t> n16;
-            for (const vec3& v : n) {
-                for (int k = 0; k < 4; ++k) {
-                    const float x = k < 3 ? v[k] : 0.0f;
-                    if (fine) n16.push_back(static_cast<int16_t>(std::lround(x * 32767.0f)));
-                    else n8.push_back(static_cast<int8_t>(std::lround(x * 127.0f)));
-                }
-            }
-            const int na = fine ? accessor(view(n16.data(), n16.size() * 2, 8), n.size(), "VEC3", 5122, ", \"normalized\": true")
-                                : accessor(view(n8.data(), n8.size(), 4), n.size(), "VEC3", 5120, ", \"normalized\": true");
-            const int ta = accessor(view(t.data(), t.size() * 8), t.size(), "VEC2", 5126);
-            int ia;
-            if (m.vertices.size() <= 65535) {
-                const std::vector<uint16_t> small(m.indices.begin(), m.indices.end());
-                ia = accessor(view(small.data(), small.size() * 2), small.size(), "SCALAR", 5123);
-            } else {
-                ia = accessor(view(m.indices.data(), m.indices.size() * 4), m.indices.size(), "SCALAR", 5125);
-            }
-            const auto found = material_index.find(material_name);
-            if (found == material_index.end()) {
-                std::printf("no material '%s'\n", material_name.c_str());
-                std::exit(1);
-            }
-            primitives += std::format("{}{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}}}, \"indices\": {}, \"material\": {}}}",
-                                      primitives.empty() ? "" : ", ", pa, na, ta, ia, found->second);
-            triangles += m.indices.size() / 3;
-        }
-        meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, primitives);
-        mesh_triangles.push_back(triangles);
-        triangles_stored += triangles;
-        return mesh_count++;
-    }
-    void node(const std::string& name, int mesh_number, const mat4& at = mat4(1))
-    {
-        std::string matrix;
-        if (at != mat4(1)) {
-            for (int c = 0; c < 4; ++c) {
-                for (int r = 0; r < 4; ++r) matrix += std::format("{}{:.6g}", matrix.empty() ? "" : ", ", at[c][r]);
-            }
-            matrix = ", \"matrix\": [" + matrix + "]";
-        }
-        nodes += std::format("{}\n    {{\"name\": \"{}\", \"mesh\": {}{}}}", node_count ? "," : "", name, mesh_number, matrix);
-        triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
-        ++node_count;
-    }
-    void object(const std::string& name, const std::vector<Part>& parts, const mat4& at = mat4(1)) { node(name, mesh(name, parts), at); }
-    bool write(const std::filesystem::path& dir) const;
-};
-
-bool write_file(const std::filesystem::path& file, const void* data, size_t size)
-{
-    std::ofstream out(file, std::ios::binary);
-    out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
-    out.close();
-    if (!out) std::printf("cannot write %s\n", file.string().c_str());
-    return static_cast<bool>(out);
-}
-
-bool File::write(const std::filesystem::path& dir) const
-{
-    std::string roots;
-    for (int i = 0; i < node_count; ++i) roots += std::format("{}{}", i ? ", " : "", i);
-    const std::string json = std::format(
-        "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/make_showcase\"}},\n"
-        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
-        "  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
-        "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
-        "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
-        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{{\"uri\": \"showcase.bin\", \"byteLength\": {}}}]\n}}\n",
-        roots, nodes, materials, images, textures, meshes, accessors, views, bin.size());
-    return write_file(dir / "showcase.gltf", json.data(), json.size()) && write_file(dir / "showcase.bin", bin.data(), bin.size());
-}
-
 // ---- Helpers ---------------------------------------------------------------
 
-File g_file;
+ModelFile g_file;
 Rng g_rng(2026);
 
-mat4 at(float x, float y, float z) { return glm::translate(mat4(1), {x, y, z}); }
-mat4 turn(float degrees, vec3 axis) { return glm::rotate(mat4(1), glm::radians(degrees), axis); }
-mat4 turn_y(float degrees) { return turn(degrees, {0, 1, 0}); }
 vec2 anywhere() { const float u = g_rng.unit(); return {u, g_rng.unit()}; }
-
-std::vector<float> steps(float from, float to, float size, std::vector<float> also = {})
-{
-    also.push_back(from), also.push_back(to);
-    std::sort(also.begin(), also.end());
-    std::vector<float> out;
-    for (size_t i = 0; i + 1 < also.size(); ++i) {
-        const int n = std::max(static_cast<int>(std::lround((also[i + 1] - also[i]) / size)), 1);
-        for (int k = 0; k < n; ++k) out.push_back(also[i] + (also[i + 1] - also[i]) * static_cast<float>(k) / static_cast<float>(n));
-    }
-    out.push_back(to);
-    return out;
-}
 
 // Masonry is never flat: the same gentle waves for everything plastered.
 vec3 plaster_waves(vec3 p)
@@ -689,46 +500,6 @@ void door()
 }
 
 // ---- What is in it ---------------------------------------------------------
-
-// Cloth over a pole: down in front, over the pole, down behind. Folds are
-// born at the pole and grow deeper on the way down.
-MeshData hung_cloth(float width, float front, float behind, float pole, uint32_t seed, float u_size, float v_size, bool whole_picture = false)
-{
-    const float over = kPi * (pole + 0.004f), total = front + over + behind;
-    const auto fold = [seed](float x, float down) {
-        const float slow = noise2({x * 1.3f, down * 0.35f}, 0, 0, seed), drift = 0.30f * noise2({down * 0.55f, x * 0.4f}, 0, 0, seed + 1);
-        const float phase = (x + drift * std::min(down, 1.0f)) * 21.0f + slow * 4.2f;
-        const float ridge = 0.5f + 0.5f * std::sin(phase);
-        const float fine = 0.5f + 0.5f * std::sin(phase * 2.3f + 1.7f + slow * 3);
-        const float depth = 0.014f + 0.115f * (1 - std::exp(-down * 1.4f)) * (0.55f + 0.45f * noise2({x * 2.0f, 0.3f}, 0, 0, seed + 2));
-        return depth * std::pow(ridge, 1.7f) + 0.10f * depth * fine;
-    };
-    const int nu = std::max(static_cast<int>(width / 0.016f), 20), nv = std::max(static_cast<int>(total / 0.045f), 20);
-    return finish(sheet(nu, nv, [=](float u, float v) {
-        // Folds use up cloth: the width shrinks, a little unevenly.
-        const float s = (1 - v) * total, side = u - 0.5f;
-        const float hem = 0.018f * noise2({u * 5.0f, 3.0f}, 0, 0, seed + 3);
-        float y, z, down = 0;
-        if (s < front) {
-            down = front - s;
-            y = -down * (1 + hem / front);
-            z = pole + 0.004f + fold(u * width, down) + 0.030f * std::min(down, 1.0f);
-        } else if (s < front + over) {
-            const float a = (s - front) / over * kPi, r = pole + 0.004f + 0.004f * std::sin(u * 40.0f);
-            y = std::sin(a) * r;
-            z = std::cos(a) * r;
-            // Meets the folds of both sides at the pole's height.
-            z += fold(u * width, 0) * ((a < kPi / 2 ? std::cos(a) : 0.0f)) + fold(u * width + 5, 0) * (a > kPi / 2 ? std::cos(a) : 0.0f);
-        } else {
-            down = s - front - over;
-            y = -down * (1 + hem / behind);
-            z = -(pole + 0.004f + fold(u * width + 5, down) + 0.020f * std::min(down, 1.0f));
-        }
-        const float narrow = 1 - 0.14f * (1 - std::exp(-down * 0.8f));
-        const float sway = 0.030f * down * noise2({down * 0.5f, 7.0f}, 0, 0, seed + 4);
-        return vec3(side * width * narrow + sway, y, z);
-    }, [=](float u, float v) { return whole_picture ? vec2(u, 1 - v) : vec2(u * width / u_size, (1 - v) * total / v_size); }), 75);
-}
 
 void cloths()
 {
@@ -1242,5 +1013,5 @@ int main(int argc, char** argv)
     plants();
     std::printf("%zu triangles stored, %zu shown; %d materials, %d meshes, %d objects, %d pictures; %.2f MB of geometry\n", g_file.triangles_stored,
                 g_file.triangles_shown, g_file.material_count, g_file.mesh_count, g_file.node_count, g_file.image_count, static_cast<double>(g_file.bin.size()) / 1e6);
-    return g_file.write(dir) ? 0 : 1;
+    return g_file.write(dir, "showcase", "make_showcase") ? 0 : 1;
 }

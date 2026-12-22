@@ -23,7 +23,7 @@ add_executable(data_stats data_stats.cpp)
 target_link_libraries(data_stats PRIVATE vkplay_base bc7enc)
 
 # assets/models/showcase: "the dyer's court", our own scene for pictures.
-add_executable(make_showcase make_showcase.cpp mesh_builder.cpp showcase_textures.cpp)
+add_executable(make_showcase make_showcase.cpp model_file.cpp mesh_builder.cpp showcase_textures.cpp paint.cpp)
 target_link_libraries(make_showcase PRIVATE vkplay_base stb)
 
 # A picture of any glTF file without a GPU, for building scenes.

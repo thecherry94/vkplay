@@ -15,6 +15,8 @@ float Rng::unit() { return static_cast<float>(next() >> 8) / 16777216.0f; }
 
 namespace {
 
+constexpr float kPi = 3.14159265f;
+
 uint32_t mix(uint32_t h)
 {
     h = (h ^ (h >> 16)) * 0x7feb352du;
@@ -482,4 +484,55 @@ MeshData arch_bay(const std::vector<glm::vec2>& arch, float spring, float half_w
         along = next;
     }
     return m;
+}
+
+std::vector<float> steps(float from, float to, float size, std::vector<float> also)
+{
+    also.push_back(from), also.push_back(to);
+    std::sort(also.begin(), also.end());
+    std::vector<float> out;
+    for (size_t i = 0; i + 1 < also.size(); ++i) {
+        const int n = std::max(static_cast<int>(std::lround((also[i + 1] - also[i]) / size)), 1);
+        for (int k = 0; k < n; ++k) out.push_back(also[i] + (also[i + 1] - also[i]) * static_cast<float>(k) / static_cast<float>(n));
+    }
+    out.push_back(to);
+    return out;
+}
+
+MeshData hung_cloth(float width, float front, float behind, float pole, uint32_t seed, float u_size, float v_size, bool whole_picture)
+{
+    const float over = kPi * (pole + 0.004f), total = front + over + behind;
+    const auto fold = [seed](float x, float down) {
+        const float slow = noise2({x * 1.3f, down * 0.35f}, 0, 0, seed), drift = 0.30f * noise2({down * 0.55f, x * 0.4f}, 0, 0, seed + 1);
+        const float phase = (x + drift * std::min(down, 1.0f)) * 21.0f + slow * 4.2f;
+        const float ridge = 0.5f + 0.5f * std::sin(phase);
+        const float fine = 0.5f + 0.5f * std::sin(phase * 2.3f + 1.7f + slow * 3);
+        const float depth = 0.014f + 0.115f * (1 - std::exp(-down * 1.4f)) * (0.55f + 0.45f * noise2({x * 2.0f, 0.3f}, 0, 0, seed + 2));
+        return depth * std::pow(ridge, 1.7f) + 0.10f * depth * fine;
+    };
+    const int nu = std::max(static_cast<int>(width / 0.016f), 20), nv = std::max(static_cast<int>(total / 0.045f), 20);
+    return finish(sheet(nu, nv, [=](float u, float v) {
+        // Folds use up cloth: the width shrinks, a little unevenly.
+        const float s = (1 - v) * total, side = u - 0.5f;
+        const float hem = 0.018f * noise2({u * 5.0f, 3.0f}, 0, 0, seed + 3);
+        float y, z, down = 0;
+        if (s < front) {
+            down = front - s;
+            y = -down * (1 + hem / front);
+            z = pole + 0.004f + fold(u * width, down) + 0.030f * std::min(down, 1.0f);
+        } else if (s < front + over) {
+            const float a = (s - front) / over * kPi, r = pole + 0.004f + 0.004f * std::sin(u * 40.0f);
+            y = std::sin(a) * r;
+            z = std::cos(a) * r;
+            // Meets the folds of both sides at the pole's height.
+            z += fold(u * width, 0) * ((a < kPi / 2 ? std::cos(a) : 0.0f)) + fold(u * width + 5, 0) * (a > kPi / 2 ? std::cos(a) : 0.0f);
+        } else {
+            down = s - front - over;
+            y = -down * (1 + hem / behind);
+            z = -(pole + 0.004f + fold(u * width + 5, down) + 0.020f * std::min(down, 1.0f));
+        }
+        const float narrow = 1 - 0.14f * (1 - std::exp(-down * 0.8f));
+        const float sway = 0.030f * down * noise2({down * 0.5f, 7.0f}, 0, 0, seed + 4);
+        return glm::vec3(side * width * narrow + sway, y, z);
+    }, [=](float u, float v) { return whole_picture ? glm::vec2(u, 1 - v) : glm::vec2(u * width / u_size, (1 - v) * total / v_size); }), 75);
 }
