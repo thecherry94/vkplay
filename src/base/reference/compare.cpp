@@ -90,7 +90,11 @@ Comparison compare(const FloatImage& picture, const Reference& reference, uint32
         c.worst = std::max(c.worst, std::abs(r.z));
     };
 
-    double whole_variance[3] = {}, whole_reference_variance[3] = {};
+    // First pass: means, and how much the differences scatter.
+    struct Noise {
+        double share = 0.0, seen = 0.0, reference = 0.0;   // share of the picture; variances of the region's mean
+    };
+    std::vector<Noise> noise;
     for (uint32_t gy = 0; gy < grid; ++gy) {
         for (uint32_t gx = 0; gx < grid; ++gx) {
             const uint32_t x0 = gx * width / grid, x1 = (gx + 1) * width / grid, y0 = gy * height / grid, y1 = (gy + 1) * height / grid;
@@ -114,18 +118,38 @@ Comparison compare(const FloatImage& picture, const Reference& reference, uint32
                 // pictures, and how much they scatter within the region
                 // gives the error of their mean.
                 const double scatter = std::max(squares - sum * sum / n, 0.0) / (n - 1.0);
-                judge(r, scatter / n, reference_variance / (n * n));
+                noise.push_back({n / double(pixels), scatter / n, reference_variance / (n * n)});
                 c.regions.push_back(r);
-
-                const double share = n / double(pixels);
-                RegionResult& w = c.whole[channel];
-                w.channel = channel;
-                w.picture += share * r.picture;
-                w.reference += share * r.reference;
-                whole_variance[channel] += share * share * scatter / n;
-                whole_reference_variance[channel] += share * share * reference_variance / (n * n);
             }
         }
+    }
+
+    // Where light comes from rare bright paths, a picture of few samples may
+    // have met none, and looks cleaner than it is. The reference has met
+    // them. How many times noisier than it the picture is, is much the same
+    // everywhere; no region is believed to be cleaner than that says.
+    std::vector<double> ratios;
+    for (const Noise& v : noise) {
+        if (v.reference > 0.0) ratios.push_back(v.seen / v.reference);
+    }
+    double noisier = 0.0;
+    if (!ratios.empty()) {
+        std::nth_element(ratios.begin(), ratios.begin() + ratios.size() / 2, ratios.end());
+        noisier = ratios[ratios.size() / 2];
+    }
+
+    double whole_variance[3] = {}, whole_reference_variance[3] = {};
+    for (size_t i = 0; i < noise.size(); ++i) {
+        const Noise& v = noise[i];
+        RegionResult& r = c.regions[i];
+        const double variance = std::max(v.seen, noisier * v.reference);
+        judge(r, variance, v.reference);
+        RegionResult& w = c.whole[r.channel];
+        w.channel = r.channel;
+        w.picture += v.share * r.picture;
+        w.reference += v.share * r.reference;
+        whole_variance[r.channel] += v.share * v.share * variance;
+        whole_reference_variance[r.channel] += v.share * v.share * v.reference;
     }
     for (int channel = 0; channel < 3; ++channel) {
         RegionResult& w = c.whole[channel];

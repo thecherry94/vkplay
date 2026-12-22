@@ -250,6 +250,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`, `gbuffer`, `raytrace`) and `tonemap` |
+| `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors; program `reference` |
+| `src/base/pfm.*`, `hdr_readback.*` | Pictures in linear light: files, and out of the GPU |
+| `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |

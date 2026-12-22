@@ -1,6 +1,6 @@
 # The reference path tracer: CPU only, shares no code with the shaders.
 #
-# Optimised in debug builds too: it is nothing but arithmetic, and thirty
+# Optimised in debug builds too: it is nothing but arithmetic, and many
 # times slower otherwise. Asserts and checked containers stay on. (/RTC1
 # cannot be combined with optimisation.)
 if(MSVC)
@@ -30,7 +30,7 @@ add_test(NAME reference_parts COMMAND test_reference ${scenes} ${TEST_OUT}/runs/
 # The tracer on scenes whose answer is known without it. --precision: too few
 # samples must not count as "right".
 foreach(case floor:200000:0.0025 floor_uniform:200000:0.0025 floor_corrected:200000:0.0025 furnace:200000:0.004
-        sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:200000:0.0005)
+        sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:4000000:0.0002)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 samples)

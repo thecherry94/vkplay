@@ -250,6 +250,23 @@ static void test_compare()
     CHECK(!local.same);
     CHECK(std::abs(local.regions[(2 * 8 + 3) * 3 + 1].z) > local.limit);
 
+    // A region lit by rare bright paths, of which the picture met none: it is
+    // evenly 0.5 % too dark, without any noise of its own. The reference
+    // knows the noise there is as large as elsewhere (10 % per pixel).
+    FloatImage lucky = picture;
+    Reference rare = reference;
+    for (int y = 32; y < 48; ++y) {
+        for (int x = 48; x < 64; ++x) {
+            for (int k = 0; k < 3; ++k) {
+                rare.mean.rgb[size_t(y * 128 + x) * 3 + size_t(k)] = 0.25f;
+                lucky.rgb[size_t(y * 128 + x) * 3 + size_t(k)] = 0.24875f;
+            }
+        }
+    }
+    CHECK(compare(lucky, rare).same);
+    for (float& v : rare.variance.rgb) v = 0.0f;   // a reference without noise: then it is a real difference
+    CHECK(!compare(lucky, rare).same);
+
     FloatImage broken = picture;
     broken.rgb[1000] = std::numeric_limits<float>::quiet_NaN();
     CHECK(!compare(broken, reference).same && compare(broken, reference).broken_pixels == 1);
