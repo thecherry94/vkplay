@@ -9,3 +9,7 @@ target_link_libraries(make_test_model PRIVATE vkplay_base stb)
 # assets/models/shadow_scene.*
 add_executable(make_shadow_scene make_shadow_scene.cpp)
 target_link_libraries(make_shadow_scene PRIVATE vkplay_base stb)
+
+# assets/models/path_scene.*
+add_executable(make_path_scene make_path_scene.cpp)
+target_link_libraries(make_path_scene PRIVATE vkplay_base)

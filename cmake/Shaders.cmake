@@ -33,3 +33,31 @@ function(vkplay_compile_shaders target)
     endforeach()
     add_custom_target(${target} DEPENDS ${outputs})
 endfunction()
+
+# Translates compute entry points to C++ and adds them to an executable, so
+# that a test can run the very same shader without a GPU:
+#
+#   vkplay_shader_on_cpu(<executable> <file.slang> <entry> <entry> ...)
+#
+# Each becomes `void <entry>(range, nullptr, globals)`; see tests/probe.h.
+# Only for shaders that need nothing but buffers read through addresses.
+function(vkplay_shader_on_cpu target src)
+    get_filename_component(name ${src} NAME_WE)
+    get_filename_component(in ${src} ABSOLUTE)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp)
+    set(entries "")
+    foreach(entry ${ARGN})
+        list(APPEND entries -entry ${entry} -stage compute)
+    endforeach()
+    add_custom_command(
+        OUTPUT ${out}
+        COMMAND ${SLANGC} ${in} -target cpp -matrix-layout-column-major ${entries}
+                -I ${CMAKE_SOURCE_DIR}/src/base/shaders -depfile ${out}.d -o ${out}
+        DEPENDS ${in}
+        DEPFILE ${out}.d
+        COMMENT "slangc ${src} (to C++)"
+        VERBATIM)
+    target_sources(${target} PRIVATE ${out})
+    # Generated code: not ours to keep free of warnings.
+    set_source_files_properties(${out} PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
+endfunction()

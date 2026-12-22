@@ -16,6 +16,7 @@ struct SceneInit {
     VkFormat target_format = VK_FORMAT_UNDEFINED;   // format of the image the scene draws into
     std::filesystem::path assets;                   // assets folder; empty if none was found (see base/assets.h)
     std::filesystem::path model;                    // --model; empty if not given
+    std::filesystem::path environment;              // --environment: photograph (.hdr) that lights the scene; or empty
 };
 
 // Handed to a scene once per frame.
@@ -77,6 +78,10 @@ public:
     }
 
     // Where the camera starts unless --camera says otherwise. Asked after create().
+    // How many frames a screenshot takes at least; asked after resize(). For
+    // scenes whose picture gets better over several frames.
+    virtual uint32_t least_frames() const { return 1; }
+
     virtual CameraPose start_pose() const { return {}; }
 
     // Release everything create() and resize() made. The GPU is idle when

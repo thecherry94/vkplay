@@ -9,6 +9,7 @@ import pbr;
 import raytrace;
 import scene_data;
 import sky;
+import sun_ray;
 
 // Must match LightingPush in model_scene.cpp.
 struct Push {
@@ -38,14 +39,6 @@ float2 ray_sample(uint2 pixel, uint ray)
     const float2 shift = float2(h & 0xffff, h >> 16) / 65536;
     return frac(shift + (ray + 0.5) * float2(0.7548776662, 0.5698402910));
 }
-
-// Towards a random point of the sun's disk; every part equally likely.
-float3 towards_sun(float3 centre, float tan_radius, float2 u)
-{
-    const float r = sqrt(u.x) * tan_radius, phi = 2 * 3.14159265 * u.y;
-    const float3 side = normalize(cross(centre, abs(centre.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
-    return normalize(centre + r * (cos(phi) * side + sin(phi) * cross(centre, side)));
-}
 // book-end: sun-direction
 
 // book-begin: sun-visibility
@@ -63,14 +56,7 @@ float sun_visibility(GSurface g, uint2 pixel)
     // shading normal bends with the normal map and would let light through.
     const float3 n = mistake == kShadingNormal ? g.surface.n : g.geometric_normal;
 
-    // The point is known only so precisely; started exactly there, some rays
-    // would hit the very surface they leave. So a little off it: more for
-    // points far from the camera, and for points far from the origin, where
-    // the numbers themselves get coarser (5e-7 is about four of the smallest
-    // steps a 32-bit number can take).
-    const float away = distance(g.position, frame.view.camera.xyz);
-    const float3 a = max(abs(g.position), abs(frame.view.camera.xyz));
-    float offset = 1e-4 + 1e-5 * away + 5e-7 * max(a.x, max(a.y, a.z));
+    float offset = leaving_offset(g.position, frame.view.camera.xyz);
     if (mistake == kOffset1cm) offset = 0.01;
     if (mistake == kOffset2mm) offset = 0.002;
     if (mistake == kNoOffset) offset = 0;
@@ -143,13 +129,16 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     float3 light = 0;
     if (facing > 0) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
 
-    // The surroundings: light from everywhere, approximated in two parts.
+    // The surroundings: light from everywhere, approximated in parts: mirrored,
+    // mirrored by several facets, scattered inside.
     const float nv = max(dot(s.n, v), 1e-3);
     const float2 fit = environment_fit(s.roughness, nv);
     const float3 f0 = surface_f0(s);
     const float3 mirrored = reflect(-v, s.n);
-    light += g.occlusion * (f0 * fit.x + fit.y) * sky_light(mirrored, s.roughness);
-    light += g.occlusion * s.base_color * (1 - s.metallic) * (1 - (0.04 * fit.x + fit.y)) * sky_light(s.n, 1);
+    const float sky = g.occlusion * push.frame.sun_light.w;
+    light += sky * (f0 * fit.x + fit.y) * sky_light(mirrored, s.roughness);
+    light += sky * multiple_scattering_albedo(s, nv) * sky_light(s.n, 1);
+    light += sky * s.base_color * (1 - s.metallic) * (1 - (0.04 * fit.x + fit.y)) * sky_light(s.n, 1);
     // book-end: lighting
     return light;
 }
@@ -181,7 +170,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, frame.view);
     float3 light;
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
-    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : sky_light(ray, 0);   // 0.2159 is stored as 128
+    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * sky_light(ray, 0);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
     else light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
     hdr[pixel] = float4(light, 1);

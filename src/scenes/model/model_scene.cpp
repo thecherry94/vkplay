@@ -7,6 +7,7 @@
 #include "base/gbuffer.h"
 #include "base/log.h"
 #include "base/model.h"
+#include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/presenter.h"   // kFramesInFlight
 #include "base/tonemap.h"
@@ -66,6 +67,7 @@ public:
     void ui() override;
     bool set(std::string_view name, float value) override;
     CameraPose start_pose() const override { return start_; }
+    uint32_t least_frames() const override;
     void destroy(Gpu& gpu) override;
 
 private:
@@ -74,6 +76,10 @@ private:
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
+    void rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    // The debug views show the G-buffer, whichever renderer is chosen.
+    bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -81,6 +87,7 @@ private:
     VkSampler sampler_ = VK_NULL_HANDLE;
     Model model_;
     SceneAccel accel_;
+    Environment environment_;   // for the path tracer: the computed sky or a photograph
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
@@ -90,6 +97,7 @@ private:
     GBuffer gbuffer_;
     GpuImage hdr_;
     Tonemap tonemap_;
+    PathTracer paths_;
     CameraPose start_;
 
     // Settings, by panel or --set.
@@ -102,8 +110,25 @@ private:
     float sun_strength_ = 3.0f;
     float sun_size_ = 0.0f;     // apparent diameter in degrees; the real one is 0.53
     int shadow_rays_ = 1;       // per pixel; more only matter for a sun with a size
-    int break_ = 0;             // a deliberate mistake, see lighting.slang
+    float sky_ = 1.0f;          // strength of the light from the surroundings
+    int break_ = 0;             // a deliberate mistake, see lighting.slang and pathtrace.slang
+    int renderer_ = 0;          // 0: G-buffer, 1: path tracer
+    int bounces_ = 8, samples_per_frame_ = 1;
+    int samples_ = 0;           // per pixel, then stop; 0: 64 in a screenshot, no end in a window
+    int seed_ = 0;
+    float most_light_ = 0.0f;   // of one path; 0: no limit
+    bool furnace_ = false;
+    PathSettings path_settings() const;
 };
+
+constexpr uint32_t kScreenshotSamples = 64;
+
+// A setting typed as text to a whole number within limits, whatever it was.
+int whole(float value, int least, int most)
+{
+    if (!(value > static_cast<float>(least))) return least;
+    return value < static_cast<float>(most) ? static_cast<int>(value) : most;
+}
 
 // A place from which the whole model is in view, or, for a building one can
 // stand in, a place inside.
@@ -148,7 +173,9 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!texture_table_create(gpu, table_) || !sampler_create(gpu, sampler_) ||
         !texture_create(gpu, white, 1, 1, white_, false) ||
         texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_) ||
-        !accel_build(gpu, data, model_, accel_)) {
+        !accel_build(gpu, data, model_, accel_) ||
+        !(init.environment.empty() ? environment_from_sky(gpu, environment_)
+                                   : environment_from_file(gpu, init.environment, environment_))) {
         return false;
     }
     start_ = pose_for(file, model_.min, model_.max);
@@ -159,7 +186,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return tonemap_create(gpu, init.target_format, tonemap_) && create_pipelines(gpu) && create_lighting(gpu);
+    return tonemap_create(gpu, init.target_format, tonemap_) && create_pipelines(gpu) && create_lighting(gpu) &&
+           pathtracer_create(gpu, table_.layout, paths_);
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -225,7 +253,28 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D extent)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT},
                         hdr_) &&
-           gbuffer_create(gpu, extent, gbuffer_);
+           gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_);
+}
+
+PathSettings ModelScene::path_settings() const
+{
+    const auto count = [](int n) { return static_cast<uint32_t>(std::max(n, 0)); };
+    return {
+        .bounces = count(bounces_),
+        .samples = count(samples_),
+        .samples_per_frame = count(samples_per_frame_),
+        .seed = count(seed_),
+        .most_light = most_light_,
+        .mistake = count(break_),
+        .furnace = furnace_,
+    };
+}
+
+uint32_t ModelScene::least_frames() const
+{
+    if (!path_tracing()) return 1;
+    const PathSettings settings = path_settings();
+    return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
 }
 
 void ModelScene::draw(const SceneFrame& frame)
@@ -233,11 +282,49 @@ void ModelScene::draw(const SceneFrame& frame)
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
                               std::cos(azimuth) * std::cos(elevation)};
+    const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
+    const PathLight light = {
+        .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
+        .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
+    };
+
+    // book-begin: renderers
+    if (path_tracing()) trace_paths(frame, view, light);
+    else rasterize(frame, view, light);
+    image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
+    tonemap_draw(tonemap_, frame.cmd, hdr_.view, frame.target, frame.extent, exposure_,
+                 static_cast<ToneMapper>(tonemapper_));
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+    // book-end: renderers
+}
+
+// The reference: slow, and right in the long run.
+void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
+    const PathScene scene = {
+        .tlas = accel_.tlas,
+        .textures = table_.set,
+        .vertices = buffer_address(*gpu_, model_.vertices),
+        .indices = buffer_address(*gpu_, model_.indices),
+        .instances = buffer_address(*gpu_, model_.instances),
+        .materials = buffer_address(*gpu_, model_.materials),
+        .environment = path_environment(*gpu_, environment_),
+    };
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, scene, view, light, path_settings(), hdr_);
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+}
+
+void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light_in)
+{
     const FrameData data = {
         .view_proj = frame.view_proj,
-        .view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent),
-        .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
-        .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, 0.0f),
+        .view = view,
+        .to_sun = light_in.to_sun,
+        .sun_light = light_in.sun_light,
         .options = {static_cast<uint32_t>(view_), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
                     static_cast<uint32_t>(break_), 0},
     };
@@ -253,14 +340,6 @@ void ModelScene::draw(const SceneFrame& frame)
 
     timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
     light(frame, frame_data);
-    gpu_timer_end(frame.timers, frame.cmd, timer);
-
-    image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
-    tonemap_draw(tonemap_, frame.cmd, hdr_.view, frame.target, frame.extent, exposure_,
-                 static_cast<ToneMapper>(tonemapper_));
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: passes
 }
@@ -358,9 +437,21 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 
 void ModelScene::ui()
 {
-    ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
-    ImGui::Checkbox("skip objects out of view", &culling_);
-    ImGui::Checkbox("draw depth first", &depth_first_);
+    ImGui::Combo("renderer", &renderer_, "G-buffer\0path tracer\0");
+    if (path_tracing()) {
+        ImGui::Text("%u samples per pixel, %llu dropped", paths_.progress.sample, static_cast<unsigned long long>(paths_.dropped));
+        ImGui::SliderInt("bounces", &bounces_, 1, static_cast<int>(kMaxBounces), "%d", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderInt("samples per frame", &samples_per_frame_, 1, static_cast<int>(kMaxSamplesPerFrame), "%d",
+                         ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderInt("samples", &samples_, 0, 65536, samples_ == 0 ? "no end" : "%d",
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+        ImGui::SliderFloat("limit of a path's light", &most_light_, 0.0f, 100.0f, most_light_ > 0.0f ? "%.1f (darkens)" : "none",
+                           ImGuiSliderFlags_AlwaysClamp);
+    } else {
+        ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
+        ImGui::Checkbox("skip objects out of view", &culling_);
+        ImGui::Checkbox("draw depth first", &depth_first_);
+    }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
@@ -368,7 +459,8 @@ void ModelScene::ui()
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("sky strength", &sky_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    if (!path_tracing()) ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
 }
 
 bool ModelScene::set(std::string_view name, float value)
@@ -383,7 +475,15 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "sun_strength") sun_strength_ = value;
     else if (name == "sun_size") sun_size_ = std::clamp(value, 0.0f, 90.0f);
     else if (name == "shadow_rays") shadow_rays_ = std::clamp(static_cast<int>(value), 1, kMaxShadowRays);
-    else if (name == "break") break_ = std::max(static_cast<int>(value), 0);
+    else if (name == "sky") sky_ = value > 0.0f ? value : 0.0f;
+    else if (name == "break") break_ = whole(value, 0, 1000);
+    else if (name == "renderer") renderer_ = whole(value, 0, 1);
+    else if (name == "bounces") bounces_ = whole(value, 1, static_cast<int>(kMaxBounces));
+    else if (name == "samples") samples_ = whole(value, 0, static_cast<int>(kMaxPathSamples));
+    else if (name == "samples_per_frame") samples_per_frame_ = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
+    else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
+    else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
+    else if (name == "furnace") furnace_ = value != 0.0f;
     else return false;
     return true;
 }
@@ -400,10 +500,12 @@ void ModelScene::destroy(Gpu& gpu)
     }
     if (lighting_set_layout_) vkDestroyDescriptorSetLayout(gpu.device, lighting_set_layout_, nullptr);
     lighting_set_layout_ = VK_NULL_HANDLE;
+    pathtracer_destroy(gpu, paths_);
     tonemap_destroy(gpu, tonemap_);
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
+    environment_destroy(gpu, environment_);
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);
     image_destroy(gpu, white_);

@@ -352,6 +352,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         .descriptorBindingSampledImageUpdateAfterBind = VK_TRUE,
         .descriptorBindingPartiallyBound = VK_TRUE,
         .runtimeDescriptorArray = VK_TRUE,
+        .scalarBlockLayout = VK_TRUE,   // structs read through an address are packed as Slang does it
         .bufferDeviceAddress = VK_TRUE,
     };
     VkPhysicalDeviceVulkan13Features features13 = {

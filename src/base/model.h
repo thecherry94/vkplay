@@ -52,6 +52,11 @@ struct Model {
     glm::vec3 min = {}, max = {};
 };
 
+// The data as the shaders read it. `numbers`: where each of the model's
+// textures is in the texture table.
+std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
+GpuInstance gpu_instance(const ModelData& data, const Instance& instance);
+
 // Uploads everything and adds the textures to the table. Entry 0 of the
 // table must be a white texture already. Blocks until done.
 bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out);

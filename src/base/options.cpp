@@ -98,6 +98,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--model") {
             if (!value(v)) return result;
             o.model = v;
+        } else if (arg == "--environment") {
+            if (!value(v)) return result;
+            o.environment = v;
         } else if (arg == "--set") {
             if (!value(v)) return result;
             const size_t equals = v.find('=');
@@ -164,6 +167,8 @@ const char* usage_text()
            "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb); implies --scene model\n"
+           "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
+           "                       the path tracer (--set renderer=1); without it, a computed sky\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
            "                       tonemapper (0-2), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
            "                       sun_elevation, sun_strength, sun_size, shadow_rays\n"

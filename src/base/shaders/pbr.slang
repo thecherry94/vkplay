@@ -6,9 +6,12 @@
 // h: halfway between v and l. All unit vectors pointing away from the surface.
 module pbr;
 
-static const float kPi = 3.14159265358979;
-static const float kDielectricF0 = 0.04;     // reflectance of non-metals seen straight on
+public static const float kPi = 3.14159265358979;
+public static const float kDielectricF0 = 0.04;     // reflectance of non-metals seen straight on
 static const float kMinRoughness = 0.045;    // below this a highlight is too narrow for 32-bit floats
+// Directions closer to the surface than this neither give nor receive light:
+// v + l could vanish, and with it the half vector.
+public static const float kMinCosine = 1e-6;
 
 public struct Surface {
     public float3 base_color;   // linear
@@ -67,11 +70,75 @@ public float3 surface_f0(Surface s)
 public float3 brdf_specular(Surface s, float3 v, float3 l)
 {
     const float nl = dot(s.n, l), nv = dot(s.n, v);
-    if (nl <= 0 || nv <= 0) return 0;
+    if (!(nl > kMinCosine && nv > kMinCosine)) return 0;
     const float3 h = normalize(v + l);
     const float alpha = ggx_alpha(s.roughness);
     return f_schlick(surface_f0(s), dot(v, h)) * (d_ggx(s.n, h, alpha) * v_smith(nv, nl, alpha));
 }
+
+// book-begin: multiple-scattering
+// The share of light that brdf_specular loses, for a facet that reflects
+// everything: light that meets a second facet on its way out, which the
+// formula takes for gone. A polynomial fitted to the integral over all
+// directions; for roughness 0.35 and above it is 0 to 0.011 too small, never
+// too large, so that no surface returns more than it receives.
+float lost_share(float cosine, float roughness)
+{
+    const float t = cosine / (cosine + roughness * roughness), r = roughness;
+    const float c0 = -0.26 + r * (2.443 + r * (-6.238 + r * (9.497 - r * 1.498)));
+    const float c1 = -0.766 + r * (15.567 + r * (-48.078 + r * (45.915 - r * 29.408)));
+    const float c2 = 5.226 + r * (-33.144 + r * (60.0 + r * (3.27 + r * 32.103)));
+    const float c3 = -13.21 + r * (60.0 + r * (-57.079 + r * (-60.0 - r * 50.188)));
+    const float c4 = 8.461 + r * (-36.724 + r * (16.91 + r * (37.86 + r * 60.0)));
+    return max(t * (1 - t) * (c0 + t * (c1 + t * (c2 + t * (c3 + t * c4)))), 0);
+}
+
+// Its mean over all directions, weighted by the cosine.
+float mean_lost_share(float roughness)
+{
+    const float r = roughness, r2 = r * r;
+    return r2 * r2 * (3.947 + r * (-5.25 + r * 1.891));
+}
+
+// How much of the lost light to put back: none on smooth surfaces. They lose
+// little, and only at grazing angles, where the second reflection goes on
+// forwards and not in all directions as assumed here.
+float multiple_strength(float roughness)
+{
+    return smoothstep(0.15, 0.35, roughness);
+}
+
+// What is left of the lost light after the reflections it took to get out,
+// each coloured by the surface: F^2 E / (1 - F (1 - E)), with F the mean
+// reflectance and E the mean share that gets out at each attempt.
+float3 multiple_color(Surface s, float mean_lost)
+{
+    const float3 f = (20 * surface_f0(s) + 1) / 21;
+    return f * f * (1 - mean_lost) / (1 - f * mean_lost);
+}
+
+// The lost light, returned (Kulla and Conty, "Revisiting Physically Based
+// Shading at Imageworks", 2017). A product of one factor for v and the same
+// one for l, so swapping them changes nothing.
+public float3 brdf_multiple(Surface s, float3 v, float3 l)
+{
+    const float nl = dot(s.n, l), nv = dot(s.n, v);
+    const float strength = multiple_strength(s.roughness);
+    if (!(nl > kMinCosine && nv > kMinCosine) || strength <= 0) return 0;
+    const float mean_lost = mean_lost_share(s.roughness);
+    return multiple_color(s, mean_lost) *
+           (strength * lost_share(nv, s.roughness) * lost_share(nl, s.roughness) / (kPi * mean_lost));
+}
+
+// The same summed over all l in uniform light: the share of it that reaches
+// v by way of several facets.
+public float3 multiple_scattering_albedo(Surface s, float nv)
+{
+    const float strength = multiple_strength(s.roughness);
+    if (strength <= 0) return 0;
+    return multiple_color(s, mean_lost_share(s.roughness)) * (strength * lost_share(saturate(nv), s.roughness));
+}
+// book-end: multiple-scattering
 
 // Light that entered, scattered inside and came out again; never in metals,
 // which absorb it. It has to pass the boundary twice, on the way in and on
@@ -82,7 +149,7 @@ public float3 brdf_specular(Surface s, float3 v, float3 l)
 public float3 brdf_diffuse(Surface s, float3 v, float3 l)
 {
     const float nl = dot(s.n, l), nv = dot(s.n, v);
-    if (nl <= 0 || nv <= 0) return 0;
+    if (!(nl > kMinCosine && nv > kMinCosine)) return 0;
     const float enter = 1 - f_schlick(float3(kDielectricF0), nl).x;
     const float leave = 1 - f_schlick(float3(kDielectricF0), nv).x;
     return s.base_color * ((1 - s.metallic) * enter * leave * 21 / (20 * kPi * (1 - kDielectricF0)));
@@ -91,6 +158,6 @@ public float3 brdf_diffuse(Surface s, float3 v, float3 l)
 // Outgoing light per incoming light, without the cosine at the surface.
 public float3 brdf(Surface s, float3 v, float3 l)
 {
-    return brdf_diffuse(s, v, l) + brdf_specular(s, v, l);
+    return brdf_diffuse(s, v, l) + brdf_specular(s, v, l) + brdf_multiple(s, v, l);
 }
 // book-end: brdf
