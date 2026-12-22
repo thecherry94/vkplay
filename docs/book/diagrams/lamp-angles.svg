@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 212">
+<rect class="wash quiet" x="0" y="176" width="440" height="26"/>
+<path class="line" d="M0 176L440 176"/>
+<path class="wash light" d="M72 176L55 110L89 110Z"/>
+<path class="line thin light" d="M72 176L55 110"/>
+<path class="line thin light" d="M72 176L89 110"/>
+<path class="line light" d="M55 110L89 110"/>
+<path class="line view" d="M64.5 146.9L66.2 146.6L67.8 146.3L69.5 146.1L71.2 146L72.8 146L74.5 146.1L76.2 146.3L77.8 146.6L79.5 146.9"/>
+<circle class="solid" cx="72" cy="176" r="3.2"/>
+<text class="small strong middle" x="72" y="16">1 m away</text>
+<text class="small middle" x="72" y="194">density × 1</text>
+<path class="wash light" d="M220 176L203 44L237 44Z"/>
+<path class="line thin light" d="M220 176L203 44"/>
+<path class="line thin light" d="M220 176L237 44"/>
+<path class="line light" d="M203 44L237 44"/>
+<path class="line view" d="M216.2 146.2L218.1 146.1L220 146L221.9 146.1L223.8 146.2"/>
+<circle class="solid" cx="220" cy="176" r="3.2"/>
+<text class="small strong middle" x="220" y="16">2 m away</text>
+<text class="small middle" x="220" y="194">density × 4</text>
+<path class="wash light" d="M368 176L359.5 124.7L376.5 95.3Z"/>
+<path class="line thin light" d="M368 176L359.5 124.7"/>
+<path class="line thin light" d="M368 176L376.5 95.3"/>
+<path class="line light" d="M359.5 124.7L376.5 95.3"/>
+<path class="line view" d="M363.1 146.4L364.7 146.2L366.3 146L367.9 146L369.5 146L371.1 146.2"/>
+<circle class="solid" cx="368" cy="176" r="3.2"/>
+<text class="small strong middle" x="368" y="16">1 m, turned by 60°</text>
+<text class="small middle" x="368" y="194">density × 2</text>
+</svg>
