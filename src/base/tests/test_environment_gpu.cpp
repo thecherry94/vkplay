@@ -181,7 +181,8 @@ void odd_input_is_harmless(Gpu& gpu, const EnvironmentData& e)
 
 }   // namespace
 
-int main()
+// test_environment_gpu [GPU, as for --gpu]
+int main(int argc, char** argv)
 {
     EnvironmentData sky, noise, texel, black;
     if (!environment_build_sky(sky) || !environment_build("noise", 32, 16, noisy_light(32, 16), noise) ||
@@ -190,7 +191,7 @@ int main()
         return 1;
     }
     Gpu gpu;
-    if (!gpu_create({.validate = true, .validate_required = true, .present = false}, gpu)) return 1;
+    if (!gpu_create({.validate = true, .validate_required = true, .present = false, .selector = argc > 1 ? argv[1] : ""}, gpu)) return 1;
     matches_the_copy(gpu, "noise", noise);
     if (g_failures == 0) matches_the_copy(gpu, "sky", sky);
     if (g_failures == 0) matches_the_copy(gpu, "one texel", texel);
