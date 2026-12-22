@@ -40,6 +40,10 @@ How much could an idea bring at most? 2 and 3 are one more entry each in `kSweep
 4. **Sky:** build the computed sky at 128x64 instead of 1024x512 (two constants in `environment_build_sky`). This is
    idea 8 itself: today's 12 MiB of light and tables are read at random places. Photographs keep their full size.
 
+**Ceiling 1, measured** 2026-12-22 (RTX 2000 Ada, 1280x720, `fast=1`, one sample): with `bounces` 1 / 2 / 3 / 4 / 8,
+Sponza takes 1.61 / 3.28 / 4.62 / 5.46 / 5.74 ms, the dyer's court 2.27 / 3.99 / 5.37 / 7.33 / 7.37 ms. Two bounces
+save 43 and 46 %, far more than the quarter asked for: idea 1 is being built.
+
 ## Details
 ### 1. End paths in a radiance cache
 A table in world space, addressed by a hash of position and normal, stores the light that leaves each small cell. A
