@@ -19,6 +19,21 @@ mistake that makes the GPU read wrong addresses, stale structures or
 damaged models: check those on the CPU. Bound every loop and the work per
 dispatch in shaders.
 
+## Decisions by Philipp (2026-12-22)
+
+- **DLSS** "as soon as possible and when it makes sense". Before or
+  alongside our own denoiser, not after it. It stays optional: other GPUs
+  and builds without the SDK must work.
+- **Performance: "60 FPS is the minimum we aim for. More is better."**
+  This replaces the older target of 30 path-traced, measured at 1920x1080
+  output on the RTX 2000 Ada with upscaling allowed.
+- Licensing is no concern for now, it is a side project. (Still do not
+  commit other people's models, SDKs or binaries: CMake fetches them.)
+- Work with many parallel agents, at full speed; only one program on the
+  GPU at a time.
+- Research for step 5: `docs/superpowers/research/2026-12-22-step-5-draft.md`
+  (written before these decisions; it assumes 30 fps and no DLSS).
+
 ## Later: the Linux port
 
 Philipp's home PC runs Nobara (Fedora-based). He decided on 2026-12-22 to
@@ -360,8 +375,8 @@ RenderDoc is installed for frame inspection.
 
 From step 2 on, performance is checked the way images are: frame-time
 numbers for a fixed scene, size and camera, and a regression fails.
-Working target on this laptop GPU: 1080p output, 60 frames per second
-rasterized, 30 or more path-traced with upscaling. `src/base` is the
+Target on this laptop GPU: 1080p output with at least 60 frames per second,
+also with path-traced light (upscaling allowed). `src/base` is the
 engine in embryo: a capability enters it when a scene first needs it.
 
 Each step gets its own short design in `docs/superpowers/specs` before it
