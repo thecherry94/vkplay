@@ -9,7 +9,7 @@
 #include <cstring>
 
 // book-begin: read-back
-bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatImage& out)
+bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatImage& out, std::vector<float>* fourth)
 {
     const bool half = image.format == VK_FORMAT_R16G16B16A16_SFLOAT;
     if (!half && image.format != VK_FORMAT_R32G32B32A32_SFLOAT) {
@@ -52,16 +52,17 @@ bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatI
     out.width = image.extent.width;
     out.height = image.extent.height;
     out.rgb.resize(pixels * 3);
+    if (fourth) fourth->resize(pixels);
+    const auto number = [&](size_t pixel, size_t channel) {
+        float v = 0.0f;
+        uint16_t h = 0;
+        if (half) std::memcpy(&h, &bytes[pixel * 8 + channel * 2], 2);
+        else std::memcpy(&v, &bytes[pixel * 16 + channel * 4], 4);
+        return half ? glm::unpackHalf1x16(h) : v;
+    };
     for (size_t i = 0; i < pixels; ++i) {
-        for (size_t c = 0; c < 3; ++c) {
-            if (half) {
-                uint16_t v = 0;
-                std::memcpy(&v, &bytes[i * 8 + c * 2], 2);
-                out.rgb[i * 3 + c] = glm::unpackHalf1x16(v);
-            } else {
-                std::memcpy(&out.rgb[i * 3 + c], &bytes[i * 16 + c * 4], 4);
-            }
-        }
+        for (size_t c = 0; c < 3; ++c) out.rgb[i * 3 + c] = number(i, c);
+        if (fourth) (*fourth)[i] = number(i, 3);
     }
     return true;
 }

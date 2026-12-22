@@ -95,6 +95,27 @@ void display_image_end_frame(DisplayImage& display, VkCommandBuffer cmd)
 // book-end: frame-barriers
 
 // book-begin: read-pixels
+void display_image_clear(DisplayImage& display, VkCommandBuffer cmd)
+{
+    const VkRenderingAttachmentInfo color = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = display.view,
+        .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.color = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}}},
+    };
+    const VkRenderingInfo info = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {{0, 0}, display.extent},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &color,
+    };
+    vkCmdBeginRendering(cmd, &info);
+    vkCmdEndRendering(cmd);
+}
+
 bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint8_t>& rgba)
 {
     const VkDeviceSize size = static_cast<VkDeviceSize>(display.extent.width) * display.extent.height * 4;

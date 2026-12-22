@@ -63,7 +63,7 @@ class ShapesScene final : public Scene {
 public:
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override;
-    void draw(const SceneFrame& frame) override;
+    bool draw(const SceneFrame& frame) override;
     void ui() override;
     CameraPose start_pose() const override;
     void destroy(Gpu& gpu) override;
@@ -198,7 +198,7 @@ bool ShapesScene::resize(Gpu& gpu, VkExtent2D extent)
 }
 // book-end: depth-create
 
-void ShapesScene::draw(const SceneFrame& frame)
+bool ShapesScene::draw(const SceneFrame& frame)
 {
     // book-begin: frame-data-write
     // This frame's uniform data goes into this frame slot's buffer: the GPU
@@ -288,6 +288,7 @@ void ShapesScene::draw(const SceneFrame& frame)
     // book-end: draw-objects
 
     vkCmdEndRendering(frame.cmd);
+    return true;
 }
 
 void ShapesScene::ui()

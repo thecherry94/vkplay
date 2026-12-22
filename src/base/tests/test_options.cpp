@@ -119,6 +119,8 @@ static void inject_error_is_parsed()
     CHECK(parse({"--inject-error", "validation"}).options.inject_error == "validation");
     CHECK(parse({"--inject-error", "sync"}).options.inject_error == "sync");
     CHECK(parse({"--inject-error", "sync"}).error.empty());
+    CHECK(parse({"--inject-error", "many"}).error.empty());
+    CHECK(parse({"--inject-error", "memory"}).error.empty());
     CHECK(!parse({"--inject-error", "bogus"}).error.empty());
     CHECK(!parse({"--inject-error"}).error.empty());
 }
@@ -194,6 +196,15 @@ static void model_and_settings_are_parsed()
     CHECK(!parse({"--set", "=1"}).error.empty());
     CHECK(!parse({"--set", "exposure=x"}).error.empty());
     CHECK(!parse({"--set", "exposure=1x"}).error.empty());
+    // From a certain frame on.
+    const ParseResult later = parse({"--set", "upscaler=2@30"});
+    CHECK(later.error.empty() && later.options.settings.size() == 1);
+    if (later.options.settings.size() == 1) {
+        const Setting& s = later.options.settings[0];
+        CHECK(s.name == "upscaler" && s.value == 2.0f && s.frame == 30);
+    }
+    CHECK(r.options.settings[0].frame == 0);
+    for (const char* wrong : {"a=1@", "a=1@0", "a=1@-2", "a=1@x", "a=@3", "a@3", "a@3=1", "a=1@2@3"}) CHECK(!parse({"--set", wrong}).error.empty());
 }
 
 static void pace_present_and_trace_are_parsed()

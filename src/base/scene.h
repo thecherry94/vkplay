@@ -72,8 +72,10 @@ public:
         return true;
     }
 
-    // Record one frame.
-    virtual void draw(const SceneFrame& frame) = 0;
+    // Record one frame. False: it cannot be drawn, and nothing was recorded.
+    // The frame is black then, and the next one is asked for all the same: a
+    // window goes on, so that a setting can be taken back.
+    virtual bool draw(const SceneFrame& frame) = 0;
 
     // The scene's own controls: ImGui widgets, placed inside the base's panel.
     virtual void ui() {}

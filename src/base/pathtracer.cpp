@@ -235,6 +235,11 @@ void pathtracer_destroy(Gpu& gpu, PathTracer& tracer)
     tracer = {};
 }
 
+void pathtracer_collect(Gpu& gpu, PathTracer& tracer)
+{
+    for (uint32_t slot = 0; slot < kFramesInFlight; ++slot) counters_collect(gpu, tracer, slot);
+}
+
 // book-begin: draw
 void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                      const ViewRays& view, const PathLight& light, const PathSettings& settings, const GpuImage& hdr)

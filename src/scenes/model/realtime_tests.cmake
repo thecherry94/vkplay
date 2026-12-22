@@ -181,7 +181,8 @@ foreach(mistake 0 66)
     set_tests_properties(${name} realtime_gpu_cut_fresh PROPERTIES FIXTURES_SETUP realtime_gpu_cut)
     set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED realtime_gpu_cut)
 endforeach()
-set_tests_properties(realtime_gpu_cut_66_content PROPERTIES PASS_REGULAR_EXPRESSION "differ")
+# compare_files says so with its exit code alone; it prints nothing.
+set_tests_properties(realtime_gpu_cut_66_content PROPERTIES WILL_FAIL ON)
 
 # The dyer's court against many samples of the last frame's view, both at
 # 640x360 and smoothed over pixels: standing still, and after walking there.
