@@ -83,6 +83,11 @@ function(realtime_converges name)
         if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$")
             set(must_find 0.009)        # small lamps
         endif()
+        if(test MATCHES "gpu" AND name MATCHES "^lamps1?$")
+            # The edge of a bright lamp is in the picture. Here a pixel is looked at in its
+            # centre only, in the reference everywhere, and more samples do not help.
+            set(must_find 0.013)
+        endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.014)        # they are noisier still
         endif()
