@@ -486,8 +486,6 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
 
 bool Loader::scene()
 {
-    // The primitives each mesh became.
-    std::map<const cgltf_mesh*, std::pair<uint32_t, uint32_t>> ranges;
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
         const uint32_t first = static_cast<uint32_t>(out.primitives.size());
@@ -501,7 +499,7 @@ bool Loader::scene()
             if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
             if (!primitive(source, mesh_name)) return false;
         }
-        ranges[&mesh] = {first, static_cast<uint32_t>(out.primitives.size())};
+        out.meshes.push_back({first, static_cast<uint32_t>(out.primitives.size()) - first});
     }
 
     // Walk the node tree of the scene; every node with a mesh places it.
@@ -528,13 +526,14 @@ bool Loader::scene()
                     return false;
                 }
             }
-            const auto [first, last] = ranges[node->mesh];
-            if (out.instances.size() + (last - first) > kMaxInstances) {
+            const uint32_t mesh = static_cast<uint32_t>(cgltf_mesh_index(data, node->mesh));
+            const auto [first, count] = out.meshes[mesh];
+            if (out.instances.size() + count > kMaxInstances) {
                 log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                 return false;
             }
-            Instance instance = {.world = world};
-            for (instance.primitive = first; instance.primitive < last; ++instance.primitive) out.instances.push_back(instance);
+            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world});
+            for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
         }
         for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world});
     }

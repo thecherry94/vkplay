@@ -19,4 +19,5 @@ public struct Material {
 public struct Instance {
     public float4x4 world;
     public float4x4 normal;
+    public uint4 geometry;             // first index, first vertex, material, flags: 1 masked, 2 double-sided, 4 mirrored
 };

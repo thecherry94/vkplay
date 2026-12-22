@@ -1,5 +1,6 @@
 # The foundation. Knows nothing about any particular scene.
 add_library(vkplay_base STATIC
+    accel.cpp
     app.cpp
     assets.cpp
     benchmark.cpp
@@ -73,8 +74,8 @@ vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
-vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang)
-foreach(test pbr tonemap)
+vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_accel_probe.slang)
+foreach(test accel pbr tonemap)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -82,3 +83,4 @@ foreach(test pbr tonemap)
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240)   # billions of steps on the CPU, unoptimised in debug
