@@ -55,7 +55,7 @@ struct AnimationData {
     std::vector<float> times;              // seconds
     std::vector<glm::vec4> values;         // rotations: x, y, z, w
     std::vector<AnimationClip> clips;      // all play at once; no two move the same node
-    std::vector<NodePose> rest;                // of the nodes with keys, as in the file
+    std::vector<NodePose> rest;            // of the nodes with keys, as in the file
     std::vector<MovingNode> nodes;
 };
 // book-end: animation-data

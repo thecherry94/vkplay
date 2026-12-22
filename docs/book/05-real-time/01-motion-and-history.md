@@ -133,8 +133,8 @@ most about 2 of 255 steps.
 
 {{code: src/base/shaders/motion.slang#motion-vector}}
 
-An object that moves will bring its previous world matrix to
-`where_it_was`; nothing else changes.
+`came` is for objects that move by themselves, the subject of [another
+chapter](../06-moving-worlds/02-the-past-of-moving-things.md).
 
 The filter itself knows nothing about images, only about "the colour at this
 pixel". That is what lets a test run it without a GPU.

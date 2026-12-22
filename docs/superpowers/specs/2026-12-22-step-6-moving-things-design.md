@@ -1,8 +1,8 @@
 # Step 6, part 1: rigid things that move
 
 Date: 2026-12-22
-Status: being built on branch `moving-things`; the design is Claude's call
-and open to change
+Status: built on branch `moving-things` and tested on the CPU, not yet run on
+a GPU; the design is Claude's call and open to change
 
 ## Intent
 
@@ -40,19 +40,23 @@ picture to the bit.
    object's own space for moving ones; the shader turns those with the
    instance's matrix. A feature bit removes that code from still scenes.
 4. **History.** The G-buffer gets one more image, `moved`: how far the
-   surface has come since the last frame, in metres. Motion vector, the
+   surface has come since the last frame, in metres. It is a seventh colour
+   image of the same pass, cleared to 0; pipelines of still objects leave it
+   alone (device feature `independentBlend`). Motion vector, the
    expected old depth in TAA, and the old place in the denoiser follow from
    it. Without animation it does not exist and nobody asks.
-5. **Time.** `animate` (1/0) and `time` (holds the clock; negative: let it
-   run). The reference starts its sum again only when a matrix changed.
+5. **Time.** `animate` (speed; 0 stops it, 1 is as in the file) and `time`
+   (holds the clock; negative: let it run). The reference starts its sum again only when a matrix changed.
 
 ## Decisions (Claude's calls)
 
 - **GPU safety.** What a frame may change in the checked plan is the
   transform of the moving entries and their being left out. A check on the
   CPU compares everything else with the plan that was checked at loading,
-  every frame, before the list is written; if it fails, the last good
-  structure stays in use.
+  every frame, before the list is written; if it fails, the frame is not
+  drawn: it stays black and the run ends with exit code 1. (First plan: keep
+  using the last good structure. But then rays and rasterizer would disagree
+  in silence.)
 - Several clips in a file play together, each repeating after its own
   length, unless a clip moves a node that an earlier one moves already.
 - Pictures use the fixed time step, so frame n is always the same.
@@ -63,8 +67,11 @@ picture to the bit.
   hierarchy; the plan and its checks, each broken on purpose; the real
   shaders in `realtime_on_cpu`, `denoiser_on_cpu`, `taa_on_cpu`; compact
   hits against the slow way on moving objects.
-- GPU, from harmless to risky: held time in the rasterizer, running time,
-  rays against raster (view 8), then paths, denoiser, TAA and DLSS.
+- GPU, from harmless to risky: listed at the top of
+  `src/scenes/model/moving_tests.cmake`; first of all `gpu_accel_moving`,
+  rays alone against a search on the CPU.
+- Cost: `scripts/measure-moving.cmake` (GPU), `model_stats` (CPU: 0.11 ms per
+  frame for 400 objects).
 - Deliberate mistakes 100 to 109, all of which only make the picture wrong.
 
 ## Non-goals

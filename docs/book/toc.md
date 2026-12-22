@@ -66,3 +66,8 @@
 3. [A network that removes noise](05-real-time/03-ray-reconstruction.md)
 4. [One path per pixel](05-real-time/04-real-time-paths.md)
 5. [From noise to a picture](05-real-time/05-denoising.md)
+
+## Part 6 — Moving worlds
+
+1. [Things that move](06-moving-worlds/01-things-that-move.md)
+2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)

@@ -38,7 +38,7 @@ struct MovingScene {
     uint32_t version = 0;                  // another number whenever something has moved
     bool started = false;
 
-    std::vector<NodePose> poses;               // working memory
+    std::vector<NodePose> poses;           // working memory
     std::vector<glm::mat4> nodes;
 };
 

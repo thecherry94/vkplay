@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 262">
+<text x="0" y="24">CPU</text>
+<text x="0" y="64">GPU</text>
+<text x="0" y="138">slot 0</text>
+<text x="0" y="178">slot 1</text>
+<text x="0" y="218">table</text>
+<rect class="solid paper" x="96" y="4" width="27.4" height="30"/>
+<rect class="wash view" x="96" y="4" width="27.4" height="30"/>
+<rect class="line view" x="96" y="4" width="27.4" height="30"/>
+<text class="middle strong view" x="109.7" y="24">0</text>
+<rect class="solid paper" x="123.4" y="44" width="76.8" height="30"/>
+<rect class="wash view" x="123.4" y="44" width="76.8" height="30"/>
+<rect class="line view" x="123.4" y="44" width="76.8" height="30"/>
+<text class="middle strong view" x="161.8" y="64">0</text>
+<rect class="solid view" x="123.4" y="44" width="13.7" height="30"/>
+<rect class="solid paper" x="96" y="118" width="104.2" height="30"/>
+<rect class="wash view" x="96" y="118" width="104.2" height="30"/>
+<rect class="line view" x="96" y="118" width="104.2" height="30"/>
+<text class="middle strong view" x="148.1" y="138">0</text>
+<rect class="solid paper" x="123.4" y="198" width="76.8" height="30"/>
+<rect class="wash view" x="123.4" y="198" width="76.8" height="30"/>
+<rect class="line view" x="123.4" y="198" width="76.8" height="30"/>
+<text class="middle strong view" x="161.8" y="218">0</text>
+<rect class="solid paper" x="123.4" y="4" width="27.4" height="30"/>
+<rect class="wash light" x="123.4" y="4" width="27.4" height="30"/>
+<rect class="line light" x="123.4" y="4" width="27.4" height="30"/>
+<text class="middle strong light" x="137.1" y="24">1</text>
+<rect class="solid paper" x="200.2" y="44" width="76.8" height="30"/>
+<rect class="wash light" x="200.2" y="44" width="76.8" height="30"/>
+<rect class="line light" x="200.2" y="44" width="76.8" height="30"/>
+<text class="middle strong light" x="238.6" y="64">1</text>
+<rect class="solid light" x="200.2" y="44" width="13.7" height="30"/>
+<rect class="solid paper" x="123.4" y="158" width="153.5" height="30"/>
+<rect class="wash light" x="123.4" y="158" width="153.5" height="30"/>
+<rect class="line light" x="123.4" y="158" width="153.5" height="30"/>
+<text class="middle strong light" x="200.2" y="178">1</text>
+<rect class="solid paper" x="200.2" y="198" width="76.8" height="30"/>
+<rect class="wash light" x="200.2" y="198" width="76.8" height="30"/>
+<rect class="line light" x="200.2" y="198" width="76.8" height="30"/>
+<text class="middle strong light" x="238.6" y="218">1</text>
+<rect class="solid paper" x="200.2" y="4" width="27.4" height="30"/>
+<rect class="wash view" x="200.2" y="4" width="27.4" height="30"/>
+<rect class="line view" x="200.2" y="4" width="27.4" height="30"/>
+<text class="middle strong view" x="213.9" y="24">2</text>
+<rect class="solid paper" x="277" y="44" width="76.8" height="30"/>
+<rect class="wash view" x="277" y="44" width="76.8" height="30"/>
+<rect class="line view" x="277" y="44" width="76.8" height="30"/>
+<text class="middle strong view" x="315.4" y="64">2</text>
+<rect class="solid view" x="277" y="44" width="13.7" height="30"/>
+<rect class="solid paper" x="200.2" y="118" width="153.5" height="30"/>
+<rect class="wash view" x="200.2" y="118" width="153.5" height="30"/>
+<rect class="line view" x="200.2" y="118" width="153.5" height="30"/>
+<text class="middle strong view" x="277" y="138">2</text>
+<rect class="solid paper" x="277" y="198" width="76.8" height="30"/>
+<rect class="wash view" x="277" y="198" width="76.8" height="30"/>
+<rect class="line view" x="277" y="198" width="76.8" height="30"/>
+<text class="middle strong view" x="315.4" y="218">2</text>
+<rect class="solid paper" x="277" y="4" width="27.4" height="30"/>
+<rect class="wash light" x="277" y="4" width="27.4" height="30"/>
+<rect class="line light" x="277" y="4" width="27.4" height="30"/>
+<text class="middle strong light" x="290.7" y="24">3</text>
+<rect class="solid paper" x="353.7" y="44" width="76.8" height="30"/>
+<rect class="wash light" x="353.7" y="44" width="76.8" height="30"/>
+<rect class="line light" x="353.7" y="44" width="76.8" height="30"/>
+<text class="middle strong light" x="392.1" y="64">3</text>
+<rect class="solid light" x="353.7" y="44" width="13.7" height="30"/>
+<rect class="solid paper" x="277" y="158" width="153.5" height="30"/>
+<rect class="wash light" x="277" y="158" width="153.5" height="30"/>
+<rect class="line light" x="277" y="158" width="153.5" height="30"/>
+<text class="middle strong light" x="353.7" y="178">3</text>
+<rect class="solid paper" x="353.7" y="198" width="76.8" height="30"/>
+<rect class="wash light" x="353.7" y="198" width="76.8" height="30"/>
+<rect class="line light" x="353.7" y="198" width="76.8" height="30"/>
+<text class="middle strong light" x="392.1" y="218">3</text>
+<text class="small quiet" x="96" y="92">filled: the copy and the rebuild, drawn too long</text>
+<text class="small quiet" x="96" y="250">above: which frame is using that memory</text>
+</svg>

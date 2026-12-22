@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
+<text class="strong" x="0" y="14">as if only the camera could move</text>
+<path class="solid light" d="M10 57L10 75L26 66Z"/>
+<path class="line thin quiet" d="M26 66L399 66"/>
+<rect class="solid paper" x="324" y="42" width="14" height="48"/>
+<rect class="line dash quiet" x="324" y="42" width="14" height="48"/>
+<rect class="solid paper" x="399" y="42" width="14" height="48"/>
+<rect class="line" x="399" y="42" width="14" height="48"/>
+<text class="small quiet middle" x="331" y="35">before</text>
+<text class="small middle" x="406" y="35">now</text>
+<path class="line normal" d="M342 80L388 80"/>
+<path class="solid normal" d="M396 80L388 83.4L388 76.6Z"/>
+<circle class="solid view" cx="399" cy="66" r="5"/>
+<path class="line thin view" d="M26 106L391 106"/>
+<path class="solid view" d="M399 106L391 109.4L391 102.6Z"/>
+<text class="small view" x="32" y="100">expected in the old picture: 2.5 m</text>
+<text class="small light" x="32" y="126">2.0 m is nearer: something else was in front, start again</text>
+<text class="strong" x="0" y="166">less the way it has come</text>
+<path class="solid light" d="M10 209L10 227L26 218Z"/>
+<path class="line thin quiet" d="M26 218L399 218"/>
+<rect class="solid paper" x="324" y="194" width="14" height="48"/>
+<rect class="line dash quiet" x="324" y="194" width="14" height="48"/>
+<rect class="solid paper" x="399" y="194" width="14" height="48"/>
+<rect class="line" x="399" y="194" width="14" height="48"/>
+<text class="small quiet middle" x="331" y="187">before</text>
+<text class="small middle" x="406" y="187">now</text>
+<path class="line normal" d="M342 232L388 232"/>
+<path class="solid normal" d="M396 232L388 235.4L388 228.6Z"/>
+<circle class="solid view" cx="324" cy="218" r="5"/>
+<path class="line thin view" d="M26 258L316 258"/>
+<path class="solid view" d="M324 258L316 261.4L316 254.6Z"/>
+<text class="small view" x="32" y="252">expected in the old picture: 2.0 m</text>
+<text class="small normal" x="32" y="278">2.0 m, as expected: the same thing, go on</text>
+</svg>
