@@ -84,8 +84,8 @@ light that wavers by 2.3 % still changes by 1.3 % from frame to frame, instead
 of 0.8 % without the comparison. Our denoiser does not need this: in the
 same shadow its light is within 7 % of the truth.
 
-**Fog.** Its memory of up to 32 frames asks only whether there was as much
-fog. Where a moving thing cuts a beam of light, the dark part of the beam follows
+**Fog.** Its memory of up to 32 frames asks whether there was as much
+fog and whether sun, sky and lamps are still the same, but not what stands in their way. Where a moving thing cuts a beam of light, the dark part of the beam follows
 late.
 
 **Light that glides.** When a lantern sways, the light on the wall changes by very little
