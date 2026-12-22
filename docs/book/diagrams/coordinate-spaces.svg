@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 560">
+<text class="strong" x="214" y="24">object</text>
+<text class="view" x="214" y="46">(0.5, 0.5, 0.5)</text>
+<text class="small quiet" x="214" y="65">from the cube’s own middle</text>
+<path class="line quiet" d="M220 76L220 101"/>
+<path class="solid quiet" d="M220 110L216.2 101L223.8 101Z"/>
+<text class="small" x="232" y="98">object matrix: put in its place</text>
+<text class="strong" x="214" y="138">world</text>
+<text class="view" x="214" y="160">(0.5, 1.0, 0.5)</text>
+<text class="small quiet" x="214" y="179">metres, from the scene’s origin</text>
+<path class="line quiet" d="M220 190L220 215"/>
+<path class="solid quiet" d="M220 224L216.2 215L223.8 215Z"/>
+<text class="small" x="232" y="212">view matrix: from the camera</text>
+<text class="strong" x="214" y="252">view</text>
+<text class="view" x="214" y="274">(0.50, 0.24, −3.53)</text>
+<text class="small quiet" x="214" y="293">the camera looks along −z</text>
+<path class="line quiet" d="M220 304L220 329"/>
+<path class="solid quiet" d="M220 338L216.2 329L223.8 329Z"/>
+<text class="small" x="232" y="326">projection matrix: the lens</text>
+<text class="strong" x="214" y="366">clip</text>
+<text class="view" x="214" y="388">(0.49, −0.41, 0.10, 3.53)</text>
+<text class="small quiet" x="214" y="407">a fourth number w: the distance</text>
+<path class="line quiet" d="M220 418L220 443"/>
+<path class="solid quiet" d="M220 452L216.2 443L223.8 443Z"/>
+<text class="small" x="232" y="440">the GPU divides by w</text>
+<text class="strong" x="214" y="480">picture</text>
+<text class="view" x="214" y="502">(0.14, −0.12), depth 0.028</text>
+<text class="small quiet" x="214" y="521">of 960 × 540: pixel (546, 238)</text>
+<rect class="wash quiet" x="72" y="24" width="56" height="56"/>
+<rect class="line" x="72" y="24" width="56" height="56"/>
+<path class="line thin quiet" d="M100 52L151 52"/>
+<path class="solid quiet" d="M158 52L151 54.9L151 49.1Z"/>
+<path class="line thin quiet" d="M100 52L100 11"/>
+<path class="solid quiet" d="M100 4L102.9 11L97.1 11Z"/>
+<text class="small quiet slant" x="162" y="57">x</text>
+<text class="small quiet slant" x="106" y="12">y</text>
+<circle class="solid view" cx="128" cy="24" r="4.5"/>
+<path class="line quiet" d="M2 196L196 196"/>
+<path class="wash quiet" d="M60 196L60 162L26 162L26 196Z"/>
+<path class="line" d="M60 196L60 162L26 162L26 196Z"/>
+<circle class="solid" cx="43" cy="196" r="2.5"/>
+<text class="small quiet middle" x="43" y="211">origin</text>
+<path class="solid light" d="M179 145L164.8 140.9L167.7 154.5Z"/>
+<path class="solid light" d="M178 140.1L189.7 137.6L191.8 147.4L180 149.9Z"/>
+<circle class="solid view" cx="60" cy="162" r="4.5"/>
+<path class="line thin dash light" d="M4 280L174 280"/>
+<path class="wash quiet" d="M47 305.1L54.1 271.9L20.8 264.8L13.7 298.1Z"/>
+<path class="line" d="M47 305.1L54.1 271.9L20.8 264.8L13.7 298.1Z"/>
+<path class="line quiet" d="M3.8 296L173.4 332"/>
+<path class="solid light" d="M174 280L161 273L161 287Z"/>
+<path class="solid light" d="M174 275L186 275L186 285L174 285Z"/>
+<circle class="solid view" cx="54.1" cy="271.9" r="4.5"/>
+<text class="small quiet middle" x="180" y="304">origin</text>
+<text class="small slant" x="4" y="376">x</text>
+<text class="small end" x="192" y="376">0.49 ÷ 3.53 = 0.138</text>
+<text class="small slant" x="4" y="399">y</text>
+<text class="small end" x="192" y="399">−0.41 ÷ 3.53 = −0.117</text>
+<text class="small slant" x="4" y="422">depth</text>
+<text class="small end" x="192" y="422">0.10 ÷ 3.53 = 0.028</text>
+<rect class="line" x="4" y="458" width="176" height="99"/>
+<path class="wash quiet" d="M80.5 524.5L103.5 524.5L104.2 501.7L79.8 501.7Z"/>
+<path class="line" d="M80.5 524.5L103.5 524.5L104.2 501.7L79.8 501.7Z"/>
+<path class="wash quiet" d="M79.8 501.7L104.2 501.7L101.5 499L82.5 499Z"/>
+<path class="line" d="M79.8 501.7L104.2 501.7L101.5 499L82.5 499Z"/>
+<circle class="solid view" cx="104.2" cy="501.7" r="4.5"/>
+</svg>

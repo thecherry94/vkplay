@@ -2,13 +2,11 @@
 
 ## Why
 
-Sunlit ground is thousands of times brighter than a dark corner of the
-same scene. A typical LCD shows a
-range of about a thousand to one. If a
-renderer computes directly in display values, everything brighter than
-white is cut off: a lamp, the sun's reflection and a sheet of paper all
-become the same flat 1.0, and every light has to be tuned so that
-nothing exceeds it.
+Sunlit ground is thousands of times brighter than a dark corner of the same
+scene. A typical LCD shows a range of about a thousand to one. If a renderer
+computes directly in display values, everything brighter than white is cut
+off: a lamp, the sun's reflection and a sheet of paper all become the same
+flat 1.0, and every light has to be tuned so that nothing exceeds it.
 
 ## The idea
 
@@ -43,13 +41,15 @@ the same factor would keep a strong red light pure red at any brightness, which
 looks like a flat sticker. Neutral blends towards white as it
 compresses.
 
-**Broken values stop here.** Dividing zero by zero in some material yields
-NaN ("not a number"), and one NaN pixel spreads to its neighbours in every later filter.
-The pass treats each channel by itself: NaN and negative values become 0,
-infinity the largest finite number.
+**Broken values stop here.** Dividing zero by zero in some
+[material](02-physically-based-materials.md) yields NaN ("not a number"), and
+one NaN pixel spreads to its neighbours in every later filter. The pass treats
+each channel by itself: NaN and negative values become 0, infinity the largest
+finite number.
 
 **Encoding.** The pass writes linear values into an sRGB image; the GPU
-encodes them, as in the first chapter on the triangle.
+encodes them, as it did for the [first
+triangle](../00-foundation/03-first-triangle.md#the-details).
 
 ## In our code
 

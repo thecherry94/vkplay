@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 262">
+<path class="line thin dash quiet" d="M64 20L64 204"/>
+<text class="small quiet middle" x="64" y="220">0</text>
+<path class="line thin dash quiet" d="M150.9 20L150.9 204"/>
+<text class="small quiet middle" x="150.9" y="220">16.7</text>
+<path class="line thin dash quiet" d="M237.7 20L237.7 204"/>
+<text class="small quiet middle" x="237.7" y="220">33.3</text>
+<path class="line thin dash quiet" d="M324.6 20L324.6 204"/>
+<text class="small quiet middle" x="324.6" y="220">50</text>
+<path class="line thin dash quiet" d="M411.4 20L411.4 204"/>
+<text class="small quiet middle" x="411.4" y="220">66.7</text>
+<text class="small quiet end" x="434" y="238">milliseconds; a dashed line is a refresh of the display</text>
+<text x="0" y="56">CPU</text>
+<text x="0" y="120">GPU</text>
+<text x="0" y="184">display</text>
+<rect class="solid paper" x="64" y="34" width="31.3" height="34"/>
+<rect class="wash view" x="64" y="34" width="31.3" height="34"/>
+<rect class="line view" x="64" y="34" width="31.3" height="34"/>
+<text class="middle strong view" x="79.6" y="56">0</text>
+<rect class="solid paper" x="95.3" y="98" width="78.2" height="34"/>
+<rect class="wash view" x="95.3" y="98" width="78.2" height="34"/>
+<rect class="line view" x="95.3" y="98" width="78.2" height="34"/>
+<text class="middle strong view" x="134.4" y="120">0</text>
+<rect class="solid paper" x="237.7" y="162" width="86.9" height="34"/>
+<rect class="wash view" x="237.7" y="162" width="86.9" height="34"/>
+<rect class="line view" x="237.7" y="162" width="86.9" height="34"/>
+<text class="middle strong view" x="281.1" y="184">0</text>
+<path class="line thin quiet" d="M94.3 68L95.8 91"/>
+<path class="solid quiet" d="M96.3 98L92.9 91.2L98.7 90.8Z"/>
+<path class="line thin quiet" d="M173.4 132L233.3 159.1"/>
+<path class="solid quiet" d="M239.7 162L232.1 161.8L234.5 156.4Z"/>
+<rect class="solid paper" x="95.3" y="34" width="31.3" height="34"/>
+<rect class="wash light" x="95.3" y="34" width="31.3" height="34"/>
+<rect class="line light" x="95.3" y="34" width="31.3" height="34"/>
+<text class="middle strong light" x="110.9" y="56">1</text>
+<rect class="solid paper" x="173.4" y="98" width="78.2" height="34"/>
+<rect class="wash light" x="173.4" y="98" width="78.2" height="34"/>
+<rect class="line light" x="173.4" y="98" width="78.2" height="34"/>
+<text class="middle strong light" x="212.5" y="120">1</text>
+<rect class="solid paper" x="324.6" y="162" width="86.9" height="34"/>
+<rect class="wash light" x="324.6" y="162" width="86.9" height="34"/>
+<rect class="line light" x="324.6" y="162" width="86.9" height="34"/>
+<text class="middle strong light" x="368" y="184">1</text>
+<path class="line thin quiet" d="M125.5 68L170.4 94.4"/>
+<path class="solid quiet" d="M176.4 98L168.9 97L171.9 91.9Z"/>
+<path class="line thin quiet" d="M251.6 132L320.1 159.4"/>
+<path class="solid quiet" d="M326.6 162L319 162.1L321.2 156.7Z"/>
+<rect class="solid paper" x="173.4" y="34" width="31.3" height="34"/>
+<rect class="wash view" x="173.4" y="34" width="31.3" height="34"/>
+<rect class="line view" x="173.4" y="34" width="31.3" height="34"/>
+<text class="middle strong view" x="189.1" y="56">2</text>
+<rect class="solid paper" x="251.6" y="98" width="78.2" height="34"/>
+<rect class="wash view" x="251.6" y="98" width="78.2" height="34"/>
+<rect class="line view" x="251.6" y="98" width="78.2" height="34"/>
+<text class="middle strong view" x="290.7" y="120">2</text>
+<rect class="solid paper" x="411.4" y="162" width="22.6" height="34"/>
+<rect class="wash view" x="411.4" y="162" width="22.6" height="34"/>
+<rect class="line view" x="411.4" y="162" width="22.6" height="34"/>
+<text class="middle strong view" x="422.7" y="184">2</text>
+<path class="line thin quiet" d="M203.7 68L248.6 94.4"/>
+<path class="solid quiet" d="M254.6 98L247.1 97L250.1 91.9Z"/>
+<path class="line thin quiet" d="M329.8 132L406.8 159.6"/>
+<path class="solid quiet" d="M413.4 162L405.8 162.4L407.8 156.9Z"/>
+<rect class="solid paper" x="251.6" y="34" width="31.3" height="34"/>
+<rect class="wash light" x="251.6" y="34" width="31.3" height="34"/>
+<rect class="line light" x="251.6" y="34" width="31.3" height="34"/>
+<text class="middle strong light" x="267.2" y="56">3</text>
+<rect class="solid paper" x="329.8" y="98" width="78.2" height="34"/>
+<rect class="wash light" x="329.8" y="98" width="78.2" height="34"/>
+<rect class="line light" x="329.8" y="98" width="78.2" height="34"/>
+<text class="middle strong light" x="368.9" y="120">3</text>
+<path class="line thin quiet" d="M281.9 68L326.7 94.4"/>
+<path class="solid quiet" d="M332.8 98L325.3 97L328.2 91.9Z"/>
+<rect class="line thin dash quiet" x="127.5" y="34" width="44.9" height="34"/>
+<text class="small quiet middle" x="150" y="55">waits</text>
+<rect class="wash view" x="64" y="250" width="12" height="10"/>
+<rect class="line view thin" x="64" y="250" width="12" height="10"/>
+<text class="small" x="82" y="260">frame slot 0</text>
+<rect class="wash light" x="186" y="250" width="12" height="10"/>
+<rect class="line light thin" x="186" y="250" width="12" height="10"/>
+<text class="small" x="204" y="260">frame slot 1</text>
+</svg>

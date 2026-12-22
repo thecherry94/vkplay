@@ -20,6 +20,10 @@ Capitalised kind: {{Code: src/fake.cpp#good}}
 
 Only one closing brace: {{code: src/fake.cpp#good}
 
+A drawing that does not exist: {{diagram: diagrams/none.svg}}
+
+A drawing outside its folder: {{diagram: figures/drawn.svg}}
+
 ## Checking it
 
 The end marker comes before the begin marker: {{code: src/fake.cpp#reversed}}

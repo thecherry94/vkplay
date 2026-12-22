@@ -23,6 +23,8 @@ set(expected
     "{{code:src/fake.cpp#good}}"       # no space after the colon
     "{{cdoe: src/fake.cpp#good}}"      # misspelt kind
     "{{Code: src/fake.cpp#good}}"      # capitalised kind
+    "diagram 'diagrams/none.svg' does not exist"   # a drawing that is not there
+    "diagram 'figures/drawn.svg' does not exist"   # there, but in the wrong folder
     "{{code: src/fake.cpp#good}"       # one closing brace
     "'reversed'"                       # end marker before begin marker
     "'prose'"                          # markers only in a sentence

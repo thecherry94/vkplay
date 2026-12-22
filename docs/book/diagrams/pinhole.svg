@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 164">
+<path class="line thin dash quiet" d="M34 108L436 108"/>
+<path class="line view" d="M165.6 108L165.6 32"/>
+<path class="line view" d="M160.6 32L170.6 32"/>
+<path class="line view" d="M160.6 108L170.6 108"/>
+<text class="view middle" x="165.6" y="23">image</text>
+<path class="line thin light" d="M34 108L224 32"/>
+<path class="line light" d="M224 108L224 32"/>
+<circle class="solid light" cx="224" cy="32" r="4"/>
+<circle class="solid light" cx="165.6" cy="55.3" r="4"/>
+<text class="small light" x="220" y="23">1 m high</text>
+<text class="middle light" x="224" y="128">w = 2.5</text>
+<text class="small end light" x="156.6" y="50.3">0.69</text>
+<path class="line thin normal" d="M34 108L414 32"/>
+<path class="line normal" d="M414 108L414 32"/>
+<circle class="solid normal" cx="414" cy="32" r="4"/>
+<circle class="solid normal" cx="165.6" cy="81.7" r="4"/>
+<text class="small normal end" x="426" y="23">1 m high</text>
+<text class="middle normal" x="414" y="128">w = 5</text>
+<text class="small end normal" x="156.6" y="76.7">0.35</text>
+<path class="solid" d="M40 108L22 99L22 117Z"/>
+<text x="20" y="136">eye</text>
+<text class="small quiet middle" x="270" y="156">distance along the viewing direction</text>
+</svg>

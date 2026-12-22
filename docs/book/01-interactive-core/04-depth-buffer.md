@@ -18,7 +18,8 @@ all triangles, every pixel shows the nearest surface.
 
 ## The details
 
-**Reversed.** Following the projection chapter, nearer means a *greater*
+**Reversed.** Following the [projection
+chapter](02-projection-reversed-z.md), nearer means a *greater*
 depth value. The buffer is cleared to 0 (infinitely far), and the test
 passes when the new value is greater or equal.
 
@@ -29,18 +30,19 @@ the picture's size, so the scene recreates it whenever the foundation
 reports a new size. The foundation guarantees the GPU is idle at that
 moment, so the old image can be destroyed at once.
 
-**Not every renderer needs one** (a path tracer finds the nearest
-surface per ray instead), which is why the scene owns it and not the
-foundation.
+**Not every renderer needs one** ([a
+ray](../03-first-rays/01-acceleration-structures.md) finds the nearest surface
+by itself), which is why the scene owns it and not the foundation.
 
 **Nothing is kept between frames.** Each frame starts from "undefined"
 contents, clears, and does not store the result afterwards. Telling the
 GPU that old contents are not needed and new ones need not be kept lets
 it skip work, which matters most on tile-based GPUs.
 
-**The pipeline must know.** Depth test, depth write and the depth format
-are part of the pipeline. A pipeline built without a depth format cannot
-be used while a depth image is bound, and the reverse.
+**The pipeline must know.** Depth test, depth write and the depth format are
+part of the pipeline, which the [next chapter](05-pipelines.md) takes apart. A
+pipeline built without a depth format cannot be used while a depth image is
+bound, and the reverse.
 
 **Early testing.** Because our fragment shaders do not change depth, the
 GPU can test before running them and skip the shading of hidden
@@ -57,7 +59,7 @@ Using it in a frame:
 
 {{code: src/scenes/shapes/shapes_scene.cpp#depth-use}}
 
-The pipeline side is in the pipelines chapter
+The pipeline side is explained in the [next chapter](05-pipelines.md)
 ({{code: src/base/pipeline.cpp#pipeline-state}}).
 
 ## Checking it

@@ -18,7 +18,8 @@ Four objects, created once at start-up and passed around as one struct
 - The **physical device** is one GPU as the driver describes it. A laptop
   typically has two (integrated and discrete); we choose.
 - The **device** is our session with that GPU: the features we enabled
-  and the queues we may submit work to.
+  and the *queues* we may submit work to. A queue is where the GPU takes
+  its work from: a list of commands goes in, the GPU carries it out.
 - The **allocator** hands out GPU memory for buffers and images. Vulkan
   only offers raw memory blocks; dividing them up is left to the
   application. We use the Vulkan Memory Allocator (VMA) library for that.
@@ -38,7 +39,9 @@ fallbacks: dynamic rendering, synchronization2, push descriptors and the
 rest of the modern feature set can simply be assumed.
 
 **Choosing the GPU.** A GPU qualifies if it reports Vulkan 1.4, has the
-swapchain extension, and has a queue family that can both draw and
+swapchain extension (a *swapchain* is what gets pictures onto a window,
+see [Frames and the swapchain](04-frames-and-swapchain.md)), and has a
+queue family, a group of queues of one kind, that can both draw and
 present to a window. Among those, a discrete GPU beats an integrated one.
 `--gpu` overrides: all digits means an index, anything else a
 case-insensitive part of the name. Every GPU is logged with the reason if
@@ -89,8 +92,8 @@ code 1 and names the selector).
 
 ## What went wrong
 
-**The first triangle failed validation because of a feature nobody
-thought of.** The very first render reported
+**The [first triangle](03-first-triangle.md) failed validation because of a
+feature nobody thought of.** The very first render reported
 
     vkCreateShaderModule(): SPIR-V Capability DrawParameters was declared,
     but ... shaderDrawParameters ... is not enabled

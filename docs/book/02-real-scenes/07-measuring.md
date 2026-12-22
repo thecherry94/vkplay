@@ -13,13 +13,14 @@ The GPU has a clock. A command can ask it to write the current time into
 a small buffer. One such *timestamp* before a piece of work and one
 after it, and the difference is what that work cost.
 
-The GPU runs behind the CPU, so the answer is not available when the
-question is asked. It is read when the frame has finished, two frames
-later in our case, just before its slot is reused. By then its fence has
-been waited for anyway, so reading costs no extra wait.
+The GPU runs behind the CPU, so the answer is not available when the question
+is asked. It is read when the frame has finished, two [frames
+later](../00-foundation/04-frames-and-swapchain.md) in our case, just before
+its slot is reused. By then its fence has been waited for anyway, so reading
+costs no extra wait.
 
 A *benchmark* is then a fixed situation (scene, camera, size) rendered
-many times without a window, and a summary of the times.
+many times [without a window](01-without-a-window.md), and a summary of the times.
 
 ## The details
 
@@ -39,7 +40,8 @@ for part of the other.
 **Median, not mean.** Now and then a frame takes much longer because the
 system did something else. One such frame shifts a mean and leaves the
 median alone. The 95th percentile stands next to it because those slow
-frames are what a player feels as stutter.
+frames are what a player feels as stutter. What neither number can show
+is the subject of the [next chapter](08-even-motion.md).
 
 **Warm-up.** The first 30 frames are rendered and not counted: clocks
 are still rising and caches are cold.

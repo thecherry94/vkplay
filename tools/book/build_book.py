@@ -22,6 +22,7 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
+import book_diagram
 import book_markdown as md
 from book_highlight import highlight, language_of
 
@@ -35,7 +36,7 @@ STAMP = ".vkplay-book"   # marks a folder this script may empty
 
 # Emphasised words that are not terms. The glossary is made from the bold and
 # italic words of "Why", "The idea" and "The details"; these would be noise.
-NOT_TERMS = set("""acquired after and and its neighbours before drawing enters error format greater id later layout
+NOT_TERMS = set("""acquired after and and its neighbours before drawing enters error format greater id later
 materials meshes metal none number present-ready opaque recording reflect reflected required resources smooth
 sponza damaged helmet top validation view why""".split()) | {
     "and its neighbours", "damaged helmet", "metal-rough spheres", "khronos pbr neutral", "per frame", "per object",
@@ -156,6 +157,7 @@ class Book:
         self.parts = []
         self.captions = {}
         self.figures = {}            # target -> bytes
+        self.diagrams = {}           # target -> SVG markup, or None if it was refused
         self.sources = {}
         self.first_shown = {}        # (path, region) -> (chapter, anchor)
         self.git = Git(repo_dir)
@@ -224,16 +226,19 @@ class Book:
             self.problem("toc.md", 0, "lists no chapters")
 
     def read_captions(self):
-        """captions.md: a table with file, caption and description (alt text)."""
+        """captions.md: a table with file, caption and description (alt text).
+        A bare name is a picture in figures/, diagrams are written diagrams/x.svg."""
         path = self.dir / "captions.md"
         if not path.is_file():
             return
         for number, line in enumerate(self.read_text(path, "captions.md").splitlines(), 1):
             cells = md._split_row(line) if line.startswith("|") else []
-            if len(cells) == 3 and cells[0].endswith(".png"):
-                self.captions["figures/" + cells[0]] = (cells[1], cells[2])
-                if not (self.dir / "figures" / cells[0]).is_file():
-                    self.problem("captions.md", number, f"figure '{cells[0]}' does not exist")
+            if len(cells) != 3 or not cells[0].endswith((".png", ".svg")):
+                continue
+            target = cells[0] if "/" in cells[0] else "figures/" + cells[0]
+            self.captions[target] = (cells[1], cells[2])
+            if not (self.dir / target).is_file():
+                self.problem("captions.md", number, f"figure '{cells[0]}' does not exist")
 
     def inside(self, base, target):
         """The path of `target` below `base`, or None if it leads elsewhere."""
@@ -256,6 +261,23 @@ class Book:
         if target not in self.captions:
             self.warnings.append(f"figure '{target}' has no line in captions.md")
         return True
+
+    def load_diagram(self, target, where, line):
+        """The SVG of a diagram, checked and ready to stand inside a page."""
+        if target not in self.diagrams:
+            self.diagrams[target] = None
+            path = self.inside(self.dir, target)
+            if path is None or not re.fullmatch(r"diagrams/[\w-]+\.svg", target) or not path.is_file():
+                self.problem(where, line, f"diagram '{target}' does not exist (expected diagrams/name.svg)")
+                return None
+            text, description = self.captions.get(target, ("", ""))
+            if not text or not description:
+                self.problem(where, line, f"diagram '{target}' needs a caption and a description in captions.md")
+            try:
+                self.diagrams[target] = book_diagram.to_markup(self.read_text(path, target), description or target)
+            except book_diagram.DiagramError as error:
+                self.problem(target, 0, str(error))
+        return self.diagrams[target]
 
     def listing(self, kind, target, anchor):
         path, region = target, None
@@ -354,8 +376,8 @@ class ChapterHost:
         return listing
 
     def inline_reference(self, kind, target, line):
-        if kind == "figure":
-            self.problem(line, "a {{figure:}} stands on a line of its own")
+        if kind in ("figure", "diagram"):
+            self.problem(line, f"a {{{{{kind}:}}}} stands on a line of its own")
             return ""
         listing = self.load(kind, target, line)
         if not listing:
@@ -370,6 +392,10 @@ class ChapterHost:
     def block_reference(self, kind, target, line):
         if kind == "figure":
             return self.figure(target, line)
+        if kind == "diagram":
+            markup = self.book.load_diagram(target, self.chapter.path, line)
+            under = md.typeset(self.book.captions.get(target, ("", ""))[0])
+            return f'<figure class="picture diagram">{markup}<figcaption>{under}</figcaption></figure>\n' if markup else ""
         listing = self.load(kind, target, line)
         return self.show(listing) if listing else ""
 
@@ -502,7 +528,8 @@ def glossary(book):
         blocks = md.parse_blocks(list(enumerate(chapter.source.split("\n"), 1)), lambda *_: None)
         for block in blocks:
             if block[0] == "heading":
-                section = block[3]
+                if block[2] <= 2:                # a subsection belongs to its section
+                    section = block[3]
             elif not front and section in ("Why", "The idea", "The details"):
                 visit([block], chapter, False)
             elif front and block[0] == "list" and all(re.match(r"(?:\w+ ){0,2}\*\*", i[0][2]) for i in block[4]

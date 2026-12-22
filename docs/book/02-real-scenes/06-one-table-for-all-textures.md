@@ -2,12 +2,12 @@
 
 ## Why
 
-In step 1 every object was drawn after binding its own texture. With
-three objects that is nothing. A real scene has hundreds of materials
-with up to five textures each, and every change of binding costs time.
-Worse, ray tracing cannot work that way at all: a ray may hit any object,
-and the shader must reach that object's textures without anyone having
-bound them.
+In [step 1](../01-interactive-core/07-binding-data.md) every object was drawn
+after binding its own texture. With three objects that is nothing. A real
+scene has hundreds of materials with up to five textures each, and every
+change of binding costs time. Worse, ray tracing cannot work that way at all:
+a ray may hit any object, and the shader must reach that object's textures
+without anyone having bound them.
 
 ## The idea
 
@@ -21,12 +21,12 @@ truth.
 
 ## The details
 
-**The table** is a descriptor array of 4096 entries. Two relaxations
-make it practical: entries may be empty as long as no shader reads them,
-and entries may be added while the GPU is using the table. Entry 0 is a
-white pixel, so a material without a texture multiplies by 1 and the
-shader needs no special case. (For normal maps there is one: 0 means
-"none".)
+**The table** is a descriptor array of 4096 entries. Two relaxations make it
+practical: entries may be empty as long as no shader reads them, and entries
+may be added while the GPU is using the table. Entry 0 is a white pixel, so a
+material without a texture multiplies by 1 and the shader needs no special
+case. (For [normal maps](03-normal-maps-and-occlusion.md) there is one: 0
+means "none".)
 
 **Buffer addresses.** A buffer can be asked for its address, and a
 shader can use that address like a pointer. Each draw gets four of them:
@@ -44,7 +44,8 @@ leaves have two sides) and which winding is the front.
 **Mirrored objects.** Scenes save work by placing a mirrored copy: a
 scale of −1. That turns every triangle's winding around, so the front
 face setting is switched for them. It must also mirror the normal map's
-directions, which happens by itself if the bitangent is built *before*
+directions, which happens by itself if the
+[bitangent](03-normal-maps-and-occlusion.md#the-details) is built *before*
 the transform and then transformed.
 
 **Holes.** Leaves and fences are flat sheets with a mask. The shader
@@ -72,7 +73,7 @@ What the fragment shader makes of the material's textures:
 {{code: src/scenes/model/model.slang#surface}}
 
 Light at a point (in step 2 this was part of the same shader; since step
-3 a pass of its own, see "The G-buffer"):
+3 a pass of its own, see [The G-buffer](../03-first-rays/02-g-buffer.md)):
 
 {{code: src/scenes/model/lighting.slang#lighting}}
 
@@ -98,21 +99,22 @@ nothing along its normal. The top row: half in the sky's shadow
 (occlusion), a glowing strip, a normal map of strength zero, one on a
 mirrored tangent, a squashed sphere, and a texture repeated twice.
 
-`model_lit_content` asserts all of this by colour. `model_roughness`
-(`--set view=3`) and `model_metallic` (`view=4`) render the material values
-themselves and check them to within 3 of 255: roughness 0.15 and, from a
-texture, 0.8; metalness 1, 1 and 0. Swapped channels would show. `model_selftest` resizes and minimises the window under
-validation.
+`model_lit_content` asserts all of this by colour. `model_roughness` (`--set
+view=3`) and `model_metallic` (`view=4`) render the material values themselves
+and check them to within 3 of 255: roughness 0.15 and, from a texture, 0.8;
+metalness 1, 1 and 0. Swapped channels would show. `model_selftest` resizes
+and minimises the window under validation.
 
 ## What went wrong
 
-**The same trap as the first triangle.** The first run failed
-validation: `SPIR-V Capability DemoteToHelperInvocation was declared`,
-but the feature was not enabled. Slang compiles `discard` to the newer
-"demote" instruction, which keeps the discarded pixel running as a helper,
-so that its neighbours can still work out how coarse a texture to read. As with the vertex index in step 0, the
-shader compiler decides which device features are needed, and only
-validation says so.
+**The same trap as the first triangle.** The first run failed validation:
+`SPIR-V Capability DemoteToHelperInvocation was declared`, but the feature was
+not enabled. Slang compiles `discard` to the newer "demote" instruction, which
+keeps the discarded pixel running as a helper, so that its neighbours can
+still work out how coarse a texture to read. As with the [vertex index in step
+0](../00-foundation/02-instance-and-device.md#what-went-wrong), the shader
+compiler decides which device features are needed, and only validation says
+so.
 
 **Tests that saw almost nothing.** A reviewer broke the renderer on
 purpose in 21 ways, one at a time: the light from the sky removed or

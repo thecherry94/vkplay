@@ -7,9 +7,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_diagram  # noqa: E402
 import book_markdown as md  # noqa: E402
 import book_math  # noqa: E402
 import build_book  # noqa: E402
+import make_diagrams  # noqa: E402
 from book_highlight import highlight  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (64).to_bytes(4, "big") + (32).to_bytes(4, "big") + b"\x08\x02\0\0\0"
@@ -173,6 +175,37 @@ class Highlighting(unittest.TestCase):
                 self.assertEqual(line.count("<span"), line.count("</span>"))
 
 
+SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 90">%s</svg>'
+
+
+class Diagrams(unittest.TestCase):
+    def test_shapes_and_text_pass(self):
+        markup = book_diagram.to_markup(SVG % '<g class="view"><path class="line" d="M1 2 L3,-4e-1Z"/>'
+                                        '<text x="1">a &lt; b</text></g><!-- a note -->', 'A "sketch"')
+        self.assertIn('aria-label="A &quot;sketch&quot;"', markup)
+        self.assertIn('<path class="line" d="M1 2 L3,-4e-1Z"></path><text x="1">a &lt; b</text>', markup)
+        self.assertNotIn("note", markup)
+
+    def test_everything_else_is_refused(self):
+        for inside in ("<script>x</script>", "<style>x</style>", '<g id="a"/>', '<g onclick="x"/>', '<g style="x"/>',
+                       '<image href="x.png"/>', "<foreignObject/>", '<a href="x"/>', '<g class="none"/>',
+                       '<rect fill="red"/>', '<rect fill="url(#a)"/>', '<g transform="url(x:y)"/>', "<g>", "<svg/>",
+                       '<use xmlns:l="http://www.w3.org/1999/xlink" l:href="#a"/>', "<g>" * 30 + "</g>" * 30):
+            with self.assertRaises(book_diagram.DiagramError, msg=inside):
+                book_diagram.to_markup(SVG % inside, "x")
+        for whole in ("", "<p>x</p>", '<svg viewBox="0 0 440 9"/>', SVG.replace("440", "500") % "",
+                      '<!DOCTYPE svg [<!ENTITY a "b">]>' + SVG % "&a;"):
+            with self.assertRaises(book_diagram.DiagramError, msg=whole):
+                book_diagram.to_markup(whole, "x")
+
+    def test_computed_diagrams_are_up_to_date(self):
+        """The committed drawings are what the formulas give today."""
+        folder = Path(__file__).resolve().parents[2] / "docs/book/diagrams"
+        for name, drawing in make_diagrams.all_diagrams().items():
+            self.assertEqual((folder / name).read_text(encoding="utf-8"), drawing,
+                             f"{name}: run tools/book/make_diagrams.py")
+
+
 class WholeBook(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix="book_test_")
@@ -244,6 +277,22 @@ class WholeBook(unittest.TestCase):
         self.assertEqual(files["figures/a.png"], PNG)
         self.assertIn("data:image/png;base64,", files["print.html"])
 
+    def test_diagram(self):
+        self.put("book/diagrams/d.svg", SVG % '<text x="1" y="9">w = 2</text>')
+        self.refuse("{{diagram: diagrams/d.svg}}", "needs a caption")
+        self.put("book/captions.md", "| diagrams/d.svg | A caption | What it <shows> |\n")
+        self.first("{{diagram: diagrams/d.svg}}")
+        files = self.pages()
+        for name in ("00-x-01-a.html", "print.html"):
+            self.assertIn('role="img" aria-label="What it &lt;shows&gt;"><text x="1" y="9">w = 2</text></svg>'
+                          "<figcaption>A caption</figcaption>", files[name])
+        self.refuse("{{diagram: diagrams/none.svg}}", "does not exist")
+        self.refuse("{{diagram: src/a.cpp}}", "does not exist")
+        self.refuse("In a line {{diagram: diagrams/d.svg}}", "line of its own")
+        self.put("book/diagrams/d.svg", SVG % "<script/>")
+        self.first("{{diagram: diagrams/d.svg}}")
+        self.assertIn("<script> is not allowed", "\n".join(self.build()[1]))
+
     def test_print_file_stands_alone(self):
         text = self.pages()["print.html"]
         for link in re.findall(r'(?:src|href)="([^"]*)"|url\(([^)]*)\)', text):
@@ -288,10 +337,12 @@ class WholeBook(unittest.TestCase):
         self.assertTrue(any(r[4] and "int a = 1;" in r[3] for r in rows))
 
     def test_glossary(self):
-        self.first("Text.\n\n## The details\n\nBefore. A **fence** lets the CPU wait. After.\n\n**A run-in head.** More.")
+        self.first("Text.\n\n## The details\n\nBefore. A **fence** lets the CPU wait. After.\n\n**A run-in head.** More.\n\n"
+                   "### Below\n\nA **semaphore** orders work.")
         page = self.pages()["glossary.html"]
         self.assertIn("<dt>Fence</dt><dd>A fence lets the CPU wait. ", page)
         self.assertNotIn("run-in", page)
+        self.assertIn("<dt>Semaphore</dt>", page)
 
     def test_foreign_folder_is_left_alone(self):
         self.put("out/precious.txt", "keep me")

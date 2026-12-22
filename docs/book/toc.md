@@ -11,8 +11,8 @@
 
 1. [The loop: build, render, look](00-foundation/01-the-loop.md)
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
-3. [Frames and the swapchain](00-foundation/03-frames-and-swapchain.md)
-4. [The first triangle](00-foundation/04-first-triangle.md)
+3. [The first triangle](00-foundation/03-first-triangle.md)
+4. [Frames and the swapchain](00-foundation/04-frames-and-swapchain.md)
 5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
 
 ## Part 1 — Interactive core
@@ -21,10 +21,10 @@
 
 1. [The camera](01-interactive-core/01-camera.md)
 2. [Projection and reversed depth](01-interactive-core/02-projection-reversed-z.md)
-3. [Pipelines](01-interactive-core/03-pipelines.md)
-4. [Meshes](01-interactive-core/04-meshes.md)
-5. [Textures and mipmaps](01-interactive-core/05-textures-and-mipmaps.md)
-6. [The depth buffer](01-interactive-core/06-depth-buffer.md)
+3. [Meshes](01-interactive-core/03-meshes.md)
+4. [The depth buffer](01-interactive-core/04-depth-buffer.md)
+5. [Pipelines](01-interactive-core/05-pipelines.md)
+6. [Textures and mipmaps](01-interactive-core/06-textures-and-mipmaps.md)
 7. [Getting data to shaders](01-interactive-core/07-binding-data.md)
 8. [First light](01-interactive-core/08-simple-lighting.md)
 9. [A panel on screen, a hand on the camera](01-interactive-core/09-debug-ui.md)
@@ -34,13 +34,15 @@
 {{figure: figures/02-test-scene.png}}
 
 1. [Rendering without a window](02-real-scenes/01-without-a-window.md)
-2. [Measuring the GPU](02-real-scenes/02-measuring.md)
-3. [Physically based materials](02-real-scenes/03-physically-based-materials.md)
+2. [Physically based materials](02-real-scenes/02-physically-based-materials.md)
+3. [Normal maps and occlusion](02-real-scenes/03-normal-maps-and-occlusion.md)
 4. [HDR and tone mapping](02-real-scenes/04-hdr-and-tone-mapping.md)
 5. [Loading a real scene](02-real-scenes/05-loading-gltf.md)
 6. [One table for all textures](02-real-scenes/06-one-table-for-all-textures.md)
-7. [Drawing only what is in view](02-real-scenes/07-view-culling.md)
-8. [Real scenes, measured](02-real-scenes/08-a-real-scene.md)
+7. [Measuring the GPU](02-real-scenes/07-measuring.md)
+8. [Even motion](02-real-scenes/08-even-motion.md)
+9. [Drawing only what is in view](02-real-scenes/09-view-culling.md)
+10. [Real scenes, measured](02-real-scenes/10-a-real-scene.md)
 
 ## Part 3 — First rays
 
@@ -48,5 +50,5 @@
 
 1. [Acceleration structures](03-first-rays/01-acceleration-structures.md)
 2. [The G-buffer](03-first-rays/02-g-buffer.md)
-3. [Shadows, and how to prove them right](03-first-rays/03-shadows-and-proof.md)
-4. [Even motion](03-first-rays/04-even-motion.md)
+3. [Shadows by ray](03-first-rays/03-shadows-by-ray.md)
+4. [Proving a picture right](03-first-rays/04-proving-a-picture-right.md)

@@ -7,6 +7,7 @@
 #                                              "book-begin: projection" and "book-end: projection"
 #   {{file: src/scenes/triangle/triangle.slang}}   a whole file
 #   {{figure: figures/00-triangle.png}}            a picture, relative to docs/book
+#   {{diagram: diagrams/pinhole.svg}}              a drawing, relative to docs/book
 if(NOT DEFINED BOOK_DIR OR NOT DEFINED REPO_DIR)
     message(FATAL_ERROR "book_check.cmake needs -DBOOK_DIR=... and -DREPO_DIR=...")
 endif()
@@ -98,15 +99,15 @@ foreach(chapter ${chapters})
         endif()
     endforeach()
 
-    string(REGEX MATCHALL "{{(code|file|figure): [^}\n]+}}" refs "${text}")
+    string(REGEX MATCHALL "{{(code|file|figure|diagram): [^}\n]+}}" refs "${text}")
 
     # Anything else that starts like a reference is a mistake: a misspelt
     # kind, a missing space, a missing brace. Remove the good ones and see
     # what is left.
-    string(REGEX REPLACE "{{(code|file|figure): [^}\n]+}}" "" leftover "${text}")
+    string(REGEX REPLACE "{{(code|file|figure|diagram): [^}\n]+}}" "" leftover "${text}")
     string(REGEX MATCHALL "{{[^\n]*" strays "${leftover}")
     foreach(stray ${strays})
-        problem("${chapter}: '${stray}' is not a reference (expected {{code: path#region}}, {{file: path}} or {{figure: path}})")
+        problem("${chapter}: '${stray}' is not a reference (expected {{code: path#region}}, {{file: path}}, {{figure: path}} or {{diagram: path}})")
     endforeach()
 
     foreach(ref ${refs})
@@ -118,6 +119,10 @@ foreach(chapter ${chapters})
         if(kind STREQUAL "figure")
             if(NOT EXISTS "${BOOK_DIR}/${target}")
                 problem("${chapter}: figure '${target}' does not exist")
+            endif()
+        elseif(kind STREQUAL "diagram")
+            if(NOT target MATCHES "^diagrams/[A-Za-z0-9_-]+[.]svg$" OR NOT EXISTS "${BOOK_DIR}/${target}")
+                problem("${chapter}: diagram '${target}' does not exist (expected diagrams/name.svg)")
             endif()
         elseif(kind STREQUAL "file")
             if(NOT EXISTS "${REPO_DIR}/${target}" OR IS_DIRECTORY "${REPO_DIR}/${target}")

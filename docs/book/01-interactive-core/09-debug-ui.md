@@ -32,7 +32,7 @@ keyboard.
 
 **The fly camera.** Hold the right mouse button and move the mouse to
 look; W A S D to move, E and Q up and down, Shift for 4×; the wheel
-changes speed. The maths is in the camera chapter; this chapter adds the
+changes speed. The maths is in [The camera](01-camera.md); this chapter adds the
 glue to the window system.
 
 ## The details
@@ -47,9 +47,8 @@ same image with the format `R8G8B8A8_UNORM`, which stores values
 unchanged. An image that will be viewed in more than one format must say
 so when it is created (`MUTABLE_FORMAT`), with the list of formats.
 
-**Layout for the image, not the window.** In screenshot mode there is
-no window. The UI is laid
-out for the image's size.
+**Layout for the image, not the window.** In screenshot mode there is no
+window. The UI is laid out for the image's size.
 
 **Screenshots stay reproducible.** In a screenshot the UI is off unless
 `--ui` is given; with it, the UI gets no input, a fixed time step and no
@@ -59,9 +58,9 @@ In a real window the UI is scaled by the monitor's DPI factor, because a
 13-pixel font on a high-density laptop screen is unreadable.
 
 **An abandoned frame.** The UI for a frame is built before the frame is
-recorded. If the frame is then dropped because the swapchain went out of
-date, the UI's frame must still be closed, or the library rightly
-complains at the next one.
+recorded. If the frame is then dropped because the swapchain went [out of
+date](../00-foundation/04-frames-and-swapchain.md#the-details), the UI's frame
+must still be closed, or the library rightly complains at the next one.
 
 **Buffers per frame in flight.** The backend keeps its vertex buffers
 for a number of frames before reusing them; it is told one more than
@@ -144,19 +143,20 @@ decoding, mip levels made without filtering, the UI drawn through the
 sRGB view, the cube's texture mirrored), and every test still passed.
 The checks asserted "differs", "is even", "changed inside the panel",
 never an actual colour. They now assert the values derived in the
-chapters: ground squares 179 and 71, distant ground 139, the cube's
+chapters: ground squares 179 and 71, [distant ground
+139](06-textures-and-mipmaps.md#checking-it), the cube's
 top-left cell (32, 65, 99), green growing to the right and blue
 downwards, the panel's title bar (41, 74, 122). Re-broken the same way,
 four tests fail. A check that has never been seen to fail on a wrong
 picture has not been tested.
 
-**Beyond that, nothing unexpected, and that needs a note of its own.** The UI backend's
-interface changes between releases (fields of its setup structure were
-moved in 2025, texture handling was reworked). Code written from memory
+**Beyond that, nothing unexpected, and that needs a note of its own.** The UI
+backend's interface changes between releases (fields of its setup structure
+were moved in 2025, texture handling was reworked). Code written from memory
 of an older version would not have compiled, or worse, would have. The
-backend's header for exactly the pinned version was read before any
-code was written against it. For third-party code that moves this fast,
-that is the method, not a precaution.
+backend's header for exactly the pinned version was read before any code was
+written against it. For third-party code that moves this fast, that is the
+method, not a precaution.
 
 ## Further reading
 
