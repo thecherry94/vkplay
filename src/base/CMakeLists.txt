@@ -197,7 +197,7 @@ endforeach()
 # The material shaders once more without a GPU, translated to C++.
 foreach(test pbr pbr_sample)
     vkplay_shader_on_cpu(test_${test} tests/test_pbr_probe.slang evaluate furnace sample_many sample_given add_up_cells
-        numbers)
+        numbers bent)
     add_test(NAME ${test}_on_cpu COMMAND test_${test} --cpu)
     set_tests_properties(${test}_on_cpu PROPERTIES TIMEOUT 120)
 endforeach()

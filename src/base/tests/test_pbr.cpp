@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <random>
 #include <utility>
 #include <vector>
 
@@ -262,6 +263,61 @@ void never_returns_more_light_than_it_receives(Gpu* gpu)
     }
 }
 
+// seen_normal: what a bump mirrors to rises at least a quarter as steeply as
+// the viewer; bumps that do so already stay as they are; and it never jumps:
+// two normals that differ by rounding must not become different ones.
+void bumps_are_turned_evenly(Gpu* gpu)
+{
+    std::mt19937 random(5);
+    std::normal_distribution<float> any;
+    const auto some = [&] { return glm::vec3(any(random), any(random), any(random)); };
+    constexpr float kStep = 1e-4f;
+    std::vector<Query> queries;     // in pairs: a normal, and one beside it
+    for (int i = 0; i < 30000; ++i) {
+        const glm::vec3 plane = glm::normalize(some());
+        glm::vec3 v = glm::normalize(some());
+        if (glm::dot(plane, v) < 0) v = -v;
+        glm::vec3 n = some();
+        if (i % 3 == 1) n = -plane + some() * std::pow(10.0f, -float(i % 7));    // into the triangle
+        if (i % 3 == 2) n -= plane * (glm::dot(plane, n) + 1e-4f * any(random)); // along it
+        n = glm::normalize(n);
+        queries.push_back({{v, 0}, {plane, 0}, {}, {n, 0}});
+        queries.push_back({{v, 0}, {plane, 0}, {}, {glm::normalize(n + kStep * glm::normalize(some())), 0}});
+    }
+    std::vector<glm::vec4> results;
+    const auto count = static_cast<uint32_t>(queries.size());
+    if (!probe_run(gpu, PROBE(bent), queries, (count + 63) / 64, count, count, results)) {
+        std::printf("FAIL cannot run the probe\n");
+        ++g_failures;
+        return;
+    }
+    // A cosine near 1 is rounded by 6e-8, which moves its angle by up to 2.4e-4
+    // and what is mirrored by twice as much.
+    constexpr double kRounding = 5e-4;
+    int turned = 0, too_low = 0, touched = 0;
+    double widest = 0;
+    for (size_t i = 0; i < queries.size(); ++i) {
+        const glm::dvec3 v = glm::vec3(queries[i].v_roughness), plane = glm::vec3(queries[i].l_metallic), n = glm::vec3(queries[i].n), m = glm::vec3(results[i]);
+        const double viewer = glm::dot(plane, v);
+        const auto height = [&](glm::dvec3 of) { return 2 * glm::dot(of, v) * glm::dot(plane, of) - viewer; };
+        const bool fine = glm::dot(plane, n) > 0 && height(n) >= 0.25 * viewer;
+        turned += !fine;
+        if (!(std::abs(glm::length(m) - 1) < 1e-4 && glm::dot(plane, m) > 0 && height(m) > 0.25 * viewer - kRounding)) ++too_low;
+        if (fine && height(n) > 0.25 * viewer + kRounding && !(glm::length(m - n) < 1e-5)) ++touched;
+        // Seen so flat that the viewer hardly has a side, any rule turns quickly.
+        if (i % 2 == 0 && viewer > 0.1) {
+            const double apart = glm::length(glm::dvec3(glm::vec3(results[i + 1])) - m);
+            widest = std::max(widest, std::isfinite(apart) ? apart / kStep : 1e9);
+        }
+    }
+    std::printf("bumps: %d of %u normals turned, %d still too low, %d turned for nothing; a step in the normal becomes at most %.1f steps\n",
+                turned, count, too_low, touched, widest);
+    if (turned < 10000 || too_low > 0 || touched > 0 || widest > 30) {
+        std::printf("FAIL seen_normal\n");
+        ++g_failures;
+    }
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -270,5 +326,6 @@ int main(int argc, char** argv)
         fit_of_the_lost_light(gpu);   // first: the others use what it finds
         matches_reference_and_is_reciprocal(gpu);
         never_returns_more_light_than_it_receives(gpu);
+        bumps_are_turned_evenly(gpu);
     });
 }

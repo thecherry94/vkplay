@@ -107,8 +107,8 @@ $$
 h \cos 2a + s \sin 2a
 $$
 
-and setting this to h/4 gives 2a. The same is done to a normal that points into the
-triangle, wherever it mirrors to.
+and setting this to h/4 gives 2a. A normal that points into the triangle is folded out of
+it first, like a page.
 
 Now the same road returns 95 to 100 %. The price is some relief: seen that flat,
 half of its normals are turned, all those that lean away, by 14 to 18 degrees on
@@ -225,6 +225,14 @@ because a normal and its opposite mirror to the same direction. The independent 
 let them pass as well: it finds the same normal in another way, but the question it asks
 was thought up by the same head. The sheet with the wrong normals was
 added to `bumps`, lost all its light, and only then was the rule completed.
+
+**And completed badly.** At first such a normal was turned back at once, towards the side
+to which it leaned. If it points almost straight into the triangle, that side is
+decided by the last digit. A test for moving objects looks up the same
+hit in two ways, which agree to 0.0001, and suddenly got normals that were 0.55 apart. No picture
+had shown it. Folded out first, such a normal comes out next to the triangle's own and stays
+there. Now a test asks what every rule of this kind should be asked: does a small step in
+the input stay a small step? A step in the normal became 18 000 steps before, and at most 5 now.
 
 **A gap that is still open.** The tests check occlusion on a rough surface.
 When the renderer was broken once more in step 3, one breakage passed them

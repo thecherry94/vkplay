@@ -27,13 +27,19 @@ public struct Surface {
 // a bumpy road. So the direction that n mirrors to must rise from the
 // triangle at least a quarter as steeply as the viewer stands above it. If it
 // does not, n is turned towards the triangle's own normal, just far enough.
-// Nor may n point into the triangle: -n mirrors like n, so that is asked too.
+// A normal that points into the triangle is first folded out of it. Turned
+// back straight away it would jump: close to -plane, only rounding says to
+// which side it leans.
 // plane: that normal, on the side of v, the direction to the viewer.
 public float3 seen_normal(float3 n, float3 v, float3 plane)
 {
     const float viewer = dot(plane, v), least = 0.25 * viewer;
-    const float upright = dot(plane, n);
-    if (upright > 0 && 2 * dot(n, v) * upright - viewer >= least) return n;
+    float upright = dot(plane, n);
+    if (upright < 0) {
+        n -= 2 * upright * plane;
+        upright = -upright;
+    }
+    if (2 * dot(n, v) * upright - viewer >= least) return n;
     const float3 across = n - upright * plane;          // the way n leans
     const float length2 = dot(across, across);
     if (!(length2 > 1e-12)) return plane;
