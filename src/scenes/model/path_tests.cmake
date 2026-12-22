@@ -7,6 +7,7 @@ set(PATH_ROOM "path_scene;0,1.5,3.5,0,0")       # looking into the open room
 set(PATH_OBJECTS "test_scene;0,1.5,7,0,0")      # every kind of material
 set(PATH_NEAR "shadow_scene;-130.4,6.4,-100.3,45,-40")   # the tilted plane, far from the origin
 set(PATH_WIDE "shadow_scene;-5,4,-6,-139.4,-20.8")
+set(PATH_RELIEF "reference/relief;0,1.3,2.6,0,-14")      # normal maps on stretched and mirrored objects
 
 function(path_file out device name)
     set(${out} ${TEST_OUT}/path_${device}_${name}.png PARENT_SCOPE)
@@ -90,9 +91,10 @@ endforeach()
 
 # One bounce, no sky: what the G-buffer renderer shows with its shadows. One
 # sample is enough, because nothing is left to chance but the place in the
-# pixel. On the tilted plane far from the origin nothing may differ.
+# pixel. On the tilted plane far from the origin nothing may differ. (The
+# limit of `relief` is a guess, still to be confirmed on a GPU.)
 set(direct bounces=1 sky=0 exposure=-1 samples=1)
-foreach(case "objects;PATH_OBJECTS;0.3" "wide;PATH_WIDE;0.3" "room;PATH_ROOM;0.3" "near;PATH_NEAR;0.01")
+foreach(case "objects;PATH_OBJECTS;0.3" "wide;PATH_WIDE;0.3" "room;PATH_ROOM;0.3" "near;PATH_NEAR;0.01" "relief;PATH_RELIEF;0.3")
     list(GET case 0 name)
     list(GET case 1 place)
     list(GET case 2 allowed)

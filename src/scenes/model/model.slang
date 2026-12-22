@@ -32,16 +32,15 @@ VsOut vs_main(uint id : SV_VertexID)
 {
     const Instance instance = load_instance(push.instance);
     const Vertex v = load_vertex(push.vertices, instance, id);
-    const float3x3 linear = (float3x3)instance.world;
 
     VsOut o;
     const float3 world = to_world(push.instance, v.position_u.xyz);
     o.position = to_clip(push.frame.view_proj, world);
     o.from_camera = world - push.frame.view.camera.xyz;
-    o.normal = mul((float3x3)instance.normal, v.normal_v.xyz);
-    // Built before the transform, so that a mirrored object mirrors it too.
-    o.tangent = mul(linear, v.tangent.xyz);
-    o.bitangent = mul(linear, cross(v.normal_v.xyz, v.tangent.xyz) * v.tangent.w);
+    const TangentFrame f = tangent_frame(instance, v);
+    o.normal = f.normal;
+    o.tangent = f.tangent;
+    o.bitangent = f.bitangent;
     o.uv = float2(v.position_u.w, v.normal_v.w);
     return o;
 }

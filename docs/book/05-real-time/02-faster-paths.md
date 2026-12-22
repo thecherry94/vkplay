@@ -129,6 +129,11 @@ CPU. The bands must give the same picture as the reference bit for bit.
 
 {{code: src/scenes/model/path_tests.cmake#fast-tests}}
 
+That the two ways to a surface mean the same place, the same normals and the
+same axes of the normal map is a matter of the independent references too:
+fourteen of their pictures are traced on the CPU both ways
+(`path_cpu_reference_*_fast_0` and `_1`).
+
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
 against 70 million points, none of which was decided wrongly.
@@ -213,6 +218,14 @@ data through an address where the reference copies it. That second shader
 with nothing switched on was never measured. On top of the triangles the
 camera ray made things slower. So a switch has to be judged by turning it
 off while everything else is on, and the script now does that for each.
+
+**Nothing but rounding, except when stretched.** This chapter said from the
+start that triangles in one piece change nothing but rounding. On objects
+stretched unevenly they changed the picture by up to 43 % in one place,
+because the axes of the normal map were worked out in another order. The fast way
+was right and the reference wrong. The story is told where
+[normal maps](../02-real-scenes/03-normal-maps-and-occlusion.md#what-went-wrong)
+are.
 
 **Combinations that were not what they were called.** Some choices needed
 others and turned them on silently: the pipeline and the single shadow ray

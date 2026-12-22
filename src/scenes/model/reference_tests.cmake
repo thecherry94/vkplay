@@ -75,7 +75,7 @@ function(path_cpu_reference which name samples)
         PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote")
     set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED ${test})
 endfunction()
-foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 metals:256 rough:256
+foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 metals:256 rough:256
         sphere:1024 sphere1:1024 squares:1024 squares2:1024 panel:1024)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)

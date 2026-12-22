@@ -44,9 +44,9 @@ leaves have two sides) and which winding is the front.
 **Mirrored objects.** Scenes save work by placing a mirrored copy: a
 scale of −1. That turns every triangle's winding around, so the front
 face setting is switched for them. It must also mirror the normal map's
-directions, which happens by itself if the
-[bitangent](03-normal-maps-and-occlusion.md#the-details) is built *before*
-the transform and then transformed.
+directions. The [bitangent](03-normal-maps-and-occlusion.md#the-details) is a
+cross product of two directions that are already in the world, and a cross
+product does not mirror by itself. So its sign changes for such objects.
 
 **Holes.** Leaves and fences are flat sheets with a mask. The shader
 throws away masked pixels. A shader that may do so keeps the GPU from
