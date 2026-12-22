@@ -218,4 +218,29 @@ std::function<dvec3(dvec3)> lamps_in(const World& w, const FogSettings& s, dvec3
     };
 }
 
+// The light changes between two frames in every way a switch can change it:
+// how, and the world and settings before and after.
+struct Change {
+    const char* what;
+    World before, after;
+    FogSettings air_before, air_after;
+};
+std::vector<Change> changes(const World& w, const FogSettings& s)
+{
+    std::vector<Change> all;
+    const auto add = [&](const char* what) -> Change& { return all.emplace_back(Change{what, w, w, s, s}); };
+    add("the sun goes out").after.light.sun_light = {0, 0, 0, 1};
+    add("the sun jumps").after.light.to_sun = glm::vec4(glm::normalize(glm::vec3(1, 1, -1)), 0);
+    add("the sky is another one").after.sky = uniform_sky();
+    add("the sky gets darker").before.sky = uniform_sky();
+    all.back().after = all.back().before;
+    all.back().after.light.sun_light.w = 0.2f;
+    add("the lamps go out").before.lamps = lamp_world().lamps;
+    all.back().before.table = lamp_world().table;
+    all.back().after = all.back().before;
+    all.back().air_after.lamps = 0;
+    add("light keeps its direction less").air_after.forward = -0.5f;
+    return all;
+}
+
 }   // namespace

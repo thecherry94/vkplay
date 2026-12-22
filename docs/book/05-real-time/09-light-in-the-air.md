@@ -179,9 +179,11 @@ A lamp and a place for it:
 
 {{code: src/base/shaders/fog_lamps.slang#lamp-in-fog}}
 
-Then the memory and the way into the picture:
+Then the memory, how long it may be, and the way into the picture:
 
 {{code: src/base/shaders/fog.slang#remember}}
+
+{{code: src/base/fog.cpp#air-memory}}
 
 {{code: src/base/shaders/fog.slang#apply}}
 
@@ -341,6 +343,7 @@ GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", 
 | 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
 | 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
 | 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
+| 171 | light that has changed is remembered | 94 % of the old light in the first frame, instead of none |
 
 ## What went wrong
 
@@ -420,6 +423,15 @@ were 12 % too bright. Now the cells fill the cone, and it is less than 1 %.
 **The order that did not matter.** Forgetting the fog in front of the steam (152) changed
 nothing at first. In evenly lit air fog and steam are equally bright, and then it makes no
 difference which is in front. The test now has fog in the shade before steam in the sun.
+
+**Night fell, and the fog stayed bright.** Fog and steam compared places, never light. A mean of 32
+or 48 frames forgets slowly: half a second after the sun had been switched off, more than a third
+of its light still hung in the air. All tests had light that stays. A review asked what happens when somebody uses the panel. Now both compare what lights
+the air with the frame before. After a switch they start again. A sun that travels must not
+restart them in every frame, or the air would never be calm. So the memory gets shorter just as far as the light changes: a mean of n
+frames is about n − 1 frames old, and in that time the light may change by 5 %. A sun that takes a
+day around the sky, sixty times faster than ours, leaves all of the memory. One that is dragged
+about in the panel leaves none.
 
 ## Further reading
 

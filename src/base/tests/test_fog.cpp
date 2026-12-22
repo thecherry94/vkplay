@@ -248,6 +248,45 @@ bool cut_leaves_nothing(uint32_t mistake)
     return a.pixels == b.pixels;
 }
 
+// How much of the light that was there before a switch is left in the frame
+// after it: 0 if the picture is that of a fresh start, 1 if it is the old one.
+double old_light_left(const Change& c, uint32_t mistake)
+{
+    FogSettings before = c.air_before, after = c.air_after;
+    before.mistake = after.mistake = mistake;
+    before.passes = after.passes = 0;
+    const ViewRays v = view_of(kBeamPose, kPicture);
+    CpuGBuffer g = gbuffer_of(c.before, v);
+    CpuFog fog(kPicture, &c.before.box), fresh(kPicture, &c.before.box);
+    CpuImage was, now = filled(kPicture, 0), right = now;
+    for (uint32_t f = 0; f < 20; ++f) {
+        was = filled(kPicture, 0);
+        fog.draw(g, was, c.before.scene(), v, c.before.light, f, before);
+    }
+    fog.draw(g, now, c.after.scene(), v, c.after.light, 20, after);
+    fresh.draw(g, right, c.after.scene(), v, c.after.light, 20, after);
+    double left = 0, all = 0;
+    for (size_t i = 0; i < now.pixels.size(); ++i) {
+        left += std::abs(double(now.pixels[i].r) - double(right.pixels[i].r));
+        all += std::abs(double(was.pixels[i].r) - double(right.pixels[i].r));
+    }
+    return left / all;
+}
+
+// A sun that travels, or gets weaker step by step, must not make the air restless.
+void slow_light()
+{
+    const auto lit = [](double degrees, float strength) {
+        const double a = glm::radians(degrees);
+        return AirLit{.light = {.to_sun = {std::cos(a), std::sin(a), 0, 0}, .sun_light = {strength, strength, strength, 1}}, .forward = 0.6f};
+    };
+    expect(air_memory(lit(30, 3), lit(30, 3), 32) == 32 && air_memory(lit(30, 0), lit(30, 0), 32) == 32 && air_memory({}, {}, 1) == 1, "nothing changes: everything is remembered");
+    const uint32_t day = air_memory(lit(30, 3), lit(30.004, 3), 32), minute = air_memory(lit(30, 3), lit(30.1, 3), 32), drag = air_memory(lit(30, 3), lit(31, 3), 32);
+    expect(day == 32 && minute > 4 && minute < 16 && drag <= 2, text("the sun moves by 0.004, 0.1 and 1 degree per frame: %u, %u and %u frames", day, minute, drag));
+    const uint32_t dims = air_memory(lit(30, 3), lit(30, 2.99f), 32), off = air_memory(lit(30, 3), lit(30, 0), 32);
+    expect(dims > 8 && dims < 32 && off == 1, text("it loses 0.3 %% per frame, or goes out: %u and %u frames", dims, off));
+}
+
 // Along the edges of the pillar, which stands in front of a bright beam.
 double edge_error(uint32_t mistake)
 {
@@ -459,6 +498,12 @@ int main(int argc, char** argv)
     expect(edges_133 > 2 * edges, text("edges: %.4f, neighbours with other fog taken for equal (133): %.4f", edges, edges_133));
     expect(cut_leaves_nothing(0), "nothing is left of what was seen before a cut");
     expect(!cut_leaves_nothing(135), "a cut that is not noticed (135) leaves something");
+
+    for (const Change& c : changes(beam_world(), kBeamFog)) {
+        const double left = old_light_left(c, 0), left_171 = old_light_left(c, kBreakOldLight);
+        expect(left == 0 && left_171 > 0.5, text("%s: %.0f %% of the old light left, %.0f %% if nobody notices (171)", c.what, 100 * left, 100 * left_171));
+    }
+    slow_light();
 
     lamps();
     bounds();
