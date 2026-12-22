@@ -58,24 +58,27 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
         scene.joints.resize(scene.joints.size() + skin.joints.size());
     }
     if (!data.skinned.empty()) scene.first_deformed = static_cast<uint32_t>(scene.parts.size() - data.skinned.size());
+    // Where in `used` a joint's box is. Only what a part's vertices name is
+    // looked at and cleared again: a skin may have thousands of joints.
+    std::vector<uint32_t> box_of(scene.joints.size(), UINT32_MAX);
     for (const SkinnedPart& part : data.skinned) {
-        const size_t count = data.skins[part.skin].joints.size();
-        std::vector<MovingScene::JointBox> all(count, {0, glm::vec3(1e30f), glm::vec3(-1e30f)});
+        std::vector<MovingScene::JointBox> used;
+        const uint32_t first_joint = scene.skins[part.skin].first_joint;
         for (uint32_t v = 0; v < data.primitives[part.primitive].vertex_count; ++v) {
             const SkinWeights& w = data.weights[part.first_rest + v];
             for (int k = 0; k < 4; ++k) {
                 if (w.weights[k] == 0) continue;
-                MovingScene::JointBox& box = all[w.joints[k]];
+                uint32_t& number = box_of[first_joint + w.joints[k]];
+                if (number == UINT32_MAX) {
+                    number = static_cast<uint32_t>(used.size());
+                    used.push_back({first_joint + w.joints[k], glm::vec3(1e30f), glm::vec3(-1e30f)});
+                }
+                MovingScene::JointBox& box = used[number];
                 box.min = glm::min(box.min, data.rest[part.first_rest + v].position);
                 box.max = glm::max(box.max, data.rest[part.first_rest + v].position);
             }
         }
-        std::vector<MovingScene::JointBox> used;
-        for (size_t i = 0; i < count; ++i) {
-            if (all[i].min.x > all[i].max.x) continue;
-            used.push_back(all[i]);
-            used.back().joint = scene.skins[part.skin].first_joint + static_cast<uint32_t>(i);
-        }
+        for (const MovingScene::JointBox& box : used) box_of[box.joint] = UINT32_MAX;
         scene.boxes.push_back(std::move(used));
     }
     // From the start they are matrices, whatever the first keys may be.

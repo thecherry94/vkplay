@@ -1,8 +1,8 @@
 # Step 6, part 2: skins, geometry that deforms
 
 Date: 2026-12-22
-Status: being built on branch `moving-things`. The design is Claude's call and
-open to change. Research: `docs/superpowers/research/dynamic-worlds.md`
+Status: built on branch `moving-things`, tested on the CPU; on the RTX 2000 Ada
+all but the upscalers have run. The design is Claude's call and open to change. Research: `docs/superpowers/research/dynamic-worlds.md`
 
 ## Intent
 

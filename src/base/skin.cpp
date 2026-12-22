@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <numeric>
 
 JointMatrix joint_matrix(const glm::mat4& world, const glm::mat4& inverse_bind)
 {
@@ -177,15 +178,19 @@ std::string skin_problem(const ModelData& data, const PackedVertices& packed, st
             }
         }
     }
-    // Written and read by nobody else: a still part must not lie among them.
-    for (size_t i = 0; i < data.primitives.size(); ++i) {
-        if (taken[i]) continue;
-        for (const SkinJob& j : jobs) {
-            const Primitive& p = data.primitives[i];
-            if (p.vertex_count > 0 && p.first_vertex < uint64_t(j.first_vertex) + j.count && j.first_vertex < uint64_t(p.first_vertex) + p.vertex_count) {
-                return "vertices that do not deform would be written";
-            }
-        }
+    // Written and read by nobody else: a still part must not lie among them, nor
+    // may two of them overlap. In the order of their places, it is enough to
+    // look at neighbours, and at the one that has reached furthest so far.
+    std::vector<uint32_t> order(data.primitives.size());
+    std::iota(order.begin(), order.end(), 0u);
+    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return data.primitives[a].first_vertex < data.primitives[b].first_vertex; });
+    uint64_t still_end = 0, bent_end = 0;       // how far each kind has reached
+    for (const uint32_t i : order) {
+        const Primitive& p = data.primitives[i];
+        if (p.vertex_count == 0) continue;
+        if (p.first_vertex < bent_end || (taken[i] && p.first_vertex < still_end)) return "vertices that do not deform would be written";
+        uint64_t& end = taken[i] ? bent_end : still_end;
+        end = std::max(end, uint64_t(p.first_vertex) + p.vertex_count);
     }
     return {};
 }

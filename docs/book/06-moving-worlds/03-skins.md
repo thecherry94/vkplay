@@ -122,7 +122,7 @@ that belongs to somebody else, that nothing has come from anywhere when time sta
 vertex is inside its box.
 
 **The filters** must remember a bent surface as they do a rigid one. The number of frames in each pixel's
-mean differs by 0.45 steps between two runs with other random numbers, and by 8 if the ways
+mean differs by 0.65 steps between two runs with other random numbers, and by 8.5 if the ways
 are forgotten (`skins_cpu_frames_162`).
 
 | N | Mistake | Noticed by |
@@ -134,7 +134,8 @@ are forgotten (`skins_cpu_frames_162`).
 | 164 | boxes stay as they were loaded | `skin` |
 | 165 | triangles in one piece are used as they were loaded | `path_cpu_skins_break_165` |
 
-GAP: the same on the RTX 2000 Ada.
+On the RTX 2000 Ada the compute pass, builds, refits, rays and path traced pictures passed all their
+tests in the first run, with validation and in this order. GAP: the upscalers.
 
 ## What went wrong
 
@@ -142,6 +143,18 @@ GAP: the same on the RTX 2000 Ada.
 57 600 differed. In both pictures the columns were black. The tool had made them inside out, and since both
 files came from the same tool, both had the same fault. A comparison only finds what is different. Somebody
 has to look at the picture as well.
+
+**Holes with two rims.** The first run on the GPU failed one test: frames in the mean, 31 steps off in one
+tile. Enlarged, everything that bends was right. What differed were the rims of the round holes in the flag. The
+rasterizer reads the picture with the holes filtered, the stand-in on the CPU does not, and each sees
+the hole end at another pixel. That test now looks from above, where the flag is not in view; rays and
+path traced pictures judge the flag.
+
+**A small file with much to do.** Every placed object with a skin has vertices of its own. A file of a few hundred
+bytes may claim a mesh of a million vertices, all zero, and place it forty times. Without skins that
+is one mesh. With skins it would have been forty, several gigabytes. Nobody had thought of it until somebody
+else found the same kind of hole in the [loading of animations](01-things-that-move.md). Now two million
+vertices and 4096 parts are the limit, and whatever many skins share is read once.
 
 **The second figure would have been bent twice.** If only one object uses a mesh, its vertices can be
 used up; if there are two, each needs a copy. The first version made the copy for the second

@@ -9,6 +9,7 @@
 #include "base/tests/skin_on_cpu.h"
 #include "base/vertex_pack.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -239,6 +240,62 @@ static void test_damaged()
         std::printf("FAIL %s: %s, and it says:\n%s\n", c.name, loaded ? "loaded" : "refused", g_log.c_str());
         ++g_failures;
     }
+}
+
+// Small in the file, large in memory or time: refused, or no work at all.
+static void test_greedy()
+{
+    ModelData m;
+    const auto seconds = [](const std::function<void()>& work) {
+        const auto start = std::chrono::steady_clock::now();
+        work();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    };
+    // One mesh of a million vertices that are all 0, placed forty times. Without
+    // a skin that is one mesh; with skins it would be forty.
+    SkinFile crowd;
+    crowd.bend();
+    crowd.finish();
+    crowd.accessors += R"(,{"componentType":5126,"count":1000000,"type":"VEC3","min":[0,0,0],"max":[0,0,0]},{"componentType":5126,"count":1000000,"type":"VEC4"},{"componentType":5123,"count":1000000,"type":"VEC4"})";
+    crowd.primitives = std::format("{{\"attributes\":{{\"POSITION\":{0},\"NORMAL\":{0},\"JOINTS_0\":{1},\"WEIGHTS_0\":{2}}}}}", crowd.count, crowd.count + 2, crowd.count + 1);
+    for (int i = 0; i < 40; ++i) {
+        crowd.nodes += R"(,{"mesh":0,"skin":0})";
+        crowd.scene += std::format(",{}", 3 + i);
+    }
+    const double refused = seconds([&] { CHECK(!crowd.load(m) && says("hang on skins")); });
+
+    // Two thousand skins that name the same matrices, a million of them.
+    SkinFile shared;
+    shared.bend();
+    shared.finish();
+    shared.accessors += R"(,{"componentType":5126,"count":1000000,"type":"MAT4"})";
+    std::string skins = "\"skins\":[";
+    for (int i = 0; i < 2000; ++i) {
+        skins += std::format("{}{{\"joints\":[1,2],\"inverseBindMatrices\":{}}}", i ? "," : "", shared.count);
+        shared.nodes += std::format(",{{\"mesh\":0,\"skin\":{}}}", i);
+        shared.scene += std::format(",{}", 3 + i);
+    }
+    shared.top.replace(0, shared.skins.size(), skins + "],");
+    const double read = seconds([&] { CHECK(shared.load(m) && m.skinned.size() == 2001 && m.skins.size() == 2000); });
+
+    // Many parts, still ones too: the check before the GPU looks at each once.
+    PackedVertices packed;
+    CHECK(vertices_pack(m, packed));
+    const std::vector<uint32_t> rest = skin_pack(m);
+    const std::vector<SkinJob> jobs = skin_jobs(m, packed);
+    const double checked = seconds([&] { CHECK(skin_problem(m, packed, rest, jobs, 4000, 65535).empty()); });
+    const double boxes = seconds([&] { CHECK(moving_scene(m, std::vector<GpuInstance>(m.moving_instances), model_draws(m)).boxes.size() == 2001); });
+    std::printf("greedy files: refused after %.2f s; 2000 skins read in %.2f s, checked in %.3f s, boxes in %.3f s\n", refused, read, checked, boxes);
+    CHECK(refused < 10 && read < 10 && checked < 2 && boxes < 2);
+
+    SkinFile parts;
+    parts.bend();
+    parts.finish();
+    for (int i = 0; i < 5000; ++i) {
+        parts.nodes += R"(,{"mesh":0,"skin":0})";
+        parts.scene += std::format(",{}", 3 + i);
+    }
+    CHECK(!parts.load(m) && says("hang on skins"));
 }
 
 // What the GPU will follow without asking.
@@ -520,6 +577,7 @@ int main(int argc, char** argv)
     test_mirrored();
     test_damaged();
     test_jobs();
+    test_greedy();
     test_shader();
     test_structures();
     std::printf("%s\n", g_failures == 0 ? "tests of skins passed" : "tests of skins FAILED");

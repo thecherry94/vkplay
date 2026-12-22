@@ -177,6 +177,11 @@ constexpr float kMaxNumber = 1e9f;                 // larger coordinates leave n
 constexpr size_t kMaxVertices = 1u << 25;          // 33 million, 1.6 GB
 constexpr size_t kMaxInstances = 1u << 20;
 constexpr size_t kMaxKeys = 1u << 22;              // of all animations together
+// Meshes with skins. Each placement has vertices of its own, so a small file
+// that places one mesh many times would grow without these. And every part is
+// a piece of work for the GPU in every frame.
+constexpr size_t kMaxBentVertices = 1u << 21;
+constexpr size_t kMaxBentParts = 4096;
 
 // Which texture coordinates a texture uses, and how it moves them
 // (KHR_texture_transform). Our vertices carry one pair of coordinates, so
@@ -234,6 +239,7 @@ struct Loader {
     size_t picture_work() const { return settings.bake ? out.textures.size() : pictures.size(); }
     void images_begin();
     bool images_end();
+    const char* unreadable(const cgltf_accessor& accessor, cgltf_type type, std::vector<float>& values);
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing = "a vertex attribute");
     bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
     bool primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned);
@@ -629,14 +635,12 @@ uint32_t count_zero_area(const std::vector<ModelVertex>& vertices, const std::ve
     return count;
 }
 
-// All values of one attribute, whatever they are stored as.
-bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing)
+// All values of one attribute, whatever they are stored as. Null, or why they
+// cannot be had.
+const char* Loader::unreadable(const cgltf_accessor& from, cgltf_type type, std::vector<float>& values)
 {
-    if (!accessor) return true;
-    if (accessor->type != type) {
-        log_error("cannot load '{}': {} has the wrong type", name, thing);
-        return false;
-    }
+    const cgltf_accessor* accessor = &from;
+    if (accessor->type != type) return "has the wrong type";
     const size_t components = cgltf_num_components(type);
     const auto unpack = [&](cgltf_accessor part, std::vector<float>& to) {
         part.is_sparse = 0;
@@ -669,16 +673,18 @@ bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vec
             if (ok) std::copy_n(&replacements[i * components], components, &values[target * components]);
         }
     }
-    if (!ok) {
-        log_error("cannot load '{}': {} cannot be read", name, thing);
-        return false;
-    }
+    if (!ok) return "cannot be read";
     // Written so that NaN fails too.
-    if (!std::all_of(values.begin(), values.end(), [](float v) { return std::abs(v) <= kMaxNumber; })) {
-        log_error("cannot load '{}': {} has an impossible value (infinite, undefined or huge)", name, thing);
-        return false;
-    }
-    return true;
+    const bool plain = std::all_of(values.begin(), values.end(), [](float v) { return std::abs(v) <= kMaxNumber; });
+    return plain ? nullptr : "has an impossible value (infinite, undefined or huge)";
+}
+
+// The same for what a model cannot do without.
+bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing)
+{
+    const char* problem = accessor ? unreadable(*accessor, type, values) : nullptr;
+    if (problem) log_error("cannot load '{}': {} {}", name, thing, problem);
+    return !problem;
 }
 
 // The number of a primitive's material. If all its vertices have the same
@@ -857,15 +863,58 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name, boo
 }
 
 // Reads all keys. pose_of: which of the poses each node of the file has, kNoNode
-// for most.
+// for most. A model can be shown without its movement, so channels with damaged
+// keys are left out with a warning. What a file names many times is read,
+// checked and corrected once.
 bool Loader::animations(std::vector<uint32_t>& pose_of)
 {
     AnimationData& a = out.animation;
     pose_of.assign(data->nodes_count, kNoNode);
     // Channels often share their times, and copies of an object their values.
-    std::map<const cgltf_accessor*, uint32_t> known_times;
-    std::map<std::pair<const cgltf_accessor*, cgltf_type>, uint32_t> known_values;
+    struct Known {
+        uint32_t first = 0, count = 0;
+        const char* problem = nullptr;
+    };
+    std::map<const cgltf_accessor*, Known> known_times;
+    std::map<std::tuple<const cgltf_accessor*, bool, bool>, Known> known_values;       // for rotations; for cubic splines
     std::vector<float> numbers;
+    const auto times_of = [&](const cgltf_accessor* input) {
+        const auto [known, is_new] = known_times.try_emplace(input);
+        Known& k = known->second;
+        if (!is_new) return k;
+        k = {static_cast<uint32_t>(a.times.size()), static_cast<uint32_t>(std::min(input->count, kMaxKeys)), nullptr};
+        if (input->count == 0) k.problem = "it has no keys";
+        else if (input->count > kMaxKeys - a.times.size()) k.problem = "there are too many keys";
+        else if (unreadable(*input, cgltf_type_scalar, numbers)) k.problem = "its times cannot be read";
+        else if (!std::is_sorted(numbers.begin(), numbers.end())) k.problem = "its keys are not in the order of time";
+        else a.times.insert(a.times.end(), numbers.begin(), numbers.end());
+        return k;
+    };
+    const auto values_of = [&](const cgltf_accessor* output, bool rotation, bool cubic) {
+        const auto [known, is_new] = known_values.try_emplace({output, rotation, cubic});
+        Known& k = known->second;
+        if (!is_new) return k;
+        k = {static_cast<uint32_t>(a.values.size()), static_cast<uint32_t>(std::min(output->count, 3 * kMaxKeys)), nullptr};
+        if (output->count > 3 * kMaxKeys - a.values.size()) k.problem = "there are too many keys";
+        else if (unreadable(*output, rotation ? cgltf_type_vec4 : cgltf_type_vec3, numbers)) k.problem = "its keys cannot be read";
+        if (k.problem) return k;
+        for (size_t n = 0; n < output->count; ++n) {
+            const float* v = &numbers[n * (rotation ? 4 : 3)];
+            glm::vec4 value(v[0], v[1], v[2], rotation ? v[3] : 0.0f);
+            // glTF asks for quaternions of length 1; rounded numbers miss that
+            // a little. Between the values of a cubic spline lie slopes.
+            if (rotation && (!cubic || n % 3 == 1)) {
+                if (!(glm::length(value) > 1e-3f)) {
+                    a.values.resize(k.first);
+                    k.problem = "it has a rotation with no direction";
+                    return k;
+                }
+                value = glm::normalize(value);
+            }
+            a.values.push_back(value);
+        }
+        return k;
+    };
     for (size_t i = 0; i < data->animations_count; ++i) {
         const cgltf_animation& source = data->animations[i];
         std::vector<const cgltf_animation_channel*> channels;
@@ -889,25 +938,15 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
         }
         AnimationClip clip = {.name = printable(source.name)};
         for (const cgltf_animation_channel* c : channels) {
-            const cgltf_accessor *input = c->sampler->input, *output = c->sampler->output;
             const bool rotation = c->target_path == cgltf_animation_path_type_rotation;
-            const cgltf_type type = rotation ? cgltf_type_vec4 : cgltf_type_vec3;
-            const auto [times, new_times] = known_times.try_emplace(input, static_cast<uint32_t>(a.times.size()));
-            const auto [values, new_values] = known_values.try_emplace({output, type}, static_cast<uint32_t>(a.values.size()));
-            if ((new_times && input->count > kMaxKeys - a.times.size()) || (new_values && output->count > 3 * kMaxKeys - a.values.size())) {
-                log_error("cannot load '{}': more than {} keys in its animations", name, kMaxKeys);
-                return false;
-            }
-            if (new_times) {
-                if (!attribute(input, cgltf_type_scalar, numbers, "an animation's time")) return false;
-                a.times.insert(a.times.end(), numbers.begin(), numbers.end());
-            }
-            if (new_values) {
-                if (!attribute(output, type, numbers, "an animation's key")) return false;
-                for (size_t n = 0; n < output->count; ++n) {
-                    const float* v = &numbers[n * (rotation ? 4 : 3)];
-                    a.values.push_back({v[0], v[1], v[2], rotation ? v[3] : 0.0f});
-                }
+            const bool cubic = c->sampler->interpolation == cgltf_interpolation_type_cubic_spline;
+            const Known times = times_of(c->sampler->input);
+            const Known values = times.problem ? Known{} : values_of(c->sampler->output, rotation, cubic);
+            const bool enough = uint64_t{times.count} * (cubic ? 3 : 1) <= values.count;
+            const char* problem = times.problem ? times.problem : values.problem ? values.problem : enough ? nullptr : "it has fewer values than keys";
+            if (problem) {
+                warnings.add(std::format("a damaged part of an animation is left out: {}", problem), source.name);
+                continue;
             }
             uint32_t& pose = pose_of[cgltf_node_index(data, c->target_node)];
             if (pose == kNoNode) {
@@ -922,31 +961,16 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
                 .target = rotation                                                  ? KeyTarget::Rotation
                           : c->target_path == cgltf_animation_path_type_translation ? KeyTarget::Translation
                                                                                     : KeyTarget::Scale,
-                .step = c->sampler->interpolation == cgltf_interpolation_type_cubic_spline ? KeyStep::Cubic
-                        : c->sampler->interpolation == cgltf_interpolation_type_step       ? KeyStep::Step
-                                                                                           : KeyStep::Linear,
-                .first_key = times->second,
-                .key_count = static_cast<uint32_t>(input->count),
-                .first_value = values->second,
+                .step = cubic                                                        ? KeyStep::Cubic
+                        : c->sampler->interpolation == cgltf_interpolation_type_step ? KeyStep::Step
+                                                                                     : KeyStep::Linear,
+                .first_key = times.first,
+                .key_count = times.count,
+                .first_value = values.first,
             });
-            if (input->count > 0) clip.length = std::max(clip.length, a.times[times->second + input->count - 1]);
+            clip.length = std::max(clip.length, a.times[times.first + times.count - 1]);
         }
         if (!clip.channels.empty()) a.clips.push_back(std::move(clip));
-    }
-    if (const std::string problem = animation_problem(a); !problem.empty()) {
-        log_error("cannot load '{}': {}", name, problem);
-        return false;
-    }
-    // glTF asks for quaternions of length 1; rounded numbers miss that a little.
-    for (const AnimationClip& clip : a.clips) {
-        for (const AnimationChannel& c : clip.channels) {
-            if (c.target != KeyTarget::Rotation) continue;
-            const uint32_t each = c.step == KeyStep::Cubic ? 3 : 1;
-            for (uint32_t i = 0; i < c.key_count; ++i) {
-                glm::vec4& v = a.values[c.first_value + i * each + each / 2];
-                v = glm::normalize(v);
-            }
-        }
     }
     return true;
 }
@@ -970,10 +994,12 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
     struct Known {
         SkinData skin;
         std::vector<JointMatrix> now;
+        float side = 1.0f;
         bool moves = false;
         uint32_t number = kNoSkin;                      // in out.skins
     };
     std::vector<std::unique_ptr<Known>> known(data->skins_count);
+    size_t bent_vertices = 0, bent_parts = 0;
     uint32_t in_world = kNoNode;                        // a moving node that never leaves the origin
     std::vector<ModelVertex> rest;
     std::vector<uint32_t> corners;
@@ -983,8 +1009,18 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
         std::unique_ptr<Known>& k = known[node.skin];
         if (!k) {
             k = std::make_unique<Known>();
+            // Only as many as there are joints are read, however many the file
+            // claims to have: skins can share them.
             std::vector<float> matrices;
-            if (!attribute(source.inverse_bind_matrices, cgltf_type_mat4, matrices, "a skin's inverse bind matrix")) return false;
+            if (const cgltf_accessor* all = source.inverse_bind_matrices) {
+                cgltf_accessor needed = *all;
+                if (needed.is_sparse && needed.count > source.joints_count) {
+                    log_error("cannot load '{}': a skin has more matrices than joints", name);
+                    return false;
+                }
+                needed.count = std::min(needed.count, source.joints_count);
+                if (!attribute(&needed, cgltf_type_mat4, matrices, "a skin's inverse bind matrix")) return false;
+            }
             if (source.joints_count == 0 || source.joints_count > 65536 || (!matrices.empty() && matrices.size() < source.joints_count * 16)) {
                 log_error("cannot load '{}': a skin with {} joints", name, source.joints_count);
                 return false;
@@ -1004,18 +1040,24 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
                     return false;
                 }
             }
+            k->side = skin_side(k->now);
             if (k->moves) {
                 k->number = static_cast<uint32_t>(out.skins.size());
                 out.skins.push_back(k->skin);
             }
         }
-        const float side = skin_side(k->now);
+        const float side = k->side;
         const MeshRange from = out.meshes[node.mesh];
         const bool copy = placed[node.mesh] > 1 || side < 0.0f;     // somebody else needs it as it is
         MeshRange to = from;
         if (copy) to.first_primitive = static_cast<uint32_t>(out.primitives.size());
         for (uint32_t i = 0; i < from.primitive_count; ++i) {
             Primitive p = out.primitives[from.first_primitive + i];
+            bent_vertices += std::max<size_t>(p.vertex_count, p.index_count / 3);
+            if (++bent_parts > kMaxBentParts || bent_vertices > kMaxBentVertices) {
+                log_error("cannot load '{}': more than {} vertices or {} parts of meshes hang on skins", name, kMaxBentVertices, kMaxBentParts);
+                return false;
+            }
             const auto first = out.vertices.begin() + p.first_vertex;
             rest.assign(first, first + p.vertex_count);
             const std::vector<SkinWeights> hangs(weights.begin() + p.first_vertex, weights.begin() + p.first_vertex + p.vertex_count);

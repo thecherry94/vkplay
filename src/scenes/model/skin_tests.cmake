@@ -66,8 +66,10 @@ endforeach()
 
 # Frames in the mean, as moving_*_frames in moving_tests.cmake: do the filters
 # know how each vertex has come? Two runs with other random numbers differ by
-# 0.45 on the CPU, with the ways forgotten (162) by 8.
-set(skin_frames ${skin_pose} --size 256x144 --frames 24 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
+# 0.65 on the CPU, with the ways forgotten (162) by 8.5. Seen from above, without
+# the flag: at the rims of its holes the rasterizer, which reads textures
+# filtered, and the rays on the CPU, which do not, see different things.
+set(skin_frames 0,2.4,0.9,0,-40 --size 256x144 --frames 24 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
 add_test(NAME skins_cpu_frames COMMAND realtime_on_cpu ${skin_model} ${skin_frames} --out ${TEST_OUT}/skins_cpu_frames.pfm)
 set_tests_properties(skins_cpu_frames PROPERTIES FIXTURES_SETUP skins_cpu_frames TIMEOUT 300)
 foreach(mistake 0 162)
