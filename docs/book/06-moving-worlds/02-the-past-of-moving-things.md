@@ -236,7 +236,11 @@ Behind the upscalers, on the RTX 2000 Ada (`trails_gpu_*`, 640×360, four times 
 No thing leaves an outline behind. What is left, up to 47 % within one tile, are the front edges
 of sun shadows on the ground. They have no motion vector and are about two frames late.
 
-GAP: `trails_gpu_lamps_*`, gliding light in the renderer.
+Two lamps in the dark, one of which glides past the other: in the renderer its light on the
+walls is 16.0 frames late with our denoiser and our upscaler, 22.1 without the pull (106), and 6.2 with Ray
+Reconstruction. Worst is a metal ball in this scene. A mirror does not know how the things
+seen in it move, so the lamp's mirror image follows late: a quarter of a second later, up to
+80 % of the old one are still there.
 
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the

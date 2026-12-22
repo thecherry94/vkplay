@@ -70,7 +70,22 @@ hung beside the body is now stretched out, and a box that once held both is most
 into it all the same. So each tree is **built anew** after 30 refits, half a second: the oldest first,
 and never more than 25 000 triangles in one frame, or one mesh if it alone is larger.
 
-GAP: what refits and builds cost, and what rays lose (`cmake -DSKINS=1 -P scripts/measure-moving.cmake`).
+Figures of 4900 triangles each, on the RTX 2000 Ada, in ms (`cmake -DSKINS=1 -P
+scripts/measure-moving.cmake`, 1920×1080 from 960×540). "Structures" are refits and builds, "paths" is
+where a badly fitting structure would show:
+
+| Figures | skins | structures: never anew | every 30 refits | every frame | paths: standing still | bent, every 30 |
+|---|---|---|---|---|---|---|
+| 1 | 0.006 | 0.096 | 0.093 | 0.180 | 0.47 | 0.46 |
+| 10 | 0.014 | 0.112 | 0.108 | 0.328 | 0.68 | 0.70 |
+| 50 | 0.048 | 0.308 | 0.319 | 0.506 | 0.97 | 1.20 |
+
+So a figure costs about a tenth of a millisecond, and fifty less than half of one. Building anew every
+30 refits costs nothing that shows in the median. Structures that were never built anew were not slower
+to trace either. But that says little: these figures are simple columns that bend by 60° at most, and
+200 frames are not even one full swing. A figure that ends far from its first pose would lose more, and
+for it the builds are there. With 50 figures "every frame" is
+only five of them per frame, because of the 25 000 triangles.
 
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
 vertex number, same flags, and only of something that was built. Because our vertices never change their
@@ -135,7 +150,8 @@ are forgotten (`skins_cpu_frames_162`).
 | 165 | triangles in one piece are used as they were loaded | `path_cpu_skins_break_165` |
 
 On the RTX 2000 Ada the compute pass, builds, refits, rays and path traced pictures passed all their
-tests in the first run, with validation and in this order. GAP: the upscalers.
+tests in the first run, with validation and in this order; DLSS and Ray Reconstruction passed later that
+night.
 
 ## What went wrong
 
