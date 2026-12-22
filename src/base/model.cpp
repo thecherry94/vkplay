@@ -56,6 +56,39 @@ bool is_mirrored(const glm::mat4& world)
     return glm::determinant(glm::mat3(world)) < 0.0f;
 }
 
+void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& out_min, glm::vec3& out_max)
+{
+    out_min = glm::vec3(1e30f);
+    out_max = glm::vec3(-1e30f);
+    for (int corner = 0; corner < 8; ++corner) {
+        const glm::vec3 local = {corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z};
+        const glm::vec3 there = world * glm::vec4(local, 1.0f);
+        out_min = glm::min(out_min, there);
+        out_max = glm::max(out_max, there);
+    }
+}
+
+std::vector<ModelDraw> model_draws(const ModelData& data)
+{
+    std::vector<ModelDraw> draws;
+    for (const Instance& instance : data.instances) {
+        const Primitive& p = data.primitives[instance.primitive];
+        ModelDraw draw = {
+            .first_index = p.first_index,
+            .index_count = p.index_count,
+            .instance = static_cast<uint32_t>(draws.size()),
+            .material = p.material,
+            .masked = data.materials[p.material].alpha_mask,
+            .double_sided = data.materials[p.material].double_sided,
+            .mirrored = is_mirrored(instance.world),
+        };
+        world_box(instance.world, p.min, p.max, draw.min, draw.max);
+        draws.push_back(draw);
+    }
+    std::stable_partition(draws.begin(), draws.end(), [](const ModelDraw& d) { return !d.masked; });
+    return draws;
+}
+
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers)
 {
     const auto number = [&](int texture) {
@@ -147,32 +180,12 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     std::vector<GpuInstance> instances;
     out.min = glm::vec3(1e30f);
     out.max = glm::vec3(-1e30f);
-    for (const Instance& instance : data.instances) {
-        const Primitive& p = data.primitives[instance.primitive];
-        ModelDraw draw = {
-            .first_index = p.first_index,
-            .index_count = p.index_count,
-            .instance = static_cast<uint32_t>(instances.size()),
-            .material = p.material,
-            .masked = data.materials[p.material].alpha_mask,
-            .double_sided = data.materials[p.material].double_sided,
-            .mirrored = is_mirrored(instance.world),
-            .min = glm::vec3(1e30f),
-            .max = glm::vec3(-1e30f),
-        };
-        for (int corner = 0; corner < 8; ++corner) {
-            const glm::vec3 local = {corner & 1 ? p.max.x : p.min.x, corner & 2 ? p.max.y : p.min.y,
-                                     corner & 4 ? p.max.z : p.min.z};
-            const glm::vec3 world = instance.world * glm::vec4(local, 1.0f);
-            draw.min = glm::min(draw.min, world);
-            draw.max = glm::max(draw.max, world);
-        }
+    out.draws = model_draws(data);
+    for (const ModelDraw& draw : out.draws) {
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
-        out.draws.push_back(draw);
-        instances.push_back(gpu_instance(data, packed, instance));
     }
-    std::stable_partition(out.draws.begin(), out.draws.end(), [](const ModelDraw& d) { return !d.masked; });
+    for (const Instance& instance : data.instances) instances.push_back(gpu_instance(data, packed, instance));
     const auto packed_at = Clock::now();
 
     // book-begin: upload
@@ -185,6 +198,11 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         const std::string problem = scene_data_problem(data, packed, materials, instances, table.count);
         if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
         ok = problem.empty();
+    }
+    if (data.moving_instances > 0) {
+        out.moving.assign(instances.end() - data.moving_instances, instances.end());
+        const size_t room = data.moving_instances * sizeof(GpuMovement);     // behind them, still zero: nothing has moved
+        instances.resize(instances.size() + (room + sizeof(GpuInstance) - 1) / sizeof(GpuInstance));
     }
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkBufferUsageFlags geometry = shader | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
@@ -202,7 +220,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     const auto mib = [](VkDeviceSize bytes) { return static_cast<double>(bytes) / (1024.0 * 1024.0); };
     log_info("scene data on the GPU: vertices {:.2f} MiB ({:.2f} of it positions), indices {:.2f} MiB, {} materials and {} objects "
              "{:.1f} KiB, {:.1f} MiB uploaded in {} submissions; {:.0f} ms packing, {:.0f} ms uploading",
-             mib(out.vertices.size), mib(out.position_bytes), mib(out.indices.size), materials.size(), instances.size(),
+             mib(out.vertices.size), mib(out.position_bytes), mib(out.indices.size), materials.size(), data.instances.size(),
              static_cast<double>(out.materials.size + out.instances.size) / 1024.0, mib(uploader.bytes), uploader.submits,
              ms(start, packed_at), ms(packed_at, Clock::now()));
     return true;

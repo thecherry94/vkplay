@@ -60,10 +60,10 @@ bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* dat
 }
 // book-end: staging-upload
 
-bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size)
+bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size, VkDeviceSize offset)
 {
     // Copies and, where the memory type needs it, flushes.
-    const VkResult result = vmaCopyMemoryToAllocation(gpu.allocator, data, buffer.allocation, 0, size);
+    const VkResult result = vmaCopyMemoryToAllocation(gpu.allocator, data, buffer.allocation, offset, size);
     if (result != VK_SUCCESS) {
         log_error("cannot write {} bytes to a buffer (VkResult {})", size, static_cast<int>(result));
         return false;

@@ -5,6 +5,7 @@
 
 #include "base/model.h"
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,11 @@ struct AccelPlan {
     std::vector<AccelMesh> meshes;        // one bottom-level structure each
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects
     std::vector<VkAccelerationStructureInstanceKHR> instances;   // one per node; refers to a number in `meshes`
+    size_t moving = 0;                    // so many of them, the last ones, are placed anew every frame
 };
+// Whether the hardware can work with this transform. If not, an object that
+// stands still is flattened beforehand, and one that moves is left out.
+bool accel_usable(const glm::mat4& world);
 // Logs the reason and returns false if the scene is more than can be numbered.
 bool accel_plan(const ModelData& data, AccelPlan& out);
 
@@ -61,3 +66,21 @@ std::string accel_scratch_problem(const std::vector<AccelBlas>& blas, const Acce
 // `addresses`: of the structures that will still exist when rays are traced,
 // in the order of plan.meshes.
 std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data, const std::vector<VkDeviceAddress>& addresses);
+
+// ---- Objects that move ---------------------------------------------------------
+// The top level is built anew in every frame from the same list, of which only
+// the last entries change, and of those only two things: the transform, and
+// whether the object takes part. `checked` are these entries as they passed
+// accel_instances_problem.
+using AccelPlaced = VkAccelerationStructureInstanceKHR;
+std::vector<AccelPlaced> accel_place_moving(std::span<const AccelPlaced> checked, std::span<const glm::mat4> worlds, std::span<const uint8_t> shown);
+// Every frame, before the GPU sees the list.
+std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<const AccelPlaced> checked);
+
+// What one of the builds that take turns reads and writes.
+struct AccelRebuild {
+    AccelMemory list, scratch, structure;
+    VkDeviceSize scratch_needed = 0, structure_needed = 0;
+    size_t count = 0;                     // of objects in the list
+};
+std::string accel_rebuilds_problem(std::span<const AccelRebuild> turns, VkDeviceSize scratch_alignment);

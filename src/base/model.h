@@ -36,6 +36,15 @@ struct GpuInstance {
     glm::vec2 uv_offset, uv_step;
 };
 static_assert(sizeof(GpuInstance) == 80);
+
+// Must match StoredMovement in shaders/scene_data.slang. How far each point of
+// an object has come since the last frame: its matrix now minus the one
+// then, the upper three rows. Only for instances that can move; the table lies
+// behind that of the instances, in the same buffer.
+struct GpuMovement {
+    glm::vec4 rows[3];
+};
+static_assert(sizeof(GpuMovement) == 48);
 // book-end: gpu-structs
 
 enum InstanceFlags : uint32_t {
@@ -48,12 +57,16 @@ enum InstanceFlags : uint32_t {
 // Whether a transform turns the winding of triangles around.
 bool is_mirrored(const glm::mat4& world);
 
+// The box around a box that was moved by `world`.
+void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& out_min, glm::vec3& out_max);
+
 // One draw call.
 struct ModelDraw {
     uint32_t first_index = 0, index_count = 0;
     uint32_t instance = 0, material = 0;
     bool masked = false, double_sided = false;
     bool mirrored = false;
+    bool hidden = false;               // not to be drawn at the moment
     glm::vec3 min = {}, max = {};      // bounds in the world
 };
 
@@ -64,6 +77,7 @@ struct Model {
     std::vector<GpuImage> textures;
     std::vector<VkSampler> samplers;
     std::vector<ModelDraw> draws;      // opaque ones first
+    std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     glm::vec3 min = {}, max = {};
 };
 
@@ -71,6 +85,7 @@ struct Model {
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
 GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance);
+std::vector<ModelDraw> model_draws(const ModelData& data);
 
 // Says why shaders must not be given this; empty = nothing found. Whatever a
 // shader reads through an address follows from these numbers, and an address

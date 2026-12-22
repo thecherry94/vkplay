@@ -99,3 +99,32 @@ inline File square(const std::string& material)
     f.primitive(kSquareIndices);
     return f;
 }
+
+// The same square, and nodes that are moved by keys.
+struct MovingFile : File {
+    std::string samplers, channels;
+    int sampler_count = 0;
+
+    MovingFile() : File(square("{}")) {}
+    // Moves `path` of `node`; returns itself.
+    MovingFile& keys(int node, const std::string& path, int input, int output, const char* interpolation = nullptr)
+    {
+        samplers += std::format("{}{{\"input\":{},\"output\":{}{}}}", sampler_count ? "," : "", input, output,
+                                interpolation ? std::format(",\"interpolation\":\"{}\"", interpolation) : "");
+        channels += std::format("{}{{\"sampler\":{},\"target\":{{{}\"path\":\"{}\"}}}}", sampler_count ? "," : "", sampler_count,
+                                node < 0 ? std::string() : std::format("\"node\":{},", node), path);
+        ++sampler_count;
+        return *this;
+    }
+    // Ends an animation with the keys so far.
+    std::string animations;
+    MovingFile& clip(const std::string& name)
+    {
+        animations += std::format("{}{{\"name\":\"{}\",\"samplers\":[{}],\"channels\":[{}]}}", animations.empty() ? "" : ",", name, samplers, channels);
+        samplers.clear();
+        channels.clear();
+        sampler_count = 0;
+        top = "\"animations\":[" + animations + "],";
+        return *this;
+    }
+};

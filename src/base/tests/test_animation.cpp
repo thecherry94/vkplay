@@ -196,40 +196,12 @@ static void test_problems()
 
 // ---- Files ---------------------------------------------------------------------
 
-struct Moving : File {
-    std::string samplers, channels;
-    int sampler_count = 0;
-
-    Moving() : File(square("{}")) {}
-    // Moves `path` of `node`; returns itself.
-    Moving& keys(int node, const std::string& path, int input, int output, const char* interpolation = nullptr)
-    {
-        samplers += std::format("{}{{\"input\":{},\"output\":{}{}}}", sampler_count ? "," : "", input, output,
-                                interpolation ? std::format(",\"interpolation\":\"{}\"", interpolation) : "");
-        channels += std::format("{}{{\"sampler\":{},\"target\":{{{}\"path\":\"{}\"}}}}", sampler_count ? "," : "", sampler_count,
-                                node < 0 ? std::string() : std::format("\"node\":{},", node), path);
-        ++sampler_count;
-        return *this;
-    }
-    // Ends an animation with the keys so far.
-    std::string animations;
-    Moving& clip(const std::string& name)
-    {
-        animations += std::format("{}{{\"name\":\"{}\",\"samplers\":[{}],\"channels\":[{}]}}", animations.empty() ? "" : ",", name, samplers, channels);
-        samplers.clear();
-        channels.clear();
-        sampler_count = 0;
-        top = "\"animations\":[" + animations + "],";
-        return *this;
-    }
-};
-
 static void test_file()
 {
     // Node 0 stands still, 1 turns, 2 hangs on 1 and slides, 3 hangs on 2, 4
     // stands still beside, 5 hangs on 3 and shows nothing. Mentioned in an
     // order that puts still things last.
-    Moving f;
+    MovingFile f;
     f.nodes = R"({"children":[1,4],"translation":[10,0,0]},{"mesh":0,"children":[2],"translation":[1,0,0],"rotation":[0,0,0,1]},
 {"mesh":0,"children":[3]},{"mesh":0,"children":[5],"translation":[0,0,3]},{"mesh":0,"translation":[0,7,0]},{"scale":[2,2,2]})";
     const int times = f.floats({0, 1, 2}, 1), late = f.floats({0.5f, 1.5f}, 1);
@@ -256,7 +228,7 @@ static void test_file()
     CHECK(close_to(worlds[m.nodes[3].moving][3], {11 + r, 2, -r, 1}));
 
     // Normalised numbers for rotations.
-    Moving bytes;
+    MovingFile bytes;
     bytes.nodes = R"({"mesh":0})";
     const int16_t packed[8] = {0, 0, 0, 32767, 0, 32767, 0, 0};
     bytes.keys(0, "rotation", bytes.floats({0, 1}, 1), bytes.data(packed, 16, 2, "VEC4", 5122, true)).clip("bytes");
@@ -265,7 +237,7 @@ static void test_file()
     CHECK(close_to(worlds[0][0], {0, 0, -1, 0}));
 
     // The same node placed twice moves twice.
-    Moving twice = f;
+    MovingFile twice = f;
     twice.scene = "0,0";
     CHECK(twice.load(m) && m.instances.size() == 8 && m.moving_instances == 6 && m.animation.nodes.size() == 6 && m.animation.rest.size() == 2);
 }
@@ -274,31 +246,31 @@ static void test_choices()
 {
     ModelData m;
     const auto one_mesh = [] {
-        Moving f;
+        MovingFile f;
         f.nodes = R"({"mesh":0},{"mesh":0},{"translation":[1,1,1]})";
         f.scene = "0,1,2";
         return f;
     };
     // Two clips of different nodes play together; a third that moves a node
     // which moves already is left out, and that is said.
-    Moving f = one_mesh();
+    MovingFile f = one_mesh();
     const int t = f.floats({0, 1}, 1), v = f.floats({0, 0, 0, 1, 1, 1}, 3);
     f.keys(0, "translation", t, v).clip("walk").keys(1, "scale", t, v).clip("grow").keys(0, "scale", t, v).keys(1, "translation", t, v).clip("run");
     CHECK(f.load(m) && m.animation.clips.size() == 2 && m.moving_instances == 2);
     CHECK(says("only the first of several animations of an object is played") && says("'run'"));
     // What moves without showing anything is no concern of ours.
-    Moving empty = one_mesh();
+    MovingFile empty = one_mesh();
     empty.keys(2, "translation", empty.floats({0, 1}, 1), empty.floats({0, 0, 0, 1, 1, 1}, 3)).clip("ghost");
     CHECK(empty.load(m) && m.moving_instances == 0 && m.animation.nodes.empty() && m.animation.clips.empty() && m.animation.times.empty());
     // Morph targets, extensions' targets and nodes given as a matrix: said, not done.
-    Moving other = one_mesh();
+    MovingFile other = one_mesh();
     other.nodes = R"({"mesh":0,"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,3,0,0,1]},{"mesh":0},{"translation":[1,1,1]})";
     const int t2 = other.floats({0, 1}, 1), v2 = other.floats({0, 0, 0, 1, 1, 1}, 3);
     other.keys(0, "translation", t2, v2).keys(-1, "translation", t2, v2).keys(1, "pointer", t2, v2).clip("odd");
     CHECK(other.load(m) && m.moving_instances == 0 && says("is ignored") && says("'odd'"));
     CHECK(close_to(m.instances[0].world[3], {3, 0, 0, 1}));
     // Many objects with many keys do not take long.
-    Moving many;
+    MovingFile many;
     many.nodes = R"({"mesh":0})";
     many.scene = "0";
     std::vector<float> times, places;
@@ -326,7 +298,7 @@ static void test_damaged()
     ModelData m;
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const auto with = [](std::vector<float> times, std::vector<float> values, int components, const char* path, const char* step = nullptr) {
-        Moving f;
+        MovingFile f;
         const int t = f.floats(times, 1), v = f.floats(values, components);
         f.keys(0, path, t, v, step).clip("bad");
         return f;
@@ -343,14 +315,14 @@ static void test_damaged()
     CHECK(!with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "rotation").load(m) && says("no direction"));
     CHECK(!with({0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}, 4, "translation").load(m));
     CHECK(!with({}, {}, 3, "translation").load(m));
-    Moving outside = with({0, 1}, places, 3, "translation");
+    MovingFile outside = with({0, 1}, places, 3, "translation");
     outside.accessors += R"(,{"bufferView":0,"componentType":5126,"count":1000000,"type":"VEC3"})";
     CHECK(!outside.keys(0, "scale", outside.count - 2, outside.count).clip("outside").load(m));
-    Moving nowhere = with({0, 1}, places, 3, "translation");
+    MovingFile nowhere = with({0, 1}, places, 3, "translation");
     CHECK(!nowhere.keys(99, "scale", nowhere.count - 2, nowhere.count - 1).clip("nowhere").load(m));
     CHECK(!nowhere.keys(0, "scale", 77, nowhere.count - 1).clip("nowhere").load(m));
     // Small in the file, huge in memory: nothing but zeros, many times over.
-    Moving huge;
+    MovingFile huge;
     huge.accessors += R"(,{"componentType":5126,"count":1000000,"type":"SCALAR"})";
     for (int i = 0; i < 20; ++i) {
         huge.accessors += R"(,{"componentType":5126,"count":1000000,"type":"VEC3"})";
