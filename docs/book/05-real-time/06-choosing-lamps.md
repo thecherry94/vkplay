@@ -109,6 +109,19 @@ off, with a chance of zero.
 the bounce is followed too, so the ray that leaves the last surface must still
 count the lamp it hits, although nothing is reflected there any more.
 
+**With one path per pixel** the same list serves the real-time paths
+([One path per pixel](04-real-time-paths.md)). The surface in the pixel looks
+at eight candidates, each later surface at one, and each sends one ray. Two
+things are new. The lamp's light must be split into the diffuse and the
+specular picture, each with its own part of the material formula, because the
+filter treats them apart. And a path must know how many candidates the
+surface it *left* has looked at. That number is part of the weight of a lamp
+it finds, and it differs between the first surface and the others.
+
+This is where the list matters most. A filter can calm noise, but not light
+that one pixel in many meets by chance. It spreads that light into a patch,
+and in the next frame the patch is elsewhere: the wall swims.
+
 ## In our code
 
 What the GPU gets, 64 bytes for a triangle and 8 for a slot of the table:
@@ -131,8 +144,14 @@ a lamp that a bounce found. Both path tracers use them:
 
 {{code: src/base/shaders/pathtrace.slang#lamps}}
 
+The same for the real-time paths, where the surface in the pixel wants its
+two kinds of light apart:
+
+{{code: src/base/shaders/realtime_paths.slang#lamps}}
+
 `--set lights=0` goes back to finding lamps by chance, bit for bit the picture
-of before. `--set light_candidates=8` is N.
+of before. `--set light_candidates=8` is N. In real time the two numbers are
+`rt_light_candidates` and `rt_later_candidates`.
 
 ## Checking it
 
@@ -206,10 +225,32 @@ These are numbers from the CPU. We expect rays to be cheaper on the GPU,
 compared with the arithmetic around them, so the best N must still be measured
 there.
 
-GAP: nothing of this has run on a GPU yet. Missing are the tests with the labels
-`lamps_1_reference` and `lamps_2_fast`, the time of the pass "paths" with
-`lights=0` and with 1, 8 and 32 candidates in Sponza and the dyer's court, and
-a pair of pictures with few samples, with and without the list.
+On the RTX 2000 Ada the tests with the labels `lamps_1_reference` and
+`lamps_2_fast` pass.
+
+**In real time.** The mean of 512 frames of single paths, unfiltered, is again
+compared with the reference: 0.02 % off in `lamps`, 0.07 % with the panel, 0.02 %
+with the squares. In `lamps` the noise of that mean falls from 0.149 to 0.063 %.
+The four mistakes are 28 to 166 % off.
+
+What a person sees is the picture after the filter, and in motion. "Swim" is how
+much patches of 8x8 pixels change from one frame to the next beyond what is right,
+in steps of 255 (`tools/films/films.py`, on the RTX 2000 Ada):
+
+| flight | our filter, by chance | chosen | Ray Reconstruction, by chance | chosen |
+|---|---|---|---|---|
+| the covered passage | 4.66 | 2.90 | 3.07 | 1.74 |
+| past the vat | 1.80 | 1.23 | 1.21 | 0.83 |
+| past the pool and the ewer | 3.75 | 3.58 | 2.56 | 2.34 |
+| through the court | 2.06 | 1.96 | 1.50 | 1.43 |
+
+The error of single pixels falls from 9.94 to 8.85 on average, and with Ray
+Reconstruction from 7.92 to 6.66. The passage gains most: its only lights are a
+neon sign, lanterns and coals.
+
+GAP: the time of the pass "paths" with `lights=0` and with 1, 8 and 32 candidates
+on the GPU, in the dyer's court and in Sponza, and a pair of pictures with and
+without the list.
 
 ## What went wrong
 
@@ -244,6 +285,13 @@ that brings as much light as any other, and is always hidden. Leaving backs out
 would be wrong for a lamp that is open at the back. Taking them for a twentieth
 of their light is right for both, and took 11 % off the variance beside the
 sign and 7 % beside the vat (128 samples with each).
+
+**A test that met a lamp.** Five tests compare the path tracer with the
+rasterizer, for direct sunlight only. When lamps were chosen on purpose, the one
+in the room with a glowing square failed: 14 % of its pixels were a little too
+bright. Nothing was wrong with the light. With one sample per pixel the square
+had been met so rarely that nobody had noticed that it did not belong in this
+comparison. The test now switches lamps off.
 
 **A gain that grew with the samples.** The first table compared 1024 samples
 without the list to 128 with it, because the noisier one seemed to need more.

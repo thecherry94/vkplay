@@ -193,6 +193,19 @@ it to 16.1. In the court the step gains nothing in total. We keep it for
 flat mirrors, where the small world shows the gain: 0.28 instead of 0.43 for
 stripes seen in a moving mirror.
 
+**Light lost in the last digit.** The filtered court was about 4 % darker than
+the reference. A 16-bit float keeps ten binary digits behind the point, and
+NVIDIA's GPUs cut the others off when they store one. A single time that costs
+0.03 %. But a running mean is read, changed by a thirty-second part and stored
+again in every frame, and it loses that much each time, until it is so far below
+the truth that the new light makes up for it. Our test on the CPU did not see it,
+because it rounded. When it cut off as well, 0.8 % of the diffuse and 1.4 % of the
+specular light were missing. The same happened once more in our upscaler, which
+remembers 48 frames: 1.2 %. The cure is to round before storing, one line. Now it
+is 0.15, 0.7 and 0.04 %.
+
+{{code: src/base/shaders/half_float.slang#round-to-half}}
+
 **Tuning on the wrong picture.** The first settings were chosen on pictures
 of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through

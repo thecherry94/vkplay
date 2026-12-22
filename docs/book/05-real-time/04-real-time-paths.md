@@ -22,8 +22,10 @@ apart.
 - The camera ray is free: the G-buffer has the first surface.
 - The sun's light on that surface can be calculated. Only whether something
   is in the way needs a ray.
-- Everything else (the sky, light from other surfaces, things that glow) is
-  what the one path is for.
+- Lamps can be aimed at, with a ray of their own. How to pick one has a chapter
+  to itself: [Choosing lamps](06-choosing-lamps.md).
+- Everything else (the sky, light from other surfaces) is what the one path is
+  for.
 
 The result is not a colour. It is three pictures: diffuse light, specular
 light and the visibility of the sun, the first two without the colour of the
@@ -49,11 +51,11 @@ cost twice as much.
 path met. A filter needs it for mirrored things, which move differently
 from the mirror. It is only given where the path went the mirrored way.
 
-**Rays per pixel.** With at most three surfaces per path: one ray to the sun
-and one to a bright part of the sky from the visible surface; then up to
-three pieces of path, and from each of the two surfaces it finds a ray to the
-sun. That is at most seven. The third piece only asks whether it sees the
-sky.
+**Rays per pixel.** With at most three surfaces per path: one ray each to the
+sun, to a bright part of the sky and to a lamp from the visible surface; then up
+to three pieces of path, and from each of the two surfaces it finds a ray to the
+sun and one to a lamp. That is at most ten. The third piece only asks whether it
+sees the sky, or something that glows.
 
 **Where to stop.** Each further surface adds less. Mean light in the dyer's
 court, against paths of up to twelve surfaces:
@@ -108,9 +110,8 @@ And the frame as a whole:
 A noisy picture cannot be compared with anything, but its mean can. With
 `rt_sum=1` all frames are added up without a filter, and the result must be
 the reference. `realtime_on_cpu` does this without a GPU: the same shaders,
-translated to C++. After 512 frames ten of the eleven scenes with known
-light agree within 0.06 %. The eleventh, lit by a glowing panel that paths
-hit only by chance, is noisier and off by 0.3 %:
+translated to C++. After 512 frames sixteen of the seventeen scenes with known
+light agree within 0.06 %, and the one lit by a glowing panel within 0.1 %:
 
 {{code: src/scenes/model/realtime_tests.cmake#converges}}
 
@@ -121,7 +122,8 @@ twice (62), light of the sky counted twice (63).
 On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
 960x540 on the RTX 2000 Ada: 3.3 ms, in the court as in the gallery. Two surfaces
 cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
-(`cmake -P scripts/measure-realtime.cmake`)
+(`cmake -P scripts/measure-realtime.cmake`) These times are from before lamps
+were chosen on purpose.
 
 To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 10 (specular) and 11 (sun).
@@ -138,6 +140,14 @@ it reads sRGB colours back with about 8 bits of precision, and cuts off what a
 16-bit float cannot hold instead of rounding it. With that imitated too, half
 of all pixels were equal to the last digit. Nothing was wrong, so the test now
 allows those five scenes 1.5 %.
+
+**One row two percent too bright, on the GPU only.** In `relief`, a scene of
+bumpy walls, the means agreed and one row of tiles did not. The visible surface
+comes from the rasterizer, which reads textures as fine as a pixel needs. In
+these small pictures a pixel covers three texels of the bumps, so it reads a
+smoother mip level; the reference always reads the finest. When the CPU version
+read them the same way, one tile became 1.4 % brighter there too. Both are right
+about different questions, so the test allows a region of this scene 2 %.
 
 **Better random numbers that were not better.** Numbers that are spread
 evenly over neighbouring pixels and frames should help a filter, because
