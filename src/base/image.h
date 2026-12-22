@@ -32,13 +32,17 @@ void image_destroy(Gpu& gpu, GpuImage& image);
 // down) until it is 1x1.
 uint32_t mip_level_count(uint32_t width, uint32_t height);
 
-// A colour texture from 8-bit RGBA pixels (sRGB-encoded, top row first),
-// with a full mip chain, ready to be sampled (SHADER_READ_ONLY_OPTIMAL).
-// Blocks until the upload is done.
-bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t height, GpuImage& out);
+// A texture from 8-bit RGBA pixels (top row first), with a full mip chain,
+// ready to be sampled (SHADER_READ_ONLY_OPTIMAL). srgb: the pixels are
+// colours, to be decoded on reading; false for normals, roughness and other
+// plain numbers. Blocks until the upload is done.
+bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t height, GpuImage& out, bool srgb = true);
 
 // The same from a PNG or JPEG file.
 bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out);
 
-// The sampler for surface textures: repeating, trilinear, 16x anisotropic.
-bool sampler_create(Gpu& gpu, VkSampler& out);
+// A sampler for surface textures: trilinear, 16x anisotropic, repeating
+// unless told otherwise.
+// `nearest` keeps hard pixels when magnified.
+bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+                    VkSamplerAddressMode wrap_v = VK_SAMPLER_ADDRESS_MODE_REPEAT, bool nearest = false);

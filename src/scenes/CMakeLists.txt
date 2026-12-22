@@ -5,3 +5,4 @@ target_link_libraries(vkplay_scenes PUBLIC vkplay_base)
 
 add_subdirectory(triangle)
 add_subdirectory(shapes)
+add_subdirectory(model)

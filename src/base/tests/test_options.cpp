@@ -172,6 +172,22 @@ static void benchmark_is_parsed()
     CHECK(!parse({"--benchmark", "b.json", "--selftest"}).error.empty());
 }
 
+static void model_and_settings_are_parsed()
+{
+    CHECK(parse({"--model", "a/b.glb"}).options.model == "a/b.glb");
+    CHECK(!parse({"--model"}).error.empty());
+    const ParseResult r = parse({"--set", "exposure=-1.5", "--set", "view=3"});
+    CHECK(r.error.empty() && r.options.settings.size() == 2);
+    if (r.options.settings.size() == 2) {
+        CHECK(r.options.settings[0].name == "exposure" && r.options.settings[0].value == -1.5f);
+        CHECK(r.options.settings[1].name == "view" && r.options.settings[1].value == 3.0f);
+    }
+    CHECK(!parse({"--set", "exposure"}).error.empty());
+    CHECK(!parse({"--set", "=1"}).error.empty());
+    CHECK(!parse({"--set", "exposure=x"}).error.empty());
+    CHECK(!parse({"--set", "exposure=1x"}).error.empty());
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -194,6 +210,7 @@ int main()
     camera_malformed_is_an_error();
     ui_and_assets_are_parsed();
     benchmark_is_parsed();
+    model_and_settings_are_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

@@ -354,14 +354,25 @@ bool main_loop(App& app)
     return true;
 }
 
+// What the command line changes about a scene that exists.
+bool apply_options(App& app)
+{
+    for (const Setting& setting : app.options.settings) {
+        if (!app.scene.set(setting.name, setting.value)) {
+            log_error("scene '{}' has no setting '{}'", app.options.scene, setting.name);
+            return false;
+        }
+    }
+    // The scene says where the camera starts; --camera overrides position
+    // and angles (already checked by the option parser).
+    app.camera = app.scene.start_pose();
+    if (!app.options.camera.empty()) parse_camera_pose(app.options.camera, app.camera);
+    return true;
+}
+
 bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
 {
     App app = {.options = options, .gpu = gpu, .scene = scene};
-
-    // The scene says where the camera starts; --camera overrides position
-    // and angles (already checked by the option parser).
-    app.camera = scene.start_pose();
-    if (!options.camera.empty()) parse_camera_pose(options.camera, app.camera);
 
     // The UI is shown in a window, and in a screenshot only when asked for,
     // so image tests see the scene alone. Without a window it gets no input
@@ -373,7 +384,8 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
                     gpu_timers_create(gpu, app.timers) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
                     (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) &&
-                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets}) &&
+                    scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .model = options.model}) &&
+                    apply_options(app) &&
                     scene.resize(gpu, app.display.extent) &&
                     (!headless                        ? main_loop(app)
                      : options.benchmark_path.empty() ? run_headless(app)

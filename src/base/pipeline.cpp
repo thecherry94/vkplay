@@ -80,10 +80,11 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
         .attachmentCount = 1,
         .pAttachments = &blend_attachment,
     };
-    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+                                             VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE};
     const VkPipelineDynamicStateCreateInfo dynamic = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = 2,
+        .dynamicStateCount = desc.dynamic_culling ? 4u : 2u,
         .pDynamicStates = dynamic_states,
     };
     // Dynamic rendering: the pipeline only needs the attachment formats.

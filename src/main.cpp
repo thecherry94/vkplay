@@ -28,6 +28,7 @@ int main(int argc, char** argv)
         return 0;
     }
 
+    if (options.scene.empty() && !options.model.empty()) options.scene = "model";
     const SceneEntry* entry = options.scene.empty() ? &scene_list().front() : scene_find(options.scene);
     if (!entry) {
         std::fprintf(stderr, "error: unknown scene '%s'\n", options.scene.c_str());

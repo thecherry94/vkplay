@@ -15,6 +15,7 @@ add_library(vkplay_base STATIC
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    model.cpp
     model_data.cpp
     options.cpp
     pipeline.cpp
@@ -23,6 +24,7 @@ add_library(vkplay_base STATIC
     selftest.cpp
     shader.cpp
     swapchain.cpp
+    texture_table.cpp
     tonemap.cpp
     ui.cpp
     vk_util.cpp

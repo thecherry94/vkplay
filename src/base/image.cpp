@@ -93,7 +93,7 @@ uint32_t mip_level_count(uint32_t width, uint32_t height)
     return levels;
 }
 
-bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t height, GpuImage& out)
+bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t height, GpuImage& out, bool srgb)
 {
     const uint32_t levels = mip_level_count(width, height);
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4;
@@ -104,7 +104,7 @@ bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t heig
     // TRANSFER_SRC as well: each mip level is the source for the next.
     const ImageDesc desc = {
         .extent = {width, height},
-        .format = VK_FORMAT_R8G8B8A8_SRGB,
+        .format = srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM,
         .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         .mip_levels = levels,
     };
@@ -182,15 +182,15 @@ bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out)
 }
 
 // book-begin: sampler
-bool sampler_create(Gpu& gpu, VkSampler& out)
+bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u, VkSamplerAddressMode wrap_v, bool nearest)
 {
     const VkSamplerCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
-        .magFilter = VK_FILTER_LINEAR,                     // closer than the texture's resolution: blend 4 texels
+        .magFilter = nearest ? VK_FILTER_NEAREST : VK_FILTER_LINEAR,   // closer than the texture's resolution: blend 4 texels
         .minFilter = VK_FILTER_LINEAR,                     // further: blend 4 texels of a mip level ...
         .mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR,       // ... and blend the two nearest levels
-        .addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-        .addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .addressModeU = wrap_u,
+        .addressModeV = wrap_v,
         .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .anisotropyEnable = VK_TRUE,                       // surfaces seen at a flat angle stay sharp
         .maxAnisotropy = 16.0f,                            // every Vulkan 1.4 device supports 16

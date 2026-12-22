@@ -4,6 +4,13 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <vector>
+
+// --set name=value
+struct Setting {
+    std::string name;
+    float value = 0.0f;
+};
 
 struct Options {
     uint32_t width = 1280, height = 720;
@@ -13,6 +20,8 @@ struct Options {
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose
+    std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
+    std::vector<Setting> settings;  // for the scene, in order
     std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
     bool ui = false;                // draw the UI panel in screenshot mode too
     bool validate = false;

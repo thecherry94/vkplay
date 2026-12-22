@@ -27,3 +27,4 @@
 3. [Physically based materials](02-real-scenes/03-physically-based-materials.md)
 4. [HDR and tone mapping](02-real-scenes/04-hdr-and-tone-mapping.md)
 5. [Loading a real scene](02-real-scenes/05-loading-gltf.md)
+6. [One table for all textures](02-real-scenes/06-one-table-for-all-textures.md)

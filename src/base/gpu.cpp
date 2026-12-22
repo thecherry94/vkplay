@@ -325,6 +325,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     VkPhysicalDeviceVulkan13Features features13 = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
         .pNext = &features12,
+        .shaderDemoteToHelperInvocation = VK_TRUE,   // what Slang compiles `discard` to
         .synchronization2 = VK_TRUE,
         .dynamicRendering = VK_TRUE,
     };

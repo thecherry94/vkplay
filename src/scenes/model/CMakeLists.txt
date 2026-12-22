@@ -1,0 +1,29 @@
+target_sources(vkplay_scenes PRIVATE model_scene.cpp)
+
+vkplay_compile_shaders(model_shaders model.slang)
+add_dependencies(vkplay_scenes model_shaders)
+
+add_executable(check_model check_model.cpp)
+target_link_libraries(check_model PRIVATE vkplay_base)
+
+# model_test(<name> <mode> [extra vkplay args...]): render the test scene,
+# then inspect the picture.
+set(MODEL_POSE "0,1.5,7,0,0")
+function(model_test name mode)
+    vkplay_run_test(${name} CODE 0
+        ARGS --scene model --validate --camera ${MODEL_POSE} --screenshot ${TEST_OUT}/${name}.png ${ARGN})
+    add_test(NAME ${name}_content COMMAND check_model ${TEST_OUT}/${name}.png ${MODEL_POSE} ${mode})
+    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name}_png)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name}_png)
+endfunction()
+model_test(model_lit lit)
+model_test(model_roughness roughness --set view=3 --set tonemapper=2)
+model_test(model_metallic metallic --set view=4 --set tonemapper=2)
+
+vkplay_run_test(model_missing CODE 1 REGEX "no-such-model.glb"
+    ARGS --model no-such-model.glb --screenshot ${TEST_OUT}/model_missing.png)
+vkplay_run_test(set_unknown_name CODE 1 REGEX "no-such-setting"
+    ARGS --scene model --set no-such-setting=1 --screenshot ${TEST_OUT}/set_unknown.png)
+# Its start pose, HDR image and depth buffer through every resize.
+vkplay_run_test(model_selftest CODE 0 ARGS --scene model --validate --selftest)
+set_tests_properties(model_selftest PROPERTIES RUN_SERIAL ON)

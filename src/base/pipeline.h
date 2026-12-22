@@ -25,6 +25,7 @@ struct GraphicsPipelineDesc {
     VkFormat color_format = VK_FORMAT_UNDEFINED;
     VkFormat depth_format = VK_FORMAT_UNDEFINED;   // UNDEFINED = no depth buffer, no depth test
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    bool dynamic_culling = false;                  // cull mode and front face are set while drawing instead
     VkPipelineLayout layout = VK_NULL_HANDLE;      // owned by the caller
 };
 

@@ -3,6 +3,7 @@
 #include "base/camera.h"
 
 #include <charconv>
+#include <cmath>
 #include <string_view>
 
 namespace {
@@ -17,6 +18,13 @@ bool parse_uint(std::string_view text, uint32_t& out)
     const char* end = text.data() + text.size();
     const auto [ptr, ec] = std::from_chars(text.data(), end, out);
     return ec == std::errc() && ptr == end;
+}
+
+bool parse_float(std::string_view text, float& out)
+{
+    const char* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, out);
+    return !text.empty() && ec == std::errc() && ptr == end && std::isfinite(out);
 }
 
 bool parse_size(std::string_view text, uint32_t& width, uint32_t& height)
@@ -71,6 +79,19 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--assets") {
             if (!value(v)) return result;
             o.assets = v;
+        } else if (arg == "--model") {
+            if (!value(v)) return result;
+            o.model = v;
+        } else if (arg == "--set") {
+            if (!value(v)) return result;
+            const size_t equals = v.find('=');
+            Setting setting;
+            if (equals == 0 || equals == std::string_view::npos || !parse_float(v.substr(equals + 1), setting.value)) {
+                result.error = "invalid --set value '" + std::string(v) + "' (expected name=number)";
+                return result;
+            }
+            setting.name = v.substr(0, equals);
+            o.settings.push_back(setting);
         } else if (arg == "--camera") {
             if (!value(v)) return result;
             CameraPose pose;
@@ -121,6 +142,10 @@ const char* usage_text()
     return "Usage: vkplay [options]\n"
            "\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
+           "  --model <file>       show this glTF file (.gltf or .glb); implies --scene model\n"
+           "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
+           "                       tonemapper (0-2), view (0-5), sun_azimuth, sun_elevation,\n"
+           "                       sun_strength\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"

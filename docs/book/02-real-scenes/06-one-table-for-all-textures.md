@@ -1,0 +1,112 @@
+# One table for all textures
+
+## Why
+
+In step 1 every object was drawn after binding its own texture. With
+three objects that is nothing. A real scene has hundreds of materials
+with up to five textures each, and every change of binding costs time.
+Worse, ray tracing cannot work that way at all: a ray may hit any object,
+and the shader must reach that object's textures without anyone having
+bound them.
+
+## The idea
+
+Put every texture into one big table, bind the table once, and let
+materials refer to textures by **number**. Materials, object positions
+and vertices likewise go into a few large buffers that shaders read
+directly. What remains per object is a handful of addresses.
+
+This is usually called *bindless* rendering. "Bind once" is nearer the
+truth.
+
+## The details
+
+**The table** is a descriptor array of 4096 entries. Two relaxations
+make it practical: entries may be empty as long as no shader reads them,
+and entries may be added while the GPU is using the table. Entry 0 is a
+white pixel, so a material without a texture multiplies by 1 and the
+shader needs no special case. (For normal maps there is one: 0 means
+"none".)
+
+**Buffer addresses.** A buffer can be asked for its address, and a
+shader can use that address like a pointer. Each draw gets four of them:
+the frame's data, its vertices, its instance, its material. That is 32
+bytes of push constants.
+
+**Vertices are fetched by the shader.** No vertex buffer is bound; the
+vertex shader reads vertex number *id* from its address. Ray tracing
+will read the same data the same way when it needs the normal at a hit.
+
+**State that varies per object** is set while drawing instead of
+baked into more pipelines: whether back faces are skipped (sheets such as
+leaves have two sides) and which winding is the front.
+
+**Mirrored objects.** Scenes save work by placing a mirrored copy: a
+scale of −1. That turns every triangle's winding around, so the front
+face setting is switched for them. It must also mirror the normal map's
+directions, which happens by itself if the bitangent is built *before*
+the transform and then transformed.
+
+**Holes.** Leaves and fences are flat sheets with a mask. The shader
+throws away masked pixels. A shader that may do so prevents the GPU from
+skipping hidden pixels early, so it is a separate pipeline and its
+objects are drawn after the solid ones.
+
+**The surroundings.** Until real environment images arrive in step 4, a
+small formula stands in for the sky. A smooth surface mirrors it
+sharply, a rough one blurred.
+
+## In our code
+
+The table:
+
+{{code: src/base/texture_table.cpp#table}}
+
+Fetching vertices:
+
+{{code: src/scenes/model/model.slang#vertex-pulling}}
+
+Light at a point:
+
+{{code: src/scenes/model/model.slang#lighting}}
+
+The draw loop, and the passes of a frame:
+
+{{code: src/scenes/model/model_scene.cpp#draw-loop}}
+
+{{code: src/scenes/model/model_scene.cpp#passes}}
+
+## Checking it
+
+{{figure: figures/02-test-scene.png}}
+
+    build/debug/vkplay.exe --scene model --camera 0,1.5,7,0,0 --screenshot docs/book/figures/02-test-scene.png
+
+Everything in this scene is there to be tested. Spheres: smooth gold,
+rough gold, smooth red, rough red, no material. Above them a normal map
+whose quarters lean right, left, up and down, and the same panel
+mirrored. The upper-left quarter is bright in both panels, because the
+one that leaned left now leans right. Between them a sheet with holes in
+front of a glowing square.
+
+`model_lit_content` asserts all of this by colour. `model_roughness` and
+`model_metallic` render the material values themselves (`--set view=3`)
+and check 0.15 and 0.8 exactly, which would catch swapped texture
+channels. `model_selftest` resizes and minimises the window under
+validation.
+
+## What went wrong
+
+**The same trap as the first triangle.** The first run failed
+validation: `SPIR-V Capability DemoteToHelperInvocation was declared`,
+but the feature was not enabled. Slang compiles `discard` to the newer
+"demote" instruction, which keeps neighbouring pixels alive so that
+texture filtering still works. As with the vertex index in step 0, the
+shader compiler decides which device features are needed, and only
+validation says so.
+
+## Further reading
+
+- Vulkan Guide, "Descriptor Indexing" and "Buffer Device Address"
+- Brian Karis, "Physically Based Shading on Mobile", 2014 (the
+  environment fit)

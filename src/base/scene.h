@@ -9,11 +9,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string_view>
 
 // Handed to a scene once, when it is created.
 struct SceneInit {
     VkFormat target_format = VK_FORMAT_UNDEFINED;   // format of the image the scene draws into
     std::filesystem::path assets;                   // assets folder; empty if none was found (see base/assets.h)
+    std::filesystem::path model;                    // --model; empty if not given
 };
 
 // Handed to a scene once per frame.
@@ -65,7 +67,16 @@ public:
     // The scene's own controls: ImGui widgets, placed inside the base's panel.
     virtual void ui() {}
 
-    // Where the camera starts unless --camera says otherwise.
+    // Changes one setting by name (--set name=value), after create(). Returns
+    // false if there is no such setting.
+    virtual bool set(std::string_view name, float value)
+    {
+        (void)name;
+        (void)value;
+        return false;
+    }
+
+    // Where the camera starts unless --camera says otherwise. Asked after create().
     virtual CameraPose start_pose() const { return {}; }
 
     // Release everything create() and resize() made. The GPU is idle when
