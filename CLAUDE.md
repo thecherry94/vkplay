@@ -9,8 +9,12 @@ by Claude; Philipp steers.
 ## Where we are (2026-12-22)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
-`step-2-real-scenes`, `step-3-first-rays`). Work continues on the Windows
-laptop with step 4, the reference path tracer.
+`step-2-real-scenes`, `step-3-first-rays`). Branch `step-4` has the reference
+path tracer and much of step 5: DLSS, Ray Reconstruction, and our own
+real-time paths with a denoiser. Three branches (`stricter-tests`,
+`light-list`, `radiance-cache`) are not merged and have never run on a GPU.
+**Read `docs/superpowers/plans/2026-12-22-handoff.md` first**: it says what is
+tested, in which order to go on, and which GPU tests come first.
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -488,7 +492,7 @@ RenderDoc is installed for frame inspection.
 | 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping; GPU timers and a benchmark mode; screenshots without a window | done (tag `step-2-real-scenes`) |
 | 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | in progress |
-| 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
+| 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | begun: motion vectors, upscaling, DLSS, denoising |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | |
