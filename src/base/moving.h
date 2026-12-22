@@ -31,6 +31,28 @@ struct MovingScene {
     };
     std::vector<Part> parts;               // one per moving instance
 
+    // book-begin: moving-skins
+    // Deformed objects are the last ones; their own place is always the world.
+    // What moves them are the joints of their skin.
+    struct Skin {
+        std::vector<uint32_t> nodes;       // of its joints, in AnimationData::nodes
+        std::vector<glm::mat4> inverse_bind;
+        uint32_t first_joint = 0;          // in `joints`
+    };
+    // The vertices that hang on a joint, as a box in the undeformed mesh. A
+    // blended vertex lies between the places its joints would each put it at,
+    // so the box around all these boxes, moved by their joints, holds it.
+    struct JointBox {
+        uint32_t joint = 0;                // in `joints`
+        glm::vec3 min = {}, max = {};
+    };
+    std::vector<Skin> skins;
+    std::vector<std::vector<JointBox>> boxes;   // per deformed part
+    uint32_t first_deformed = UINT32_MAX;  // among `parts`
+    std::vector<JointMatrix> joints;       // of all skins, for the GPU
+    uint32_t bent = 0;                     // another number whenever a joint has moved
+    // book-end: moving-skins
+
     // The last frame moving_step was called for.
     std::vector<glm::mat4> worlds;         // per object
     std::vector<uint8_t> shown;            // per object; 0: it cannot be drawn, see moving_step
@@ -61,6 +83,8 @@ struct MovingScene {
 constexpr int kBreakNothingCame = 101;     // nothing ever came from anywhere
 constexpr int kBreakCameTwice = 102;       // counted from the frame before the last: what is kept per frame slot
 constexpr int kBreakOldBoxes = 103;        // the boxes for skipping what is out of view stay where they were
+constexpr int kBreakNoInverse = 160;       // joints put vertices where they would be if the mesh had been made around them
+constexpr int kBreakBoxesAtRest = 164;     // the boxes of deformed objects stay as they were loaded
 constexpr int kBreakMovingLamps = 109;     // the list has lamps where the file has them
 
 // `instances`: those that move, as the model was uploaded with them. Takes the

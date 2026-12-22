@@ -139,6 +139,12 @@ std::string skin_problem(const ModelData& data, const PackedVertices& packed, st
                          uint32_t joint_count, uint32_t most_groups)
 {
     if (jobs.size() != data.skinned.size()) return "a deformed part is missing";
+    // Deformed objects are the last instances, in the same order: whoever draws
+    // them finds the ways by that.
+    if (data.skinned.size() > data.moving_instances || data.moving_instances > data.instances.size()) return "more parts are deformed than can move";
+    for (size_t n = 0; n < data.skinned.size(); ++n) {
+        if (data.instances[data.instances.size() - data.skinned.size() + n].primitive != data.skinned[n].primitive) return "deformed parts are out of order";
+    }
     if (rest.size() != data.rest.size() * kRestWords || data.weights.size() != data.rest.size()) return "undeformed vertices are missing";
     std::vector<bool> taken(data.primitives.size());
     uint64_t next = 0;

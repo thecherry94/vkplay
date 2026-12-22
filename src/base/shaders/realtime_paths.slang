@@ -43,7 +43,7 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneLaterRay = 32, kOneVisibleRay = 64,
-                  kMovingHits = 1024;
+                  kMovingHits = 1024, kDeformingHits = 2048;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
@@ -224,7 +224,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), cone);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone);
         } else {
             p = surface_at(scene, hit, direction);
         }
@@ -397,7 +397,7 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
             const float pixel_angle = 2 * length(f->paths.view.down.xyz) / f->paths.view.size.y;
             Cone cone = {pixel_angle * distance(g.position, eye), pixel_angle + g.surface.roughness * g.surface.roughness};
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), cone);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone);
         } else {
             p = surface_at(scene, hit, direction);
         }

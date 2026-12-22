@@ -140,6 +140,7 @@ add_test(NAME shader_capabilities COMMAND test_shader_capabilities ${CMAKE_BINAR
 
 add_executable(test_skin tests/test_skin.cpp)
 target_link_libraries(test_skin PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_skin shaders/skin.slang cs_skin)
 add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 
 add_executable(test_moving tests/test_moving.cpp)
@@ -186,7 +187,8 @@ add_subdirectory(tests/fog)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang)
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang
+    shaders/skin.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

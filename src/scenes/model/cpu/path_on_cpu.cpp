@@ -120,7 +120,8 @@ int main(int argc, char** argv)
     const PathSettings checked = path_settings_checked(
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
-                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced) |
+                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced,
+                                            !scene.jobs.empty() && set["break"] != kBreakUnbent) |
                               (checked.light_candidates > 0 ? kLampsInShader : 0);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),

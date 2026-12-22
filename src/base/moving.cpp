@@ -4,6 +4,7 @@
 #include "base/log.h"
 
 #include <cfloat>
+#include <cstring>
 #include <utility>
 
 MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, const std::vector<ModelDraw>& draws)
@@ -25,9 +26,57 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
     for (size_t i = 0; i < draws.size(); ++i) {
         if (draws[i].instance >= scene.first_instance) scene.parts[draws[i].instance - scene.first_instance].draw = static_cast<uint32_t>(i);
     }
+    for (const SkinData& skin : data.skins) {
+        scene.skins.push_back({skin.joints, skin.inverse_bind, static_cast<uint32_t>(scene.joints.size())});
+        scene.joints.resize(scene.joints.size() + skin.joints.size());
+    }
+    if (!data.skinned.empty()) scene.first_deformed = static_cast<uint32_t>(scene.parts.size() - data.skinned.size());
+    for (const SkinnedPart& part : data.skinned) {
+        const size_t count = data.skins[part.skin].joints.size();
+        std::vector<MovingScene::JointBox> all(count, {0, glm::vec3(1e30f), glm::vec3(-1e30f)});
+        for (uint32_t v = 0; v < data.primitives[part.primitive].vertex_count; ++v) {
+            const SkinWeights& w = data.weights[part.first_rest + v];
+            for (int k = 0; k < 4; ++k) {
+                if (w.weights[k] == 0) continue;
+                MovingScene::JointBox& box = all[w.joints[k]];
+                box.min = glm::min(box.min, data.rest[part.first_rest + v].position);
+                box.max = glm::max(box.max, data.rest[part.first_rest + v].position);
+            }
+        }
+        std::vector<MovingScene::JointBox> used;
+        for (size_t i = 0; i < count; ++i) {
+            if (all[i].min.x > all[i].max.x) continue;
+            used.push_back(all[i]);
+            used.back().joint = scene.skins[part.skin].first_joint + static_cast<uint32_t>(i);
+        }
+        scene.boxes.push_back(std::move(used));
+    }
     scene.instances = std::move(instances);
     scene.movement.resize(scene.parts.size());
     return scene;
+}
+
+// Whether any joint is elsewhere than before.
+bool bend(MovingScene& scene, int mistake)
+{
+    bool changed = false;
+    std::vector<JointMatrix> now;
+    for (const MovingScene::Skin& skin : scene.skins) {
+        now.clear();
+        bool usable = true;
+        for (size_t i = 0; i < skin.nodes.size(); ++i) {
+            now.push_back(joint_matrix(scene.nodes[skin.nodes[i]], mistake == kBreakNoInverse ? glm::mat4(1.0f) : skin.inverse_bind[i]));
+            usable = usable && joint_usable(now.back());
+        }
+        // Keeps its last pose, so that no useless number ever reaches the GPU:
+        // a vertex that is nowhere would make a triangle vanish from a
+        // structure that is only refitted, which Vulkan forbids.
+        if (!usable) continue;
+        JointMatrix* to = scene.joints.data() + skin.first_joint;
+        changed = changed || std::memcmp(to, now.data(), now.size() * sizeof(JointMatrix)) != 0;
+        std::copy(now.begin(), now.end(), to);
+    }
+    return changed;
 }
 
 void moving_lamps(MovingScene& scene, const ModelData& data, const LightListData& list)
@@ -109,11 +158,35 @@ void moving_step(MovingScene& scene, double time, bool cut, int mistake)
             instance.material_flags = (instance.material_flags & ~(kInstanceMirrored << 24)) | mirrored;
         }
     }
+    if (bend(scene, mistake)) {
+        ++scene.bent;
+        changed = true;
+    }
     if (mistake != kBreakMovingLamps) moving_lamps_step(scene);
     scene.started = true;
     if (changed) ++scene.version;
 }
 // book-end: moving-step
+
+// book-begin: deformed-box
+void deformed_box(const MovingScene& scene, uint32_t part, glm::vec3& min, glm::vec3& max)
+{
+    min = glm::vec3(1e30f);
+    max = glm::vec3(-1e30f);
+    for (const MovingScene::JointBox& box : scene.boxes[part]) {
+        glm::mat4 rows(1.0f);
+        for (int row = 0; row < 3; ++row) rows[row] = scene.joints[box.joint].rows[row];
+        glm::vec3 low, high;
+        world_box(glm::transpose(rows), box.min, box.max, low, high);
+        min = glm::min(min, low);
+        max = glm::max(max, high);
+    }
+    // Weights are rounded to 1/65535, and so is the place between the joints.
+    const glm::vec3 margin = (max - min) * 1e-4f + 1e-5f;
+    min -= margin;
+    max += margin;
+}
+// book-end: deformed-box
 
 void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int mistake)
 {
@@ -125,7 +198,11 @@ void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int m
             ModelDraw& draw = draws[part.draw];
             draw.mirrored = mirrored;
             draw.hidden = !scene.shown[i];
-            if (mistake != kBreakOldBoxes) world_box(scene.worlds[i], part.min, part.max, draw.min, draw.max);
+            if (k >= scene.first_deformed) {
+                if (mistake != kBreakBoxesAtRest) deformed_box(scene, k - scene.first_deformed, draw.min, draw.max);
+            } else if (mistake != kBreakOldBoxes) {
+                world_box(scene.worlds[i], part.min, part.max, draw.min, draw.max);
+            }
         }
     }
 }

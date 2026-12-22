@@ -1,5 +1,6 @@
 // Writes the test scenes for moving pictures, <dir>/motion_scene.gltf,
-// <dir>/moving_scene.gltf and <dir>/moving_lamps.gltf, each with its .bin.
+// <dir>/moving_scene.gltf, <dir>/moving_lamps.gltf, <dir>/skin_scene.gltf and
+// <dir>/skin_scene_posed.gltf, each with its .bin.
 //   make_motion_scene <dir>
 //   make_motion_scene <dir> --crowd <count> [--still]
 //                                  only crowd.*: so many turning things in rows that rise and
@@ -24,12 +25,25 @@
 //   still   0.3 x 0.05 x 0.3 at (-0.8, 1.2, -2), warm
 //   slider  the same, bluish, from x = 0 to 1.6 and back in 4 seconds
 //   ball    radius 0.3 at (0.3, 0.3, -2.2), smooth metal, on a grey floor
+// In skin_scene meshes are bent by joints, again and again in 4 seconds, in
+// front of the same wall. Columns are 1.6 m high and 0.2 m in radius, with one
+// joint at the foot and one half way up:
+//   bender  plain orange, at x = -1.1: bends by 60 degrees to either side
+//   mirror  the same with squares, at x = 0.2; its foot has a scale of -1
+//   twister plain blue, at x = 1.5: its foot is stretched by 1.4, 1 and 0.6, and
+//           its upper half turns about itself by 90 degrees
+//   flag    1.2 x 0.8 m with holes, on three joints in a row, above the mirror
+// skin_scene_posed is what that looks like after kPosedAt seconds, worked out
+// here with double precision and without any joints: the exact answer.
 #include "base/mesh.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -63,7 +77,7 @@ int add_accessor(int view, size_t count, const char* type, int component, const 
     return g_accessor_count++;
 }
 
-void add_mesh(const MeshData& mesh, int material)
+void add_mesh(const MeshData& mesh, int material, const std::string& more = "")
 {
     std::vector<glm::vec3> positions, normals;
     std::vector<glm::vec2> uvs;
@@ -81,9 +95,9 @@ void add_mesh(const MeshData& mesh, int material)
     const int n = add_accessor(add_view(normals.data(), normals.size() * 12), normals.size(), "VEC3", 5126);
     const int t = add_accessor(add_view(uvs.data(), uvs.size() * 8), uvs.size(), "VEC2", 5126);
     const int i = add_accessor(add_view(indices.data(), indices.size() * 2), indices.size(), "SCALAR", 5123);
-    g_meshes += std::format("{}\n    {{\"primitives\": [{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}}}, "
+    g_meshes += std::format("{}\n    {{\"primitives\": [{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}}}, "
                             "\"indices\": {}, \"material\": {}}}]}}",
-                            g_mesh_count++ ? "," : "", p, n, t, i, material);
+                            g_mesh_count++ ? "," : "", p, n, t, more, i, material);
 }
 
 MeshData box(glm::vec3 size)
@@ -288,6 +302,208 @@ bool write_moving_lamps(const std::filesystem::path& dir)
     return finish_scene(dir, "moving_lamps", json);
 }
 
+// ---- Skins ------------------------------------------------------------------------
+
+constexpr double kPosedAt = 1.3;
+
+// A joint: where it is when nothing is bent, below its parent, and what the
+// keys at 0, 1, 2, 3 and 4 seconds turn it by, in degrees about an axis.
+struct Joint {
+    int parent = -1;
+    glm::dvec3 place = {}, scale = glm::dvec3(1), axis = {0, 0, 1};
+    std::array<double, 5> degrees = {};
+};
+struct SkinMesh {
+    MeshData mesh;
+    std::vector<glm::dvec4> weights;       // of joints 0 to 3
+};
+
+glm::dmat4 joint_place(const std::vector<Joint>& joints, int number, double seconds, bool at_rest)
+{
+    const Joint& j = joints[static_cast<size_t>(number)];
+    glm::dmat4 local = glm::translate(glm::dmat4(1), j.place);
+    if (!at_rest) {
+        const size_t key = std::min(static_cast<size_t>(seconds), size_t{3});
+        const double angle = glm::mix(j.degrees[key], j.degrees[key + 1], seconds - static_cast<double>(key));
+        local = glm::scale(glm::rotate(local, glm::radians(angle), j.axis), j.scale);
+    }
+    return j.parent < 0 ? local : joint_place(joints, j.parent, seconds, at_rest) * local;
+}
+
+// The mesh is made around joints that are neither turned nor scaled, with the
+// first one at the origin.
+MeshData posed(const SkinMesh& skin, const std::vector<Joint>& joints, double seconds)
+{
+    std::vector<glm::dmat4> matrices;
+    const glm::dmat4 to_origin = glm::translate(glm::dmat4(1), -joints[0].place);
+    for (int i = 0; i < static_cast<int>(joints.size()); ++i) {
+        matrices.push_back(joint_place(joints, i, seconds, false) * glm::inverse(to_origin * joint_place(joints, i, 0, true)));
+    }
+    MeshData out = skin.mesh;
+    double side = glm::determinant(glm::dmat3(matrices[0])) < 0 ? -1 : 1;
+    for (size_t v = 0; v < out.vertices.size(); ++v) {
+        glm::dmat4 m(0);
+        for (int i = 0; i < static_cast<int>(joints.size()); ++i) m += skin.weights[v][i] * matrices[static_cast<size_t>(i)];
+        out.vertices[v].position = m * glm::dvec4(skin.mesh.vertices[v].position, 1);
+        out.vertices[v].normal = glm::normalize(glm::transpose(glm::inverse(glm::dmat3(m))) * glm::dvec3(skin.mesh.vertices[v].normal));
+    }
+    if (side < 0) {
+        for (size_t i = 0; i < out.indices.size(); i += 3) std::swap(out.indices[i + 1], out.indices[i + 2]);
+    }
+    return out;
+}
+
+// A sheet of `across` x `up` cells; `at` gives each point its vertex and weights.
+template <typename At>
+void add_sheet(SkinMesh& out, int across, int up, const At& at)
+{
+    const uint32_t first = static_cast<uint32_t>(out.mesh.vertices.size()), row = static_cast<uint32_t>(across) + 1;
+    for (int y = 0; y <= up; ++y) {
+        for (int x = 0; x <= across; ++x) at(static_cast<double>(x) / across, static_cast<double>(y) / up);
+    }
+    for (uint32_t y = 0; y < static_cast<uint32_t>(up); ++y) {
+        for (uint32_t x = 0; x < static_cast<uint32_t>(across); ++x) {
+            const uint32_t a = first + y * row + x;
+            for (const uint32_t i : {a, a + 1, a + row + 1, a, a + row + 1, a + row}) out.mesh.indices.push_back(i);
+        }
+    }
+}
+
+SkinMesh column()
+{
+    constexpr double kHeight = 1.6, kRadius = 0.2, kPi = 3.14159265358979;
+    SkinMesh out;
+    // Hangs on the foot up to 0.6 m, on the upper joint from 1 m on, in between on both.
+    const auto weights = [](double y) {
+        const double upper = glm::clamp((y - 0.6) / 0.4, 0.0, 1.0);
+        return glm::dvec4(1 - upper, upper, 0, 0);
+    };
+    add_sheet(out, 24, 32, [&](double u, double v) {
+        const double angle = 2 * kPi * u;        // seen from outside, u grows to the right
+        const glm::dvec3 n(std::cos(angle), 0, -std::sin(angle));
+        out.mesh.vertices.push_back({.position = glm::dvec3(n.x * kRadius, v * kHeight, n.z * kRadius), .normal = n, .uv = {u * 2, (1 - v) * 2.6}});
+        out.weights.push_back(weights(v * kHeight));
+    });
+    add_sheet(out, 24, 1, [&](double u, double v) {      // the lid
+        const double angle = 2 * kPi * u, r = kRadius * (1 - v);
+        out.mesh.vertices.push_back({.position = glm::dvec3(std::cos(angle) * r, kHeight, -std::sin(angle) * r), .normal = {0, 1, 0}, .uv = {u * 2, v * 0.3}});
+        out.weights.push_back(weights(kHeight));
+    });
+    return out;
+}
+
+SkinMesh flag()
+{
+    SkinMesh out;
+    add_sheet(out, 24, 16, [&](double u, double v) {
+        out.mesh.vertices.push_back({.position = glm::dvec3(u * 1.2, v * 0.8 - 0.4, 0), .normal = {0, 0, 1}, .uv = {u * 3, (1 - v) * 2}});
+        const double at = std::min(u * 3, 2.0);         // joints at 0, 0.4 and 0.8 m
+        glm::dvec4 w(0);
+        const int left = std::min(static_cast<int>(at), 1);
+        w[left] = 1 - (at - left);
+        w[left + 1] = at - left;
+        out.weights.push_back(w);
+    });
+    return out;
+}
+
+bool write_skin_scenes(const std::filesystem::path& dir)
+{
+    struct Thing {
+        const char* name;
+        SkinMesh mesh;
+        int material;
+        std::vector<Joint> joints;
+    };
+    const std::array<double, 5> bends = {0, 60, 0, -60, 0}, turns = {0, 90, 0, -90, 0}, waves = {25, -20, -25, 20, 25}, later = {-10, 30, 10, -30, -10};
+    const std::vector<Thing> things = {
+        {"bender", column(), 2, {{-1, {-1.1, 0, -3}}, {0, {0, 0.8, 0}, glm::dvec3(1), {0, 0, 1}, bends}}},
+        {"mirror", column(), 1, {{-1, {0.2, 0, -3}, {-1, 1, 1}}, {0, {0, 0.8, 0}, glm::dvec3(1), {0, 0, 1}, bends}}},
+        {"twister", column(), 3, {{-1, {1.5, 0, -3}, {1.4, 1, 0.6}}, {0, {0, 0.8, 0}, glm::dvec3(1), {0, 1, 0}, turns}}},
+        {"flag", flag(), 4, {{-1, {-0.4, 2.1, -3.6}, glm::dvec3(1), {0, 1, 0}, waves}, {0, {0.4, 0, 0}, glm::dvec3(1), {0, 1, 0}, later}, {1, {0.4, 0, 0}, glm::dvec3(1), {0, 1, 0}, waves}}},
+    };
+    // Round holes in a green sheet.
+    constexpr int kHoles = 64;
+    std::vector<uint8_t> holes;
+    for (int y = 0; y < kHoles; ++y) {
+        for (int x = 0; x < kHoles; ++x) {
+            const double r = std::hypot(x + 0.5 - kHoles / 2, y + 0.5 - kHoles / 2) / kHoles;
+            holes.insert(holes.end(), {90, 150, 70, static_cast<uint8_t>(r < 0.3 ? 0 : 255)});
+        }
+    }
+    const std::string materials = R"(  "materials": [
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "squares", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "bender", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "twister", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 0.4}},
+    {"name": "flag", "alphaMode": "MASK", "doubleSided": true, "pbrMetallicRoughness": {"baseColorTexture": {"index": 2}, "metallicFactor": 0, "roughnessFactor": 1}}
+  ],
+  "textures": [{"source": 0}, {"source": 1}, {"source": 2}],
+)";
+    for (const bool with_skins : {true, false}) {
+        begin_scene();
+        std::string nodes = "    {\"name\": \"ground\", \"mesh\": 0},\n    {\"name\": \"wall\", \"mesh\": 1, \"translation\": [0, 1.25, -6.05]}";
+        std::string roots = "0, 1", skins, samplers, channels;
+        int node = 2, keys = 0;
+        const int seconds = with_skins ? add_floats({0, 1, 2, 3, 4}, 1) : 0;
+        for (const Thing& thing : things) {
+            if (!with_skins) {
+                add_mesh(posed(thing.mesh, thing.joints, kPosedAt), thing.material);
+                nodes += std::format(",\n    {{\"name\": \"{}\", \"mesh\": {}}}", thing.name, g_mesh_count - 1);
+                roots += std::format(", {}", node++);
+                continue;
+            }
+            std::vector<uint8_t> numbers;
+            std::vector<float> weights, matrices;
+            for (const glm::dvec4& w : thing.mesh.weights) {
+                for (int i = 0; i < 4; ++i) {
+                    numbers.push_back(static_cast<uint8_t>(w[i] > 0 ? i : 0));
+                    weights.push_back(static_cast<float>(w[i]));
+                }
+            }
+            const int j = add_accessor(add_view(numbers.data(), numbers.size()), numbers.size() / 4, "VEC4", 5121);
+            add_mesh(thing.mesh.mesh, thing.material, std::format(", \"JOINTS_0\": {}, \"WEIGHTS_0\": {}", j, add_floats(weights, 4)));
+            const int count = static_cast<int>(thing.joints.size()), first = node + 1;
+            const glm::dmat4 to_origin = glm::translate(glm::dmat4(1), -thing.joints[0].place);
+            // The place of a node with a skin does not count; this one says so loudly.
+            nodes += std::format(",\n    {{\"name\": \"{0}\", \"mesh\": {1}, \"skin\": {2}, \"translation\": [9, 9, 9]}}", thing.name, g_mesh_count - 1, (&thing - things.data()));
+            std::string joints;
+            for (int i = 0; i < count; ++i) {
+                const Joint& joint = thing.joints[static_cast<size_t>(i)];
+                const glm::mat4 inverse(glm::inverse(to_origin * joint_place(thing.joints, i, 0, true)));
+                matrices.insert(matrices.end(), &inverse[0][0], &inverse[0][0] + 16);
+                nodes += std::format(",\n    {{\"name\": \"{} {}\", \"translation\": [{}, {}, {}], \"scale\": [{}, {}, {}]{}}}", thing.name, i, joint.place.x, joint.place.y,
+                                     joint.place.z, joint.scale.x, joint.scale.y, joint.scale.z, i + 1 < count ? std::format(", \"children\": [{}]", first + i + 1) : "");
+                joints += std::format("{}{}", i ? ", " : "", first + i);
+                if (joint.degrees == std::array<double, 5>{}) continue;
+                std::vector<float> turned;
+                for (const double degrees : joint.degrees) {
+                    const glm::dvec3 xyz = joint.axis * std::sin(glm::radians(degrees) / 2);
+                    for (const double v : {xyz.x, xyz.y, xyz.z, std::cos(glm::radians(degrees) / 2)}) turned.push_back(static_cast<float>(v));
+                }
+                samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}}}", keys ? "," : "", seconds, add_floats(turned, 4));
+                channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}}", keys ? "," : "", keys, first + i);
+                ++keys;
+            }
+            skins += std::format("{}\n    {{\"joints\": [{}], \"inverseBindMatrices\": {}}}", skins.empty() ? "" : ",", joints,
+                                 add_accessor(add_view(matrices.data(), matrices.size() * 4), matrices.size() / 16, "MAT4", 5126));
+            roots += std::format(", {}, {}", node, first);
+            node = first + count;
+        }
+        std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_motion_scene\"},\n  \"scene\": 0,\n";
+        json += "  \"scenes\": [{\"nodes\": [" + roots + "]}],\n  \"nodes\": [\n" + nodes + "\n  ],\n" + materials;
+        std::string pictures = add_pictures();
+        pictures.insert(pictures.rfind("]"), std::format(", {{\"bufferView\": {}, \"mimeType\": \"image/png\"}}", add_png(kHoles, holes)));
+        json += pictures;
+        if (with_skins) {
+            json += "  \"skins\": [" + skins + "\n  ],\n  \"animations\": [{\n    \"name\": \"bend\",\n    \"samplers\": [" + samplers + "\n    ],\n    \"channels\": [" +
+                    channels + "\n    ]\n  }],\n";
+        }
+        if (!finish_scene(dir, with_skins ? "skin_scene" : "skin_scene_posed", json)) return false;
+    }
+    return true;
+}
+
 // Boxes and balls in a square, 10 x 10. Each row is a node that rises and
 // sinks; each thing in it turns by itself.
 bool write_crowd(const std::filesystem::path& dir, int count, bool still)
@@ -359,7 +575,7 @@ int main(int argc, char** argv)
     }
     const std::filesystem::path dir = argv[1];
     if (crowd) return write_crowd(dir, count, still) ? 0 : 1;
-    if (!write_moving_scene(dir) || !write_moving_lamps(dir)) return 1;
+    if (!write_moving_scene(dir) || !write_moving_lamps(dir) || !write_skin_scenes(dir)) return 1;
 
     begin_scene();
     add_mesh(box({0.16f, 3.0f, 0.16f}), 2);

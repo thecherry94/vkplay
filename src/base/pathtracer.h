@@ -90,6 +90,7 @@ uint32_t path_frames(VkExtent2D extent, const PathSettings& settings, uint32_t s
 // book-end: plan
 
 // Deliberate mistakes on this side; the shader's are listed in pathtrace.slang.
+constexpr uint32_t kBreakUnbent = 165;      // triangles in one piece: those of deformed objects are taken as they were loaded
 constexpr uint32_t kBreakNotPlaced = 104;   // triangles in one piece: those of moving objects stay where the file has them
 constexpr uint32_t kBreakOldSum = 107;      // something has moved, and the sum goes on
 
@@ -101,6 +102,7 @@ struct PathScene {
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
     LightListRef lights;                                 // may be empty
+    bool deforms = false;                                // something in it has a skin that moves
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
 };

@@ -3,6 +3,7 @@
 #include "base/moving.h"
 #include "base/skin.h"
 #include "base/tests/gltf_file.h"
+#include "base/tests/skin_on_cpu.h"
 #include "base/vertex_pack.h"
 
 #include <cmath>
@@ -280,6 +281,100 @@ static void test_jobs()
     CHECK(!joint_usable({{glm::vec4(NAN), glm::vec4(0), glm::vec4(0)}}) && !joint_usable({{glm::vec4(0), glm::vec4(1e8f), glm::vec4(0)}}));
 }
 
+// The shader, frame after frame, against plain C++. And everything else that
+// follows from the joints: how far vertices have come, and the boxes.
+static void test_shader()
+{
+    ModelData m;
+    SkinFile f;
+    f.nodes = R"({"mesh":0,"skin":0},{"children":[2],"translation":[1,0,0]},{"translation":[0,0.5,0],"scale":[1,2,0.5]},{"mesh":0,"skin":0},{"mesh":0})";
+    f.scene = "3,0,1,4";
+    CHECK(f.bend().finish().load(m));
+    PackedVertices packed;
+    CHECK(vertices_pack(m, packed));
+    const std::vector<uint32_t> rest = skin_pack(m), loaded = packed.words;
+    const std::vector<SkinJob> jobs = skin_jobs(m, packed);
+    std::vector<ModelDraw> draws = model_draws(m);
+    MovingScene scene = moving_scene(m, std::vector<GpuInstance>(m.moving_instances), draws);
+    CHECK(scene.first_deformed == 0 && scene.boxes.size() == 2 && scene.joints.size() == 2);
+    CHECK(skin_problem(m, packed, rest, jobs, 2, 65535).empty());
+    if (g_failures > 0) return;
+
+    std::vector<glm::vec3> ways, before(m.rest.size());
+    std::mt19937 random(11);
+    std::uniform_real_distribution<double> moment(0, 1);
+    double worst = 0, worst_normal = 0, now = 0, outside = -1e9;
+    uint32_t bent = 0;
+    for (int frame = 0; frame < 300; ++frame) {
+        const bool rests = frame % 5 == 4;                  // the same moment again
+        if (!rests) now = moment(random);
+        moving_step(scene, now, frame == 0);
+        moving_draws(scene, draws);
+        CHECK((scene.bent == bent) == rests);
+        bent = scene.bent;
+        skin_on_cpu(jobs, rest, scene.joints, packed.words, ways, frame == 0);
+        for (size_t n = 0; n < jobs.size(); ++n) {
+            const SkinnedPart& part = m.skinned[n];
+            const Primitive& p = m.primitives[part.primitive];
+            const ModelDraw& draw = draws[scene.parts[scene.first_deformed + n].draw];
+            for (uint32_t i = 0; i < p.vertex_count; ++i) {
+                const uint32_t number = part.first_rest + i;
+                const ModelVertex wanted = skin_vertex(m.rest[number], m.weights[number], scene.joints, part.side);
+                const ModelVertex there = vertex_unpack(packed, p, packed.parts[part.primitive], i);
+                worst = std::max(worst, double(glm::length(there.position - wanted.position)));
+                worst_normal = std::max({worst_normal, double(glm::length(there.normal - wanted.normal)),
+                                         double(glm::length(glm::vec3(there.tangent) - glm::vec3(wanted.tangent)))});
+                CHECK(there.tangent.w == wanted.tangent.w && there.u == m.rest[number].u);
+                CHECK(ways[number] == (frame == 0 || rests ? glm::vec3(0) : there.position - before[number]));
+                before[number] = there.position;
+                for (int c = 0; c < 3; ++c) outside = std::max({outside, double(draw.min[c] - there.position[c]), double(there.position[c] - draw.max[c])});
+            }
+        }
+    }
+    std::printf("shader: vertices off by at most %.2g m, directions by %.2g; closest to its box's side %.2g m\n", worst, worst_normal, -outside);
+    CHECK(worst < 1e-6 && worst_normal < 2e-4 && outside < 0);
+
+    // Nothing but the deformed vertices has been written, and of their
+    // attributes only the directions.
+    std::vector<bool> mine(packed.words.size());
+    for (const SkinJob& j : jobs) {
+        for (uint32_t i = 0; i < j.count; ++i) {
+            for (uint32_t k = 0; k < 3; ++k) mine[(j.first_vertex + i) * 3 + k] = true;
+            for (uint32_t k = 0; k < 2; ++k) mine[j.first_attribute + i * j.attribute_words + k] = true;
+        }
+    }
+    for (size_t i = 0; i < mine.size(); ++i) CHECK(mine[i] || packed.words[i] == loaded[i]);
+
+    // The mistakes make a difference, each its own.
+    const auto difference = [&](int step_mistake, uint32_t shader_mistake) {
+        MovingScene s = scene;
+        std::vector<ModelDraw> d = draws;
+        std::vector<uint32_t> words = packed.words;
+        std::vector<glm::vec3> w;
+        moving_step(s, 0.9, false, step_mistake);
+        moving_draws(s, d, step_mistake);
+        skin_on_cpu(jobs, rest, s.joints, words, w, false, shader_mistake);
+        glm::dvec4 sum(0);          // of positions, normals, ways, boxes
+        for (uint32_t i = 0; i < 6; ++i) {
+            const ModelVertex v = vertex_unpack({words, packed.parts}, m.primitives[m.skinned[0].primitive], packed.parts[m.skinned[0].primitive], i);
+            sum += glm::dvec4(glm::length(v.position), v.normal.x + 2 * v.normal.y + glm::dot(glm::vec3(v.tangent), glm::vec3(1, 2, 3)), glm::length(w[i]), 0);
+        }
+        sum.w = glm::length(d[scene.parts[0].draw].max);
+        return sum;
+    };
+    const glm::dvec4 right = difference(0, 0);
+    moving_step(scene, 0.1, false);
+    const auto differs = [&](int a, uint32_t b, glm::bvec4 where) {
+        const glm::dvec4 off = glm::abs(difference(a, b) - difference(0, 0));
+        for (int i = 0; i < 4; ++i) CHECK((off[i] > 1e-3) == where[i]);
+    };
+    CHECK(right.z >= 0);
+    differs(kBreakNoInverse, 0, {true, false, true, true});
+    differs(0, 161, {false, true, false, false});
+    differs(0, 162, {false, false, true, false});
+    differs(kBreakBoxesAtRest, 0, {false, false, false, true});
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) {
@@ -295,6 +390,7 @@ int main(int argc, char** argv)
     test_mirrored();
     test_damaged();
     test_jobs();
+    test_shader();
     std::printf("%s\n", g_failures == 0 ? "tests of skins passed" : "tests of skins FAILED");
     return g_failures == 0 ? 0 : 1;
 }

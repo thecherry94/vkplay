@@ -250,7 +250,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
-                                            scene.moves && s.mistake != kBreakNotPlaced) |
+                                            scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
                               (s.light_candidates > 0 ? kLampsInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
 

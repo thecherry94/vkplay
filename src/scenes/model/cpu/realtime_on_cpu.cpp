@@ -198,8 +198,11 @@ private:
                 const PathFrame* frame;
                 const MotionCamera* motion;
                 const GpuMovement* movement;
-                uint32_t first_moving;
-            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX};
+                uint32_t first_moving, first_deformed;
+                const glm::vec3* ways;
+                const uint32_t* first_way;
+            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX,
+                      objects_.jobs.empty() ? UINT32_MAX : objects_.moving.first_instance + objects_.moving.first_deformed, objects_.ways.data(), objects_.first_way.data()};
             struct {
                 const void* push;
                 void* world;
@@ -480,7 +483,8 @@ int main(int argc, char** argv)
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
-                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
+                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced,
+                                            !scene.jobs.empty() && count("break") != kBreakUnbent)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),

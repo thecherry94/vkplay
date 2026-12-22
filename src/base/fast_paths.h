@@ -38,9 +38,10 @@ enum FastFeature : uint32_t {
     // Nobody's choice: kCompactHits needs it when something in the scene
     // moves. A bit of its own, so that still scenes keep their shader as it is.
     kMovingHits = 1024,
+    kDeformingHits = 2048,   // likewise for skins: triangles that are bent cannot be kept in one piece
 };
 // What pathfast.slang does; the others need no other shader.
-constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kMovingHits;
+constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kMovingHits | kDeformingHits;
 // And realtime_paths.slang. The other path tracers have nothing to share.
 constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
@@ -74,7 +75,7 @@ bool fast_set(FastChoice& choice, std::string_view name, float value);
 // kFast or kFastRealtime.
 uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all = kFast);
 // `moves`: something in the scene does.
-uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false);
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false, bool deforms = false);
 // "off", or the settings that are on.
 std::string fast_text(uint32_t features);
 

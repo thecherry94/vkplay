@@ -64,9 +64,8 @@ float skin_side(std::span<const JointMatrix> joints);
 // joints and weights, 16 bits each.
 constexpr uint32_t kRestWords = 9;
 
-// One dispatch: a part of a mesh. Must match Push in shaders/skin.slang, which
-// has the addresses of the buffers before it. All `first_...` count what
-// their buffers hold.
+// One dispatch: a part of a mesh. All `first_...` count what their buffers
+// hold.
 struct SkinJob {
     uint32_t count = 0;                    // vertices
     uint32_t first_rest = 0;               // in the undeformed ones, also in the ways
@@ -77,6 +76,15 @@ struct SkinJob {
     float side = 1.0f;
 };
 constexpr uint32_t kSkinGroup = 64;        // vertices per workgroup; numthreads in skin.slang
+
+// Must match Push in shaders/skin.slang.
+struct SkinPush {
+    uint64_t rest = 0, joints = 0, vertices = 0, ways = 0;      // addresses
+    SkinJob job;
+    uint32_t fresh = 0;                    // 1: there is no last frame, nothing has come from anywhere
+    uint32_t mistake = 0;
+};
+static_assert(sizeof(SkinPush) == 72);
 
 struct PackedVertices;
 std::vector<uint32_t> skin_pack(const ModelData& data);

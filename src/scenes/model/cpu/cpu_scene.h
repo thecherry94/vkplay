@@ -8,6 +8,7 @@
 #include "base/model.h"
 #include "base/moving.h"
 #include "base/tests/cpu_shader.h"
+#include "base/tests/skin_on_cpu.h"
 #include "base/texture_bake.h"
 
 #include <glm/glm.hpp>
@@ -52,6 +53,11 @@ struct Scene {
     std::vector<uint8_t> shown;
     MovingScene moving;
     LightListData lights;               // what moves is brought up to date by `move`
+    std::vector<uint32_t> rest;         // skins: undeformed vertices, as the GPU gets them
+    std::vector<SkinJob> jobs;
+    std::vector<glm::vec3> ways;        // how far each of these vertices has come
+    std::vector<uint32_t> first_way;    // per deformed instance
+    uint32_t bent = 0;
 };
 
 // A tree of boxes: triangles sorted along the longest side, halved.
@@ -113,7 +119,9 @@ inline void place(Scene& scene)
         for (uint32_t i = 0; i < p.index_count / 3; ++i) {
             glm::vec3 c[3];
             for (uint32_t k = 0; k < 3; ++k) {
-                c[k] = scene.worlds[number] * glm::vec4(data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + k]].position, 1.0f);
+                glm::vec3 at;            // from where the shaders read it, bent or not
+                std::memcpy(&at, &scene.vertices.words[size_t{p.first_vertex + data.indices[p.first_index + 3 * i + k]} * kPositionWords], kPositionBytes);
+                c[k] = scene.worlds[number] * glm::vec4(at, 1.0f);
             }
             scene.triangles.push_back({glm::vec4(c[0], 0), glm::vec4(c[1] - c[0], 0), glm::vec4(c[2] - c[0], 0),
                                        {number, i, scene.instances[number].material_flags >> 24, 0}});
@@ -136,6 +144,7 @@ inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
         }
     }
     std::copy(m.lamps.begin(), m.lamps.end(), scene.lights.lights.begin() + m.first_lamp);
+    if (!scene.jobs.empty()) skin_on_cpu(scene.jobs, scene.rest, m.joints, scene.vertices.words, scene.ways, cut, mistake);
     place(scene);
 }
 
@@ -182,6 +191,14 @@ inline bool load(const char* file, Scene& scene)
         return false;
     }
     moving_lamps(scene.moving, data, scene.lights);
+    scene.rest = skin_pack(data);
+    scene.jobs = skin_jobs(data, scene.vertices);
+    for (const SkinnedPart& part : data.skinned) scene.first_way.push_back(part.first_rest);
+    if (const std::string wrong = skin_problem(data, scene.vertices, scene.rest, scene.jobs, static_cast<uint32_t>(scene.moving.joints.size()), 65535);
+        !data.skinned.empty() && !wrong.empty()) {
+        std::printf("skins are wrong: %s\n", wrong.c_str());
+        return false;
+    }
     place(scene);
     move(scene, 0, true);
     return true;

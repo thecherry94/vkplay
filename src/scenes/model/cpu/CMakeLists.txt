@@ -16,6 +16,7 @@ add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang $
 # Hits on objects that move, looked up in both ways.
 add_executable(test_moving_hits test_moving_hits.cpp)
 target_link_libraries(test_moving_hits PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_moving_hits ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
 vkplay_shader_on_cpu(test_moving_hits ${cpu_dir}/moving_hits.slang cs_hits)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/moving_hits_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
@@ -23,6 +24,7 @@ add_test(NAME moving_hits COMMAND test_moving_hits ${CMAKE_SOURCE_DIR}/assets/mo
 
 add_executable(path_on_cpu path_on_cpu.cpp)
 target_link_libraries(path_on_cpu PRIVATE vkplay_base)
+vkplay_shader_on_cpu(path_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
 vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathtrace.slang cs_trace)
 vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathfast.slang cs_fast)
 # The type exists on GPUs only; the stand-in never looks at it.
@@ -48,6 +50,7 @@ add_custom_command(OUTPUT ${realtime_copies}
     DEPENDS ${realtime_sources} VERBATIM)
 add_executable(realtime_on_cpu realtime_on_cpu.cpp)
 target_link_libraries(realtime_on_cpu PRIVATE vkplay_base)
+vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuffer)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_compose)
