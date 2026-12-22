@@ -162,7 +162,8 @@ bool Builder::describe()
     const auto memory = [&](const GpuBuffer& buffer) {
         return buffer.buffer ? AccelMemory{buffer_address(gpu, buffer), buffer.size} : AccelMemory{};
     };
-    const AccelInputs inputs = {memory(model.vertices), memory(model.indices), memory(baked)};
+    // Only the positions: the attributes behind them are no business of a build.
+    const AccelInputs inputs = {{buffer_address(gpu, model.vertices), model.position_bytes}, memory(model.indices), memory(baked)};
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }
@@ -331,7 +332,7 @@ bool Builder::build_tlas()
     for (VkAccelerationStructureInstanceKHR& instance : placed) {
         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
-    if (!safe(accel_instances_problem(plan, data.instances.size(), addresses))) return false;
+    if (!safe(accel_instances_problem(plan, data, addresses))) return false;
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,

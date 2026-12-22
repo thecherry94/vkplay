@@ -67,7 +67,7 @@ struct PathSurface {
 // filter the light rather than the texture.
 PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 {
-    const Instance instance = scene.instances[hit.instance];
+    const Instance instance = load_instance(scene.instances + hit.instance);
     const float3x3 linear = (float3x3)instance.world;
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     float3 corners[3];
@@ -76,7 +76,7 @@ PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
     PathSurface p;
     p.position = 0;
     for (uint i = 0; i < 3; ++i) {
-        const Vertex v = scene.vertices[instance.geometry.y + scene.indices[instance.geometry.x + 3 * hit.triangle + i]];
+        const Vertex v = load_corner(scene, instance, 3 * hit.triangle + i);
         corners[i] = mul(instance.world, float4(v.position_u.xyz, 1)).xyz;
         p.position += weights[i] * corners[i];
         normal += weights[i] * mul((float3x3)instance.normal, v.normal_v.xyz);
@@ -88,10 +88,10 @@ PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
     const float length2 = dot(across, across);
     p.geometric_normal = length2 > 0 ? across * ((dot(across, direction) > 0 ? -1 : 1) / sqrt(length2)) : -direction;
 
-    const Material m = scene.materials[instance.geometry.z];
+    const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
     if (m.textures.z != 0) {
-        float3 t = sample_finest(m.textures.z, uv).xyz * 2 - 1;
+        float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
         t.xy *= m.params.y;
         n = normalize(normalize(tangent) * t.x + normalize(bitangent) * t.y + n * t.z);
     }

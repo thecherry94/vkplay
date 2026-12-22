@@ -31,12 +31,15 @@ Picture picture_of(const ModelData& data, const MaterialData& material)
         p.u = texture->sampler.u;
         p.v = texture->sampler.v;
     }
+    // The very texels the shader will read, with what compression did to them.
+    const std::vector<uint8_t> unpacked = texture && !texture->baked.levels.empty() ? texture_decode(texture->baked, 0) : std::vector<uint8_t>{};
+    const std::vector<uint8_t>& rgba = unpacked.empty() && texture ? texture->rgba : unpacked;
     const size_t stride = size_t{p.width} + 1;
     p.solid.resize(stride * (size_t{p.height} + 1));
     p.holes.resize(p.solid.size());
     for (size_t y = 0; y < p.height; ++y) {
         for (size_t x = 0; x < p.width; ++x) {
-            const float alpha = texture ? static_cast<float>(texture->rgba[4 * (y * p.width + x) + 3]) / 255.0f : 1.0f;
+            const float alpha = texture ? static_cast<float>(rgba[4 * (y * p.width + x) + 3]) / 255.0f : 1.0f;
             const size_t to = (y + 1) * stride + x + 1;
             const auto add = [&](std::vector<uint32_t>& sum, bool counts) {
                 sum[to] = sum[to - 1] + sum[to - stride] - sum[to - stride - 1] + (counts ? 1u : 0u);

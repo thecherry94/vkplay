@@ -104,7 +104,7 @@ int main(int argc, char** argv)
                   .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
         .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
         .limits = {set["clamp"], static_cast<float>(features), 0, 0},
-        .vertices = address(scene.data.vertices),
+        .vertices = address(scene.vertices.words),
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),
         .materials = address(scene.materials),

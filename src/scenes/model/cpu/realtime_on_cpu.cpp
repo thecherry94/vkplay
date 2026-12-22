@@ -68,7 +68,7 @@ public:
         : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), cpu_scene_{scene.nodes.data(), scene.triangles.data(), scene.textures.data()}
     {
         scene_ = {
-            .vertices = address(scene.data.vertices),
+            .vertices = address(scene.vertices.words),
             .indices = address(scene.data.indices),
             .instances = address(scene.instances),
             .materials = address(scene.materials),
