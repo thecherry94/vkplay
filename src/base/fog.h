@@ -8,7 +8,7 @@
 // It is added to the lit picture at render size, before any upscaler. What it
 // leaves out: surfaces are lit as if the air were clear, light is not
 // scattered a second time, mirrors and light paths do not see the fog, and
-// neither do lamps and glowing surfaces light it.
+// lamps light it only as far as they are in the scene's light list.
 #pragma once
 
 #include "base/gbuffer.h"
@@ -26,6 +26,7 @@ struct FogSettings {
     float density = 0.0f;       // share of light lost per metre at height 0; 0: no fog
     float height = 10.0f;       // metres of height over which it thins to 37 %
     float forward = 0.6f;       // -0.9 to 0.9: how much light keeps its direction; 0: scattered evenly
+    uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
     uint32_t frames = 16;       // in the mean; 1: no memory
     uint32_t passes = 2;        // of the blur, each twice as wide as the one before
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
@@ -36,8 +37,9 @@ FogSettings fog_settings_checked(FogSettings settings);
 
 // The light in the fog is found for one pixel in four.
 VkExtent2D fog_size(VkExtent2D picture);
-// Rows traced per dispatch: two rays per pixel, limited as for paths.
-std::vector<PathBand> fog_bands(VkExtent2D fog);
+// Rows traced per dispatch: two rays per pixel, with lamps three, limited as
+// for paths.
+std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps);
 
 // Must match FogFrame in shaders/fog.slang.
 struct FogFrame {
@@ -49,6 +51,7 @@ struct FogFrame {
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress unused = 0;         // puts the four-component members of `environment` at multiples of 16 bytes
     PathEnvironment environment;
+    LightListRef lights;
 };
 FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const ViewRays* previous, const PathLight& light,
                    const PathScene& scene, uint32_t frame);

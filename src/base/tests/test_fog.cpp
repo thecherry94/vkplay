@@ -58,12 +58,15 @@ struct World {
     PathLight light = {.to_sun = {0, 1, 0, 0}, .sun_light = {0, 0, 0, 1}};
     // How far one sees along a ray, in metres; kHorizon or more: the sky.
     std::function<double(dvec3 from, dvec3 direction)> distance = [](dvec3, dvec3) { return 1e9; };
+    std::vector<LightTriangle> lamps;       // all chosen equally often
+    std::vector<LightSlot> table;
 
     PathScene scene() const
     {
         const auto at = [](const auto& table) { return reinterpret_cast<VkDeviceAddress>(table.data()); };
         PathScene s;
         if (sky.size.x > 0) s.environment = {at(sky.texels), at(sky.rows), at(sky.columns), sky.size, sky.params};
+        if (!lamps.empty()) s.lights = {.lights = at(lamps), .table = at(table), .count = uint32_t(lamps.size())};
         return s;
     }
 };
@@ -326,6 +329,29 @@ double walking(uint32_t mistake, float step, uint32_t frames)
     return std::sqrt(rms / (kPicture.width * kPicture.height));
 }
 
+// What a mean over many frames shows, as a share of what the same rays show
+// without a mean: 1, unless light is lost each time the mean is stored.
+double kept_by_the_mean()
+{
+    const World w = beam_world();
+    const ViewRays v = view_of(kBeamPose, kPicture);
+    CpuGBuffer g = gbuffer_of(w, v);
+    double light[2] = {};
+    for (const bool remembers : {false, true}) {
+        FogSettings s = kBeamFog;
+        s.frames = remembers ? kMaxFogFrames : 1;
+        s.passes = 0;
+        CpuFog fog(kPicture, &w.box);
+        for (uint32_t f = 0; f < 400; ++f) {
+            CpuImage hdr = filled(kPicture, 0);
+            fog.draw(g, hdr, w.scene(), v, w.light, f, s);
+            if (f < 144) continue;                      // until then it still grows
+            for (const glm::vec4& p : hdr.pixels) light[remembers] += p.r;
+        }
+    }
+    return light[1] / light[0];
+}
+
 // How much a picture that stands still changes from one frame to the next, as
 // a share of its light.
 double restless(FogSettings s)
@@ -396,6 +422,145 @@ double edge_error(uint32_t mistake)
     return worst;
 }
 
+// ---- Lamps ----------------------------------------------------------------------------
+
+// A square lamp of even light, as two triangles.
+struct Square {
+    dvec3 corner, a, b, light;
+};
+const Square kSquares[] = {
+    {{-2.6, 3.0, -9.0}, {0.6, 0, 0}, {0, 0.1, 0.6}, {8, 8, 6}},             // below a ceiling
+    {{2.6, 0.8, -6.0}, {0, 1.6, 0}, {0.05, 0, 0.25}, {12, 1, 4}},           // an upright neon sign
+};
+
+// The two lamps, and a board that throws the shadow of the sign.
+World lamp_world()
+{
+    World w;
+    w.box = {glm::vec4(0.8f, 0, -9, 0), glm::vec4(1.0f, 2.6f, -4, 0)};
+    for (const Square& q : kSquares) {
+        const float density = float(1 / (std::size(kSquares) * glm::length(glm::cross(q.a, q.b))));
+        const glm::vec3 far_corner = q.corner + q.a + q.b;
+        w.lamps.push_back({.corner = q.corner, .density = density, .edge1 = q.a, .edge2 = q.b, .light = q.light});
+        w.lamps.push_back({.corner = far_corner, .density = density, .edge1 = -q.a, .edge2 = -q.b, .light = q.light});
+    }
+    w.table.assign(w.lamps.size(), {.own = 1, .other = 0});
+    w.distance = [](dvec3 p, dvec3 d) {
+        double t = std::min(d.y < 0 ? -p.y / d.y : 1e9, d.z < 0 ? (-20 - p.z) / d.z : 1e9);
+        for (const Square& q : kSquares) {                                  // they are seen, too
+            const dvec3 n = glm::cross(q.a, q.b);
+            const double s = glm::dot(q.corner - p, n) / glm::dot(d, n);
+            const dvec3 at = p + s * d - q.corner;
+            const double u = glm::dot(at, q.a) / glm::dot(q.a, q.a), v = glm::dot(at, q.b) / glm::dot(q.b, q.b);
+            if (s > 0 && u >= 0 && u <= 1 && v >= 0 && v <= 1) t = std::min(t, s);
+        }
+        return t;
+    };
+    return w;
+}
+
+// The light of all lamps at a place, turned towards the camera: added up over
+// small pieces of them.
+std::function<dvec3(dvec3)> lamps_in(const World& w, const FogSettings& s, dvec3 d)
+{
+    return [&w, s, d](dvec3 p) {
+        constexpr int kPieces = 8;
+        dvec3 sum(0);
+        for (const Square& q : kSquares) {
+            const dvec3 n = glm::cross(q.a, q.b) / double(kPieces * kPieces);   // as long as a piece is large
+            for (int i = 0; i < kPieces * kPieces; ++i) {
+                const dvec3 to = q.corner + q.a * ((i % kPieces + 0.5) / kPieces) + q.b * ((i / kPieces + 0.5) / kPieces) - p;
+                double in = 0, out = 1;
+                for (int k = 0; k < 3; ++k) {
+                    const double a = (w.box.lo[k] - p[k]) / to[k], b = (w.box.hi[k] - p[k]) / to[k];
+                    in = std::max(in, std::min(a, b));
+                    out = std::min(out, std::max(a, b));
+                }
+                if (in < out) continue;
+                const double r2 = glm::dot(to, to), r = std::sqrt(r2);
+                sum += q.light * (std::abs(glm::dot(to, n)) / (r * r2) * phase(s.forward, glm::dot(d, to) / r));
+            }
+        }
+        return sum;
+    };
+}
+
+// Fog lit by those lamps alone. The exact light is calculated once.
+class LampPicture {
+public:
+    static constexpr VkExtent2D kSize = {48, 28};
+    static constexpr FogSettings kFog = {.density = 0.05f, .height = 10, .forward = 0.5f, .frames = 1, .passes = 0};
+    LampPicture() : world(lamp_world()), view(view_of({.position = {0, 1.7f, 2}}, kSize))
+    {
+        for (uint32_t y = 1; y < kSize.height; y += 2) {        // the pixels that the fog looks at
+            for (uint32_t x = 1; x < kSize.width; x += 2) {
+                const dvec3 ray = ray_of(view, x, y), d = glm::normalize(ray);
+                right.push_back(by_steps(kFog, dvec3(view.camera), d, seen(world, view, ray), lamps_in(world, kFog, d)).light);
+                average += right.back().r / (kSize.width * kSize.height / 4);
+            }
+        }
+    }
+    struct Off {
+        double together;        // too much or too little in all pixels and frames, as a share of the light
+        double one_frame;       // rms of a pixel of one frame, the same
+    };
+    Off off(FogSettings s, uint32_t frames) const
+    {
+        CpuGBuffer g = gbuffer_of(world, view);
+        CpuFog fog(kSize, &world.box);
+        double sum = 0, squares = 0;
+        for (uint32_t f = 0; f < frames; ++f) {
+            CpuImage hdr = filled(kSize, 0);
+            fog.draw(g, hdr, world.scene(), view, world.light, f, s);
+            size_t i = 0;
+            for (uint32_t y = 1; y < kSize.height; y += 2) {
+                for (uint32_t x = 1; x < kSize.width; x += 2) {
+                    const double wrong = hdr.pixels[size_t{y} * kSize.width + x].r - right[i++].r;
+                    sum += wrong;
+                    squares += wrong * wrong;
+                }
+            }
+        }
+        const double count = double(right.size()) * frames;
+        return {sum / count / average, std::sqrt(squares / count) / average};
+    }
+
+    World world;
+    ViewRays view;
+    std::vector<dvec3> right;
+    double average = 0;
+};
+
+void lamps()
+{
+    const LampPicture picture;
+    FogSettings s = LampPicture::kFog;
+    const auto right = picture.off(s, 1000);
+    expect(std::abs(right.together) < 0.01, text("lamps bring %.4f on average, the mean of many frames is off by %.2f %%", picture.average, 100 * right.together));
+    s.mistake = 134;
+    const auto through = picture.off(s, 200);
+    expect(std::abs(through.together) > 0.03, text("lamps shine through a board (134): off by %.1f %%", 100 * through.together));
+    s.mistake = 136;
+    const auto unpaid = picture.off(s, 200);
+    expect(std::abs(unpaid.together) > 0.03, text("places chosen by angle are not paid for (136): off by %.1f %%", 100 * unpaid.together));
+    s = {.density = s.density, .lamps = 0};
+    s.passes = 0;
+    expect(std::abs(picture.off(s, 1).together + 1) < 1e-9, "without candidates no lamp lights the fog");
+}
+
+// How much noise more candidates save. No test, for the book: test_fog --lamps <frames>
+void compare_candidates(uint32_t frames)
+{
+    const LampPicture picture;
+    for (const uint32_t candidates : {1u, 2u, 4u, 8u, 16u, 32u}) {
+        FogSettings s = LampPicture::kFog;
+        s.lamps = candidates;
+        const auto off = picture.off(s, frames);
+        std::printf("%2u candidates: one frame off by %.0f %%, the mean by %.3f %%, by chance about %.3f %%\n", candidates, 100 * off.one_frame,
+                    100 * off.together, 100 * off.one_frame / std::sqrt(double(picture.right.size()) * frames));
+    }
+}
+
 // ---- Harmless whatever comes ----------------------------------------------------------
 
 bool plain_numbers(VkExtent2D extent, const CameraPose& pose, const FogSettings& s)
@@ -429,15 +594,17 @@ void bounds()
                text("settings of %g come within bounds", double(x)));
     }
     for (const VkExtent2D e : {VkExtent2D{1, 1}, {960, 540}, {1921, 1081}, {7680, 4320}, {16384, 16384}}) {
+        for (const bool lamps : {false, true}) {
         const VkExtent2D fog = fog_size(e);
         uint32_t row = 0;
         uint64_t most = 0;
-        for (const PathBand& b : fog_bands(fog)) {
+        for (const PathBand& b : fog_bands(fog, lamps)) {
             if (b.first_row != row || b.row_count == 0) row = 0xffffffff;
             else row += b.row_count;
-            most = std::max(most, uint64_t{b.row_count} * fog.width * 2);
+            most = std::max(most, uint64_t{b.row_count} * fog.width * (lamps ? 3 : 2));
         }
         expect(row == fog.height && most <= kMaxPathSegmentsPerDispatch, text("%ux%u: every row once, at most %llu rays at a time", e.width, e.height, static_cast<unsigned long long>(most)));
+        }
     }
     bool plain = true;
     for (const VkExtent2D e : {VkExtent2D{1, 1}, {2, 1}, {3, 7}, {17, 9}}) plain = plain && plain_numbers(e, {.position = {0, 2, 0}}, {.density = 0.05f});
@@ -455,8 +622,12 @@ void bounds()
 
 }   // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc > 2 && std::string(argv[1]) == "--lamps") {
+        compare_candidates(static_cast<uint32_t>(std::clamp(std::atoi(argv[2]), 1, 1000000)));
+        return 0;
+    }
     const double hides = hidden_wrongly(0), hides_130 = hidden_wrongly(130);
     expect(hides < 0.002, text("hides what it must, wrong by %.5f at most", hides));
     expect(hides_130 > 0.05, text("as dense everywhere (130): %.3f", hides_130));
@@ -479,6 +650,8 @@ int main()
     const Error mean = beams(raw, 256, 256), one = beams(raw, 1, 1), calm = beams(kBeamFog, 64, 1);
     expect(mean.rms < 0.005 && mean.mean < 0.001, text("beams of up to %.2f, the mean of many frames: %.4f, all pixels together %.5f", mean.brightest, mean.rms, mean.mean));
     expect(calm.rms < 0.25 * one.rms, text("beams, one frame %.4f, with memory and blur %.4f", one.rms, calm.rms));
+    const double kept = kept_by_the_mean();
+    expect(std::abs(kept - 1) < 0.003, text("a mean of %u frames keeps %.2f %% of the light", kMaxFogFrames, 100 * kept));
     const double calm_change = restless(kBeamFog), raw_change = restless(raw);
     expect(calm_change < 0.02, text("a still picture changes by %.4f of its light per frame, unfiltered by %.4f", calm_change, raw_change));
     raw.mistake = 134;
@@ -493,6 +666,7 @@ int main()
     expect(cut_leaves_nothing(0), "nothing is left of what was seen before a cut");
     expect(!cut_leaves_nothing(135), "a cut that is not noticed (135) leaves something");
 
+    lamps();
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
     std::printf("%s\n", g_failures == 0 ? "fog ok" : "fog WRONG");

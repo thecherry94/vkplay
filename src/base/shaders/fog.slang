@@ -4,7 +4,8 @@
 // hidden is known exactly for every pixel. The light needs rays, and is
 // therefore found for one pixel in four, at one random place per frame:
 //
-//   cs_scatter    one point in the fog, a ray to the sun and one to the surroundings
+//   cs_scatter    one point in the fog, a ray to the sun and one to the surroundings;
+//                 another point and a ray to a lamp
 //   cs_remember   the mean with earlier frames, which saw the same fog
 //   cs_blur       the mean with neighbours who look through as much fog
 //   cs_apply      into the picture, at its full size
@@ -13,8 +14,11 @@
 // with the surface. So it changes slowly from pixel to pixel, even across the
 // edge of an object, and the edge stays sharp although the light is coarse.
 import environment;
+import fog_lamps;
 import fog_medium;
 import gbuffer;
+import half_float;
+import lights;
 import random;
 import raytrace;
 import scene_data;
@@ -31,6 +35,7 @@ struct FogFrame {
     SceneRef scene;
     uint2 unused;               // puts the four-component members of `environment` where Vulkan wants them
     EnvironmentRef environment;
+    LightListRef lights;        // candidates: 0 = lamps do not light the fog
 };
 // Must match Push in base/fog.cpp.
 struct Push {
@@ -111,6 +116,22 @@ bool is_blocked(FogFrame* f, float3 origin, float3 direction)
     return ray_blocked_checked(world, f->scene, origin, direction, 0, 1e9, gave_up);
 }
 
+// The light of one lamp, chosen together with a place of its own.
+float3 lamp_light_in(FogFrame* f, Way way, inout Random random)
+{
+    const float3 camera = f->view.camera.xyz;
+    const float margin = min(leaving_offset(camera + way.length * way.direction, camera), 0.5 * way.length);    // not into the surface
+    const FogLine line = {camera, way.direction, way.length - margin, way.opacity, f->medium.z, medium_of(f)};
+    const uint mistake = f->options.w;
+    const LampInFog lamp = choose_lamp_in_fog(f->lights, f->scene, line, mistake, random);
+    if (!any(lamp.light > 0)) return 0;
+    if (mistake != kNoShadows) {
+        bool gave_up;
+        if (ray_blocked_checked(world, f->scene, lamp.place, lamp.ray, 0, 1, gave_up)) return 0;
+    }
+    return lamp.light;
+}
+
 // book-begin: steps
 // A number that differs from that of the neighbours as much as it can, and
 // from frame to frame moves on by the golden ratio: a few pixels and a few
@@ -142,7 +163,7 @@ void cs_scatter(uint3 id : SV_DispatchThreadID)
     // So every place counts the same, and their mean is the light.
     Random random = random_start(pixel, f->options.x);
     const float hidden = way.opacity * spread_out(pixel, f->options.x);
-    float3 at = place_at(way, hidden < 0.01 ? hidden * (1 + hidden * (0.5 + hidden / 3)) : -log(1 - hidden), f);
+    float3 at = place_at(way, depth_hiding(hidden), f);
     at -= way.direction * min(leaving_offset(at, f->view.camera.xyz), 0.5 * distance(at, f->view.camera.xyz));   // not into the surface
 
     const float g = f->medium.z, turned = f->options.w == kTurnedBack ? -1 : 1;
@@ -164,8 +185,9 @@ void cs_scatter(uint3 id : SV_DispatchThreadID)
         const float chance = lerp(turned_here, environment_pdf(f->environment, d), kTableShare);
         if (chance > 0 && !is_blocked(f, at, d)) light += f->sun_light.w * environment_light(f->environment, d) * (turned_here / chance);
     }
+    if (f->lights.count > 0 && f->lights.candidates > 0) light += lamp_light_in(f, way, random);
     // Whatever is no plain number ends here: a comparison with NaN is false.
-    to[pixel] = float4(select(light > 0, min(light, kMost), float3(0)), way.opacity);
+    to[pixel] = round_to_half(float4(select(light > 0, min(light, kMost), float3(0)), way.opacity));
 }
 // book-end: scatter
 
@@ -196,7 +218,7 @@ void cs_remember(uint3 id : SV_DispatchThreadID)
         // Light in fog has no single place. The one in the middle stands for
         // all: as much of what is seen comes from before it as from behind.
         const Way way = way_through(looked_at(pixel), f);
-        const float3 middle = place_at(way, -log(1 - 0.5 * min(way.opacity, 0.9999)), f) - f->view.camera.xyz;
+        const float3 middle = place_at(way, depth_hiding(0.5 * way.opacity), f) - f->view.camera.xyz;
         float2 place = in_fog(place_before(middle + f->moved.xyz, f->previous));
         if (f->options.w == kHistoryNotMoved) place = float2(pixel) + 0.5;
 
@@ -217,7 +239,7 @@ void cs_remember(uint3 id : SV_DispatchThreadID)
             mean = float4(lerp(sum.rgb / total, now.rgb, 1 / (frames + 1)), frames + 1);
         }
     }
-    to[pixel] = mean;
+    to[pixel] = round_to_half(mean);     // it is read again every frame: what is cut off would add up
 }
 // book-end: remember
 
@@ -242,7 +264,7 @@ void cs_blur(uint3 id : SV_DispatchThreadID)
             total += weight;
         }
     }
-    to[uint2(pixel)] = sum / total;       // the pixel itself always counts
+    to[uint2(pixel)] = round_to_half(sum / total);       // the pixel itself always counts
 }
 // book-end: blur
 
@@ -272,6 +294,6 @@ void cs_apply(uint3 id : SV_DispatchThreadID)
         total += weight;
     }
     const float4 lit = hdr[pixel];
-    hdr[pixel] = float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a);
+    hdr[pixel] = round_to_half(float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a));
 }
 // book-end: apply

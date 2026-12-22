@@ -731,8 +731,10 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
     if (!asked_.fog || view_ != 0) return;
-    fog_settings_.mistake = static_cast<uint32_t>(break_);
-    fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), fog_settings_);
+    FogSettings settings = fog_settings_;
+    settings.mistake = static_cast<uint32_t>(break_);
+    if (!choose_lights_) settings.lamps = 0;
+    fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), settings);
 }
 // book-end: fog
 
@@ -1157,6 +1159,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;
+    else if (name == "fog_lamps") fog_settings_.lamps = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxLightCandidates)));
     else if (name == "fog_frames") fog_settings_.frames = static_cast<uint32_t>(whole(value, 1, static_cast<int>(kMaxFogFrames)));
     else if (name == "fog_passes") fog_settings_.passes = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxFogPasses)));
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
