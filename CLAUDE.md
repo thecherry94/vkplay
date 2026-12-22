@@ -124,6 +124,21 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Leave the `-E` out and ctest also starts the GPU renders those tests compare
   with; list with `-N` before running "CPU" tests beside GPU work. `path_on_cpu`
   runs the path tracer's own shader, translated to C++ by slangc.
+- `--set renderer=2`: path-traced light in real time, one path per pixel from
+  the G-buffer, our denoiser, then any upscaler; with `upscaler=3` Ray
+  Reconstruction gets the noisy light and ours rests. `rt_bounces` (surfaces per
+  path, 3), `rt_sky_ray` (1), `rt_later_sky` (0), `rt_clamp` (0 = no limit),
+  `rt_sum=1` (mean of `samples` frames without a filter, for tests);
+  `denoise`, `denoise_steps` (sum of `DenoiseStage`), `denoise_frames`,
+  `denoise_passes`, `denoise_difference`, `denoise_old_light`. The faster paths are on unless
+  `rt_sum=1` or `fast=0`. Views 9-11 the raw light (diffuse, specular, sun),
+  12-14 filtered, 15 frames in the mean, 16 noise left, 17 mirrored distance.
+  Mistakes 60-63 (paths), 64-69 (denoiser).
+- Its shaders also run without a GPU: `realtime_on_cpu` (options at the top of
+  its source; `ctest -R "^realtime_cpu_|^denoiser_on_cpu$"`). Judge the filter
+  with `--fov 11`: small pictures of a wide view have unrelated normals from
+  pixel to pixel. Time per pass: `cmake -P scripts/measure-realtime.cmake`;
+  pictures beside the reference: `scripts/realtime-pictures.cmake`.
 - `--set upscaler=N`: 0 none, 1 our own TAA with `scale` (render size,
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
@@ -335,6 +350,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/realtime_paths.*`, `material_split.slang` | Real-time paths: the noisy images (documented in the header, Ray Reconstruction reads them too), limits, putting the picture together |
+| `src/base/denoiser.*` | Our denoiser; tested on a calculated world in `tests/denoiser` |
+| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes |
 | `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
@@ -423,6 +441,20 @@ From motion and TAA (step 5):
 - Only the camera moves so far. Objects need their previous world matrix
   (`where_it_was` in `motion.slang`) and their own previous depth.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
+
+From the real-time paths (step 5):
+
+- Glowing surfaces and lamps are found by chance only: noisy where they are
+  small (reservoirs come next). Lost light: 2-3 % with three surfaces per path.
+- The mirror image of the sun is calculated for its centre; a sun of a size
+  is not blurred by it. Hollow mirrors are followed as if they were flat.
+- Like the motion vectors, the denoiser knows only a moving camera.
+- Our denoiser washes out fine sun shadows (the lattice in the dyer's court) and
+  dark joints. Ray Reconstruction (9.2 ms, ours 6.0 ms, both 960x540 to
+  1920x1080) and the reference keep them.
+- The court is 4 % too dark on average with `renderer=2` (tests allow 5 %); how
+  much of it is the three surfaces per path has not been taken apart.
+- The G-buffer's 8 bits change the light of a surface by up to 1.25 %.
 
 From step 3:
 

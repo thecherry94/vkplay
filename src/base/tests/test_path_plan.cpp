@@ -2,6 +2,7 @@
 // sample once and in order, and never more at a time than the limits allow,
 // whatever the settings say.
 #include "base/pathtracer.h"
+#include "base/realtime_paths.h"
 
 #include <cstdio>
 #include <vector>
@@ -54,10 +55,34 @@ void follow(VkExtent2D extent, PathSettings settings, uint32_t samples)
                 static_cast<uint32_t>(g_failures) == before ? "" : "  <-- WRONG");
 }
 
+// The same for the real-time paths (base/realtime_paths.h): one frame, whole.
+void follow_realtime(VkExtent2D extent, RealtimeSettings settings)
+{
+    const RealtimeSettings s = realtime_settings_checked(settings, extent);
+    const uint64_t pixels = uint64_t{extent.width} * extent.height;
+    uint32_t next_row = 0;
+    for (const PathBand& band : realtime_bands(extent, settings)) {
+        expect(band.first_row == next_row && band.row_count > 0 && band.first_row % 8 == 0, "bands follow each other in whole groups");
+        next_row += band.row_count;
+        const uint64_t segments = uint64_t{extent.width} * band.row_count * path_segments(s.bounces);
+        expect(segments <= kMaxPathSegmentsPerDispatch || band.row_count <= 8, "segments per dispatch are limited");
+    }
+    expect(next_row == extent.height, "the bands cover the picture");
+    expect(s.bounces >= 1 && s.bounces <= kMaxRealtimeBounces, "settings within limits");
+    expect(s.bounces == 1 || pixels * realtime_rays(s.bounces, s.later_sky_rays) <= kMaxPathRaysPerFrame, "rays per frame are limited");
+}
+
 }   // namespace
 
 int main()
 {
+    for (const VkExtent2D extent : {VkExtent2D{1, 1}, VkExtent2D{960, 540}, VkExtent2D{1283, 717}, VkExtent2D{1920, 1080}, VkExtent2D{7680, 4320}}) {
+        for (const uint32_t bounces : {0u, 1u, 3u, 8u, 4000000000u}) {
+            for (const bool more : {false, true}) follow_realtime(extent, {.bounces = bounces, .later_sky_rays = more});
+        }
+    }
+    expect(realtime_settings_checked({}, {1920, 1080}).bounces == RealtimeSettings{}.bounces, "nothing is cut at 1920x1080");
+
     for (const VkExtent2D extent : {VkExtent2D{1, 1}, VkExtent2D{64, 64}, VkExtent2D{1283, 717}, VkExtent2D{1920, 1080},
                                     VkExtent2D{3840, 2160}, VkExtent2D{16384, 16384}}) {
         follow(extent, {}, 3);

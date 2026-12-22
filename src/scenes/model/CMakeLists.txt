@@ -146,3 +146,6 @@ include(change_tests.cmake)
 
 # ---- The path tracer against the independent one on the CPU ------------------
 include(reference_tests.cmake)
+
+# ---- Path-traced light in real time -------------------------------------------
+include(realtime_tests.cmake)

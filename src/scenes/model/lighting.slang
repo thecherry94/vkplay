@@ -4,6 +4,7 @@
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the
 // G-buffer (gbuffer.slang) and, as binding 6, the scene to trace rays in.
 import gbuffer;
+import material_split;
 import model_frame;
 import pbr;
 import raytrace;
@@ -106,16 +107,6 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
     return same_place && dot(n, g.geometric_normal) > 0.999 ? float3(1) : float3(0);
 }
 // book-end: rays-against-raster
-
-// Reflection of the surroundings by a surface: an established fit
-// (Karis 2014) of what the specular part of the BRDF returns in uniform
-// light, as f0 * x + y.
-float2 environment_fit(float roughness, float nv)
-{
-    const float4 r = roughness * float4(-1, -0.0275, -0.572, 0.022) + float4(1, 0.0425, 1.04, -0.04);
-    const float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
-    return float2(-1.04, 1.04) * a + r.zw;
-}
 
 // Light leaving the surface towards v.
 float3 reflected_light(GSurface g, float3 v, uint2 pixel)

@@ -1,0 +1,178 @@
+# One path per pixel
+
+## Why
+
+The reference path tracer needs hundreds of paths per pixel for a calm
+picture. A frame at 60 frames per second has time for about one. So the
+question changes. It is no longer "how do we get the right light?" but "what
+is the most useful thing one path can find out, and in which form do we hand
+it on?" The answer has to please a filter, which will make the picture out
+of it ([next chapter](05-denoising.md)).
+
+{{figure: figures/05-paths-raw.png}}
+
+    realtime_on_cpu assets/models/path_scene.gltf 0,1.4,1.5,0,-6 --size 640x360
+        --set sun_size=0.53 --set denoise=0 --out 05-paths-raw.png
+
+## The idea
+
+Do not spend rays on what is known already, and keep apart what can be told
+apart.
+
+- The camera ray is free: the G-buffer has the first surface.
+- The sun's light on that surface can be calculated. Only whether something
+  is in the way needs a ray.
+- Everything else (the sky, light from other surfaces, things that glow) is
+  what the one path is for.
+
+The result is not a colour. It is three pictures: diffuse light, specular
+light and the visibility of the sun, the first two without the colour of the
+material. A brick wall under even light then is an even grey, and a filter
+may blur it without touching a single brick. This separation of light and
+material is called **demodulation**.
+
+## The details
+
+**What is divided out.** The diffuse light is divided by the share of
+uniform light that the surface scatters back, the specular light by the share
+it mirrors, for which the usual fit by Karis serves. How good the fit is does
+not matter for the mean: the same number is multiplied in again afterwards.
+It must only never be 0.
+
+**One path for two pictures.** The path leaves in a direction chosen for the
+whole material, sometimes for its mirroring part, sometimes for the diffuse
+one. Its probability covers both, so its light counts for both pictures, each
+with its own part of the material formula. Two paths would be cleaner and
+cost twice as much.
+
+**The distance.** With the light goes the distance to the first thing the
+path met. A filter needs it for mirrored things, which move differently
+from the mirror. It is only given where the path went the mirrored way.
+
+**Rays per pixel.** With at most three surfaces per path: one ray to the sun
+and one to a bright part of the sky from the visible surface; then up to
+three pieces of path, and from each of the two surfaces it finds a ray to the
+sun. That is at most seven. The third piece only asks whether it sees the
+sky.
+
+**Where to stop.** Each further surface adds less. Mean light in the dyer's
+court, against paths of up to twelve surfaces:
+
+| surfaces | from the court | in the gallery |
+|---|---|---|
+| 2 | -8.3 % | -5.6 % |
+| 3 | -2.8 % | -1.8 % |
+| 4 | -1.0 % | -0.7 % |
+| 6 | -0.1 % | -0.1 % |
+
+We take three. The missing light is a real error, not noise, and the
+reference shows it only if it is told to stop there as well.
+
+**Not ending early.** Chance could end a path at its second surface, as
+early roulette does in [Faster paths](02-faster-paths.md). Without it the
+filtered pictures of six views have 3 % less error: 15.3 instead of 15.9.
+The price is time: 3.3 ms instead of 2.6 with `fast_roulette=1`. The
+triangles in one piece and the coarser textures of that chapter are used.
+
+**Limits.** One frame traces at most 100 million rays, one dispatch at most
+a million pieces of path, whatever the settings say. Large pictures are cut
+into bands.
+
+## In our code
+
+The three images, and exactly what is in them. Anything that filters light
+may read them, NVIDIA's Ray Reconstruction included:
+
+{{code: src/base/realtime_paths.h#signals}}
+
+How the light is split and put together again:
+
+{{code: src/base/shaders/material_split.slang#split}}
+
+The pass itself, and the path that it follows:
+
+{{code: src/base/shaders/realtime_paths.slang#signals}}
+
+{{code: src/base/shaders/realtime_paths.slang#arriving}}
+
+Putting the picture together:
+
+{{code: src/base/shaders/realtime_compose.slang#compose}}
+
+And the frame as a whole:
+
+{{code: src/scenes/model/model_scene.cpp#light-by-paths}}
+
+## Checking it
+
+A noisy picture cannot be compared with anything, but its mean can. With
+`rt_sum=1` all frames are added up without a filter, and the result must be
+the reference. `realtime_on_cpu` does this without a GPU: the same shaders,
+translated to C++. After 512 frames ten of the eleven scenes with known
+light agree within 0.06 %. The eleventh, lit by a glowing panel that paths
+hit only by chance, is noisier and off by 0.3 %:
+
+{{code: src/scenes/model/realtime_tests.cmake#converges}}
+
+Four deliberate mistakes have to be caught there: the material's colour
+forgotten (60), the same random numbers in every frame (61), sunlight counted
+twice (62), light of the sky counted twice (63).
+
+On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
+960x540 on the RTX 2000 Ada: 3.3 ms, in the court as in the gallery. Two surfaces
+cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
+(`cmake -P scripts/measure-realtime.cmake`)
+
+To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
+10 (specular) and 11 (sun).
+
+## What went wrong
+
+**One percent too dark, on the GPU only.** The CPU agreed with the references, the
+GPU did not: five of thirteen scenes were off, one tile by 1.25 %. The CPU
+version keeps a surface exactly as it is. The G-buffer keeps colours and
+roughness in 8 bits, and the test's materials lie badly: a roughness of 0.5 or
+0.3 falls exactly between two steps. When the CPU rounded in the same way, the
+largest difference shrank from 1.28 % to 0.43 %. The rest is the hardware's own:
+it reads sRGB colours back with about 8 bits of precision, and cuts off what a
+16-bit float cannot hold instead of rounding it. With that imitated too, half
+of all pixels were equal to the last digit. Nothing was wrong, so the test now
+allows those five scenes 1.5 %.
+
+**Better random numbers that were not better.** Numbers that are spread
+evenly over neighbouring pixels and frames should help a filter, because
+every neighbourhood then holds a fair selection. We built that: a Hilbert
+curve through the pixels and an irrational step along it. Then we compared
+filtered pictures with the truth. The error is in steps of 255:
+
+| | even | independent |
+|---|---|---|
+| nine views | 16.66 | 16.36 |
+| four views, other numbers | 16.26 | 15.86 |
+| the same four, others again | 15.92 | 15.76 |
+
+On average independent numbers were never worse. The even ones were built for seven
+numbers per pixel, and a path uses many more after its first surface; there
+they are independent anyway, and that is where most of the noise comes from.
+The code is gone; it is in the history up to commit 5068193.
+
+**A clever ray that saved nothing.** At later surfaces we first sent one ray
+to the sun *or* the sky, whichever promised more. In nine views the mean
+error was 16.7; with both rays 16.4; with the sun's ray alone 16.5. The
+simplest won: the path finds a sky as even as ours by itself. For a
+photograph with a small bright window it may not. For that there is
+`rt_later_sky=1`.
+
+**Test limits stricter than the format.** Three scenes failed at first by
+0.02 %. The light was right. The images store 11 significant bits, and a
+colour of 0.1 is not among the numbers they can hold. The tests now allow
+0.4 %.
+
+## Further reading
+
+- B. Karis, *Real Shading in Unreal Engine 4*, 2013, and *Physically Based
+  Shading on Mobile*, 2014 (the fit for the specular share)
+- C. Schied and others, *Spatiotemporal Variance-Guided Filtering*, 2017
+  (light without material as the filter's input)
+- M. Roberts, *The Unreasonable Effectiveness of Quasirandom Sequences*, 2018
+- NVIDIA, *DLSS Ray Reconstruction* programming guide (what it reads)

@@ -9,7 +9,7 @@ set(change_scene --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --cam
 # frame depends on earlier ones.)
 vkplay_run_test(change_nothing CODE 0 ARGS ${change_scene} --frames 20 --screenshot ${TEST_OUT}/change_nothing.png)
 vkplay_run_test(change_everything CODE 0 ARGS ${change_scene} --frames 20
-    --set upscaler=1@2 --set scale=0.6@4 --set renderer=1@6 --set bounces=3@8 --set fast=1@9 --set renderer=0@11 --set scale=1@13
+    --set upscaler=1@2 --set scale=0.6@4 --set renderer=1@6 --set bounces=3@8 --set fast=1@9 --set renderer=2@10 --set denoise=0@12 --set renderer=0@13 --set scale=1@13
     --set upscaler=0@15 --set bounces=8@16 --screenshot ${TEST_OUT}/change_everything.png)
 add_test(NAME change_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files
     ${TEST_OUT}/change_nothing.png ${TEST_OUT}/change_everything.png)
@@ -40,7 +40,7 @@ if(VKPLAY_DLSS)
     set(names change_dlss change_dlss_refuses)
     if(VKPLAY_DLSS_RR)
         vkplay_run_test(change_dlss_rr CODE 0 ARGS ${change_scene} --frames 20 --set renderer=1 --set upscaler=3
-            --set quality=3@4 --set upscaler=2@7 --set upscaler=3@9 --set renderer=0@12 --set upscaler=0@16
+            --set quality=3@4 --set upscaler=2@7 --set upscaler=3@9 --set renderer=2@11 --set upscaler=2@13 --set renderer=0@15 --set upscaler=0@16
             --screenshot ${TEST_OUT}/change_dlss_rr.png)
         vkplay_run_test(change_dlss_rr_refuses CODE 0 REGEX "Ray Reconstruction gave up" ARGS ${change_scene} --frames 20
             --set renderer=1 --set upscaler=3 --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_rr_refuses.png)

@@ -10,6 +10,8 @@ add_library(vkplay_base STATIC
     camera_path.cpp
     compact_triangles.cpp
     compute.cpp
+    compute_images.cpp
+    denoiser.cpp
     display_image.cpp
     environment.cpp
     dlss.cpp
@@ -39,6 +41,7 @@ add_library(vkplay_base STATIC
     pipeline.cpp
     platform.cpp
     presenter.cpp
+    realtime_paths.cpp
     selftest.cpp
     shader.cpp
     swapchain.cpp
@@ -143,9 +146,14 @@ add_executable(test_path_plan tests/test_path_plan.cpp)
 target_link_libraries(test_path_plan PRIVATE vkplay_base)
 add_test(NAME path_plan COMMAND test_path_plan)
 
+# The denoiser on a small world whose light is known. Its shaders run on the
+# CPU, for which a debug build is too slow without optimisation.
+add_subdirectory(tests/denoiser)
+
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
-    shaders/taa.slang shaders/guides.slang)
+    shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
+    shaders/denoise.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

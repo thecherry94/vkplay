@@ -1,0 +1,64 @@
+#include "base/compute_images.h"
+
+#include "base/log.h"
+#include "base/vk_util.h"
+
+#include <array>
+
+void pass_images_push(VkCommandBuffer cmd, VkPipelineLayout layout, std::span<const PassImage> images)
+{
+    constexpr size_t kMost = 32;   // push descriptors that every Vulkan 1.4 device allows
+    std::array<VkDescriptorImageInfo, kMost> infos;
+    std::array<VkWriteDescriptorSet, kMost> writes;
+    uint32_t count = 0;
+    for (const PassImage& p : images) {
+        if (count == kMost) break;
+        infos[count] = {.imageView = p.image->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        writes[count] = {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstBinding = p.binding,
+            .descriptorCount = 1,
+            .descriptorType = p.written ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .pImageInfo = &infos[count],
+        };
+        ++count;
+    }
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, count, writes.data());
+}
+
+bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1, uint32_t push_size, VkPipelineLayout& out)
+{
+    const VkDescriptorSetLayout sets[] = {set0, set1};
+    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, push_size};
+    const VkPipelineLayoutCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 2,
+        .pSetLayouts = sets,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &range,
+    };
+    if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &out) == VK_SUCCESS) return true;
+    log_error("cannot create a pipeline layout for compute passes");
+    return false;
+}
+
+void compute_barrier(VkCommandBuffer cmd)
+{
+    const VkMemoryBarrier2 barrier = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+        .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+        .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+        .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+        .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+    };
+    const VkDependencyInfo dependency = {
+        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &barrier};
+    vkCmdPipelineBarrier2(cmd, &dependency);
+}
+
+void image_to_general(VkCommandBuffer cmd, const GpuImage& image)
+{
+    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    image_barrier(cmd, image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, compute, 0, compute,
+                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+}
