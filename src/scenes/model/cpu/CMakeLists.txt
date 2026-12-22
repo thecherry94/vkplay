@@ -6,12 +6,21 @@ set(cpu_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_SOURCE_DIR}/src/base/shaders/pathfast.slang
     ${CMAKE_SOURCE_DIR}/src/base/shaders/path_surface.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang
-    ${CMAKE_CURRENT_SOURCE_DIR}/environment.slang)
+    ${CMAKE_CURRENT_SOURCE_DIR}/environment.slang
+    ${CMAKE_CURRENT_SOURCE_DIR}/moving_hits.slang)
 add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang ${cpu_dir}/path_surface.slang
-        ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang
+        ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang ${cpu_dir}/moving_hits.slang
     COMMAND ${CMAKE_COMMAND} -E make_directory ${cpu_dir}
     COMMAND ${CMAKE_COMMAND} -E copy ${cpu_sources} ${cpu_dir}
     DEPENDS ${cpu_sources} VERBATIM)
+# Hits on objects that move, looked up in both ways.
+add_executable(test_moving_hits test_moving_hits.cpp)
+target_link_libraries(test_moving_hits PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_moving_hits ${cpu_dir}/moving_hits.slang cs_hits)
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/moving_hits_on_cpu.cpp PROPERTIES
+    COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+add_test(NAME moving_hits COMMAND test_moving_hits ${CMAKE_SOURCE_DIR}/assets/models/test_scene.gltf)
+
 add_executable(path_on_cpu path_on_cpu.cpp)
 target_link_libraries(path_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathtrace.slang cs_trace)

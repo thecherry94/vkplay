@@ -1,13 +1,22 @@
-// Writes the test scene for moving pictures: <dir>/motion_scene.gltf + .bin.
+// Writes the two test scenes for moving pictures, <dir>/motion_scene.gltf and
+// <dir>/moving_scene.gltf, each with its .bin.
 //   make_motion_scene <dir>
 // In metres; the camera of the tests stands at about (0, 1.2, 1.5) and looks
-// along -Z:
+// along -Z. In motion_scene only the camera moves:
 //   ground  12 x 12 at y = 0, a texture with detail at every scale
 //   wall    10 x 2.5 at z = -6, hard-edged squares of 0.31 m
 //   post    0.16 x 3 x 0.16 at (0.25, 1.5, -1.5), leaning by 6 degrees, plain
 //           orange: what it uncovers when the camera passes shows every trail
 //   rails   four bars 3 cm thick, slightly tilted: long flat edges, the
 //           hardest ones to smooth
+// In moving_scene things move, again and again in 4 seconds, in front of the
+// same wall, on the same ground:
+//   door    1.1 x 0.8 x 0.12 at (-1.7, 1.1, -2.6), turning once
+//   lamp    0.25, glowing, fixed to the door's edge
+//   slider  0.35, plain orange, from x = -0.2 to 1.8 and back, 1 m/s
+//   grower  0.6 at (1.9, 1.2, -4), plain blue, up to 1.8 times as large
+//   flipper 0.5 x 0.5 x 0.05 at (0.4, 2, -4): its width goes from 1 to -1 and
+//           back, so for a moment it is nothing, and then its own mirror image
 #include "base/mesh.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -122,23 +131,22 @@ bool write(const std::filesystem::path& file, const std::string& bytes)
     return static_cast<bool>(out);
 }
 
-}   // namespace
-
-int main(int argc, char** argv)
+// Starts a scene with what both have: the ground and the wall.
+void begin_scene()
 {
-    if (argc != 2) {
-        std::printf("usage: make_motion_scene <dir>\n");
-        return 2;
-    }
+    g_bin.clear();
+    g_views = g_accessors = g_meshes = "";
+    g_view_count = g_accessor_count = g_mesh_count = 0;
     MeshData ground = mesh_plane(12.0f, 1.0f);
     for (Vertex& v : ground.vertices) v.uv = {v.position.x / 1.5f, v.position.z / 1.5f};
     MeshData wall = box({10.0f, 2.5f, 0.1f});
     for (Vertex& v : wall.vertices) v.uv = {v.position.x / 0.62f, v.position.y / 0.62f};
     add_mesh(ground, 0);
     add_mesh(wall, 1);
-    add_mesh(box({0.16f, 3.0f, 0.16f}), 2);
-    add_mesh(box({3.0f, 0.03f, 0.03f}), 3);
+}
 
+std::string add_pictures()
+{
     constexpr int kDetail = 256, kSquares = 64;
     const int detail = add_png(kDetail, detail_image(kDetail));
     std::vector<uint8_t> squares;
@@ -148,7 +156,100 @@ int main(int argc, char** argv)
         else squares.insert(squares.end(), {60, 95, 75, 255});
     }
     const int squares_view = add_png(kSquares, squares);
+    return std::format("  \"images\": [{{\"bufferView\": {}, \"mimeType\": \"image/png\"}}, {{\"bufferView\": {}, \"mimeType\": \"image/png\"}}],\n",
+                       detail, squares_view);
+}
 
+// What every scene ends with, after its nodes, materials and textures.
+bool finish_scene(const std::filesystem::path& dir, const std::string& name, std::string json)
+{
+    json += "  \"meshes\": [" + g_meshes + "\n  ],\n  \"accessors\": [" + g_accessors + "\n  ],\n  \"bufferViews\": [" + g_views + "\n  ],\n";
+    json += std::format("  \"buffers\": [{{\"uri\": \"{}.bin\", \"byteLength\": {}}}]\n}}\n", name, g_bin.size());
+    return write(dir / (name + ".gltf"), json) && write(dir / (name + ".bin"), std::string(g_bin.begin(), g_bin.end()));
+}
+
+int add_floats(const std::vector<float>& values, int each)
+{
+    const size_t count = values.size() / static_cast<size_t>(each);
+    std::string range;
+    if (each == 1) range = std::format(", \"min\": [{}], \"max\": [{}]", values.front(), values.back());     // times must say so
+    const char* types[] = {"", "SCALAR", "", "VEC3", "VEC4"};
+    return add_accessor(add_view(values.data(), values.size() * 4), count, types[each], 5126, range);
+}
+
+bool write_moving_scene(const std::filesystem::path& dir)
+{
+    begin_scene();
+    add_mesh(box({1.1f, 0.8f, 0.12f}), 1);
+    add_mesh(box({0.25f, 0.25f, 0.25f}), 2);
+    add_mesh(box({0.35f, 0.35f, 0.35f}), 3);
+    add_mesh(box({0.6f, 0.6f, 0.6f}), 4);
+    add_mesh(box({0.5f, 0.5f, 0.05f}), 1);
+    std::string json = R"({
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1, 2, 4, 5, 6]}],
+  "nodes": [
+    {"name": "ground", "mesh": 0},
+    {"name": "wall", "mesh": 1, "translation": [0, 1.25, -6.05]},
+    {"name": "door", "mesh": 2, "translation": [-1.7, 1.1, -2.6], "children": [3]},
+    {"name": "lamp", "mesh": 3, "translation": [0.675, 0.2, 0]},
+    {"name": "slider", "mesh": 4, "translation": [-0.2, 0.5, -2]},
+    {"name": "grower", "mesh": 5, "translation": [1.9, 1.2, -4]},
+    {"name": "flipper", "mesh": 6, "translation": [0.4, 2, -4]}
+  ],
+  "materials": [
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "squares", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "lamp", "emissiveFactor": [1, 0.7, 0.3], "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "slider", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "grower", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+  ],
+  "textures": [{"source": 0}, {"source": 1}],
+)";
+    json += add_pictures();
+    const float half = 0.70710678f;
+    const int seconds = add_floats({0, 1, 2, 3, 4}, 1), there_and_back = add_floats({0, 2, 4}, 1);
+    const int turn = add_floats({0, 0, 0, 1, 0, half, 0, half, 0, 1, 0, 0, 0, half, 0, -half, 0, 0, 0, -1}, 4);
+    const int slide = add_floats({-0.2f, 0.5f, -2, 1.8f, 0.5f, -2, -0.2f, 0.5f, -2}, 3);
+    // A cubic spline: speed when arriving, value, speed when leaving. It rests at every key.
+    const int grow = add_floats({0, 0, 0, 1, 1, 1, 0, 0, 0,  0, 0, 0, 1.8f, 1.8f, 1.8f, 0, 0, 0,  0, 0, 0, 1, 1, 1, 0, 0, 0}, 3);
+    const int flip = add_floats({1, 1, 1, -1, 1, 1, 1, 1, 1}, 3);
+    json += std::format(R"(  "animations": [{{
+    "name": "all",
+    "samplers": [
+      {{"input": {}, "output": {}}},
+      {{"input": {}, "output": {}}},
+      {{"input": {}, "output": {}, "interpolation": "CUBICSPLINE"}},
+      {{"input": {}, "output": {}}}
+    ],
+    "channels": [
+      {{"sampler": 0, "target": {{"node": 2, "path": "rotation"}}}},
+      {{"sampler": 1, "target": {{"node": 4, "path": "translation"}}}},
+      {{"sampler": 2, "target": {{"node": 5, "path": "scale"}}}},
+      {{"sampler": 3, "target": {{"node": 6, "path": "scale"}}}}
+    ]
+  }}],
+)", seconds, turn, there_and_back, slide, there_and_back, grow, there_and_back, flip);
+    return finish_scene(dir, "moving_scene", json);
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) {
+        std::printf("usage: make_motion_scene <dir>\n");
+        return 2;
+    }
+    const std::filesystem::path dir = argv[1];
+    if (!write_moving_scene(dir)) return 1;
+
+    begin_scene();
+    add_mesh(box({0.16f, 3.0f, 0.16f}), 2);
+    add_mesh(box({3.0f, 0.03f, 0.03f}), 3);
+
+    const std::string images = add_pictures();
     std::string json = R"({
   "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
   "scene": 0,
@@ -170,11 +271,6 @@ int main(int argc, char** argv)
   ],
   "textures": [{"source": 0}, {"source": 1}],
 )";
-    json += std::format("  \"images\": [{{\"bufferView\": {}, \"mimeType\": \"image/png\"}}, {{\"bufferView\": {}, \"mimeType\": \"image/png\"}}],\n",
-                        detail, squares_view);
-    json += "  \"meshes\": [" + g_meshes + "\n  ],\n  \"accessors\": [" + g_accessors + "\n  ],\n  \"bufferViews\": [" + g_views + "\n  ],\n";
-    json += std::format("  \"buffers\": [{{\"uri\": \"motion_scene.bin\", \"byteLength\": {}}}]\n}}\n", g_bin.size());
-
-    const std::filesystem::path dir = argv[1];
-    return write(dir / "motion_scene.gltf", json) && write(dir / "motion_scene.bin", std::string(g_bin.begin(), g_bin.end())) ? 0 : 1;
+    json += images;
+    return finish_scene(dir, "motion_scene", json) ? 0 : 1;
 }

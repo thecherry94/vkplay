@@ -35,7 +35,7 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
-static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
+static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 32;
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
 bool has(RealtimeFrame* f, uint feature)
@@ -110,7 +110,8 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
 
         PathSurface p;
         if (has(f, kCompactHits)) {
-            p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones), cone);
+            p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
+                                has(f, kMovingHits), cone);
         } else {
             p = surface_at(scene, hit, direction);
         }

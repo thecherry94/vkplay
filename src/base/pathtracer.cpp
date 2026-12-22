@@ -247,16 +247,18 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     const PathSettings s = path_settings_checked(settings);
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
-    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps);
+    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
+                                            scene.moves && s.mistake != kBreakNotPlaced);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
 
     // Every member is four bytes wide or fills its place, so there are no
     // gaps, and comparing the bytes compares the values.
+    const uint32_t moment = s.mistake == kBreakOldSum ? 0 : scene.version % (1u << 24);   // a float holds that exactly
     PathFrame frame = {
         .view = view,
         .light = light,
         .options = {s.bounces, s.seed, s.mistake, s.furnace ? 1u : 0u},
-        .limits = {s.most_light, static_cast<float>(features), s.centred ? 1.0f : 0.0f, 0.0f},
+        .limits = {s.most_light, static_cast<float>(features), s.centred ? 1.0f : 0.0f, static_cast<float>(moment)},
         .vertices = scene.vertices,
         .indices = scene.indices,
         .instances = scene.instances,

@@ -3,6 +3,8 @@
 // both must match.
 module compact;
 
+import scene_data;
+
 // book-begin: compact-triangle
 // 96 bytes. The bits of numbers, so that whole numbers can sit in the gaps.
 public struct CompactTriangle {
@@ -11,7 +13,7 @@ public struct CompactTriangle {
     public uint4 corner_n0;         // first corner; normal there
     public uint4 edge1_n1;          // from there to the second
     public uint4 edge2_n2;          // and to the third
-    public uint4 tangents;          // at the three corners; w unused
+    public uint4 tangents;          // at the three corners; w: 1 = its object moves, this is before that
 };
 // book-end: compact-triangle
 
@@ -74,3 +76,22 @@ public CompactPoint compact_point(CompactTriangle t, float2 bary)
     }
     return p;
 }
+
+// book-begin: place
+// A point of a triangle whose object moves, brought to where the object is
+// now. `normal`, `tangent` and `bitangent` change their lengths; whoever uses
+// them normalises.
+public void place(inout CompactPoint p, StoredInstance* instance)
+{
+    const StoredInstance s = *instance;
+    const float3 x = s.world[0].xyz, y = s.world[1].xyz, z = s.world[2].xyz;
+    const float3x3 linear = float3x3(x, y, z), turned = float3x3(cross(y, z), cross(z, x), cross(x, y));
+    p.position = mul(linear, p.position) + float3(s.world[0].w, s.world[1].w, s.world[2].w);
+    const float before = length(p.across);
+    p.across = mul(turned, p.across);
+    p.density += 0.5 * log2(max(before, 1e-20) / max(length(p.across), 1e-20));   // the same picture on a larger triangle is coarser
+    p.normal = mul(turned, p.normal) * ((s.material_flags >> 24 & kMirrored) != 0 ? -1 : 1);
+    p.tangent = mul(linear, p.tangent);
+    p.bitangent = mul(linear, p.bitangent);
+}
+// book-end: place

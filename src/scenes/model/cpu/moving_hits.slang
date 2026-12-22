@@ -1,0 +1,61 @@
+// For test_moving_hits: what both ways of looking up a hit make of the same
+// one, on an object that moves (path_surface.slang).
+import path_surface;
+import raytrace;
+import scene_data;
+import compact;
+
+struct Asked {
+    float4 direction;           // w: the distance the ray has come
+    float2 bary;
+    uint instance, triangle;
+    uint front, unused0, unused1, unused2;
+};
+struct Answer {
+    float4 position, geometric_normal, normal, base_color, emission;
+};
+struct HitsPush {
+    SceneRef scene;
+    CompactTriangle* triangles;
+    uint* first_triangles;
+    Asked* asked;
+    Answer* answers;            // two for each: surface_at, compact_surface
+    uint moves, cones;
+};
+[[vk::push_constant]] ConstantBuffer<HitsPush> hits;
+
+Answer answer(PathSurface p)
+{
+    return {float4(p.position, p.surface.metallic), float4(p.geometric_normal, 0), float4(p.surface.n, p.surface.roughness),
+            float4(p.surface.base_color, 0), float4(p.emission, 0)};
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void cs_hits(uint3 id : SV_DispatchThreadID)
+{
+    const Asked a = hits.asked[id.x];
+    Hit hit = {};
+    hit.found = true;
+    hit.instance = a.instance;
+    hit.triangle = a.triangle;
+    hit.bary = a.bary;
+    hit.front = a.front != 0;
+    hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz));
+    Cone cone = {0, 0.01};
+    Answer second = answer(compact_surface(hits.scene, hits.triangles, hits.first_triangles, hit, 0, a.direction.xyz,
+                                           hits.cones != 0, hits.moves != 0, cone));
+    // How fine the texture lies: once worked out from the corners in the world, once as the renderer does it.
+    CompactPoint c = compact_point(hits.triangles[hits.first_triangles[a.instance] + a.triangle], a.bary);
+    if (hits.moves != 0) place(c, hits.scene.instances + a.instance);
+    second.emission.w = c.density;
+    const Instance i = load_instance(hits.scene.instances + a.instance);
+    const Vertex v0 = load_corner(hits.scene, i, 3 * a.triangle), v1 = load_corner(hits.scene, i, 3 * a.triangle + 1),
+                 v2 = load_corner(hits.scene, i, 3 * a.triangle + 2);
+    const float3 p0 = mul(i.world, float4(v0.position_u.xyz, 1)).xyz, e1 = mul(i.world, float4(v1.position_u.xyz, 1)).xyz - p0,
+                 e2 = mul(i.world, float4(v2.position_u.xyz, 1)).xyz - p0;
+    const float2 t1 = float2(v1.position_u.w - v0.position_u.w, v1.normal_v.w - v0.normal_v.w),
+                 t2 = float2(v2.position_u.w - v0.position_u.w, v2.normal_v.w - v0.normal_v.w);
+    hits.answers[2 * id.x].emission.w = 0.5 * log2(abs(t1.x * t2.y - t1.y * t2.x) / length(cross(e1, e2)));
+    hits.answers[2 * id.x + 1] = second;
+}

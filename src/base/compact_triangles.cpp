@@ -74,9 +74,12 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out)
         return false;
     }
     out.triangles.reserve(static_cast<size_t>(count));
+    const size_t still = data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size());
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
-        const glm::mat3 linear(instance.world);
+        const bool moves = out.first.size() >= still;
+        const glm::mat4 world = moves ? glm::mat4(1.0f) : instance.world;
+        const glm::mat3 linear(world);
         const bool mirrored = glm::determinant(linear) < 0.0f;
         // As in gpu_instance: exists for flattened objects too.
         const float sign = mirrored ? -1.0f : 1.0f;
@@ -89,7 +92,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out)
             uint32_t normals[3], tangents[3];
             for (uint32_t k = 0; k < 3; ++k) {
                 const ModelVertex& v = data.vertices[p.first_vertex + data.indices[p.first_index + i + k]];
-                at[k] = instance.world * glm::vec4(v.position, 1.0f);
+                at[k] = world * glm::vec4(v.position, 1.0f);
                 uv[k] = {v.u, v.v};
                 normals[k] = pack_normal(normal * v.normal);
                 // The shader finds the bitangent from the turned directions,
@@ -107,7 +110,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out)
                 .corner_n0 = bits(at[0], normals[0]),
                 .edge1_n1 = bits(edge1, normals[1]),
                 .edge2_n2 = bits(edge2, normals[2]),
-                .tangents = {tangents[0], tangents[1], tangents[2], 0},
+                .tangents = {tangents[0], tangents[1], tangents[2], moves ? 1u : 0u},
             });
         }
     }

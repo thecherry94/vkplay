@@ -2,6 +2,8 @@
 // world: one read at a hit instead of an object, three indices and three
 // vertices one after the other. Costs 96 bytes for each triangle of each
 // object. Read by shaders/compact.slang. No GPU involved.
+// Triangles of objects that move have no lasting place in the world. They stay
+// as they are in the file, and the shader reads the object's matrix as well.
 #pragma once
 
 #include "base/model_data.h"
@@ -10,6 +12,7 @@
 #include <vector>
 
 // Must match CompactTriangle in shaders/compact.slang: the bits of numbers.
+// tangents.w: 1 = its object moves, and this is the triangle before that.
 struct CompactTriangle {
     glm::uvec4 uv01, uv2_density_material, corner_n0, edge1_n1, edge2_n2, tangents;
 };

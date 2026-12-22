@@ -28,7 +28,7 @@ struct PathFrame {
     float4 sun_light;           // rgb: light arriving from the sun, w: strength of the environment
     uint4 options;              // x: bounces, y: seed, z: deliberate mistake, w: 1 = furnace
     float4 limits;              // x: most light one path may bring, 0 = no limit; y: for pathfast.slang;
-                                // z: 1 = every path through its pixel's centre
+                                // z: 1 = every path through its pixel's centre; w: changes when something has moved
     SceneRef scene;
     PathCounters* counters;     // also puts the four-component members of `environment` where Vulkan
     EnvironmentRef environment; //   wants them: at multiples of 16 bytes, 24 bytes into it

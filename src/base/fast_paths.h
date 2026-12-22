@@ -31,9 +31,12 @@ enum FastFeature : uint32_t {
     kMicromaps = 16,         // holes worked out beforehand (opacity.h); decided when the model is loaded
     kAllFast = 31,
     kFast = kAllFast & ~kEarlyRoulette,   // what `fast` stands for: roulette costs more in noise than it saves
+    // Nobody's choice: kCompactHits needs it when something in the scene
+    // moves. A bit of its own, so that still scenes keep their shader as it is.
+    kMovingHits = 32,
 };
 // What pathfast.slang does; the others need no other shader.
-constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette;
+constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kMovingHits;
 
 struct FastSwitch {
     FastFeature feature;
@@ -58,7 +61,8 @@ struct FastChoice {
 bool fast_set(FastChoice& choice, std::string_view name, float value);
 // `otherwise`: whether to be fast if nobody has said.
 uint32_t fast_features(const FastChoice& choice, bool otherwise);
-uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps);
+// `moves`: something in the scene does.
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false);
 // "off", or the settings that are on.
 std::string fast_text(uint32_t features);
 

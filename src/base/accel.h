@@ -6,11 +6,21 @@
 #include "base/accel_plan.h"
 #include "base/buffer.h"
 #include "base/model.h"
+#include "base/presenter.h"   // kFramesInFlight
 
 #include <vector>
 
+// A top level that is built anew whenever its turn comes, and all that needs.
+struct AccelTurn {
+    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
+    GpuBuffer memory, list, scratch;                        // `list`: every object, written by the CPU
+};
+
 struct SceneAccel {
-    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;       // the scene: every node, placed
+    VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;       // the scene: every node, placed. None if something moves:
+    AccelTurn turns[kFramesInFlight];                       //   then one per frame slot, empty until accel_move
+    std::vector<VkAccelerationStructureInstanceKHR> moving; // the last entries of the lists, as they were checked
+    uint32_t objects = 0;                                   // entries in a list
     std::vector<VkAccelerationStructureKHR> blas;           // one per mesh, and per node flattened to a plane
     GpuBuffer tlas_memory, blas_memory;
     VkMicromapEXT micromap = VK_NULL_HANDLE;                // holes, worked out beforehand (base/opacity.h); part of `blas`
@@ -22,4 +32,12 @@ struct SceneAccel {
 // shaders on return. Blocks until done. On failure logs the reason, cleans
 // up and returns false. micromaps: build them too, if the GPU has them.
 bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, bool micromaps = false);
+
+// For scenes in which something moves, in every frame before the first ray:
+// records the build of this slot's top level, with the moving objects at these
+// places. Returns it, ready for compute shaders that come later in `cmd`; or
+// nothing, and the reason in the log, if that would not be safe: then no ray
+// may be traced in this frame. The slot's last frame must have finished.
+VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown);
 void accel_destroy(Gpu& gpu, SceneAccel& accel);

@@ -77,6 +77,10 @@ std::vector<PathBand> path_bands(PathProgress& progress, VkExtent2D extent, cons
 uint32_t path_frames(VkExtent2D extent, const PathSettings& settings, uint32_t samples);
 // book-end: plan
 
+// Deliberate mistakes on this side; the shader's are listed in pathtrace.slang.
+constexpr uint32_t kBreakNotPlaced = 104;   // triangles in one piece: those of moving objects stay where the file has them
+constexpr uint32_t kBreakOldSum = 107;      // something has moved, and the sum goes on
+
 // Everything that a path meets.
 struct PathScene {
     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
@@ -84,6 +88,8 @@ struct PathScene {
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
+    bool moves = false;                                  // something in it does,
+    uint32_t version = 0;                                //   and this number changes whenever it has
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -95,7 +101,7 @@ struct PathFrame {
     ViewRays view = {};
     PathLight light;
     glm::uvec4 options = {};         // bounces, seed, mistake, furnace
-    glm::vec4 limits = {};           // most light, features, 1 = through the pixel's centre
+    glm::vec4 limits = {};           // most light, features, 1 = through the pixel's centre, PathScene::version
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress counters = 0;
     PathEnvironment environment;
