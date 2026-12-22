@@ -323,6 +323,13 @@ vkplay_run_test(moving_gpu_lane CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/m
     --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 640x360 --frames 16
     --set sun_strength=0 --set exposure=1.3 --set renderer=2 --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/moving_gpu_lane.png)
 set_tests_properties(moving_gpu_lane PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+# Everything at once that can be timed, down to the last pass.
+vkplay_run_test(moving_gpu_lane_times CODE 0 REGEX "tonemap +median" WITHOUT "not timed" ARGS
+    --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_moving.gltf --validate
+    --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 320x180 --frames 5 --ui
+    --set exposure=1.3 --set renderer=2 --set upscaler=1 --set denoise_passes=6 --set sun_size=0.5 --set fog=0.02 --set steam=1 --set bloom=0.05
+    --set auto_exposure=1 --benchmark ${TEST_OUT}/moving_gpu_lane_times.json)
+set_tests_properties(moving_gpu_lane_times PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 vkplay_run_test(moving_gpu_selftest CODE 0 ARGS --scene model --model ${moving_model} --validate --selftest --set renderer=2
     --set upscaler=1 --set scale=0.6)
 set_tests_properties(moving_gpu_selftest PROPERTIES RUN_SERIAL ON)

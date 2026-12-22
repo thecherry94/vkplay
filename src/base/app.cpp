@@ -374,9 +374,6 @@ bool run_benchmark(App& app)
         log_error("cannot write '{}'", app.options.benchmark_path);
         return false;
     }
-    std::string settings = app.options.path.empty() ? "" : "path=" + app.options.path;
-    for (const Setting& s : app.options.settings) settings += std::format("{}{}={}", settings.empty() ? "" : " ", s.name, s.value);
-
     Benchmark benchmark;
     Clock::time_point start = Clock::now();
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
@@ -400,7 +397,7 @@ bool run_benchmark(App& app)
                                 .scene = app.options.scene,
                                 .camera = format_camera_pose(app.path.kind == CameraPath::Kind::None ? app.camera : app.path_start),
                                 .model = path_text(path_from_text(app.options.model).filename()),
-                                .settings = settings,
+                                .settings = benchmark_settings(app.options),
                                 .build = std::string(kDebugBuild ? "debug" : "release") + (app.gpu.messenger ? "+validation" : ""),
                                 .width = app.options.width,
                                 .height = app.options.height,

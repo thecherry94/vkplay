@@ -1,4 +1,5 @@
-// Unit tests for the benchmark's statistics.
+// Unit tests for the benchmark: its statistics, what it writes down about a
+// run, and passes that there is no room for. No GPU.
 #include "base/benchmark.h"
 
 #include <cmath>
@@ -38,6 +39,24 @@ int main()
 
     s = summarize({});
     CHECK(s.count == 0 && same(s.median, 0.0) && same(s.p95, 0.0));
+
+    CHECK(benchmark_settings({}) == "");
+    Options run;
+    run.path = "orbit:1,3";
+    run.settings = {{"fog", 0.5f, 0}, {"night", 1, 0}};
+    CHECK(benchmark_settings(run) == "path=orbit:1,3 fog=0.5 night=1");
+    run.path = "";
+    run.flight = "C:/somewhere/flights/lane.txt";
+    run.environment = "skies/noon.hdr";
+    run.settings.push_back({"fog", 0, 40});
+    CHECK(benchmark_settings(run) == "flight=lane.txt environment=noon.hdr fog=0.5 night=1 fog=0@40");   // names only: folders differ between machines
+
+    // A pass too many is left out, whatever is on; and somebody hears of it.
+    GpuTimers timers;
+    timers.names[0].assign(GpuTimers::kMaxPasses, "pass");
+    CHECK(gpu_timer_begin(&timers, VK_NULL_HANDLE, "one more") == GpuTimers::kMaxPasses && timers.names[0].size() == GpuTimers::kMaxPasses);
+    CHECK(timers.left_out == "one more");
+    CHECK(gpu_timer_begin(&timers, VK_NULL_HANDLE, "another") == GpuTimers::kMaxPasses && timers.left_out == "one more");   // once is enough
 
     if (g_failures == 0) std::printf("all benchmark tests passed\n");
     return g_failures;

@@ -81,7 +81,15 @@ In an interactive window the panel lists the same times live.
 
 ## What went wrong
 
-Nothing yet. One trap was avoided knowingly: the panel does not show
+**The pass that was not there.** The first version had room for 24 passes per frame, and what did not fit was
+left out without a word. That was plenty until fog, steam, a filter in many steps, bloom and automatic exposure
+had been added. With all of them on there are 26, and the last one, tone mapping, is missing from
+the table. A table does not show what is not in it. Now there is room for 48, and
+if that is not enough either, the log names the first pass that was left out. In the same
+review it came out that a result did not say along which flight or below which photograph it was measured, and so
+two of them could be compared that had nothing to do with each other.
+
+One trap was avoided knowingly: the panel does not show
 times in screenshots, because they differ on every run and the image
 tests compare pixels.
 
