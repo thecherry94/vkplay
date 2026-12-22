@@ -112,7 +112,8 @@ the descriptions in many ways and expects each to be refused.
 `gpu_accel` shoots rays, random ones and ones aimed at random points of
 every object, and compares each answer with a search through all
 triangles on the CPU in double precision. In a second round
-the rays end just before or start just behind what they hit in the first. Besides
+the rays end just before or just behind what they hit in the first, or
+start just behind it. Besides
 the test scene there is an awkward one: a mesh of five parts, two of them
 with different holes, placed turned, mirrored, squashed, sheared,
 flattened, nearly flattened and mirrored, and shrunk to nothing.
@@ -120,8 +121,9 @@ flattened, nearly flattened and mirrored, and shrunk to nothing.
 On both GPUs none of 112,586 rays was wrong. A ray that passes within
 0.03 mm of an edge, or meets a hole's border, may rightly be seen either
 way; these are left out, 0.88 % of the rays in the first scene and 1.39 %
-in the second. The test fails above 3 %. These numbers are from before
-the rays were split into portions (see below).
+in the second. The test fails above 3 %. The rays were later split into
+portions (see below). Repeated after that on the NVIDIA GPU, the test gave
+the same counts; the Intel numbers are from before.
 
     build/debug/test_accel_plan.exe
     build/debug/test_accel.exe NVIDIA
@@ -136,16 +138,16 @@ first four were also run on both GPUs, and `gpu_accel` failed each time.
 
 ## What went wrong
 
-**The driver was reset.** While the deliberately broken versions were
-running, the graphics driver of the desktop was reset: Windows recorded a
-GPU timeout (LiveKernelEvent 141) at 09:42:54. The likely cause, not
-proven, is the version whose index offset was counted in indices instead of
-bytes. It makes the GPU read indices from the wrong place, and with them
+**The graphics driver timed out.** At 09:42 on 22 December Windows logged
+graphics timeouts (LiveKernelEvent 141). A test with a deliberate mistake
+was probably running at that moment: the index offset counted in indices
+instead of bytes. That is the likely cause, not a proven one. The mistake
+makes the GPU read indices from the wrong place, and with them possibly
 vertices from outside the buffer. Validation reported 10 errors for it on
 each GPU, and on the Intel GPU the run ended without a result for the
 second scene. The program submitted the work all the same, and the
-script went on to the next breakage. Another reset, at 09:00 the same day,
-happened before any of this code existed.
+script went on to the next breakage. An earlier graphics error, at 09:00
+the same day, coincided with damaged model files being sent to the GPU.
 
 A CPU program that reads the wrong memory ends alone. A GPU that does so
 can take every other program's picture with it. What changed:
@@ -154,7 +156,7 @@ can take every other program's picture with it. What changed:
   offsets, alignment, overlapping working memory, and addresses of
   structures that are about to go.
 - Commands that validation objects to while they are recorded are no
-  longer submitted.
+  longer submitted. This helps only in runs with validation switched on.
 
 {{code: src/base/gpu.cpp#refuse-to-submit}}
 
@@ -175,7 +177,7 @@ it. The parts were moved, and nothing is aimed at the vanishing object.
 same run. In the one run that was timed in detail, 6.6 s went into
 *recording* the commands, on the CPU. The driver's shader cache folder got
 new files during those runs, so it is probably compiling its own building
-programs at first use. That is a guess. On the NVIDIA GPU a build took 15
+programs at first use. That is a guess. On the NVIDIA GPU a build took 11
 to 38 ms.
 
 ## Further reading
