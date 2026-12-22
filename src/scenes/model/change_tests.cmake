@@ -55,6 +55,6 @@ endif()
 vkplay_run_test(change_light_in_mid_sample CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
     --camera 0,60,0,0,60 --size 1920x1080 --validate --set renderer=1 --set samples_per_frame=4 --set furnace=1
     --screenshot ${TEST_OUT}/change_light_in_mid_sample.pfm)
-add_test(NAME change_light_in_mid_sample_content COMMAND reference compare ${TEST_OUT}/change_light_in_mid_sample.pfm white)
+add_test(NAME change_light_in_mid_sample_content COMMAND reference compare ${TEST_OUT}/change_light_in_mid_sample.pfm one)
 set_tests_properties(change_light_in_mid_sample PROPERTIES FIXTURES_SETUP change_light_in_mid_sample)
 set_tests_properties(change_light_in_mid_sample_content PROPERTIES FIXTURES_REQUIRED change_light_in_mid_sample)

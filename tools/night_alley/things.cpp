@@ -395,8 +395,14 @@ void cart(const mat4& place)   // 1.6 m wide, open towards +Z
     for (int i = 0; i < 6; ++i) put(parts, i == 3 ? "porcelain blue" : "porcelain", turned({{0, 0.012f, true}, {0.032f, 0, true}, {0.034f, 0.014f, true}, {0.062f, 0.022f}, {0.078f, 0.050f, true}, {0.073f, 0.050f, true}, {0.055f, 0.022f}, {0, 0.018f}}, 16, 1, 1, 0.2f), at(0.42f, 0.9760f + 0.022f * static_cast<float>(i), -0.10f));
     for (int i = 0; i < 4; ++i) put(parts, i % 2 ? "glass brown" : "glass green", turned({{0, 0, true}, {0.030f, 0, true}, {0.030f, 0.13f}, {0.012f, 0.19f}, {0.012f, 0.235f, true}, {0, 0.235f}}, 10, 1, 1, 0.2f), at(0.60f + 0.075f * static_cast<float>(i % 2), 0.9755f, 0.10f - 0.09f * static_cast<float>(i)));
     for (float x : {-0.66f, 0.66f}) put(parts, "cable", rod({x, 1.95f, 0.56f}, {x, 2.03f, 0.56f}, 0.004f, 5));
+    // What there is to eat, on a cloth under the counter's edge.
+    put(parts, "cloth signs", sheet(16, 4, [](float u, float v) {
+        const float loose = 1 - v;   // it swings a little where nothing holds it
+        return vec3((u - 0.5f) * 0.62f, 0.936f - 0.47f * loose, 0.400f + loose * 0.012f * std::sin(u * 17 + 0.6f));
+    }, [](float u, float v) { return vec2(glm::mix(0.256f, 0.494f, u), glm::mix(0.494f, 0.256f, v)); }), mat4(1), 60);
     file.object("cart", parts, place);
-    const int lantern = lantern_mesh("lantern");
+    for (vec3 p : {vec3(-0.40f, -0.002f, 0.90f), vec3(0.36f, -0.002f, 0.84f)}) file.node("stool", stool_mesh(), place * at(p.x, p.y, p.z) * turn_y(p.x * 70));
+    const int lantern = lantern_mesh();
     for (float x : {-0.66f, 0.66f}) file.node("lantern", lantern, place * at(x, 1.945f, 0.56f) * turn_y(x * 40));
 }
 
@@ -571,8 +577,14 @@ void pipes()
     put(parts, "steel dark", box({0.012f, 0.86f, 0.008f}, 0.002f), wall * at(-2.95f, 1.60f, 0.2265f));
     put(parts, "signs", picture(0.17f, 0.17f, {0.002f, 0.752f}, {0.248f, 0.998f}), wall * at(-3.09f, 1.82f, 0.2265f));
     put(parts, "steel", pipe({{-2.95f, 2.04f, 0.10f}, {-2.95f, 2.8f, 0.06f}, {-2.93f, 3.08f, 0.05f}}, 0.022f, 8), wall);
+    // The tiled house: a gas pipe over the door, a letter box, two plates.
+    const mat4 tiles = on_wall(1, 0);   // x = z
+    put(parts, "enamel grey", pipe({{-9.95f, 3.4f, 0.06f}, {-9.95f, 2.62f, 0.06f}, {-10.05f, 2.52f, 0.06f}, {-11.75f, 2.52f, 0.06f}, {-11.85f, 2.42f, 0.06f}, {-11.85f, 0.12f, 0.06f}}, 0.022f, 9, 4), tiles);
+    put(parts, "enamel red", rounded_box({0.27f, 0.36f, 0.13f}, 0.014f, {0.8f, Grain::None, anywhere()}), tiles * at(-9.90f, 1.30f, 0.068f));
+    put(parts, "soot", box({0.19f, 0.016f, 0.010f}, 0.002f), tiles * at(-9.90f, 1.41f, 0.132f));
+    put(parts, "signs", picture(0.13f, 0.13f, {0.502f, 0.752f}, {0.748f, 0.998f}), tiles * at(-9.90f, 1.27f, 0.1335f));
+    put(parts, "signs", picture(0.16f, 0.16f, {0.752f, 0.752f}, {0.998f, 0.998f}), tiles * at(-10.38f, 2.24f, 0.012f));
     file.object("pipes and meters", parts);
-
 }
 
 void posters()
@@ -595,6 +607,8 @@ void posters()
     poster(right, -0.25f, 1.80f, 3, -0.9f);
     poster(right, -0.80f, 1.83f, 1, 1.0f);
     poster(right, 0.32f, 1.78f, 2, 0.7f);
+    poster(right, -10.27f, 1.72f, 0, -0.7f);
+    poster(right, -12.10f, 1.66f, 1, 1.3f);
     const mat4 corner = on_wall(-1, 0, 0, 0.16f);
     for (int i = 0; i < 4; ++i) poster(corner, 12.45f + 0.56f * static_cast<float>(i), 1.70f + rng.in(-0.03f, 0.03f), (i * 3 + 2) % 4, rng.in(-1.5f, 1.5f));
     file.object("posters", parts);

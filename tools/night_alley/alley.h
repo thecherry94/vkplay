@@ -109,6 +109,7 @@ void window(const glm::mat4& where, const Hole& hole, Pane pane, const char* fra
 
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
-int lantern_mesh(const char* glow);
+int lantern_mesh();
+int stool_mesh();
 
 }   // namespace alley

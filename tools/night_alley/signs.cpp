@@ -8,20 +8,22 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 
 namespace alley {
 
 using glm::mat4, glm::vec2, glm::vec3;
 
-int lantern_mesh(const char* glow)   // hangs from the origin
+int lantern_mesh()   // hangs from the origin
 {
-    Parts parts;
-    put(parts, glow, turned({{0.070f, -0.44f}, {0.135f, -0.40f}, {0.165f, -0.29f}, {0.165f, -0.23f}, {0.135f, -0.12f}, {0.070f, -0.08f}}, 14, 1, 1, 0.435f), mat4(1), 80);
-    for (float y : {-0.455f, -0.085f}) put(parts, "lacquer", turned({{0, 0, true}, {0.078f, 0, true}, {0.080f, 0.030f, true}, {0, 0.032f}}, 16, 1, 1, 0.2f), at(0, y, 0));
-    put(parts, "cable", rod({0, -0.055f, 0}, {0, 0.02f, 0}, 0.004f, 5));
-    put(parts, "cloth red", tube({vec3(0, -0.449f, 0), vec3(0, -0.56f, 0)}, [](float t) { return 0.004f + 0.007f * t; }, 6, false));
-    return file.mesh(std::format("lantern, {}", glow), parts);
+    static const int once = [] {
+        Parts parts;
+        put(parts, "lantern", turned({{0.070f, -0.44f}, {0.135f, -0.40f}, {0.165f, -0.29f}, {0.165f, -0.23f}, {0.135f, -0.12f}, {0.070f, -0.08f}}, 14, 1, 1, 0.435f), mat4(1), 80);
+        for (float y : {-0.455f, -0.085f}) put(parts, "lacquer", turned({{0, 0, true}, {0.078f, 0, true}, {0.080f, 0.030f, true}, {0, 0.032f}}, 16, 1, 1, 0.2f), at(0, y, 0));
+        put(parts, "cable", rod({0, -0.055f, 0}, {0, 0.02f, 0}, 0.004f, 5));
+        put(parts, "cloth red", tube({vec3(0, -0.449f, 0), vec3(0, -0.56f, 0)}, [](float t) { return 0.004f + 0.007f * t; }, 6, false));
+        return file.mesh("lantern", parts);
+    }();
+    return once;
 }
 
 namespace {
@@ -175,6 +177,7 @@ void signs()
     wall_lamp(on_wall(1, -9.25f, 3.32f, 0.10f), "dish", 0.19f);
     tube_lamp(on_wall(-1, -9.75f, 5.42f, 0.02f), 0.9f, "tube cold");
     tube_lamp(on_wall(1, -13.9f, 3.05f), 1.2f, "tube cold");
+    wall_lamp(at(-3.3f, 3.05f, kMouth) * turn_y(180), "dish", 0.21f);   // round the corner: for the cart and the cross street
     across_the_street();
 }
 

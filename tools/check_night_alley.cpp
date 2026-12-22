@@ -77,6 +77,7 @@ TextureData* ground_roughness(ModelData& m)
     return found;
 }
 
+// book-begin: check-water
 void check_water(ModelData& m)
 {
     const TextureData* t = ground_roughness(m);
@@ -96,6 +97,7 @@ void check_water(ModelData& m)
     if (share < 0.10f || share > 0.50f) problem("{:.1f} % of the ground is water", 100 * share);
     if (unclear > 0.05f) problem("{:.1f} % of the ground is neither water nor damp stone", 100 * unclear);
 }
+// book-end: check-water
 
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)

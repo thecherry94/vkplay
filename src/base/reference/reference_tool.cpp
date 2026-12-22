@@ -1,7 +1,8 @@
 // The reference path tracer as a program. CPU only.
 //   reference render  <scene.gltf> <pose> <out> [options]      writes <out>.pfm and <out>_variance.pfm
 //   reference compare <picture.pfm> <reference>                the renderer's picture against <reference>.pfm,
-//                                                              or against "white": nothing but the light of white.hdr
+//                                                              or against "white": nothing but the light of white.hdr,
+//                                                              or "one": exactly 1, as in the renderer's furnace
 //   reference exact   <name|all> <dir> [--precision <share>] [options]   scenes with a known answer, from <dir>
 //   reference catch   <N> <scene.gltf> <pose> <reference> [options]      would the comparison notice mistake N?
 //                                                              0: does a right picture pass?
@@ -144,9 +145,9 @@ int run_compare(const Arguments& a)
     FloatImage picture;
     Reference reference;
     if (!read_pfm(path_from_text(a.plain[1]), picture)) return 1;
-    if (a.plain[2] == "white") {
+    if (a.plain[2] == "white" || a.plain[2] == "one") {
         reference.mean = reference.variance = picture;
-        std::fill(reference.mean.rgb.begin(), reference.mean.rgb.end(), float(kWhite));
+        std::fill(reference.mean.rgb.begin(), reference.mean.rgb.end(), a.plain[2] == "one" ? 1.0f : float(kWhite));
         std::fill(reference.variance.rgb.begin(), reference.variance.rgb.end(), 0.0f);
     } else if (!reference_read(path_from_text(a.plain[2]), reference)) {
         return 1;

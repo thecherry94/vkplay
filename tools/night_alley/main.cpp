@@ -110,7 +110,7 @@ void materials()
 
     // The board behind the neon shines a little by itself: with no glare in the camera,
     // that is what makes the letters look lit.
-    lamp("sign back", vec3(0.62f, 0.040f, 0.022f), nullptr, vec3(0.30f, 0.022f, 0.016f));
+    lamp("sign back", vec3(0.42f, 0.024f, 0.012f), nullptr, vec3(0.30f, 0.022f, 0.016f));
     lamp("glow coral", vec3(10.0f, 1.25f, 0.62f));
     lamp("festoon", vec3(15.0f, 8.2f, 3.2f));
     lamp("dish", vec3(17.0f, 10.8f, 5.7f));
