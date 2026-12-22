@@ -158,7 +158,7 @@ fast_variant(triangles "cpu;gpu" fast_1_compute fast_triangles=1)
 fast_variant(cones "cpu;gpu" fast_1_compute fast_cones=1)            # brings the triangles it needs
 fast_variant(roulette "cpu;gpu" fast_1_compute fast_roulette=1)
 fast_variant(micromaps gpu fast_2_structures fast_micromaps=1)
-fast_variant(all "cpu;gpu" fast_2_structures fast=1)
+fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
 
 # Bands that do not wait for each other change nothing, bit for bit. The one
 # larger picture here: it takes several bands (5) to a sample to show it.
@@ -173,13 +173,13 @@ fast_label(fast_1_compute bands_one_by_one bands_together bands_agree)
 
 # The deliberate mistakes must be noticed here too.
 foreach(mistake 20 21 22)
-    path_picture(fast_break_${mistake} PATH_OBJECTS "cpu;gpu" 160x96 furnace=1 sky=0.50289 samples=64 fast=1 break=${mistake})
+    path_picture(fast_break_${mistake} PATH_OBJECTS "cpu;gpu" 160x96 furnace=1 sky=0.50289 samples=64 fast=1 fast_roulette=1 break=${mistake})
     path_judge(path_cpu_fast_break_${mistake}_is_caught WRONG furnace cpu:fast_break_${mistake} 0.50289)
     path_judge(path_gpu_fast_break_${mistake}_is_caught WRONG furnace gpu:fast_break_${mistake} 0.50289)
     fast_label(fast_2_structures fast_break_${mistake} fast_break_${mistake}_is_caught)
 endforeach()
 foreach(mistake 23 24 25)
-    path_picture(fast_break_${mistake} PATH_ROOM "cpu;gpu" 160x96 ${room} samples=64 seed=5 fast=1 break=${mistake})
+    path_picture(fast_break_${mistake} PATH_ROOM "cpu;gpu" 160x96 ${room} samples=64 seed=5 fast=1 fast_roulette=1 break=${mistake})
     path_judge(path_cpu_fast_break_${mistake}_is_caught WRONG same cpu:room_a cpu:fast_break_${mistake})
     path_judge(path_gpu_fast_break_${mistake}_is_caught WRONG same gpu:room_a gpu:fast_break_${mistake})
     fast_label(fast_2_structures fast_break_${mistake} fast_break_${mistake}_is_caught)

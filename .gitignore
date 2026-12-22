@@ -10,3 +10,6 @@ VP_VULKANINFO_*.json
 # Test models from the internet; their licences do not allow committing them all.
 assets/downloaded/
 __pycache__/
+
+# Papers and books Philipp got for us; not ours to pass on.
+/docs-private/

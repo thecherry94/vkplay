@@ -41,8 +41,6 @@ $cases = @()
 if ($Old) { $cases += , @('before', $Old, @(), 300) }
 $cases += , @('all of it', $new, @(), 300)
 $cases += , @('textures not compressed', $new, @('compress_textures=0'), 300)
-$cases += , @('order of the file', $new, @('mesh_order=0'), 300)
-$cases += , @('depth pass reads everything', $new, @('lean_depth=0'), 300)
 if ($Old) { $cases += , @('paths, before', $Old, @('renderer=1'), 60) }
 $cases += , @('paths, all of it', $new, @('renderer=1'), 60)
 $cases += , @('paths, not compressed', $new, @('renderer=1', 'compress_textures=0'), 60)

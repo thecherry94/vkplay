@@ -3,10 +3,8 @@
 //   data_stats [--repeat <n>] [--cache <folder>] <file>...
 // Without --cache every texture is compressed anew each time.
 #include "base/image.h"
-#include "base/mesh_order.h"
 #include "base/model.h"
 
-#include <meshoptimizer.h>
 
 #include <algorithm>
 #include <chrono>
@@ -43,21 +41,6 @@ double angle(glm::vec3 a, glm::vec3 b)   // degrees; exact for tiny angles too
 
 // Vertices computed per triangle, and vertices computed per vertex there is
 // (1 is the least possible), for a cache of 16 as a rough model of a GPU.
-void print_order(const char* label, const ModelData& m)
-{
-    double computed = 0, triangles = 0, vertices = 0, fetched = 0;
-    for (const Primitive& p : m.primitives) {
-        const uint32_t* indices = m.indices.data() + p.first_index;
-        const auto cache = meshopt_analyzeVertexCache(indices, p.index_count, p.vertex_count, 16, 0, 0);
-        computed += cache.vertices_transformed;
-        triangles += p.index_count / 3;
-        vertices += p.vertex_count;
-        fetched += meshopt_analyzeVertexFetch(indices, p.index_count, p.vertex_count, kPositionBytes).bytes_fetched;
-    }
-    std::printf("  %-22s %8.0f vertices, %.3f computed per triangle, %.3f per vertex, %.2f MiB of positions fetched\n", label,
-                vertices, computed / triangles, computed / vertices, fetched / kMiB);
-}
-
 void print_vertices(const ModelData& m, const PackedVertices& packed)
 {
     double normal = 0, tangent = 0, uv = 0;
@@ -170,27 +153,19 @@ int main(int argc, char** argv)
         print_textures(raw, m);
 
         const size_t old_vertices = raw.vertices.size() * sizeof(ModelVertex);
-        print_order("order of the file", m);
-        ModelData ordered;
-        std::vector<ModelData> copies(repeat, m);
-        size_t next = 0;
-        const double order_ms = milliseconds(repeat, [&] { mesh_order_optimize(copies[next++]); });
-        ordered = std::move(copies.back());
-        copies.clear();
-        print_order("order for the GPU", ordered);
         PackedVertices packed;
-        const double pack_ms = milliseconds(repeat, [&] { vertices_pack(ordered, packed); });
-        const std::string problem = vertices_problem(ordered, packed);
+        const double pack_ms = milliseconds(repeat, [&] { vertices_pack(m, packed); });
+        const std::string problem = vertices_problem(m, packed);
         if (!problem.empty()) {
             std::printf("  WRONG: %s\n", problem.c_str());
             return 1;
         }
-        print_vertices(ordered, packed);
+        print_vertices(m, packed);
         std::printf("  vertices %.2f -> %.2f MiB (%.2f of it positions), indices %.2f MiB, materials %zu -> %zu bytes, objects %zu -> %zu bytes\n",
-                    double(old_vertices) / kMiB, double(packed.words.size()) * 4 / kMiB, double(ordered.vertices.size()) * kPositionBytes / kMiB,
-                    double(ordered.indices.size()) * 4 / kMiB, m.materials.size() * 80, m.materials.size() * sizeof(GpuMaterial),
+                    double(old_vertices) / kMiB, double(packed.words.size()) * 4 / kMiB, double(m.vertices.size()) * kPositionBytes / kMiB,
+                    double(m.indices.size()) * 4 / kMiB, m.materials.size() * 80, m.materials.size() * sizeof(GpuMaterial),
                     m.instances.size() * 144, m.instances.size() * sizeof(GpuInstance));
-        std::printf("  ordering %.0f ms, packing %.0f ms\n", order_ms, pack_ms);
+        std::printf("  packing %.0f ms\n", pack_ms);
     }
     return 0;
 }

@@ -1,46 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 396">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 240">
 <text class="small" x="0" y="12">the reference</text>
-<rect class="solid view" x="0" y="19" width="246.1" height="11"/>
-<path class="line thin" d="M232.3 24.5L259.9 24.5"/>
-<text class="small quiet" x="265.9" y="29">10.1 to 11.3</text>
+<rect class="solid view" x="0" y="19" width="243" height="11"/>
+<text class="small quiet" x="249" y="29">9.0</text>
 <rect class="solid light" x="0" y="34" width="318.6" height="11"/>
-<path class="line thin" d="M305.9 39.5L331.2 39.5"/>
-<text class="small quiet" x="337.2" y="44">13.3 to 14.4</text>
-<text class="small" x="0" y="64">bands, triangles, micromaps</text>
-<rect class="solid view" x="0" y="71" width="163.3" height="11"/>
-<text class="small quiet" x="169.3" y="81">7.1</text>
-<rect class="solid light" x="0" y="86" width="205.8" height="11"/>
-<path class="line thin" d="M197.8 91.5L213.9 91.5"/>
-<text class="small quiet" x="219.9" y="96">8.6 to 9.3</text>
-<text class="small" x="0" y="116">and coarser textures</text>
-<rect class="solid view" x="0" y="123" width="144.9" height="11"/>
-<text class="small quiet" x="150.9" y="133">6.3</text>
-<rect class="solid light" x="0" y="138" width="177.1" height="11"/>
-<text class="small quiet" x="183.1" y="148">7.7</text>
-<text class="small" x="0" y="168">and early roulette: what we kept</text>
-<rect class="solid view" x="0" y="175" width="78.2" height="11"/>
-<text class="small quiet" x="84.2" y="185">3.4</text>
-<rect class="solid light" x="0" y="190" width="123" height="11"/>
-<path class="line thin" d="M119.6 195.5L126.5 195.5"/>
-<text class="small quiet" x="132.5" y="200">5.2 to 5.5</text>
-<path class="line thin dash quiet" d="M0 222L440 222"/>
-<text class="small" x="0" y="240">with all the rest that is a compute shader</text>
-<rect class="solid view" x="0" y="247" width="80.5" height="11"/>
-<text class="small quiet" x="86.5" y="257">3.5</text>
-<rect class="solid light" x="0" y="262" width="119.6" height="11"/>
-<text class="small quiet" x="125.6" y="272">5.2</text>
-<text class="small" x="0" y="292">what we kept, as a ray tracing pipeline</text>
-<rect class="solid view" x="0" y="299" width="128.8" height="11"/>
-<text class="small quiet" x="134.8" y="309">5.6</text>
-<rect class="solid light" x="0" y="314" width="193.2" height="11"/>
-<text class="small quiet" x="199.2" y="324">8.4</text>
-<text class="small" x="0" y="344">the same, sorted after each hit</text>
-<rect class="solid view" x="0" y="351" width="126.5" height="11"/>
-<text class="small quiet" x="132.5" y="361">5.5</text>
-<rect class="solid light" x="0" y="366" width="165.6" height="11"/>
-<text class="small quiet" x="171.6" y="376">7.2</text>
-<rect class="solid view" x="300" y="330" width="12" height="11"/>
-<text class="small" x="318" y="340">Sponza</text>
-<rect class="solid light" x="300" y="350" width="12" height="11"/>
-<text class="small" x="318" y="360">the dyer's court</text>
+<text class="small quiet" x="324.6" y="44">11.8</text>
+<text class="small" x="0" y="64">bands side by side</text>
+<rect class="solid view" x="0" y="71" width="221.4" height="11"/>
+<text class="small quiet" x="227.4" y="81">8.2</text>
+<rect class="solid light" x="0" y="86" width="291.6" height="11"/>
+<text class="small quiet" x="297.6" y="96">10.8</text>
+<text class="small" x="0" y="116">fast: and triangles in one piece, coarser textures, micromaps</text>
+<rect class="solid view" x="0" y="123" width="153.9" height="11"/>
+<text class="small quiet" x="159.9" y="133">5.7</text>
+<rect class="solid light" x="0" y="138" width="194.4" height="11"/>
+<text class="small quiet" x="200.4" y="148">7.2</text>
+<path class="line thin dash quiet" d="M0 170L440 170"/>
+<text class="small" x="0" y="188">and early roulette: less time, but too much noise</text>
+<rect class="solid view" x="0" y="195" width="89.1" height="11"/>
+<text class="small quiet" x="95.1" y="205">3.3</text>
+<rect class="solid light" x="0" y="210" width="140.4" height="11"/>
+<text class="small quiet" x="146.4" y="220">5.2</text>
+<rect class="solid view" x="385" y="8" width="12" height="11"/>
+<text class="small" x="403" y="18">Sponza</text>
+<rect class="solid light" x="385" y="28" width="12" height="11"/>
+<text class="small" x="403" y="38">the dyer's court</text>
 </svg>

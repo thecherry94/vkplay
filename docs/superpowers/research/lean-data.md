@@ -21,10 +21,8 @@ round trip to the GPU for each of 69 textures.
 - Textures stay compressed in memory. The GPU unpacks each block of 4x4
   texels as it reads it.
 - Vertices are stored in as many bits as their numbers deserve. Positions
-  stand apart, because the depth pass, the shadow rays' structures and their
-  builds want nothing else.
-- Triangles are ordered so that neighbours follow each other, and a vertex
-  that was just computed is used again.
+  stand apart, because the ray tracing structures and their builds want
+  nothing else.
 - Copies to the GPU go through one piece of memory that is used in turns.
 
 ## The details
@@ -91,22 +89,18 @@ would leak through the crack.
 
 ### Two passes, one depth
 
-The depth pass now uses another entry point, which reads positions alone.
-The second pass keeps only pixels at exactly the depth the first one left,
-so both must compute the position to the last bit. A compiler is free to
-merge a multiplication and an addition in one shader and not in the other.
-`precise` forbids that. slangc accepts `precise` on `mul(M, v)` and then
-ignores it (no `NoContraction` in the SPIR-V), so the sums are written out:
-`scene_data.slang#position`.
+The depth pass and the pass after it must compute the position to the last
+bit, because the second keeps only pixels at exactly the depth the first one
+left. A compiler is free to merge a multiplication and an addition in one
+shader and not in the other. `precise` forbids that. slangc accepts `precise`
+on `mul(M, v)` and then ignores it (no `NoContraction` in the SPIR-V), so the
+sums are written out: `scene_data.slang#position`.
 
-### The order of triangles, and the numbers of triangles
+### The numbers of triangles
 
 A ray reports "triangle 17 of object 3", and the shader looks up indices
-51 to 53. Reordering is harmless because it happens in `ModelData::indices`
-right after loading: the index buffer and the acceleration structures are
-both made from that one array afterwards. `accel_plan` now also checks that
-an object's number leads to the very index range its structure was built
-from.
+51 to 53. `accel_plan` checks that an object's number leads to the very index
+range its structure was built from.
 
 ### Materials and objects
 
@@ -149,9 +143,9 @@ is recorded (`upload_plan.cpp`).
 ## In our code
 
 `base/texture_bake`, `texture_cache`, `texture_image`, `upload`,
-`upload_plan`, `vertex_pack`, `mesh_order`; reading side:
-`shaders/scene_data.slang`. Switches, all for judging: `--set
-compress_textures=0`, `mesh_order=0`, `lean_depth=0`.
+`upload_plan`, `vertex_pack`; reading side:
+`shaders/scene_data.slang`. A switch for judging:
+`--set compress_textures=0`.
 
 ## Checking it
 
@@ -176,7 +170,7 @@ rough; the same runs were repeated three times.
 | indices | 3.00 MiB | 3.00 MiB |
 | materials (26) | 2080 bytes | 1560 bytes |
 | objects (103) | 14,832 bytes | 8240 bytes |
-| loading, CPU | about 190 ms | about 115 ms (88 loading, 14 ordering, 13 packing) |
+| loading, CPU | about 190 ms | about 100 ms (88 loading, 13 packing) |
 | first start with a model | the same | 8 to 11 s (Damaged Helmet 1.6 to 1.9 s) |
 
 What compression costs, largest level, against the file:
@@ -192,19 +186,30 @@ What compression costs, largest level, against the file:
 | Damaged Helmet, occlusion | 1 | 50.0 dB | |
 | Damaged Helmet, roughness and metalness | 1 | 42.1 dB | |
 
-### Expected on the GPU
+### Measured on the GPU
 
-- Textures: less waiting in `gbuffer` and `paths`. The size falls to a
-  quarter; the gain in time depends on how often the cache misses today.
-- Depth pass: 12 bytes per vertex instead of 48. Vertex work is a small
-  part of the G-buffer pass in Sponza, so expect a small gain.
-- Order of triangles: next to nothing in Sponza, whose file is already in
-  good order (0.815 vertices computed per triangle before, 0.811 after);
-  more in models straight out of a modelling program (MetalRoughSpheres
-  0.846 to 0.688).
+RTX 2000 Ada Laptop, 1920x1080, medians in ms, Sponza from the nave:
 
-If a switch shows no gain in the script, the rule "no gain, no code"
-applies to that part.
+| | frame | gbuffer | lighting | paths (reference, 1 sample) |
+|---|---|---|---|---|
+| before | 1.342 | 0.753 | 0.536 | 23.9 |
+| everything here | 1.160 | 0.590 | 0.519 | 20.4 |
+| the same, textures not compressed | 1.319 | 0.729 | 0.537 | 23.0 |
+
+So a frame takes 14 % less time and a path 15 % less, and nearly all of it
+comes from the compressed textures.
+
+### Tried and removed
+
+- **A better order of triangles** (meshoptimizer), so that a vertex that was
+  just computed is used again. Sponza: 1.160 ms with and without it. The
+  dyer's court: 0.698 and 0.718 ms for the G-buffer, no more than the runs
+  differ among themselves. Sponza's file was in good order already (0.815
+  vertices computed per triangle before, 0.811 after).
+- **A depth pass that reads positions only**, 12 bytes per vertex. Sponza:
+  1.160 ms with it, 1.156 without. Vertices are not what these scenes wait for.
+
+Both may be worth another try with millions of small triangles.
 
 ## What went wrong
 
@@ -220,7 +225,7 @@ applies to that part.
   ask. Neither the compiler nor `spirv-val` minds. `unpackHalf2x16ToFloat`
   does the same without them, and the test `shader_capabilities` now compares
   every compiled shader with what `gpu.cpp` switches on.
-- The first version ordered and packed the parts one after the other. That
+- The first version ordered (see above) and packed the parts one after the other. That
   took 100 ms for Sponza, about what the texture cache had just saved. The
   parts are independent, so now all cores share them: 27 ms.
 - The first version of the coverage rule gave up when many texels had the

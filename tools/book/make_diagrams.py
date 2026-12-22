@@ -836,17 +836,14 @@ def ray_offset():
 
 
 def path_times():
-    # Measured on the RTX 2000 Ada, 1280x720, one sample per pixel; lowest and highest of several runs, in ms.
-    rows = (("the reference", (10.1, 11.3), (13.3, 14.4)),
-            ("bands, triangles, micromaps", (7.1, 7.1), (8.6, 9.3)),
-            ("and coarser textures", (6.3, 6.3), (7.7, 7.7)),
-            ("and early roulette: what we kept", (3.4, 3.4), (5.2, 5.5)),
+    # Measured on the RTX 2000 Ada, 1280x720, one sample per pixel, in ms: Sponza (nave), the dyer's court.
+    rows = (("the reference", (9.0, 9.0), (11.8, 11.8)),
+            ("bands side by side", (8.2, 8.2), (10.8, 10.8)),
+            ("fast: and triangles in one piece, coarser textures, micromaps", (5.7, 5.7), (7.2, 7.2)),
             None,
-            ("with all the rest that is a compute shader", (3.5, 3.5), (5.2, 5.2)),
-            ("what we kept, as a ray tracing pipeline", (5.6, 5.6), (8.4, 8.4)),
-            ("the same, sorted after each hit", (5.5, 5.5), (7.2, 7.2)))
-    d = Drawing(396)
-    scale, y = 23.0, 12
+            ("and early roulette: less time, but too much noise", (3.3, 3.3), (5.2, 5.2)))
+    d = Drawing(240)
+    scale, y = 27.0, 12
     for row in rows:
         if row is None:
             d.line(0, y + 2, WIDTH, y + 2, "line thin dash quiet")
@@ -862,8 +859,8 @@ def path_times():
                 d.line(low * scale, top + 5.5, high * scale, top + 5.5, "line thin")
             d.text(high * scale + 6, top + 10, f"{low:.1f}" if low == high else f"{low:.1f} to {high:.1f}", "small quiet")
         y += 52
-    d.box(300, 330, 12, 11, "solid view"), d.text(318, 340, "Sponza", "small")
-    d.box(300, 350, 12, 11, "solid light"), d.text(318, 360, "the dyer's court", "small")
+    d.box(385, 8, 12, 11, "solid view"), d.text(403, 18, "Sponza", "small")
+    d.box(385, 28, 12, 11, "solid light"), d.text(403, 38, "the dyer's court", "small")
     return d
 
 

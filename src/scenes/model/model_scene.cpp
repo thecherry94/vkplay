@@ -9,7 +9,6 @@
 #include "base/gbuffer.h"
 #include "base/hdr_readback.h"
 #include "base/log.h"
-#include "base/mesh_order.h"
 #include "base/model.h"
 #include "base/motion.h"
 #include "base/pathtracer.h"
@@ -83,11 +82,11 @@ constexpr struct {
     uint32_t features;
 } kSweep[] = {
     {"reference", 0},
-    {"fast", kAllFast},
-    {"fast without bands", kAllFast & ~kBandsTogether},
-    {"fast without triangles", kAllFast & ~kCompactHits},   // and so without cones, which need them
-    {"fast without cones", kAllFast & ~kTextureCones},
-    {"fast without roulette", kAllFast & ~kEarlyRoulette},
+    {"fast", kFast},
+    {"fast without bands", kFast & ~kBandsTogether},
+    {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
+    {"fast without cones", kFast & ~kTextureCones},
+    {"fast with roulette", kAllFast},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
     {"only triangles, cones", kCompactHits | kTextureCones},
@@ -175,8 +174,6 @@ private:
     bool depth_first_ = true;
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
-    bool mesh_order_ = true;      // triangles and vertices in the order the GPU likes best
-    bool lean_depth_ = true;      // the depth pass reads positions only
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
@@ -251,7 +248,6 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE})) return false;
-    if (mesh_order_) mesh_order_optimize(*data_);
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -309,9 +305,7 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     };
     if (!graphics_pipeline_create(gpu, desc, opaque_)) return false;
     desc.depth_only = true;
-    if (lean_depth_) desc.vertex_entry = "vs_depth";
     if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
-    desc.vertex_entry = "vs_main";
     desc.depth_only = false;
     desc.fragment_entry = "fs_masked";
     return graphics_pipeline_create(gpu, desc, masked_);
@@ -761,7 +755,7 @@ void ModelScene::fast_ui()
     uint32_t available = kBandsTogether | kEarlyRoulette;
     if (triangles_.triangles.buffer) available |= kCompactHits | kTextureCones;
     ImGui::Text("shown: %s", (fast_ & ~uint32_t{kMicromaps}) == 0 ? "the reference" : "a faster way to the same light");
-    ImGui::CheckboxFlags("fast", &fast_, available);
+    ImGui::CheckboxFlags("fast", &fast_, available & kFast);
     ImGui::Indent();
     for (const FastSwitch& s : kFastSwitches) {
         if (!(available & s.feature)) continue;
@@ -783,8 +777,6 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
-    else if (name == "mesh_order") mesh_order_ = value != 0.0f;
-    else if (name == "lean_depth") lean_depth_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
     else if (name == "sun_strength") sun_strength_ = value;

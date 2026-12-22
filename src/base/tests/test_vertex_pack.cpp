@@ -2,7 +2,6 @@
 // shaders' own code (translated to C++). And that damaged data is refused
 // before a shader can follow a wrong number out of a buffer.
 #include "base/compact_triangles.h"
-#include "base/mesh_order.h"
 #include "base/model.h"
 #include "base/tests/test_accel_scenes.h"
 
@@ -250,36 +249,6 @@ void refuses_damage(const ModelData& good)
     broken("object missing", "objects", [](D&, P&, M&, S& s) { s.pop_back(); });
 }
 
-// The new order draws the same triangles, turned the same way round.
-void order_keeps_triangles(const ModelData& before)
-{
-    ModelData after = before;
-    mesh_order_optimize(after);
-    CHECK(after.primitives.size() == before.primitives.size() && after.indices.size() == before.indices.size());
-    CHECK(after.vertices.size() <= before.vertices.size());
-    using Triangle = std::array<float, 36>;
-    const auto triangles = [](const ModelData& m, const Primitive& p) {
-        std::map<Triangle, int> all;
-        for (uint32_t i = 0; i < p.index_count; i += 3) {
-            std::array<std::array<float, 12>, 3> corners;
-            for (uint32_t k = 0; k < 3; ++k) {
-                static_assert(sizeof(ModelVertex) == 48);
-                std::memcpy(corners[k].data(), &m.vertices[p.first_vertex + m.indices[p.first_index + i + k]], 48);
-            }
-            std::rotate(corners.begin(), std::min_element(corners.begin(), corners.end()), corners.end());
-            Triangle t;
-            std::memcpy(t.data(), corners.data(), sizeof(t));
-            ++all[t];
-        }
-        return all;
-    };
-    for (size_t i = 0; i < before.primitives.size(); ++i) {
-        const Primitive &a = before.primitives[i], &b = after.primitives[i];
-        CHECK(a.first_index == b.first_index && a.index_count == b.index_count && a.material == b.material);
-        CHECK(triangles(before, a) == triangles(after, b));
-    }
-}
-
 }   // namespace
 
 int main()
@@ -293,8 +262,6 @@ int main()
     shader_reads_the_same("awkward scene", awkward);
     shader_reads_the_same("wide coordinates", one_triangle({-40.123f, 3}, {60.7f, 5}, {1.0f / 3, 77}, 4096));
     refuses_damage(awkward);
-    order_keeps_triangles(data);
-    order_keeps_triangles(awkward);
     if (g_failures == 0) std::printf("all packing tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

@@ -30,6 +30,7 @@ enum FastFeature : uint32_t {
     kEarlyRoulette = 8,      // paths may end from the second surface on. More noise
     kMicromaps = 16,         // holes worked out beforehand (opacity.h); decided when the model is loaded
     kAllFast = 31,
+    kFast = kAllFast & ~kEarlyRoulette,   // what `fast` stands for: roulette costs more in noise than it saves
 };
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette;
@@ -48,7 +49,7 @@ constexpr FastSwitch kFastSwitches[] = {
 };
 // book-end: features
 
-// What was asked for: everything or nothing (`fast`), and exceptions.
+// What was asked for: kFast or nothing (`fast`), and exceptions.
 struct FastChoice {
     std::optional<bool> all;
     uint32_t on = 0, off = 0;
