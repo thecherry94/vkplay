@@ -60,17 +60,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
 
     for (uint i = 0; i <= bounces; ++i) {
         Hit hit = {};
-        bool missed;
-        if (i == 0) {
-            hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9);
-            missed = !hit.found;
-        } else {
-            bool too_many;
-            hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
-            gave_up += too_many ? 1 : 0;
-            missed = !hit.found && !too_many;
-        }
-        if (missed && f->sun_light.w > 0) {
+        bool too_many;
+        if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, too_many);
+        else hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
+        gave_up += too_many ? 1 : 0;
+        if (!hit.found && !too_many && f->sun_light.w > 0) {
             float weight = 1;
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
             light += through * surroundings(*f, direction) * weight;

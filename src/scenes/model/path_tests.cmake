@@ -123,6 +123,29 @@ vkplay_run_test(path_gpu_samples_decide CODE 0 REGEX "rendering 5 frame.*path tr
     ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --size 64x64 --set renderer=1 --set samples=5
          --screenshot ${TEST_OUT}/path_gpu_five.png)
 
+# A ray that has asked about 4096 holes gives up (raytrace.slang). That is no
+# answer, and must be counted as none, also for the first ray of a path. Seen
+# through 4000 sheets that are nothing but hole there is the sky; through 5000
+# there is none, and each of the 256 pixels says so.
+foreach(case "4000;0" "5000;256")
+    list(GET case 0 sheets)
+    list(GET case 1 cut_off)
+    set(layers ${TEST_OUT}/layers_${sheets}.gltf)
+    add_test(NAME path_layers_${sheets} COMMAND make_reference_scenes --layers ${sheets} ${layers})
+    set_tests_properties(path_layers_${sheets} PROPERTIES FIXTURES_SETUP path_layers_${sheets})
+    foreach(triangles 0 1)      # both ways to a surface; with opacity maps the hardware would not ask about holes
+        set(name layers_${sheets}_${triangles})
+        add_test(NAME path_cpu_${name} COMMAND path_on_cpu ${layers} 0,1,2,0,0 ${TEST_OUT}/path_cpu_${name}.png --size 16x16
+            --set samples=1 --set fast_triangles=${triangles})
+        vkplay_run_test(path_gpu_${name} CODE 0 REGEX "path tracer: 1 samples per pixel, 0 paths dropped, ${cut_off} rays cut off"
+            ARGS --model ${layers} --validate --camera 0,1,2,0,0 --size 16x16 --set renderer=1 --set samples=1
+                 --set fast_triangles=${triangles} --screenshot ${TEST_OUT}/path_gpu_${name}.png)
+        set_tests_properties(path_cpu_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 paths dropped, ${cut_off} rays cut off")
+        set_tests_properties(path_cpu_${name} PROPERTIES FIXTURES_REQUIRED path_layers_${sheets})
+        set_tests_properties(path_gpu_${name} PROPERTIES FIXTURES_REQUIRED "path_layers_${sheets};fast_rays;accel_plan")
+    endforeach()
+endforeach()
+
 # For Ray Reconstruction each path goes through the centre of its pixel. With
 # the sun as a point, no sky and nothing that glows there is then no chance
 # left in the picture: two seeds, one picture. Not so when paths go anywhere

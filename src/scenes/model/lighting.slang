@@ -85,7 +85,9 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
     const FrameData frame = *push.frame;
     const float3 ray = view_ray(pixel, frame.view);        // 1 long along the viewing direction, so t is that distance
     const float3 camera = frame.view.camera.xyz;
-    const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9);
+    bool gave_up;
+    const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9, gave_up);
+    if (gave_up) return 0;
     if (!g.exists || !hit.found) return g.exists == hit.found ? float3(0.2159) : float3(0);
 
     const Instance instance = load_instance(push.scene.instances + hit.instance);
