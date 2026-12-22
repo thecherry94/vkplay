@@ -64,12 +64,12 @@ void follow_realtime(VkExtent2D extent, RealtimeSettings settings)
     for (const PathBand& band : realtime_bands(extent, settings)) {
         expect(band.first_row == next_row && band.row_count > 0 && band.first_row % 8 == 0, "bands follow each other in whole groups");
         next_row += band.row_count;
-        const uint64_t segments = uint64_t{extent.width} * band.row_count * path_segments(s.bounces);
+        const uint64_t segments = uint64_t{extent.width} * band.row_count * realtime_segments(s);
         expect(segments <= kMaxPathSegmentsPerDispatch || band.row_count <= 8, "segments per dispatch are limited");
     }
     expect(next_row == extent.height, "the bands cover the picture");
     expect(s.bounces >= 1 && s.bounces <= kMaxRealtimeBounces, "settings within limits");
-    expect(s.bounces == 1 || pixels * realtime_rays(s) <= kMaxPathRaysPerFrame, "rays per frame are limited");
+    expect(s.bounces == 1 || pixels * realtime_rays(s) <= kMaxPictureRays, "rays per frame are limited");
 }
 
 }   // namespace
@@ -81,7 +81,29 @@ int main()
             for (const bool more : {false, true}) follow_realtime(extent, {.bounces = bounces, .later_sky_rays = more});
         }
     }
-    expect(realtime_settings_checked({}, {1920, 1080}).bounces == RealtimeSettings{}.bounces, "nothing is cut at 1920x1080");
+    // book-begin: large-pictures
+    // Nothing is taken away without need, and need begins beyond 3840x2160.
+    const auto same = [](const RealtimeSettings& a, const RealtimeSettings& b) {
+        return a.bounces == b.bounces && a.mirrors == b.mirrors && a.light_candidates == b.light_candidates && a.later_candidates == b.later_candidates;
+    };
+    for (const VkExtent2D extent : {VkExtent2D{1920, 1080}, VkExtent2D{2560, 1440}, VkExtent2D{2560, 1600}, VkExtent2D{3440, 1440}, VkExtent2D{3840, 2160}}) {
+        const RealtimeSettings s = realtime_settings_checked({}, extent);
+        std::printf("%5ux%-5u in real time: %u surfaces per path, mirrors %s, %u and %u candidates\n", extent.width, extent.height, s.bounces,
+                    s.mirrors ? "looked through" : "as they are", s.light_candidates, s.later_candidates);
+        expect(same(s, {}) && realtime_settings_less({}, s).empty(), "real time: nothing is taken away up to 3840x2160");
+        // The same for the path tracer when an upscaler wants a new picture in every frame.
+        const PathSettings wanted = {.light_candidates = 8}, one = path_settings_one_frame(wanted, extent);
+        std::printf("            one frame of the path tracer: %u surfaces per path, %u candidates\n", one.bounces, one.light_candidates);
+        expect(one.bounces == wanted.bounces, "one frame: no light is taken away up to 3840x2160");
+    }
+    // Where something must go, calm goes before light, and somebody is told.
+    const RealtimeSettings huge = realtime_settings_checked({}, {7680, 4320});
+    expect(huge.bounces == RealtimeSettings{}.bounces && !huge.mirrors && huge.later_candidates == 0, "bounces go last");
+    expect(realtime_settings_less({}, huge).find("mirrors") != std::string::npos, "what is left out is named");
+    const RealtimeSettings many = {.bounces = 16, .light_candidates = 32}, fewer = realtime_settings_checked(many, {7680, 4320});
+    expect(fewer.bounces < 16 && !fewer.mirrors && fewer.light_candidates == 0, "absurd settings are cut all the same");
+    std::printf(" 7680x4320  leaves out: %s\n             and of absurd settings: %s\n", realtime_settings_less({}, huge).c_str(), realtime_settings_less(many, fewer).c_str());
+    // book-end: large-pictures
 
     for (const VkExtent2D extent : {VkExtent2D{1, 1}, VkExtent2D{64, 64}, VkExtent2D{1283, 717}, VkExtent2D{1920, 1080},
                                     VkExtent2D{3840, 2160}, VkExtent2D{16384, 16384}}) {
@@ -104,7 +126,7 @@ int main()
             uint64_t rays = 0;
             for (const PathBand& band : path_bands(all, extent, s)) rays += uint64_t{extent.width} * band.row_count * path_rays(s.bounces);
             expect(all.sample == s.samples && all.row == 0, "finished in one frame");
-            expect(rays <= kMaxPathRaysPerFrame, "one frame keeps to the limit");
+            expect(rays <= kMaxPictureRays, "one frame keeps to the limit");
             std::printf("%5ux%-5u in one frame: %u samples, %u bounces\n", extent.width, extent.height, s.samples, s.bounces);
         }
     }

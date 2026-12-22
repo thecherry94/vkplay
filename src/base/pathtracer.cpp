@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <format>
 
 namespace {
 
@@ -77,7 +78,7 @@ uint64_t rows_per_frame(VkExtent2D extent, const PathSettings& s)
 {
     const uint64_t rays_per_row = uint64_t{std::max(extent.width, 1u)} * path_rays(s.bounces, s.light_candidates);
     const uint64_t wanted = uint64_t{s.samples_per_frame} * extent.height;
-    return std::clamp<uint64_t>(wanted, 1, std::max<uint64_t>(kMaxPathRaysPerFrame / rays_per_row, 1));
+    return std::clamp<uint64_t>(wanted, 1, std::max<uint64_t>((s.one_frame ? kMaxPictureRays : kMaxPathRaysPerFrame) / rays_per_row, 1));
 }
 
 uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
@@ -143,14 +144,24 @@ PathSettings path_settings_one_frame(PathSettings settings, VkExtent2D extent)
 {
     PathSettings s = path_settings_checked(settings);
     s.samples = s.samples_per_frame;
+    s.one_frame = true;
     while (path_frames(extent, s, s.samples) > 1) {
         if (s.samples > 1) s.samples = --s.samples_per_frame;
+        else if (s.light_candidates > 0) s.light_candidates = 0;
         else if (s.bounces > 1) --s.bounces;
         else break;
     }
     return s;
 }
 // book-end: one-frame
+
+std::string path_settings_less(const PathSettings& wanted, const PathSettings& traced)
+{
+    std::string less;
+    if (traced.light_candidates < wanted.light_candidates) less = "lamps are found by chance";
+    if (traced.bounces < wanted.bounces) less += std::format("{}paths touch {} surfaces instead of {}", less.empty() ? "" : ", ", traced.bounces, wanted.bounces);
+    return less;
+}
 
 PathEnvironment path_environment(Gpu& gpu, const Environment& environment)
 {

@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 // book-begin: signals
@@ -99,9 +100,12 @@ constexpr uint32_t realtime_segments(const RealtimeSettings& s)
     const uint32_t usual = realtime_rays(plain);
     return (path_segments(s.bounces) * realtime_rays(s) + usual - 1) / usual;
 }
-// Within the limits, and with fewer bounces if the picture is so large that
-// one frame would trace more than kMaxPathRaysPerFrame.
+// Within the limits. If the picture is so large that one frame would trace more
+// than kMaxPictureRays, first goes what only costs calm: mirrors are not looked
+// through, lamps are found by chance. Fewer bounces, which lose light, come last.
 RealtimeSettings realtime_settings_checked(RealtimeSettings settings, VkExtent2D extent);
+// What was left out of `wanted`, in words for the log and the panel. Empty: nothing.
+std::string realtime_settings_less(const RealtimeSettings& wanted, const RealtimeSettings& traced);
 // The rows of one frame in portions of at most kMaxPathSegmentsPerDispatch.
 std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& settings);
 // book-end: plan

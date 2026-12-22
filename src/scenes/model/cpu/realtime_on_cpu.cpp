@@ -245,8 +245,9 @@ private:
 
     void trace(uint32_t frame, const Settings& settings)
     {
-        RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
+        RealtimeSettings s = settings.paths;
         if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
+        s = realtime_settings_checked(s, extent_);
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},

@@ -283,6 +283,9 @@ private:
     void night_ui();
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
+    RealtimeSettings wanted_realtime() const;
+    void tell_less(const std::string& less);
+    std::string less_;          // what is left out because the picture is so large; empty: nothing
     int upscaler_ = 0;          // UpscalerKind
     int quality_ = 1;           // UpscalerQuality, for DLSS and Ray Reconstruction
     float scale_ = 1.0f;        // render size / output size, for our own upscaler
@@ -550,6 +553,28 @@ PathSettings ModelScene::fresh_path_settings() const
     settings.seed = settings.seed * 0x10000u + static_cast<uint32_t>(since_cut_);
     settings.centred = true;
     return settings;
+}
+
+RealtimeSettings ModelScene::wanted_realtime() const
+{
+    RealtimeSettings settings = realtime_settings_;
+    settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
+    settings.mistake = static_cast<uint32_t>(break_);
+    settings.features = fast_;
+    if (!choose_lights_ || lights_.count == 0) settings.light_candidates = settings.later_candidates = 0;
+    // The mean of many frames is to be exact. And Ray Reconstruction is told of
+    // the mirror, not of what stands in it; with less noise than it expects its
+    // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
+    settings.mirrors = settings.mirrors && !add_up_ && kind_ != UpscalerKind::RayReconstruction;
+    return settings;
+}
+
+// Nobody shall wonder why a large picture looks different.
+void ModelScene::tell_less(const std::string& less)
+{
+    if (less == less_) return;
+    less_ = less;
+    if (!less.empty()) log_warn("{}x{} pixels are too many for these settings: {}", render_size().width, render_size().height, less);
 }
 
 uint32_t ModelScene::least_frames() const
@@ -898,6 +923,7 @@ PathScene ModelScene::path_scene()
 void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
     PathSettings settings = fresh_paths() ? fresh_path_settings() : path_settings();
+    tell_less(path_settings_less(path_settings(), settings));
     const char* name = "paths";
     if (sweep_) {
         const auto& step = kSweep[frame.index % std::size(kSweep)];
@@ -961,15 +987,8 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
 // picture put together. The upscaler follows as always.
 void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
-    RealtimeSettings settings = realtime_settings_;
-    settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
-    settings.mistake = static_cast<uint32_t>(break_);
-    settings.features = fast_;
-    if (!choose_lights_) settings.light_candidates = settings.later_candidates = 0;
-    // The mean of many frames is to be exact. And Ray Reconstruction is told of
-    // the mirror, not of what stands in it; with less noise than it expects its
-    // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
-    settings.mirrors = settings.mirrors && !add_up_ && kind_ != UpscalerKind::RayReconstruction;
+    const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
+    tell_less(realtime_settings_less(wanted_realtime(), settings));
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
@@ -1104,6 +1123,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 void ModelScene::ui()
 {
     ImGui::Combo("renderer", &renderer_, "G-buffer\0path tracer (reference)\0real-time paths\0");
+    if (renderer_ != 0 && !less_.empty()) ImGui::TextWrapped("too large a picture: %s", less_.c_str());
     if (path_tracing()) {
         ImGui::Text("%u samples per pixel, %llu dropped", paths_.progress.sample, static_cast<unsigned long long>(paths_.dropped));
         ImGui::SliderInt("bounces", &bounces_, 1, static_cast<int>(kMaxBounces), "%d", ImGuiSliderFlags_AlwaysClamp);
