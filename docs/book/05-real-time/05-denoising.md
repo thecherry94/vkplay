@@ -211,6 +211,17 @@ of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through
 a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
 
+**The wrong culprit.** A person flying through the court said it looked
+"like when you are mildly hallucinating". We had only looked at single
+pictures, where all was well. We found the water full of crawling specks,
+repaired it (*Looking through mirrors*) and thought that was it. It was not:
+the walls of the covered passage swam as well, and more visibly. Films
+compared with the reference put a number on it: 4.52 before the repair of the
+water, 4.66 after it. The filter was not at fault there. The light itself was
+found by chance, and aiming at lamps brought the number to 2.90 (*Choosing
+lamps*). So: ask where exactly somebody saw it, and film that place before
+and after.
+
 ## Further reading
 
 - C. Schied and others, *Spatiotemporal Variance-Guided Filtering: Real-Time
