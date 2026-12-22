@@ -130,27 +130,55 @@ int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts)
     return mesh_count++;
 }
 
-void ModelFile::node(const std::string& name, int mesh_number, const mat4& at)
+namespace {
+
+std::string as_matrix(const mat4& at)
 {
+    if (at == mat4(1)) return "";
     std::string matrix;
-    if (at != mat4(1)) {
-        for (int c = 0; c < 4; ++c) {
-            for (int r = 0; r < 4; ++r) matrix += std::format("{}{:.6g}", matrix.empty() ? "" : ", ", at[c][r]);
-        }
-        matrix = ", \"matrix\": [" + matrix + "]";
+    for (int c = 0; c < 4; ++c) {
+        for (int r = 0; r < 4; ++r) matrix += std::format("{}{:.6g}", matrix.empty() ? "" : ", ", at[c][r]);
     }
-    nodes += std::format("{}\n    {{\"name\": \"{}\", \"mesh\": {}{}}}", node_count ? "," : "", name, mesh_number, matrix);
+    return ", \"matrix\": [" + matrix + "]";
+}
+
+std::string as_turn_and_place(const mat4& at)
+{
+    const glm::quat q = glm::normalize(glm::quat_cast(glm::mat3(at)));
+    return std::format(", \"translation\": [{:.7g}, {:.7g}, {:.7g}], \"rotation\": [{:.7g}, {:.7g}, {:.7g}, {:.7g}]", at[3].x, at[3].y, at[3].z, q.x, q.y, q.z, q.w);
+}
+
+}   // namespace
+
+mat4 ModelFile::below(int above, const mat4& at) const
+{
+    if (above < 0) return at;
+    mat4 seen = glm::inverse(nodes[static_cast<size_t>(above)].at) * at;
+    for (int c = 0; c < 4; ++c) seen[c] = glm::round(seen[c] * 1e6f) / 1e6f + 0.0f;   // no 1e-9 where 0 is meant, no -0
+    return seen;
+}
+
+void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, int above)
+{
+    const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}", name, mesh_number);
+    nodes.push_back({what + as_matrix(at), what + as_matrix(below(above, at)), above, at});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
     ++node_count;
 }
 
-int ModelFile::node_that_moves(const std::string& name, int mesh_number, const mat4& at)
+int ModelFile::node_that_moves(const std::string& name, int mesh_number, const mat4& at, int above)
 {
-    const glm::quat q = glm::normalize(glm::quat_cast(glm::mat3(at)));
-    nodes += std::format("{}\n    {{\"name\": \"{}\", \"mesh\": {}, \"translation\": [{:.7g}, {:.7g}, {:.7g}], \"rotation\": [{:.7g}, {:.7g}, {:.7g}, {:.7g}]}}", node_count ? "," : "", name, mesh_number,
-                         at[3].x, at[3].y, at[3].z, q.x, q.y, q.z, q.w);
+    const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}", name, mesh_number);
+    nodes.push_back({what + as_turn_and_place(at), what + as_turn_and_place(below(above, at)), above, at});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
-    return node_count++;
+    ++node_count;
+    return static_cast<int>(nodes.size()) - 1;
+}
+
+int ModelFile::pivot(const std::string& name, const mat4& at)
+{
+    nodes.push_back({"", std::format("\"name\": \"{}\"", name) + as_turn_and_place(at), -1, at});
+    return static_cast<int>(nodes.size()) - 1;
 }
 
 // Views and accessors of the keys are numbered from 0 here; json() puts them behind all others.
@@ -184,8 +212,17 @@ void ModelFile::object(const std::string& name, const std::vector<Part>& parts, 
 
 std::string ModelFile::json(const std::string& name, const std::string& generator, bool moving) const
 {
-    std::string roots;
-    for (int i = 0; i < node_count; ++i) roots += std::format("{}{}", i ? ", " : "", i);
+    std::string roots, list;
+    std::vector<std::string> children(nodes.size());
+    for (size_t i = 0; moving && i < nodes.size(); ++i) {
+        std::string& of = nodes[i].above < 0 ? roots : children[static_cast<size_t>(nodes[i].above)];
+        of += std::format("{}{}", of.empty() ? "" : ", ", i);
+    }
+    for (int i = 0; !moving && i < node_count; ++i) roots += std::format("{}{}", i ? ", " : "", i);
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (!moving && nodes[i].still.empty()) continue;
+        list += std::format("{}\n    {{{}{}}}", list.empty() ? "" : ",", moving ? nodes[i].moving : nodes[i].still, children[i].empty() ? "" : ", \"children\": [" + children[i] + "]");
+    }
     const std::string more_buffers = moving ? std::format(", {{\"uri\": \"{}_moving.bin\", \"byteLength\": {}}}", name, keys.size()) : "";
     return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
@@ -194,7 +231,7 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{{\"uri\": \"{}.bin\", \"byteLength\": {}}}{}]\n}}\n",
-        generator, roots, moving ? std::format("  \"animations\": [{}\n  ],\n", animations) : "", nodes, materials, images, textures, meshes, accessors + (moving ? key_accessors : ""),
+        generator, roots, moving ? std::format("  \"animations\": [{}\n  ],\n", animations) : "", list, materials, images, textures, meshes, accessors + (moving ? key_accessors : ""),
         views + (moving ? key_views : ""), name, bin.size(), more_buffers);
 }
 

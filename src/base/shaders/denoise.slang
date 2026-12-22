@@ -77,6 +77,7 @@ static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed 
                   kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106;
 
 static const float kQuickFrames = 6;        // in the fast mean
+static const float kPull = 0.2;             // of the way from the slow mean to the fast one, per frame
 static const float kSunFrames = 24;
 static const float kShortHistory = 4;       // frames; with fewer, neighbours have to help
 static const float kNothingMirrored = 50000;     // metres; further away is the sky
@@ -554,17 +555,24 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
     // two means differ around here by more than their scatter explains, the
     // slow one is brought to the level of the fast one, and remembers fewer
     // frames, so that it learns faster.
+    // Light that glides, of a lamp in the wind, changes too little per frame
+    // to be certain, and would be a third of a second late. So where things
+    // move, the slow one is also pulled gently towards the fast one, before
+    // anything is certain. Chance pulls it to and fro, a real change always
+    // the same way.
     if ((f->options.w & kAntiLag) != 0) {
         const float2 chance = sqrt(lead_square * weight_square) / weight + 0.02 * mean + 1e-5;
-        const float2 changed = saturate(abs(lead) / (f->strength.y * chance) - 1);
+        const float2 certain = saturate(abs(lead) / (f->strength.y * chance) - 1);
+        const bool gliding = f->moved.w != 0 && f->options.z != kMovementIgnored;
+        const float2 changed = gliding ? max(certain, kPull * saturate(abs(lead) / (2 * chance))) : certain;
         const float2 level = mean / max(mean + lead, 1e-6);
         if (diffuse.a > kQuickFrames) {
             diffuse.rgb *= lerp(1, level.x, changed.x);
-            diffuse.a = lerp(diffuse.a, kQuickFrames, changed.x);
+            diffuse.a = lerp(diffuse.a, kQuickFrames, certain.x);
         }
         if (specular.a > kQuickFrames) {
             specular.rgb *= lerp(1, level.y, changed.y);
-            specular.a = lerp(specular.a, kQuickFrames, changed.y);
+            specular.a = lerp(specular.a, kQuickFrames, certain.y);
         }
     }
     // book-end: anti-lag

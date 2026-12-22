@@ -10,6 +10,7 @@
 #include "base/dlss_rr.h"
 #include "base/fast_paths.h"
 #include "base/fog.h"
+#include "base/steam.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/guides.h"
@@ -174,6 +175,7 @@ private:
     const GpuImage& upscale(const SceneFrame& frame);
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
     void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
     bool make_surroundings(Gpu& gpu);
@@ -191,7 +193,7 @@ private:
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool told_about_clock_ = false;
-    LightList lights_;          // everything that glows and stands still, for renderers 1 and 2; may be empty
+    LightList lights_;          // everything that glows, for renderers 1 and 2; may be empty
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
@@ -209,6 +211,7 @@ private:
     Bloom bloom_;                 // its images exist while it is used
     AutoExposure metered_;
     Fog fog_;                     // the same
+    Steam steam_;
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
@@ -237,6 +240,8 @@ private:
     ExposureSettings exposure_settings_;
     BloomSettings bloom_settings_;
     FogSettings fog_settings_;
+    SteamSettings steam_settings_;
+    std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
@@ -337,6 +342,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     const ModelData& data = *data_;
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE})) return false;
 
+    plumes_ = plumes_of_model(file);
+
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
     if (!texture_table_create(gpu, table_) || !sampler_create(gpu, sampler_) ||
@@ -356,7 +363,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         }
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
-           fog_create(gpu, table_.layout, fog_) && sky_motion_create(gpu, sky_motion_, moves()) &&
+           fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && sky_motion_create(gpu, sky_motion_, moves()) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
@@ -391,7 +398,8 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
-    light_list_create(gpu, *data_, lights_, break_ == kBreakMovingLamps);
+    moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
+    if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -759,7 +767,7 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 bool ModelScene::move_things(const SceneFrame& frame)
 {
     if (hold_ >= 0.0f) clock_ = hold_;
-    else if (moving_.started) clock_ += static_cast<double>(frame.dt) * static_cast<double>(speed_);
+    else if (moving_.started || steams()) clock_ += static_cast<double>(frame.dt) * static_cast<double>(speed_);
     const uint32_t version = moving_.version;
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
     moving_step(moving_, clock_, since_cut_ == 0, break_);
@@ -774,7 +782,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
 
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
     tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
-    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_);
+    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     return ok;
 }
@@ -785,11 +793,14 @@ bool ModelScene::move_things(const SceneFrame& frame)
 // debug views show surfaces, and the exact mean of paths knows no fog.
 void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
-    if (!asked_.fog || view_ != 0) return;
+    if (view_ != 0 || adding_up()) return;
     FogSettings settings = fog_settings_;
     settings.mistake = static_cast<uint32_t>(break_);
     if (!choose_lights_) settings.lamps = 0;
-    fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), settings);
+    if (asked_.fog) fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), settings);
+    if (!steams()) return;
+    steam_draw(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, asked_.fog ? fog_.light : nullptr, view, light,
+               static_cast<uint32_t>(since_cut_), clock_, plumes_, steam_settings_, settings);
 }
 // book-end: fog
 
@@ -1201,6 +1212,9 @@ void ModelScene::lens_ui()
 
 void ModelScene::fog_ui()
 {
+    if (!plumes_.empty()) {
+        ImGui::SliderFloat("steam", &steam_settings_.amount, 0.0f, 3.0f, steam_settings_.amount > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
+    }
     ImGui::SliderFloat("fog", &fog_settings_.density, 0.0f, 0.2f, fog_settings_.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     if (fog_settings_.density <= 0.0f) return;
     ImGui::SliderFloat("fog height", &fog_settings_.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
@@ -1236,6 +1250,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "bloom") bloom_settings_.share = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
     else if (name == "bloom_width") bloom_settings_.width = value;
     else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
+    else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;
     else if (name == "fog_lamps") fog_settings_.lamps = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxLightCandidates)));
@@ -1327,6 +1342,7 @@ void ModelScene::destroy(Gpu& gpu)
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
     fog_destroy(gpu, fog_);
+    steam_destroy(gpu, steam_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
     image_destroy(gpu, upscaled_);

@@ -225,8 +225,8 @@ These are numbers from the CPU. We expect rays to be cheaper on the GPU,
 compared with the arithmetic around them, so the best N must still be measured
 there.
 
-Lamps on things that move are not in the list; [chapter
-6.2](../06-moving-worlds/02-the-past-of-moving-things.md) says why.
+Lamps on things that move are the end of the list, and their corners follow them; [chapter
+6.2](../06-moving-worlds/02-the-past-of-moving-things.md) says how.
 
 On the RTX 2000 Ada the tests with the labels `lamps_1_reference` and
 `lamps_2_fast` pass.

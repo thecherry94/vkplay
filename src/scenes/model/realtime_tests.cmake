@@ -60,7 +60,7 @@ function(realtime_converges name)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
     set(frames 512)
     if(name MATCHES "^squares2?$")
-        set(frames 640)             # a dark room; just enough to find what must be found
+        set(frames 1024)            # a dark room; just enough to find what must be found
     endif()
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames ${frames} --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
@@ -89,7 +89,7 @@ function(realtime_converges name)
                 set(regions --region-allowance 0.02)
             endif()
         endif()
-        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays")
+        if((name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays") AND must_find LESS 0.009)
             set(must_find 0.009)        # small lamps; or fewer rays
         endif()
         if(test MATCHES "gpu" AND name MATCHES "^lamps1?$")

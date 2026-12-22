@@ -67,6 +67,7 @@ struct Fog {
     GpuImage found[2], mean[2];         // this frame's and the previous one's, taking turns
     GpuImage blurred[2];
     uint32_t newest = 0;
+    const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
     ViewRays view;                      // of the previous frame
 };

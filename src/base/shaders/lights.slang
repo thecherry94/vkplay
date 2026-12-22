@@ -167,13 +167,9 @@ public struct LampPoint {
     public float density;       // the chance to be drawn, per square metre
 };
 public uint light_tries(LightListRef list) { return tries(list); }
-// which: 0 to 1, a random slot of the table.
-public LampPoint lamp_point(LightListRef list, float which, uint mistake, inout Random random)
+LampPoint point_on(LightListRef list, uint number, uint mistake, inout Random random)
 {
     LampPoint p;
-    uint number = min(uint(which * float(list.count)), list.count - 1);
-    const LightSlot slot = list.table[number];
-    if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
     p.lamp = list.lights[number];
     p.bary = float2(random_next(random), random_next(random));
     if (p.bary.x + p.bary.y > 1) p.bary = 1 - p.bary;
@@ -181,6 +177,14 @@ public LampPoint lamp_point(LightListRef list, float which, uint mistake, inout 
     p.normal = normalize(cross(p.lamp.edge1, p.lamp.edge2));
     p.density = claimed_density(list, p.lamp, mistake);
     return p;
+}
+// which: 0 to 1, a random slot of the table.
+public LampPoint lamp_point(LightListRef list, float which, uint mistake, inout Random random)
+{
+    uint number = min(uint(which * float(list.count)), list.count - 1);
+    const LightSlot slot = list.table[number];
+    if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
+    return point_on(list, number, mistake, random);
 }
 public float3 light_from(SceneRef scene, LampPoint p) { return light_at(scene, p.lamp, p.bary); }
 // How readily light from this side of a lamp is looked for; ahead: `normal` points at us.
@@ -199,6 +203,17 @@ uint draw_lamp(LightListRef list, float3 origin, inout Random random, out float 
     const uint number = min(uint(random_next(random) * float(list.count)), list.count - 1);
     const LightSlot slot = list.table[number];
     return random_next(random) >= slot.own ? min(slot.other, list.count - 1) : number;
+}
+
+// As lamp_point, for somebody at `origin`: close lamps more often, if there
+// are regions.
+public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake, inout Random random)
+{
+    float factor;
+    const uint number = draw_lamp(list, origin, random, factor);
+    LampPoint p = point_on(list, number, mistake, random);
+    p.density *= mistake == kRegionUnpaid ? 1 : factor;
+    return p;
 }
 
 // book-begin: choose

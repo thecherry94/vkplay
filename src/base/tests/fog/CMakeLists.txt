@@ -1,12 +1,12 @@
 include(${CMAKE_SOURCE_DIR}/cmake/OptimisedDebug.cmake)
 
-# The fog's shader on the CPU. It is copied, with all that follow rays or read
+# The shaders of fog and steam on the CPU. They are copied, with all that follow rays or read
 # textures, because slangc looks for a module next to the importing file first
 # and must find the stand-in there.
 set(fog_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 set(fog_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang)
 set(fog_copies ${fog_dir}/raytrace.slang)
-foreach(name fog fog_lamps lights path_surface)
+foreach(name fog fog_lamps air_light steam lights path_surface)
     list(APPEND fog_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
     list(APPEND fog_copies ${fog_dir}/${name}.slang)
 endforeach()
@@ -21,3 +21,12 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/fog_on_cpu.cpp PROPERTIE
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME fog_on_cpu COMMAND test_fog)
 set_tests_properties(fog_on_cpu PROPERTIES TIMEOUT 120)
+
+add_executable(test_steam ../test_steam.cpp)
+target_link_libraries(test_steam PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_steam ${fog_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
+vkplay_shader_on_cpu(test_steam ${fog_dir}/steam.slang cs_steam_light cs_steam)
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/steam_on_cpu.cpp PROPERTIES
+    COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+add_test(NAME steam_on_cpu COMMAND test_steam)
+set_tests_properties(steam_on_cpu PROPERTIES TIMEOUT 200)

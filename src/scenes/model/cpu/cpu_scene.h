@@ -51,6 +51,7 @@ struct Scene {
     std::vector<glm::mat4> worlds;      // of each instance, now
     std::vector<uint8_t> shown;
     MovingScene moving;
+    LightListData lights;               // what moves is brought up to date by `move`
 };
 
 // A tree of boxes: triangles sorted along the longest side, halved.
@@ -134,6 +135,7 @@ inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
             scene.shown[m.first_instance + k] = m.shown[i];
         }
     }
+    std::copy(m.lamps.begin(), m.lamps.end(), scene.lights.lights.begin() + m.first_lamp);
     place(scene);
 }
 
@@ -174,6 +176,12 @@ inline bool load(const char* file, Scene& scene)
     if (!problem.empty()) std::printf("%s\n", problem.c_str());
     if (!problem.empty() || !compact_triangles(data, scene.compact) || scene.compact.triangles.empty()) return false;
     scene.moving = moving_scene(scene.data, {scene.instances.end() - data.moving_instances, scene.instances.end()}, model_draws(data));
+    scene.lights = light_list_build(data);
+    if (const std::string wrong = light_list_problem(data, scene.lights); !wrong.empty()) {
+        std::printf("the list of lights is wrong: %s\n", wrong.c_str());
+        return false;
+    }
+    moving_lamps(scene.moving, data, scene.lights);
     place(scene);
     move(scene, 0, true);
     return true;

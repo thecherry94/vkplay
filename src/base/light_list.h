@@ -88,14 +88,11 @@ std::string light_regions_problem(const LightListData& list, const LightRegionsD
 // noticeably preferred. 72 MiB.
 constexpr uint64_t kMaxLights = 1u << 20;
 
-// A deliberate mistake (--set break=109): `also_moving` below is true.
-constexpr uint32_t kBreakMovingLamps = 109;
-
 // Empty if nothing glows, or if too much does (with a warning): lamps are then
 // found by chance as before, and the picture is the same but for its noise.
-// The corners are places in the world and stay as they are made here, so what
-// can move is left out: those lamps are still found by chance.
-LightListData light_list_build(const ModelData& data, bool also_moving = false);
+// The corners are places in the world. Lamps that move are the last ones, and
+// moving.h brings them up to date in every frame.
+LightListData light_list_build(const ModelData& data);
 
 // Says why shaders must not be given this list; empty = nothing found.
 std::string light_list_problem(const ModelData& data, const LightListData& list);
@@ -129,8 +126,8 @@ struct LightList {
 };
 // Leaves `out` empty if there is nothing to choose from, or if the list must
 // not reach the GPU (logged), or no memory for it: paths then find lamps by
-// chance, which is no failure.
-void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool also_moving = false);
+// chance, which is no failure. Returns what is on the GPU now.
+LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out);
 // candidates: 0. by_region: each region has a table of its own, if there are any.
 LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region);
 void light_list_destroy(Gpu& gpu, LightList& list);

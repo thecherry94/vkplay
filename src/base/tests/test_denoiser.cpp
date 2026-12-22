@@ -343,7 +343,8 @@ void test_moving_things()
         const double floor = sinking_mirror_error(0, water), left_behind = sinking_mirror_error(106, water);
         expect(left_behind > 1.15 * floor, text("mistake 106, movement ignored: in the sinking %s %.3f instead of %.3f", water ? "water" : "mirror", left_behind, floor));
     }
-    // Nothing has moved, but it could have: exactly the same picture.
+    // Nothing has moved, but it could have: exactly the same picture. (For six
+    // frames. Later, changes of light are met earlier where things can move.)
     Film with, without;
     play(with, kSideways, 6, {}, true, [](uint32_t) { return 1.0f; }, false, [](uint32_t) { return Places{}; });
     play(without, kSideways, 6, {});
@@ -379,8 +380,20 @@ double lag(const DenoiserSettings& settings)
     return error_of(*film.result.diffuse, film.last, &Seen::diffuse, kEverywhere, 0.25f).rms;
 }
 
+// Light that fades slowly: 1 % of it per frame. `off`: the mean light at the
+// end, compared with the truth.
+double late(uint32_t mistake)
+{
+    Film film;
+    const auto light = [](uint32_t n) { return std::pow(0.99f, float(n)); };
+    play(film, kStill, 80, {.mistake = mistake}, true, light, false, [](uint32_t) { return Places{}; });
+    return error_of(*film.result.diffuse, film.last, &Seen::diffuse, kEverywhere, light(79)).rms / light(79);
+}
+
 void test_change()
 {
+    const double slowly = late(0), unaware = late(106);
+    expect(slowly < 0.7 * unaware, text("light fades by 1 %% per frame where things move: error %.3f, 106: unaware of that %.3f", slowly, unaware));
     const double with = lag({}), without = lag({.stages = kAllDenoiseStages & ~kAntiLag});
     expect(with < 0.7 * without, text("8 frames after the light fell to a quarter: error %.3f, without anti-lag %.3f", with, without));
 }

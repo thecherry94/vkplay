@@ -13,8 +13,7 @@ namespace alley {
 
 using glm::mat4, glm::vec2, glm::vec3;
 
-// It glows, so it must hang still; only the tassel below it moves in the wind.
-void lantern(const mat4& place)
+void lantern(const mat4& place, float wind)
 {
     static const int body = [] {
         Parts parts;
@@ -28,8 +27,9 @@ void lantern(const mat4& place)
         put(parts, "cloth red", tube({vec3(0), vec3(0, -0.111f, 0)}, [](float t) { return 0.004f + 0.007f * t; }, 6, false));
         return file.mesh("tassel", parts);
     }();
-    file.node("lantern", body, place);
-    sways("tassel", tassel, place * at(0, -0.449f, 0), {{0.2f, 0, 1}, 5, 7, 5, 14});
+    const Pivot hook = sways_about("lantern's hook", place, {{0.2f, 0, 1}, 3.2f * wind, 3.6f * wind, 2.8f * wind, 10});
+    file.node("lantern", body, place, hook.node);
+    follows("tassel", tassel, place * at(0, -0.449f, 0), hook, 0.25f, 1.7f);
 }
 
 namespace {

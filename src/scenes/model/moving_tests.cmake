@@ -90,9 +90,9 @@ path_judge(path_gpu_moving_break_104_is_caught WRONG same gpu:moving gpu:moving_
 path_judge(path_gpu_moving_as_on_cpu ok same cpu:moving gpu:moving_fast)
 
 # Two lamps, one of which has slid away from where the file has it. Whether
-# paths choose lamps or find them by chance, the light is the same. Lamps that
-# move are not in the list of base/light_list.h; 109: they are, at their first
-# place, so light comes from where there is nothing.
+# paths choose lamps or find them by chance, the light is the same. 109: the
+# list of base/light_list.h has it at its first place, so light comes from where
+# there is nothing.
 set(PATH_LAMPS "moving_lamps;0,1.1,1,0,-10")
 set(two_lamps time=1.3 sky=0 sun_strength=0 bounces=3 samples=256 exposure=1)
 path_picture(moving_lamps_chance PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=1 lights=0)
@@ -219,42 +219,56 @@ add_executable(check_trails check_trails.cpp)
 target_link_libraries(check_trails PRIVATE vkplay_base)
 add_test(NAME trails_checker COMMAND check_trails --self-test)
 
-# trails(<name> <room or lane> <size> <per cent> <per cent in a tile> <settings> [mistakes])
+# trails(<name> <place> <size> <per cent> <per cent in a tile> <settings> [SPEED <n>] [LATE <frames>] [MISTAKES <n>...])
 # How much of what was seen 15 frames ago still shines through where something
-# has moved since? trails.cmake compares films with the same moment held still.
-# <settings> and [mistakes] are separated by spaces.
+# has moved since, and how many frames is the light late? trails.cmake compares
+# films with the same moment held still. <settings> are separated by spaces.
 set(trails_room_place -DMODEL=${moving_model} -DPOSE=${moving_pose})
 set(trails_room_light "sun_size=0.53")
+set(trails_lamps_place -DMODEL=${moving_lamps_model} -DPOSE=0,1.1,1,0,-10)
+set(trails_lamps_light "sky=0 sun_strength=0 exposure=1")
 set(lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
 set(trails_lane_place -DMODEL=${lane}/night_alley_moving.gltf -DPOSE=0.2,3.0,-5.2,8,48 "-DOPTIONS=--environment ${lane}/night_sky.hdr")
 set(trails_lane_light "sun_strength=0 exposure=1.3")
 function(trails name place size all tile settings)
+    cmake_parse_arguments(T "" "SPEED;LATE" "MISTAKES" ${ARGN})
+    list(JOIN T_MISTAKES " " mistakes)
     set(program vkplay)
     if(name MATCHES "^cpu_")
         set(program realtime_on_cpu)
     endif()
     add_test(NAME trails_${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${program}> -DCHECK=$<TARGET_FILE:check_trails>
-        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} "-DSETTINGS=${trails_${place}_light} ${settings}" "-DMISTAKES=${ARGN}"
+        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} -DSPEED=${T_SPEED} -DLATE=${T_LATE}
+        "-DSETTINGS=${trails_${place}_light} ${settings}" "-DMISTAKES=${mistakes}"
         -DOUT=${TEST_OUT}/trails_${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/trails.cmake)
     set_tests_properties(trails_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 900)
 endfunction()
 # Our denoiser. The tile is the edge of a sun shadow, whose past knows nothing
 # of what casts it: 8 to 9 % there, 0.2 to 0.6 % altogether.
 trails(cpu_room room 256x144 1.5 12 "")
+# A lamp that glides along, at its own speed. Its light is 11 frames late, and
+# 19 without the gentle pull (106, see anti-lag in denoise.slang). The other two
+# numbers are about the lamp itself.
+trails(cpu_lamps lamps 192x112 15 25 "" SPEED 1 LATE 14 MISTAKES 106)
 # The upscalers mix finished pictures, so there a trail would be seen first.
 # 105: ours does not know that things move. 101: nobody is told of movement.
-# The limits are guesses, no GPU has run this yet. In the lane much is allowed:
-# the light on the swinging umbrellas and their glossy handles follows late, on
-# the CPU 10.5 % with our denoiser at 256x144. Look at map_film_0_.png: there
-# must be no outline of an umbrella in its lowest part.
-trails(gpu_room_ours room 640x360 2 15 "renderer=2 upscaler=1" 105)
-trails(gpu_lane_ours lane 640x360 15 50 "renderer=2 upscaler=1")
+# On the RTX 2000 Ada (2026-12-22), right and with the mistake: ours 1.22 and
+# 4.05 %, DLSS 2.99 and 3.89 %, Ray Reconstruction 1.65 and 2.82 %. The worst
+# tiles, 38 to 47 %, are the front edges of sun shadows on the ground, which are
+# two frames late.
+trails(gpu_room_ours room 640x360 2 55 "renderer=2 upscaler=1" MISTAKES 105)
+# Below the umbrellas 1.5 to 4.5 %, in the worst tile 15 to 20 %. Look at
+# map_film_0_.png: there must be no outline of an umbrella in its lowest part.
+trails(gpu_lane_ours lane 640x360 6 30 "renderer=2 upscaler=1")
+# Gliding light in the renderer. No GPU has run this yet.
+trails(gpu_lamps_ours lamps 640x360 15 25 "renderer=2 upscaler=1" SPEED 1 LATE 14 MISTAKES 106)
 if(VKPLAY_DLSS)
-    trails(gpu_room_dlss room 640x360 2 15 "renderer=2 upscaler=2 quality=1" 101)
-    trails(gpu_lane_dlss lane 640x360 15 50 "renderer=2 upscaler=2 quality=1")
+    trails(gpu_room_dlss room 640x360 3.4 55 "renderer=2 upscaler=2 quality=1" MISTAKES 101)
+    trails(gpu_lane_dlss lane 640x360 6 30 "renderer=2 upscaler=2 quality=1")
     if(VKPLAY_DLSS_RR)
-        trails(gpu_room_reconstruction room 640x360 2 15 "renderer=2 upscaler=3 quality=1" 101)
-        trails(gpu_lane_reconstruction lane 640x360 15 50 "renderer=2 upscaler=3 quality=1")
+        trails(gpu_room_reconstruction room 640x360 2.2 55 "renderer=2 upscaler=3 quality=1" MISTAKES 101)
+        trails(gpu_lane_reconstruction lane 640x360 6 30 "renderer=2 upscaler=3 quality=1")
+        trails(gpu_lamps_reconstruction lamps 640x360 15 25 "renderer=2 upscaler=3 quality=1" SPEED 1 LATE 14)
     endif()
 endif()
 
