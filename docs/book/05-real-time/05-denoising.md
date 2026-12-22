@@ -206,6 +206,20 @@ is 0.15, 0.7 and 0.04 %.
 
 {{code: src/base/shaders/half_float.slang#round-to-half}}
 
+**Two kinds of light in one picture.** Wet ground beside puddles was too dark, up to 29 %
+where it was nearly smooth, and only with [mirrors that are looked
+through](07-mirrors.md). The paths were right, the filter over neighbours too: it
+never mixes a mirror with its surroundings. The fault was in the history. The image "specular light" means something else on a mirror: the
+light that falls on what is *seen in it*, without that thing's own glow. Of a
+bright window there is hardly any. A moving camera reads between four old pixels, and
+at the edge of a puddle some of them had been water. So darkness crept into the
+ground, a little in every frame. Now only pixels of the same kind count, also
+among the eight further out that the curve reads. In a ground full of small puddles
+2.7 % of all light had been missing, now 0.1 % is too much (`realtime_cpu_puddles_0`;
+71 mixes them again).
+
+{{code: src/base/shaders/denoise.slang#own-kind}}
+
 **Tuning on the wrong picture.** The first settings were chosen on pictures
 of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through

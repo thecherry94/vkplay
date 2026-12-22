@@ -4,6 +4,17 @@ Date: 2026-12-22. Research only: nothing here was built or run on our GPU.
 Marks: **[V]** verified: read in the source named by its number (list at the end). **[M]** measured earlier in this project. **[C]** calculated here.
 **[E]** estimate for our GPU. **[I]** my inference or advice. Values from NVIDIA SDK code are facts about it; we copy no code and write from the papers.
 
+## 0. Not now (2026-12-22, evening)
+Stage A1 and A2 are built (book: 05-real-time/06-choosing-lamps.md). Stage B is **not**, on purpose: before starting we measured what perfect light would
+bring, with the renderer on the CPU, our denoiser and a moving camera. 8 lamp samples per pixel instead of 1 change nothing (swim 2.56 to 2.54 in the
+passage, 2.74 to 2.73 in the night lane). 8 bounce paths take off 15 and 2 %, 32 of everything 24 % in the passage. Reservoirs cannot be better than
+that, and cost about 1 ms. Look at this plan again when one of these is true:
+- lamps move, switch or are thousands of small bright ones, so that eight candidates from the table no longer find the right one;
+- paths get more bounces, or a scene is lit mostly by bounced light;
+- Ray Reconstruction gains more from calmer light than our filter. **Not measured**; it needs the GPU;
+- the filter's own faults (contours, thin things, curved metal) are repaired, and noise is what is left.
+How to measure: `realtime_on_cpu ... --paths N`, first the ceiling, then the plan.
+
 ## 1. Recommendation
 1. **First, better single paths, no reuse between pixels.** Choose emissive triangles on purpose (today a path hits them only by chance), and end paths
    early in a world-space radiance cache. Every ReSTIR needs the first; the second should pay for itself.

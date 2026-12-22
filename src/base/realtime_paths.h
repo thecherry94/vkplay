@@ -51,7 +51,9 @@ struct LightSignals {
     // matters is the surface that is seen in them. There specular_light.rgb is
     // the light that falls on that one, without the sun and divided by
     // mirror_color, and the mirrored part of the pixel's colour is
-    //     (mirror_direct + specular_light.rgb * mirror_color) * shares.specular
+    //     (mirror_direct + specular_light.rgb * mirror_color) * what the mirror returns
+    // This share is not divided out before, so it must be right: facet_returns
+    // in mirrors.slang, and not shares.specular, which is a rough fit.
     // All R16G16B16A16_SFLOAT.
     GpuImage mirror_place;      // xyz: where it is, minus the camera; w: metres from the mirror; 0: this pixel is no mirror
     GpuImage mirror_normals;    // xy: its normal, zw: its triangle's, both octahedral

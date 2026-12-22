@@ -29,6 +29,10 @@
 //   mosaic   floor and wall of small tiles, half of them metal, from textures
 //            of 1024 texels a side; plain walls that show what the tiles
 //            reflect, and a mirror
+// Nor for this, but for the real-time paths, which look through what is smooth:
+//   water    three strips of ground side by side, like water, a little rougher,
+//            and gold; in white light they show how much they reflect
+//   puddles  wet ground that is water in every second place, a hand wide
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -518,6 +522,36 @@ File make_lamps()
     return f;
 }
 
+// Black, so that nothing is seen but what the surface mirrors.
+File make_water()
+{
+    File f;
+    const Look strips[3] = {{.base = vec3(0.0f), .roughness = 0.05f},
+                            {.base = vec3(0.0f), .roughness = 0.09f},     // 0.1 would be stored as 26 of 255: no mirror any more
+                            {.base = {1.0f, 0.77f, 0.34f}, .metallic = 1.0f, .roughness = 0.09f}};
+    const char* const names[3] = {"water", "rougher water", "gold"};
+    for (int i = 0; i < 3; ++i) f.add(sheet({-1.5f + float(i), 0, 0}, {1, 0, 0}, {0, 0, -20}), strips[i], names[i]);
+    return f;
+}
+
+File make_puddles()
+{
+    constexpr float kSide = 0.12f;
+    const auto places = [](int odd) {
+        Mesh mesh;
+        for (int z = 0; z < 32; ++z) {
+            for (int x = 0; x < 32; ++x) {
+                if ((x + z) % 2 == odd) append(mesh, sheet({(float(x) - 16) * kSide, 0, -float(z) * kSide}, {kSide, 0, 0}, {0, 0, -kSide}));
+            }
+        }
+        return mesh;
+    };
+    File f;
+    f.add(places(0), {.base = vec3(0.0f), .roughness = 0.05f}, "puddles");
+    f.add(places(1), {.base = vec3(0.0f), .roughness = 0.3f}, "wet ground");
+    return f;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -548,7 +582,8 @@ int main(int argc, char** argv)
                     make_sheet().write(dir / "sheet.gltf") && make_blocks(smooth).write(dir / "metals.gltf") &&
                     make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
                     make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&
-                    make_lamps().write(dir / "lamps.gltf");
+                    make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
+                    make_puddles().write(dir / "puddles.gltf");
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;
