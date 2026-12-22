@@ -59,11 +59,11 @@ function(realtime_converges name)
         set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
-            if(name MATCHES "^(floor|mirror|sheet|metals|rough)$")
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
-            if(name STREQUAL "relief")
+            if(name MATCHES "^(relief|bumps)$")
                 # Small pictures: a pixel covers three texels of the bumps. The rasterizer
                 # reads a coarser mip level there, the reference never does. Imitated on
                 # the CPU, one region gets 1.4 % brighter, the picture 0.2 %.

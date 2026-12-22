@@ -52,6 +52,7 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
         n = normalize(normalize(tangent) * t.x + normalize(bitangent) * t.y + n * t.z);
     }
     if (!hit.front) n = -n;     // every surface has two sides for light; only the camera looks through some
+    n = seen_normal(n, -direction, p.geometric_normal);
     const float4 metal_rough = sample_finest(m.textures.y, uv);
     p.surface.base_color = m.base_color.rgb * sample_finest(m.textures.x, uv).rgb;
     p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
@@ -120,6 +121,7 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
         n = normalize(normalize(c.tangent) * t.x + normalize(c.bitangent) * t.y + n * t.z);
     }
     if (!hit.front) n = -n;
+    n = seen_normal(n, -direction, p.geometric_normal);
     const float4 metal_rough = sample_level(m.textures.y, c.uv, cone_level(level, sizes, 1));
     p.surface.base_color = m.base_color.rgb * sample_level(m.textures.x, c.uv, cone_level(level, sizes, 0)).rgb;
     p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);

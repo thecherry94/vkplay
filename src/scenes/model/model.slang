@@ -69,6 +69,8 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked)
         n = normalize(normalize(i.tangent) * t.x + normalize(i.bitangent) * t.y + n * t.z);
     }
     if (!front) n = -n;   // the back of a sheet that has two sides
+    const float3 plane = triangle_normal(i.from_camera);
+    n = seen_normal(n, -normalize(i.from_camera), plane);
 
     Surface s;
     s.base_color = base.rgb;
@@ -80,7 +82,7 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked)
 
     const MotionCamera camera = push.frame.motion;
     const float2 motion = motion_vector(i.from_camera, where_it_was(i.from_camera, camera), camera);
-    return gbuffer_pack(s, triangle_normal(i.from_camera), occlusion, emissive, motion);
+    return gbuffer_pack(s, plane, occlusion, emissive, motion);
 }
 // book-end: surface
 

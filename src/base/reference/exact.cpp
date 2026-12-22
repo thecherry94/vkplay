@@ -357,6 +357,19 @@ std::vector<Tile> floor_tiles()
     };
 }
 
+// The normal a viewer at v sees on a flat piece at y = 0 whose normal map says
+// n: what it mirrors to rises at least a quarter as steeply as v (the rule is
+// explained at seen_normal in pbr.slang). Leaning by an angle a, a normal
+// mirrors to the height r * cos(2a - turn), solved here for a.
+dvec3 seen_from(dvec3 v, dvec3 n)
+{
+    if (2.0 * glm::dot(n, v) * n.y - v.y >= 0.25 * v.y) return n;
+    const dvec3 lean = glm::normalize(dvec3(n.x, 0.0, n.z));
+    const double s = glm::dot(lean, v), r = std::hypot(v.y, s), turn = std::atan2(s, v.y);
+    const double a = 0.5 * (turn + std::acos(0.25 * v.y / r));
+    return dvec3(0.0, std::cos(a), 0.0) + std::sin(a) * lean;
+}
+
 void add_floor_probes(ExactScene& scene)
 {
     const std::vector<Tile> tiles = floor_tiles();
@@ -369,7 +382,7 @@ void add_floor_probes(ExactScene& scene)
             Tile t = tiles[i];
             t.look.kulla_conty = scene.settings.material.multi_scatter == MultiScatter::KullaConty;
             scene.probes.push_back({std::format("tile {} view {}", i, k), at + 3.0 * views[k], -views[k],
-                                    lit_piece(t.look, t.normal, views[k], scene.settings, 300, 900)});
+                                    lit_piece(t.look, seen_from(views[k], t.normal), views[k], scene.settings, 300, 900)});
         }
     }
 }

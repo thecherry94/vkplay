@@ -20,6 +20,30 @@ public struct Surface {
     public float3 n;
 };
 
+// book-begin: seen-normal
+// A bump in a normal map is only painted on. Seen flat, the far side of a real
+// bump would be hidden behind it; the painted one is seen, and mirrors into
+// the ground, where the light is lost: black specks, and half of the light of
+// a bumpy road. So the direction that n mirrors to must rise from the
+// triangle at least a quarter as steeply as the viewer stands above it. If it
+// does not, n is turned towards the triangle's own normal, just far enough.
+// plane: that normal, on the side of v, the direction to the viewer.
+public float3 seen_normal(float3 n, float3 v, float3 plane)
+{
+    const float viewer = dot(plane, v), least = 0.25 * viewer;
+    if (2 * dot(n, v) * dot(plane, n) - viewer >= least) return n;
+    const float3 across = n - dot(plane, n) * plane;    // the way n leans
+    const float length2 = dot(across, across);
+    if (!(length2 > 1e-12)) return plane;
+    const float3 lean = across / sqrt(length2);
+    // Leaning by an angle a, a normal mirrors to a height of
+    // viewer * cos(2a) + dot(lean, v) * sin(2a). Solved for cos(2a):
+    const float along = dot(lean, v), size2 = viewer * viewer + along * along;
+    const float cos2 = (least * viewer - along * sqrt(max(size2 - least * least, 0))) / max(size2, 1e-12);
+    return sqrt(saturate((1 + cos2) * 0.5)) * plane + sqrt(saturate((1 - cos2) * 0.5)) * lean;
+}
+// book-end: seen-normal
+
 // Width of the microfacet distribution. Squared so that equal steps in
 // roughness look like equal steps.
 public float ggx_alpha(float roughness)

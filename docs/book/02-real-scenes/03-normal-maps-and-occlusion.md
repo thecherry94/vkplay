@@ -88,6 +88,32 @@ the bitangent is built there. One thing is lost on the way. A cross product
 does not mirror along with an object that is placed with a scale of −1, so
 for those the sign changes.
 
+**Bumps seen flat.** Look along a bumpy road. The far side of a real bump is
+hidden behind its top. A painted one hides nothing: its far side is seen although it
+faces away, and a surface that faces away reflects nothing. The pixel is black. Even
+where it still faces us a little, it mirrors to a place below the road, and that light
+is lost too. Seen from 4 to 15 degrees above the ground, a white, smooth metal with
+bumps leaning up to 25 degrees returns 50 to 63 % of the light. It should return all of it.
+
+So a normal is only believed as far as it makes sense. The direction it mirrors to
+must rise from the triangle at least a quarter as steeply as the viewer stands above it. If it
+does not, the normal is turned towards the triangle's own, just far enough. How far
+can be calculated. Let a be the angle between the two normals, h the height of the
+viewer over the triangle (the cosine between v and the triangle's normal), and s
+the cosine between v and the direction in which the bump leans. Then the mirrored
+direction has the height
+
+$$
+h \cos 2a + s \sin 2a
+$$
+
+and setting this to h/4 gives 2a.
+
+Now the same road returns 95 to 100 %. The price is some relief: seen that flat,
+half of its normals are turned, all those that lean away, by 14 to 18 degrees on
+average. From 30 degrees above it is 38 % by 10 degrees, from 70 none. A smooth normal at the edge of a ball built from few triangles
+can turn away as well, and is caught in the same way.
+
 **Occlusion** is a number r from 0, sees nothing of its surroundings, to 1,
 sees all of them. With a strength s it becomes
 
@@ -108,6 +134,10 @@ mistake with visible consequences, and [The
 G-buffer](../03-first-rays/02-g-buffer.md#the-details) stores both.
 
 ## In our code
+
+The rule for bumps that turn away, for the rasterizer and every path alike:
+
+{{code: src/base/shaders/pbr.slang#seen-normal}}
 
 The three axes at a corner, for everybody who needs them:
 
@@ -143,6 +173,11 @@ sky. Next to the middle are the normal map with strength 0, which must look
 flat, and one whose tangent carries the opposite sign: there up and down
 change places.
 
+The scene `bumps` is a floor of three white metals, seen from 12 degrees and less, in
+white light. The reference picture, from a tracer with its own version of the rule, must be
+white: it loses 0.5 % as a whole and 1.9 % in the worst of 64 regions. Without the
+rule it was 5 and 35 %.
+
 ## What went wrong
 
 **Nobody would have noticed.** When a reviewer broke the renderer on
@@ -161,6 +196,25 @@ two stretched walls, one of them mirrored, and a squashed ball. In it the two
 pictures differed by 4.1 % of the red as a whole and by 43 % in one region of 64. Now one
 function answers for all shaders, the independent tracer has its own version
 of the same rule, and all of them are compared in `relief`.
+
+**Black specks that were always there.** In a map of the remaining errors of the
+[denoiser](../05-real-time/05-denoising.md) some pixels stood out that were black in
+the *correct* picture: 138 of 14 400 on the wet street of the night lane. We wrote out how
+far each normal faces the viewer, and all 138 faced away. The rasterizer and both path
+tracers had always agreed about them, the independent one included, because each had
+the same gap. Agreement proves that two programs do the same, not that it is right. That
+took white light, in which nothing may be dark. The repair changed two references
+beside the new one: `relief` became 0.5 to 0.7 % brighter, depending on the colour, `sheet` 0.05 to
+0.07 %.
+
+**White light sees no direction.** The first version of the rule was shorter: raise the
+mirrored direction r and take the normal halfway between it and the viewer, v + r. The
+bumpy floor became as white as it should. Only when we calculated, for this chapter, how
+far the normals are turned, the answer was 53 degrees at a flat angle, for bumps
+that lean 25 at most. Seen flat, v and r point in nearly opposite directions and cancel,
+and what remains is whatever r has to the side: the normal tips over sideways. In
+white light, which comes from everywhere, nobody sees that. A lamp to one side would
+have shown it.
 
 **A gap that is still open.** The tests check occlusion on a rough surface.
 When the renderer was broken once more in step 3, one breakage passed them
