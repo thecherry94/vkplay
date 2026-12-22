@@ -212,7 +212,7 @@ function answers for all shaders, the independent tracer has its own version
 of the same rule, and all of them are compared in `relief`.
 
 **Black specks that were always there.** In a map of the remaining errors of the
-[denoiser](../05-real-time/05-denoising.md) some pixels stood out that were black in
+[denoiser](../05-real-time/04-denoising.md) some pixels stood out that were black in
 the *correct* picture: 138 of 14 400 on the wet street of the night lane. We wrote out how
 far each normal faces the viewer, and all 138 faced away. The rasterizer and both path
 tracers had always agreed about them, the independent one included, because each had

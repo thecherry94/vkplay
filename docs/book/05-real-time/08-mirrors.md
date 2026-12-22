@@ -19,7 +19,7 @@ said the reflections looked "like when you are mildly hallucinating". They
 were right. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 
-[The denoiser](05-denoising.md) makes a picture calm by averaging neighbours
+[The denoiser](04-denoising.md) makes a picture calm by averaging neighbours
 and earlier frames. On a wall that works, because light changes slowly along a
 wall. Along the water it changes as fast as the picture that is seen in it:
 every pixel shows something else. An average there blurs the picture or, if
@@ -133,7 +133,7 @@ that divides the light for the filter (Karis, 2014). For smooth water it is 7 % 
 degrees, 14 % at 12, and too high from above. The test lost 12 % of its light. No test before it had noticed. They compared filtered pictures, whose limits were wide, or sums of
 many frames, for which the mirrors are switched off. It came out in the
 night lane, where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
-not. After this repair and [another one](05-denoising.md) it is 0.8 % too bright.
+not. After this repair and [another one](04-denoising.md) it is 0.8 % too bright.
 
 **A puddle too bright, for once.** After the repair one puddle with the image of some
 lanterns was 19 % too bright. We thought of ripples: a lantern stands high, so it is

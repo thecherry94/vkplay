@@ -7,7 +7,7 @@ picture. A frame at 60 frames per second has time for about one. So the
 question changes. It is no longer "how do we get the right light?" but "what
 is the most useful thing one path can find out, and in which form do we hand
 it on?" The answer has to please a filter, which will make the picture out
-of it ([next chapter](05-denoising.md)).
+of it ([next chapter](04-denoising.md)).
 
 {{figure: figures/05-paths-raw.png}}
 
@@ -77,7 +77,7 @@ cases and is then worth five times as much. For a sum of thousands of samples th
 Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
 that swims. So a path lives on with *twice* its share, at most with certainty. What
 that brings, with one ray for all lights and close lamps first ([One ray for all
-lights](11-one-ray-for-all-lights.md)):
+lights](07-one-ray-for-all-lights.md)):
 
 | lives on with | passage: rays | swim | night lane: rays | swim | copper jug: rays | swim |
 |---|---|---|---|---|---|---|

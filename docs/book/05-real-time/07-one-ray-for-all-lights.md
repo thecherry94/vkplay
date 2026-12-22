@@ -37,7 +37,7 @@ the passage the sun promises much and is always hidden, and the lamp waits for i
 turn. Two surfaces side by side then get very different answers.
 
 **The sun at the visible surface keeps its ray.** Its shadow has a picture of its
-own, which the filter treats apart ([From noise to a picture](05-denoising.md)).
+own, which the filter treats apart ([From noise to a picture](04-denoising.md)).
 The same holds for what a mirror shows.
 
 **The weights stay.** A lamp can be found in two ways, by the ray to it and by the
@@ -138,7 +138,7 @@ numbers gave 1.12 instead of 1.05, so differences below a tenth say little. The 
 court with 12 260.
 
 **Together with early roulette**, which real time uses by default
-([One path per pixel](04-real-time-paths.md)), two candidates from the region, in the passage:
+([One path per pixel](03-real-time-paths.md)), two candidates from the region, in the passage:
 
 | | rays per pixel | swim |
 |---|---|---|
@@ -151,7 +151,7 @@ court with 12 260.
 Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
 nothing that could be measured here. (Here and in the next table a path lives on with
 a chance equal to its share of light. Because of this result it is
-[twice that](04-real-time-paths.md) today.)
+[twice that](03-real-time-paths.md) today.)
 
 **On the GPU.** The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
 the pass "paths" and of the whole frame, in the passage and in the lane. Swim is that of whole pictures
@@ -191,7 +191,7 @@ passage and lost 0.03 in the lane. No gain, no code.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
-to frame, as for the places in fog ([Light in the air](09-light-in-the-air.md)).
+to frame, as for the places in fog ([Light in the air](11-light-in-the-air.md)).
 Swim was 2.61, 1.40 and 2.32 instead of 2.50, 1.45 and 2.33. And as the sun is mostly hidden
 in the passage, its promise could count for less there. With a factor of 0.3 it was
 2.61, 1.54 and 2.22. Both only moved the noise to another place, and both are gone. (The three views, with the last

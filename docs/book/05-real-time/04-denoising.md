@@ -148,7 +148,7 @@ shadows.
 
 **Beside NVIDIA's network.** From 960x540 to 1920x1080, the whole frame takes
 6.0 ms with our denoiser and our upscaler, and 9.2 ms with [Ray
-Reconstruction](03-ray-reconstruction.md). The network's picture is better:
+Reconstruction](05-ray-reconstruction.md). The network's picture is better:
 with ours, dark floors lose the joints between their bricks, and light that
 comes from small lamps stays blotchy.
 
@@ -211,7 +211,7 @@ is 0.15, 0.7 and 0.04 %.
 
 **Two kinds of light in one picture.** Wet ground beside puddles was too dark, up to 29 %
 where it was nearly smooth, and only with [mirrors that are looked
-through](07-mirrors.md). The paths were right, the filter over neighbours too: it
+through](08-mirrors.md). The paths were right, the filter over neighbours too: it
 never mixes a mirror with its surroundings. The fault was in the history. The image "specular light" means something else on a mirror: the
 light that falls on what is *seen in it*, without that thing's own glow. Of a
 bright window there is hardly any. A moving camera reads between four old pixels, and

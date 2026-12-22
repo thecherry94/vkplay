@@ -5,7 +5,7 @@
 One path per pixel is mostly noise. The picture is calm only because each
 pixel remembers its last frames: our
 [upscaler](../05-real-time/01-motion-and-history.md), our
-[denoiser](../05-real-time/05-denoising.md) and NVIDIA's networks all live on
+[denoiser](../05-real-time/04-denoising.md) and NVIDIA's networks all live on
 that. To remember, a pixel has to find its own past, and until now that
 question had a simple answer: only the camera moves.
 
@@ -89,7 +89,7 @@ fog. Where a moving thing cuts a beam of light, the dark part of the beam follow
 late.
 
 **Light that glides.** When a lantern sways, the light on the wall changes by very little
-from frame to frame. Our denoiser has a [test for old light](../05-real-time/05-denoising.md),
+from frame to frame. Our denoiser has a [test for old light](../05-real-time/04-denoising.md),
 but it waits until a change is certain, and so small a one is not. The slow mean
 of 32 frames goes on, and the light is a third of a second late: shadows trail behind their
 lantern. So where things move, the slow mean is also pulled towards the fast one before
@@ -344,7 +344,7 @@ date, one path has 14 times less variance in this scene (0.52 instead of 7.4).
 
 **The last look was needed after all.** Later the last surface of a path learned to
 ask the list for a lamp instead of sending one more ray
-([One ray for all lights](../05-real-time/11-one-ray-for-all-lights.md)). That spares
+([One ray for all lights](../05-real-time/07-one-ray-for-all-lights.md)). That spares
 the only ray that could have met a lamp that moves. With two surfaces per path, 3.9 %
 of the light in the scene with two lamps were gone. Neither change was wrong
 by itself, and git merged them without a word. (The switch is gone for another reason:

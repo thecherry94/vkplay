@@ -63,15 +63,15 @@
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
-3. [A network that removes noise](05-real-time/03-ray-reconstruction.md)
-4. [One path per pixel](05-real-time/04-real-time-paths.md)
-5. [From noise to a picture](05-real-time/05-denoising.md)
+3. [One path per pixel](05-real-time/03-real-time-paths.md)
+4. [From noise to a picture](05-real-time/04-denoising.md)
+5. [A network that removes noise](05-real-time/05-ray-reconstruction.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
-7. [Looking through mirrors](05-real-time/07-mirrors.md)
-8. [Through the lens](05-real-time/08-through-the-lens.md)
-9. [Light in the air](05-real-time/09-light-in-the-air.md)
+7. [One ray for all lights](05-real-time/07-one-ray-for-all-lights.md)
+8. [Looking through mirrors](05-real-time/08-mirrors.md)
+9. [Through the lens](05-real-time/09-through-the-lens.md)
 10. [A street at night](05-real-time/10-a-street-at-night.md)
-11. [One ray for all lights](05-real-time/11-one-ray-for-all-lights.md)
+11. [Light in the air](05-real-time/11-light-in-the-air.md)
 
 ## Part 6 — Moving worlds
 

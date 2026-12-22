@@ -110,7 +110,7 @@ the bounce is followed too, so the ray that leaves the last surface must still
 count the lamp it hits, although nothing is reflected there any more.
 
 **With one path per pixel** the same list serves the real-time paths
-([One path per pixel](04-real-time-paths.md)). The surface in the pixel looks
+([One path per pixel](03-real-time-paths.md)). The surface in the pixel looks
 at eight candidates, each later surface at one, and each sends one ray. Two
 things are new. The lamp's light must be split into the diffuse and the
 specular picture, each with its own part of the material formula, because the
@@ -286,8 +286,8 @@ Better bounces would help the passage a little and the lane hardly at all. And e
 times the work leaves three quarters of the swimming. So we did not build
 reservoirs. The rest is made elsewhere: in the passage and the lane, a tenth of the
 blocks holds more than half of the squared swim. In the lane, two faults were found
-there at once ([a wrong share](07-mirrors.md) and [two kinds of
-light](05-denoising.md), both at puddles). They had nothing to do with noise.
+there at once ([a wrong share](08-mirrors.md) and [two kinds of
+light](04-denoising.md), both at puddles). They had nothing to do with noise.
 
 What the table does not say: these are two small parts of two views, with our own
 filter and before any upscaler. Ray Reconstruction may make more of calmer light. And

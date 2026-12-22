@@ -364,7 +364,7 @@ each time, and a mean is stored again in every frame. The first tests did not
 see it, because their pictures rounded. With pictures that cut off as the GPU
 does, a mean of 64 frames kept 99.47 % of the light. Rounded before it is
 stored, it keeps all of it. The denoiser had the same mistake
-([Denoising](05-denoising.md)).
+([Denoising](04-denoising.md)).
 
 **Clouds nobody ordered.** The first pictures from the GPU looked like a foggy
 lane, with a little smoke below the lamps. There is no smoke in this scene.
