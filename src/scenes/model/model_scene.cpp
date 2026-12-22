@@ -104,7 +104,7 @@ constexpr struct {
     {"fast without bands", kFast & ~kBandsTogether},
     {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
     {"fast without cones", kFast & ~kTextureCones},
-    {"fast with roulette", kAllFast},
+    {"fast with roulette", kFast | kEarlyRoulette},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
     {"only triangles, cones", kCompactHits | kTextureCones},
@@ -308,7 +308,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Who looks at it wants it fast; what is compared or measured is the
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
-    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_));
+    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_), renderer_ == 2 ? kFastRealtime : kFast);
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
