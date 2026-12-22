@@ -45,6 +45,18 @@ struct LightingPush {
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
 constexpr int kMaxShadowRays = 64;
+constexpr uint64_t kMaxRaysPerFrame = 600'000'000;   // 64 per pixel at 3840x2160
+
+// Rays each pixel really gets. The one place that decides it: a number typed
+// into a slider arrives unchecked, and an absurd one would keep the GPU busy
+// until the system resets it.
+uint32_t rays_per_pixel(float sun_size, int wanted, VkExtent2D extent)
+{
+    if (!(sun_size > 0.0f)) return 1;
+    const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
+    const uint64_t most = std::max<uint64_t>(kMaxRaysPerFrame / pixels, 1);
+    return static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(std::clamp(wanted, 1, kMaxShadowRays)), most));
+}
 
 class ModelScene final : public Scene {
 public:
@@ -222,7 +234,7 @@ void ModelScene::draw(const SceneFrame& frame)
         .view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent),
         .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
         .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, 0.0f),
-        .options = {static_cast<uint32_t>(view_), static_cast<uint32_t>(sun_size_ > 0.0f ? shadow_rays_ : 1),
+        .options = {static_cast<uint32_t>(view_), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
                     static_cast<uint32_t>(break_), 0},
     };
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
@@ -308,8 +320,8 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
     // keeps the GPU busy for about two seconds. With many rays per pixel the
     // image is therefore lit in bands, between which the GPU can be
     // interrupted: at most about 60 000 pixels times 64 rays each.
-    const uint32_t rays = sun_size_ > 0.0f ? static_cast<uint32_t>(shadow_rays_) : 1u;
-    const uint32_t pixels = std::max(4'000'000u / rays, 1u);
+    const uint32_t rays = rays_per_pixel(sun_size_, shadow_rays_, frame.extent);
+    const uint32_t pixels = 4'000'000u / rays;
     const uint32_t rows = std::max(pixels / std::max(frame.extent.width, 1u) / 8 * 8, 8u);   // whole groups of 8x8
     for (uint32_t first = 0; first < frame.extent.height; first += rows) {
         const LightingPush push = {
@@ -331,14 +343,14 @@ void ModelScene::ui()
 {
     ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
     ImGui::Checkbox("skip objects out of view", &culling_);
-    ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops");
+    ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
-    ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg");
-    ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg");
-    ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f");
-    ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg");
-    ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays);
+    ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
 }
 
 bool ModelScene::set(std::string_view name, float value)

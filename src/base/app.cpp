@@ -54,6 +54,10 @@ struct App {
     Ui ui;
     float fly_speed = kStartFlySpeed;
     std::ofstream trace;         // --trace
+    LookSmoother look_smoother;
+    StepSmoother steps;
+    double input_at = 0.0;       // when mouse and keys were read for this frame
+    std::vector<double> input_ages;   // --pace: from there until the frame was handed over, ms
     int mouse_events = 0;        // since the last frame
     double wheel = 0.0;          // mouse wheel notches since the last frame
     bool looking = false;        // right mouse button held: the mouse turns the camera
@@ -323,6 +327,8 @@ bool report_pace(App& app, const std::vector<double>& starts)
              sc.images.size());
     log_info("pace: between frames median {:.2f} ms, p95 {:.2f}, min {:.2f}, max {:.2f}; {} of {} late", s.median, s.p95,
              s.min, s.max, late, gaps.size());
+    const Summary age = summarize(app.input_ages);
+    log_info("pace: mouse and keys were read {:.2f} ms before a frame was handed over (median; p95 {:.2f})", age.median, age.p95);
     return true;
 }
 
@@ -367,22 +373,40 @@ bool main_loop(App& app)
         const bool resized = before.width != app.display.extent.width || before.height != app.display.extent.height;
         if (resized && !scene.resize(app.gpu, app.display.extent)) return false;
 
+        // Wait for the display first, and only then look at mouse and keys:
+        // the other way round, a movement would be a whole frame old before
+        // anything is drawn with it.
+        // While the GPU needs little of the time between two pictures, wait
+        // for the newest one; otherwise let one queue up, or every second
+        // refresh would be missed.
+        double gpu_ms = 0.0;
+        for (const PassTime& pass : app.timers.results) gpu_ms = std::max(gpu_ms, pass.ms);
+        presenter_wait_shown(app.gpu, presenter, gpu_ms < 8.0 ? 0 : 1);
+        const FrameResult ready = presenter_acquire(app.gpu, presenter);
+        if (ready == FrameResult::Failed) return false;
+        if (ready == FrameResult::Skipped) continue;
+        glfwPollEvents();
+
         // Scripted runs use a fixed time step so their images are reproducible.
         // Otherwise the step is the real time since the last frame, clamped
         // so that a pause does not turn into a jump.
         const double now = glfwGetTime();
-        const float dt = scripted ? static_cast<float>(kFixedTimeStep) : clamp_time_step(now - last_time);
+        const float dt = scripted ? static_cast<float>(kFixedTimeStep)
+                                  : smooth_step(app.steps, clamp_time_step(now - last_time));
         last_time = now;
 
         // Only a person at the controls moves the camera; scripted runs keep
         // the pose they were started with.
         if (!scripted) {
+            app.input_at = glfwGetTime();
             FlyInput input = read_fly_input(app);
+            const glm::vec2 raw_look = input.look;
+            input.look = smooth_look(app.look_smoother, input.look, dt);
             if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
             fly_camera_update(app.camera, input, app.fly_speed, dt);
             if (app.trace.is_open()) {
                 app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt,
-                                         app.mouse_events, app.looking ? 1 : 0, input.look.x, input.look.y, input.move.x,
+                                         app.mouse_events, app.looking ? 1 : 0, raw_look.x, raw_look.y, input.move.x,
                                          input.move.y, input.move.z, app.camera.position.x, app.camera.position.y,
                                          app.camera.position.z, app.camera.yaw, app.camera.pitch);
             }
@@ -409,6 +433,7 @@ bool main_loop(App& app)
         if (result == FrameResult::Failed) return false;
         if (result == FrameResult::Skipped) continue;
         app.scene_time += dt;
+        if (!starts.empty()) app.input_ages.push_back((glfwGetTime() - app.input_at) * 1000.0);
     }
     // book-end: main-loop
 

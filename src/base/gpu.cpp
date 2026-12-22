@@ -379,6 +379,17 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     };
     // Anisotropic texture filtering: optional in Vulkan 1.0, required (with
     // at least 16x) of every Vulkan 1.4 device.
+    // Optional: being told when a presented picture is really on the screen.
+    VkPhysicalDevicePresentWaitFeaturesKHR present_wait = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    VkPhysicalDevicePresentIdFeaturesKHR present_id = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, .pNext = &present_wait};
+    if (desc.present && has_extension(gpu.physical, VK_KHR_PRESENT_WAIT_EXTENSION_NAME) &&
+        has_extension(gpu.physical, VK_KHR_PRESENT_ID_EXTENSION_NAME)) {
+        VkPhysicalDeviceFeatures2 offered = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &present_id};
+        vkGetPhysicalDeviceFeatures2(gpu.physical, &offered);
+        gpu.present_wait = present_id.presentId && present_wait.presentWait;
+    }
     const VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &accel,
@@ -387,6 +398,11 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     // book-end: device-features
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));
     if (desc.present) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    if (gpu.present_wait) {
+        extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);
+        extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+    }
+    if (gpu.present_wait) features11.pNext = &present_id;   // the end of the chain
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &features,

@@ -20,6 +20,7 @@ struct Gpu {
     VkQueue queue = VK_NULL_HANDLE;   // one queue for graphics and present
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
+    bool present_wait = false;        // can tell when a picture has reached the screen
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;

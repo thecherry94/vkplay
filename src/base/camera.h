@@ -47,6 +47,25 @@ struct FlyInput {
 // seconds. Pitch stops at +-89 degrees so the view never flips over.
 void fly_camera_update(CameraPose& pose, const FlyInput& input, float speed, float dt);
 
+// Evens out mouse movement. A mouse reports 125 times a second, a screen
+// shows 60 pictures: two reports fall into most frames, one or three into
+// some, and the camera would turn in uneven steps. Movement is collected and
+// handed out over a few frames; nothing is lost.
+struct LookSmoother {
+    glm::vec2 waiting = {};
+};
+glm::vec2 smooth_look(LookSmoother& smoother, glm::vec2 moved, float dt);
+
+// The step to move things by: the mean of the last eight frames. The display
+// shows pictures at even intervals even when the program gets to draw them
+// at uneven ones. A long frame (a pause) starts the mean anew.
+struct StepSmoother {
+    static constexpr int kCount = 8;
+    float steps[kCount] = {};
+    int count = 0, next = 0;
+};
+float smooth_step(StepSmoother& smoother, float dt);
+
 // A frame's duration as game logic may use it: never negative, never more
 // than 0.1 s, so a pause (window drag, breakpoint) does not become a jump.
 float clamp_time_step(double seconds);

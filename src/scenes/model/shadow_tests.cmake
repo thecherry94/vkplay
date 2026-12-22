@@ -43,7 +43,7 @@ endforeach()
 # Deliberate mistakes in the renderer (lighting.slang), each from the pose
 # where it shows most: the checker must refuse every one. None of them makes
 # the GPU read anything invalid.
-foreach(case "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8;near" "9;soft")
+foreach(case "10;wide" "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8;near" "9;soft")
     list(GET case 0 mistake)
     list(GET case 1 name)
     string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_${name}})
@@ -61,5 +61,21 @@ foreach(case "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8
              --set view=7 --set tonemapper=2 --set break=${mistake} ${more} --screenshot ${file})
     add_test(NAME break_${mistake}_is_caught COMMAND check_shadows ${file} ${camera} ${judge})
     set_tests_properties(break_${mistake} PROPERTIES FIXTURES_SETUP break_${mistake})
-    set_tests_properties(break_${mistake}_is_caught PROPERTIES FIXTURES_REQUIRED break_${mistake} WILL_FAIL ON)
+    set_tests_properties(break_${mistake}_is_caught PROPERTIES FIXTURES_REQUIRED break_${mistake}
+        PASS_REGULAR_EXPRESSION "shadows WRONG")   # refused for being wrong, not for being unreadable
 endforeach()
+
+# The lit picture uses what view 7 shows.
+string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_wide})
+set(camera ${CMAKE_MATCH_2})
+foreach(case "lit;3" "sunless;0")
+    list(GET case 0 name)
+    list(GET case 1 strength)
+    vkplay_run_test(shade_${name} CODE 0
+        ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/shadow_scene.gltf --validate --camera ${camera}
+             --set sun_strength=${strength} --set tonemapper=2 --screenshot ${TEST_OUT}/shade_${name}.png)
+    set_tests_properties(shade_${name} PROPERTIES FIXTURES_SETUP shade)
+endforeach()
+add_test(NAME shade_uses_the_shadows COMMAND check_model ${TEST_OUT}/shade_lit.png ${camera} shade
+    ${TEST_OUT}/shade_sunless.png ${TEST_OUT}/shadow_wide.png)
+set_tests_properties(shade_uses_the_shadows PROPERTIES FIXTURES_REQUIRED "shade;shadow_wide")

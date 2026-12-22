@@ -1,6 +1,7 @@
 // Unit tests for the camera maths. Plain executable: returns the failure count.
 #include "base/camera.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -176,6 +177,44 @@ static void fly_look_turns_and_pitch_is_clamped()
     CHECK(near(p.pitch, -89));
 }
 
+static void mouse_movement_is_evened_out()
+{
+    // As recorded: 2 degrees per report, mostly two reports per frame.
+    const int reports[] = {2, 2, 2, 3, 2, 1, 2, 2, 3, 1, 2, 2, 2, 2, 1, 3, 2, 2, 2, 2};
+    LookSmoother smoother;
+    float total = 0, given = 0, lowest = 100, highest = 0;
+    for (int round = 0; round < 5; ++round) {
+        for (int n : reports) {
+            total += 2.0f * n;
+            const float step = smooth_look(smoother, {2.0f * n, 0}, 1 / 60.0f).x;
+            given += step;
+            if (round > 0) {
+                lowest = std::min(lowest, step);
+                highest = std::max(highest, step);
+            }
+        }
+    }
+    std::printf("steps of 2 to 6 degrees become %.2f to %.2f\n", lowest, highest);
+    CHECK(lowest > 2.7f && highest < 5.3f);
+    // Afterwards the rest arrives, quickly, and then the camera stands still.
+    int frames = 0;
+    for (; frames < 30 && smoother.waiting.x != 0; ++frames) given += smooth_look(smoother, {0, 0}, 1 / 60.0f).x;
+    CHECK(near(given, total, 1e-2f));
+    CHECK(frames < 25);
+    // After a pause everything collected is handed out at once.
+    CHECK(near(smooth_look(smoother, {5, -3}, 1.0f).x, 5) && near(smoother.waiting.y, 0));
+}
+
+static void uneven_frames_give_even_steps()
+{
+    // Frames drawn in pairs, as measured.
+    StepSmoother s;
+    for (int i = 0; i < 8; ++i) smooth_step(s, i % 2 ? 0.032f : 0.0013f);
+    for (int i = 0; i < 20; ++i) CHECK(near(smooth_step(s, i % 2 ? 0.032f : 0.0013f), 0.01665f, 1e-5f));
+    CHECK(near(smooth_step(s, 0.1f), 0.1f));       // after a pause
+    CHECK(near(smooth_step(s, 0.0166f), 0.0166f)); // which is not carried into the next steps
+}
+
 static void time_step_is_clamped()
 {
     CHECK(near(clamp_time_step(5.0), 0.1f));
@@ -196,6 +235,8 @@ int main()
     fly_fast_is_4x();
     fly_diagonal_is_not_faster();
     fly_look_turns_and_pitch_is_clamped();
+    mouse_movement_is_evened_out();
+    uneven_frames_give_even_steps();
     time_step_is_clamped();
 
     if (g_failures == 0) std::printf("all camera tests passed\n");

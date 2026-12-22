@@ -133,3 +133,37 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
     bool gave_up;
     return trace_closest_checked(scene, data, origin, direction, t_min, t_max, gave_up);
 }
+
+// The nearest thing the rasterizer would draw: like trace_closest, but the
+// backs of one-sided parts are not there. Decided during the search, because
+// models contain triangles twice, front to back in the same place, and after
+// a hit on the back one the front one could not be found any more.
+public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                       float t_min, float t_max)
+{
+    Hit hit = {};
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    uint candidates = 0;
+    while (q.Proceed()) {
+        if (++candidates > MAX_CANDIDATES) {
+            q.Abort();
+            return hit;
+        }
+        if (q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE) continue;
+        const uint instance = q.CandidateInstanceID() + q.CandidateGeometryIndex();
+        const uint flags = data.instances[instance].geometry.w;   // 1 masked, 2 double-sided
+        if (!q.CandidateTriangleFrontFace() && (flags & 2) == 0) continue;
+        if ((flags & 1) != 0 && !solid_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) continue;
+        q.CommitNonOpaqueTriangleHit();
+    }
+    if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
+        hit.found = true;
+        hit.instance = q.CommittedInstanceID() + q.CommittedGeometryIndex();
+        hit.triangle = q.CommittedPrimitiveIndex();
+        hit.bary = q.CommittedTriangleBarycentrics();
+        hit.t = q.CommittedRayT();
+        hit.front = q.CommittedTriangleFrontFace();
+    }
+    return hit;
+}

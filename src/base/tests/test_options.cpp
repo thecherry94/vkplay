@@ -188,6 +188,16 @@ static void model_and_settings_are_parsed()
     CHECK(!parse({"--set", "exposure=1x"}).error.empty());
 }
 
+static void pace_present_and_trace_are_parsed()
+{
+    CHECK(parse({"--pace", "200"}).options.pace_frames == 200);
+    CHECK(!parse({"--pace", "5"}).error.empty() && !parse({"--pace"}).error.empty());
+    CHECK(!parse({"--pace", "200", "--selftest"}).error.empty());
+    CHECK(parse({"--present", "mailbox"}).options.present == "mailbox");
+    CHECK(!parse({"--present", "soon"}).error.empty());
+    CHECK(parse({"--trace", "t.csv"}).options.trace_path == "t.csv");
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -211,6 +221,7 @@ int main()
     ui_and_assets_are_parsed();
     benchmark_is_parsed();
     model_and_settings_are_parsed();
+    pace_present_and_trace_are_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

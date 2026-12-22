@@ -61,8 +61,14 @@ bool headless_run(Gpu& gpu, uint32_t frames,
         };
         VkResult result = vkBeginCommandBuffer(slot.cmd, &begin);
         if (result == VK_SUCCESS) {
+            const uint32_t errors = validation_error_count();
             record(slot.cmd, i, index);
             result = vkEndCommandBuffer(slot.cmd);
+            if (validation_error_count() != errors) {
+                log_error("frame {} is not sent to the GPU: validation found it to be wrong", index);
+                ok = false;
+                break;
+            }
         }
         if (result == VK_SUCCESS) {
             const VkCommandBufferSubmitInfo cmd_info = {

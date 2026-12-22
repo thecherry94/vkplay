@@ -63,18 +63,21 @@ float sun_visibility(GSurface g, uint2 pixel)
     // shading normal bends with the normal map and would let light through.
     const float3 n = mistake == kShadingNormal ? g.surface.n : g.geometric_normal;
 
-    // The point is known only so precisely; started exactly there, half the
-    // rays would hit the very surface they leave. So a little off it: more
-    // for points further away, whose position is less exact.
+    // The point is known only so precisely; started exactly there, some rays
+    // would hit the very surface they leave. So a little off it: more for
+    // points far from the camera, and for points far from the origin, where
+    // the numbers themselves get coarser (5e-7 is about four of the smallest
+    // steps a 32-bit number can take).
     const float away = distance(g.position, frame.view.camera.xyz);
-    float offset = 1e-4 + 1e-5 * away;
+    const float3 a = max(abs(g.position), abs(frame.view.camera.xyz));
+    float offset = 1e-4 + 1e-5 * away + 5e-7 * max(a.x, max(a.y, a.z));
     if (mistake == kOffset1cm) offset = 0.01;
     if (mistake == kOffset2mm) offset = 0.002;
     if (mistake == kNoOffset) offset = 0;
     const float start = mistake == kStart5cm ? 0.05 : mistake == kStart1cm ? 0.01 : 0;
     const float3 origin = g.position + n * offset;
 
-    const uint count = frame.options.y;
+    const uint count = clamp(frame.options.y, 1, 64);
     uint reached = 0;
     for (uint i = 0; i < count; ++i) {
         const float3 direction = radius > 0 ? towards_sun(centre, radius, ray_sample(pixel, i)) : centre;
@@ -96,16 +99,7 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
     const FrameData frame = *push.frame;
     const float3 ray = view_ray(pixel, frame.view);        // 1 long along the viewing direction, so t is that distance
     const float3 camera = frame.view.camera.xyz;
-    Hit hit = {};
-    float t = frame.view.camera.w;
-    // The rasterizer does not draw the backs of one-sided surfaces: look
-    // past them. A few are enough for any test scene.
-    for (uint i = 0; i < 8; ++i) {
-        hit = trace_closest(world, push.scene, camera, ray, t, 1e9);
-        if (!hit.found || hit.front || (push.scene.instances[hit.instance].geometry.w & 2) != 0) break;
-        t = hit.t * 1.000001 + 1e-6;
-        hit.found = false;
-    }
+    const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9);
     if (!g.exists || !hit.found) return g.exists == hit.found ? float3(0.2159) : float3(0);
 
     const Instance instance = push.scene.instances[hit.instance];
@@ -144,7 +138,10 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     // book-begin: lighting
     // The sun: one direction, so the BRDF is evaluated once.
     const float3 l = push.frame.to_sun.xyz;
-    float3 light = brdf(s, v, l) * push.frame.sun_light.rgb * (saturate(dot(s.n, l)) * sun_visibility(g, pixel));
+    // No ray where the surface could not reflect sunlight anyway.
+    const float facing = saturate(dot(s.n, l));
+    float3 light = 0;
+    if (facing > 0) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
 
     // The surroundings: light from everywhere, approximated in two parts.
     const float nv = max(dot(s.n, v), 1e-3);

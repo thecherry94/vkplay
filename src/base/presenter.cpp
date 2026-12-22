@@ -102,6 +102,7 @@ bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int frameb
     if (!swapchain_create(gpu, p.surface, desired, p.swapchain)) return false;
     if (p.swapchain.extent.width == 0) return true;   // minimised: stays stale
 
+    p.last_id = 0;
     destroy_present_semaphores(gpu, p);
     for (size_t i = 0; i < p.swapchain.images.size(); ++i) {
         const VkSemaphoreCreateInfo info = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -121,16 +122,21 @@ bool presenter_prepare(Gpu& gpu, Presenter& p, int framebuffer_width, int frameb
 // book-end: prepare
 
 // book-begin: frame
-FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D source_extent,
-                            const std::function<void(VkCommandBuffer)>& record)
+void presenter_wait_shown(Gpu& gpu, Presenter& p, uint32_t queued)
+{
+    if (!gpu.present_wait || p.last_id <= queued) return;
+    // At most 50 ms: a covered window may never be shown.
+    vkWaitForPresentKHR(gpu.device, p.swapchain.handle, p.last_id - queued, 50'000'000);
+}
+
+FrameResult presenter_acquire(Gpu& gpu, Presenter& p)
 {
     FrameSlot& frame = p.frames[p.frame_index];
 
     vkWaitForFences(gpu.device, 1, &frame.done, VK_TRUE, UINT64_MAX);
 
-    uint32_t image_index = 0;
     VkResult result = vkAcquireNextImageKHR(gpu.device, p.swapchain.handle, UINT64_MAX, frame.acquired,
-                                            VK_NULL_HANDLE, &image_index);
+                                            VK_NULL_HANDLE, &p.image_index);
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         p.stale = true;
         return FrameResult::Skipped;
@@ -141,6 +147,14 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
         log_error("cannot acquire a swapchain image (VkResult {})", static_cast<int>(result));
         return FrameResult::Failed;
     }
+    return FrameResult::Presented;
+}
+
+FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D source_extent,
+                            const std::function<void(VkCommandBuffer)>& record)
+{
+    FrameSlot& frame = p.frames[p.frame_index];
+    const uint32_t image_index = p.image_index;
 
     // Only now: an out-of-date acquire above must leave the fence signalled.
     vkResetFences(gpu.device, 1, &frame.done);
@@ -151,9 +165,14 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
     vkBeginCommandBuffer(frame.cmd, &begin);
+    const uint32_t errors = validation_error_count();
     record(frame.cmd);
     record_blit_to_swapchain(frame.cmd, source, source_extent, p.swapchain.images[image_index], p.swapchain.extent);
     vkEndCommandBuffer(frame.cmd);
+    if (validation_error_count() != errors) {
+        log_error("the frame is not sent to the GPU: validation found it to be wrong");
+        return FrameResult::Failed;
+    }
 
     const VkSemaphoreSubmitInfo wait = {
         .sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
@@ -178,14 +197,21 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
         .signalSemaphoreInfoCount = 1,
         .pSignalSemaphoreInfos = &signal,
     };
-    result = vkQueueSubmit2(gpu.queue, 1, &submit, frame.done);
+    VkResult result = vkQueueSubmit2(gpu.queue, 1, &submit, frame.done);
     if (result != VK_SUCCESS) {
         log_error("cannot submit the frame (VkResult {})", static_cast<int>(result));
         return FrameResult::Failed;
     }
 
+    const uint64_t id = p.last_id + 1;
+    const VkPresentIdKHR present_id = {
+        .sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR,
+        .swapchainCount = 1,
+        .pPresentIds = &id,
+    };
     const VkPresentInfoKHR present = {
         .sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
+        .pNext = gpu.present_wait ? &present_id : nullptr,
         .waitSemaphoreCount = 1,
         .pWaitSemaphores = &p.present_ready[image_index],
         .swapchainCount = 1,
@@ -205,6 +231,7 @@ FrameResult presenter_frame(Gpu& gpu, Presenter& p, VkImage source, VkExtent2D s
         log_error("cannot present (VkResult {})", static_cast<int>(result));
         return FrameResult::Failed;
     }
+    p.last_id = id;
     ++p.presented;
     return FrameResult::Presented;
 }

@@ -108,6 +108,33 @@ void fly_camera_update(CameraPose& pose, const FlyInput& input, float speed, flo
 }
 // book-end: fly
 
+// book-begin: smooth-look
+glm::vec2 smooth_look(LookSmoother& smoother, glm::vec2 moved, float dt)
+{
+    constexpr float kTime = 0.025f;       // seconds until about two thirds have been handed out
+    constexpr float kRest = 0.002f;       // degrees too small to see
+    smoother.waiting += moved;
+    glm::vec2 now = smoother.waiting * (1.0f - std::exp(-dt / kTime));
+    if (glm::length(smoother.waiting - now) < kRest) now = smoother.waiting;
+    smoother.waiting -= now;
+    return now;
+}
+// book-end: smooth-look
+
+float smooth_step(StepSmoother& smoother, float dt)
+{
+    if (dt >= 0.075f) {
+        smoother = {};
+        return dt;
+    }
+    smoother.steps[smoother.next] = dt;
+    smoother.next = (smoother.next + 1) % StepSmoother::kCount;
+    smoother.count = std::min(smoother.count + 1, StepSmoother::kCount);
+    float sum = 0;
+    for (int i = 0; i < smoother.count; ++i) sum += smoother.steps[i];
+    return sum / static_cast<float>(smoother.count);
+}
+
 float clamp_time_step(double seconds)
 {
     return static_cast<float>(std::clamp(seconds, 0.0, static_cast<double>(kMaxTimeStep)));

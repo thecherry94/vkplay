@@ -158,7 +158,7 @@ void check_lit(const CameraPose& pose)
 int main(int argc, char** argv)
 {
     CameraPose pose;
-    if (argc < 4 || argc > 5 || !parse_camera_pose(argv[2], pose)) {
+    if (argc < 4 || argc > 6 || !parse_camera_pose(argv[2], pose)) {
         std::printf("usage: check_model <file.png> <x,y,z,yaw,pitch> <lit|roughness|metallic>\n");
         return 2;
     }
@@ -236,6 +236,29 @@ int main(int argc, char** argv)
         expect(agree > g_width * g_height / 20, "something is in view");
         expect(blocks == 0, "no area where rays and rasterizer disagree");
         expect(differ * 200 < agree, "fewer than 0.5 % differ, all at outlines");
+    } else if (mode == "shade") {
+        // The lit picture must use the shadows and nothing but the shadows:
+        // where the visibility view (already proven) is black, it equals
+        // the picture without a sun; where it is white, it is brighter.
+        std::vector<uint8_t> dark, visible;
+        const std::vector<uint8_t> lit = g_pixels;
+        if (argc != 6 || !read_image(argv[4], g_width, g_height, dark) || !read_image(argv[5], g_width, g_height, visible)) return 1;
+        size_t shadow = 0, sunny = 0, wrong_shadow = 0, not_brighter = 0;
+        for (size_t i = 0; i + 3 < lit.size(); i += 4) {
+            const int lum = lit[i] + lit[i + 1] + lit[i + 2], base = dark[i] + dark[i + 1] + dark[i + 2];
+            if (visible[i] == 0) {
+                ++shadow;
+                wrong_shadow += std::abs(lum - base) > 3;
+            } else if (visible[i] == 255) {
+                ++sunny;
+                not_brighter += lum <= base + 3;
+            }
+        }
+        std::printf("  %zu pixels in shadow, %zu of them not as without the sun; %zu in the sun, %zu not brighter\n", shadow,
+                    wrong_shadow, sunny, not_brighter);
+        expect(shadow > 10000 && sunny > 10000, "both sun and shadow are in view");
+        expect(wrong_shadow == 0, "in shadow only the sky's light is left");
+        expect(not_brighter * 1000 < sunny, "the sun makes everything it reaches brighter");
     } else if (mode == "exposure") {
         const Color dim = at("ground, two stops down", {0, 0, 2.5f});
         if (argc != 5 || !read_image(argv[4], g_width, g_height, g_pixels)) return 1;
