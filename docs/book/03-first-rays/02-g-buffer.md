@@ -22,7 +22,8 @@ time to write and read it.
 
 ## The details
 
-**What is stored**, 18 bytes per pixel, 37 MB at 1920×1080:
+**What is stored**, 18 bytes per pixel, 37 MB at 1920×1080, not counting
+the HDR image that was there before:
 
 | Data | Format | Bytes |
 |------|--------|-------|
@@ -71,8 +72,9 @@ maps and decides how light is reflected. The *geometric normal* is that of
 the flat triangle. A ray leaving a surface must start on the correct side
 of the real triangle, and only this one knows which side that is.
 
-It is computed while drawing: how the position changes from this pixel to
-its neighbours right and below gives two directions within the triangle,
+It is computed while drawing. GPUs shade pixels in blocks of 2×2, and a
+shader may ask how a value changes across its block. The change of the
+position, sideways and downwards, gives two directions within the triangle,
 and their cross product is perpendicular to both. Which of the two
 perpendicular directions it is depends on winding, mirroring and the Y
 flip of the projection. Instead of keeping track of those, the shader
@@ -160,15 +162,16 @@ rounding, base colour and roughness being 8-bit numbers now. No edge
 moved.
 
 **What it costs.** Sponza at 1920×1080, release build, lowest median of
-several runs. Provisional: other programs were using the GPU.
+several runs, measured before the lighting pass traced any rays.
+Provisional: other programs were using the GPU. The numbers with shadows
+are in the next chapter.
 
 | GPU | one pass | G-buffer | lighting | frame before | frame now |
 |-----|----------|----------|----------|--------------|-----------|
 | RTX 2000 Ada | 0.86 ms | 0.97 ms | 0.17 ms | 0.92 ms | 1.18 ms |
 | Intel Arc Pro | 1.97 ms | 2.62 ms | 0.74 ms | 2.17 ms | 3.56 ms |
 
-So far it is a loss: the light is still cheap, so there is little to
-save. The G-buffer is there for the passes to come.
+By itself it is a loss: this light is cheap, so there is little to save. The G-buffer is there for the passes to come.
 
 ## What went wrong
 
@@ -194,5 +197,5 @@ around a compute pass are right.
 - Cigolle et al., "A Survey of Efficient Representations for Independent
   Unit Vectors", Journal of Computer Graphics Techniques, 2014
 - Saito and Takahashi, "Comprehensible Rendering of 3-D Shapes",
-  SIGGRAPH 1990, the origin of the idea
+  SIGGRAPH 1990, where the name G-buffer comes from
 - Vulkan specification, "Synchronization and Cache Control"

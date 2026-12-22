@@ -1,8 +1,5 @@
 # Shadows, and how to prove them right
 
-> Draft. Lines starting with **[Integration]** wait for the renderer's own
-> shadows; the rest describes what is built and tested.
-
 ## Why
 
 Until now sunlight passed through walls. A shadow is what tells the eye
@@ -36,10 +33,19 @@ shading can face the sun while the triangle does not.
 
 **Leaving the surface.** The start point comes from a 32-bit depth and is
 rounded, so it lies a little above or below the surface. From below, the
-ray hits the surface it started on: dark speckles over everything lit. The
-start is therefore moved off along the plane's normal. Too little leaves
-speckles; too much moves the shadow. At 2 mm the ray misses the lowest
-2 mm of the world, and 551 pixels are wrong in a close-up.
+ray can hit the surface it started on, which leaves dark speckles on lit
+surfaces. The start is therefore moved off along the plane's normal. Too
+little leaves speckles; too much moves the shadow. At 2 mm the ray misses
+the lowest 2 mm of the world, and 546 pixels are wrong in a close-up.
+
+We use 0.1 mm plus a hundred-thousandth of the distance from the camera,
+because points further away are known less exactly: 0.11 mm at 1 m, 10 mm
+at 1 km. We did not search for the largest offset that passes; it lies
+below 2 mm for the close-up of the shelf. One gap is known. The offset
+looks at the distance from the camera, not from the origin. With both
+camera and surface 1 km from the origin, the G-buffer test found positions
+up to 0.21 mm wrong at a distance of 1 m, more than the offset there. No
+shadow test looks at such a place; the tilted plane is 164 m out.
 
 **Not a minimum distance instead.** Ignoring hits in the first centimetres
 of the ray also hides the speckles. But the test shelf hangs 20 mm above
@@ -54,6 +60,11 @@ ray meets.
 **Holes.** Where a texture cuts holes, the ray must look the texture up at
 the hit and may have to go on.
 
+**Any hit will do.** The ray carries a flag that ends the search at the
+first hit that counts, not the nearest. Solid parts are settled by the
+hardware; only parts with holes come back to the shader. Surfaces turned
+away from the sun send no ray at all.
+
 **A sun with a size.** The real sun is 0.53 degrees across. Behind an edge
 there is a strip from which a part of the disc is visible. For an edge
 1 m above the ground and our sun 36.4 degrees high it is 16 mm wide across
@@ -61,6 +72,19 @@ the rays, 26 mm on the ground. When a straight edge covers the disc up to
 u radii from its centre, the visible share is
 1/2 + (asin u + u √(1 − u²)) / π: one half exactly at the edge of the hard
 shadow.
+
+To draw this, each ray goes to another point of the disc, and the pixel
+gets the share of rays that arrive. The points must cover the disc evenly:
+for a random number v from 0 to 1 the distance from the centre is √v times
+the radius, because the outer rings are larger. The numbers come from a
+sequence that fills the square evenly (Roberts' R2), shifted differently for
+each pixel. By default our sun has no size and one ray is enough; up to 64
+can be set.
+
+**Not too much at once.** Windows resets the graphics driver when the GPU
+cannot be interrupted for about two seconds. The image is therefore lit in
+bands of rows, each at most about 4 million rays, so that there are places
+to interrupt. With one ray per pixel, 1920 × 1080 is a single band.
 
 **What the checker leaves out.** At an edge, rounding decides on which
 side a pixel falls. A pixel with an edge among its eight neighbours is not
@@ -79,12 +103,23 @@ nothing is left out: every pixel must be dark.
 | closed room, 2 mm walls | light leaks |
 | tilted plane far from the origin | speckles, which a ground at exactly y = 0 can hide |
 
-**[Integration]** The offset finally used, and the largest that passes.
-
-**[Integration]** How the renderer traces the ray: flags, alpha test, cost
-per pixel.
-
 ## In our code
+
+The way to the sun, and how much of it a point sees. The numbered mistakes
+are there for the tests:
+
+{{code: src/scenes/model/lighting.slang#sun-direction}}
+
+{{code: src/scenes/model/lighting.slang#sun-visibility}}
+
+The ray itself is `ray_blocked`, shown in the chapter on acceleration
+structures. Lighting in bands:
+
+{{code: src/scenes/model/model_scene.cpp#bands}}
+
+Comparing rays with the rasterizer:
+
+{{code: src/scenes/model/lighting.slang#rays-against-raster}}
 
 What one pixel must show, by arithmetic:
 
@@ -101,11 +136,13 @@ Finding ground points where a single edge cuts the sun:
 The scene is written by `tools/make_shadow_scene`, the poses are in
 {{file: src/scenes/model/shadow_poses.cmake}}
 
-**[Integration]** The shader that traces the shadow ray.
+The tests of the renderer, right and broken:
+
+{{file: src/scenes/model/shadow_tests.cmake}}
 
 ## Checking it
 
-The checker is tested first. Which mistake must be noticed from which pose:
+**The checker** is tested first, on pictures it draws itself. Which mistake must be noticed from which pose:
 
 {{code: src/scenes/model/CMakeLists.txt#shadow-breakages}}
 
@@ -118,7 +155,7 @@ close-ups:
 | offset 2 mm | 0 | 551, shelf |
 | minimum distance 1 cm | 0 | 559, inside the room |
 | shelf missing | 3 | 32 405, shelf |
-| no offset, from 1 km | – | 1561 |
+| no offset | 46 354 | 1561, tilted plane from 1 km |
 
 The checker has the scene written down a second time, so the two could
 drift apart. `shadow_checker_knows_the_scene` loads the model file as the
@@ -126,17 +163,84 @@ renderer does and compares 39 600 aimed rays and 39 600 pixels with a loop
 over all its triangles. A shelf moved by 1 mm in the file gives 1705
 differences. The same test compares the checker's camera with ours.
 
-What this cannot prove: the pictures broken on purpose use the checker's
-own geometry, so they show that it notices mistakes, not that its idea of
-right is right. And they are guesses at how a GPU goes wrong.
+What this cannot prove: these pictures use the checker's own geometry, so
+they show that it notices mistakes, not that its idea of right is right.
+And they are guesses at how a GPU goes wrong. For that there is the
+renderer.
 
 To look at one: `check_shadows --simulate 2 --out holes.png <pose>`, then
 `check_shadows holes.png <pose>`, which writes `holes_diff.png`.
 
-**[Integration]** Results of the renderer's own pictures; `--set break=N`;
-figures of the wide pose, right and broken.
+**The renderer.** View 7 shows the visible share of the sun without any
+lighting. From all eleven poses the checker found 0 wrong pixels. In the
+eleventh the sun is 4 degrees across, and brightness is compared along the
+edge of the box's shadow: from 10 to 90 % it takes 1.376 radii of the sun,
+where arithmetic says 1.378.
+
+    build/debug/vkplay.exe --model assets/models/shadow_scene.gltf --camera -5,4,-6,-139.4,-20.8 --set view=7 --set tonemapper=2 --screenshot C:/path/wide.png
+    build/debug/check_shadows.exe C:/path/wide.png -5,4,-6,-139.4,-20.8
+
+Then the renderer was broken on purpose, with `--set break=N`. Every
+picture was refused:
+
+| N | Mistake | Pose | Wrong pixels |
+|---|---------|------|--------------|
+| 1 | no rays | wide | 22 037 |
+| 2 | sun 0.3° off | box | 2893 |
+| 3 | offset 1 cm | shelf | 6753 |
+| 4 | offset 2 mm | shelf | 546 |
+| 5 | ray starts 5 cm away | shelf | 32 405 |
+| 6 | ray starts 1 cm away | room | 559 |
+| 7 | surfaces turned away are lit | room | 435 276 |
+| 8 | no offset | near | 2554 |
+| 9 | sun of double size | soft | brightness 0.060 where 0 is expected |
+
+A tenth mistake, using the shading normal instead of the triangle's, can be
+switched on but has no test yet.
+
+Most counts agree with the checker's own drawings to a few pixels. Two do
+not. The sun is off by 0.3 degrees here, but only turned by 0.3 degrees
+about the vertical there, which moves it by 0.24. And without an offset the
+checker's drawing has 527 706 wrong pixels, the NVIDIA GPU 2554. The
+drawing is far too pessimistic about that mistake; we have not looked into
+why.
+
+**Rays against rasterizer.** View 8 sends a ray from the camera through
+every pixel and asks whether it finds what the rasterizer drew: the same
+distance and the same triangle plane. White is yes, black no, grey sky in
+both. The test allows black pixels at outlines but no black block of 3 × 3.
+There is none in the test scene or in three views of the shadow scene. In
+Sponza at 960 × 540, 3534 of 518 400 pixels (0.7 %) disagree, almost all at
+outlines and at the edges of leaves, where the ray reads the finest texture
+level and the rasterizer a filtered one.
+
+**What it costs.** Sponza at 1920 × 1080, release build, median GPU times:
+
+| GPU | G-buffer | lighting, one shadow ray per pixel | frame |
+|-----|----------|------------------------------------|-------|
+| RTX 2000 Ada | 0.90 to 0.94 ms | 0.46 ms | 1.43 to 1.50 ms |
+| Intel Arc Pro | 2.65 ms | 0.97 ms | 3.84 ms |
+
+Before this part a frame took 0.92 to 0.94 ms on the NVIDIA GPU. The
+lighting pass without rays took 0.17 ms there and 0.74 ms on the Intel GPU
+(previous chapter), so the shadow costs roughly 0.3 and 0.2 ms.
+
+The search structures for Sponza's 262 267 triangles:
+
+| GPU | Built | Compacted | Time |
+|-----|-------|-----------|------|
+| RTX 2000 Ada | 17.53 MiB | 7.83 MiB | 17 to 20 ms |
+| Intel Arc Pro | 35.22 MiB | 10.63 MiB | 40.2 s the first time, 2.3 s the second |
+
+The Intel driver probably compiles its own building programs at first use.
+That is a guess.
 
 ## What went wrong
+
+The renderer's shadows were right on the first run, all eleven views. The
+trouble lay before that: a graphics timeout, told in the chapter on
+acceleration structures. The other mistakes were in planning and writing
+the tests:
 
 - The plan had one one-sided sheet, facing away from the sun, to catch
   "back faces do not block". It cannot. The ray runs from the ground to
@@ -151,11 +255,14 @@ figures of the wide pose, right and broken.
   the test reported because it counts them. Rays are now aimed at the
   objects' surfaces.
 
-**[Integration]** What the renderer got wrong.
-
 ## Further reading
 
 - Wächter and Binder, "A Fast and Robust Method for Avoiding
   Self-Intersection", Ray Tracing Gems, chapter 6, 2019
-- Vulkan specification, "Ray Traversal" and "Ray Query"
+- Martin Roberts, "The Unreasonable Effectiveness of Quasirandom
+  Sequences", 2018, the R2 sequence
+- Microsoft, "Timeout detection and recovery (TDR)", Windows driver
+  documentation
+- Vulkan specification, chapter "Ray Traversal", and the extension
+  `VK_KHR_ray_query`
 - Haines and Akenine-Möller (editors), Ray Tracing Gems, 2019, free online
