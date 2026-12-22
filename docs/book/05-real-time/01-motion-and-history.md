@@ -1,8 +1,5 @@
 # Motion and history
 
-*(Everything marked GAP is still to
-be measured or photographed by the program itself.)*
-
 ## Why
 
 One ray through the middle of each pixel decides its colour. Thin things
@@ -32,8 +29,10 @@ Three parts:
 The hard part is knowing when the history is wrong: when something has
 moved out of the way, the old picture shows the thing, not what is behind.
 
-NVIDIA's DLSS wants the same inputs. Ours runs on every GPU and is what
-remains when DLSS is missing.
+The method is called **temporal anti-aliasing**, TAA for short. A filter that also
+makes a small picture large is an **upscaler**. NVIDIA's DLSS is one, with a neural
+network in place of our rules ([chapter 5.5](05-ray-reconstruction.md)), and wants
+the same inputs. Ours runs on every GPU and is what remains when DLSS is missing.
 
 ## The details
 
@@ -97,6 +96,9 @@ history colour further away than 1.25 deviations is pulled back to that
 distance (variance clipping). Standing still we allow 3. None of nine
 numbers can be more than 2.83 deviations from their mean, so nothing that is
 still visible in the neighbourhood is cut off, and the picture can converge.
+(On a grainy floor the nine differ so much that an old shadow passes for one of them.
+[The past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md) adds a second
+question for that; it is in the listing below.)
 The comparison is made in brightness and two colour differences (YCoCg),
 because neighbouring colours mostly differ in brightness.
 
@@ -160,7 +162,7 @@ the old ones.
 A still screenshot says nothing about any of this, so the camera can follow
 a rule:
 
-    vkplay --model models/motion_scene.gltf --path orbit:0.3,4 --frames 40 --set upscaler=1 --set scale=0.5 --screenshot x.png
+    vkplay --model assets/models/motion_scene.gltf --path orbit:0.3,4 --frames 40 --set upscaler=1 --set scale=0.5 --screenshot x.png
 
 `motion_on_cpu` and `gpu_motion` compare jitter, motion and signs with
 double precision; the second also draws a triangle and the sky.
@@ -173,7 +175,7 @@ the CPU run:
 | | One sample per pixel | Full size | Two thirds | Half |
 |---|---|---|---|---|
 | Standing still, 64 frames (half: 96) | 12.4 | 2.2 | 2.3 | 2.2 |
-| Walking and turning, 40 frames | 12.4 | 5.0 | | 9.1 |
+| Walking and turning, 40 frames | 12.4 | 5.0 | | 9.0 |
 | Past a post, 24 frames | 12.4 | 4.1 | | 6.9 |
 
 Standing still, half size ends as good as full size in this small world: it
@@ -215,9 +217,34 @@ step up, and only on NVIDIA GPUs) sees the same inputs:
 Standing still ours is closer to the average, because it is an average; DLSS
 sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
+{{figure: figures/05-anti-aliasing.png}}
+
+    vkplay --model assets/models/motion_scene.gltf --camera 0,1.2,1.5,4,-8 --size 640x360
+        --frames 96 --set tonemapper=2 --screenshot x.png
+    (middle: the same with --set upscaler=1 --set scale=1, right: with scale=0.5)
+
+What history does when nobody asks whether it is still right (mistake 42):
+
+{{figure: figures/05-trail.png}}
+
+    vkplay --model assets/models/motion_scene.gltf --camera -0.4,1.2,1.5,4,-8 --size 640x360
+        --path move:0.02,0,0 --frames 24 --set tonemapper=2 --set upscaler=1 --set scale=1
+        --screenshot x.png       (right: with --set break=42)
+
 GAP: the same on the Intel GPU.
 
-GPU time in milliseconds (median of 200 frames, the dyer's court at 1920x1080
+**A scene of our own.** From here on we measure in *the dyer's court* as well. It is made by
+a program of ours, so that its pictures may be published: a yard with a pool, and beside
+it, behind arches, a covered passage. In there a copper vat stands over glowing coals, below
+lanterns and a neon sign. In the yard light is simple, in the passage it is not.
+
+{{figure: figures/05-court.png}}
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 4.853,1.65,2.749,63.75,-3
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+        --set renderer=1 --set fast=1 --set bounces=3 --set samples=3000 --screenshot x.png
+
+GPU time in milliseconds (median of 200 frames, the court at 1920x1080
 with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
 
 | | G-buffer | Light | Upscaling | Frame |
@@ -231,9 +258,6 @@ with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
 
 Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
 more than it saves; with path-traced light it is the other way round.
-
-GAP: figures: the rails and the wall without, with, and at half size; the
-trail of mistake 42.
 
 ## What went wrong
 

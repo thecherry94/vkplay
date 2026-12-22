@@ -265,10 +265,12 @@ is that of the whole picture, in the colour where it is largest.
 | panel | 2.6 | +0.155 % | 0.33 % |
 | furnace | 2.1 | -0.006 % | 0.038 % |
 
-`panel` and `squares` are the weak ones. Their paths find the light only by
-chance. In `floor` and `sheet` z is small because the regions are allowed
-0.25 %. (Measured before the last bounce was mended, see the chapter before;
-with 16 bounces that changes less than can be found.) `sphere1`, `squares2`,
+`panel` and `squares` are the weak ones. Their paths found the light only by
+chance: the table is from before [lamps were chosen on
+purpose](../05-real-time/06-choosing-lamps.md). It is also from before the last bounce was mended,
+as told in the [previous chapter](02-following-light.md#what-went-wrong); with 16 bounces that
+changes less than can be found. In `floor` and `sheet` z is small because the regions are allowed
+0.25 %. `sphere1`, `squares2`,
 `relief` and `furnace_rough` came later. So far only the CPU has judged the shader
 on them, and found it right.
 

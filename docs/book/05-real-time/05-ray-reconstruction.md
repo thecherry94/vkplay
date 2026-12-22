@@ -1,36 +1,25 @@
 # A network that removes noise
 
-*(One picture is still to be made by the program itself. Its place is marked
-GAP.)*
-
 ## Why
 
-Our path tracer needs hundreds of samples per pixel for a clean picture. At
-60 pictures per second there is time for about one, at a quarter of the
-pixels. Such a picture is right on average and useless to look at: in the
-test pattern of this chapter a single sample is off by as much as the light
-itself.
+Our [denoiser](04-denoising.md) is a set of rules written by hand: which neighbours show
+the same light, which old pixel is still right. After it comes an
+[upscaler](01-motion-and-history.md), with rules of its own. The first
+smooths away exactly the fine detail from which the second would have built its
+larger picture.
 
-Collecting samples from old frames, as in [Motion and history](01-motion-and-history.md), is not enough.
-In motion a pixel's history lasts a few frames, not hundreds. What is missing
-has to come from the neighbours, and the hard question is which neighbours
-show the same light and which are the other side of an edge.
-
-One can write rules for that by hand: a *denoiser*, followed by an upscaler.
-NVIDIA's DLSS does it with neural networks that were trained on finished
+NVIDIA's DLSS does this work with neural networks that were trained on finished
 pictures. **Super Resolution** is the part that enlarges a clean picture. **Ray
-Reconstruction** takes the noisy one and does both steps at once. That has a
-reason beyond speed: a denoiser that runs first smooths away exactly the fine
-detail from which the upscaler would have built its larger picture.
+Reconstruction** takes the noisy one and does both steps at once.
 
 It is a closed library for one maker's GPUs. So it stays an option: nothing
-in the renderer depends on it, and without it our own upscaler or the slow
-reference takes over.
+in the renderer depends on it, and without it our own denoiser and upscaler
+do the work.
 
 ## The idea
 
-A noisy pixel is the product of two things: the light that arrives, which we
-know badly, and what the surface does with it, which we know exactly. A wall
+As for our own filter, light and surface are [kept
+apart](03-real-time-paths.md#the-idea). A wall
 with a poster looks noisy as a whole, but the poster is not noisy at all; the
 G-buffer has it.
 
@@ -53,9 +42,9 @@ What it wants to know:
 
 ## The details
 
-**The last row** is the least obvious. A mirror moves with its wall, but what
-is seen in it does not. It moves as if it stood behind the wall, as far as it
-really stands in front. Walk past a mirror 5 m away that shows something
+**The last row** is the least obvious. What is seen in a mirror moves as if it stood
+behind it, which our [denoiser](04-denoising.md#the-details) has to know as well. Walk past
+a mirror 5 m away that shows something
 15 m from it: the image in it moves like a thing 20 m away, a quarter as far
 on the screen as the frame. With the wall's motion vector, the history of the
 reflection would be fetched from the wrong place and smeared. From the
@@ -114,8 +103,10 @@ they change.
 **Jitter.** At half size our upscaler goes through 32 places per pixel, at full
 size through 8. Here it is always at least 32.
 
-**A picture per frame.** The reference path tracer adds up samples as long as
-nothing changes. For Ray Reconstruction it starts anew every frame, with one
+**A picture per frame.** The noisy picture can come from the [real-time
+paths](03-real-time-paths.md) (`renderer=2`) or from the reference path tracer
+(`renderer=1`), with which everything in this chapter was measured. That one adds up samples as
+long as nothing changes. For Ray Reconstruction it starts anew every frame, with one
 sample through the middle of each pixel, since the whole picture is shifted by
 the jitter already. The limit on work per frame still holds. At 960x540 and
 1920x1080 one sample with 8 bounces fits; at 3840x2160 only 3 bounces do, and
@@ -166,7 +157,7 @@ And the scene, which puts it together:
 
 ## Checking it
 
-    vkplay --model models/path_scene.gltf --camera 0,1.5,3.5,0,0 --set renderer=1 --set upscaler=3 --set quality=3 --screenshot x.png
+    vkplay --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --set renderer=1 --set upscaler=3 --set quality=3 --screenshot x.png
 
 `quality` goes from 0 (full size) to 4 (a third); 3 is half size.
 `reflections=0` leaves the distance of reflections out. With `renderer=0` the
@@ -211,8 +202,8 @@ The first test on the RTX 2000 Ada, 640x360 to 1280x720:
 | moving mirror, without the distance | 0.221 |
 | moving mirror, with the distance | 0.108 |
 
-In the dyer's court, 1920x1080 output, median ms with the camera turning, the
-better of two runs, other programs busy on the CPU:
+In the dyer's court, 1920x1080 output, paths of up to 8 bounces, median ms with the camera
+turning, the better of two runs, other programs busy on the CPU:
 
 | Paths traced at | Early roulette | paths | Ray Reconstruction | whole frame |
 |--|--|--|--|--|
@@ -223,6 +214,13 @@ better of two runs, other programs busy on the CPU:
 
 A frame at 60 per second may take 16.7 ms, so the quality mode fits with 1.5 ms
 to spare. In a window on a 60 Hz screen, none of 300 frames was late in that mode.
+
+**Beside our own filter.** At first ours was much faster: from 960x540 the network took 4.16 ms, our
+denoiser 1.67 and our upscaler 0.49. Since then ours has learned more. With today's real-time paths a
+frame from 1280x720 takes 15.85 ms with the network in the covered passage, and 15.16 with our
+denoiser and Super Resolution behind it. The network's picture is better: with ours, dark floors lose the
+joints between their bricks. It is calmer, too, as the films in the [next
+chapter](06-choosing-lamps.md#checking-it) show.
 
 {{figure: figures/05-ray-reconstruction.png}}
 

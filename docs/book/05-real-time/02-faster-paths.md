@@ -84,9 +84,9 @@ maps are enough, 0.6 MB, and 28.5 % of the points still have to ask.
 
 ## In our code
 
-One table names the switches. `--set fast=1` turns on all but early roulette, and
-`fast_bands`, `fast_triangles`, `fast_cones`, `fast_roulette` and
-`fast_micromaps` one at a time:
+One table names the switches, for `--set fast_bands=1` and so on. For the path tracer of this
+chapter `--set fast=1` turns on four of them, all but early roulette. The last two in the
+table belong to real time and to [One ray for all lights](07-one-ray-for-all-lights.md):
 
 {{code: src/base/fast_paths.h#features}}
 
@@ -198,8 +198,9 @@ errors is left out:
 So `fast` is 1.6 times as fast at the same noise. Early roulette takes 0.57
 of the time in Sponza but has 2.1 times the variance, a cost of 1.2. In the
 court it is 0.71 times 1.43, which is 1.02. It loses or gains nothing, so it
-is off. It stays as a switch, because a denoiser may judge noise differently
-from a variance; if that turns out wrong, it goes.
+is off. It stayed as a switch, because a denoiser may judge noise differently
+from a variance. It does: with one path per pixel in real time, early roulette
+is on, [in a gentler form](07-one-ray-for-all-lights.md#the-details).
 
 **To measure it again**, in about a minute on a release build:
 
@@ -237,6 +238,9 @@ a large game, and claims go up to 50 %. Those games have many different
 material shaders, and rays that meet different ones side by side are what
 sorting repairs. Ours has one shader for everything. With hair, water and
 skin the answer may change.
+
+The single shadow ray came back later, when lamps had become a third light that wants a
+ray of its own, and then it [won](07-one-ray-for-all-lights.md).
 
 **A gain that belonged to something else.** Two of the losers looked like
 winners at first: the camera ray ran at 77 % of the reference and the late

@@ -134,7 +134,7 @@ And the frame that calls all of it:
 
 ## Checking it
 
-    vkplay --model models/moving_scene.gltf --camera 0.3,1.3,0.6,0,-6 --set time=1.3 --screenshot x.png
+    vkplay --model assets/models/moving_scene.gltf --camera 0.3,1.3,0.6,0,-6 --set time=1.3 --screenshot x.png
 
 `--set time=` holds the clock at a moment, `--set animate=` says how fast it
 runs (0 stops it). Screenshots advance by 1/60 s per frame, so a picture can

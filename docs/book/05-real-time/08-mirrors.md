@@ -1,23 +1,18 @@
 # Looking through mirrors
 
-{{figure: figures/05-pool.png}}
-
-*A pool in the dyer's court while the camera walks past it. Above: the light
-is filtered on the water. Below: on the things that are seen in it. The
-pictures are frame 60 of*
-
-    vkplay --model showcase/showcase.gltf --camera -0.4,0.75,3.3,14,-24
-        --path move:0.02,0,0 --frames 60 --size 960x360 --set renderer=2
-        --set upscaler=2 --set quality=1 --set rt_mirrors=0 (and 1)
-        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
-        --set exposure=1.4 --screenshot pool.png
-
 ## Why
 
-The first person who walked through the dyer's court with the real-time paths
-said the reflections looked "like when you are mildly hallucinating". They
-were right. The pool was full of orange specks that crawled about, and the
+When somebody saw the dyer's court [swim](04-denoising.md#checking-it), the water was the first
+place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
+
+{{figure: figures/05-pool.png}}
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera -0.4,0.75,3.3,14,-24
+        --path move:0.02,0,0 --frames 60 --size 960x360 --set renderer=2
+        --set upscaler=2 --set quality=1 --set rt_mirrors=0 (below: 1)
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
+        --set exposure=1.4 --screenshot pool.png
 
 [The denoiser](04-denoising.md) makes a picture calm by averaging neighbours
 and earlier frames. On a wall that works, because light changes slowly along a
@@ -43,8 +38,8 @@ replacement*.
 surface contain no chance at all. The neon sign in the pool, once the noisiest
 thing in the picture, has no noise any more.
 
-**Finding it again.** The mirrored surface stands as far behind the mirror as
-it is in front of it, so its image is looked for there in the previous
+**Finding it again.** The image of the mirrored surface stands [behind the
+mirror](04-denoising.md#the-details), and is looked for there in the previous
 picture. Waves move that image about by some pixels. That does no harm: the
 previous pixel is asked where in the world the surface was that *it* saw, and
 if it was the same wall, its light fits, a hand's breadth further or not.
@@ -91,8 +86,8 @@ What counts as a mirror:
 A still picture says little about crawling specks. So `tools/films/films.py`
 films four short flights through the court, and compares each of five frames
 with the correct picture of the same view, 3000 paths per pixel. "Flicker" is
-the error of the *change* from one frame to the next: a picture that is wrong
-but calm has none. Both in steps of 255, after averaging 4x4 pixels, on the
+the error of the *change* from one frame to the next, like swim but in smaller blocks:
+a picture that is wrong but calm has none. Both in steps of 255, after averaging 4x4 pixels, on the
 flight over the pool:
 
 | | error | flicker |
@@ -105,8 +100,8 @@ flight over the pool:
 | the same up to a roughness of 0.2 | 6.14 | 5.34 |
 | NVIDIA's Ray Reconstruction | 4.93 | 3.88 |
 
-Most of what is left is not in the pool but on the walls around it, where
-small lamps are still found by chance.
+Most of what is left is not in the pool but on the walls around it. These films are older
+than the chapter on [lamps](06-choosing-lamps.md): small ones were still found by chance.
 
 `realtime_cpu_water_returns` looks at water, rougher water and gold in white light, at a
 flat angle, where nothing is seen but how much they return. The mean is 0.01 % off. In one frame
@@ -132,8 +127,21 @@ water would have passed for progress.
 that divides the light for the filter (Karis, 2014). For smooth water it is 7 % too low at 3
 degrees, 14 % at 12, and too high from above. The test lost 12 % of its light. No test before it had noticed. They compared filtered pictures, whose limits were wide, or sums of
 many frames, for which the mirrors are switched off. It came out in the
-night lane, where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
-not. After this repair and [another one](04-denoising.md) it is 0.8 % too bright.
+[night lane](10-a-street-at-night.md), where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
+not. After this repair and the next one it is 0.8 % too bright.
+
+**Two kinds of light in one picture.** Wet ground *beside* puddles was too dark as well, up to 29 %
+where it was nearly smooth. The paths were right, and so was the filter over neighbours, which
+never mixes a mirror with its surroundings. The fault was in the denoiser's history. The image "specular
+light" means something else on a mirror: the light that falls on what is *seen in it*, without that
+thing's own glow. Of a bright window there is hardly any. A moving camera reads between four old
+pixels, and at the edge of a puddle some of them had been water. So darkness crept into the
+ground, a little in every frame. Now only pixels of the same kind count, also
+among the eight further out that the curve reads. In a ground full of small puddles
+2.7 % of all light had been missing, now 0.1 % is too much (`realtime_cpu_puddles_0`;
+71 mixes them again).
+
+{{code: src/base/shaders/denoise.slang#own-kind}}
 
 **A puddle too bright, for once.** After the repair one puddle with the image of some
 lanterns was 19 % too bright. We thought of ripples: a lantern stands high, so it is
@@ -141,7 +149,7 @@ mirrored by those that lean towards us, and they return less. That sounded right
 built, and changed 19.1 to 18.7. The real answer was duller. From other places
 the same puddle was up to 16 % too dark or 18 % too bright. Each pixel looks in one
 exact direction, only a few of them meet a lantern, and *how many* is chance. Over
-24 places the mean is 0.2 % off, give or take 1.9. A single picture cannot tell
+24 places the mean is 0.2 % off, give or take 1.9 %. A single picture cannot tell
 a wrong mean from bad luck.
 
 **A setting without effect.** Four films with four widths of the random

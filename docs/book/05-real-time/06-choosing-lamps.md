@@ -25,9 +25,9 @@ often than a small one. So the chance is in proportion to **power**: area
 times brightness.
 
 **What if a bounce hits the lamp as well?** Then the same light is found in
-two ways and would count twice. Each way gets a weight, and for every point
-on every lamp the two weights add up to 1. This is **multiple importance
-sampling**, as with the sky.
+two ways and would count twice. As with the sky, each way gets a weight, and the two
+add up to 1: [multiple importance
+sampling](../04-path-tracing/02-following-light.md#the-details).
 
 **What if the lamp we picked is useless here,** far away or behind our back?
 Look at several points before spending a ray on one. Looking costs a little
@@ -39,10 +39,8 @@ ReSTIR.
 
 **A table that chooses.** The dyer's court has 12 260 glowing triangles.
 Choosing one in proportion to its power must not mean walking through a
-list. An alias table does it in one step, however long the list is: pick a
-slot at random, then compare a second random number with the slot's
-threshold, and take either the slot's own lamp or the one other lamp it
-names.
+list. An [alias table](../04-path-tracing/01-light-from-everywhere.md#the-details), as for the
+bright parts of the sky, does it in one step, however long the list is.
 
 **The area cancels.** A lamp is picked with chance `area × brightness / sum`,
 and then a point on it with density `1 / area`. The product is
@@ -110,17 +108,18 @@ the bounce is followed too, so the ray that leaves the last surface must still
 count the lamp it hits, although nothing is reflected there any more.
 
 **With one path per pixel** the same list serves the real-time paths
-([One path per pixel](03-real-time-paths.md)). The surface in the pixel looks
-at eight candidates, each later surface at one, and each sends one ray. Two
-things are new. The lamp's light must be split into the diffuse and the
+([One path per pixel](03-real-time-paths.md)). The surface in the pixel looked
+at eight candidates when the numbers below were measured (four are enough today, the [next
+chapter](07-one-ray-for-all-lights.md) says why), each later surface at one, and each sends one
+ray. Two things are new. The lamp's light must be split into the diffuse and the
 specular picture, each with its own part of the material formula, because the
 filter treats them apart. And a path must know how many candidates the
 surface it *left* has looked at. That number is part of the weight of a lamp
 it finds, and it differs between the first surface and the others.
 
 This is where the list matters most. A filter can calm noise, but not light
-that one pixel in many meets by chance. It spreads that light into a patch,
-and in the next frame the patch is elsewhere: the wall swims.
+that one pixel in many meets by chance. That is what
+[swims](04-denoising.md#checking-it).
 
 ## In our code
 
@@ -151,7 +150,7 @@ two kinds of light apart:
 
 `--set lights=0` goes back to finding lamps by chance, bit for bit the picture
 of before. `--set light_candidates=8` is N. In real time the two numbers are
-`rt_light_candidates` and `rt_later_candidates`.
+`rt_light_candidates` (4) and `rt_later_candidates` (1).
 
 ## Checking it
 
@@ -221,9 +220,12 @@ Sponza has no lamps, so there is no list. The slow shader asks twice per
 surface whether there is one, the fast one is compiled without the question.
 The picture is the same bit for bit, with the same 6.23 rays.
 
-These are numbers from the CPU. We expect rays to be cheaper on the GPU,
-compared with the arithmetic around them, so the best N must still be measured
-there.
+These are numbers from the CPU. On the GPU a look at a lamp is dearer than we thought: in real
+time each candidate costs about 0.2 ms, and the whole pass "paths" went from 6.2 to 11.1 ms in
+the passage. What to do about that fills the [next chapter](07-one-ray-for-all-lights.md).
+
+GAP: the same for the reference path tracer: the time of its pass with `lights=0` and with 1, 8 and
+32 candidates, in the dyer's court and in Sponza.
 
 Lamps on things that move are the end of the list, and their corners follow them; [chapter
 6.2](../06-moving-worlds/02-the-past-of-moving-things.md) says how.
@@ -236,9 +238,10 @@ compared with the reference: 0.02 % off in `lamps`, 0.07 % with the panel, 0.02 
 with the squares. In `lamps` the noise of that mean falls from 0.149 to 0.063 %.
 The four mistakes are 28 to 166 % off.
 
-What a person sees is the picture after the filter, and in motion. "Swim" is how
-much patches of 8x8 pixels change from one frame to the next beyond what is right,
-in steps of 255 (`tools/films/films.py`, on the RTX 2000 Ada):
+{{figure: figures/05-lamps.png}}
+
+What a person sees is the picture after the filter, and in motion. Swim on four flights through the
+court (`tools/films/films.py`, on the RTX 2000 Ada; the figure is a frame of the first):
 
 | flight | our filter, by chance | chosen | Ray Reconstruction, by chance | chosen |
 |---|---|---|---|---|
@@ -251,10 +254,6 @@ The error of single pixels falls from 9.94 to 8.85 on average, and with Ray
 Reconstruction from 7.92 to 6.66. The passage gains most: its only lights are a
 neon sign, lanterns and coals.
 
-GAP: the time of the pass "paths" with `lights=0` and with 1, 8 and 32 candidates
-on the GPU, in the dyer's court and in Sponza, and a pair of pictures with and
-without the list.
-
 **What would perfect light bring?** After this, the next step seemed clear:
 reservoirs (ReSTIR), which pass good samples on from frame to frame and from pixel
 to pixel. They are a lot of work and would cost about a millisecond. Before
@@ -266,34 +265,44 @@ filter:
     realtime_on_cpu showcase.gltf <pose> --fov 11 --frames 24 --path move:0.02,0,0
         --paths 32 --truth 512
 
-Error and swim over blocks of 8x8 pixels, in steps of 255, with a moving camera, in a
-part of the picture of 160x90 pixels. "8 lamps" means that the surface in the pixel
-chooses 8 times instead of once, "8 bounces" that it sends 8 paths:
+Error and swim over blocks of 8x8 pixels, with a moving camera, in a
+part of the picture of 160x90 pixels. The lane is our second scene, a [street at
+night](10-a-street-at-night.md) with wet ground and 87 lamps. "8 lamps" means that the surface in
+the pixel chooses 8 times instead of once, "8 bounces" that it sends 8 paths:
 
 | | passage: error | swim | rays | night lane: error | swim | rays |
 |---|---|---|---|---|---|---|
 | lamps by chance | 5.82 | 4.27 | 4.2 | 6.48 | 3.10 | 3.6 |
 | 1 candidate | 3.53 | 2.68 | 6.3 | 5.05 | 2.88 | 5.8 |
-| **8 candidates, as it is** | 3.42 | 2.56 | 6.4 | 4.89 | 2.74 | 6.0 |
+| **8 candidates, as it was then** | 3.42 | 2.56 | 6.4 | 4.89 | 2.74 | 6.0 |
 | 32 candidates | 3.40 | 2.54 | 6.4 | 4.91 | 2.73 | 6.0 |
 | 8 lamps | 3.40 | 2.54 | 13 | 5.34 | 2.73 | 13 |
 | 8 bounces | 2.34 | 2.18 | 41 | 4.67 | 2.69 | 32 |
 | 8 lamps and 8 bounces | 2.36 | 2.14 | 47 | 5.02 | 2.67 | 39 |
 | everything 32 times | 2.03 | 1.95 | 205 | | | |
 
-The light of lamps is good enough, even in the lane with its 8992 glowing triangles.
+The light of lamps is good enough, even in the lane with its 9000 glowing triangles.
 Better bounces would help the passage a little and the lane hardly at all. And even 32
 times the work leaves three quarters of the swimming. So we did not build
 reservoirs. The rest is made elsewhere: in the passage and the lane, a tenth of the
 blocks holds more than half of the squared swim. In the lane, two faults were found
-there at once ([a wrong share](08-mirrors.md) and [two kinds of
-light](04-denoising.md), both at puddles). They had nothing to do with noise.
+there at once, both [at puddles](08-mirrors.md#what-went-wrong). They had nothing to do with
+noise.
 
 What the table does not say: these are two small parts of two views, with our own
 filter and before any upscaler. Ray Reconstruction may make more of calmer light. And
 many small, strong lamps that move are a different case.
 
 ## What went wrong
+
+**The wrong culprit.** Somebody saw the [court swim](04-denoising.md#checking-it), and we did
+not ask where. We found the water of the pool full of crawling specks,
+[repaired it](08-mirrors.md) and thought that was it. It was not:
+the walls of the covered passage swam as well, and more visibly. Films
+compared with the reference put a number on it: 4.52 before the repair of the
+water, 4.66 after it. The filter was not at fault there either. The light itself was
+found by chance. So: ask where exactly somebody saw it, and film that place before
+and after.
 
 **A lamp larger than the universe.** The chance per square metre is a 32-bit
 number, and the first version refused lists in which it was not finite. The
@@ -315,7 +324,8 @@ lost. While building the list we read that code, took it for a rule instead of
 a mistake, and fitted our half to it: the last surface chose no lamp. Our test
 compared the picture with the list to the one without, for 1, 2 and 3 bounces.
 It passed, because both were too dark by the same amount. Against the reference, which shares no code with either, the
-picture with one bounce fails at once, with a z of 66 where 4.35 is the limit.
+picture with one bounce fails at once, with a [z](../04-path-tracing/03-proving-it-right.md#the-details) of 66
+where 4.35 is the limit.
 After the repair z is 2.15 without the list and 2.76 with it. Now these tests
 compare with the reference and no longer with each other.
 

@@ -55,11 +55,15 @@
 
 ## Part 4 — Path tracing
 
+{{figure: figures/04-room.png}}
+
 1. [Light from everywhere](04-path-tracing/01-light-from-everywhere.md)
 2. [Following light](04-path-tracing/02-following-light.md)
 3. [Proving it right](04-path-tracing/03-proving-it-right.md)
 
 ## Part 5 — Real time
+
+{{figure: figures/05-court.png}}
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
@@ -72,8 +76,11 @@
 9. [Through the lens](05-real-time/09-through-the-lens.md)
 10. [A street at night](05-real-time/10-a-street-at-night.md)
 11. [Light in the air](05-real-time/11-light-in-the-air.md)
+12. [Steam](05-real-time/12-steam.md)
 
 ## Part 6 — Moving worlds
+
+{{figure: figures/06-four-moments.png}}
 
 1. [Things that move](06-moving-worlds/01-things-that-move.md)
 2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)
