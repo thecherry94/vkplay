@@ -2,6 +2,7 @@
 #pragma once
 
 #include "base/animation.h"
+#include "base/skin.h"
 #include "base/texture_bake.h"
 
 #include <glm/glm.hpp>
@@ -72,6 +73,7 @@ struct NodeData {
     uint32_t mesh = 0, first_instance = 0;
     glm::mat4 world = glm::mat4(1.0f);     // before anything has moved
     uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
+    uint32_t skin = kNoSkin;                 // of ModelData::skins, if it is deformed; its mesh is then its own, in the world
 };
 
 struct ModelData {
@@ -82,9 +84,15 @@ struct ModelData {
     std::vector<TextureData> textures;
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
-    std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last
+    std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last, and of those the deformed ones
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
     AnimationData animation;               // empty if nothing moves
+    // Meshes that are deformed. Skins whose joints never move are not here:
+    // their meshes are ordinary ones, in the shape the joints give them.
+    std::vector<SkinData> skins;
+    std::vector<SkinnedPart> skinned;
+    std::vector<ModelVertex> rest;         // undeformed, for `skinned`
+    std::vector<SkinWeights> weights;      // of each of these
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
 };
 

@@ -219,6 +219,8 @@ struct Loader {
     std::vector<std::jthread> threads;   // last, so that they end before what they use
 
     std::vector<MaterialUse> uses;       // per material of the file, then the default
+    std::vector<bool> skinned_mesh;      // per mesh of the file: some node gives it a skin
+    std::vector<SkinWeights> weights;    // per vertex in out.vertices, if there are skins at all
     std::map<std::pair<uint32_t, std::array<float, 4>>, uint32_t> tinted;   // copies of materials with a vertex colour
     uint64_t tangent_budget = kTangentBudget;
 
@@ -234,7 +236,9 @@ struct Loader {
     bool images_end();
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing = "a vertex attribute");
     bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
-    bool primitive(const cgltf_primitive& source, const char* mesh_name);
+    bool primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned);
+    bool weights_of(const cgltf_primitive& source, const char* mesh_name, std::vector<SkinWeights>& of);
+    bool skins(const std::vector<uint32_t>& moving_of);
     bool animations(std::vector<uint32_t>& pose_of);
     void keep_what_shows();
     void moving_last();
@@ -708,7 +712,30 @@ bool Loader::material_of(const cgltf_primitive& source, const char* mesh_name, u
     return true;
 }
 
-bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
+// On which joints each vertex of the file hangs.
+bool Loader::weights_of(const cgltf_primitive& source, const char* mesh_name, std::vector<SkinWeights>& of)
+{
+    const cgltf_accessor* joints = find_attribute(source, cgltf_attribute_type_joints);
+    const cgltf_accessor* weights_in = find_attribute(source, cgltf_attribute_type_weights);
+    std::vector<float> j_values, w_values;
+    if (!attribute(joints, cgltf_type_vec4, j_values, "the joints of a skin") || !attribute(weights_in, cgltf_type_vec4, w_values, "the weights of a skin")) {
+        return false;
+    }
+    if (find_attribute(source, cgltf_attribute_type_joints, 1)) {
+        warnings.add("more than four joints per vertex: the others are ignored", mesh_name);
+    }
+    if (!joints || !weights_in) {
+        warnings.add("a mesh with a skin says nothing about its joints, all of it hangs on the first", mesh_name);
+        for (SkinWeights& w : of) w.weights[0] = 65535;
+        return true;
+    }
+    bool all = true;
+    for (size_t i = 0; i < of.size(); ++i) all = skin_weights(&j_values[i * 4], &w_values[i * 4], of[i]) && all;
+    if (!all) warnings.add("vertices without usable weights hang on the first joint of their skin", mesh_name);
+    return true;
+}
+
+bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned)
 {
     const MaterialUse& use = uses[source.material ? cgltf_material_index(data, source.material) : data->materials_count];
     uint32_t material = 0;
@@ -762,6 +789,10 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         if (tangents) v.tangent = glm::make_vec4(&t_values[i * 4]);
     }
 
+    std::vector<SkinWeights> skin(skinned ? vertex_count : 0);
+    if (skinned && !weights_of(source, mesh_name, skin)) return false;
+    const std::vector<uint32_t> of_file = skinned ? indices : std::vector<uint32_t>();      // each corner's vertex in the file
+
     if (!normals) {
         // glTF asks for flat shading: every triangle gets its own three
         // vertices with the triangle's own normal.
@@ -793,6 +824,15 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         if (result != TangentResult::Done) tangents_average(vertices, indices);
     }
     out.zero_area_triangles += count_zero_area(vertices, indices);
+    // Vertices may have been split since. Corner by corner it is known where
+    // each comes from; one that no triangle uses may hang anywhere.
+    if (skinned) {
+        std::vector<SkinWeights> split(vertices.size());
+        for (SkinWeights& w : split) w.weights[0] = 65535;
+        for (size_t i = 0; i < indices.size(); ++i) split[indices[i]] = skin[of_file[i]];
+        weights.resize(out.vertices.size());
+        weights.insert(weights.end(), split.begin(), split.end());
+    }
 
     if (out.vertices.size() + vertices.size() > kMaxVertices || out.indices.size() + indices.size() > kMaxVertices * 3) {
         log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
@@ -911,14 +951,147 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
     return true;
 }
 
-// Forgets the movement of nodes that show nothing and carry nothing that
-// does, such as the bones of skins, which we do not draw.
+// book-begin: load-skins
+// Every placed mesh with a skin becomes a mesh of its own, whose vertices are
+// in the world: where the joints put them at the start. If joints move, the
+// undeformed vertices are kept as well. moving_of: which of the moving nodes
+// each node of the file has become; joints all have.
+bool Loader::skins(const std::vector<uint32_t>& moving_of)
+{
+    AnimationData& a = out.animation;
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    animation_worlds(a, 0.0, poses, worlds);
+    std::vector<bool> moves(a.nodes.size());
+    for (size_t i = 0; i < a.nodes.size(); ++i) moves[i] = a.nodes[i].pose != kNoNode || (a.nodes[i].parent != kNoNode && moves[a.nodes[i].parent]);
+
+    std::vector<uint32_t> placed(out.meshes.size());   // how often
+    for (const NodeData& node : out.nodes) ++placed[node.mesh];
+    struct Known {
+        SkinData skin;
+        std::vector<JointMatrix> now;
+        bool moves = false;
+        uint32_t number = kNoSkin;                      // in out.skins
+    };
+    std::vector<std::unique_ptr<Known>> known(data->skins_count);
+    uint32_t in_world = kNoNode;                        // a moving node that never leaves the origin
+    std::vector<ModelVertex> rest;
+    std::vector<uint32_t> corners;
+    for (NodeData& node : out.nodes) {
+        if (node.skin == kNoSkin) continue;
+        const cgltf_skin& source = data->skins[node.skin];
+        std::unique_ptr<Known>& k = known[node.skin];
+        if (!k) {
+            k = std::make_unique<Known>();
+            std::vector<float> matrices;
+            if (!attribute(source.inverse_bind_matrices, cgltf_type_mat4, matrices, "a skin's inverse bind matrix")) return false;
+            if (source.joints_count == 0 || source.joints_count > 65536 || (!matrices.empty() && matrices.size() < source.joints_count * 16)) {
+                log_error("cannot load '{}': a skin with {} joints", name, source.joints_count);
+                return false;
+            }
+            for (size_t i = 0; i < source.joints_count; ++i) {
+                const uint32_t joint = moving_of[cgltf_node_index(data, source.joints[i])];
+                if (joint == kNoNode) {
+                    log_error("cannot load '{}': a skin hangs on a node that is not in the scene", name);
+                    return false;
+                }
+                k->skin.joints.push_back(joint);
+                k->skin.inverse_bind.push_back(matrices.empty() ? glm::mat4(1.0f) : glm::make_mat4(&matrices[i * 16]));
+                k->now.push_back(joint_matrix(worlds[joint], k->skin.inverse_bind.back()));
+                k->moves = k->moves || moves[joint];
+                if (!joint_usable(k->now.back())) {
+                    log_error("cannot load '{}': a joint has an impossible position or size", name);
+                    return false;
+                }
+            }
+            if (k->moves) {
+                k->number = static_cast<uint32_t>(out.skins.size());
+                out.skins.push_back(k->skin);
+            }
+        }
+        const float side = skin_side(k->now);
+        const MeshRange from = out.meshes[node.mesh];
+        const bool copy = placed[node.mesh] > 1 || side < 0.0f;     // somebody else needs it as it is
+        MeshRange to = from;
+        if (copy) to.first_primitive = static_cast<uint32_t>(out.primitives.size());
+        for (uint32_t i = 0; i < from.primitive_count; ++i) {
+            Primitive p = out.primitives[from.first_primitive + i];
+            const auto first = out.vertices.begin() + p.first_vertex;
+            rest.assign(first, first + p.vertex_count);
+            const std::vector<SkinWeights> hangs(weights.begin() + p.first_vertex, weights.begin() + p.first_vertex + p.vertex_count);
+            for (const SkinWeights& w : hangs) {
+                for (const uint16_t joint : w.joints) {
+                    if (joint < k->skin.joints.size()) continue;
+                    log_error("cannot load '{}': a vertex hangs on joint {} of {}", name, joint, k->skin.joints.size());
+                    return false;
+                }
+            }
+            if (copy) {
+                if (out.vertices.size() + p.vertex_count > kMaxVertices || out.indices.size() + p.index_count > kMaxVertices * 3) {
+                    log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
+                    return false;
+                }
+                p.first_vertex = static_cast<uint32_t>(out.vertices.size());
+                out.vertices.insert(out.vertices.end(), rest.begin(), rest.end());
+            }
+            if (side < 0.0f) {
+                // Turned inside out by its joints: the corners the other way
+                // round, and front is front again for everybody.
+                corners.assign(out.indices.begin() + p.first_index, out.indices.begin() + p.first_index + p.index_count);
+                for (size_t c = 0; c + 2 < corners.size(); c += 3) std::swap(corners[c + 1], corners[c + 2]);
+                p.first_index = static_cast<uint32_t>(out.indices.size());
+                out.indices.insert(out.indices.end(), corners.begin(), corners.end());
+            }
+            for (uint32_t v = 0; v < p.vertex_count; ++v) {
+                const ModelVertex there = skin_vertex(rest[v], hangs[v], k->now, side);
+                out.vertices[p.first_vertex + v] = there;
+                p.min = v == 0 ? there.position : glm::min(p.min, there.position);
+                p.max = v == 0 ? there.position : glm::max(p.max, there.position);
+            }
+            const uint32_t number = copy ? static_cast<uint32_t>(out.primitives.size()) : from.first_primitive + i;
+            if (copy) out.primitives.push_back(p);
+            else out.primitives[number] = p;
+            if (k->moves) {
+                out.skinned.push_back({number, k->number, static_cast<uint32_t>(out.rest.size()), side});
+                out.rest.insert(out.rest.end(), rest.begin(), rest.end());
+                out.weights.insert(out.weights.end(), hangs.begin(), hangs.end());
+            }
+        }
+        if (copy) {
+            node.mesh = static_cast<uint32_t>(out.meshes.size());
+            out.meshes.push_back(to);
+        }
+        node.world = glm::mat4(1.0f);
+        node.skin = k->number;
+        node.moving = kNoNode;
+        if (k->moves) {
+            if (in_world == kNoNode) {
+                in_world = static_cast<uint32_t>(a.nodes.size());
+                a.nodes.push_back({});
+            }
+            node.moving = in_world;
+        }
+    }
+    // Joints were taken for moving nodes so that their places are known. What
+    // hangs on one that never moves stands still.
+    for (NodeData& node : out.nodes) {
+        if (node.moving != kNoNode && node.moving < moves.size() && !moves[node.moving]) node.moving = kNoNode;
+    }
+    return true;
+}
+// book-end: load-skins
+
+// Forgets the movement of nodes that show nothing, carry nothing that does,
+// and are no joints of a skin that moves.
 void Loader::keep_what_shows()
 {
     AnimationData& a = out.animation;
     std::vector<bool> shows(a.nodes.size()), moves(a.rest.size());
     for (const NodeData& node : out.nodes) {
         if (node.moving != kNoNode) shows[node.moving] = true;
+    }
+    for (const SkinData& skin : out.skins) {
+        for (const uint32_t joint : skin.joints) shows[joint] = true;
     }
     for (size_t i = a.nodes.size(); i-- > 0;) {       // children before parents
         if (!shows[i]) continue;
@@ -937,6 +1110,9 @@ void Loader::keep_what_shows()
     for (NodeData& node : out.nodes) {
         if (node.moving != kNoNode) node.moving = number[node.moving];
     }
+    for (SkinData& skin : out.skins) {
+        for (uint32_t& joint : skin.joints) joint = number[joint];
+    }
     for (AnimationClip& clip : a.clips) std::erase_if(clip.channels, [&](const AnimationChannel& c) { return !moves[c.pose]; });
     std::erase_if(a.clips, [](const AnimationClip& clip) { return clip.channels.empty(); });
     if (a.clips.empty()) a = {};
@@ -945,10 +1121,11 @@ void Loader::keep_what_shows()
 // book-begin: moving-last
 // Numbers the objects so that all that can move come last: whatever is kept
 // for moving things only is then one piece, and one comparison tells which
-// is which.
+// is which. Among them the deformed ones come last, for the same reason.
 void Loader::moving_last()
 {
-    std::stable_partition(out.nodes.begin(), out.nodes.end(), [](const NodeData& n) { return n.moving == kNoNode; });
+    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : n.skin == kNoSkin ? 1 : 2; };
+    std::stable_sort(out.nodes.begin(), out.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
     out.instances.clear();
     for (NodeData& node : out.nodes) {
         const auto [first, count] = out.meshes[node.mesh];
@@ -978,7 +1155,14 @@ bool Loader::scene()
     out.vertices.reserve(std::min(vertices, bytes / 12));   // a position is at least that, in all but odd files
     out.indices.reserve(std::min(indices, bytes));
 
-    if (data->skins_count > 0) warnings.add("skins are ignored; the mesh keeps the shape it has in the file", data->skins[0].name);
+    skinned_mesh.resize(data->meshes_count);
+    std::vector<bool> is_joint(data->nodes_count);
+    for (size_t i = 0; i < data->nodes_count; ++i) {
+        const cgltf_node& node = data->nodes[i];
+        if (!node.skin || !node.mesh) continue;
+        skinned_mesh[cgltf_mesh_index(data, node.mesh)] = true;
+        for (size_t k = 0; k < node.skin->joints_count; ++k) is_joint[cgltf_node_index(data, node.skin->joints[k])] = true;
+    }
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
         const uint32_t first = static_cast<uint32_t>(out.primitives.size());
@@ -990,7 +1174,7 @@ bool Loader::scene()
                 continue;
             }
             if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
-            if (!primitive(source, mesh_name.c_str())) return false;
+            if (!primitive(source, mesh_name.c_str(), skinned_mesh[i])) return false;
         }
         out.meshes.push_back({first, static_cast<uint32_t>(out.primitives.size()) - first});
     }
@@ -1006,6 +1190,8 @@ bool Loader::scene()
         uint32_t moving;                // the parent's number among the moving nodes
     };
     std::vector<Visit> stack;
+    std::vector<uint32_t> moving_of(data->nodes_count, kNoNode);
+    bool any_skin = false;
     const glm::mat4 origin(1.0f);
     if (const cgltf_scene* s = data->scene ? data->scene : data->scenes_count ? &data->scenes[0] : nullptr) {
         for (size_t i = s->nodes_count; i-- > 0;) stack.push_back({s->nodes[i], origin, kNoNode});
@@ -1020,7 +1206,7 @@ bool Loader::scene()
         glm::mat4 local;
         cgltf_node_transform_local(node, &local[0][0]);
         const glm::mat4 world = parent * local;
-        if (const uint32_t pose = pose_of[cgltf_node_index(data, node)]; pose != kNoNode || moving != kNoNode) {
+        if (const uint32_t pose = pose_of[cgltf_node_index(data, node)]; pose != kNoNode || moving != kNoNode || is_joint[cgltf_node_index(data, node)]) {
             if (out.animation.nodes.size() == kMaxInstances) {
                 log_error("cannot load '{}': more than {} moving objects", name, kMaxInstances);
                 return false;
@@ -1029,6 +1215,7 @@ bool Loader::scene()
             const glm::mat4 above = moving == kNoNode ? parent : origin;
             out.animation.nodes.push_back({moving, pose, pose == kNoNode ? above * local : above});
             moving = static_cast<uint32_t>(out.animation.nodes.size() - 1);
+            moving_of[cgltf_node_index(data, node)] = moving;
         }
         if (node->mesh) {
             for (int i = 0; i < 16; ++i) {
@@ -1043,7 +1230,9 @@ bool Loader::scene()
                 log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                 return false;
             }
-            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving});
+            const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
+            any_skin = any_skin || (skin != kNoSkin && count > 0);
+            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
             for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
         }
         for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world, moving});
@@ -1052,9 +1241,10 @@ bool Loader::scene()
         log_error("cannot load '{}': there is nothing to show in it", name);
         return false;
     }
+    if (any_skin && !skins(moving_of)) return false;
     if (!out.animation.nodes.empty() || !out.animation.clips.empty()) {
         keep_what_shows();
-        if (!out.animation.nodes.empty()) moving_last();
+        if (!out.animation.nodes.empty() || any_skin) moving_last();
         // The matrices of what stands above a moving node are not from a key.
         if (const std::string problem = animation_problem(out.animation); !problem.empty()) {
             log_error("cannot load '{}': {}", name, problem);
@@ -1148,6 +1338,11 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
              out.textures.size(), ms(start, parsed_at), ms(parsed_at, geometry_at), ms(geometry_at, images_at));
     for (const AnimationClip& clip : out.animation.clips) log_info("animation '{}': {:.2f} s, {} channels", clip.name, clip.length, clip.channels.size());
     if (out.moving_instances > 0) log_info("{} of {} instances can move", out.moving_instances, out.instances.size());
+    if (!out.skins.empty()) {
+        size_t joints = 0;
+        for (const SkinData& skin : out.skins) joints += skin.joints.size();
+        log_info("{} parts of meshes are deformed by {} joints, {} vertices", out.skinned.size(), joints, out.rest.size());
+    }
     if (pictures.bake) {
         size_t total = 0;
         for (const TextureData& t : out.textures) total += t.baked.bytes.size();

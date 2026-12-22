@@ -39,6 +39,7 @@ add_library(vkplay_base STATIC
     model_data.cpp
     motion.cpp
     moving.cpp
+    skin.cpp
     night_sky.cpp
     ngx.cpp
     opacity.cpp
@@ -136,6 +137,10 @@ set_tests_properties(texture_bake PROPERTIES TIMEOUT 120)
 add_executable(test_shader_capabilities tests/test_shader_capabilities.cpp)
 target_link_libraries(test_shader_capabilities PRIVATE vkplay_base)
 add_test(NAME shader_capabilities COMMAND test_shader_capabilities ${CMAKE_BINARY_DIR}/shaders)
+
+add_executable(test_skin tests/test_skin.cpp)
+target_link_libraries(test_skin PRIVATE vkplay_base)
+add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 
 add_executable(test_moving tests/test_moving.cpp)
 target_link_libraries(test_moving PRIVATE vkplay_base)

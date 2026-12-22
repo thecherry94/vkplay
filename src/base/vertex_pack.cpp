@@ -92,6 +92,14 @@ glm::ivec2 octahedral_nearest(glm::vec3 n, glm::ivec2 most)
 }
 // book-end: octahedral-nearest
 
+void pack_directions(const ModelVertex& v, uint32_t* to)
+{
+    to[0] = pack_pair(octahedral_nearest(v.normal, {32767, 32767}));
+    // The side of the bitangent takes one bit from the tangent.
+    const glm::ivec2 t = octahedral_nearest(glm::vec3(v.tangent), {32767, 16383});
+    to[1] = pack_pair({t.x, t.y * 2 + (v.tangent.w < 0.0f ? 1 : 0)});
+}
+
 bool vertices_pack(const ModelData& data, PackedVertices& out)
 {
     out = {};
@@ -131,10 +139,7 @@ bool vertices_pack(const ModelData& data, PackedVertices& out)
         uint32_t* to = out.words.data() + part.first_attribute;
         for (uint32_t i = 0; i < p.vertex_count; ++i, to += part.attribute_words()) {
             const ModelVertex& v = data.vertices[p.first_vertex + i];
-            to[0] = pack_pair(octahedral_nearest(v.normal, {32767, 32767}));
-            // The side of the bitangent takes one bit from the tangent.
-            const glm::ivec2 t = octahedral_nearest(glm::vec3(v.tangent), {32767, 16383});
-            to[1] = pack_pair({t.x, t.y * 2 + (v.tangent.w < 0.0f ? 1 : 0)});
+            pack_directions(v, to);
             if (part.wide_uv) {
                 to[2] = std::bit_cast<uint32_t>(v.u);
                 to[3] = std::bit_cast<uint32_t>(v.v);

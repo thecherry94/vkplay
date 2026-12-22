@@ -40,6 +40,9 @@ ModelVertex vertex_unpack(const PackedVertices& packed, const Primitive& primiti
 // every index of every triangle to the words that would be read.
 std::string vertices_problem(const ModelData& data, const PackedVertices& packed);
 
+// Words 0 and 1 of the attributes: normal and tangent.
+void pack_directions(const ModelVertex& v, uint32_t* to);
+
 // A unit vector as two whole numbers: x in -most.x to most.x, y likewise. Of
 // the four possible roundings the one that ends up nearest.
 glm::ivec2 octahedral_nearest(glm::vec3 n, glm::ivec2 most);
