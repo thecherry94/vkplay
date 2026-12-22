@@ -17,3 +17,26 @@ target_link_libraries(make_path_scene PRIVATE vkplay_base)
 # Numbers about glTF files: counts, loading time, how tangents compare.
 add_executable(model_stats model_stats.cpp)
 target_link_libraries(model_stats PRIVATE vkplay_base)
+
+# assets/models/showcase: "the dyer's court", our own scene for pictures.
+add_executable(make_showcase make_showcase.cpp mesh_builder.cpp showcase_textures.cpp)
+target_link_libraries(make_showcase PRIVATE vkplay_base stb)
+
+# A picture of any glTF file without a GPU, for building scenes.
+add_executable(preview_model preview_model.cpp ray_scene.cpp)
+target_link_libraries(preview_model PRIVATE vkplay_base)
+
+add_executable(check_showcase check_showcase.cpp mesh_builder.cpp ray_scene.cpp)
+target_link_libraries(check_showcase PRIVATE vkplay_base)
+set(showcase ${CMAKE_SOURCE_DIR}/assets/models/showcase)
+file(MAKE_DIRECTORY ${TEST_OUT}/runs/showcase)
+add_test(NAME showcase_scene COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+set_tests_properties(showcase_scene PROPERTIES TIMEOUT 300)
+# The check itself, on a scene damaged on purpose. In release builds only:
+# unoptimised, each run takes about a minute.
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    foreach(damage leak crack inside_out coplanar texture)
+        add_test(NAME showcase_check_catches_${damage}
+            COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+    endforeach()
+endif()

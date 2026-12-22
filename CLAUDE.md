@@ -309,6 +309,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
+| `tools/` | Small programs that produce committed files |
+| `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
+| `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
 | `cmake/Dlss.cmake` | Downloads the DLSS files (63 MB, once, into `build/`) |
