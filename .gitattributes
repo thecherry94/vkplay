@@ -4,3 +4,4 @@
 *.glb binary
 *.bin binary
 *.jpg binary
+*.pfm binary
