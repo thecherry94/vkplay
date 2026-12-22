@@ -215,7 +215,20 @@ sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
 GAP: the same on the Intel GPU.
 
-GAP: GPU time of the pass `upscale`, and of a whole frame at 0.5, 0.67 and 1.
+GPU time in milliseconds (median of 200 frames, the dyer's court at 1920x1080
+with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
+
+| | G-buffer | Light | Upscaling | Frame |
+|---|---|---|---|---|
+| no upscaler | 0.81 | 1.27 |  | 2.17 |
+| ours, full size | 0.84 | 1.39 | 0.60 | 2.94 |
+| ours, half | 0.48 | 0.34 | 0.49 | 1.45 |
+| DLSS, full size | 1.25 | 1.38 | 1.92 | 4.68 |
+| DLSS, quality (1280x720) | 0.89 | 0.63 | 1.84 | 3.54 |
+| DLSS, performance (960x540) | 0.73 | 0.40 | 2.32 | 3.52 |
+
+Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
+more than it saves; with path-traced light it is the other way round.
 
 GAP: figures: the rails and the wall without, with, and at half size; the
 trail of mistake 42.

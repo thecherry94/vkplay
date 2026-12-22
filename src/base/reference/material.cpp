@@ -181,7 +181,8 @@ namespace {
 double boundary_share(const Surface& s, const MaterialRules& rules)
 {
     if (rules.lambert) return 0.0;
-    const bool second_lobe = rules.multi_scatter == MultiScatter::KullaConty || rules.multi_scatter == MultiScatter::Renderer;
+    const bool second_lobe = rules.multi_scatter == MultiScatter::KullaConty ||
+                             (rules.multi_scatter == MultiScatter::Renderer && s.roughness > 0.15);
     return s.metallic >= 1.0 && !second_lobe ? 1.0 : 0.5;
 }
 

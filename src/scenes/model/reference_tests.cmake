@@ -30,11 +30,18 @@ function(pathtrace_picture test name file)
     set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} RUN_SERIAL ON TIMEOUT 120)
 endfunction()
 
+# Texture units turn sRGB into linear light with a limited precision, each GPU
+# its own. Seen: 188 becomes 0.5039 instead of 0.5029 on the RTX 2000 Ada, 128
+# becomes 0.2163 instead of 0.2159 on the Intel GPU, 0.2 % too much. The scenes
+# with colour textures are allowed that and a little more.
+set(PATHTRACE_ALLOWANCE_floor --allowance 0.0025)
+set(PATHTRACE_ALLOWANCE_sheet --allowance 0.0025)
+
 # Each scene: the renderer's picture must be the reference but for noise.
 foreach(name ${REFERENCE_SCENES})
     set(file ${TEST_OUT}/pathtrace_${name}.pfm)
     pathtrace_picture(pathtrace_${name} ${name} ${file})
-    add_test(NAME pathtrace_${name}_is_right COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name})
+    add_test(NAME pathtrace_${name}_is_right COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} ${PATHTRACE_ALLOWANCE_${name}})
     set_tests_properties(pathtrace_${name}_is_right PROPERTIES FIXTURES_REQUIRED pathtrace_${name})
 endforeach()
 
@@ -48,7 +55,7 @@ foreach(pair ${PATHTRACE_MISTAKES})
     list(GET pair 1 name)
     set(file ${TEST_OUT}/pathtrace_break_${mistake}.pfm)
     pathtrace_picture(pathtrace_break_${mistake} ${name} ${file} --set break=${mistake})
-    add_test(NAME pathtrace_break_${mistake}_is_caught COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name})
+    add_test(NAME pathtrace_break_${mistake}_is_caught COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} ${PATHTRACE_ALLOWANCE_${name}})
     set_tests_properties(pathtrace_break_${mistake}_is_caught PROPERTIES FIXTURES_REQUIRED pathtrace_break_${mistake}
         PASS_REGULAR_EXPRESSION "pictures DIFFER")   # not merely unreadable
 endforeach()
