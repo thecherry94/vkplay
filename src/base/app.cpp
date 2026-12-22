@@ -8,6 +8,7 @@
 #include "base/headless.h"
 #include "base/image_io.h"
 #include "base/log.h"
+#include "base/platform.h"
 #include "base/presenter.h"
 #include "base/selftest.h"
 #include "base/ui.h"
@@ -17,11 +18,18 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <format>
+#include <fstream>
 #include <vector>
 
 namespace {
 
 constexpr double kFixedTimeStep = 1.0 / 60.0;
+#ifdef NDEBUG
+constexpr bool kDebugBuild = false;
+#else
+constexpr bool kDebugBuild = true;
+#endif
 
 // Fly camera controls.
 constexpr float kLookDegreesPerPixel = 0.1f;
@@ -247,6 +255,14 @@ bool run_benchmark(App& app)
     const float dt = static_cast<float>(kFixedTimeStep);
     log_info("benchmark: {} frames after {} to warm up", app.options.frames, Benchmark::kWarmupFrames);
 
+    // Better now than after the run.
+    if (!std::ofstream(app.options.benchmark_path, std::ios::app)) {
+        log_error("cannot write '{}'", app.options.benchmark_path);
+        return false;
+    }
+    std::string settings;
+    for (const Setting& s : app.options.settings) settings += std::format("{}{}={}", settings.empty() ? "" : " ", s.name, s.value);
+
     Benchmark benchmark;
     Clock::time_point start = Clock::now();
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
@@ -268,6 +284,9 @@ bool run_benchmark(App& app)
                                 .gpu = app.gpu.name,
                                 .scene = app.options.scene,
                                 .camera = format_camera_pose(app.camera),
+                                .model = path_text(path_from_text(app.options.model).filename()),
+                                .settings = settings,
+                                .build = std::string(kDebugBuild ? "debug" : "release") + (app.gpu.messenger ? "+validation" : ""),
                                 .width = app.options.width,
                                 .height = app.options.height,
                                 .wall_ms_per_frame = elapsed.count() / app.options.frames,
@@ -415,13 +434,8 @@ int app_run(const Options& options, Scene& scene)
         return 1;
     }
 
-#ifdef NDEBUG
-    const bool debug_build = false;
-#else
-    const bool debug_build = true;
-#endif
     const GpuDesc desc = {
-        .validate = options.validate || debug_build,
+        .validate = options.validate || kDebugBuild,
         .validate_required = options.validate,
         .present = !headless,
         .selector = options.gpu,

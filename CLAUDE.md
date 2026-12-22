@@ -177,7 +177,12 @@ small module (plain structs, free functions); no structure ahead of need.
 - Image checks assert colours at world points and find the pixels with the
   renderer's own camera maths (see `src/scenes/shapes/check_shapes.cpp`).
   When a check fails, look at the PNG before changing code: the test may
-  be the one that is wrong.
+  be the one that is wrong. A new shading feature needs an object in the
+  test scene (`tools/make_test_model.cpp`) that shows it; break the feature
+  on purpose once and see the test fail.
+- Files from outside (models, images) are untrusted: check ranges before
+  reading, never let an exception leave a thread, use `path_text` and
+  `read_file` from `platform.h` instead of `path.string()`.
 - Third-party interfaces that change between releases (Dear ImGui's
   backends above all): read the header of the pinned version before
   writing against it.
@@ -285,6 +290,12 @@ From step 2:
 - Rough metals come out too dark (single scattering only; a white metal of
   roughness 1 returns 0.31 of the light straight on). Correct it in step 4,
   where the path tracer is the reference.
+- No test notices a wrong barrier on the HDR image between frames, or per-
+  frame data shared between slots; validation does not see either.
+- Vertex colours are ignored with a warning; indices stored sparsely are
+  refused.
+- Command-line paths outside the system code page do not work on Windows
+  (names inside glTF files do).
 - Computed tangents are averaged, not MikkTSpace. A second texture
   coordinate set and texture transforms are ignored with a warning; blended
   materials are drawn opaque; animations are ignored.

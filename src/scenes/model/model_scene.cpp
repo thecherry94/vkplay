@@ -11,6 +11,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -262,6 +263,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     }
     // book-end: draw-loop
+
+    if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
 
     // Last, so that it is only shaded where nothing covers it.
     vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_);

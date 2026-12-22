@@ -87,7 +87,10 @@ rough gold, smooth red, rough red, no material. Above them a normal map
 whose quarters lean right, left, up and down, and the same panel
 mirrored. The upper-left quarter is bright in both panels, because the
 one that leaned left now leans right. Between them a sheet with holes in
-front of a glowing square.
+front of a glowing square, and at the right a square flattened to
+nothing along its normal. The top row: half in the sky's shadow
+(occlusion), a glowing strip, a normal map of strength zero, one on a
+mirrored tangent, a squashed sphere, and a texture repeated twice.
 
 `model_lit_content` asserts all of this by colour. `model_roughness` and
 `model_metallic` render the material values themselves (`--set view=3`)
@@ -104,6 +107,19 @@ but the feature was not enabled. Slang compiles `discard` to the newer
 texture filtering still works. As with the vertex index in step 0, the
 shader compiler decides which device features are needed, and only
 validation says so.
+
+**Tests that saw almost nothing.** A reviewer broke the renderer on
+purpose in 21 ways, one at a time: the light from the sky removed or
+doubled, occlusion and emission ignored, back faces lit from the wrong
+side, exposure without effect. The first set of tests noticed 3. Some
+assertions were too loose ("brighter than"), but more often the scene
+simply contained nothing that would show the fault. The top row, the
+view from behind and the exposure comparison were added for that.
+
+**A flattened object was black.** Exported scenes contain planes scaled
+to zero along their normal. The usual matrix for transforming normals is
+the inverse transpose, and such an object has no inverse. The *cofactor
+matrix* gives the same directions and always exists.
 
 ## Further reading
 

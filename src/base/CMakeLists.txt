@@ -66,8 +66,7 @@ add_test(NAME view_culling COMMAND test_frustum)
 
 add_executable(test_model_data tests/test_model_data.cpp)
 target_link_libraries(test_model_data PRIVATE vkplay_base)
-file(MAKE_DIRECTORY ${TEST_OUT}/runs/model_loader)
-add_test(NAME model_loader COMMAND test_model_data WORKING_DIRECTORY ${TEST_OUT}/runs/model_loader)
+add_test(NAME model_loader COMMAND test_model_data ${TEST_OUT}/runs/model_loader)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang)

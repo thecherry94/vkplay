@@ -33,6 +33,9 @@ void benchmark_add(Benchmark& benchmark, std::span<const PassTime> times);
 
 struct BenchmarkInfo {
     std::string gpu, scene, camera;
+    std::string model;      // file name, without the folder
+    std::string settings;   // --set values as given
+    std::string build;      // "release" or "debug", and "+validation"
     uint32_t width = 0, height = 0;
     double wall_ms_per_frame = 0.0;   // elapsed time / frames: CPU and GPU together
 };

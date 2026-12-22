@@ -164,6 +164,11 @@ foreach(frames 20 1)
     set_tests_properties(benchmark_${frames}_json PROPERTIES FIXTURES_REQUIRED benchmark_${frames})
 endforeach()
 
+# The comparison script: equal results pass, a slower pass and another model
+# do not.
+add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/benchmark_compare
+    -P ${CMAKE_SOURCE_DIR}/tests/benchmark_compare_test.cmake)
+
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 ARGS --scene shapes --validate --selftest)
 set_tests_properties(selftest PROPERTIES RUN_SERIAL ON)   # a visible window, one at a time

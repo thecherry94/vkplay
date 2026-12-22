@@ -2,10 +2,35 @@
 
 #include <windows.h>
 
+#include <fstream>
+
 std::filesystem::path executable_dir()
 {
     wchar_t buffer[MAX_PATH * 4];
     const DWORD length = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
     if (length == 0 || length == std::size(buffer)) return std::filesystem::current_path();
     return std::filesystem::path(buffer).parent_path();
+}
+
+std::string path_text(const std::filesystem::path& path)
+{
+    const std::u8string text = path.u8string();
+    return {text.begin(), text.end()};
+}
+
+std::filesystem::path path_from_text(std::string_view utf8)
+{
+    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+bool read_file(const std::filesystem::path& file, std::vector<uint8_t>& out)
+{
+    std::ifstream in(file, std::ios::binary | std::ios::ate);
+    if (!in) return false;
+    const std::streamoff size = in.tellg();
+    if (size < 0) return false;
+    out.resize(static_cast<size_t>(size));
+    in.seekg(0);
+    in.read(reinterpret_cast<char*>(out.data()), size);
+    return static_cast<bool>(in);
 }

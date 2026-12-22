@@ -63,9 +63,10 @@ bool benchmark_report(const Benchmark& benchmark, const BenchmarkInfo& info, con
     log_info("  whole program: {:.3f} ms per frame", info.wall_ms_per_frame);
 
     std::ofstream out(file, std::ios::binary);
-    out << std::format("{{\n  \"gpu\": {},\n  \"scene\": {},\n  \"camera\": {},\n  \"width\": {},\n  \"height\": {},\n"
+    out << std::format("{{\n  \"gpu\": {},\n  \"build\": {},\n  \"scene\": {},\n  \"model\": {},\n  \"settings\": {},\n  \"camera\": {},\n  \"width\": {},\n  \"height\": {},\n"
                        "  \"frames\": {},\n  \"wall_ms_per_frame\": {:.6f},\n  \"passes\": [\n{}\n  ]\n}}\n",
-                       json_string(info.gpu), json_string(info.scene), json_string(info.camera), info.width,
+                       json_string(info.gpu), json_string(info.build), json_string(info.scene),
+                       json_string(info.model), json_string(info.settings), json_string(info.camera), info.width,
                        info.height, benchmark.passes.front().samples.size(), info.wall_ms_per_frame, passes);
     out.close();
     if (!out) {

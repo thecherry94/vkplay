@@ -21,7 +21,7 @@ struct GpuMaterial {
 // Must match Instance in shaders/scene_data.slang.
 struct GpuInstance {
     glm::mat4 world;
-    glm::mat4 normal;                  // inverse transpose of world: turns normals correctly under uneven scaling
+    glm::mat4 normal;                  // turns normals (inverse transpose of world, unscaled), also under uneven scaling
 };
 
 // One draw call.

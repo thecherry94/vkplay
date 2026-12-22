@@ -5,6 +5,7 @@ struct Query {
     float4 v_roughness;     // xyz: to the viewer, w: roughness
     float4 l_metallic;      // xyz: to the light, w: metallic
     float4 base_color;
+    float4 n;
 };
 struct Push {
     Query* queries;
@@ -21,7 +22,7 @@ Surface surface_of(Query q)
     s.base_color = q.base_color.rgb;
     s.metallic = q.l_metallic.w;
     s.roughness = q.v_roughness.w;
-    s.n = float3(0, 0, 1);
+    s.n = q.n.xyz;
     return s;
 }
 

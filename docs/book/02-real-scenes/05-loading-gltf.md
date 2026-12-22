@@ -48,8 +48,9 @@ has a defined fallback.
 
 **What a file may get wrong.** A file from the internet is untrusted
 input. An index pointing past the last vertex would make the GPU read
-foreign memory. Everything is checked before use, and an extension the
-file declares as *required* but we lack is an error, not a guess.
+foreign memory. Every range is checked before anything is read, and an
+extension the file declares as *required* but we lack is an error, not a
+guess.
 
 **Speed.** Unpacking PNG and JPEG takes most of the loading time. The
 pictures are independent, so up to eight threads share them.
@@ -64,6 +65,10 @@ Tangents:
 
 {{code: src/base/model_data.cpp#tangents}}
 
+Checking ranges with numbers one cannot trust:
+
+{{code: src/base/model_data.cpp#ranges}}
+
 The parsing of the file format itself is done by `cgltf`.
 
 ## Checking it
@@ -72,13 +77,33 @@ The parsing of the file format itself is done by `cgltf`.
 (`tools/make_test_model`), in which every object is there to be tested:
 a node inside a turned parent, a mirrored one, one without a material,
 one without normals. The `.gltf` and `.glb` versions must give identical
-vertices. Seven broken files must be refused: missing, empty, not JSON,
-an index out of range, an unknown required extension, cut in half, and
-nothing but a header.
+vertices. Broken files must be refused with a reason: missing, empty,
+cut in half, an index out of range, an unknown extension, sizes and
+counts chosen to overflow. Unusual but valid ones must load: sparse data,
+and an image named 日本.png written in three different ways.
 
 ## What went wrong
 
-Nothing in the result. A limit to know: our tangents are a simple
+**A file could crash the program.** The first version relied on the
+parser library's own validation, which computes offset + stride ×
+(count − 1) + size. A reviewer wrote a file with a stride of 2⁶²; the
+sum overflowed, came out small, the check passed, and the program read
+memory that was not its own. A count of 10¹⁸ asked for more memory than
+exists and ended the program without a message. The check above never
+adds or multiplies a number from the file before knowing it is small.
+
+**A valid file could too.** A texture called 日本.png crashed the loader
+on Windows. Converting a path to the system's old 8-bit text throws an
+exception when a character does not fit, and an exception leaving a
+worker thread ends the program. File names are now UTF-8 throughout, and
+the threads catch what goes wrong inside them.
+
+**Data that was silently nothing.** glTF can store an attribute as "all
+zero except these few" (*sparse*). The function used to read single
+values returns failure for that, the failure was ignored, and the object
+vanished without a word.
+
+A limit to know: our tangents are a simple
 average. Modelling tools bake normal maps against a specific algorithm
 (MikkTSpace), and where a file omits its tangents, ours can differ
 slightly along texture seams.

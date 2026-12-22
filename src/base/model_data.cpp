@@ -2,6 +2,7 @@
 
 #include "base/image_io.h"
 #include "base/log.h"
+#include "base/platform.h"
 
 #define CGLTF_IMPLEMENTATION
 #ifdef _MSC_VER
@@ -12,11 +13,14 @@
 #pragma warning(pop)
 #endif
 
+#include <glm/gtc/type_ptr.hpp>
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <map>
 #include <memory>
 #include <span>
@@ -44,18 +48,84 @@ const char* result_text(cgltf_result result)
     }
 }
 
+// cgltf opens files through these, so names work in any language. Paths
+// arrive as UTF-8.
+cgltf_result open_file(const cgltf_memory_options*, const cgltf_file_options*, const char* path, cgltf_size* size, void** data)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_file(path_from_text(path), bytes)) return cgltf_result_file_not_found;
+    if (size && *size > bytes.size()) return cgltf_result_data_too_short;   // a size asked for
+    *data = std::malloc(std::max<size_t>(bytes.size(), 1));
+    if (!*data) return cgltf_result_out_of_memory;
+    if (!bytes.empty()) std::memcpy(*data, bytes.data(), bytes.size());
+    if (size && *size == 0) *size = bytes.size();
+    return cgltf_result_success;
+}
+
+void close_file(const cgltf_memory_options*, const cgltf_file_options*, void* data)
+{
+    std::free(data);
+}
+
+// book-begin: ranges
+// `count` items of `size` bytes, `stride` apart, starting at `offset`: do
+// they lie inside `available` bytes? The obvious formula, offset + stride *
+// (count - 1) + size, can overflow and come out small, so nothing here
+// multiplies or adds a number from the file before it is known to be small.
+bool fits(size_t offset, size_t stride, size_t count, size_t size, size_t available)
+{
+    if (count == 0) return true;
+    if (offset > available || size > available - offset) return false;
+    return count == 1 || (stride > 0 && count - 1 <= (available - offset - size) / stride);
+}
+
+// Whether every accessor stays inside its data. Also limits those that have
+// no data (they mean "all zero"), whose count would otherwise decide how
+// much memory we ask for.
+const char* find_range_error(const cgltf_data& data)
+{
+    constexpr size_t kMaxCount = 1u << 26;   // 67 million
+    for (size_t i = 0; i < data.buffer_views_count; ++i) {
+        const cgltf_buffer_view& view = data.buffer_views[i];
+        if (!view.buffer || !view.buffer->data) return "a buffer has no data";
+        if (!fits(view.offset, 0, 1, view.size, view.buffer->size)) return "a buffer view reaches past its buffer";
+    }
+    for (size_t i = 0; i < data.accessors_count; ++i) {
+        const cgltf_accessor& a = data.accessors[i];
+        const size_t size = cgltf_calc_size(a.type, a.component_type);
+        if (size == 0) return "an accessor has an unknown type";
+        if (a.count > kMaxCount) return "an accessor is unreasonably large";
+        if (a.buffer_view && !fits(a.offset, a.stride, a.count, size, a.buffer_view->size)) {
+            return "an accessor reaches past its buffer view";
+        }
+        if (a.is_sparse) {
+            const cgltf_accessor_sparse& s = a.sparse;
+            const size_t index_size = cgltf_component_size(s.indices_component_type);
+            if (!s.indices_buffer_view || !s.values_buffer_view || index_size == 0 || s.count > a.count ||
+                !fits(s.indices_byte_offset, index_size, s.count, index_size, s.indices_buffer_view->size) ||
+                !fits(s.values_byte_offset, size, s.count, size, s.values_buffer_view->size)) {
+                return "a sparse accessor reaches past its data";
+            }
+        }
+    }
+    return nullptr;
+}
+// book-end: ranges
+
 struct Loader {
     fs::path file;
+    std::string name;   // of the file, for messages
     cgltf_data* data = nullptr;
     ModelData& out;
 
     // (image, srgb, wrap u, wrap v, nearest) -> index in out.textures
     std::map<std::tuple<const cgltf_image*, bool, int, int, bool>, int> texture_index;
-    std::vector<const cgltf_image*> texture_images;   // source of each texture
+    std::vector<cgltf_image*> texture_images;   // source of each texture
 
     int texture(const cgltf_texture_view& view, bool srgb);
     void materials();
     bool images();
+    bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values);
     bool primitive(const cgltf_primitive& source, const char* mesh_name);
     bool scene();
 };
@@ -71,15 +141,19 @@ SamplerDesc::Wrap wrap_mode(cgltf_wrap_mode mode)
 // because the GPU decodes one and not the other.
 int Loader::texture(const cgltf_texture_view& view, bool srgb)
 {
-    if (!view.texture || !view.texture->image) return -1;
+    if (!view.texture) return -1;
+    if (!view.texture->image) {
+        log_warn("{}: a texture has no PNG or JPEG image; ignored", name);
+        return -1;
+    }
     if (view.texcoord != 0 || view.has_transform) {
-        log_warn("{}: a second texture coordinate set or a texture transform is ignored", file.string());
+        log_warn("{}: a second texture coordinate set or a texture transform is ignored", name);
     }
     SamplerDesc sampler;
     if (const cgltf_sampler* s = view.texture->sampler) {
         sampler = {wrap_mode(s->wrap_s), wrap_mode(s->wrap_t), s->mag_filter == cgltf_filter_type_nearest};
     }
-    const cgltf_image* image = view.texture->image;
+    cgltf_image* image = view.texture->image;
     const auto key = std::make_tuple(image, srgb, int(sampler.u), int(sampler.v), sampler.nearest);
     const auto [it, added] = texture_index.try_emplace(key, static_cast<int>(out.textures.size()));
     if (added) {
@@ -114,7 +188,7 @@ void Loader::materials()
         m.alpha_cutoff = source.alpha_cutoff;
         m.double_sided = source.double_sided != 0;
         if (source.alpha_mode == cgltf_alpha_mode_blend) {
-            log_warn("{}: material '{}' is transparent; drawn opaque", file.string(), source.name ? source.name : "");
+            log_warn("{}: material '{}' is transparent; drawn opaque", name, source.name ? source.name : "");
         }
         out.materials.push_back(m);
     }
@@ -122,12 +196,12 @@ void Loader::materials()
 }
 
 // Decodes one picture, wherever it is stored.
-bool decode_image(const fs::path& gltf_file, const cgltf_image& image, TextureData& out)
+bool decode_image(const fs::path& gltf_file, cgltf_image& image, TextureData& out)
 {
-    const char* name = image.name ? image.name : image.uri && std::strlen(image.uri) < 200 ? image.uri : "(embedded)";
+    const char* label = image.name ? image.name : image.uri && std::strlen(image.uri) < 200 ? image.uri : "(embedded)";
     if (image.buffer_view) {
         const uint8_t* bytes = cgltf_buffer_view_data(image.buffer_view);
-        return bytes && read_image_memory(bytes, image.buffer_view->size, name, out.width, out.height, out.rgba);
+        return bytes && read_image_memory(bytes, image.buffer_view->size, label, out.width, out.height, out.rgba);
     }
     if (!image.uri) return false;
     if (std::strncmp(image.uri, "data:", 5) == 0) {
@@ -140,14 +214,13 @@ bool decode_image(const fs::path& gltf_file, const cgltf_image& image, TextureDa
         const cgltf_options options = {};
         void* bytes = nullptr;
         if (cgltf_load_buffer_base64(&options, size, text, &bytes) != cgltf_result_success) return false;
-        const bool ok = read_image_memory(static_cast<const uint8_t*>(bytes), size, name, out.width, out.height, out.rgba);
+        const bool ok = read_image_memory(static_cast<const uint8_t*>(bytes), size, label, out.width, out.height, out.rgba);
         std::free(bytes);
         return ok;
     }
-    std::string uri = image.uri;   // UTF-8 with %20 and the like
-    uri.resize(cgltf_decode_uri(uri.data()));
-    return read_image(gltf_file.parent_path() / fs::path(std::u8string(uri.begin(), uri.end())), out.width, out.height,
-                      out.rgba);
+    std::string uri = image.uri;
+    uri.resize(cgltf_decode_uri(uri.data()));      // %20 and the like; the result is UTF-8
+    return read_image(gltf_file.parent_path() / path_from_text(uri), out.width, out.height, out.rgba);
 }
 
 // Unpacking PNG and JPEG is most of the loading time and each picture is
@@ -158,7 +231,13 @@ bool Loader::images()
     std::atomic<bool> ok = true;
     const auto work = [&] {
         for (size_t i = next++; i < out.textures.size(); i = next++) {
-            if (!decode_image(file, *texture_images[i], out.textures[i])) ok = false;
+            // An exception leaving a thread would end the program.
+            try {
+                if (!decode_image(file, *texture_images[i], out.textures[i])) ok = false;
+            } catch (const std::exception& e) {
+                log_error("{}: a texture cannot be loaded: {}", name, e.what());
+                ok = false;
+            }
         }
     };
     const size_t count = std::clamp<size_t>(std::thread::hardware_concurrency(), 1, 8);
@@ -166,7 +245,7 @@ bool Loader::images()
     for (size_t i = 1; i < std::min(count, out.textures.size()); ++i) threads.emplace_back(work);
     work();
     for (std::thread& thread : threads) thread.join();
-    if (!ok) log_error("cannot load '{}': a texture is missing or damaged", file.string());
+    if (!ok) log_error("cannot load '{}': a texture is missing or damaged", name);
     return ok;
 }
 
@@ -215,11 +294,20 @@ const cgltf_accessor* find_attribute(const cgltf_primitive& primitive, cgltf_att
     return nullptr;
 }
 
-glm::vec4 read(const cgltf_accessor* accessor, size_t index, glm::vec4 fallback)
+// All values of one attribute, whatever they are stored as.
+bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values)
 {
-    float v[4] = {fallback.x, fallback.y, fallback.z, fallback.w};
-    if (accessor && index < accessor->count) cgltf_accessor_read_float(accessor, index, v, 4);
-    return {v[0], v[1], v[2], v[3]};
+    if (!accessor) return true;
+    if (accessor->type != type) {
+        log_error("cannot load '{}': a vertex attribute has the wrong type", name);
+        return false;
+    }
+    values.resize(accessor->count * cgltf_num_components(type));
+    if (cgltf_accessor_unpack_floats(accessor, values.data(), values.size()) != values.size()) {
+        log_error("cannot load '{}': a vertex attribute cannot be read", name);
+        return false;
+    }
+    return true;
 }
 
 bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
@@ -229,28 +317,43 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
     const cgltf_accessor* tangents = find_attribute(source, cgltf_attribute_type_tangent);
     const cgltf_accessor* uvs = find_attribute(source, cgltf_attribute_type_texcoord);
 
+    std::vector<float> p_values, n_values, t_values, uv_values;
+    if (!attribute(positions, cgltf_type_vec3, p_values) || !attribute(normals, cgltf_type_vec3, n_values) ||
+        !attribute(tangents, cgltf_type_vec4, t_values) || !attribute(uvs, cgltf_type_vec2, uv_values)) {
+        return false;
+    }
+    if (source.indices && (source.indices->is_sparse || !source.indices->buffer_view)) {
+        log_error("cannot load '{}': mesh '{}' has indices stored in a way that is not supported", name, mesh_name);
+        return false;
+    }
+    if (find_attribute(source, cgltf_attribute_type_color)) {
+        log_warn("{}: the vertex colours of mesh '{}' are ignored", name, mesh_name);
+    }
+
     const size_t vertex_count = positions->count;
     std::vector<uint32_t> indices(source.indices ? source.indices->count : vertex_count);
     for (size_t i = 0; i < indices.size(); ++i) {
         const size_t index = source.indices ? cgltf_accessor_read_index(source.indices, i) : i;
         if (index >= vertex_count) {
-            log_error("cannot load '{}': mesh '{}' refers to vertex {} of {}", file.string(), mesh_name, index, vertex_count);
+            log_error("cannot load '{}': mesh '{}' refers to vertex {} of {}", name, mesh_name, index, vertex_count);
             return false;
         }
         indices[i] = static_cast<uint32_t>(index);
     }
     indices.resize(indices.size() / 3 * 3);
 
+    // cgltf_validate has checked that all attributes have the same count.
     std::vector<ModelVertex> vertices(vertex_count);
     for (size_t i = 0; i < vertex_count; ++i) {
         ModelVertex& v = vertices[i];
-        const glm::vec4 uv = read(uvs, i, glm::vec4(0));
-        const glm::vec3 n = read(normals, i, glm::vec4(0, 0, 1, 0));
-        v.position = read(positions, i, glm::vec4(0));
-        v.u = uv.x;
-        v.v = uv.y;
+        v.position = glm::make_vec3(&p_values[i * 3]);
+        if (uvs) {
+            v.u = uv_values[i * 2];
+            v.v = uv_values[i * 2 + 1];
+        }
+        const glm::vec3 n = normals ? glm::make_vec3(&n_values[i * 3]) : glm::vec3(0, 0, 1);
         v.normal = glm::dot(n, n) > 0.0f ? glm::normalize(n) : glm::vec3(0, 0, 1);
-        v.tangent = read(tangents, i, glm::vec4(0));
+        if (tangents) v.tangent = glm::make_vec4(&t_values[i * 4]);
     }
 
     if (!normals) {
@@ -307,12 +410,13 @@ bool Loader::scene()
         const uint32_t first = static_cast<uint32_t>(out.primitives.size());
         for (size_t k = 0; k < mesh.primitives_count; ++k) {
             const cgltf_primitive& source = mesh.primitives[k];
-            const char* name = mesh.name ? mesh.name : "";
+            const char* mesh_name = mesh.name ? mesh.name : "";
             if (source.type != cgltf_primitive_type_triangles || !find_attribute(source, cgltf_attribute_type_position)) {
-                log_warn("{}: a part of mesh '{}' is not made of triangles; skipped", file.string(), name);
+                log_warn("{}: a part of mesh '{}' is not made of triangles; skipped", name, mesh_name);
                 continue;
             }
-            if (!primitive(source, name)) return false;
+            if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
+            if (!primitive(source, mesh_name)) return false;
         }
         ranges[&mesh] = {first, static_cast<uint32_t>(out.primitives.size())};
     }
@@ -338,7 +442,7 @@ bool Loader::scene()
         for (size_t i = node->children_count; i-- > 0;) stack.push_back(node->children[i]);
     }
     if (out.instances.empty()) {
-        log_error("cannot load '{}': there is nothing to show in it", file.string());
+        log_error("cannot load '{}': there is nothing to show in it", name);
         return false;
     }
     return true;
@@ -346,40 +450,64 @@ bool Loader::scene()
 
 }   // namespace
 
-bool model_load(const fs::path& file, ModelData& out)
+static bool load(const fs::path& file, ModelData& out)
 {
-    out = {};
-    const std::string path = file.string();
-    const cgltf_options options = {};
+    const std::string name = path_text(file);
+    cgltf_options options = {};
+    options.file.read = open_file;
+    options.file.release = close_file;
     cgltf_data* parsed = nullptr;
-    cgltf_result result = cgltf_parse_file(&options, path.c_str(), &parsed);
+    cgltf_result result = cgltf_parse_file(&options, name.c_str(), &parsed);
     const std::unique_ptr<cgltf_data, decltype(&cgltf_free)> data(parsed, cgltf_free);
 
     if (result == cgltf_result_success) {
         for (size_t i = 0; i < data->extensions_required_count; ++i) {
-            const char* name = data->extensions_required[i];
+            const char* extension = data->extensions_required[i];
             if (std::none_of(std::begin(kSupportedExtensions), std::end(kSupportedExtensions),
-                             [&](const char* known) { return std::strcmp(known, name) == 0; })) {
-                log_error("cannot load '{}': it needs the glTF extension {}", path, name);
+                             [&](const char* known) { return std::strcmp(known, extension) == 0; })) {
+                log_error("cannot load '{}': it needs the glTF extension {}", name, extension);
                 return false;
             }
         }
-        result = cgltf_load_buffers(&options, data.get(), path.c_str());
+        // File names may be written with JSON's \\u escapes.
+        for (size_t i = 0; i < data->buffers_count; ++i) {
+            if (data->buffers[i].uri) cgltf_decode_string(data->buffers[i].uri);
+        }
+        for (size_t i = 0; i < data->images_count; ++i) {
+            if (data->images[i].uri) cgltf_decode_string(data->images[i].uri);
+        }
+        result = cgltf_load_buffers(&options, data.get(), name.c_str());
     }
-    // Checks that every reference stays inside its buffer.
-    if (result == cgltf_result_success) result = cgltf_validate(data.get());
+    if (result == cgltf_result_success) {
+        // Ranges first: cgltf's own check trusts its arithmetic.
+        if (const char* error = find_range_error(*data)) {
+            log_error("cannot load '{}': {}", name, error);
+            return false;
+        }
+        result = cgltf_validate(data.get());
+    }
     if (result != cgltf_result_success) {
-        log_error("cannot load '{}': {}", path, result_text(result));
+        log_error("cannot load '{}': {}", name, result_text(result));
         return false;
     }
 
-    Loader loader = {.file = file, .data = data.get(), .out = out};
+    Loader loader = {.file = file, .name = name, .data = data.get(), .out = out};
     loader.materials();
-    if (!loader.scene() || !loader.images()) {
-        out = {};
-        return false;
-    }
-    log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures", path, out.indices.size() / 3,
+    if (!loader.scene() || !loader.images()) return false;
+    log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures", name, out.indices.size() / 3,
              out.instances.size(), out.materials.size() - 1, out.textures.size());
     return true;
+}
+
+bool model_load(const fs::path& file, ModelData& out)
+{
+    out = {};
+    bool ok = false;
+    try {
+        ok = load(file, out);
+    } catch (const std::exception& e) {   // out of memory, above all
+        log_error("cannot load the model: {}", e.what());
+    }
+    if (!ok) out = {};
+    return ok;
 }

@@ -12,16 +12,35 @@ set(MODEL_POSE "0,1.5,7,0,0")
 function(model_test name mode)
     vkplay_run_test(${name} CODE 0
         ARGS --scene model --validate --camera ${MODEL_POSE} --screenshot ${TEST_OUT}/${name}.png ${ARGN})
-    add_test(NAME ${name}_content COMMAND check_model ${TEST_OUT}/${name}.png ${MODEL_POSE} ${mode})
+    if(mode STREQUAL "exposure")
+        set(other ${TEST_OUT}/model_exposure_bright.png)
+    endif()
+    add_test(NAME ${name}_content COMMAND check_model ${TEST_OUT}/${name}.png ${MODEL_POSE} ${mode} ${other})
     set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name}_png)
     set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED ${name}_png)
 endfunction()
 model_test(model_lit lit)
 model_test(model_roughness roughness --set view=3 --set tonemapper=2)
 model_test(model_metallic metallic --set view=4 --set tonemapper=2)
+model_test(model_color color --set view=1 --set tonemapper=2)
+model_test(model_normals normals --set view=2 --set tonemapper=2)
+model_test(model_exposure exposure --set exposure=-3 --set tonemapper=2)
+
+# The same place two stops brighter, for model_exposure.
+vkplay_run_test(model_exposure_bright CODE 0 ARGS --scene model --camera ${MODEL_POSE} --set exposure=-1 --set tonemapper=2
+    --screenshot ${TEST_OUT}/model_exposure_bright.png)
+set_tests_properties(model_exposure_bright PROPERTIES FIXTURES_SETUP model_exposure_png)
+
+vkplay_run_test(model_back CODE 0 ARGS --scene model --validate --camera 0,1.5,-7,180,0
+    --set sun_azimuth=-132.5 --screenshot ${TEST_OUT}/model_back.png)
+add_test(NAME model_back_content COMMAND check_model ${TEST_OUT}/model_back.png 0,1.5,-7,180,0 back)
+set_tests_properties(model_back PROPERTIES FIXTURES_SETUP model_back_png)
+set_tests_properties(model_back_content PROPERTIES FIXTURES_REQUIRED model_back_png)
 
 vkplay_run_test(model_missing CODE 1 REGEX "no-such-model.glb"
     ARGS --model no-such-model.glb --screenshot ${TEST_OUT}/model_missing.png)
+vkplay_run_test(model_with_other_scene CODE 2 REGEX "--model"
+    ARGS --scene shapes --model x.glb --screenshot ${TEST_OUT}/x.png)
 vkplay_run_test(set_unknown_name CODE 1 REGEX "no-such-setting"
     ARGS --scene model --set no-such-setting=1 --screenshot ${TEST_OUT}/set_unknown.png)
 # Its start pose, HDR image and depth buffer through every resize.
@@ -30,8 +49,10 @@ set_tests_properties(model_selftest PROPERTIES RUN_SERIAL ON)
 
 # Skipping objects out of view must not change the picture. The pose cuts
 # through the row of spheres.
+set(expected_0 "drawing 17 of 17 objects")
+set(expected_1 "drawing ([1-9]|1[0-6]) of 17 objects")
 foreach(culling 0 1)
-    vkplay_run_test(model_culling_${culling} CODE 0 ARGS --scene model --camera -2.6,0.7,1.5,-30,-5 --set culling=${culling}
+    vkplay_run_test(model_culling_${culling} CODE 0 REGEX "${expected_${culling}}" ARGS --scene model --camera -2.6,0.7,1.5,-30,-5 --set culling=${culling}
         --screenshot ${TEST_OUT}/model_culling_${culling}.png)
     set_tests_properties(model_culling_${culling} PROPERTIES FIXTURES_SETUP model_culling)
 endforeach()

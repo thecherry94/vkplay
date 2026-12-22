@@ -65,9 +65,13 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         const Primitive& p = data.primitives[instance.primitive];
         const glm::mat3 linear(instance.world);
         const float determinant = glm::determinant(linear);
-        // A flattened object (determinant 0) has no inverse; its normals are
-        // wrong either way, but must not be NaN.
-        const glm::mat3 normal = determinant != 0.0f ? glm::transpose(glm::inverse(linear)) : linear;
+        // The cofactor matrix: the inverse transpose times the determinant.
+        // The shader normalises, so the factor does not matter, only its
+        // sign; and unlike the inverse it exists for an object flattened to
+        // a plane.
+        const float sign = determinant < 0.0f ? -1.0f : 1.0f;
+        const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
+                               glm::cross(linear[0], linear[1]) * sign);
 
         ModelDraw draw = {
             .first_index = p.first_index,

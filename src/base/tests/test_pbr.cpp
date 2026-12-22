@@ -18,6 +18,7 @@ int g_failures = 0;
 
 struct Query {
     glm::vec4 v_roughness, l_metallic, base_color;
+    glm::vec4 n = {0, 0, 1, 0};
 };
 struct Push {
     VkDeviceAddress queries, results;
@@ -37,8 +38,8 @@ glm::dvec3 reference(const Query& q)
     const glm::dvec3 v = q.v_roughness, l = q.l_metallic, base = q.base_color;
     const double metallic = q.l_metallic.w, roughness = std::max(0.045, double(q.v_roughness.w));
     const double a2 = std::pow(roughness, 4);
-    const glm::dvec3 h = glm::normalize(v + l);
-    const double nl = l.z, nv = v.z, nh = h.z, vh = glm::dot(v, h);
+    const glm::dvec3 h = glm::normalize(v + l), n = q.n;
+    const double nl = glm::dot(n, l), nv = glm::dot(n, v), nh = glm::dot(n, h), vh = glm::dot(v, h);
     if (nl <= 0 || nv <= 0) return glm::dvec3(0);
     const double d = a2 / (kPi * std::pow(nh * nh * (a2 - 1) + 1, 2));
     const double vis = 0.5 / (nl * std::sqrt(nv * nv * (1 - a2) + a2) + nv * std::sqrt(nl * nl * (1 - a2) + a2));
@@ -102,6 +103,18 @@ void matches_reference_and_is_reciprocal(Gpu& gpu)
     }
     queries.push_back({{direction(0.5, 0), 0.5f}, {direction(-0.3, 1), 0.0f}, color});   // light below the surface
     queries.push_back({{direction(-0.3, 0), 0.5f}, {direction(0.5, 1), 0.0f}, color});
+    // Everything once more on a surface facing some other way: code that
+    // uses the z axis where it means the normal is found out.
+    const size_t upright = queries.size();
+    const glm::dmat3 turn(glm::dvec3(0.36, 0.48, -0.8), glm::dvec3(-0.8, 0.6, 0.0), glm::dvec3(0.48, 0.64, 0.6));
+    for (size_t i = 0; i < upright; ++i) {
+        Query q = queries[i];
+        const auto turned = [&](glm::vec4 x) { return glm::vec4(glm::vec3(glm::normalize(turn * glm::dvec3(x))), x.w); };
+        q.v_roughness = turned(q.v_roughness);
+        q.l_metallic = turned(q.l_metallic);
+        q.n = turned(q.n);
+        queries.push_back(q);
+    }
     std::vector<glm::vec4> results;
     const uint32_t n = static_cast<uint32_t>(queries.size());
     if (!run(gpu, "evaluate", queries, (n + 63) / 64, n, results)) {
@@ -122,7 +135,7 @@ void matches_reference_and_is_reciprocal(Gpu& gpu)
             }
             worst = std::max(worst, error);
             const glm::dvec3 other = glm::vec3(results[i ^ 1]);
-            if (i + 2 < queries.size()) {
+            if (i % upright + 2 < upright) {
                 worst_swap = std::max(worst_swap, std::abs(got[c] - other[c]) / std::max(got[c], 1e-3));
             }
         }

@@ -30,9 +30,11 @@ even across the wrap.
 
 **What a timestamp waits for.** Ours are written when all earlier
 commands have finished. The passes then do not overlap in the numbers,
-and their times add up. The price is that the GPU cannot overlap the end
-of one pass with the start of the next, which it otherwise might. The
-sum is slightly pessimistic, and comparable from run to run.
+and their times add up. That works because our passes really do follow
+one another: barriers between them make each wait for the one before. A
+timestamp alone does not hold back the commands after it, so two passes
+without a barrier between them could overlap and each would be charged
+for part of the other.
 
 **Median, not mean.** Now and then a frame takes much longer because the
 system did something else. One such frame shifts a mean and leaves the

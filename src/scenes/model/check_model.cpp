@@ -1,5 +1,7 @@
 // Test tool: check a screenshot of assets/models/test_scene.gltf.
-//   check_model <file.png> <x,y,z,yaw,pitch> <lit|roughness|metallic>
+//   check_model <file.png> <x,y,z,yaw,pitch> <mode> [other.png]
+// Modes: lit, back, roughness, metallic, color, normals; exposure compares with
+// a second picture taken two stops brighter.
 // Assertions are about points in the world; the renderer's camera maths
 // finds their pixels. What stands where: tools/make_test_model.cpp.
 #include "base/camera.h"
@@ -47,6 +49,11 @@ Color at(const char* what, glm::vec3 world)
     return c;
 }
 
+bool is(Color c, float r, float g, float b, float tolerance)
+{
+    return std::abs(c.r - r) <= tolerance && std::abs(c.g - g) <= tolerance && std::abs(c.b - b) <= tolerance;
+}
+
 void expect(bool ok, const char* what)
 {
     if (!ok) {
@@ -57,6 +64,23 @@ void expect(bool ok, const char* what)
 
 const glm::vec3 kSmoothGold = {-3.0f, 0.5f, 0}, kRoughGold = {-1.8f, 0.5f, 0}, kSmoothRed = {-0.6f, 0.5f, 0},
                 kRoughRed = {0.6f, 0.5f, 0}, kPlain = {1.8f, 0.5f, 0};
+
+// From behind: sheets with one side are not there, the one with two sides
+// is, and with the sun on this side its back is sunlit.
+void check_back()
+{
+    const Color sheet = at("two-sided sheet, solid cell", {-0.375f, 2.375f, 0});
+    expect(sheet.b > sheet.r * 1.3f, "a two-sided sheet is visible from behind");
+    expect(sheet.b > 200, "its back is lit by a sun on this side");
+    const Color gone = at("one-sided panel", {-1.8f, 2.25f, 0}), sky = at("sky beside it", {-1.8f, 2.7f, 0});
+    expect(std::abs(gone.lum() - sky.lum()) < 25 && gone.b > gone.r, "a one-sided panel is not visible from behind");
+}
+
+double linear(float stored)
+{
+    const double s = stored / 255.0;
+    return s <= 0.04045 ? s / 12.92 : std::pow((s + 0.055) / 1.055, 2.4);
+}
 
 void check_lit(const CameraPose& pose)
 {
@@ -70,6 +94,10 @@ void check_lit(const CameraPose& pose)
 
     const Color gold = at("smooth gold, front", front(kSmoothGold));
     expect(gold.r > gold.b * 1.3f, "gold reflects its own colour");
+    // Recorded values, taken after the picture was looked at. They hold the
+    // light from the surroundings in place: smooth gold shows only its
+    // mirrored part, the panel leaning down almost only its scattered part.
+    expect(is(gold, 188, 179, 134, 8), "smooth gold mirrors the horizon");
     const Color gold_hl = at("smooth gold, highlight", highlight(kSmoothGold));
     const Color rough_gold_hl = at("rough gold, highlight", highlight(kRoughGold));
     expect(gold_hl.lum() > rough_gold_hl.lum() + 20, "smooth metal has the brighter highlight");
@@ -91,6 +119,9 @@ void check_lit(const CameraPose& pose)
     expect(right.lum() > left.lum() + 25, "normal map: x points along growing u");
     expect(up.lum() > down.lum() + 25, "normal map: green points up");
 
+    expect(is(down, 96, 94, 91, 6), "light from below is dim and brownish");
+    expect(is(left, 132, 136, 142, 6), "light from the side is bluish");
+
     // Mirrored in x: what leaned left now leans right and sits on the left.
     const Color m_right = at("mirrored, now leaning right", quarter(1.8f, -0.25f, 0.25f));
     const Color m_left = at("mirrored, now leaning left", quarter(1.8f, 0.25f, 0.25f));
@@ -106,6 +137,18 @@ void check_lit(const CameraPose& pose)
     expect(solid.b > solid.r * 1.3f && solid.b > solid.g * 1.3f, "the solid cells are blue");
     expect(hole.g > hole.r * 1.5f && hole.g > hole.b * 1.5f, "the glowing square shows through the holes");
 
+    const auto top = [](float x, float dx, float dy) { return glm::vec3(x + dx, 3.3f + dy, 0.0f); };
+    const Color shut = at("occluded half", top(-3.0f, -0.25f, 0)), open = at("open half", top(-3.0f, 0.25f, 0));
+    expect(open.lum() > shut.lum() + 15 && open.b > shut.b + 20, "occlusion takes away the sky's light only");
+    const Color glow = at("glowing quarter", top(-1.8f, -0.375f, 0)), dark = at("dark part", top(-1.8f, 0.125f, 0));
+    expect(glow.r > 200 && dark.r < 90, "emission follows its texture, which stops at its edge");
+    const Color flat_a = at("strength 0, left", top(-0.6f, -0.25f, 0.25f)), flat_b = at("strength 0, right", top(-0.6f, 0.25f, 0.25f));
+    expect(std::abs(flat_a.lum() - flat_b.lum()) < 4, "a normal map of strength 0 does nothing");
+    const Color t_up = at("mirrored tangent, up is down", top(0.6f, -0.25f, -0.25f)), t_down = at("mirrored tangent, down is up", top(0.6f, 0.25f, -0.25f));
+    expect(t_down.lum() > t_up.lum() + 25, "the tangent's sign turns green around");
+    const Color flattened = at("flattened square", {3.0f, 2.0f, 0});
+    expect(std::abs(flattened.lum() - flat_a.lum()) < 8, "a flattened object is lit like one that is not");
+
     const Color ground = at("ground", {0, 0, 2.5f});
     expect(ground.lum() > 60 && ground.lum() < 220, "the ground is lit and not burnt out");
 }
@@ -115,7 +158,7 @@ void check_lit(const CameraPose& pose)
 int main(int argc, char** argv)
 {
     CameraPose pose;
-    if (argc != 4 || !parse_camera_pose(argv[2], pose)) {
+    if (argc < 4 || argc > 5 || !parse_camera_pose(argv[2], pose)) {
         std::printf("usage: check_model <file.png> <x,y,z,yaw,pitch> <lit|roughness|metallic>\n");
         return 2;
     }
@@ -125,6 +168,30 @@ int main(int argc, char** argv)
     const std::string mode = argv[3];
     if (mode == "lit") {
         check_lit(pose);
+    } else if (mode == "back") {
+        check_back();
+    } else if (mode == "color") {
+        // The stored colours come back unchanged: decoded on reading, encoded
+        // on writing. The texture runs across twice; stopped at its edge
+        // instead, the third quarter would show the second colour.
+        for (int i = 0; i < 4; ++i) {
+            const Color c = at("two colours", {3.0f - 0.375f + 0.25f * static_cast<float>(i), 3.3f, 0});
+            expect(i % 2 == 0 ? is(c, 128, 64, 32, 3) : is(c, 32, 64, 128, 3), "the texture's colours, repeated");
+        }
+    } else if (mode == "normals") {
+        // On the squashed sphere at x = 0.25 of its radius 0.5: the normal
+        // before is (0.5, 0, 0.866); squashing z to a quarter makes it
+        // (0.143, 0, 0.990), shown as 0.571 and stored as 199. Transformed
+        // like a position it would be (0.918, 0, 0.397), stored as 250.
+        const Color c = at("squashed sphere", {1.8f + 0.25f, 3.3f, 0.433f * 0.25f});
+        expect(std::abs(c.r - 199) <= 6, "normals survive uneven scaling");
+    } else if (mode == "exposure") {
+        const Color dim = at("ground, two stops down", {0, 0, 2.5f});
+        if (argc != 5 || !read_image(argv[4], g_width, g_height, g_pixels)) return 1;
+        const Color bright = at("ground", {0, 0, 2.5f});
+        const double ratio = linear(bright.g) / linear(dim.g);
+        std::printf("  ratio %.3f\n", ratio);
+        expect(ratio > 3.8 && ratio < 4.2, "two stops are a factor of four");
     } else {
         // Debug views show the material value itself. 0.8 is stored as 231,
         // 0.15 as 108. The rough gold's values come from a texture whose

@@ -9,6 +9,12 @@
 //     -1.8 a normal map leaning right / left / up / down in its four quarters,
 //      1.8 the same, mirrored by a scale of -1,
 //      0.0 blue with holes, a glowing green square behind it
+//      3.0 grey, flattened to nothing along its normal (scale z = 0)
+//   top row, y = 3.3, at x =
+//     -3.0 a square whose left half is occluded, -1.8 one whose left quarter glows red (a texture
+//     that would repeat but is told to stop at its edge),
+//     -0.6 the normal map with strength 0, 0.6 the normal map on a mirrored tangent,
+//      1.8 a sphere squashed along z, 3.0 a two-coloured texture repeated twice
 //   ground: 10 m square, grey
 #include "base/mesh.h"
 
@@ -49,7 +55,7 @@ int add_accessor(int view, size_t count, const char* type, int component, const 
 }
 
 // Returns the primitive's JSON without a material.
-std::string add_mesh(const MeshData& mesh, bool with_normals)
+std::string add_mesh(const MeshData& mesh, bool with_normals, bool mirrored_tangents = false)
 {
     std::vector<glm::vec3> positions, normals;
     std::vector<glm::vec2> uvs;
@@ -70,6 +76,11 @@ std::string add_mesh(const MeshData& mesh, bool with_normals)
     if (with_normals) {
         attributes += std::format(", \"NORMAL\": {}",
                                   add_accessor(add_view(normals.data(), normals.size() * 12), normals.size(), "VEC3", 5126));
+    }
+    if (mirrored_tangents) {
+        const std::vector<glm::vec4> tangents(positions.size(), glm::vec4(1, 0, 0, -1));
+        attributes += std::format(", \"TANGENT\": {}",
+                                  add_accessor(add_view(tangents.data(), tangents.size() * 16), tangents.size(), "VEC4", 5126));
     }
     const int i = add_accessor(add_view(indices.data(), indices.size() * 2), indices.size(), "SCALAR", 5123);
     return std::format("\"attributes\": {{{}}}, \"indices\": {}", attributes, i);
@@ -124,6 +135,10 @@ int main(int argc, char** argv)
     const std::string sphere = add_mesh(mesh_sphere(0.5f, 48, 24), true);
     const std::string square = add_mesh(quad, true);
     const std::string bare_square = add_mesh(quad, false);   // the loader must make up normals
+    const std::string mirrored_square = add_mesh(quad, true, true);
+    MeshData twice = quad;
+    for (Vertex& v : twice.vertices) v.uv *= 2.0f;
+    const std::string repeated_square = add_mesh(twice, true);
     const std::string ground = add_mesh(mesh_plane(10.0f, 1.0f), true);
 
     // Normal map: x and y of the normal are 0.6 one way, z is 0.8.
@@ -134,15 +149,22 @@ int main(int argc, char** argv)
     });
     // glTF: roughness in green, metalness in blue. Red must be ignored.
     const int metal_rough_png = add_png(4, [](int, int, uint8_t* p) { put(p, 255, 204, 255, 255); });
-    // 4 x 4 cells, every other one a hole.
+    // 4 x 4 cells, every other one a hole. Their alpha is below the cutoff
+    // of 0.5 but not zero, so the cutoff itself matters.
     const int holes_png = add_png(64, [](int x, int y, uint8_t* p) {
-        put(p, 40, 80, 220, (x / 16 + y / 16) % 2 == 0 ? 255 : 0);
+        put(p, 40, 80, 220, (x / 16 + y / 16) % 2 == 0 ? 255 : 100);
+    });
+    const int occlusion_png = add_png(16, [](int x, int, uint8_t* p) { put(p, x < 8 ? 0 : 255, 255, 255, 255); });
+    const int glow_png = add_png(16, [](int x, int, uint8_t* p) { put(p, x < 8 ? 255 : 0, 0, 0, 255); });
+    const int two_colours_png = add_png(16, [](int x, int, uint8_t* p) {
+        if (x < 8) put(p, 128, 64, 32, 255);
+        else put(p, 32, 64, 128, 255);
     });
 
     std::string json = R"({
   "asset": {"version": "2.0", "generator": "vkplay tools/make_test_model"},
   "scene": 0,
-  "scenes": [{"nodes": [0, 5, 7, 8, 9, 10, 11]}],
+  "scenes": [{"nodes": [0, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]}],
   "nodes": [
     {"name": "front row", "translation": [0, 0.5, 0], "children": [1, 2, 3, 4]},
     {"mesh": 0, "translation": [-3.0, 0, 0]},
@@ -155,7 +177,14 @@ int main(int argc, char** argv)
     {"mesh": 5, "translation": [1.8, 2, 0], "scale": [-1, 1, 1]},
     {"mesh": 6, "translation": [0, 2, 0]},
     {"mesh": 7, "translation": [0, 2, -0.4]},
-    {"mesh": 8}
+    {"mesh": 8},
+    {"mesh": 9, "translation": [-3.0, 3.3, 0]},
+    {"mesh": 10, "translation": [-1.8, 3.3, 0]},
+    {"mesh": 11, "translation": [-0.6, 3.3, 0]},
+    {"mesh": 12, "translation": [0.6, 3.3, 0]},
+    {"mesh": 13, "translation": [1.8, 3.3, 0], "scale": [1, 1, 0.25]},
+    {"mesh": 14, "translation": [3.0, 3.3, 0]},
+    {"mesh": 15, "translation": [3.0, 2, 0], "scale": [1, 1, 0]}
   ],
 )";
     json += "  \"meshes\": [\n";
@@ -171,7 +200,14 @@ int main(int argc, char** argv)
     mesh(square, 4);
     mesh(bare_square, 5);
     mesh(square, 6);
-    mesh(ground, 7, true);
+    mesh(ground, 7);
+    mesh(square, 8);
+    mesh(repeated_square, 9);
+    mesh(square, 10);
+    mesh(mirrored_square, 4);
+    mesh(sphere, 3);
+    mesh(repeated_square, 11);
+    mesh(square, 12, true);
     json += R"(  ],
   "materials": [
     {"name": "smooth gold", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 0.77, 0.34, 1], "metallicFactor": 1, "roughnessFactor": 0.15}},
@@ -181,14 +217,22 @@ int main(int argc, char** argv)
     {"name": "normal map", "pbrMetallicRoughness": {"baseColorFactor": [0.5, 0.5, 0.5, 1], "metallicFactor": 0, "roughnessFactor": 1}, "normalTexture": {"index": 0}},
     {"name": "holes", "alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": true, "pbrMetallicRoughness": {"baseColorTexture": {"index": 2}, "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "glowing green", "emissiveFactor": [0, 1, 0], "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0}},
-    {"name": "ground", "pbrMetallicRoughness": {"baseColorFactor": [0.3, 0.3, 0.3, 1], "metallicFactor": 0, "roughnessFactor": 0.9}}
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorFactor": [0.3, 0.3, 0.3, 1], "metallicFactor": 0, "roughnessFactor": 0.9}},
+    {"name": "occluded", "occlusionTexture": {"index": 3}, "pbrMetallicRoughness": {"baseColorFactor": [0.5, 0.5, 0.5, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "glowing half", "emissiveFactor": [1, 1, 1], "emissiveTexture": {"index": 4}, "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0}},
+    {"name": "normal map, strength 0", "pbrMetallicRoughness": {"baseColorFactor": [0.5, 0.5, 0.5, 1], "metallicFactor": 0, "roughnessFactor": 1}, "normalTexture": {"index": 0, "scale": 0}},
+    {"name": "two colours", "pbrMetallicRoughness": {"baseColorTexture": {"index": 5}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "grey", "pbrMetallicRoughness": {"baseColorFactor": [0.5, 0.5, 0.5, 1], "metallicFactor": 0, "roughnessFactor": 1}}
   ],
   "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
-  "textures": [{"source": 0, "sampler": 0}, {"source": 1}, {"source": 2, "sampler": 0}],
+  "textures": [{"source": 0, "sampler": 0}, {"source": 1}, {"source": 2, "sampler": 0},
+               {"source": 3, "sampler": 0}, {"source": 4, "sampler": 0}, {"source": 5}],
 )";
-    json += std::format("  \"images\": [{{\"bufferView\": {}, \"mimeType\": \"image/png\"}}, {{\"bufferView\": {}, "
-                        "\"mimeType\": \"image/png\"}}, {{\"bufferView\": {}, \"mimeType\": \"image/png\"}}],\n",
-                        normal_png, metal_rough_png, holes_png);
+    json += "  \"images\": [";
+    for (int view : {normal_png, metal_rough_png, holes_png, occlusion_png, glow_png, two_colours_png}) {
+        json += std::format("{}{{\"bufferView\": {}, \"mimeType\": \"image/png\"}}", view == normal_png ? "" : ", ", view);
+    }
+    json += "],\n";
     json += "  \"accessors\": [" + g_accessors + "\n  ],\n  \"bufferViews\": [" + g_views + "\n  ],\n";
     while (g_bin.size() % 4 != 0) g_bin.push_back(0);
     const std::string bin(g_bin.begin(), g_bin.end());

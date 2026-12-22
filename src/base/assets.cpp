@@ -40,7 +40,7 @@ bool asset_path(const fs::path& assets, const char* relative, fs::path& out)
     std::error_code ec;
     const fs::path file = assets / relative;
     if (!fs::is_regular_file(file, ec)) {
-        log_error("cannot load '{}': not found in '{}'", relative, assets.string());
+        log_error("cannot load '{}': not found in '{}'", relative, path_text(assets));
         return false;
     }
     out = file;

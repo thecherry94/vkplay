@@ -30,7 +30,7 @@ the commands for the others are below.
 
 **A baseline.** One benchmark result is committed. A comparison script
 reports the difference per pass and fails above 15 %. It refuses to
-compare different GPUs, scenes, cameras or sizes.
+compare different GPUs, builds, models, settings, cameras or sizes.
 
 ## In our code
 
@@ -71,7 +71,12 @@ where ray tracing begins.
 
 ## What went wrong
 
-Nothing in the renderer. One decision came late: pictures of the helmet
+**The comparison compared a helmet with a palace.** The first result
+files recorded the scene as "model" but not which one. Measured against
+Sponza's baseline, the helmet was reported as "90 % faster". The file
+name, the settings and the kind of build are now part of the result.
+
+**A decision came late:** pictures of the helmet
 and of Sponza were already made for this chapter when their licences
 were read. The helmet's is partly non-commercial and Sponza's terms could
 not be found where its licence file points. They were left out.

@@ -27,11 +27,11 @@ static bool close_to(glm::vec3 a, glm::vec3 b)
 
 static void check_scene(const ModelData& m)
 {
-    CHECK(m.primitives.size() == 9);
-    CHECK(m.instances.size() == 10);
-    CHECK(m.materials.size() == 9);   // 8 + the default
-    CHECK(m.textures.size() == 3);
-    if (m.instances.size() != 10 || m.materials.size() != 9 || m.textures.size() != 3 || m.primitives.size() != 9) return;
+    CHECK(m.primitives.size() == 16);
+    CHECK(m.instances.size() == 17);
+    CHECK(m.materials.size() == 14);   // 13 + the default
+    CHECK(m.textures.size() == 6);
+    if (m.instances.size() != 17 || m.materials.size() != 14 || m.textures.size() != 6 || m.primitives.size() != 16) return;
 
     // Nested nodes: parent moves up by 0.5, child left by 3.
     CHECK(close_to(m.instances[0].world[3], {-3, 0.5f, 0}));
@@ -41,7 +41,7 @@ static void check_scene(const ModelData& m)
         if (close_to(i.world[3], {1.8f, 0.5f, 0})) {
             found_turned = true;
             CHECK(close_to(i.world * glm::vec4(0, 0, 1, 0), {1, 0, 0}));
-            CHECK(m.primitives[i.primitive].material == 8);   // no material: the default one
+            CHECK(m.primitives[i.primitive].material == 13);   // no material: the default one
         }
         if (glm::determinant(glm::mat3(i.world)) < 0) found_mirrored = true;
     }
@@ -53,7 +53,7 @@ static void check_scene(const ModelData& m)
     CHECK(m.materials[4].tex_normal >= 0);
     CHECK(m.materials[5].alpha_mask && m.materials[5].double_sided && m.materials[5].tex_base_color >= 0);
     CHECK(close_to(m.materials[6].emissive, {0, 1, 0}));
-    CHECK(m.materials[8].metallic == 1.0f && m.materials[8].roughness == 1.0f);
+    CHECK(m.materials[13].metallic == 1.0f && m.materials[13].roughness == 1.0f);
 
     const TextureData& normal = m.textures[m.materials[4].tex_normal];
     const TextureData& holes = m.textures[m.materials[5].tex_base_color];
@@ -80,14 +80,30 @@ static void check_scene(const ModelData& m)
     CHECK(close_to(corner.tangent, {1, 0, 0}));
     CHECK(close_to(glm::cross(corner.normal, glm::vec3(corner.tangent)) * corner.tangent.w, {0, 1, 0}));
     CHECK(close_to(square.min, {-0.5f, -0.5f, 0}) && close_to(square.max, {0.5f, 0.5f, 0}));
+    // The square that brings its own tangents, mirrored: kept as given.
+    CHECK(m.vertices[m.primitives[12].first_vertex].tangent == glm::vec4(1, 0, 0, -1));
+    CHECK(m.materials[8].tex_occlusion >= 0 && m.materials[9].tex_emissive >= 0 && m.materials[10].normal_scale == 0.0f);
     // The square without normals: flat ones, facing +Z.
     CHECK(close_to(m.vertices[m.primitives[6].first_vertex].normal, {0, 0, 1}));
 }
 
-static fs::path write_file(const char* name, const std::string& bytes)
+static fs::path g_out;   // where the small files go
+
+static fs::path write_file(const fs::path& name, const std::string& bytes)
 {
-    std::ofstream(name, std::ios::binary) << bytes;
-    return name;
+    std::ofstream(g_out / name, std::ios::binary) << bytes;
+    return g_out / name;
+}
+
+static std::string replaced(std::string text, const std::string& what, const std::string& with)
+{
+    const size_t at = text.find(what);
+    if (at == std::string::npos) {
+        std::printf("FAIL the test file does not contain '%s'\n", what.c_str());
+        ++g_failures;
+        return text;
+    }
+    return text.replace(at, what.size(), with);
 }
 
 // One triangle; three vertices (36 bytes) and three 16-bit indices, all
@@ -103,8 +119,15 @@ static std::string triangle(const std::string& index_base64, const std::string& 
 {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})";
 }
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc != 2) {
+        std::printf("usage: test_model_data <folder for temporary files>\n");
+        return 2;
+    }
+    g_out = argv[1];
+    fs::create_directories(g_out);
+
     const fs::path dir = fs::path(VKPLAY_SOURCE_ASSETS) / "models";
     ModelData gltf, glb;
     CHECK(model_load(dir / "test_scene.gltf", gltf));
@@ -133,6 +156,45 @@ int main()
     CHECK(bytes.size() > 1000);
     CHECK(!model_load(write_file("truncated.glb", bytes.substr(0, bytes.size() / 2)), m));
     CHECK(!model_load(write_file("header_only.glb", bytes.substr(0, 12)), m));
+
+    // Numbers chosen to overflow a careless range check.
+    const std::string ok = triangle("AAABAAIA");
+    const std::string view = R"({"buffer":0,"byteLength":36})", position = R"({"bufferView":0,"componentType":5126,"count":3)";
+    CHECK(!model_load(write_file("huge_stride.gltf", replaced(replaced(ok, view, R"({"buffer":0,"byteLength":36,"byteStride":4611686018427387904})"),
+                                                              position, R"({"bufferView":0,"componentType":5126,"count":5)")), m));
+    for (const char* count : {"5000000000", "1000000000000000000"}) {
+        const std::string n = count;
+        CHECK(!model_load(write_file("huge_count.gltf", replaced(ok, position, R"({"componentType":5126,"count":)" + n)), m));
+        CHECK(!model_load(write_file("huge_index_count.gltf",
+                                     replaced(ok, R"({"bufferView":1,"componentType":5123,"count":3)", R"({"componentType":5123,"count":)" + n)), m));
+    }
+    CHECK(!model_load(write_file("view_outside.gltf", replaced(ok, view, R"({"buffer":0,"byteOffset":18446744073709551600,"byteLength":36})")), m));
+    CHECK(!model_load(write_file("no_data.gltf", replaced(ok, R"("byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA")", R"("byteLength":36)")), m));
+    CHECK(!model_load(write_file("two_indices.gltf", replaced(ok, R"("componentType":5123,"count":3)", R"("componentType":5123,"count":2)")), m));
+
+    // Sparse: all zero except vertex 1 = (0, 1, 0), taken from the last
+    // position in the buffer; its index is the 16-bit 1 in the index buffer.
+    const std::string sparse = R"("sparse":{"count":1,"indices":{"bufferView":1,"byteOffset":2,"componentType":5123},"values":{"bufferView":0,"byteOffset":24}},)";
+    CHECK(model_load(write_file("sparse.gltf", replaced(ok, position, "{" + sparse + R"("componentType":5126,"count":3)")), m));
+    CHECK(m.vertices.size() == 3);
+    if (m.vertices.size() == 3) CHECK(close_to(m.vertices[1].position, {0, 1, 0}));
+    CHECK(!model_load(write_file("sparse_indices.gltf", replaced(ok, R"({"bufferView":1,"componentType":5123)",
+          R"({"sparse":{"count":1,"indices":{"bufferView":1,"byteOffset":2,"componentType":5123},"values":{"bufferView":1}},"bufferView":1,"componentType":5123)")), m));
+
+    // Image names: any language, written as they are, percent-encoded, or as
+    // JSON escapes; and one that is not a name at all.
+    const auto with_image = [&](const std::string& uri) {
+        return replaced(replaced(ok, R"("indices":1})", R"("indices":1,"material":0})"), R"("buffers")",
+                        R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"textures":[{"source":0}],"images":[{"uri":")" +
+                            uri + R"("}],"buffers")");
+    };
+    const fs::path japanese(u8"\u65e5\u672c.png");
+    fs::copy_file(fs::path(VKPLAY_SOURCE_ASSETS) / "textures" / "uv_grid.png", g_out / japanese, fs::copy_options::overwrite_existing);
+    CHECK(model_load(write_file("name_utf8.gltf", with_image("\xE6\x97\xA5\xE6\x9C\xAC.png")), m));
+    CHECK(model_load(write_file("name_percent.gltf", with_image("%E6%97%A5%E6%9C%AC.png")), m));
+    CHECK(model_load(write_file("name_json.gltf", with_image("\\u65e5\\u672c.png")), m));
+    CHECK(!model_load(write_file("name_invalid.gltf", with_image("%FF%FE.png")), m));
+    CHECK(model_load(write_file(fs::path(u8"\u65e5\u672c.gltf"), ok), m));
 
     if (g_failures == 0) std::printf("all model loader tests passed\n");
     return g_failures == 0 ? 0 : 1;
