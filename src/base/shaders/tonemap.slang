@@ -1,11 +1,20 @@
 // HDR light -> display range, drawn as one triangle covering the image.
 
+// Must match Push in tonemap.cpp.
 struct Push {
+    float* automatic;   // another factor, found by the GPU (auto_exposure.slang)
     float exposure;     // factor, not stops
     uint mapper;        // ToneMapper in tonemap.h
+    float2 glow_size;   // pixels
+    float glow_share;   // of all light, that the lens scatters (bloom.slang); 0: no glow
+    uint options;       // of these:
 };
+static const uint kAutomatic = 1;       // `automatic` is there
+static const uint kGlowAdded = 2;       // a deliberate mistake: light added instead of moved
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
+[[vk::binding(1, 0)]] Texture2D<float4> glow;
+[[vk::binding(2, 0)]] SamplerState between;
 
 [shader("vertex")]
 float4 vs_main(uint id : SV_VertexID) : SV_Position
@@ -44,7 +53,16 @@ float4 fs_main(float4 position : SV_Position) : SV_Target
     float3 c = hdr.Load(int3(int2(position.xy), 0)).rgb;
     // One NaN would spread through every later filter; stop it here.
     // Comparisons with NaN are false, so it takes the 0 as well.
-    c = select(c > 0, min(c, 65504), float3(0)) * push.exposure;
+    c = select(c > 0, min(c, 65504), float3(0));
+    // book-begin: lens
+    // A pixel of the glow is as wide as two of the picture.
+    if (push.glow_share > 0) {
+        const float3 scattered = glow.SampleLevel(between, 0.5 * position.xy / push.glow_size, 0).rgb;
+        c = (push.options & kGlowAdded) != 0 ? c + push.glow_share * scattered : lerp(c, scattered, push.glow_share);
+    }
+    c *= push.exposure;
+    if ((push.options & kAutomatic) != 0) c *= *push.automatic;
+    // book-end: lens
     if (push.mapper == 0) c = neutral(c);
     else if (push.mapper == 1) c = aces(c);
     return float4(saturate(c), 1);

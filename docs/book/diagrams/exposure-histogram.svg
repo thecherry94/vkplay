@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 262">
+<path class="line thin quiet" d="M16.2 212L16.2 217"/>
+<text class="small quiet middle" x="16.2" y="232">−16</text>
+<path class="line thin quiet" d="M97.7 212L97.7 217"/>
+<text class="small quiet middle" x="97.7" y="232">−12</text>
+<path class="line thin quiet" d="M179.2 212L179.2 217"/>
+<text class="small quiet middle" x="179.2" y="232">−8</text>
+<path class="line thin quiet" d="M260.8 212L260.8 217"/>
+<text class="small quiet middle" x="260.8" y="232">−4</text>
+<path class="line thin quiet" d="M342.3 212L342.3 217"/>
+<text class="small quiet middle" x="342.3" y="232">0</text>
+<path class="line thin quiet" d="M423.8 212L423.8 217"/>
+<text class="small quiet middle" x="423.8" y="232">4</text>
+<path class="line thin quiet" d="M6 212L434 212"/>
+<rect class="wash" x="14" y="189.2" width="4.3" height="22.8"/>
+<rect class="wash" x="19.1" y="163" width="4.3" height="49"/>
+<rect class="wash" x="24.2" y="159.5" width="4.3" height="52.5"/>
+<rect class="wash" x="29.3" y="183.9" width="4.3" height="28.1"/>
+<rect class="wash" x="34.4" y="204.5" width="4.3" height="7.5"/>
+<rect class="wash" x="39.5" y="211" width="4.3" height="1"/>
+<rect class="wash" x="80.3" y="211.5" width="4.3" height="0.5"/>
+<rect class="wash" x="85.4" y="211" width="4.3" height="1"/>
+<rect class="wash" x="90.5" y="210.1" width="4.3" height="1.9"/>
+<rect class="wash" x="95.6" y="208.6" width="4.3" height="3.4"/>
+<rect class="wash" x="100.7" y="206.1" width="4.3" height="5.9"/>
+<rect class="wash" x="105.8" y="202.3" width="4.3" height="9.7"/>
+<rect class="wash" x="110.9" y="196.8" width="4.3" height="15.2"/>
+<rect class="wash" x="115.9" y="189.3" width="4.3" height="22.7"/>
+<rect class="wash" x="121" y="180" width="4.3" height="32"/>
+<rect class="wash" x="126.1" y="169" width="4.3" height="43"/>
+<rect class="wash" x="131.2" y="157.1" width="4.3" height="54.9"/>
+<rect class="wash" x="136.3" y="145.5" width="4.3" height="66.5"/>
+<rect class="wash" x="141.4" y="135.4" width="4.3" height="76.6"/>
+<rect class="wash" x="146.5" y="128" width="4.3" height="84"/>
+<rect class="wash" x="151.6" y="124.2" width="4.3" height="87.8"/>
+<rect class="wash" x="156.7" y="123.5" width="4.3" height="88.5"/>
+<rect class="solid view" x="156.7" y="170.6" width="4.3" height="41.4"/>
+<rect class="wash" x="161.8" y="122" width="4.3" height="90"/>
+<rect class="solid view" x="161.8" y="122" width="4.3" height="90"/>
+<rect class="wash" x="166.9" y="109" width="4.3" height="103"/>
+<rect class="solid view" x="166.9" y="109" width="4.3" height="103"/>
+<rect class="wash" x="172" y="76" width="4.3" height="136"/>
+<rect class="solid view" x="172" y="76" width="4.3" height="136"/>
+<rect class="wash" x="177.1" y="44" width="4.3" height="168"/>
+<rect class="solid view" x="177.1" y="44" width="4.3" height="168"/>
+<rect class="wash" x="182.2" y="50.3" width="4.3" height="161.7"/>
+<rect class="solid view" x="182.2" y="50.3" width="4.3" height="161.7"/>
+<rect class="wash" x="187.3" y="88.6" width="4.3" height="123.4"/>
+<rect class="solid view" x="187.3" y="88.6" width="4.3" height="123.4"/>
+<rect class="wash" x="192.4" y="119.5" width="4.3" height="92.5"/>
+<rect class="solid view" x="192.4" y="119.5" width="4.3" height="92.5"/>
+<rect class="wash" x="197.5" y="129" width="4.3" height="83"/>
+<rect class="solid view" x="197.5" y="129" width="4.3" height="83"/>
+<rect class="wash" x="202.6" y="128.3" width="4.3" height="83.7"/>
+<rect class="solid view" x="202.6" y="128.3" width="4.3" height="83.7"/>
+<rect class="wash" x="207.7" y="127.3" width="4.3" height="84.7"/>
+<rect class="solid view" x="207.7" y="127.3" width="4.3" height="84.7"/>
+<rect class="wash" x="212.8" y="129.7" width="4.3" height="82.3"/>
+<rect class="solid view" x="212.8" y="129.7" width="4.3" height="82.3"/>
+<rect class="wash" x="217.9" y="136.1" width="4.3" height="75.9"/>
+<rect class="solid view" x="217.9" y="136.1" width="4.3" height="75.9"/>
+<rect class="wash" x="222.9" y="145.9" width="4.3" height="66.1"/>
+<rect class="solid view" x="222.9" y="145.9" width="4.3" height="66.1"/>
+<rect class="wash" x="228" y="157.8" width="4.3" height="54.2"/>
+<rect class="solid view" x="228" y="157.8" width="4.3" height="54.2"/>
+<rect class="wash" x="233.1" y="170.1" width="4.3" height="41.9"/>
+<rect class="solid view" x="233.1" y="170.1" width="4.3" height="41.9"/>
+<rect class="wash" x="238.2" y="181.6" width="4.3" height="30.4"/>
+<rect class="solid view" x="238.2" y="181.6" width="4.3" height="30.4"/>
+<rect class="wash" x="243.3" y="191.3" width="4.3" height="20.7"/>
+<rect class="solid view" x="243.3" y="191.3" width="4.3" height="20.7"/>
+<rect class="wash" x="248.4" y="198.7" width="4.3" height="13.3"/>
+<rect class="solid view" x="248.4" y="205.1" width="4.3" height="6.9"/>
+<rect class="wash" x="253.5" y="204" width="4.3" height="8"/>
+<rect class="wash" x="258.6" y="207.5" width="4.3" height="4.5"/>
+<rect class="wash" x="263.7" y="209.6" width="4.3" height="2.4"/>
+<rect class="wash" x="268.8" y="210.8" width="4.3" height="1.2"/>
+<rect class="wash" x="273.9" y="211.4" width="4.3" height="0.6"/>
+<rect class="wash" x="279" y="211.7" width="4.3" height="0.3"/>
+<rect class="wash" x="294.3" y="211.5" width="4.3" height="0.5"/>
+<rect class="wash" x="299.4" y="211.2" width="4.3" height="0.8"/>
+<rect class="wash" x="304.5" y="210.8" width="4.3" height="1.2"/>
+<rect class="wash" x="309.6" y="210.3" width="4.3" height="1.7"/>
+<rect class="wash" x="314.7" y="209.6" width="4.3" height="2.4"/>
+<rect class="wash" x="319.8" y="208.7" width="4.3" height="3.3"/>
+<rect class="wash" x="324.9" y="207.8" width="4.3" height="4.2"/>
+<rect class="wash" x="329.9" y="206.8" width="4.3" height="5.2"/>
+<rect class="wash" x="335" y="205.8" width="4.3" height="6.2"/>
+<rect class="wash" x="340.1" y="205" width="4.3" height="7"/>
+<rect class="wash" x="345.2" y="204.4" width="4.3" height="7.6"/>
+<rect class="wash" x="350.3" y="204.1" width="4.3" height="7.9"/>
+<rect class="wash" x="355.4" y="204.1" width="4.3" height="7.9"/>
+<rect class="wash" x="360.5" y="204.5" width="4.3" height="7.5"/>
+<rect class="wash" x="365.6" y="205.2" width="4.3" height="6.8"/>
+<rect class="wash" x="370.7" y="206" width="4.3" height="6"/>
+<rect class="wash" x="375.8" y="207" width="4.3" height="5"/>
+<rect class="wash" x="380.9" y="208" width="4.3" height="4"/>
+<rect class="wash" x="386" y="208.9" width="4.3" height="3.1"/>
+<rect class="wash" x="391.1" y="209.7" width="4.3" height="2.3"/>
+<rect class="wash" x="396.2" y="210.4" width="4.3" height="1.6"/>
+<rect class="wash" x="401.3" y="210.9" width="4.3" height="1.1"/>
+<rect class="wash" x="406.4" y="211.3" width="4.3" height="0.7"/>
+<rect class="wash" x="411.5" y="211.6" width="4.3" height="0.4"/>
+<path class="line dash view" d="M194.7 4L194.7 212"/>
+<text class="small view end" x="187.7" y="14">mean of what counts</text>
+<path class="line dash light" d="M272.3 22L272.3 212"/>
+<text class="small light" x="279.3" y="32">plain average</text>
+<text class="small quiet middle" x="24.3" y="153.9">black</text>
+<text class="small quiet middle" x="354.5" y="192.9">lamps</text>
+<text class="small quiet end" x="434" y="254">brightness of a pixel, in stops above or below 1</text>
+</svg>

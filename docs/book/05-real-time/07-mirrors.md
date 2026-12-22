@@ -1,0 +1,138 @@
+# Looking through mirrors
+
+{{figure: figures/05-pool.png}}
+
+*A pool in the dyer's court while the camera walks past it. Above: the light
+is filtered on the water. Below: on the things that are seen in it. The
+pictures are frame 60 of*
+
+    vkplay --model showcase/showcase.gltf --camera -0.4,0.75,3.3,14,-24
+        --path move:0.02,0,0 --frames 60 --size 960x360 --set renderer=2
+        --set upscaler=2 --set quality=1 --set rt_mirrors=0 (and 1)
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
+        --set exposure=1.4 --screenshot pool.png
+
+## Why
+
+The first person who walked through the dyer's court with the real-time paths
+said the reflections looked "like when you are mildly hallucinating". They
+were right. The pool was full of orange specks that crawled about, and the
+neon sign in it dragged trails behind.
+
+[The denoiser](05-denoising.md) makes a picture calm by averaging neighbours
+and earlier frames. On a wall that works, because light changes slowly along a
+wall. Along the water it changes as fast as the picture that is seen in it:
+every pixel shows something else. An average there blurs the picture or, if
+the filter is careful, removes nothing.
+
+## The idea
+
+Through a smooth mirror one sees another surface, as sharply as if it were
+right there. So treat it as if it were right there. One ray in the exact mirror
+direction finds that surface. From then on the pixel belongs to it: its colour
+and its glow are read, the sun is looked for from there, and only the rest of
+its light is left to a random path.
+
+What the filter gets is then the light that falls on the *mirrored* wall, and
+that changes as slowly as on any wall. The method is known as *primary surface
+replacement*.
+
+## The details
+
+**What is exact.** The colour, the glow and the sunlight of the mirrored
+surface contain no chance at all. The neon sign in the pool, once the noisiest
+thing in the picture, has no noise any more.
+
+**Finding it again.** The mirrored surface stands as far behind the mirror as
+it is in front of it, so its image is looked for there in the previous
+picture. Waves move that image about by some pixels. That does no harm: the
+previous pixel is asked where in the world the surface was that *it* saw, and
+if it was the same wall, its light fits, a hand's breadth further or not.
+
+**Neighbours** are compared in the same way, by the planes and normals of the
+surfaces they see and not of the water, which is the same everywhere.
+
+**Too perfect.** Real water is not a perfect mirror. It consists of tiny
+facets that lean a little to all sides, and a few lean a lot. With a roughness
+of 0.045 half of the mirrored light leaves within 0.23 degrees of the exact
+direction, but one part in seven is more than half a degree off. A neon sign
+is bright enough for that seventh to be seen: in the correct picture it stands
+in a soft glow. A ray in a random direction per frame would bring the
+glow back, and the noise with it.
+
+But a facet that leans looks where a neighbouring pixel has looked already. So
+each pixel looks aside in sixteen such directions: from the facet follows the
+direction, from the direction the place in the picture, and there the light is
+picked up. No ray is traced for it.
+
+**How rough may a mirror be?** Up to 0.1. That is a measured limit, see below.
+
+## In our code
+
+{{code: src/base/shaders/realtime_paths.slang#mirrors}}
+
+{{code: src/base/shaders/denoise.slang#mirror-history}}
+
+{{code: src/base/shaders/realtime_compose.slang#mirror-blur}}
+
+What counts as a mirror:
+
+{{file: src/base/shaders/mirrors.slang}}
+
+## Checking it
+
+A still picture says little about crawling specks. So `tools/films/films.py`
+films four short flights through the court, and compares each of five frames
+with the correct picture of the same view, 3000 paths per pixel. "Flicker" is
+the error of the *change* from one frame to the next: a picture that is wrong
+but calm has none. Both in steps of 255, after averaging 4x4 pixels, on the
+flight over the pool:
+
+| | error | flicker |
+|---|---|---|
+| light filtered on the water | 6.31 | 5.61 |
+| looking through, exact mirrors | 7.10 | 5.48 |
+| 4 looks aside | 6.24 | 5.48 |
+| 16 looks aside | 5.98 | 5.36 |
+| 32 looks aside | 5.95 | 5.34 |
+| the same up to a roughness of 0.2 | 6.14 | 5.34 |
+| NVIDIA's Ray Reconstruction | 4.93 | 3.88 |
+
+Most of what is left is not in the pool but on the walls around it, where
+small lamps are still found by chance.
+
+`realtime_cpu_pool` keeps it that way: error 8.9 in a view of the pool, 13.0
+with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
+the same picture as the CPU.
+
+Ray Reconstruction does not get these mirrors. It is told how the *water* lies
+and expects the noise that goes with it. With less noise its picture became
+worse, 9.4 instead of 8.1 (without the averaging over 4x4).
+
+## What went wrong
+
+**Sharper and yet worse.** The first version looked much better and was
+measured to be worse, 7.10 instead of 6.31. A map of the differences showed
+where: at the neon sign and at the bright window, nowhere else. The mirror was
+too perfect, see above. Without the measurement the thin, crisp sign in the
+water would have passed for progress.
+
+**A setting without effect.** Four films with four widths of the random
+directions came out the same to the last digit. The number was written into
+the frame's data and, later in the same frame, overwritten by the pass that
+puts the picture together. Identical numbers where different ones are expected
+are worth a second look.
+
+**The brass jug.** If mirrors are good for water, why not for the jug
+(roughness 0.16) and the copper vat? Because their blur reaches over so many
+pixels that sixteen looks aside are again a noisy sample, on a surface whose
+curves send them to the wrong places. Over three flights with metal in the
+picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
+0.3.
+
+## Further reading
+
+- NVIDIA, "Ray Tracing Gems II", chapter 25 on temporally reliable motion
+  vectors, for following things in mirrors.
+- NVIDIA's path tracing sample, RTXPT, follows mirrors and glass with "stable
+  planes", a relative of this method: https://github.com/NVIDIA-RTX/RTXPT

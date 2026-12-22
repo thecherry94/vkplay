@@ -197,6 +197,29 @@ vkplay_run_test(screenshot_is_not_vsynced CODE 0
     ARGS --scene triangle --size 640x360 --frames 1200 --screenshot ${TEST_OUT}/no_vsync.png)
 set_tests_properties(screenshot_is_not_vsynced PROPERTIES TIMEOUT 10 RUN_SERIAL ON)
 
+# --record: the numbered pictures are those that shorter runs would end with.
+set(record_scene --scene shapes --size 320x180 --path orbit:2 --screenshot)
+vkplay_run_test(record CODE 0 ARGS ${record_scene} ${TEST_OUT}/record.png --frames 4 --record 2)
+foreach(frame 2 3)
+    math(EXPR frames "${frame} + 1")
+    vkplay_run_test(record_until_${frame} CODE 0 ARGS ${record_scene} ${TEST_OUT}/record_until_${frame}.png --frames ${frames})
+    add_test(NAME record_${frame}_content COMMAND ${CMAKE_COMMAND} -E compare_files
+        ${TEST_OUT}/record_000${frame}.png ${TEST_OUT}/record_until_${frame}.png)
+    set_tests_properties(record_${frame}_content PROPERTIES FIXTURES_REQUIRED record)
+    set_tests_properties(record_until_${frame} PROPERTIES FIXTURES_SETUP record)
+endforeach()
+set_tests_properties(record PROPERTIES FIXTURES_SETUP record)
+
+# --flight: after its end the camera stands where its last line says.
+file(WRITE ${CMAKE_BINARY_DIR}/flight.txt "# seconds x y z yaw pitch\n0  0 1.5 4 0 -12\n0.1  1 2 4 20 -20\n")
+file(WRITE ${CMAKE_BINARY_DIR}/not_a_flight.txt "0 0 1.5 4 0 -12\n0.1 1 2 4\n")
+vkplay_run_test(flight CODE 0 ARGS --scene shapes --size 320x180 --frames 8 --flight ${CMAKE_BINARY_DIR}/flight.txt --screenshot ${TEST_OUT}/flight.png)
+vkplay_run_test(flight_end CODE 0 ARGS --scene shapes --size 320x180 --frames 8 --camera 1,2,4,20,-20 --screenshot ${TEST_OUT}/flight_end.png)
+add_test(NAME flight_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/flight.png ${TEST_OUT}/flight_end.png)
+set_tests_properties(flight flight_end PROPERTIES FIXTURES_SETUP flight)
+set_tests_properties(flight_content PROPERTIES FIXTURES_REQUIRED flight)
+vkplay_run_test(flight_bad_file CODE 1 REGEX "line 2 is not" ARGS --scene shapes --size 320x180 --flight ${CMAKE_BINARY_DIR}/not_a_flight.txt --screenshot ${TEST_OUT}/x.png)
+
 # --benchmark: exits by itself and writes plausible numbers, also when only
 # one frame is measured (fewer than there are frames in flight).
 foreach(frames 20 1)

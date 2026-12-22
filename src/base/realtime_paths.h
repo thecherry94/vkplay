@@ -28,7 +28,7 @@
 //
 // The pixel's colour is, with material_shares from material_split.slang,
 //     emission + diffuse_light.rgb * shares.diffuse + specular_light.rgb * shares.specular
-//              + sun_visibility * brdf * cosine * sunlight
+//              + max(sun_visibility, 0) * brdf * cosine * sunlight
 // and the mean of that over many frames is what the reference path tracer
 // shows, for the same number of bounces and without a limit on light.
 struct LightSignals {
@@ -43,8 +43,21 @@ struct LightSignals {
     // surface mirrors to: then this frame says nothing about the distance.
     GpuImage specular_light;
     // R32_SFLOAT. 1 if the ray to a random point of the sun met nothing, else
-    // 0. With a sun of size 0 there is no noise in it.
+    // 0 or less: minus the metres to something that is in the way. With a sun
+    // of size 0 there is no noise in it.
     GpuImage sun_visibility;
+
+    // Smooth surfaces (is_mirror in mirrors.slang) are looked through: what
+    // matters is the surface that is seen in them. There specular_light.rgb is
+    // the light that falls on that one, without the sun and divided by
+    // mirror_color, and the mirrored part of the pixel's colour is
+    //     (mirror_direct + specular_light.rgb * mirror_color) * shares.specular
+    // All R16G16B16A16_SFLOAT.
+    GpuImage mirror_place;      // xyz: where it is, minus the camera; w: metres from the mirror; 0: this pixel is no mirror
+    GpuImage mirror_normals;    // xy: its normal, zw: its triangle's, both octahedral
+    GpuImage mirror_color;      // rgb: its diffuse and specular share together; 0: sky
+    GpuImage mirror_direct;     // rgb: what it sends by itself and of the sun; or the sky. No noise in it
+    GpuImage past_mirror_place, past_mirror_normals;    // the previous frame's
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
 // book-end: signals
@@ -52,6 +65,8 @@ constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.sla
 struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
+    bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
+    uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
     uint32_t light_candidates = 8;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
     uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
@@ -67,13 +82,14 @@ constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realti
 // Rays per pixel at most: to the sun, the sky and a lamp from the visible
 // surface; then per bounce one onwards and one to three to lights, where the
 // last bounce only looks for the sky and what glows. Looking at lamps counts
-// too, see lamp_rays.
+// too, see lamp_rays. In a mirror the same again.
 constexpr uint32_t realtime_rays(const RealtimeSettings& s)
 {
-    return 2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates));
+    return (2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates))) *
+           (s.mirrors ? 2 : 1);
 }
-// Pieces of path per pixel, counted as more where lamps are chosen, as in
-// path_segments.
+// Pieces of path per pixel in one dispatch, counted as more where lamps are
+// chosen, as in path_segments. Mirrors have dispatches of their own.
 constexpr uint32_t realtime_segments(const RealtimeSettings& s)
 {
     RealtimeSettings plain = s;
@@ -99,6 +115,7 @@ struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
+    std::map<uint32_t, VkPipeline> mirrors;
     VkPipeline compose = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
     GpuBuffer counters[kFramesInFlight];   // PathCounters

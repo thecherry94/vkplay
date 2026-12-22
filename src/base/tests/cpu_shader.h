@@ -70,7 +70,24 @@ struct CpuImage {
         std::memcpy(out, &value, size);
     }
     virtual void sample() {}
-    virtual void sample_level() {}
+    // As a sampler that interpolates and stops at the edge; `at` from 0 to 1.
+    virtual void sample_level(void*, const float* at, float, void* out, size_t size)
+    {
+        const float x = at[0] * static_cast<float>(width) - 0.5f, y = at[1] * static_cast<float>(height) - 0.5f;
+        glm::vec4 value(0);
+        if (!std::isfinite(x + y)) {
+            ++faults;
+        } else {
+            const auto pixel = [&](float px, float py) {
+                const auto within = [](float p, uint32_t n) { return static_cast<size_t>(std::clamp(p, 0.0f, static_cast<float>(n - 1))); };
+                return pixels[within(py, height) * width + within(px, width)];
+            };
+            const float left = std::floor(x), top = std::floor(y);
+            value = glm::mix(glm::mix(pixel(left, top), pixel(left + 1, top), x - left),
+                             glm::mix(pixel(left, top + 1), pixel(left + 1, top + 1), x - left), y - top);
+        }
+        std::memcpy(out, &value, size);
+    }
     virtual void* ref_at(const uint32_t* at)
     {
         if (at[0] < width && at[1] < height) return &pixels[static_cast<size_t>(at[1]) * width + at[0]];

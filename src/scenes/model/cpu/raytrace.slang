@@ -153,6 +153,14 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
     return search(data, origin, direction, t_min, t_max, false, true, gave_up).found || gave_up;
 }
 
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up, out float found_at)
+{
+    const Hit hit = search(data, origin, direction, t_min, t_max, false, true, gave_up);
+    found_at = gave_up ? t_max : hit.t;
+    return hit.found || gave_up;
+}
+
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                                  float t_min, float t_max, out bool gave_up)
 {
