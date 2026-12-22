@@ -151,8 +151,8 @@ To look at it:
 
 **The shader runs on the CPU too.** The compiler that makes GPU code from
 our shaders can also write C++. `path_on_cpu` is the path tracer's own
-shader compiled that way; only following a ray and reading a texture are
-replaced, by a plain search tree. Mistakes in the maths show without a GPU,
+shader compiled that way; only following a ray, reading a texture and
+looking up the surroundings are replaced by plain code. Mistakes in the maths show without a GPU,
 and later a difference between the two pictures points at the hardware side.
 
 **Choosing directions** (`pbr_sample_on_cpu`, `gpu_pbr_sample`). For 27

@@ -128,10 +128,11 @@ include(shadow_tests.cmake)
 
 # ---- Path tracer ------------------------------------------------------------
 # The path tracer's shader on the CPU. It is copied, because slangc looks for
-# a module next to the importing file first and must find the stand-in there.
+# a module next to the importing file first and must find the stand-ins there.
 set(cpu_dir ${CMAKE_CURRENT_BINARY_DIR}/path_on_cpu)
-set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/cpu/raytrace.slang)
-add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/raytrace.slang
+set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/cpu/raytrace.slang
+    ${CMAKE_CURRENT_SOURCE_DIR}/cpu/environment.slang)
+add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang
     COMMAND ${CMAKE_COMMAND} -E make_directory ${cpu_dir}
     COMMAND ${CMAKE_COMMAND} -E copy ${cpu_sources} ${cpu_dir}
     DEPENDS ${cpu_sources} VERBATIM)
