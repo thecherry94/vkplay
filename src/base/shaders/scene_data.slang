@@ -28,10 +28,10 @@ public struct StoredInstance {
 // Sixteen numbers of 16 bits: floats, except for the textures' numbers. And
 // how large the textures are, for rays that choose a mip level.
 public struct StoredMaterial {
-    public uint base_color_rg, base_color_b_cutoff;
-    public uint emissive_rg, emissive_b_normal_scale;
-    public uint metallic_roughness, occlusion_base_texture;
-    public uint metal_rough_normal_texture, occlusion_emissive_texture;
+    public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
+    public float emissive_r, emissive_g, emissive_b, normal_scale;
+    public float metallic, roughness, occlusion_strength;
+    public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture;   // 16 bits each, lower half first
     public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
 // book-end: stored
@@ -154,25 +154,16 @@ public Instance load_instance(StoredInstance* stored)
 }
 
 // book-begin: material
-// (f16tof32 would do the same through types of 16 bits, which a GPU has to
-// be asked for.)
-float2 halves(uint pair)
-{
-    return unpackHalf2x16ToFloat(pair);
-}
-
 public Material load_material(StoredMaterial* stored)
 {
     const StoredMaterial s = *stored;
-    const float2 blue_cutoff = halves(s.base_color_b_cutoff), blue_scale = halves(s.emissive_b_normal_scale);
-    const float2 metallic_roughness = halves(s.metallic_roughness);
     Material m;
-    m.base_color = float4(halves(s.base_color_rg), blue_cutoff.x, 1);
-    m.emissive_metallic = float4(halves(s.emissive_rg), blue_scale.x, metallic_roughness.x);
-    m.params = float4(metallic_roughness.y, blue_scale.y, halves(s.occlusion_base_texture).x, blue_cutoff.y);
-    m.textures = uint4(s.occlusion_base_texture >> 16, s.metal_rough_normal_texture & 0xffff,
-                       s.metal_rough_normal_texture >> 16, s.occlusion_emissive_texture & 0xffff);
-    m.more = uint4(s.occlusion_emissive_texture >> 16, s.texture_sizes, 0, 0);
+    m.base_color = float4(s.base_color_r, s.base_color_g, s.base_color_b, 1);
+    m.emissive_metallic = float4(s.emissive_r, s.emissive_g, s.emissive_b, s.metallic);
+    m.params = float4(s.roughness, s.normal_scale, s.occlusion_strength, s.alpha_cutoff);
+    m.textures = uint4(s.base_metal_rough_texture & 0xffff, s.base_metal_rough_texture >> 16,
+                       s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);
+    m.more = uint4(s.emissive_texture & 0xffff, s.texture_sizes, 0, 0);
     return m;
 }
 // book-end: material

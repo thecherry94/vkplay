@@ -110,12 +110,17 @@ from.
 
 ### Materials and objects
 
-A material takes 36 bytes instead of 80: sixteen numbers of 16 bits, and
-the sizes of its textures for rays that choose a mip level. An
+A material takes 60 bytes instead of 80: eleven floats, five texture numbers
+of 16 bits, and the sizes of its textures for rays that choose a mip level.
+(The floats were 16 bits wide at first, 36 bytes in all. The comparison with
+the reference path tracer refused three pictures: 0.1 had become 0.099976,
+and light that bounces often adds such errors up, to 0.06 % on the sphere.
+Nobody would see it, but a reference that is a little wrong is none, and the
+24 bytes brought nothing measurable.) An
 object takes 80 instead of 144: the matrix without its constant last row,
 and no matrix for normals, which three cross products give
 (`scene_data.slang#normal-matrix`). There are only a hundred of each; the
-gain is not the memory but that a hit has 116 bytes to read here instead of 224.
+gain is not the memory but that a hit has 140 bytes to read here instead of 224.
 
 ### The encoder and the file format
 
@@ -169,7 +174,7 @@ rough; the same runs were repeated three times.
 | textures | 362.7 MiB | 90.7 MiB |
 | vertices | 8.81 MiB | 4.42 MiB, 2.20 of it positions |
 | indices | 3.00 MiB | 3.00 MiB |
-| materials (26) | 2080 bytes | 936 bytes |
+| materials (26) | 2080 bytes | 1560 bytes |
 | objects (103) | 14,832 bytes | 8240 bytes |
 | loading, CPU | about 190 ms | about 115 ms (88 loading, 14 ordering, 13 packing) |
 | first start with a model | the same | 8 to 11 s (Damaged Helmet 1.6 to 1.9 s) |
