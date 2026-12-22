@@ -97,17 +97,10 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
     bool sky_ray_too = f->options.y > 0;    // from the surface the path leaves, a ray was sent to the sky as well
 
     for (uint i = 1; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
-        Hit hit = {};
-        bool missed;
-        if (i < bounces) {
-            bool too_many;
-            hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
-            gave_up += too_many ? 1 : 0;
-            missed = !hit.found && !too_many;
-        } else {
-            missed = !is_blocked(f, origin, direction, gave_up);    // after the last surface only the sky counts
-        }
-        if (missed) {
+        bool too_many;
+        const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
+        gave_up += too_many ? 1 : 0;
+        if (!hit.found && !too_many) {
             if (i == 1) distance_to_hit = SKY_DISTANCE;
             float weight = 1;
             if (sky_ray_too && f->paths.options.z != kSkyTwice) weight = mis_weight(found, environment_pdf(f->paths.environment, direction));
@@ -123,6 +116,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         }
         if (i == 1) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
         light += through * p.emission;
+        if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
         const float3 v = -direction;
         origin = p.position + p.geometric_normal * leaving_offset(p.position, origin);
         light += through * light_at(f, p, v, origin, random, gave_up);

@@ -27,7 +27,7 @@ struct PathEnvironment {
 PathEnvironment path_environment(Gpu& gpu, const Environment& environment);
 
 struct PathSettings {
-    uint32_t bounces = 8;            // surfaces a path touches at most, 1 to kMaxBounces
+    uint32_t bounces = 8;            // surfaces that scatter a path at most, 1 to kMaxBounces
     uint32_t samples = 0;            // per pixel, then the picture is finished; 0: go on
     uint32_t samples_per_frame = 1;
     uint32_t seed = 0;               // another seed, other random numbers
