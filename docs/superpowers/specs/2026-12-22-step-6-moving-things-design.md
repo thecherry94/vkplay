@@ -76,6 +76,7 @@ picture to the bit.
 
 ## Non-goals
 
-Skins, morph targets, choosing or blending clips, animated cameras, lights
-that move being aimed at (still found by chance), motion of what is seen in
-a mirror.
+Skins, morph targets, choosing or blending clips, animated cameras, motion of
+what is seen in a mirror. Lamps that can move are found by chance only: the
+list of lamps is made once and holds places in the world, so they are left out
+of it (mistake 109 leaves them in).

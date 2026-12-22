@@ -70,9 +70,15 @@ bool judge(const Picture& picture, const Picture& large, const Picture& plain, d
     const PictureError e = picture_error(picture, wanted, kTile), without = picture_error(plain, wanted, kTile);
     const double worst = worst_loss(e, without);
     const bool ok = without.rms > 1 && e.rms < share * without.rms && worst < loss;
+    size_t where = 0;
+    for (size_t t = 0; t < e.tiles.size(); ++t) {
+        if (e.tiles[t] - without.tiles[t] > e.tiles[where] - without.tiles[where]) where = t;
+    }
+    const size_t columns = (picture.width + kTile - 1) / kTile;
     std::printf("error %.2f, without anti-aliasing %.2f: a share of %.3f (limit %.3f)\n"
-                "worst tile %.2f; at most %.2f worse than without (limit %.2f)\n%s\n",
-                e.rms, without.rms, e.rms / without.rms, share, e.worst_tile, worst, loss, ok ? "picture ok" : "picture WRONG");
+                "worst tile %.2f; at most %.2f worse than without (limit %.2f), %.2f instead of %.2f in the %u x %u pixels from (%zu, %zu)\n%s\n",
+                e.rms, without.rms, e.rms / without.rms, share, e.worst_tile, worst, loss, e.tiles[where], without.tiles[where], kTile, kTile,
+                where % columns * kTile, where / columns * kTile, ok ? "picture ok" : "picture WRONG");
     return ok;
 }
 
