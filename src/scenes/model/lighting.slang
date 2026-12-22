@@ -3,6 +3,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the
 // G-buffer (gbuffer.slang) and, as binding 6, the scene to trace rays in.
+import environment;
 import gbuffer;
 import material_split;
 import model_frame;
@@ -18,6 +19,7 @@ struct Push {
     SceneRef scene;
     uint first_row;           // the image is lit in bands, see ModelScene::light
     uint row_count;
+    EnvironmentRef night;     // the sky at night; empty by day
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> hdr;
@@ -108,6 +110,20 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
 }
 // book-end: rays-against-raster
 
+// book-begin: surroundings
+// Light from direction d, `blur` as in sky_light. By day a formula. By night
+// a mirror sees the sky's picture; for the wide blurs of rough surfaces three
+// colours that were calculated from it take the formula's place.
+float3 surroundings(float3 d, float blur)
+{
+    if (push.night.size.x == 0) return sky_light(d, blur);
+    const float width = lerp(0.02, 1.0, blur);
+    const float3 above = lerp(push.frame.night_horizon.rgb, push.frame.night_zenith.rgb, pow(saturate(d.y), 0.5) * lerp(1.0, 0.7, blur));
+    const float3 wide = lerp(push.frame.night_ground.rgb, above, smoothstep(-width, width, d.y));
+    return blur < 0.4 ? lerp(environment_light(push.night, d), wide, smoothstep(0, 0.4, blur)) : wide;
+}
+// book-end: surroundings
+
 // Light leaving the surface towards v.
 float3 reflected_light(GSurface g, float3 v, uint2 pixel)
 {
@@ -118,7 +134,7 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     // No ray where the surface could not reflect sunlight anyway.
     const float facing = saturate(dot(s.n, l));
     float3 light = 0;
-    if (facing > 0) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
+    if (facing > 0 && any(push.frame.sun_light.rgb > 0)) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
 
     // The surroundings: light from everywhere, approximated in parts: mirrored,
     // mirrored by several facets, scattered inside.
@@ -127,9 +143,9 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     const float3 f0 = surface_f0(s);
     const float3 mirrored = reflect(-v, s.n);
     const float sky = g.occlusion * push.frame.sun_light.w;
-    light += sky * (f0 * fit.x + fit.y) * sky_light(mirrored, s.roughness);
-    light += sky * multiple_scattering_albedo(s, nv) * sky_light(s.n, 1);
-    light += sky * s.base_color * (1 - s.metallic) * (1 - (0.04 * fit.x + fit.y)) * sky_light(s.n, 1);
+    light += sky * (f0 * fit.x + fit.y) * surroundings(mirrored, s.roughness);
+    light += sky * multiple_scattering_albedo(s, nv) * surroundings(s.n, 1);
+    light += sky * s.base_color * (1 - s.metallic) * (1 - (0.04 * fit.x + fit.y)) * surroundings(s.n, 1);
     // book-end: lighting
     return light;
 }
@@ -161,7 +177,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, frame.view);
     float3 light;
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
-    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * sky_light(ray, 0);   // 0.2159 is stored as 128
+    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
     else light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
     hdr[pixel] = float4(light, 1);

@@ -35,6 +35,7 @@ add_library(vkplay_base STATIC
     model.cpp
     model_data.cpp
     motion.cpp
+    night_sky.cpp
     ngx.cpp
     opacity.cpp
     options.cpp
@@ -138,6 +139,11 @@ target_link_libraries(test_environment PRIVATE vkplay_base)
 target_compile_definitions(test_environment PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 add_test(NAME environment COMMAND test_environment ${TEST_OUT}/runs/environment)
 set_tests_properties(environment PROPERTIES TIMEOUT 240)
+
+add_executable(test_night_sky tests/test_night_sky.cpp)
+target_link_libraries(test_night_sky PRIVATE vkplay_base)
+add_test(NAME night_sky COMMAND test_night_sky ${TEST_OUT}/runs/night_sky)
+set_tests_properties(night_sky PROPERTIES TIMEOUT 120)
 
 add_executable(test_fast_rays tests/test_fast_rays.cpp)
 target_link_libraries(test_fast_rays PRIVATE vkplay_base)

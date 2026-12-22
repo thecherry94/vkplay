@@ -152,3 +152,6 @@ include(reference_tests.cmake)
 
 # ---- Path-traced light in real time -------------------------------------------
 include(realtime_tests.cmake)
+
+# ---- Night --------------------------------------------------------------------
+include(night_tests.cmake)

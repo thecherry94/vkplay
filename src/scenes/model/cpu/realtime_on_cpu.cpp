@@ -26,6 +26,7 @@
 #include "base/fast_paths.h"
 #include "base/image_io.h"
 #include "base/motion.h"
+#include "base/night_sky.h"
 #include "base/pfm.h"
 #include "base/platform.h"
 #include "base/realtime_paths.h"
@@ -266,7 +267,8 @@ int main(int argc, char** argv)
 {
     // The model scene's defaults.
     std::map<std::string, float> set = {
-        {"sky", 1.0f}, {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
+        {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
+        {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
@@ -307,13 +309,19 @@ int main(int argc, char** argv)
     }
     static Scene scene;
     EnvironmentData environment;
-    if (!load(argv[1], scene) || !(environment_file.empty() ? environment_build_sky(environment) : environment_read(environment_file, environment))) return 1;
+    const bool night = set["night"] != 0 && environment_file.empty();
+    const auto surroundings = [&](EnvironmentData& out) {
+        if (!environment_file.empty()) return environment_read(environment_file, out);
+        if (!night) return environment_build_sky(out);
+        return environment_build_night({.clouds = set["clouds"], .city = set["city"], .city_azimuth = set["city_azimuth"], .stars = set["stars"]}, out);
+    };
+    if (!load(argv[1], scene) || !surroundings(environment)) return 1;
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
     const PathLight light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
-                             .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
+                             .sun_light = glm::vec4(night ? moon_light(set["moon"]) : glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
         .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0,
                   .later_sky_rays = set["rt_later_sky"] != 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
