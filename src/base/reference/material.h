@@ -25,7 +25,8 @@ enum class MultiScatter {
     Turquin,      // Turquin 2019: the first lobe made brighter; not reciprocal
     Renderer,     // What shaders/pbr.slang defines: Kulla and Conty for every surface, the missing share
                   // from a fitted polynomial, faded out below roughness 0.35. To compare the two path
-                  // tracers, both must mean the same material; how good the fit is, gpu_pbr tests.
+                  // tracers, both must mean the same material. How good the fit is, gpu_pbr tests
+                  // against the integral, and a comparison of the furnaces with white.
 };
 
 struct Surface {

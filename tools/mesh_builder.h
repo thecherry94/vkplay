@@ -25,6 +25,13 @@ float noise3(glm::vec3 p, uint32_t seed = 0);
 float noise2(glm::vec2 p, int period_x, int period_y, uint32_t seed = 0);
 float fbm2(glm::vec2 p, int period_x, int period_y, int octaves, uint32_t seed = 0);
 
+inline glm::mat4 at(float x, float y, float z) { return glm::translate(glm::mat4(1), {x, y, z}); }
+inline glm::mat4 turn(float degrees, glm::vec3 axis) { return glm::rotate(glm::mat4(1), glm::radians(degrees), axis); }
+inline glm::mat4 turn_y(float degrees) { return turn(degrees, {0, 1, 0}); }
+
+// Numbers from `from` to `to` about `size` apart, with all of `also` among them.
+std::vector<float> steps(float from, float to, float size, std::vector<float> also = {});
+
 void append(MeshData& to, const MeshData& mesh);
 MeshData moved(MeshData mesh, const glm::mat4& by);
 void displace(MeshData& mesh, const std::function<glm::vec3(glm::vec3)>& offset);
@@ -74,3 +81,8 @@ MeshData wall_panel(const std::vector<float>& xs, const std::vector<float>& ys, 
 // foot at the left over the top to the right, symmetrical.
 MeshData arch_bay(const std::vector<glm::vec2>& arch, float spring, float half_width, float top, int rings,
                   float thickness, float bevel, float uv_size);
+
+// Cloth over a pole: down in front, over the pole, down behind. Folds are
+// born at the pole and grow deeper on the way down.
+MeshData hung_cloth(float width, float front, float behind, float pole, uint32_t seed, float u_size, float v_size,
+                    bool whole_picture = false);

@@ -17,7 +17,7 @@ public:
     // world: what the stand-in for raytrace.slang follows its rays through.
     CpuFog(VkExtent2D picture, const void* world) : picture_(picture), size_(fog_size(picture)), world_(world)
     {
-        CpuImage rubbish(size_, true);          // must never be used
+        CpuImage rubbish(size_, CpuFormat::Half);          // must never be used
         for (glm::vec4& p : rubbish.pixels) p = glm::vec4(777);
         for (int i = 0; i < 2; ++i) found_[i] = mean_[i] = blurred_[i] = rubbish;
     }

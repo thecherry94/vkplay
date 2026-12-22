@@ -180,9 +180,13 @@ void scene_from_model(const ModelData& model, Scene& out)
             t.material = p.material;
             for (uint32_t k = 0; k < 3; ++k) {
                 const ModelVertex& v = model.vertices[p.first_vertex + model.indices[p.first_index + i + k]];
-                const dvec3 n(v.normal), tangent(v.tangent);
-                t.corners[k] = {dvec3(world * glm::dvec4(dvec3(v.position), 1.0)), normal * n, linear * tangent,
-                                linear * (glm::cross(n, tangent) * double(v.tangent.w)), dvec2(v.u, v.v)};
+                // glTF 2.0: the bitangent is the cross product of normal and
+                // tangent, times w; that is, of both in the world. (A mirror
+                // must mirror it too, and that a cross product does not do.)
+                const auto unit = [](const dvec3& a) { return a / std::max(glm::length(a), 1e-150); };   // 0 where an object is flat
+                const dvec3 n = unit(normal * dvec3(v.normal)), tangent = unit(linear * dvec3(v.tangent));
+                const double side = det < 0.0 ? -v.tangent.w : v.tangent.w;
+                t.corners[k] = {dvec3(world * glm::dvec4(dvec3(v.position), 1.0)), n, tangent, side * glm::cross(n, tangent), dvec2(v.u, v.v)};
             }
             const dvec3 n = glm::cross(t.corners[1].position - t.corners[0].position, t.corners[2].position - t.corners[0].position);
             const double area = glm::length(n);

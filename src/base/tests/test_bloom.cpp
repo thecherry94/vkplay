@@ -12,6 +12,8 @@
 #include "base/tonemap.h"
 #include "base/vk_util.h"
 
+#include <glm/gtc/packing.hpp>
+
 #include <cstdio>
 #include <limits>
 #include <random>
@@ -323,9 +325,9 @@ void on_gpu(Gpu& gpu)
         if (!ok) break;
         CpuImage picture = night_street(size);
         picture.pixels[0] = glm::vec4(std::numeric_limits<float>::quiet_NaN());
+        picture.store();     // first, so that both work with the same numbers
         std::vector<uint64_t> halves;
         for (const glm::vec4& p : picture.pixels) halves.push_back(glm::packHalf4x16(p));
-        picture.store();
         GpuBuffer staging;
         GpuImage hdr;
         const BloomSettings settings = {.share = 0.05f, .width = 0.8f};

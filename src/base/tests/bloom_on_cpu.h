@@ -5,6 +5,8 @@
 #include "base/bloom.h"
 #include "base/tests/cpu_shader.h"
 
+#include <glm/gtc/packing.hpp>
+
 extern "C" void cs_bloom_down(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_bloom_up(CpuGroups* groups, void* entry_parameters, void* globals);
 

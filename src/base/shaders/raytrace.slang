@@ -59,11 +59,13 @@ static const uint MAX_CANDIDATES = 4096;
 
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
+// Where that is goes to `found_at`; something nearer may be in the way too.
 // gave_up: MAX_CANDIDATES was reached, and the answer is "blocked".
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up)
+                                float t_min, float t_max, out bool gave_up, out float found_at)
 {
     gave_up = false;
+    found_at = t_max;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
@@ -80,7 +82,16 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
             q.CommitNonOpaqueTriangleHit();
         }
     }
-    return q.CommittedStatus() != COMMITTED_NOTHING;
+    if (q.CommittedStatus() == COMMITTED_NOTHING) return false;
+    found_at = q.CommittedRayT();
+    return true;
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up)
+{
+    float found_at;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at);
 }
 
 // The nearest hit between t_min and t_max. gave_up: MAX_CANDIDATES was
@@ -136,15 +147,19 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // backs of one-sided parts are not there. Decided during the search, because
 // models contain triangles twice, front to back in the same place, and after
 // a hit on the back one the front one could not be found any more.
+// gave_up: as above. The answer is then "nothing found", which is not the
+// same as "nothing there": whoever asks must not take it for the sky.
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                       float t_min, float t_max)
+                       float t_min, float t_max, out bool gave_up)
 {
+    gave_up = false;
     Hit hit = {};
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     uint candidates = 0;
     while (q.Proceed()) {
         if (++candidates > MAX_CANDIDATES) {
+            gave_up = true;
             q.Abort();
             return hit;
         }

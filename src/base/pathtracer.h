@@ -9,6 +9,7 @@
 #include "base/image.h"
 #include "base/environment.h"
 #include "base/fast_paths.h"
+#include "base/light_list.h"
 #include "base/presenter.h"   // kFramesInFlight
 
 #include <glm/glm.hpp>
@@ -34,6 +35,7 @@ struct PathSettings {
     float most_light = 0.0f;         // limit for one path's light; 0: none. Darkens the picture: not for references
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
     uint32_t features = 0;           // FastFeature; 0: the reference, pathtrace.slang
+    uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
     bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
 };
@@ -50,9 +52,19 @@ constexpr uint64_t kMaxPathRaysPerFrame = 100'000'000;
 constexpr uint64_t kMaxPathSegmentsPerDispatch = 1'000'000;
 
 // One path is at most `bounces` + 1 segments, and from each surface two more
-// rays go to the sun and to the surroundings.
-constexpr uint32_t path_segments(uint32_t bounces) { return bounces + 1; }
-constexpr uint32_t path_rays(uint32_t bounces) { return 3 * bounces + 1; }
+// rays go to the sun and to the surroundings. Where lamps are chosen, one more
+// goes to a lamp, and looking at eight of them counts as much as a ray; a
+// path's segments then count for more, in the same proportion.
+constexpr uint32_t lamp_rays(uint32_t candidates) { return candidates > 0 ? 1 + (candidates + 7) / 8 : 0; }
+constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0)
+{
+    return 3 * bounces + 1 + bounces * lamp_rays(light_candidates);
+}
+constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0)
+{
+    const uint32_t usual = path_rays(bounces);
+    return ((bounces + 1) * path_rays(bounces, light_candidates) + usual - 1) / usual;
+}
 
 // Where the sum stands: `sample` samples in every pixel, one more in the
 // first `row` rows.
@@ -84,6 +96,7 @@ struct PathScene {
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
+    LightListRef lights;                                 // may be empty
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -100,7 +113,11 @@ struct PathFrame {
     VkDeviceAddress counters = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;
+    LightListRef lights;
 };
+// What pathfast.slang and realtime_paths.slang are told besides FastFeature:
+// lamps are chosen on purpose.
+constexpr uint32_t kLampsInShader = 256;
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

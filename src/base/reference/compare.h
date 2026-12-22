@@ -35,20 +35,29 @@ struct Comparison {
     uint32_t grid = 0;
     double limit = 0.0;        // |z| that is too much, corrected for the number of questions asked
     double worst = 0.0;        // largest |z|
-    double detectable = 0.0;   // relative bias of the whole picture that would be found nine times in ten
+    double detectable = 0.0;   // relative bias of the whole picture, in its noisiest colour, that would be found nine times in ten
     uint32_t broken_pixels = 0;   // not a number, infinite or negative
-    bool same = false;
+    bool differs = false;      // more than noise explains
+    bool too_noisy = false;    // to say anything: CompareRules::must_find
+    bool same = false;         // neither
     std::string error;         // the pictures cannot be compared at all
 };
 
-// allowance: relative difference that is put down to 32-bit arithmetic and
-// not held against the picture.
-constexpr double kAllowance = 1e-4;
-// A picture so noisy that not even a bias of this size would show proves
-// nothing, and counts as different: a mistake that makes paths explode must
-// not pass because it is wrong everywhere.
-constexpr double kTooNoisy = 0.05;
-Comparison compare(const FloatImage& picture, const Reference& reference, uint32_t grid = 8, double allowance = kAllowance);
+struct CompareRules {
+    uint32_t grid = 8;                 // regions along each side
+    // Relative differences that are put down to 32-bit arithmetic and not
+    // held against the picture: of the whole, and of a region.
+    double allowance = 1e-4, region_allowance = 1e-4;
+    // The same for regions that are almost black, as a share of the light of
+    // the whole picture. There a single rare path is many standard errors, and
+    // still far less than the smallest step a screen shows.
+    double faint = 1e-4;
+    // A picture so noisy that not even a bias of this size would show proves
+    // nothing. It does not count as the same: a mistake that makes paths
+    // explode must not pass because it is wrong everywhere.
+    double must_find = 0.005;
+};
+Comparison compare(const FloatImage& picture, const Reference& reference, const CompareRules& rules = {});
 void print(const Comparison& c);
 
 // |z| that is exceeded by chance as rarely by the largest of `questions`

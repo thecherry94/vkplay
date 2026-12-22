@@ -10,6 +10,8 @@
 // (samples weighted by their distance to the output pixel, counted history).
 module taa_core;
 
+import half_float;
+
 // Must match Push in taa.cpp.
 public struct TaaParams {
     public uint4 size;               // xy: render size, zw: output size
@@ -30,6 +32,7 @@ public interface ITaaPictures {
     float4 history(float2 position);      // at output size, interpolated between the 4 nearest pixels
 };
 
+// To be kept in a 16-bit image, and rounded for that.
 public struct TaaPixel {
     public float3 color;
     public float weight;    // how much light samples count that are in it
@@ -64,7 +67,7 @@ float3 from_space(float3 s, TaaParams p)
 {
     const float3 c = float3(s.x + s.y - s.z, s.x + s.z, s.x - s.y - s.z);
     const float undo = p.mistake == kPlainAverage ? 1 : 1 / max(1 - s.x, 1 / kBrightest);
-    return plain_numbers(c * undo / p.exposure);
+    return round_to_half(float4(plain_numbers(c * undo / p.exposure), 0)).rgb;
 }
 // book-end: weighted-space
 

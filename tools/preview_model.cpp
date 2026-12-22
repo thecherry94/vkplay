@@ -2,12 +2,17 @@
 // scene while building it. It imitates the renderer's sun, sky and material
 // roughly; the renderer's own reference picture is another program's job.
 //   preview_model <model.gltf> <out.png> <x,y,z,yaw,pitch> [name=value ...]
+//       [environment=<file.hdr>]
 // name: view (0 lit, 1 base colour, 2 normals, 3 depth, 4 base colour with
 //       sun and shadow, 5 geometric normals), width, height, samples, bounces, threads, exposure,
-//       sun_azimuth, sun_elevation, sun_strength, sun_size
+//       sun_azimuth, sun_elevation, sun_strength, sun_size, sky (strength of the
+//       computed sky or the photograph), tonemapper (0 neutral, 1 ACES), aux (1: also writes
+//       <out>.light.pfm, .albedo.pfm and .normal.pfm, the light and guides for a denoiser)
 #include "base/camera.h"
+#include "base/environment.h"
 #include "base/image_io.h"
 #include "base/log.h"
+#include "base/pfm.h"
 #include "ray_scene.h"
 
 #include <algorithm>
@@ -44,6 +49,20 @@ glm::vec3 sky(glm::vec3 d)
     const glm::vec3 zenith(0.22f, 0.42f, 0.85f), horizon(0.80f, 0.88f, 1.00f), ground(0.22f, 0.20f, 0.17f);
     const glm::vec3 above = glm::mix(horizon, zenith, std::sqrt(glm::clamp(d.y, 0.0f, 1.0f)));
     return glm::mix(ground, above, glm::smoothstep(-0.02f, 0.02f, d.y));
+}
+
+// As environment_light in shaders/environment.slang.
+glm::vec3 photograph(const EnvironmentData& e, glm::vec3 d)
+{
+    const int width = static_cast<int>(e.size.x), height = static_cast<int>(e.size.y);
+    const float u = (0.5f + std::atan2(d.x, -d.z) / (2 * kPi)) * static_cast<float>(width) - 0.5f;
+    const float v = std::acos(glm::clamp(d.y, -1.0f, 1.0f)) / kPi * static_cast<float>(height) - 0.5f;
+    const float x = std::floor(u), y = std::floor(v);
+    const auto texel = [&](int i, int j) {
+        return glm::vec3(e.texels[static_cast<size_t>(std::clamp(j, 0, height - 1)) * width + (i + width) % width]);
+    };
+    const int i = static_cast<int>(x), j = static_cast<int>(y);
+    return glm::mix(glm::mix(texel(i, j), texel(i + 1, j), u - x), glm::mix(texel(i, j + 1), texel(i + 1, j + 1), u - x), v - y);
 }
 
 struct Point {
@@ -84,7 +103,7 @@ Point describe(const RayScene& scene, const RayHit& hit, glm::vec3 origin, glm::
         const glm::vec3 s = glm::vec3(value(material.tex_normal)) * 2.0f - 1.0f;
         glm::vec3 along = world * glm::vec3(tangent);
         along = glm::normalize(along - n * glm::dot(n, along));
-        const glm::vec3 across = glm::cross(n, along) * (v[0].tangent.w < 0 ? -1.0f : 1.0f);
+        const glm::vec3 across = glm::cross(n, along) * (v[0].tangent.w * glm::determinant(world) < 0 ? -1.0f : 1.0f);   // mirrored too
         const float k = material.normal_scale;
         n = glm::normalize(along * (s.x * k) + across * (s.y * k) + n * s.z);
     }
@@ -133,6 +152,12 @@ struct Settings {
     glm::vec3 to_sun, sun;
     float sun_radius;
     int bounces, view;
+    float sky_strength;
+    const EnvironmentData* photograph;   // null: the computed sky
+};
+
+struct Guides {
+    glm::vec3 albedo = glm::vec3(0), normal = glm::vec3(0);   // of the first surface
 };
 
 float offset_at(const Point& p) { return 2e-4f + 1e-6f * glm::length(p.position); }
@@ -164,7 +189,7 @@ Lights find_lights(const RayScene& scene)
     return lights;
 }
 
-glm::vec3 trace(const RayScene& scene, const Settings& s, glm::vec3 o, glm::vec3 d, Random& random)
+glm::vec3 trace(const RayScene& scene, const Settings& s, glm::vec3 o, glm::vec3 d, Random& random, Guides& guides)
 {
     glm::vec3 sum(0.0f), weight(1.0f);
     bool aimed = false;   // the light found by this ray was already added by aiming at it
@@ -172,12 +197,13 @@ glm::vec3 trace(const RayScene& scene, const Settings& s, glm::vec3 o, glm::vec3
         const RayHit hit = ray_nearest(scene, o, d, 0.0f, 1e9f, true);
         glm::vec3 light(0.0f);
         if (!hit.found) {
-            light = sky(d);
+            light = (s.photograph ? photograph(*s.photograph, d) : sky(d)) * s.sky_strength;
         }
         Point p = {};
         if (hit.found) {
             p = describe(scene, hit, o, d);
             light = aimed ? glm::vec3(0.0f) : p.emissive;
+            if (bounce == 0) guides = {glm::min(p.base_color + p.emissive, glm::vec3(1.0f)), p.normal};
         }
         if (s.view == 1) return p.base_color;
         if (s.view == 2) return hit.found ? p.normal * 0.5f + 0.5f : glm::vec3(0);
@@ -203,23 +229,36 @@ glm::vec3 trace(const RayScene& scene, const Settings& s, glm::vec3 o, glm::vec3
         }
         const bool shiny = p.roughness < 0.3f;   // then the mirror-like part waits for a ray to hit
         if (s.view == 0 && !s.lights.triangles.empty()) {
-            const float pick = random.next() * s.lights.until.back();
-            const size_t i = std::min<size_t>(std::upper_bound(s.lights.until.begin(), s.lights.until.end(), pick) - s.lights.until.begin(), s.lights.until.size() - 1);
-            const RayTriangle& t = scene.triangles[s.lights.triangles[i]];
-            RayHit at;
-            at.triangle = s.lights.triangles[i];
-            const float r = std::sqrt(random.next());
-            at.v = r * random.next(), at.u = r - at.v;
-            const glm::vec3 to = t.a + t.e1 * at.u + t.e2 * at.v - o, area = glm::cross(t.e1, t.e2) * 0.5f;
-            const float far_away = glm::length(to);
-            const glm::vec3 dir = to / far_away;
-            const float nl2 = glm::dot(p.normal, dir), facing = -glm::dot(area, dir);   // cosine times area
-            if (nl2 > 0 && facing > 0 && glm::dot(p.geometric, dir) > 0 && !ray_is_blocked(scene, o, dir, 0.0f, far_away * 0.9995f - 1e-4f)) {
+            // Of several points on lamps the one that promises most, then one ray (as shaders/lights.slang).
+            constexpr int candidates = 8;
+            float total = 0, promise = 0;
+            glm::vec3 kept(0.0f), kept_dir(0.0f);
+            float kept_distance = 0;
+            for (int k = 0; k < candidates; ++k) {
+                const float pick = random.next() * s.lights.until.back();
+                const size_t i = std::min<size_t>(std::upper_bound(s.lights.until.begin(), s.lights.until.end(), pick) - s.lights.until.begin(), s.lights.until.size() - 1);
+                const RayTriangle& t = scene.triangles[s.lights.triangles[i]];
+                RayHit at;
+                at.triangle = s.lights.triangles[i];
+                const float r = std::sqrt(random.next());
+                at.v = r * random.next(), at.u = r - at.v;
+                const glm::vec3 to = t.a + t.e1 * at.u + t.e2 * at.v - o, area = glm::cross(t.e1, t.e2) * 0.5f;
+                const float far_away = glm::length(to), choice = random.next();
+                const glm::vec3 dir = to / far_away;
+                const float nl2 = glm::dot(p.normal, dir), facing = -glm::dot(area, dir);   // cosine times area
+                if (!(nl2 > 0 && facing > 0 && glm::dot(p.geometric, dir) > 0)) continue;
                 at.t = far_away;
                 const glm::vec3 glow = describe(scene, at, o, dir).emissive;
                 const float chance = (s.lights.until[i] - (i ? s.lights.until[i - 1] : 0.0f)) / s.lights.until.back();
                 const glm::vec3 reflected = shiny ? p.base_color * ((1 - p.metallic) / kPi) : brdf(p, v, dir);
-                sum += weight * glm::min(reflected * glow * (nl2 * facing / (std::max(far_away * far_away, 1e-3f) * chance)), glm::vec3(8.0f));
+                const glm::vec3 brings = reflected * glow * (nl2 * facing / (std::max(far_away * far_away, 1e-3f) * chance));
+                const float w = brings.x + brings.y + brings.z;
+                if (!(w > 0)) continue;
+                total += w;
+                if (choice * total < w) kept = brings, kept_dir = dir, kept_distance = far_away, promise = w;
+            }
+            if (promise > 0 && !ray_is_blocked(scene, o, kept_dir, 0.0f, kept_distance * 0.9995f - 1e-4f)) {
+                sum += weight * glm::min(kept * (total / (candidates * promise)), glm::vec3(8.0f));
             }
         }
         if (s.view == 4) return sum + p.base_color * 0.35f * (0.6f + 0.4f * p.normal.y);
@@ -268,6 +307,12 @@ glm::vec3 tone_map(glm::vec3 c)
     return glm::mix(c, glm::vec3(new_peak), 1 - 1 / (0.15f * (peak - new_peak) + 1));
 }
 
+glm::vec3 aces(glm::vec3 x)
+{
+    x = glm::min(x, glm::vec3(1000.0f));
+    return (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -279,10 +324,16 @@ int main(int argc, char** argv)
     }
     std::map<std::string, float> set = {{"view", 0.f},        {"width", 640.f},        {"height", 360.f},      {"samples", 32.f},
                                         {"bounces", 5.f},     {"threads", 12.f},       {"exposure", 0.f},      {"sun_azimuth", 47.49f},
-                                        {"sun_elevation", 36.39f}, {"sun_strength", 3.f}, {"sun_size", 0.53f}};
+                                        {"sun_elevation", 36.39f}, {"sun_strength", 3.f}, {"sun_size", 0.53f},
+                                        {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f}};
+    EnvironmentData surroundings;
     for (int i = 4; i < argc; ++i) {
         const std::string text = argv[i];
         const size_t eq = text.find('=');
+        if (text.starts_with("environment=")) {
+            if (!environment_read(text.substr(eq + 1), surroundings)) return 1;
+            continue;
+        }
         if (eq == std::string::npos || !set.contains(text.substr(0, eq))) {
             log_error("unknown setting '{}'", text);
             return 2;
@@ -299,7 +350,9 @@ int main(int argc, char** argv)
                         .sun = glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"],
                         .sun_radius = std::tan(glm::radians(set["sun_size"]) * 0.5f),
                         .bounces = static_cast<int>(set["bounces"]),
-                        .view = static_cast<int>(set["view"])};
+                        .view = static_cast<int>(set["view"]),
+                        .sky_strength = set["sky"],
+                        .photograph = surroundings.texels.empty() ? nullptr : &surroundings};
     const int width = std::clamp(static_cast<int>(set["width"]), 8, 4096), height = std::clamp(static_cast<int>(set["height"]), 8, 4096);
     const int samples = std::clamp(static_cast<int>(set["samples"]), 1, 65536);
     const float exposure = std::exp2(set["exposure"]);
@@ -309,23 +362,34 @@ int main(int argc, char** argv)
 
     const auto began = std::chrono::steady_clock::now();
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);
+    const bool aux = set["aux"] != 0, film = set["tonemapper"] == 1;
+    FloatImage light_file = {.width = static_cast<uint32_t>(width), .height = static_cast<uint32_t>(height)};
+    if (aux) light_file.rgb.resize(static_cast<size_t>(width) * height * 3);
+    FloatImage albedo_file = light_file, normal_file = light_file;
     std::atomic<int> next = 0;
     const auto work = [&] {
         for (int y = next++; y < height; y = next++) {
             for (int x = 0; x < width; ++x) {
                 Random random{(static_cast<uint64_t>(y) * width + x) * 0x9E3779B97F4A7C15ull + 1};
                 random.next();
-                glm::vec3 sum(0.0f);
+                glm::vec3 sum(0.0f), albedo(0.0f), normal(0.0f);
                 for (int i = 0; i < samples; ++i) {
                     const float px = (static_cast<float>(x) + random.next()) / static_cast<float>(width) * 2 - 1;
                     const float py = 1 - (static_cast<float>(y) + random.next()) / static_cast<float>(height) * 2;
                     const float aspect = static_cast<float>(width) / static_cast<float>(height);
                     const glm::vec3 d = glm::normalize(forward + right * (px * half * aspect) + up * (py * half));
-                    const glm::vec3 c = trace(scene, s, pose.position, d, random);
+                    Guides guides;
+                    const glm::vec3 c = trace(scene, s, pose.position, d, random, guides);
+                    albedo += guides.albedo, normal += guides.normal;
                     if (std::isfinite(c.x + c.y + c.z)) sum += c;
                 }
                 sum /= static_cast<float>(samples);
-                if (s.view == 0 || s.view == 4) sum = tone_map(sum * exposure);
+                for (size_t k = 0, to = (static_cast<size_t>(y) * width + x) * 3; aux && k < 3; ++k) {
+                    light_file.rgb[to + k] = sum[static_cast<int>(k)];
+                    albedo_file.rgb[to + k] = albedo[static_cast<int>(k)] / static_cast<float>(samples);
+                    normal_file.rgb[to + k] = normal[static_cast<int>(k)] / static_cast<float>(samples);
+                }
+                if (s.view == 0 || s.view == 4) sum = film ? aces(sum * exposure) : tone_map(sum * exposure);
                 uint8_t* out = &pixels[(static_cast<size_t>(y) * width + x) * 4];
                 for (int k = 0; k < 3; ++k) {
                     const float v = s.view == 2 || s.view == 3 || s.view == 5 ? sum[k] : to_srgb(std::max(sum[k], 0.0f));
@@ -341,5 +405,7 @@ int main(int argc, char** argv)
     for (std::thread& thread : threads) thread.join();
     log_info("{} triangles, {} x {} x {} samples in {:.1f} s", scene.triangles.size(), width, height, samples,
              std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
+    const std::string out = argv[2];
+    if (aux && !(write_pfm(out + ".light.pfm", light_file) && write_pfm(out + ".albedo.pfm", albedo_file) && write_pfm(out + ".normal.pfm", normal_file))) return 1;
     return write_png(argv[2], static_cast<uint32_t>(width), static_cast<uint32_t>(height), pixels.data()) ? 0 : 1;
 }

@@ -23,7 +23,7 @@ struct Push {
 constexpr uint32_t kMotion = 6, kNoisyDiffuse = 7, kNoisySpecular = 8, kNoisySun = 9, kGuide = 10, kInDiffuse = 11, kInSpecular = 12,
                    kInSpread = 13, kInQuick = 14, kPastGuide = 15, kPastDiffuse = 16, kPastSpecular = 17, kPastSpread = 18, kPastQuick = 19,
                    kOutGuide = 20, kOutDiffuse = 21, kOutSpecular = 22, kOutSpread = 23, kOutQuick = 24, kKeepDiffuse = 25,
-                   kKeepSpecular = 26, kOutSun = 27;
+                   kKeepSpecular = 26, kOutSun = 27, kMirrorPlace = 28, kMirrorNormals = 29, kPastMirrorPlace = 30, kPastMirrorNormals = 31;
 
 template <typename Use>
 void for_each_image(Denoiser& d, Use use)
@@ -50,10 +50,10 @@ DenoiserSettings denoiser_settings_checked(DenoiserSettings s)
 bool denoiser_create(Gpu& gpu, Denoiser& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = kMotion; i <= kOutSun; ++i) {
+    for (uint32_t i = kMotion; i <= kPastMirrorNormals; ++i) {
         bindings.push_back({
             .binding = i,
-            .descriptorType = i >= kOutGuide ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorType = i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
             .descriptorCount = 1,
             .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         });
@@ -119,7 +119,7 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
         .moved = d.fresh ? glm::vec4(0) : glm::vec4(glm::vec3(in.view.camera) - glm::vec3(d.view.camera), 0.0f),
         .jitter = {in.jitter, d.jitter},
         .options = {!d.fresh && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-        .strength = {s.difference, s.old_light, in.sun_has_size ? 1.0f : 0.0f, 0.0f},
+        .strength = {s.difference, s.old_light, in.sun_radius, in.mirrors ? 1.0f : 0.0f},
     };
     buffer_write(gpu, d.frames[slot], &data, sizeof(data));
 
@@ -153,7 +153,8 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
     pass("history", d.accumulate, 0,
          {{kNoisyDiffuse, &in.signals->diffuse_light}, {kNoisySpecular, &in.signals->specular_light}, {kNoisySun, &in.signals->sun_visibility},
           {kPastGuide, &past.guide}, {kPastDiffuse, &past.diffuse}, {kPastSpecular, &past.specular}, {kPastSpread, &past.spread},
-          {kPastQuick, &past.quick}, {kOutGuide, &now.guide, true}, {kOutDiffuse, &d.diffuse[0], true},
+          {kPastQuick, &past.quick}, {kMirrorPlace, &in.signals->mirror_place}, {kMirrorNormals, &in.signals->mirror_normals},
+          {kPastMirrorPlace, &in.signals->past_mirror_place}, {kPastMirrorNormals, &in.signals->past_mirror_normals}, {kOutGuide, &now.guide, true}, {kOutDiffuse, &d.diffuse[0], true},
           {kOutSpecular, &d.specular[0], true}, {kOutSpread, &now.spread, true}, {kOutQuick, &now.quick, true}});
     pass("repair", d.repair, 0,
          {{kGuide, &now.guide}, {kInDiffuse, &d.diffuse[0]}, {kInSpecular, &d.specular[0]}, {kInSpread, &now.spread}, {kInQuick, &now.quick},
@@ -169,12 +170,12 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
         }
         gpu_timer_end(timers, cmd, timer);
     }
-    if (in.sun_has_size) pass("sun filter", d.sun, 0, {{kOutSun, &d.sun_visibility, true}});
+    if (in.sun_radius > 0) pass("sun filter", d.sun, 0, {{kOutSun, &d.sun_visibility, true}});
 
     d.newest = 1 - d.newest;
     d.fresh = false;
     d.view = in.view;
     d.jitter = in.jitter;
-    return {&d.diffuse[newest], &d.specular[newest], in.sun_has_size ? &d.sun_visibility : &in.signals->sun_visibility, &now.diffuse};
+    return {&d.diffuse[newest], &d.specular[newest], in.sun_radius > 0 ? &d.sun_visibility : &in.signals->sun_visibility, &now.diffuse};
 }
 // book-end: denoise

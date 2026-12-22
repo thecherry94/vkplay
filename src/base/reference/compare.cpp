@@ -59,9 +59,10 @@ double limit_for(uint32_t questions)
 }
 
 // book-begin: compare
-Comparison compare(const FloatImage& picture, const Reference& reference, uint32_t grid, double allowance)
+Comparison compare(const FloatImage& picture, const Reference& reference, const CompareRules& rules)
 {
     Comparison c;
+    const uint32_t grid = rules.grid;
     c.grid = grid;
     const uint32_t width = picture.width, height = picture.height;
     const auto same_size = [&](const FloatImage& i) { return i.width == width && i.height == height && i.rgb.size() == picture.rgb.size(); };
@@ -79,12 +80,13 @@ Comparison compare(const FloatImage& picture, const Reference& reference, uint32
         c.broken_pixels += !(std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]) && p[0] >= 0 && p[1] >= 0 && p[2] >= 0);
     }
     c.limit = limit_for((grid * grid + 1) * 3);
-    if (c.broken_pixels > 0) return c;
+    c.differs = c.broken_pixels > 0;
+    if (c.differs) return c;
 
-    const auto judge = [&](RegionResult& r, double variance, double reference_variance) {
+    const auto judge = [&](RegionResult& r, double variance, double reference_variance, double allowance, double faint) {
         r.error = std::sqrt(variance);
         r.reference_error = std::sqrt(reference_variance);
-        const double difference = r.picture - r.reference, allowed = allowance * std::abs(r.reference);
+        const double difference = r.picture - r.reference, allowed = allowance * std::abs(r.reference) + faint;
         const double beyond = std::max(std::abs(difference) - allowed, 0.0);
         r.z = beyond == 0.0 ? 0.0 : std::copysign(beyond / std::max(r.error, 1e-12), difference);
         c.worst = std::max(c.worst, std::abs(r.z));
@@ -138,12 +140,15 @@ Comparison compare(const FloatImage& picture, const Reference& reference, uint32
         noisier = ratios[ratios.size() / 2];
     }
 
+    double light[3] = {};       // of the whole reference
+    for (size_t i = 0; i < noise.size(); ++i) light[c.regions[i].channel] += noise[i].share * std::abs(c.regions[i].reference);
+
     double whole_variance[3] = {}, whole_reference_variance[3] = {};
     for (size_t i = 0; i < noise.size(); ++i) {
         const Noise& v = noise[i];
         RegionResult& r = c.regions[i];
         const double variance = std::max(v.seen, noisier * v.reference);
-        judge(r, variance, v.reference);
+        judge(r, variance, v.reference, rules.region_allowance, rules.faint * light[r.channel]);
         RegionResult& w = c.whole[r.channel];
         w.channel = r.channel;
         w.picture += v.share * r.picture;
@@ -153,14 +158,14 @@ Comparison compare(const FloatImage& picture, const Reference& reference, uint32
     }
     for (int channel = 0; channel < 3; ++channel) {
         RegionResult& w = c.whole[channel];
-        judge(w, whole_variance[channel], whole_reference_variance[channel]);
+        judge(w, whole_variance[channel], whole_reference_variance[channel], rules.allowance, 0.0);
         // 1.28 more, so that noise the other way hides it only once in ten.
-        if (w.reference > 0.0) {
-            const double bias = allowance + (c.limit + 1.2816) * w.error / w.reference;
-            c.detectable = channel == 0 ? bias : std::min(c.detectable, bias);
-        }
+        // The noisiest colour counts: a mistake may show in that one alone.
+        if (w.reference > 0.0) c.detectable = std::max(c.detectable, rules.allowance + (c.limit + 1.2816) * w.error / w.reference);
     }
-    c.same = c.worst <= c.limit && c.detectable <= kTooNoisy;
+    c.differs = c.worst > c.limit;
+    c.too_noisy = c.detectable > rules.must_find;
+    c.same = !c.differs && !c.too_noisy;
     return c;
 }
 // book-end: compare
@@ -204,8 +209,10 @@ void print(const Comparison& c)
         line(where, worst[i]);
     }
     std::printf("  smallest bias of the whole picture found nine times in ten: %.3f %%\n", 100.0 * c.detectable);
-    if (c.detectable > kTooNoisy) std::printf("  too noisy to judge\n");
-    std::printf("pictures %s (largest |z| %.2f, limit %.2f)\n", c.same ? "agree" : "DIFFER", c.worst, c.limit);
+    // Too noisy is not a difference: a test that wants a mistake to be noticed
+    // must not be content with it.
+    std::printf("pictures %s (largest |z| %.2f, limit %.2f)\n", c.differs ? "DIFFER" : c.too_noisy ? "TOO NOISY to judge" : "agree", c.worst,
+                c.limit);
 }
 
 }   // namespace ref

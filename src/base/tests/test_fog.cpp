@@ -133,7 +133,7 @@ std::function<dvec3(dvec3)> sun_in(const World& w, const FogSettings& s, dvec3 d
 
 CpuImage filled(VkExtent2D extent, float value)
 {
-    CpuImage image(extent, true);
+    CpuImage image(extent, CpuFormat::Half);
     for (glm::vec4& p : image.pixels) p = glm::vec4(value, value, value, 1);
     return image;
 }

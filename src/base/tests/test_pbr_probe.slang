@@ -45,7 +45,9 @@ void evaluate(uint3 id : SV_DispatchThreadID)
 // How much of uniform light from everywhere the surface sends towards v:
 // the integral of brdf * cosine over the hemisphere, by stratified samples.
 // The parts without a peak use directions spread by the cosine, the specular part
-// half vectors spread like the microfacets.
+// half vectors spread like the microfacets. Results: diffuse with the light
+// that meets several facets, specular, and the latter light alone by the
+// formula instead of the sum (viewer's cosine: v.z).
 [shader("compute")]
 [numthreads(1, 1, 1)]
 void furnace(uint3 id : SV_DispatchThreadID)
@@ -77,7 +79,7 @@ void furnace(uint3 id : SV_DispatchThreadID)
         diffuse += row_d / n;
         specular += row_s / n;
     }
-    push.results[id.x] = float4((diffuse / n).x, (specular / n).x, 0, 1);
+    push.results[id.x] = float4((diffuse / n).x, (specular / n).x, multiple_scattering_albedo(s, v.z).x, 1);
 }
 
 void store(uint at, BrdfSample b, float again)

@@ -1,0 +1,13 @@
+# A walk through the lane, 28 seconds: low over the puddle, past the red
+# umbrella, a look into the bar, under the hanging umbrellas, and a turn back
+# towards the signs. Exposure 1.3.
+# seconds  x      y     z      yaw   pitch
+ 0.0      0.10   0.30   4.70     0    -2
+ 4.0      0.02   0.42   2.60     0     1
+ 7.5     -0.45   1.05   0.60     2     2
+11.0      0.20   1.45  -1.40    40    -2
+14.5      0.55   1.50  -3.40    72    -4
+17.5      0.45   1.55  -5.60    45     3
+20.5      0.10   1.60  -8.20     0    10
+24.0     -0.45   1.70 -11.20   -75     8
+28.0     -0.45   1.75 -13.20  -167     7

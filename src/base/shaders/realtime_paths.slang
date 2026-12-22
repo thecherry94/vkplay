@@ -8,9 +8,11 @@
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
 import environment;
 import gbuffer;
+import guides_core;     // mirror_direction
 import material_split;
+import mirrors;
 import path_surface;
-import pathtrace;       // mis_weight, broken, add_to; not its bindings
+import pathtrace;       // mis_weight, lamp_weight, broken, add_to; not its bindings
 import pbr;
 import pbr_sample;
 import random;
@@ -28,6 +30,11 @@ struct PathsPush {
 [[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuse_light;
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specular_light;
 [[vk::binding(9, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> sun_visibility;
+// What smooth mirrors show, see LightSignals in realtime_paths.h.
+[[vk::binding(15, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_place;
+[[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_normals;
+[[vk::binding(17, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_color;
+[[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
@@ -36,6 +43,7 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
+static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
 bool has(RealtimeFrame* f, uint feature)
@@ -80,12 +88,63 @@ float3 light_at(RealtimeFrame* f, PathSurface p, float3 v, float3 origin, inout 
 }
 // book-end: light-rays
 
+// book-begin: lamps
+// The list of lamps as the visible surface uses it, or as later ones do, which
+// look at fewer candidates.
+LightListRef lamps_for(RealtimeFrame* f, bool visible)
+{
+    LightListRef lamps = f->paths.lights;
+    if (!visible) lamps.candidates = f->options.w;
+    return lamps;
+}
+
+// A lamp chosen on purpose, as in lamp_light of pathtrace.slang: its light
+// times the cosine and the weight, or 0 if something is in the way. Not yet
+// scattered, because the visible surface wants its diffuse and its specular
+// part apart. The path that leaves the same surface brings the other half.
+// scattered: that path was sent out by scattered_sample, because what the
+// surface mirrors is somebody else's business.
+ChosenLight lamp_from(RealtimeFrame* f, LightListRef lamps, PathSurface p, float3 v, float3 origin, bool scattered, inout Random random,
+                      inout uint gave_up)
+{
+    const uint mistake = f->paths.options.z;
+    if (scattered) p.surface.roughness = 1;     // a lamp that is mirrored should not be preferred
+    ChosenLight chosen = choose_light(lamps, f->paths.scene, p, v, origin, mistake, random);
+    if (!any(chosen.light > 0)) return chosen;
+    bool too_many;
+    const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, chosen.ray, 0, 1, too_many);
+    gave_up += too_many ? 1 : 0;
+    if (blocked) chosen.light = 0;
+    else if (mistake != kNoLampWeight) {
+        const float other = scattered ? scattered_pdf(p.surface, chosen.direction) : brdf_pdf(p.surface, v, chosen.direction);
+        chosen.light *= mis_weight(chosen.claim, other);
+    }
+    return chosen;
+}
+
+// The same for a surface that the picture shows, by itself or in a mirror:
+// what the lamp adds to its diffuse and to its specular light, without the
+// material's share (material_shares). A path that leaves this surface in
+// arriving_light must be weighted against it, and is: it assumes that the
+// surface it starts from has asked for lamps here, and only here.
+void add_lamp(RealtimeFrame* f, Surface s, float3 position, float3 geometric_normal, float3 v, float3 origin, bool scattered,
+              inout Random random, inout float3 diffuse, inout float3 specular, inout uint gave_up)
+{
+    if (!has(f, kLampsInShader) || f->paths.lights.candidates == 0) return;
+    const PathSurface here = {s, position, geometric_normal, float3(0)};
+    const ChosenLight lamp = lamp_from(f, lamps_for(f, true), here, v, origin, scattered, random, gave_up);
+    if (!any(lamp.light > 0)) return;
+    diffuse += (brdf_diffuse(s, v, lamp.direction) + brdf_multiple(s, v, lamp.direction)) * lamp.light;
+    specular += brdf_specular(s, v, lamp.direction) * lamp.light;
+}
+// book-end: lamps
+
 // book-begin: arriving
 // The light that arrives at the visible surface from `direction`, along one
 // random path. `found`: the probability with which the direction was chosen.
 // distance: to the first thing met, SKY_DISTANCE if there is none, 0 if that
-// is not known.
-float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float found, inout Random random,
+// is not known. behind: surfaces the path has touched already.
+float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float found, uint behind, inout Random random,
                       out float distance_to_hit, inout uint gave_up)
 {
     const uint bounces = clamp(f->paths.options.x, 1, MAX_REALTIME_BOUNCES);
@@ -95,13 +154,14 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
     distance_to_hit = 0;
     Cone cone = {0, cone_from(found)};
     bool sky_ray_too = f->options.y > 0;    // from the surface the path leaves, a ray was sent to the sky as well
+    LightListRef lamps = lamps_for(f, true);        // that surface has chosen among these
 
-    for (uint i = 1; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
+    for (uint i = behind; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
         bool too_many;
         const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
         gave_up += too_many ? 1 : 0;
         if (!hit.found && !too_many) {
-            if (i == 1) distance_to_hit = SKY_DISTANCE;
+            if (i == behind) distance_to_hit = SKY_DISTANCE;
             float weight = 1;
             if (sky_ray_too && f->paths.options.z != kSkyTwice) weight = mis_weight(found, environment_pdf(f->paths.environment, direction));
             if (sky_strength > 0) light += through * environment_light(f->paths.environment, direction) * (sky_strength * weight);
@@ -114,12 +174,18 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         } else {
             p = surface_at(scene, hit, direction);
         }
-        if (i == 1) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
+        if (i == behind) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
+        if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
         const float3 v = -direction;
         origin = p.position + p.geometric_normal * leaving_offset(p.position, origin);
         light += through * light_at(f, p, v, origin, random, gave_up);
+        lamps = lamps_for(f, false);
+        if (has(f, kLampsInShader) && lamps.candidates > 0) {
+            const ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, random, gave_up);
+            if (any(lamp.light > 0)) light += through * brdf(p.surface, v, lamp.direction) * lamp.light;
+        }
         sky_ray_too = f->options.z > 0;
 
         const float3 u = float3(random_next(random), random_next(random), random_next(random));
@@ -183,8 +249,15 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     // and is added where the picture is put together.
     float3 to_sun = f->paths.to_sun.xyz;
     if (f->paths.to_sun.w > 0) to_sun = towards_sun(to_sun, f->paths.to_sun.w, float2(u[0], u[1]));
-    const bool sunny = any(f->paths.sun_light.rgb > 0) && dot(g.geometric_normal, to_sun) > 0 && !is_blocked(f, origin, to_sun, gave_up);
-    sun_visibility[pixel] = sunny ? 1 : 0;
+    float sun = 0;
+    if (any(f->paths.sun_light.rgb > 0) && dot(g.geometric_normal, to_sun) > 0) {
+        bool too_many;
+        float blocked_at;
+        const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, to_sun, 0, 1e9, too_many, blocked_at);
+        gave_up += too_many ? 1 : 0;
+        sun = blocked ? -blocked_at : 1;
+    }
+    sun_visibility[pixel] = sun;
 
     // Everything else. A direction chosen for one part of the material tells
     // something about the other part too, so each path counts for both.
@@ -192,9 +265,12 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     const MaterialShares shares = material_shares(s, v);
     float3 diffuse = 0, specular = 0;
     float distance_to_hit = 0;
-    const BrdfSample b = brdf_sample(s, v, float3(u[2], u[3], u[4]));
+    // What a smooth mirror shows is the business of cs_mirrors; here is left what
+    // it scatters.
+    const bool mirror = f->paths.limits.w > 0 && is_mirror(s);
+    const BrdfSample b = mirror ? scattered_sample(s, v, float2(u[2], u[3])) : brdf_sample(s, v, float3(u[2], u[3], u[4]));
     if (b.pdf > 0 && dot(g.geometric_normal, b.direction) > 0) {
-        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, random, distance_to_hit, gave_up)) * (dot(s.n, b.direction) / b.pdf);
+        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, distance_to_hit, gave_up)) * (dot(s.n, b.direction) / b.pdf);
         diffuse = (brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * light;
         specular = brdf_specular(s, v, b.direction) * light;
     }
@@ -202,15 +278,110 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
         const EnvironmentSample e = environment_sample(f->paths.environment, float2(u[5], u[6]));
         const float cosine = dot(s.n, e.direction);
         if (e.pdf > 0 && cosine > 0 && dot(g.geometric_normal, e.direction) > 0 && !is_blocked(f, origin, e.direction, gave_up)) {
-            const float weight = f->paths.options.z == kSkyTwice ? 1 : mis_weight(e.pdf, brdf_pdf(s, v, e.direction));
+            const float weight = f->paths.options.z == kSkyTwice ? 1 : mis_weight(e.pdf, mirror ? scattered_pdf(s, e.direction) : brdf_pdf(s, v, e.direction));
             const float3 light = e.light * (f->paths.sun_light.w * cosine * weight / e.pdf);
             diffuse += (brdf_diffuse(s, v, e.direction) + brdf_multiple(s, v, e.direction)) * light;
             specular += brdf_specular(s, v, e.direction) * light;
         }
     }
-    const bool mirrored = u[4] < specular_share(s, dot(s.n, v));    // as brdf_sample decided
+    add_lamp(f, s, g.position, g.geometric_normal, v, origin, mirror, random, diffuse, specular, gave_up);
     diffuse_light[pixel] = float4(usable(f, diffuse / shares.diffuse), distance_to_hit);
-    specular_light[pixel] = float4(usable(f, specular / shares.specular), mirrored ? distance_to_hit : 0);
+    if (!mirror) {
+        const bool mirrored = u[4] < specular_share(s, dot(s.n, v));    // as brdf_sample decided
+        specular_light[pixel] = float4(usable(f, specular / shares.specular), mirrored ? distance_to_hit : 0);
+    }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
 // book-end: signals
+
+// book-begin: mirrors
+// Looking through a mirror. Water shows a picture as sharp as the world, so
+// its noise cannot be blurred away on the water: that would blur the picture.
+// Instead, one ray in the exact mirror direction finds the surface that is
+// seen there, and from then on that one is treated like a surface seen
+// directly: its colour, its glow and the sun on it are exact, and only the
+// rest of its light is left to a random path and to the filter, which is told
+// where that surface lies (denoise.slang).
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_mirrors(uint3 id : SV_DispatchThreadID)
+{
+    RealtimeFrame* f = band.frame;
+    const uint2 pixel = uint2(id.x, id.y + band.first_row);
+    if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
+
+    const GSurface g = load_surface(pixel, f->paths.view);
+    if (!g.exists || f->paths.limits.w == 0 || !is_mirror(g.surface)) {
+        mirror_place[pixel] = 0;
+        return;
+    }
+    const float3 eye = f->paths.view.camera.xyz;
+    const float3 v = normalize(eye - g.position);
+    const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye);
+    const uint frame = f->paths.options.z == kFrozenNoise ? 0 : f->options.x;
+    Random random = random_start(pixel, (frame + f->paths.options.y * 0x9E3779B9u) ^ 0x5bd1e995u);
+    const float3 direction = mirror_direction(v, g.surface.n, g.geometric_normal);
+    const SceneRef scene = f->paths.scene;
+    uint gave_up = 0;
+    float3 light = 0, color = 0, direct = 0;
+    float4 place = float4(direction * SKY_DISTANCE, SKY_DISTANCE), normals = 0;
+
+    bool too_many;
+    const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
+    gave_up += too_many ? 1 : 0;
+    if (hit.found) {
+        PathSurface p;
+        if (has(f, kCompactHits)) {
+            // As fine as the pixel is where it meets the mirror.
+            const float pixel_angle = 2 * length(f->paths.view.down.xyz) / f->paths.view.size.y;
+            Cone cone = {pixel_angle * distance(g.position, eye), pixel_angle + g.surface.roughness * g.surface.roughness};
+            p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones), cone);
+        } else {
+            p = surface_at(scene, hit, direction);
+        }
+        const float3 back = -direction;
+        place = float4(p.position - eye, distance(p.position, origin));
+        normals = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));
+        const MaterialShares shares = material_shares(p.surface, back);
+        color = shares.diffuse + shares.specular;
+        const float3 leaving = p.position + p.geometric_normal * leaving_offset(p.position, origin);
+
+        // The sun's centre, so that its edge is not another source of noise.
+        const float3 to_sun = f->paths.to_sun.xyz;
+        const float height = dot(p.surface.n, to_sun);
+        direct = p.emission;
+        const bool lit = f->paths.options.x > 1;    // else this surface is one too many
+        if (lit && any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0 && !is_blocked(f, leaving, to_sun, gave_up)) {
+            direct += brdf(p.surface, back, to_sun) * f->paths.sun_light.rgb * height;
+        }
+
+        const float3 u = float3(random_next(random), random_next(random), random_next(random));
+        const BrdfSample b = brdf_sample(p.surface, back, u);
+        if (lit && b.pdf > 0 && dot(p.geometric_normal, b.direction) > 0) {
+            float unused;
+            light = b.weight * limited(f, arriving_light(f, leaving, b.direction, b.pdf, 2, random, unused, gave_up));
+        }
+        if (lit && f->options.y > 0 && f->paths.sun_light.w > 0) {
+            const EnvironmentSample e = environment_sample(f->paths.environment, float2(random_next(random), random_next(random)));
+            const float cosine = dot(p.surface.n, e.direction);
+            if (e.pdf > 0 && cosine > 0 && dot(p.geometric_normal, e.direction) > 0 && !is_blocked(f, leaving, e.direction, gave_up)) {
+                light += brdf(p.surface, back, e.direction) * e.light *
+                         (f->paths.sun_light.w * cosine * mis_weight(e.pdf, brdf_pdf(p.surface, back, e.direction)) / e.pdf);
+            }
+        }
+        if (lit) {
+            float3 diffuse = 0, specular = 0;
+            add_lamp(f, p.surface, p.position, p.geometric_normal, back, leaving, false, random, diffuse, specular, gave_up);
+            light += diffuse + specular;
+        }
+    } else if (!too_many && f->paths.sun_light.w > 0) {
+        direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
+    }
+    mirror_place[pixel] = place;
+    mirror_normals[pixel] = normals;
+    mirror_color[pixel] = float4(color, 0);
+    mirror_direct[pixel] = float4(usable(f, direct), 0);
+    specular_light[pixel] = float4(hit.found ? usable(f, light / max(color, 1e-3)) : float3(0), place.w);
+    if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
+}
+// book-end: mirrors

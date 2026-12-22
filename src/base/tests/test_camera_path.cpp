@@ -56,6 +56,31 @@ int main()
         CHECK(!parse_camera_path(bad, p));
         CHECK(p.kind == kept.kind && p.frame == kept.frame);
     }
+
+    // book-begin: flight-test
+    std::vector<CameraKey> keys;
+    uint32_t line = 0;
+    CHECK(parse_camera_flight("# a comment\n0 0 1 0 170 0\n\n2, 4,1,0, -170,10  # the short way round\r\n4 4 3 0 -170 10", keys, line));
+    CHECK(keys.size() == 3);
+    CHECK(close(camera_flight_pose(keys, -1).position, {0, 1, 0}) && close(camera_flight_pose(keys, 99).position, {4, 3, 0}));
+    CHECK(close(camera_flight_pose(keys, 2).position, {4, 1, 0}));
+    CHECK(std::abs(camera_flight_pose(keys, 1).yaw - 180) < 2);
+    // No jump in place or speed anywhere, not at the keys either; slow at both ends.
+    glm::vec3 speed = {};
+    for (float t = 0; t < 4; t += 0.01f) {
+        const glm::vec3 now = (camera_flight_pose(keys, t + 0.01f).position - camera_flight_pose(keys, t).position) / 0.01f;
+        CHECK(glm::length(now - speed) < 0.15f);
+        speed = now;
+    }
+    CHECK(glm::length(speed) < 0.1f);
+    const size_t kept_keys = keys.size();
+    for (const char* bad : {"", "0 0 0 0 0 0", "0 0 0 0 0 0\n0 1 1 1 0 0", "0 0 0 0 0 0\n1 1 1 1 0", "0 0 0 0 0 0\n1 1 1 1 0 95",
+                            "0 0 0 0 0 0\n1 1 x 1 0 0", "1 0 0 0 0 0\n2 1 1 1 0 0", "0 0 0 0 0 0\n1 1 1 1 0 0 7", "0 0 0 0 0 0\nnan 1 1 1 0 0"}) {
+        CHECK(!parse_camera_flight(bad, keys, line) && keys.size() == kept_keys);
+    }
+    CHECK(!parse_camera_flight("0 0 0 0 0 0\n1 1 1 1 0", keys, line) && line == 2);
+    // book-end: flight-test
+
     if (g_failures == 0) std::printf("all camera path tests passed\n");
     return g_failures;
 }

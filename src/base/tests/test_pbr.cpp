@@ -51,39 +51,46 @@ double lost_share(double nv, double roughness)
     return 1 - sum / (kSteps * kSteps);
 }
 
+std::pair<long, long> pair_of(double cosine, double roughness)
+{
+    return {std::lround(cosine * 1e5), std::lround(roughness * 1e5)};
+}
+
 // The same, kept: the integral is needed for few pairs, but many times.
 double lost_share_kept(double nv, double roughness)
 {
     static std::map<std::pair<long, long>, double> kept;
-    const std::pair<long, long> key = {std::lround(nv * 1e5), std::lround(roughness * 1e5)};
+    const std::pair<long, long> key = pair_of(nv, roughness);
     const auto [at, is_new] = kept.try_emplace(key, 0.0);
     if (is_new) at->second = lost_share(std::min(static_cast<double>(key.first) * 1e-5, 1.0), roughness);
     return at->second;
 }
 
-double mean_lost_share_kept(double roughness)
+double strength_of(double roughness)
 {
-    double sum = 0;
-    for (int i = 0; i < 40; ++i) {
-        const double cosine = (i + 0.5) / 40;
-        sum += 2 * cosine * lost_share_kept(cosine, roughness) / 40;
-    }
-    return sum;
+    const double x = std::clamp((roughness - 0.15) / 0.2, 0.0, 1.0);
+    return x * x * (3 - 2 * x);
 }
 
-// Light returned after several reflections (Kulla and Conty 2017), from the
-// integrals themselves. pbr.slang has a fit of them that is off by up to
-// 0.012 of the light; `allowed` is what that amounts to here.
+// What the shader takes for lost_share, a polynomial fitted to it, and the
+// mean of that over all directions, by roughness: from fit_of_the_lost_light,
+// which compares them with the integral.
+std::map<std::pair<long, long>, double> g_fitted;
+std::map<long, double> g_fitted_mean;
+
+// Light returned after several reflections (Kulla and Conty 2017), with the
+// shader's own lost shares, which have been judged by then. What is `allowed`
+// is for the mean: the shader has a second polynomial for that.
 glm::dvec3 reference_multiple(glm::dvec3 f0, double nv, double nl, double roughness, double& allowed)
 {
     allowed = 0;
-    const double x = std::clamp((roughness - 0.15) / 0.2, 0.0, 1.0), strength = x * x * (3 - 2 * x);
+    const double strength = strength_of(roughness);
     if (strength <= 0) return glm::dvec3(0);
-    const double lost_v = lost_share_kept(nv, roughness), lost_l = lost_share_kept(nl, roughness);
-    const double mean = mean_lost_share_kept(roughness);
+    const double lost_v = g_fitted.at(pair_of(nv, roughness)), lost_l = g_fitted.at(pair_of(nl, roughness));
+    const double mean = g_fitted_mean.at(std::lround(roughness * 1e5));
     const glm::dvec3 f = (20.0 * f0 + 1.0) / 21.0;
     const glm::dvec3 result = f * f * (1 - mean) / (1.0 - f * mean) * (strength * lost_v * lost_l / (kPi * mean));
-    allowed = strength * 0.012 * (lost_v + lost_l) / (kPi * mean) + 0.1 * std::max({result.x, result.y, result.z});
+    allowed = 0.02 * std::max({result.x, result.y, result.z});
     return result;
 }
 
@@ -105,6 +112,48 @@ glm::dvec3 reference(const Query& q, double& allowed)
     const glm::dvec3 f = f0 + (1.0 - f0) * std::pow(1 - vh, 5);
     const double diffuse = 21 / (20 * kPi) * (1 - 0.04) * (1 - std::pow(1 - nl, 5)) * (1 - std::pow(1 - nv, 5));
     return base * ((1 - metallic) * diffuse) + f * d * vis + reference_multiple(f0, nv, nl, roughness, allowed);
+}
+
+// The renderer's stand-in for the integral of the lost light, against that
+// integral. No reference picture can judge it: the reference tracer uses the
+// same numbers, so that both mean the same material (reference/material.h).
+void fit_of_the_lost_light(Gpu* gpu)
+{
+    constexpr int kAngles = 40;          // evenly spread, for the mean; then those that `evaluate` is asked about
+    std::vector<double> cosines;
+    for (int i = 0; i < kAngles; ++i) cosines.push_back((i + 0.5) / kAngles);
+    cosines.insert(cosines.end(), {0.05, 0.4, 0.8, 0.999, 1.0});
+    std::vector<Query> queries;
+    for (float roughness : {0.3f, 0.35f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f}) {
+        for (double cosine : cosines) queries.push_back({{direction(cosine, 0), roughness}, {0, 0, 1, 1}, glm::vec4(1)});
+    }
+    std::vector<glm::vec4> results;
+    const uint32_t n = static_cast<uint32_t>(queries.size());
+    if (!probe_run(gpu, PROBE(furnace), queries, n, 1, n, results)) {
+        std::printf("FAIL cannot run the probe\n");
+        ++g_failures;
+        return;
+    }
+    std::printf("light lost between facets: fit minus integral, lowest and highest over all angles\n");
+    for (size_t first = 0; first < queries.size(); first += cosines.size()) {
+        const double roughness = queries[first].v_roughness.w;
+        double low = 1, high = -1, mean = 0;
+        for (size_t i = 0; i < cosines.size(); ++i) {
+            const double fitted = results[first + i].z / strength_of(roughness), error = fitted - lost_share_kept(cosines[i], roughness);
+            g_fitted[pair_of(cosines[i], roughness)] = fitted;
+            if (i < kAngles) mean += 2 * cosines[i] * fitted / kAngles;
+            low = std::min(low, error);
+            high = std::max(high, error);
+        }
+        g_fitted_mean[std::lround(roughness * 1e5)] = mean;
+        std::printf("  roughness %.2f: %+.4f %+.4f\n", roughness, low, high);
+        // Never too much, or surfaces would give more light than they get; and
+        // no more than pbr.slang admits too little.
+        if (!(low > -0.0095 && high < 0.0002)) {
+            std::printf("FAIL the fit is not as good as pbr.slang says\n");
+            ++g_failures;
+        }
+    }
 }
 
 void matches_reference_and_is_reciprocal(Gpu* gpu)
@@ -218,6 +267,7 @@ void never_returns_more_light_than_it_receives(Gpu* gpu)
 int main(int argc, char** argv)
 {
     return probe_main(argc, argv, g_failures, "all material tests passed", [](Gpu* gpu) {
+        fit_of_the_lost_light(gpu);   // first: the others use what it finds
         matches_reference_and_is_reciprocal(gpu);
         never_returns_more_light_than_it_receives(gpu);
     });

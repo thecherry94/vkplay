@@ -13,7 +13,7 @@ public struct BrdfSample {
 // Two directions at right angles to n and each other, without a square root
 // or a special case (Duff et al., "Building an Orthonormal Basis, Revisited",
 // 2017).
-void basis(float3 n, out float3 t, out float3 b)
+public void basis(float3 n, out float3 t, out float3 b)
 {
     const float side = n.z >= 0 ? 1 : -1;
     const float a = -1 / (side + n.z), c = n.x * n.y * a;
@@ -27,7 +27,7 @@ void basis(float3 n, out float3 t, out float3 b)
 // evenly over a cap of the sphere; stretching turns GGX into that hemisphere
 // and back. (Dupuy and Benyoub, "Sampling Visible GGX Normals with Spherical
 // Caps", 2023; the idea of visible normals is Heitz', 2018.) The normal is +z.
-float3 visible_normal(float3 v, float alpha, float2 u)
+public float3 visible_normal(float3 v, float alpha, float2 u)
 {
     const float3 stretched = normalize(float3(v.xy * alpha, v.z));
     const float phi = 2 * kPi * u.x;

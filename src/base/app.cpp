@@ -52,6 +52,9 @@ struct App {
     std::filesystem::path assets;
     CameraPose camera;
     CameraPath path;             // --path
+    std::vector<CameraKey> flight;   // --flight
+    float flown = 0;             // seconds of it
+    bool flying = false;
     CameraPose path_start;
     CameraState previous;        // the camera of the frame recorded last
     bool cut = true;             // the camera jumps to the next frame's pose
@@ -175,24 +178,24 @@ bool create_window(App& app)
 }
 
 // book-begin: screenshot
-bool save_screenshot(App& app)
+bool save_screenshot(App& app, const std::string& file)
 {
     // A .pfm holds the light itself, for tests that calculate with it.
-    if (app.options.screenshot_path.ends_with(".pfm")) {
+    if (file.ends_with(".pfm")) {
         FloatImage light;
         if (!app.scene.read_light(app.gpu, light)) {
             log_error("this scene cannot save its light as a .pfm file");
             return false;
         }
-        if (!write_pfm(path_from_text(app.options.screenshot_path), light)) return false;
-        log_info("wrote {}", app.options.screenshot_path);
+        if (!write_pfm(path_from_text(file), light)) return false;
+        log_info("wrote {}", file);
         return true;
     }
     std::vector<uint8_t> pixels;
     if (!display_image_read_pixels(app.gpu, app.display, pixels)) return false;
     const VkExtent2D size = app.display.extent;
-    if (!write_png(app.options.screenshot_path, size.width, size.height, pixels.data())) return false;
-    log_info("wrote {} ({}x{})", app.options.screenshot_path, size.width, size.height);
+    if (!write_png(file, size.width, size.height, pixels.data())) return false;
+    log_info("wrote {} ({}x{})", file, size.width, size.height);
     return true;
 }
 // book-end: screenshot
@@ -295,9 +298,39 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
 // --path: puts the camera where it belongs in this frame.
 void follow_path(App& app, uint64_t index)
 {
+    if (app.flying) app.camera = camera_flight_pose(app.flight, static_cast<float>(static_cast<double>(index) * kFixedTimeStep));
     if (app.path.kind == CameraPath::Kind::None) return;
     app.camera = camera_path_pose(app.path, app.path_start, index);
     if (camera_path_cuts(app.path, index)) app.cut = true;
+}
+
+// --flight in a window: over and over, until somebody takes the controls.
+void fly_along(App& app, const FlyInput& input, float dt)
+{
+    if (glfwGetKey(app.window, GLFW_KEY_F2) == GLFW_PRESS && !app.flight.empty()) app.flying = true;
+    if (input.move != glm::vec3(0) || app.looking) app.flying = false;
+    if (!app.flying) return;
+    app.flown += dt;
+    if (app.flown >= app.flight.back().seconds) {
+        app.flown = 0;
+        app.cut = true;
+    }
+    app.camera = camera_flight_pose(app.flight, app.flown);
+}
+
+bool load_flight(App& app)
+{
+    if (app.options.flight.empty()) return true;
+    std::vector<uint8_t> bytes;
+    uint32_t line = 0;
+    if (!read_file(path_from_text(app.options.flight), bytes) ||
+        !parse_camera_flight({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, app.flight, line)) {
+        log_error("cannot use the flight '{}': {}", app.options.flight,
+                  bytes.empty() ? "nothing to read" : line == 0 ? "fewer than two places" : std::format("line {} is not: seconds x y z yaw pitch", line));
+        return false;
+    }
+    app.flying = true;
+    return true;
 }
 
 // --screenshot: a fixed number of frames with a fixed time step, no window.
@@ -306,14 +339,25 @@ bool run_headless(App& app)
     const uint32_t frames = std::max(app.options.frames, app.scene.least_frames());
     log_info("rendering {} frame(s) without a window", frames);
     const float dt = static_cast<float>(kFixedTimeStep);
+    // book-begin: record
+    // --record: before a frame is drawn, the one before it is saved.
+    const std::string& file = app.options.screenshot_path;
+    const size_t dot = std::min(file.rfind('.'), file.size());
+    const auto save = [&](uint64_t frame) {
+        return save_screenshot(app, app.options.record == 0 ? file : std::format("{}_{:04}{}", file.substr(0, dot), frame, file.substr(dot)));
+    };
     const bool ok = headless_run(app.gpu, frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
+        if (index > 0 && index + app.options.record > frames) {
+            if (vkDeviceWaitIdle(app.gpu.device) != VK_SUCCESS || !save(index - 1)) app.failed = true;
+        }
+    // book-end: record
         gpu_timers_begin_frame(app.timers, cmd, slot);
         follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
     });
-    return ok && save_screenshot(app) && !app.failed;
+    return ok && save(frames - 1) && !app.failed;
 }
 
 // --benchmark: the same frames, as fast as possible, their GPU times kept.
@@ -463,6 +507,7 @@ bool main_loop(App& app)
             input.look = smooth_look(app.look_smoother, input.look, dt);
             if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
             fly_camera_update(app.camera, input, app.fly_speed, dt);
+            fly_along(app, input, dt);
             if (app.trace.is_open()) {
                 app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt,
                                          app.mouse_events, app.looking ? 1 : 0, raw_look.x, raw_look.y, input.move.x,
@@ -522,7 +567,7 @@ bool place_camera(App& app)
     if (!app.options.camera.empty()) parse_camera_pose(app.options.camera, app.camera);
     if (!app.options.path.empty()) parse_camera_path(app.options.path, app.path);
     app.path_start = app.camera;
-    return true;
+    return load_flight(app);
 }
 
 bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)

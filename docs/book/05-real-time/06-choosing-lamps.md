@@ -1,0 +1,267 @@
+# Choosing lamps
+
+## Why
+
+A path goes where the surface sends it. If there is a lamp at the end, the
+path brings light, otherwise it brings nothing. For a window that works. For
+a neon tube two and a half centimetres thick on the far side of a courtyard it
+does not: nearly all paths miss it, and the few that hit bring so much that
+the picture sparkles.
+
+The sun and the sky are chosen on purpose already, with a ray of their own
+([Light from everywhere](../04-path-tracing/01-light-from-everywhere.md)).
+This chapter does the same for everything else that glows.
+
+## The idea
+
+Make a list of all triangles that glow. At each surface pick a point on one
+of them and send a ray there. If nothing is in the way, its light counts,
+divided by the chance with which this point was picked.
+
+Three questions follow.
+
+**Which lamp?** A strong one more often than a weak one, a large one more
+often than a small one. So the chance is in proportion to **power**: area
+times brightness.
+
+**What if a bounce hits the lamp as well?** Then the same light is found in
+two ways and would count twice. Each way gets a weight, and for every point
+on every lamp the two weights add up to 1. This is **multiple importance
+sampling**, as with the sky.
+
+**What if the lamp we picked is useless here,** far away or behind our back?
+Look at several points before spending a ray on one. Looking costs a little
+arithmetic, a ray costs a search through the scene. This is **resampled
+importance sampling**, RIS for short, and also the first building block of
+ReSTIR.
+
+## The details
+
+**A table that chooses.** The dyer's court has 12 260 glowing triangles.
+Choosing one in proportion to its power must not mean walking through a
+list. An alias table does it in one step, however long the list is: pick a
+slot at random, then compare a second random number with the slot's
+threshold, and take either the slot's own lamp or the one other lamp it
+names.
+
+**The area cancels.** A lamp is picked with chance `area × brightness / sum`,
+and then a point on it with density `1 / area`. The product is
+`brightness / sum`: the chance per square metre does not depend on how the
+lamp is cut into triangles. It is the one number we store with each
+triangle.
+
+**From square metres to directions.** A bounce chooses *directions*, the
+list chooses *points*. To weigh one against the other, both must be counted
+in the same unit, chance per solid angle:
+
+    p_direction = p_point · distance² / cos θ
+
+where θ is the angle between the ray and the lamp's normal.
+
+{{diagram: diagrams/lamp-angles.svg}}
+
+**The weights.** With p for the list and q for the bounce, the power
+heuristic gives the light found by the list p² / (p² + q²), and the light
+found by a bounce q² / (p² + q²). For the second a ray that hits a triangle
+must know that triangle's place in the list. A table with one number per
+object is enough, because an object's triangles follow each other.
+
+A smooth metal has a large q in the direction of the reflection, so there
+the bounce counts. A rough wall has a small q everywhere, so there the list
+counts. Nobody has to decide which kind of surface it is.
+
+**Several candidates.** For each of N points x from the table, estimate what
+it would bring if nothing were in the way:
+
+    target(x) = brightness of (BRDF · cos · light)
+    w(x) = target(x) / p(x)
+
+Keep one of them, each in proportion to its w. What it brings is then
+weighted by
+
+    W = (sum of all w) / (N · target(kept))
+
+and one ray finds out whether it is visible. The mean is right for any
+target that is above zero wherever light can come from. So the target may be
+sloppy, and ours is in two places: it uses a lamp's average colour instead of
+reading its texture, and it takes the backs of closed lamps for a twentieth of
+their light, because they are nearly always hidden.
+
+N candidates act somewhat like N tries, so in the weights p counts N times.
+That too is allowed: any weights will do as long as the two add up to 1. It
+took 6 % off the variance beside the neon sign and 2 % beside the vat (128
+samples with each).
+
+**Lamps with a picture.** The embers under the vat are one texture, bright
+in some places and black in most. For the *choice* each triangle counts with
+the average of the part of the texture it shows. For the *light* the texture
+is read at the point. If the average misses a bright spot, that triangle is
+never chosen, its weight for bounces becomes 1, and a bounce finds it as
+before. More noise, the same mean.
+
+**Awkward lamps.** The list is made from corners in world space, so stretched
+and mirrored objects have their real area. Holes are asked for at the chosen
+point. Every lamp shines from both sides, because that is how a bounce sees
+it. Triangles without area stay in the list, so that places can be counted
+off, with a chance of zero.
+
+**The last surface** chooses a lamp like all others. The weights assume that
+the bounce is followed too, so the ray that leaves the last surface must still
+count the lamp it hits, although nothing is reflected there any more.
+
+## In our code
+
+What the GPU gets, 64 bytes for a triangle and 8 for a slot of the table:
+
+{{code: src/base/light_list.h#entry}}
+
+It is made when the model is loaded. If nothing glows, or more than a million
+triangles do, there is no list and everything is as before:
+
+{{code: src/base/light_list.cpp#build}}
+
+Changing the unit, and choosing:
+
+{{code: src/base/shaders/lights.slang#solid-angle}}
+
+{{code: src/base/shaders/lights.slang#choose}}
+
+The two halves that must fit together, the ray to the lamp and the weight of
+a lamp that a bounce found. Both path tracers use them:
+
+{{code: src/base/shaders/pathtrace.slang#lamps}}
+
+`--set lights=0` goes back to finding lamps by chance, bit for bit the picture
+of before. `--set light_candidates=8` is N.
+
+## Checking it
+
+**The list.** The GPU follows its numbers without asking, so they are checked
+before it gets them: every number in its range, none of them infinite, and
+the chance that the table *really* gives each lamp against the chance the
+lamp *claims*. A wrong claim makes a wrong picture that looks right. The test
+`light_list` also damages a list in 13 ways, and each must be noticed.
+
+{{code: src/base/light_list.cpp#problem}}
+
+**The mean.** The reference tracer on the CPU knows nothing of this list. A
+new scene, `lamps`, has one lamp of each awkward kind: strong, stretched,
+mirrored, with a picture, with holes, and a large dim one. Our shader, run on
+the CPU, must agree with it, with the panel in a closed room, and with the
+glowing squares and the sphere, whose light is known exactly.
+
+{{code: src/scenes/model/light_tests.cmake#lamp-tests}}
+
+That two pictures agree means little if they are noisy. So each comparison
+must also be sharp enough to find 1 % too much or too little light in the
+whole picture nine times in ten, or the test fails. With 1024 samples the
+worst of them finds 0.59 %.
+
+The same with light that is scattered only once or twice, where the last
+surface matters most.
+
+Four mistakes made on purpose must be caught, in both path tracers: lamps
+counted fully in both ways, the cosine at the lamp forgotten, all lamps taken
+for equally likely, and the division by N left out.
+
+**The gain.** More rays for less noise is a gain only if the noise falls
+faster than the rays grow. So what counts is variance times cost, as for the
+[faster paths](02-faster-paths.md). Relative variance of one sample and rays per path,
+in the dyer's court at 96x54, 8 bounces, 1024 samples, on the CPU, with the
+brightest hundredth of the errors left out:
+
+| Place | Lamps | Variance | Rays | Variance × rays |
+|-------|-------|----------|------|-----------------|
+| the vat over the fire | by chance | 58.8 | 8.0 | 1 |
+| | 1 candidate | 7.1 | 11.1 | 1/6.0 |
+| | 8 candidates | 5.3 | 11.5 | 1/7.6 |
+| | 32 candidates | 5.1 | 11.6 | 1/8.1 |
+| the neon sign | by chance | 57.4 | 8.0 | 1 |
+| | 1 candidate | 6.2 | 11.4 | 1/6.6 |
+| | 8 candidates | 4.1 | 11.7 | 1/9.7 |
+| | 32 candidates | 3.7 | 11.7 | 1/10.7 |
+| the court as a whole | by chance | 14.7 | 7.2 | 1 |
+| | 1 candidate | 4.8 | 9.6 | 1/2.3 |
+| | 8 candidates | 4.4 | 9.9 | 1/2.4 |
+
+Rays are not all of the cost: looking at candidates takes time too. Processor
+time per path against lamps found by chance, the shortest of five runs, and
+what is left of the gain:
+
+| Place | 1 candidate | 8 candidates | 32 candidates |
+|-------|-------------|--------------|---------------|
+| the vat | 1.5 times, 1/5.4 | 1.8 times, 1/6.3 | 1.6 times, 1/7.3 |
+| the neon sign | 1.7 times, 1/5.6 | 1.9 times, 1/7.2 | 2.3 times, 1/6.9 |
+| the court as a whole | 1.3 times, 1/2.4 | 1.5 times, 1/2.2 | |
+| Sponza | | 1.01 times | |
+
+The computer was busy with other work, so these times are rough: 32 candidates
+cannot really be faster than 8, as they seem to be at the vat. We took 8.
+
+Sponza has no lamps, so there is no list. The slow shader asks twice per
+surface whether there is one, the fast one is compiled without the question.
+The picture is the same bit for bit, with the same 6.23 rays.
+
+These are numbers from the CPU. We expect rays to be cheaper on the GPU,
+compared with the arithmetic around them, so the best N must still be measured
+there.
+
+GAP: nothing of this has run on a GPU yet. Missing are the tests with the labels
+`lamps_1_reference` and `lamps_2_fast`, the time of the pass "paths" with
+`lights=0` and with 1, 8 and 32 candidates in Sponza and the dyer's court, and
+a pair of pictures with few samples, with and without the list.
+
+## What went wrong
+
+**A lamp larger than the universe.** The chance per square metre is a 32-bit
+number, and the first version refused lists in which it was not finite. The
+test then offered a lamp 10³⁰ metres wide. Its chance per square metre rounds
+to zero, which is finite: the table chose the lamp, and the lamp claimed that
+this never happens. The check of the table noticed it, not the check of the
+numbers, each of which was fine by itself. Now such a list is left out, with a
+warning.
+
+**A slot for a lamp without power.** In an alias table, rounding can leave a
+few slots over at the end, and the usual advice is to let them choose
+themselves. That is right for lamps with about one slot's worth of power. A
+triangle without area must not get it: it would be chosen, and has no
+normal. Such slots name the strongest lamp instead.
+
+**Two wrongs that agreed.** The path tracer had a mistake from before: the ray
+that left the last surface asked only for the sky, and a lamp it hit was
+lost. While building the list we read that code, took it for a rule instead of
+a mistake, and fitted our half to it: the last surface chose no lamp. Our test
+compared the picture with the list to the one without, for 1, 2 and 3 bounces.
+It passed, because both were too dark by the same amount. Against the reference, which shares no code with either, the
+picture with one bounce fails at once, with a z of 66 where 4.35 is the limit.
+After the repair z is 2.15 without the list and 2.76 with it. Now these tests
+compare with the reference and no longer with each other.
+
+**Looking at the back of the sign.** The neon tubes are closed, and about half
+of their triangles face away from any point that looks at them. A bounce would
+count such a back, so the first version offered it like a front: a candidate
+that brings as much light as any other, and is always hidden. Leaving backs out
+would be wrong for a lamp that is open at the back. Taking them for a twentieth
+of their light is right for both, and took 11 % off the variance beside the
+sign and 7 % beside the vat (128 samples with each).
+
+**A gain that grew with the samples.** The first table compared 1024 samples
+without the list to 128 with it, because the noisier one seemed to need more.
+It said that the noise beside the sign falls to 1/21. But the variance itself
+depends on the number of samples: in a short run most pixels never see a lamp,
+and what never happened does not count as noise. Beside the vat, lamps found by
+chance measure 15.3 with 48 samples and 58.8 with 1024; with 8 candidates it is
+2.7 and 5.3. With 1024 on both sides the noise beside the sign falls to 1/14. Even
+that may be too little rather than too much, for the same reason.
+
+## Further reading
+
+- J. Talbot, D. Cline, P. Egbert, *Importance Resampling for Global
+  Illumination*, Eurographics Symposium on Rendering, 2005
+- E. Veach, *Robust Monte Carlo Methods for Light Transport Simulation*,
+  1997, chapter 9: the weights
+- M. Pharr, W. Jakob, G. Humphreys, *Physically Based Rendering*, 4th
+  edition: [light sampling](https://pbr-book.org/4ed/Light_Sources/Light_Sampling)
+  and the [alias method](https://pbr-book.org/4ed/Sampling_Algorithms/The_Alias_Method)
+- C. Wyman and others, [A Gentle Introduction to ReSTIR](https://intro-to-restir.cwyman.org/),
+  2023: where RIS leads
