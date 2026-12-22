@@ -1,0 +1,72 @@
+// A 3D scene in ordinary memory, read from a glTF 2.0 file. No GPU involved.
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <vector>
+
+// Texture coordinates sit in the gaps so that the shader can read this as
+// three float4.
+struct ModelVertex {
+    glm::vec3 position;
+    float u;
+    glm::vec3 normal;
+    float v;
+    glm::vec4 tangent;   // xyz: direction of growing u; w: +1 or -1, side of the bitangent
+};
+
+struct SamplerDesc {
+    enum class Wrap : uint8_t { Repeat, Mirror, Clamp };
+    Wrap u = Wrap::Repeat, v = Wrap::Repeat;
+    bool nearest = false;   // hard pixels when magnified
+    bool operator==(const SamplerDesc&) const = default;
+};
+
+struct TextureData {
+    std::vector<uint8_t> rgba;   // top row first
+    uint32_t width = 0, height = 0;
+    bool srgb = false;           // colours yes; normals, roughness and the like no
+    SamplerDesc sampler;
+};
+
+// The defaults are glTF's for a primitive without a material.
+struct MaterialData {
+    glm::vec4 base_color = glm::vec4(1.0f);   // linear
+    glm::vec3 emissive = glm::vec3(0.0f);     // linear, may exceed 1
+    float metallic = 1.0f, roughness = 1.0f;
+    float normal_scale = 1.0f, occlusion_strength = 1.0f;
+    bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
+    float alpha_cutoff = 0.5f;
+    bool double_sided = false;
+    int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
+};
+
+// A run of triangles with one material. Indices count from first_vertex.
+struct Primitive {
+    uint32_t first_index = 0, index_count = 0;
+    uint32_t first_vertex = 0, vertex_count = 0;
+    uint32_t material = 0;
+    glm::vec3 min = {}, max = {};   // bounds, before the instance's transform
+};
+
+struct Instance {
+    uint32_t primitive = 0;
+    glm::mat4 world = glm::mat4(1.0f);
+};
+
+struct ModelData {
+    std::vector<ModelVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<Primitive> primitives;
+    std::vector<MaterialData> materials;   // the last one is the default material
+    std::vector<TextureData> textures;
+    std::vector<Instance> instances;
+};
+
+// Reads a .gltf or .glb file with everything it refers to. Triangles only;
+// other primitives are skipped with a warning, as are animations. Missing
+// normals and tangents are computed. Logs the reason and returns false if the
+// file is missing, damaged or needs an extension we do not have.
+bool model_load(const std::filesystem::path& file, ModelData& out);

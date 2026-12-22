@@ -55,12 +55,22 @@ FetchContent_Declare(imgui
     GIT_SHALLOW ON
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui)
+# cgltf: a glTF 2.0 parser in one C header.
+FetchContent_Declare(cgltf
+    GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+    GIT_TAG v1.15
+    GIT_SHALLOW ON
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
 add_library(stb INTERFACE)
 target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
+
+add_library(cgltf INTERFACE)
+target_include_directories(cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
 
 # Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
 # functions from volk, like the rest of the program.

@@ -15,6 +15,7 @@ add_library(vkplay_base STATIC
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    model_data.cpp
     options.cpp
     pipeline.cpp
     platform.cpp
@@ -38,7 +39,7 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb)
+    PRIVATE stb cgltf)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
@@ -55,6 +56,11 @@ add_test(NAME benchmark_statistics COMMAND test_benchmark)
 add_executable(test_mesh tests/test_mesh.cpp)
 target_link_libraries(test_mesh PRIVATE vkplay_base)
 add_test(NAME mesh COMMAND test_mesh)
+
+add_executable(test_model_data tests/test_model_data.cpp)
+target_link_libraries(test_model_data PRIVATE vkplay_base)
+file(MAKE_DIRECTORY ${TEST_OUT}/runs/model_loader)
+add_test(NAME model_loader COMMAND test_model_data WORKING_DIRECTORY ${TEST_OUT}/runs/model_loader)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
