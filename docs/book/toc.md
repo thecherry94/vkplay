@@ -64,3 +64,4 @@
 1. [Motion and history](05-real-time/01-motion-and-history.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
 3. [A network that removes noise](05-real-time/03-ray-reconstruction.md)
+4. [A memory for light](05-real-time/04-radiance-cache.md)

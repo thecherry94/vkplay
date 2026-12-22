@@ -28,7 +28,7 @@ cache_test(room ok ${cache_room} ${cache_limits})
 # fill it often find no cell where they end, and what would follow is lost.
 cache_test(room_small_table ok ${cache_room} --most-all 1 --most-tile 5 --set cache_cells=1024)
 # Next door to a lit room, behind 10 cm: at most half a per cent of the light.
-cache_test(wall ok ${cache_wall} --most-all 5 --most-leak 0.5)
+cache_test(wall ok ${cache_wall} --most-all 3 --most-leak 0.5)
 # The sun jumps by 60 degrees: the first four frames after that. A little too
 # dark, because the light of many bounces has to build up again.
 set(cache_jump ${cache_room} --jump 60 --warm 48 --frames 4 --reference 512)
@@ -42,8 +42,8 @@ cache_test(sun_moves ok ${cache_drift} ${cache_limits})
 # the hit and from the cell, 85 from neither. 83, reading where one
 # should not, and 84, adding without atomics, are for radiance_cache_on_cpu.
 cache_test(break_80_is_caught WRONG ${cache_room} ${cache_limits} --set break=80)      # glow counted twice
-cache_test(break_85_is_caught WRONG ${cache_wall} --most-all 5 --set break=85)         # glow not counted at all
-cache_test(break_80_is_caught_too WRONG ${cache_wall} --most-all 5 --set break=80)
+cache_test(break_85_is_caught WRONG ${cache_wall} --most-all 3 --set break=85)         # glow not counted at all
+cache_test(break_80_is_caught_too WRONG ${cache_wall} --most-all 3 --set break=80)
 cache_test(break_81_is_caught WRONG ${cache_wall} --most-leak 0.5 --set break=81)      # both sides of a wall in one cell
 cache_test(break_82_is_caught WRONG ${cache_jump} --most-all 1.5 --most-tile 8 --set break=82)   # old light never forgotten
 cache_test(break_82_is_caught_too WRONG ${cache_drift} ${cache_limits} --set break=82)

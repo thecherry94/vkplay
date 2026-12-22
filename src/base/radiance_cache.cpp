@@ -213,7 +213,7 @@ bool radiance_cache_create(Gpu& gpu, VkDescriptorSetLayout textures, const Cache
             return false;
         }
     }
-    log_info("radiance cache: {} cells, {:.1f} MiB, one path per {}x{} pixels fills it", out.settings.cells,
+    log_info("radiance cache: {} cells, {:.1f} MiB, one path per {}x{} pixels fills it. Not for reference pictures", out.settings.cells,
              static_cast<double>(cells) * 36 / (1024.0 * 1024.0), out.settings.every, out.settings.every);
     return compute_pipeline_create(gpu, "cachefill.spv", "cs_resolve", out.layout, out.resolve) &&
            compute_pipeline_create(gpu, "cachefill.spv", "cs_show_cells", out.layout, out.show);
