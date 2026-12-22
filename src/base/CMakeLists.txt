@@ -16,6 +16,7 @@ add_library(vkplay_base STATIC
     headless.cpp
     image.cpp
     image_io.cpp
+    load_warnings.cpp
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
@@ -29,6 +30,7 @@ add_library(vkplay_base STATIC
     shader.cpp
     swapchain.cpp
     texture_table.cpp
+    tangents.cpp
     tonemap.cpp
     ui.cpp
     vk_util.cpp
@@ -45,7 +47,7 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf)
+    PRIVATE stb cgltf mikktspace)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
@@ -70,6 +72,11 @@ add_test(NAME view_culling COMMAND test_frustum)
 add_executable(test_model_data tests/test_model_data.cpp)
 target_link_libraries(test_model_data PRIVATE vkplay_base)
 add_test(NAME model_loader COMMAND test_model_data ${TEST_OUT}/runs/model_loader)
+
+add_executable(test_model_features tests/test_model_features.cpp)
+target_link_libraries(test_model_features PRIVATE vkplay_base)
+add_test(NAME model_features COMMAND test_model_features ${TEST_OUT}/runs/model_features)
+set_tests_properties(model_features PROPERTIES TIMEOUT 120)
 
 add_executable(test_accel_plan tests/test_accel_plan.cpp)
 target_link_libraries(test_accel_plan PRIVATE vkplay_base)

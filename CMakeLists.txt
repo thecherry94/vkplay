@@ -62,7 +62,13 @@ FetchContent_Declare(cgltf
     GIT_SHALLOW ON
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf)
+# MikkTSpace: the tangents normal maps are baked for. One C file.
+FetchContent_Declare(mikktspace
+    GIT_REPOSITORY https://github.com/mmikk/MikkTSpace.git
+    GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
@@ -71,6 +77,12 @@ target_include_directories(stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 
 add_library(cgltf INTERFACE)
 target_include_directories(cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
+
+# Without its asserts, also in debug: they would let a damaged model end the
+# program.
+add_library(mikktspace STATIC ${mikktspace_SOURCE_DIR}/mikktspace.c)
+target_include_directories(mikktspace SYSTEM PUBLIC ${mikktspace_SOURCE_DIR})
+target_compile_definitions(mikktspace PRIVATE NDEBUG)
 
 # Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
 # functions from volk, like the rest of the program.
