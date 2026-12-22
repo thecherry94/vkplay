@@ -64,13 +64,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         if (i == 0) {
             hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9);
             missed = !hit.found;
-        } else if (i < bounces) {
+        } else {
             bool too_many;
             hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
             gave_up += too_many ? 1 : 0;
             missed = !hit.found && !too_many;
-        } else {
-            missed = !blocked(f->scene, origin, direction, gave_up);
         }
         if (missed && f->sun_light.w > 0) {
             float weight = 1;
@@ -91,6 +89,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         light += through * p.emission;
+        if (i == bounces) break;
 
         const float3 v = -direction;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);

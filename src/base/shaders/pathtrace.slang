@@ -128,8 +128,8 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
 }
 
 // book-begin: path
-// The light that one random path brings to a pixel. It touches at most
-// `bounces` surfaces.
+// The light that one random path brings to a pixel. At most `bounces`
+// surfaces scatter it.
 float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave_up)
 {
     const uint mistake = f.options.z;
@@ -156,15 +156,12 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             // the near plane, no backs of one-sided surfaces.
             hit = trace_drawn(world, f.scene, origin, ray, f.view.camera.w, 1e9);
             missed = !hit.found;
-        } else if (i < bounces) {
+        } else {
             // Light is stopped by both sides, as for shadows.
             bool too_many;
             hit = trace_closest_checked(world, f.scene, origin, direction, 0, 1e9, too_many);
             gave_up += too_many ? 1 : 0;
             missed = !hit.found && !too_many;
-        } else {
-            // Beyond the last surface only the surroundings count.
-            missed = !blocked(f.scene, origin, direction, gave_up);
         }
         if (missed) {
             float weight = 1;    // from the camera there was no other way to find it
@@ -181,6 +178,9 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         light += through * p.emission;
+        // The last surface scattered this ray to where only light counts that
+        // starts there: the surroundings, or something that glows.
+        if (i == bounces) break;
 
         const float3 v = -direction;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
