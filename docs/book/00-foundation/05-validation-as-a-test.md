@@ -93,8 +93,8 @@ The log shows the hazard with its identifier
 
 ## What went wrong
 
-All three findings came from an independent review of the finished step,
-not from a failing run. That is the point of the chapter: the net looked
+All of these came from independent reviews of finished work, not from a
+failing run. That is the point of the chapter: the net looked
 fine.
 
 **Nothing proved that a validation error fails the run.** The counting
@@ -114,6 +114,15 @@ searched the output for `SYNC-HAZARD`. The layer puts that identifier in
 a separate field (`pMessageIdName`); the message text itself says
 "WRITE_AFTER_WRITE hazard detected". The test now matches that, and the
 log prints the identifier as well.
+
+**Silent after ten.** The layer reports the same kind of message ten times and
+then no more, unless it is told otherwise. Of 20 offences committed on purpose,
+10 were counted. That did not matter as long as the first one failed the run.
+It began to matter with NVIDIA's Ray Reconstruction (part 5), whose own
+synchronisation mistakes are logged but not counted: about five changes of the
+quality would have used up the ten, and a mistake of ours of the same kind would
+have passed. `enable_message_limit` is off now, and `--inject-error many`
+expects all 20.
 
 ## Further reading
 

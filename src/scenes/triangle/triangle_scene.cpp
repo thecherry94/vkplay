@@ -13,7 +13,7 @@ constexpr VkClearColorValue kClearColor = {{0.02f, 0.02f, 0.03f, 1.0f}};
 class TriangleScene final : public Scene {
 public:
     bool create(Gpu& gpu, const SceneInit& init) override;
-    void draw(const SceneFrame& frame) override;
+    bool draw(const SceneFrame& frame) override;
     void destroy(Gpu& gpu) override;
 
 private:
@@ -44,7 +44,7 @@ bool TriangleScene::create(Gpu& gpu, const SceneInit& init)
 }
 
 // book-begin: draw
-void TriangleScene::draw(const SceneFrame& frame)
+bool TriangleScene::draw(const SceneFrame& frame)
 {
     const VkRenderingAttachmentInfo color = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
@@ -68,6 +68,7 @@ void TriangleScene::draw(const SceneFrame& frame)
     vkCmdDraw(frame.cmd, 3, 1, 0, 0);
 
     vkCmdEndRendering(frame.cmd);
+    return true;
 }
 // book-end: draw
 

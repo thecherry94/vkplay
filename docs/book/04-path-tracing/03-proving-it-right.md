@@ -210,7 +210,8 @@ every scene without a limit of its own. One bounce too few is found with a limit
 4 or 8 in the closed room (at 8 it is 1.4 % too dark), but not with 16.
 By the same rate the light lost there beyond 16 bounces is about 0.03 %
 (estimated). So whether 16 is counted exactly right must be judged with a
-small limit, which is what `corner2` is for.
+small limit, which is what `corner2` is for, and `sphere1` and `squares2` where
+the light comes from things that glow.
 
 {{code: src/base/reference/CMakeLists.txt#reference-tests}}
 
@@ -291,6 +292,14 @@ GAP: the same on the Intel GPU.
   matter, and there the tracer is within 0.005 %.
 - The first pose for the box in the corner hid its shadow behind the box.
   The mistake "sun not blocked" would have had little to show.
+
+- The renderer's sum of samples was divided by one number for the whole
+  picture. But the limit on the work per frame can end the last frame in the
+  middle of a sample, and then the rows at the top have had one more. With 4
+  samples per frame at 1920x1080 a surface of brightness 1 read 1.0089 on
+  average, 1.5 % too much in the upper rows. The tests had asked for a fixed
+  number of samples, with which it cannot happen. Now each pixel is divided by
+  the number of samples it has had.
 
 ## Further reading
 

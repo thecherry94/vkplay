@@ -135,18 +135,17 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
     // book-begin: sync-validation
     // Synchronisation validation is off by default in the layer. It is the
     // only thing that notices a barrier with the wrong stage or access mask.
-    const VkBool32 enable = VK_TRUE;
-    const VkLayerSettingEXT sync_setting = {
-        .pLayerName = kValidationLayer,
-        .pSettingName = "validate_sync",
-        .type = VK_LAYER_SETTING_TYPE_BOOL32_EXT,
-        .valueCount = 1,
-        .pValues = &enable,
+    const VkBool32 enable = VK_TRUE, disable = VK_FALSE;
+    const VkLayerSettingEXT settings[] = {
+        {kValidationLayer, "validate_sync", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &enable},
+        // Otherwise the layer falls silent after ten messages of a kind. Those
+        // that are not ours (validation_is_vendors_own) would use them up.
+        {kValidationLayer, "enable_message_limit", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &disable},
     };
     const VkLayerSettingsCreateInfoEXT layer_settings = {
         .sType = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT,
-        .settingCount = 1,
-        .pSettings = &sync_setting,
+        .settingCount = static_cast<uint32_t>(std::size(settings)),
+        .pSettings = settings,
     };
     // book-end: sync-validation
 
@@ -625,6 +624,8 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind)
             vkSubmitDebugUtilsMessageEXT(gpu.instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
                                          VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT, &data);
         }
+    } else if (kind == "many") {
+        for (int i = 0; i < 20; ++i) gpu_inject_error(gpu, "sync");
     } else if (kind == "sync") {
         // Two copies into the same bytes with no barrier between them: legal
         // API usage call by call, but a write-after-write hazard.

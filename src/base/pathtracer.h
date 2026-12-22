@@ -27,7 +27,7 @@ struct PathEnvironment {
 PathEnvironment path_environment(Gpu& gpu, const Environment& environment);
 
 struct PathSettings {
-    uint32_t bounces = 8;            // surfaces a path touches at most, 1 to kMaxBounces
+    uint32_t bounces = 8;            // surfaces that scatter a path at most, 1 to kMaxBounces
     uint32_t samples = 0;            // per pixel, then the picture is finished; 0: go on
     uint32_t samples_per_frame = 1;
     uint32_t seed = 0;               // another seed, other random numbers
@@ -120,6 +120,9 @@ struct PathTracer {
 bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out);
 // For a new picture size; starts anew. The GPU must be idle.
 bool pathtracer_resize(Gpu& gpu, VkExtent2D extent, PathTracer& tracer);
+// Brings `dropped` and `gave_up` up to date with the last frames too. The GPU
+// must be idle.
+void pathtracer_collect(Gpu& gpu, PathTracer& tracer);
 void pathtracer_destroy(Gpu& gpu, PathTracer& tracer);
 
 // Adds this frame's samples, or starts anew if anything but the number of
