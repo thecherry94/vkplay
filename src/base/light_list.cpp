@@ -137,13 +137,6 @@ bool glows(const MaterialData& m)
 
 }   // namespace
 
-bool light_list_leaves_out(const ModelData& data)
-{
-    const size_t moving = std::min<size_t>(data.moving_instances, data.instances.size());
-    return std::any_of(data.instances.end() - static_cast<std::ptrdiff_t>(moving), data.instances.end(),
-                       [&](const Instance& i) { return glows(data.materials[data.primitives[i.primitive].material]); });
-}
-
 // book-begin: build
 LightListData light_list_build(const ModelData& data, bool also_moving)
 {
@@ -268,6 +261,233 @@ std::string light_list_problem(const ModelData& data, const LightListData& list)
 }
 // book-end: problem
 
+// ---- Regions ---------------------------------------------------------------------
+
+namespace {
+
+struct Box {
+    glm::dvec3 lo = glm::dvec3(1e300), hi = glm::dvec3(-1e300);
+    void add(const LightTriangle& l)
+    {
+        for (const glm::dvec3 p : {glm::dvec3(l.corner), glm::dvec3(l.corner) + glm::dvec3(l.edge1), glm::dvec3(l.corner) + glm::dvec3(l.edge2)}) {
+            lo = glm::min(lo, p);
+            hi = glm::max(hi, p);
+        }
+    }
+    double size() const { return hi.x >= lo.x ? glm::length(hi - lo) : 0; }
+};
+
+double power_of(const LightTriangle& l)     // of the whole list's
+{
+    return l.density * 0.5 * glm::length(glm::cross(glm::dvec3(l.edge1), glm::dvec3(l.edge2)));
+}
+
+// A piece of the list, and how badly it needs to be cut: much light that is
+// spread over much space.
+struct Piece {
+    uint32_t first, count;
+    double power;
+    Box box;
+    double need() const { return count > 1 ? power * box.size() : 0; }
+};
+Piece piece(const LightListData& list, uint32_t first, uint32_t count)
+{
+    Piece p = {first, count, 0, {}};
+    for (uint32_t i = first; i < first + count; ++i) {
+        const double power = power_of(list.lights[i]);
+        if (!(power > 0)) continue;     // never chosen, wherever it is
+        p.power += power;
+        p.box.add(list.lights[i]);
+    }
+    return p;
+}
+
+// Where to cut so that the two parts need it least.
+uint32_t best_cut(const LightListData& list, const Piece& p)
+{
+    std::vector<double> before(p.count);
+    Box box;
+    double power = 0;
+    for (uint32_t i = 0; i < p.count; ++i) {
+        before[i] = power * box.size();
+        if (const double own = power_of(list.lights[p.first + i]); own > 0) {
+            power += own;
+            box.add(list.lights[p.first + i]);
+        }
+    }
+    box = {};
+    power = 0;
+    uint32_t best = p.count / 2;
+    double least = 1e300;
+    for (uint32_t i = p.count - 1; i > 0; --i) {
+        if (const double own = power_of(list.lights[p.first + i]); own > 0) {
+            power += own;
+            box.add(list.lights[p.first + i]);
+        }
+        if (const double both = before[i] + power * box.size(); both < least) {
+            least = both;
+            best = i;
+        }
+    }
+    return best;
+}
+
+}   // namespace
+
+// book-begin: build-regions
+LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, glm::vec3 hi)
+{
+    if (list.lights.empty()) return {};
+    LightRegionsData r;
+    std::vector<Piece> pieces = {piece(list, 0, static_cast<uint32_t>(list.lights.size()))};
+    while (pieces.size() < kMaxLightGroups) {
+        const auto worst = std::max_element(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.need() < b.need(); });
+        if (!(worst->need() > 0)) break;
+        const uint32_t cut = best_cut(list, *worst), first = worst->first, count = worst->count;
+        *worst = piece(list, first, cut);
+        pieces.push_back(piece(list, first + cut, count - cut));
+    }
+    std::sort(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.first < b.first; });
+
+    r.group_of.resize(list.lights.size());
+    r.members.resize(list.lights.size());
+    double all = 0;
+    for (const Piece& p : pieces) {
+        std::vector<double> powers(p.count);
+        for (uint32_t i = 0; i < p.count; ++i) powers[i] = power_of(list.lights[p.first + i]);
+        // Of a piece without power nobody asks for the members.
+        const std::vector<LightSlot> table = p.power > 0 ? alias_table(powers, p.power) : std::vector<LightSlot>(p.count, {0.0f, 0});
+        for (uint32_t i = 0; i < p.count; ++i) {
+            r.members[p.first + i] = {table[i].own, p.first + table[i].other};
+            r.group_of[p.first + i] = static_cast<uint32_t>(r.groups.size());
+        }
+        r.groups.push_back({p.first, p.count});
+        all += p.power;
+    }
+
+    // Cubes, as small as their number allows.
+    glm::dvec3 from(lo), space = glm::dvec3(hi) - from;
+    if (!plain(from) || !plain(space)) from = space = glm::dvec3(0);
+    space = glm::clamp(space, glm::dvec3(1e-3), glm::dvec3(1e6));
+    double side = std::max(std::cbrt(space.x * space.y * space.z / kMaxLightRegions), 0.05);
+    const auto cubes = [&] { return glm::dvec3(std::ceil(space.x / side), std::ceil(space.y / side), std::ceil(space.z / side)); };
+    while (cubes().x * cubes().y * cubes().z > kMaxLightRegions) side *= 1.05;
+    r.corner = from;
+    r.per_metre = static_cast<float>(1 / side);
+    r.size = glm::uvec3(cubes());
+
+    // Light falls with the square of the distance, here between the boxes of
+    // region and group. But beside a lamp it does not grow without end: closer
+    // than the lamp is large, it hardly grows at all. The same goes for the
+    // region, whose surfaces may be anywhere in it. What is in the way nobody
+    // knows here, so a fifth of the choice stays as it is everywhere: the
+    // closest lamp may be behind a wall.
+    constexpr double kEverywhere = 0.2;
+    const double half_region = 0.5 * std::sqrt(3.0) * side;
+    std::vector<double> weights(pieces.size());
+    for (uint32_t z = 0; z < r.size.z; ++z) {
+        for (uint32_t y = 0; y < r.size.y; ++y) {
+            for (uint32_t x = 0; x < r.size.x; ++x) {
+                const glm::dvec3 near_corner = from + side * glm::dvec3(x, y, z), far_corner = near_corner + side;
+                double sum = 0;
+                for (size_t i = 0; i < pieces.size(); ++i) {
+                    const glm::dvec3 gap = glm::max(glm::max(pieces[i].box.lo - far_corner, near_corner - pieces[i].box.hi), glm::dvec3(0));
+                    const double half_group = 0.5 * pieces[i].box.size();
+                    weights[i] = pieces[i].power > 0 ? pieces[i].power / (glm::dot(gap, gap) + half_group * half_group + half_region * half_region) : 0;
+                    sum += weights[i];
+                }
+                double total = 0;
+                for (size_t i = 0; i < pieces.size(); ++i) {
+                    weights[i] = (1 - kEverywhere) * weights[i] / sum + kEverywhere * pieces[i].power / all;
+                    total += weights[i];
+                }
+                const std::vector<LightSlot> table = alias_table(weights, total);
+                for (size_t i = 0; i < pieces.size(); ++i) {
+                    const double factor = pieces[i].power > 0 ? weights[i] / total / pieces[i].power : 0;
+                    r.slots.push_back({table[i].own, table[i].other, static_cast<float>(factor)});
+                }
+            }
+        }
+    }
+    return r;
+}
+// book-end: build-regions
+
+LightRegionsData light_regions_build(const LightListData& list, const ModelData& data)
+{
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const Instance& instance : data.instances) {
+        const Primitive& p = data.primitives[instance.primitive];
+        for (int i = 0; i < 8; ++i) {
+            const glm::vec3 corner = instance.world * glm::vec4(i & 1 ? p.max.x : p.min.x, i & 2 ? p.max.y : p.min.y, i & 4 ? p.max.z : p.min.z, 1.0f);
+            if (!plain(corner)) continue;
+            lo = glm::min(lo, corner);
+            hi = glm::max(hi, corner);
+        }
+    }
+    return light_regions_build(list, lo, hi);
+}
+
+LightRegionsRef light_regions_ref(const LightRegionsData& r, VkDeviceAddress groups, VkDeviceAddress group_of, VkDeviceAddress members, VkDeviceAddress slots)
+{
+    return {glm::vec4(r.corner, r.per_metre), glm::uvec4(r.size, static_cast<uint32_t>(r.groups.size())), groups, group_of, members, slots};
+}
+
+std::string light_regions_problem(const LightListData& list, const LightRegionsData& r)
+{
+    const size_t lights = list.lights.size(), groups = r.groups.size();
+    if (lights == 0) return groups + r.slots.size() + r.members.size() + r.group_of.size() == 0 ? "" : "regions without lights";
+    if (groups == 0 || groups > kMaxLightGroups) return std::format("{} groups", groups);
+    const uint64_t regions = std::min<uint64_t>(r.size.x, 1u << 16) * std::min<uint64_t>(r.size.y, 1u << 16) * std::min<uint64_t>(r.size.z, 1u << 16);
+    if (regions == 0 || regions > kMaxLightRegions) return std::format("{} regions", regions);
+    if (r.slots.size() != regions * groups) return std::format("{} slots for {} regions and {} groups", r.slots.size(), regions, groups);
+    if (r.members.size() != lights || r.group_of.size() != lights) return "not every light has a group";
+    if (!plain(r.corner) || !(r.per_metre > 0) || !std::isfinite(r.per_metre)) return "the regions have no place";
+
+    // The groups follow each other, and each chooses among its own.
+    std::vector<double> powers(groups), chance(lights);
+    size_t next = 0;
+    for (size_t g = 0; g < groups; ++g) {
+        const LightGroup& group = r.groups[g];
+        if (group.first != next || group.count == 0 || group.count > lights - next) return std::format("group {} has no place in the list", g);
+        for (; next < size_t{group.first} + group.count; ++next) {
+            const LightSlot& slot = r.members[next];
+            if (r.group_of[next] != g) return std::format("light {} is not in group {}", next, g);
+            powers[g] += power_of(list.lights[next]);
+            if (!(slot.own >= 0 && slot.own <= 1)) return std::format("member {} has no share", next);
+            if (slot.other < group.first || slot.other >= group.first + group.count) return std::format("member {} leads out of its group", next);
+            chance[next] += slot.own;
+            chance[slot.other] += 1 - static_cast<double>(slot.own);
+        }
+    }
+    if (next != lights) return std::format("{} lights are in no group", lights - next);
+    for (size_t i = 0; i < lights; ++i) {
+        const size_t g = r.group_of[i];
+        const double claimed = powers[g] > 0 ? power_of(list.lights[i]) / powers[g] : 0, real = chance[i] / r.groups[g].count;
+        if (powers[g] > 0 && std::abs(claimed - real) > 1e-3 * claimed + 1e-6 / r.groups[g].count) {
+            return std::format("light {} is chosen in its group with chance {:.3g}, not {:.3g}", i, real, claimed);
+        }
+    }
+    // And what each region's table does is what its factors claim.
+    std::vector<double> real(groups);
+    for (uint64_t region = 0; region < regions; ++region) {
+        const RegionSlot* slots = r.slots.data() + region * groups;
+        std::fill(real.begin(), real.end(), 0.0);
+        for (size_t g = 0; g < groups; ++g) {
+            if (!(slots[g].own >= 0 && slots[g].own <= 1) || slots[g].other >= groups) return std::format("region {}, slot {} leads out", region, g);
+            real[g] += slots[g].own / static_cast<double>(groups);
+            real[slots[g].other] += (1 - static_cast<double>(slots[g].own)) / static_cast<double>(groups);
+        }
+        for (size_t g = 0; g < groups; ++g) {
+            const double claimed = slots[g].factor * powers[g];
+            if (!(std::abs(claimed - real[g]) <= 1e-3 * claimed + 1e-6 / static_cast<double>(groups))) {
+                return std::format("region {} chooses group {} with chance {:.3g}, not {:.3g}", region, g, real[g], claimed);
+            }
+        }
+    }
+    return "";
+}
+
 void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool also_moving)
 {
     const LightListData list = light_list_build(data, also_moving);
@@ -289,16 +509,40 @@ void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool als
     }
     out.count = static_cast<uint32_t>(list.lights.size());
     log_info("{} glowing triangles to choose from", out.count);
+
+    // Without these the choice is the same everywhere.
+    const LightRegionsData regions = light_regions_build(list, data);
+    if (const std::string wrong = light_regions_problem(list, regions); !wrong.empty()) {
+        log_error("the regions of the lights are wrong and not used: {}", wrong);
+        return;
+    }
+    bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&
+              upload(regions.slots, out.slots);
+    if (ok) {
+        const LightRegionsRef ref = light_regions_ref(regions, buffer_address(gpu, out.groups), buffer_address(gpu, out.group_of),
+                                                      buffer_address(gpu, out.members), buffer_address(gpu, out.slots));
+        ok = buffer_create_with_data(gpu, usage, &ref, sizeof(ref), out.regions);
+    }
+    if (!ok) {
+        log_warn("no memory for the regions of the lights, going on without");
+        for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
+        return;
+    }
+    log_info("in {} groups, for {} x {} x {} regions of {:.2f} m, {:.1f} MiB", regions.groups.size(), regions.size.x, regions.size.y, regions.size.z,
+             1 / regions.per_metre, static_cast<double>(regions.slots.size() * sizeof(RegionSlot)) / (1024.0 * 1024.0));
 }
 
-LightListRef light_list_ref(Gpu& gpu, const LightList& list)
+LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)
 {
     if (list.count == 0) return {};
-    return {buffer_address(gpu, list.lights), buffer_address(gpu, list.table), buffer_address(gpu, list.first), list.count, 0};
+    return {buffer_address(gpu, list.lights), buffer_address(gpu, list.table), buffer_address(gpu, list.first), list.count, 0,
+            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? 1u : 0u};
 }
 
 void light_list_destroy(Gpu& gpu, LightList& list)
 {
-    for (GpuBuffer* buffer : {&list.lights, &list.table, &list.first}) buffer_destroy(gpu, *buffer);
+    for (GpuBuffer* buffer : {&list.lights, &list.table, &list.first, &list.regions, &list.groups, &list.group_of, &list.members, &list.slots}) {
+        buffer_destroy(gpu, *buffer);
+    }
     list.count = 0;
 }

@@ -15,7 +15,7 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 304);
+              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 320);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
