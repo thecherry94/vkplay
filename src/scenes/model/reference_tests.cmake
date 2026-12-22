@@ -54,6 +54,10 @@ endforeach()
 set(PATH_CPU_LIGHT_sun+sky "")
 set(PATH_CPU_LIGHT_sky --set sun_strength=0)
 set(PATH_CPU_LIGHT_dark --set sun_strength=0 --set sky=0)
+# For scenes that are all white metal, which is what `furnace` makes of others
+# (and mirrors that light cannot leave in 16 bounces of a box in `furnace`);
+# and the light that stb_image makes of white.hdr.
+set(PATH_CPU_LIGHT_white --set sun_strength=0 --set furnace=1 --set sky=1.00390625)
 set(PATH_CPU_FEW_squares --must-find 0.01)
 set(PATH_CPU_FEW_squares2 --must-find 0.01)
 set(PATH_CPU_FEW_panel --must-find 0.01)
@@ -75,13 +79,30 @@ function(path_cpu_reference which name samples)
         PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote")
     set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED ${test})
 endfunction()
-foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 metals:256 rough:256
+foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 metals:256 rough:256 furnace_rough:512
         sphere:1024 sphere1:1024 squares:1024 squares2:1024 panel:1024)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     foreach(fast 0 1)
         path_cpu_reference(${name}_fast_${fast} ${case} fast=${fast})
     endforeach()
+endforeach()
+
+# In white light nothing may be seen. That needs no reference picture, and so
+# it can judge what both path tracers share: the polynomials for the light
+# between microfacets. Seen: they lose 0.26 % of furnace_rough as a whole and
+# up to 1.7 % in a region (in the open box, where light meets them more than
+# once), and never return too much. Smooth metals lose nothing.
+set(WHITE_furnace --region-allowance 0.001)
+set(WHITE_furnace_rough --allowance 0.003 --region-allowance 0.02)
+add_test(NAME path_cpu_reference_furnace_rough_is_white COMMAND reference compare
+    ${TEST_OUT}/path_cpu_reference_furnace_rough_fast_0.pfm white ${WHITE_furnace_rough})
+set_tests_properties(path_cpu_reference_furnace_rough_is_white PROPERTIES FIXTURES_REQUIRED path_cpu_reference_furnace_rough_fast_0)
+foreach(name furnace furnace_rough)
+    set(white ${WHITE_${name}})
+    add_test(NAME reference_${name}_is_white COMMAND reference compare ${REFERENCE_PICTURES}/${name}.pfm white ${white})
+    add_test(NAME pathtrace_${name}_is_white COMMAND reference compare ${TEST_OUT}/pathtrace_${name}.pfm white ${white})
+    set_tests_properties(pathtrace_${name}_is_white PROPERTIES FIXTURES_REQUIRED pathtrace_${name})
 endforeach()
 
 # Deliberate mistakes in the shader, <number of --set break>:<scene>. Fill in

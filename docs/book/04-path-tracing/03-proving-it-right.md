@@ -119,8 +119,10 @@ make the same ones. A test scene must avoid what is not agreed.
 - "At most N bounces" means light scattered up to N times between its source
   and the eye. Light found after the last scattering still counts.
 - Light that bounces between microfacets is returned by Kulla and Conty's
-  formula, on every surface, with the fitted polynomial of `pbr.slang`. How
-  well that polynomial fits is a question for `gpu_pbr`, not for this test.
+  formula, on every surface, with the fitted polynomial of `pbr.slang`. So
+  the reference has the same 25 numbers in it, and if they were wrong, both
+  pictures would be wrong alike. That needs a judge who does not use them: see
+  the white furnaces below.
 - Light is scattered at most 16 times.
 
 The last one matters more than expected. We had planned to leave it out of
@@ -261,6 +263,16 @@ is that of the whole picture, in the colour where it is largest.
 chance. In `floor` and `sheet` z is small because the regions are allowed
 0.25 %. (Measured before the last bounce was mended, see the chapter before;
 with 16 bounces that changes less than can be found.)
+
+**The furnaces against white.** What vanishes in white light needs no second
+path tracer. `furnace` is smooth, `furnace_rough` is made of white metals of
+roughness 0.4 to 1. With the exact form of Kulla and Conty's correction the
+latter returns all the light: measured 0.004 % more, with a standard error of 0.007 %.
+With the polynomials it returns 0.26 % too little over the whole
+picture and up to 1.7 % too little in one region, the inside of a box, where light
+meets them several times. That is the price of the fit, and the tests allow just that:
+0.3 % and 2 %. One of the 25 numbers changed from -0.26 to -0.28 loses 0.57 %
+and 4 %, and is refused with a z of 29.
 
 **The renderer with mistakes.** On the left on the GPU, on the right the same
 shader translated to C++ and run on the CPU with 256 samples
