@@ -26,7 +26,8 @@ set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/
 # realtime_converges(<scene> [number of a deliberate mistake | by_chance | <fast> [number]])
 # by_chance: lamps are not chosen on purpose. <fast>: with the settings in
 # realtime_fast_<fast>.
-set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_last_ray=1 --set fast_lamp_blocks=1)
+set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_lamp_blocks=1 --set light_regions=1
+    --set rt_light_candidates=2)
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -59,8 +60,12 @@ function(realtime_converges name)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames 512 --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
+    set(samples 2048)
+    if(suffix MATCHES "few_rays")
+        set(samples 6144)           # noisier
+    endif()
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
-        --set renderer=2 ${settings} --set samples=2048 --screenshot ${gpu})
+        --set renderer=2 ${settings} --set samples=${samples} --screenshot ${gpu})
     set_tests_properties(realtime_gpu_converges_${suffix} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
     foreach(test realtime_cpu_${suffix} realtime_gpu_converges_${suffix})
         set(file ${cpu})
@@ -80,8 +85,8 @@ function(realtime_converges name)
                 set(regions --region-allowance 0.02)
             endif()
         endif()
-        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$")
-            set(must_find 0.009)        # small lamps
+        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays")
+            set(must_find 0.009)        # small lamps; or fewer rays
         endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.014)        # they are noisier still
@@ -111,11 +116,12 @@ endforeach()
 # Fewer rays for the same light (fast_paths.h): the same mean. lamps_day has
 # sun, sky and lamps to choose from, in lamps_day2 the surface behind the
 # visible one is the last. 140: the one that is kept is not weighted for the
-# others.
+# others; 141: what a region of the scene prefers is not taken into account.
 foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
     realtime_converges(${name} few_rays)
 endforeach()
 realtime_converges(lamps_day2 few_rays 140)
+realtime_converges(lamps few_rays 141)
 # book-end: converges
 
 # The same noise in every frame (61) does not change what the mean of the

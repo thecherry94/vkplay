@@ -31,21 +31,19 @@ enum FastFeature : uint32_t {
     kMicromaps = 16,         // holes worked out beforehand (opacity.h); decided when the model is loaded
     kOneLaterRay = 32,       // sun, sky and lamp share one ray, at the surfaces after the visible one
     kOneVisibleRay = 64,     // sky and lamp share one, at the visible one and at what is seen in a mirror
-    kNoLastLook = 128,       // the last surface of a path asks sky and lamps instead of sending the path on once more
-    // 256 is kLampsInShader in pathtracer.h
-    kLampBlocks = 512,       // neighbouring pixels choose from the same few lamps, which are in the cache then
-    kAllFast = 255 | kLampBlocks,
+    kLampBlocks = 128,       // neighbouring pixels choose from the same few lamps, which are in the cache then
+    kAllFast = 255,          // 256 is kLampsInShader in pathtracer.h
     // What `fast` stands for in the path tracer that adds up samples: there
     // roulette costs more in noise than it saves.
-    kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kNoLastLook | kLampBlocks),
+    kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kLampBlocks),
 };
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette;
 // And realtime_paths.slang. The other path tracers have nothing to share.
-constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kNoLastLook | kLampBlocks;
+constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kLampBlocks;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
 // a little more noise is hardly seen, and time counts.
-constexpr uint32_t kFastRealtime = kFast | kEarlyRoulette;
+constexpr uint32_t kFastRealtime = kFast | kEarlyRoulette | kOneLaterRay | kOneVisibleRay;
 
 struct FastSwitch {
     FastFeature feature;
@@ -60,7 +58,6 @@ constexpr FastSwitch kFastSwitches[] = {
     {kMicromaps, "fast_micromaps", "opacity micromaps"},
     {kOneLaterRay, "fast_later_ray", "one ray to all lights after a bounce"},
     {kOneVisibleRay, "fast_visible_ray", "one ray to sky and lamps"},
-    {kNoLastLook, "fast_last_ray", "no last look for sky and lamps"},
     {kLampBlocks, "fast_lamp_blocks", "neighbours choose from the same lamps"},
 };
 // book-end: features

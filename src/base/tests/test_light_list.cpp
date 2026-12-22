@@ -3,6 +3,7 @@
 // makes a wrong picture that looks right.
 #include "base/light_list.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -202,6 +203,101 @@ void check_damage()
     }
 }
 
+// ---- Regions -----------------------------------------------------------------
+
+LightRegionsData checked_regions(const char* name, const LightListData& list, glm::vec3 lo, glm::vec3 hi)
+{
+    LightRegionsData regions = light_regions_build(list, lo, hi);
+    const std::string problem = light_regions_problem(list, regions);
+    if (!problem.empty()) {
+        std::printf("FAIL regions of %s: %s\n", name, problem.c_str());
+        ++g_failures;
+    }
+    return regions;
+}
+
+// The chance that a lamp is chosen by somebody at `at`, by following the
+// tables as the shader does.
+double chance_at(const LightListData& list, const LightRegionsData& r, glm::vec3 at, uint32_t light)
+{
+    const glm::vec3 place = glm::clamp((at - r.corner) * r.per_metre, glm::vec3(0), glm::vec3(r.size) - 1.0f);
+    const glm::uvec3 cell(place);
+    const size_t region = (size_t{cell.z} * r.size.y + cell.y) * r.size.x + cell.x, count = r.groups.size();
+    double sum = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const RegionSlot& s = r.slots[region * count + i];
+        for (const auto& [group, share] : {std::pair<size_t, double>(i, s.own), {s.other, 1 - double(s.own)}}) {
+            const LightGroup& g = r.groups[group];
+            if (share == 0 || light < g.first || light >= g.first + g.count) continue;
+            for (uint32_t m = g.first; m < g.first + g.count; ++m) {
+                const LightSlot& t = r.members[m];
+                sum += share / double(count) / g.count * ((m == light ? t.own : 0) + (t.other == light ? 1 - t.own : 0));
+            }
+        }
+    }
+    (void)list;
+    return sum;
+}
+
+void check_regions()
+{
+    CHECK(checked_regions("nothing", {}, glm::vec3(0), glm::vec3(1)).slots.empty());
+    // Forty equal lamps in a row, 1 m apart. From everywhere each is as likely
+    // as the others; beside the first one, the first must be, by remote.
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    data.instances.clear();
+    for (int i = 0; i < 40; ++i) {
+        glm::mat4 world = scaled(0.1f, 0.1f, 1);
+        world[3] = glm::vec4(static_cast<float>(i), 0, 0, 1);
+        data.instances.push_back({0, world});
+    }
+    const LightListData list = checked("a row", data);
+    const LightRegionsData regions = checked_regions("a row", list, {-1, -1, -1}, {41, 1, 1});
+    CHECK(!regions.slots.empty() && regions.size.x > regions.size.y);
+    if (regions.slots.empty()) return;
+    const double beside = chance_at(list, regions, {0, 0, 0}, 0), remote = chance_at(list, regions, {0, 0, 0}, 78);
+    std::printf("beside the first of 40 lamps it is chosen with chance %.3f, the last with %.5f; everywhere: %.4f\n", beside, remote, chance(list.lights[0]));
+    CHECK(beside > 5 * chance(list.lights[0]) && remote > 0.1 * chance(list.lights[78]) && remote < 0.5 * chance(list.lights[78]));
+    // What it says and what it does, in a region and outside of all.
+    for (const glm::vec3 at : {glm::vec3(20, 0, 0), glm::vec3(-500, 3, 2), glm::vec3(1e9f, 0, 0)}) {
+        double sum = 0;
+        for (uint32_t i = 0; i < list.lights.size(); ++i) sum += chance_at(list, regions, at, i);
+        CHECK(std::abs(sum - 1) < 1e-5);
+    }
+
+    const std::pair<const char*, std::function<void(LightRegionsData&)>> damages[] = {
+        {"slot leads out", [](LightRegionsData& r) { r.slots[5].other = static_cast<uint32_t>(r.groups.size()); }},
+        {"share above 1", [](LightRegionsData& r) { r.slots[5].own = 1.5f; }},
+        {"share not a number", [](LightRegionsData& r) { r.slots[5].own = std::numeric_limits<float>::quiet_NaN(); }},
+        {"wrong factor", [](LightRegionsData& r) { r.slots[5].factor *= 1.1f; }},
+        {"wrong factor in the last region", [](LightRegionsData& r) { r.slots.back().factor = 0; }},
+        {"region forgotten", [](LightRegionsData& r) { r.slots.resize(r.slots.size() - r.groups.size()); }},
+        {"more regions than there are", [](LightRegionsData& r) { ++r.size.y; }},
+        {"no region", [](LightRegionsData& r) { r.size.z = 0; }},
+        {"so many that they cannot be counted", [](LightRegionsData& r) { r.size = glm::uvec3(1u << 31); }},
+        {"no size", [](LightRegionsData& r) { r.per_metre = std::numeric_limits<float>::infinity(); }},
+        {"group too long", [](LightRegionsData& r) { ++r.groups.back().count; }},
+        {"group overlaps", [](LightRegionsData& r) { --r.groups[1].first; }},
+        {"wrong group", [](LightRegionsData& r) { r.group_of[0] = 1; }},
+        {"member of another group", [](LightRegionsData& r) { r.members[0] = {0.5f, static_cast<uint32_t>(r.members.size() - 1)}; }},
+        {"wrong member", [](LightRegionsData& r) { r.members[0].own *= 0.5f; r.members[0].other = 1; }},
+        {"member forgotten", [](LightRegionsData& r) { r.members.pop_back(); }},
+    };
+    for (const auto& [name, damage] : damages) {
+        LightRegionsData damaged = regions;
+        damage(damaged);
+        if (!light_regions_problem(list, damaged).empty()) continue;
+        std::printf("FAIL not noticed in regions: %s\n", name);
+        ++g_failures;
+    }
+    // Spaces nobody can divide.
+    const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    const std::pair<glm::vec3, glm::vec3> spaces[] = {{glm::vec3(0), glm::vec3(0)}, {glm::vec3(1), glm::vec3(-1)}, {glm::vec3(nan), glm::vec3(1)},
+                                                      {glm::vec3(0), glm::vec3(inf)}, {glm::vec3(-1e30f), glm::vec3(1e30f)}, {{0, 0, 0}, {1000, 0, 0}}};
+    for (const auto& [lo, hi] : spaces) checked_regions("an odd space", list, lo, hi);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -212,12 +308,24 @@ int main(int argc, char** argv)
     check_nothing();
     check_many();
     check_damage();
-    for (const char* file : {"/showcase/showcase.gltf", "/test_scene.gltf", "/reference/panel.gltf", "/reference/lamps.gltf"}) {
+    check_regions();
+    for (const char* file : {"/showcase/showcase.gltf", "/test_scene.gltf", "/reference/panel.gltf", "/reference/lamps.gltf", "/night_alley/night_alley.gltf"}) {
         ModelData data;
         CHECK(model_load(std::string(argv[1]) + file, data));
         const LightListData list = checked(file, data);
         CHECK(!list.lights.empty());
-        std::printf("%s: %zu lights\n", file, list.lights.size());
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const LightTriangle& l : list.lights) {
+            lo = glm::min(lo, l.corner);
+            hi = glm::max(hi, l.corner);
+        }
+        CHECK(light_regions_problem(list, light_regions_build(list, data)).empty());
+        const auto start = std::chrono::steady_clock::now();
+        const LightRegionsData regions = checked_regions(file, list, lo - 2.0f, hi + 2.0f);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        const size_t bytes = regions.slots.size() * sizeof(RegionSlot) + list.lights.size() * (sizeof(LightSlot) + sizeof(uint32_t));
+        std::printf("%s: %zu lights in %zu groups, %u x %u x %u regions, %.1f ms, %.2f MiB\n", file, list.lights.size(), regions.groups.size(), regions.size.x,
+                    regions.size.y, regions.size.z, ms, double(bytes) / (1024 * 1024));
     }
     if (g_failures == 0) std::printf("all light list tests passed\n");
     return g_failures == 0 ? 0 : 1;

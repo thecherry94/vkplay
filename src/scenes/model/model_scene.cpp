@@ -253,6 +253,7 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     bool choose_lights_ = true;                // --set lights: choose lamps on purpose, not only find them by chance
+    bool light_regions_ = false;               // --set light_regions: from a table of the region one stands in
     int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
     FastChoice fast_choice_;    // --set fast=..., before create
     uint32_t fast_ = 0;         // FastFeature: what is on
@@ -816,7 +817,7 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
-        .lights = light_list_ref(*gpu_, lights_),
+        .lights = light_list_ref(*gpu_, lights_, light_regions_),
     };
 }
 
@@ -1036,6 +1037,7 @@ void ModelScene::ui()
             ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
             ImGui::BeginDisabled(!choose_lights_);
             ImGui::SliderInt("candidates", &light_candidates_, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            if (lights_.regions.buffer) ImGui::Checkbox("close lamps first", &light_regions_);
             ImGui::EndDisabled();
         }
         fast_ui();
@@ -1058,6 +1060,7 @@ void ModelScene::ui()
             ImGui::BeginDisabled(!choose_lights_);
             slider("candidates", realtime_settings_.light_candidates, 0, kMaxLightCandidates);
             slider("candidates of later surfaces", realtime_settings_.later_candidates, 0, kMaxLightCandidates);
+            if (lights_.regions.buffer) ImGui::Checkbox("close lamps first", &light_regions_);
             ImGui::EndDisabled();
         }
         ImGui::Checkbox("denoise", &denoise_);
@@ -1187,6 +1190,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "lights") choose_lights_ = value != 0.0f;
+    else if (name == "light_regions") light_regions_ = value != 0.0f;
     else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;

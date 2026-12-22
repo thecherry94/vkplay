@@ -78,7 +78,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_candidates", 8.0f}};
+        {"lights", 1.0f}, {"light_regions", 0.0f}, {"light_candidates", 8.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -114,6 +114,13 @@ int main(int argc, char** argv)
         std::printf("the list of lights is wrong: %s\n", problem.c_str());
         return 1;
     }
+    const LightRegionsData region_data = light_regions_build(lights, scene.data);
+    if (const std::string wrong = light_regions_problem(lights, region_data); !wrong.empty()) {
+        std::printf("the regions of the lights are wrong: %s\n", wrong.c_str());
+        return 1;
+    }
+    const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
+                                                      address(region_data.slots));
     const PathSettings checked = path_settings_checked(
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const uint32_t features = fast_possible(fast_features(fast, false), true, false) | (checked.light_candidates > 0 ? kLampsInShader : 0);
@@ -131,7 +138,7 @@ int main(int argc, char** argv)
         .triangles = address(scene.compact.triangles),
         .first_triangles = address(scene.compact.first),
         .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()),
-                   checked.light_candidates},
+                   checked.light_candidates, set["light_regions"] != 0 && !lights.lights.empty() ? reinterpret_cast<VkDeviceAddress>(&regions) : 0},
     };
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data(), nullptr};
     CpuImage sum(extent);
