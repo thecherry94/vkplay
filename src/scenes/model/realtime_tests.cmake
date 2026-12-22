@@ -23,8 +23,10 @@ set(realtime_light_sky --set sun_strength=0)
 set(realtime_light_dark --set sun_strength=0 --environment ${REFERENCE_MODELS}/black.hdr)
 set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/white.hdr)
 
-# realtime_converges(<scene> [number of a deliberate mistake | by_chance])
-# by_chance: lamps are not chosen on purpose.
+# realtime_converges(<scene> [number of a deliberate mistake | by_chance | <fast> [number]])
+# by_chance: lamps are not chosen on purpose. <fast>: with the settings in
+# realtime_fast_<fast>.
+set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_last_ray=1 --set fast_lamp_blocks=1)
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -39,6 +41,14 @@ function(realtime_converges name)
     if(ARGN STREQUAL "by_chance")
         list(APPEND settings --set lights=0)
         set(suffix ${name}_by_chance)
+    elseif(DEFINED realtime_fast_${ARGV1})
+        list(APPEND settings ${realtime_fast_${ARGV1}})
+        set(suffix ${name}_${ARGV1})
+        if(ARGC GREATER 2)
+            list(APPEND settings --set break=${ARGV2})
+            set(end is_caught)
+            set(suffix break_${ARGV2})
+        endif()
     elseif(ARGN)
         list(APPEND settings --set break=${ARGN})
         set(end is_caught)
@@ -70,7 +80,7 @@ function(realtime_converges name)
                 set(regions --region-allowance 0.02)
             endif()
         endif()
-        if(name MATCHES "^(panel|lamps|lamps1)$")
+        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$")
             set(must_find 0.009)        # small lamps
         endif()
         if(suffix MATCHES "by_chance$")
@@ -98,6 +108,14 @@ realtime_converges(squares by_chance)
 foreach(mistake 80 81 82 83)
     realtime_converges(lamps ${mistake})
 endforeach()
+# Fewer rays for the same light (fast_paths.h): the same mean. lamps_day has
+# sun, sky and lamps to choose from, in lamps_day2 the surface behind the
+# visible one is the last. 140: the one that is kept is not weighted for the
+# others.
+foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
+    realtime_converges(${name} few_rays)
+endforeach()
+realtime_converges(lamps_day2 few_rays 140)
 # book-end: converges
 
 # The same noise in every frame (61) does not change what the mean of the

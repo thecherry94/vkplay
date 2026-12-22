@@ -104,7 +104,7 @@ constexpr struct {
     {"fast without bands", kFast & ~kBandsTogether},
     {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
     {"fast without cones", kFast & ~kTextureCones},
-    {"fast with roulette", kAllFast},
+    {"fast with roulette", kFast | kEarlyRoulette},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
     {"only triangles, cones", kCompactHits | kTextureCones},

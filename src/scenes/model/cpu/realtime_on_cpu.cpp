@@ -20,6 +20,10 @@
 //     --at-most E           fail if the last picture is further than E from it
 //     --mean-within S       fail if its mean light is off by more than this share
 //     --out <f.pfm|f.png>   writes the last picture
+//     --noise N             how much noise is in the last N pictures: everything is calculated a second
+//                           time with other random numbers, and only noise can differ. Three numbers in
+//                           steps of 255, as in tools/films/films.py: of single pixels, how much a pixel
+//                           changes from picture to picture, and the same of 8x8 pixels together (swim)
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -47,6 +51,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -289,6 +294,52 @@ bool write(const std::string& file, const std::vector<glm::dvec3>& light, VkExte
     return write_png(file, extent.width, extent.height, rgba.data());
 }
 
+// Noise of a film, from the same film with other random numbers.
+class Noise {
+public:
+    void add(const Renderer& a, const Renderer& b, VkExtent2D extent, double exposure, bool counts)
+    {
+        const auto as_stored = [&](const Renderer& r, size_t i, int c) {
+            return stored(static_cast<double>(r.hdr.pixels[i][c]) * std::exp2(exposure));
+        };
+        const uint32_t across = extent.width / 8, down = extent.height / 8;
+        std::vector<glm::dvec3> now(size_t{extent.width} * extent.height), blocks(size_t{across} * down, glm::dvec3(0));
+        for (size_t i = 0; i < now.size(); ++i) {
+            for (int c = 0; c < 3; ++c) now[i][c] = as_stored(a, i, c) - as_stored(b, i, c);
+            const size_t x = i % extent.width / 8, y = i / extent.width / 8;
+            if (x < across && y < down) blocks[y * across + x] += now[i] / 64.0;
+        }
+        if (counts) {
+            // Two films differ by the noise of both: twice the variance.
+            pixels += mean_square(now) / 2;
+            if (!before_.empty()) {
+                flicker += mean_square(difference(now, before_)) / 2;
+                swim += mean_square(difference(blocks, blocks_before_)) / 2;
+                ++changes;
+            }
+            ++pictures;
+        }
+        before_ = std::move(now);
+        blocks_before_ = std::move(blocks);
+    }
+    double pixels = 0, flicker = 0, swim = 0;   // sums of variances
+    int pictures = 0, changes = 0;
+
+private:
+    static double mean_square(const std::vector<glm::dvec3>& v)
+    {
+        double sum = 0;
+        for (const glm::dvec3& x : v) sum += glm::dot(x, x) / 3;
+        return sum / static_cast<double>(v.size());
+    }
+    static std::vector<glm::dvec3> difference(std::vector<glm::dvec3> a, const std::vector<glm::dvec3>& b)
+    {
+        for (size_t i = 0; i < a.size(); ++i) a[i] -= b[i];
+        return a;
+    }
+    std::vector<glm::dvec3> before_, blocks_before_;
+};
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -320,7 +371,7 @@ int main(int argc, char** argv)
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
     VkExtent2D extent = {160, 90};
     CameraPath path;
-    uint32_t frames = 1, truth_count = 0;
+    uint32_t frames = 1, truth_count = 0, noisy = 0;
     double at_most = 0, mean_within = 0;
     bool exact = false;
     std::string truth_file, out, environment_file;
@@ -339,6 +390,7 @@ int main(int argc, char** argv)
             if (!parse_camera_path(value, path)) return usage("bad path");
         } else if (option == "--frames") frames = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth") truth_count = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
+        else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
@@ -385,6 +437,11 @@ int main(int argc, char** argv)
         return 1;
     }
     static Renderer renderer(scene, lights, environment, extent, light);
+    std::unique_ptr<Renderer> other;
+    Settings other_settings = settings;
+    other_settings.paths.seed += 1000;
+    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, environment, extent, light);
+    Noise noise;
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -394,7 +451,9 @@ int main(int argc, char** argv)
             since_cut = 0;
             before = pose;
         }
+        if (other) other->draw(pose, before, since_cut, other_settings);
         renderer.draw(pose, before, since_cut++, settings);
+        if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
         before = pose;
     }
     std::vector<glm::dvec3> picture;
@@ -404,6 +463,10 @@ int main(int argc, char** argv)
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
     std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
                 lights.lights.size());
+    if (noise.changes > 0) {
+        std::printf("noise: pixels %.3f, flicker %.3f, swim %.3f\n", std::sqrt(noise.pixels / noise.pictures), std::sqrt(noise.flicker / noise.changes),
+                    std::sqrt(noise.swim / noise.changes));
+    }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
     if (truth_count == 0) return 0;

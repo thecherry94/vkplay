@@ -269,7 +269,7 @@ void check_switches()
 {
     CHECK(chosen({}) == 0 && chosen({}, true) == kFast && !(kFast & kEarlyRoulette));
     CHECK(chosen({{"fast", 0.0f}}, true) == 0 && chosen({{"fast", 1.0f}}) == kFast);
-    CHECK(chosen({{"fast", 1.0f}, {"fast_roulette", 1.0f}}) == kAllFast);
+    CHECK(chosen({{"fast", 1.0f}, {"fast_roulette", 1.0f}}) == (kFast | kEarlyRoulette));
     uint32_t together = 0;
     for (const FastSwitch& s : kFastSwitches) {
         CHECK((together & s.feature) == 0);
@@ -300,7 +300,7 @@ void check_switches()
                 if (got & kMicromaps) CHECK(micromaps);
             }
         }
-        if (f <= kAllFast && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
+        if ((f & ~kAllFast) == 0 && (!(f & kTextureCones) || (f & kCompactHits))) CHECK(fast_possible(f, true, true) == f);
     }
 }
 
