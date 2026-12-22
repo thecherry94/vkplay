@@ -97,13 +97,14 @@ constexpr Hollow kHollows[] = {
     // Narrow ones in the gutters, and in the ruts of delivery vans.
     {{-1.60f, 3.0f}, {0.30f, 1.3f}, 13},   {{1.64f, 1.45f}, {0.30f, 0.9f}, 13},  {{-1.62f, 0.1f}, {0.30f, 0.9f}, 12}, {{1.58f, -1.0f}, {0.30f, 0.9f}, 12},
     {{1.18f, 3.7f}, {0.17f, 0.9f}, 9},     {{-1.02f, 3.6f}, {0.18f, 0.9f}, 9},  {{0.98f, 0.25f}, {0.15f, 0.8f}, 8},  {{1.64f, -5.2f}, {0.28f, 1.2f}, 11},
-    {{-1.60f, -8.4f}, {0.28f, 1.1f}, 11},  {{-1.30f, -12.0f}, {0.30f, 1.0f}, 10}};
+    {{-1.60f, -8.4f}, {0.28f, 1.1f}, 11},  {{-1.30f, -12.0f}, {0.30f, 1.0f}, 10}, {{0.05f, -9.4f}, {0.95f, 1.25f}, 12}};
 constexpr float kWaterLevel = -5.5f;
 // Drops still fall here, from wires and air conditioners: rings on the water.
 constexpr vec3 kDrips[] = {{0.42f, 1.25f, 0.34f}, {-0.72f, 2.15f, 0.26f}, {-0.40f, -1.05f, 0.30f}, {0.8f, -5.7f, 0.3f}, {0.3f, -11.0f, 0.3f}};
 
 }   // namespace
 
+// book-begin: wet-ground
 Wet wet_ground(float x, float z)
 {
     const vec2 p(x, z);
@@ -115,6 +116,7 @@ Wet wet_ground(float x, float z)
     }
     return {h, ramp(0.0f, 1.2f, kWaterLevel - h)};
 }
+// book-end: wet-ground
 
 namespace {
 
@@ -169,11 +171,13 @@ bool ground(const fs::path& sources)
             c *= stain * glm::mix(0.46f, 0.85f, dry);
             c = glm::mix(c, c * 0.45f + vec3(0.010f, 0.009f, 0.007f), water);
             const float low = saturate(0.5f - stones[i] * 0.22f);   // between the stones the film is thicker
+            // book-begin: two-kinds
             // Two kinds of surface and nothing between them: water, which the renderer follows like
             // a mirror (roughness below 0.1), and damp stone (0.32 and more).
             float rough = glm::mix(0.52f, 0.34f, low) + 0.12f * fbm2(p * 2.5f, 0, 0, 4, 324);
             rough = glm::mix(std::clamp(rough, 0.32f, 0.70f), 0.80f, dry);
             rough = glm::mix(rough, 0.05f, ramp(0.0f, 0.12f, depth));
+            // book-end: two-kinds
             const uint8_t colors[] = {byte(to_srgb(std::max(c.r, 0.012f))), byte(to_srgb(std::max(c.g, 0.012f))), byte(to_srgb(std::max(c.b, 0.012f))), 255};
             const uint8_t normals[] = {byte(n.x * 0.5f + 0.5f), byte(n.y * 0.5f + 0.5f), byte(n.z * 0.5f + 0.5f), 255};
             const uint8_t others[] = {byte(glm::mix(1.0f - 0.35f * low, 1.0f, water)), byte(rough), 0, 255};

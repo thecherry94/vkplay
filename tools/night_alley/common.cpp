@@ -56,6 +56,7 @@ MeshData pipe(const std::vector<vec3>& points, float radius, int sides, int step
 {
     return tube(steps > 1 ? curve(eased(points), steps) : points, [=](float) { return radius; }, sides, false, 0.5f);
 }
+// book-begin: surface-nets
 // Surface nets: every cell the surface passes through gets one point, the mean
 // of where it crosses the cell's edges; cells around a crossed edge are joined.
 MeshData grown(const std::function<float(vec3)>& distance, vec3 low, vec3 high, float step)
@@ -108,6 +109,7 @@ MeshData grown(const std::function<float(vec3)>& distance, vec3 low, vec3 high, 
     }
     return m;
 }
+// book-end: surface-nets
 MeshData disc(float radius, int sides) { return turned({{radius, 0, true}, {0, 0}}, sides, 1, 1, 1); }
 MeshData ring(float radius, float thick, int around, int sides)
 {

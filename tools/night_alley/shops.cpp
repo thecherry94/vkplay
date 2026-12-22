@@ -10,6 +10,21 @@ namespace alley {
 
 using glm::mat4, glm::vec2, glm::vec3;
 
+int stool_mesh()   // 0.66 m high, stands on the origin
+{
+    static const int once = [] {
+        Parts parts;
+        put(parts, "stool", turned({{0, 0.60f, true}, {0.155f, 0.60f, true}, {0.168f, 0.615f}, {0.168f, 0.635f}, {0.155f, 0.65f}, {0, 0.655f}}, 24, 2, 2, 0.4f));
+        for (int i = 0; i < 4; ++i) {
+            const float a = 0.785f + static_cast<float>(i) * kPi / 2;
+            put(parts, "steel", rod({std::cos(a) * 0.11f, 0.61f, std::sin(a) * 0.11f}, {std::cos(a) * 0.19f, 0, std::sin(a) * 0.19f}, 0.011f, 7));
+        }
+        put(parts, "steel", ring(0.165f, 0.008f, 24, 6), at(0, 0.22f, 0));
+        return file.mesh("stool", parts);
+    }();
+    return once;
+}
+
 namespace {
 
 // Walls, floor and ceiling of a room behind a house's front, open towards it.
@@ -72,16 +87,7 @@ void bar_front(const mat4& place)
     put(parts, "wood light", tube({vec3(2.08f, 1.1187f, 0.31f), vec3(2.31f, 1.1187f, 0.245f)}, [](float) { return 0.0035f; }, 5, false));
     file.object("on the counter", parts, place);
 
-    // Stools.
-    parts.clear();
-    put(parts, "stool", turned({{0, 0.60f, true}, {0.155f, 0.60f, true}, {0.168f, 0.615f}, {0.168f, 0.635f}, {0.155f, 0.65f}, {0, 0.655f}}, 24, 2, 2, 0.4f));
-    for (int i = 0; i < 4; ++i) {
-        const float a = 0.785f + static_cast<float>(i) * kPi / 2;
-        put(parts, "steel", rod({std::cos(a) * 0.11f, 0.61f, std::sin(a) * 0.11f}, {std::cos(a) * 0.19f, 0, std::sin(a) * 0.19f}, 0.011f, 7));
-    }
-    put(parts, "steel", ring(0.165f, 0.008f, 24, 6), at(0, 0.22f, 0));
-    const int stool = file.mesh("stool", parts);
-    for (float x : {1.75f, 2.45f, 3.28f, 4.10f}) file.node("stool", stool, place * at(x + rng.in(-0.05f, 0.05f), kFoot, 0.60f + rng.in(-0.05f, 0.03f)) * turn_y(rng.in(0, 90)));
+    for (float x : {1.75f, 2.45f, 3.28f, 4.10f}) file.node("stool", stool_mesh(), place * at(x + rng.in(-0.05f, 0.05f), kFoot, 0.60f + rng.in(-0.05f, 0.03f)) * turn_y(rng.in(0, 90)));
 }
 
 void bar_inside(const mat4& place)
@@ -191,7 +197,7 @@ void bar_canopy(const mat4& place)
     put(parts, "canopy lamp", block({2.6f, 0.03f, 0.14f}), at(3.2f, 2.535f, 0.19f));
     file.object("bar canopy", parts, place);
 
-    const int warm = lantern_mesh("lantern");
+    const int warm = lantern_mesh();
     for (int i = 0; i < 5; ++i) {
         const float x = 1.32f + 0.88f * static_cast<float>(i);
         file.node("lantern", warm, place * at(x, 2.665f, 1.03f) * turn_y(rng.in(-25, 25)) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}));
@@ -289,7 +295,7 @@ void mender(const mat4& place)
     put(parts, "enamel green", box({0.36f, 0.05f, 0.17f}, 0.010f, 0.6f), at(-6.32f, 0.913f, -0.80f));
     put(parts, "enamel green", box({0.075f, 0.21f, 0.085f}, 0.022f, 0.6f), at(-6.20f, 1.03f, -0.80f));
     put(parts, "enamel green", box({0.30f, 0.070f, 0.075f}, 0.026f, 0.6f), at(-6.315f, 1.125f, -0.80f));
-    put(parts, "enamel green", box({0.060f, 0.105f, 0.066f}, 0.018f, 0.6f), at(-6.435f, 1.085f, -0.80f));
+    put(parts, "enamel green", box({0.060f, 0.105f, 0.066f}, 0.018f, 0.6f), at(-6.431f, 1.085f, -0.80f));
     put(parts, "chrome", rod({-6.435f, 1.05f, -0.80f}, {-6.435f, 0.945f, -0.80f}, 0.004f, 6));
     put(parts, "chrome", moved(ring(0.052f, 0.008f, 24, 7), turn(90, {0, 0, 1})), at(-6.143f, 1.11f, -0.80f));
     put(parts, "chrome", rod({-6.17f, 1.11f, -0.80f}, {-6.135f, 1.11f, -0.80f}, 0.012f, 9));

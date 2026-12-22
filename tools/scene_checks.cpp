@@ -62,6 +62,7 @@ void check_ray(const RayScene& scene, const WayOut& out, vec3 o, vec3 d, RayCoun
     }
 }
 
+// book-begin: overlaps
 void check_overlaps(const RayScene& scene)
 {
     Rng rng(4);
@@ -93,6 +94,7 @@ void check_overlaps(const RayScene& scene)
     }
     log_info("{} places where surfaces coincide", found);
 }
+// book-end: overlaps
 
 namespace {
 
