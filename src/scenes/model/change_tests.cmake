@@ -27,6 +27,16 @@ add_test(NAME change_realtime_is_as_fast COMMAND ${CMAKE_COMMAND} -E compare_fil
 set_tests_properties(change_realtime_always change_realtime_later PROPERTIES FIXTURES_SETUP change_realtime)
 set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED change_realtime)
 
+# A denoiser that was switched off for a while begins again: in the last frame
+# it is the first one for both runs. Meanwhile the camera has walked on.
+set(change_denoiser ${change_scene} --frames 10 --path move:0.02,0,0 --set renderer=2)
+vkplay_run_test(change_denoiser_begins CODE 0 ARGS ${change_denoiser} --set denoise=0 --set denoise=1@9 --screenshot ${TEST_OUT}/change_denoiser_begins.png)
+vkplay_run_test(change_denoiser_resumes CODE 0 ARGS ${change_denoiser} --set denoise=0@4 --set denoise=1@9 --screenshot ${TEST_OUT}/change_denoiser_resumes.png)
+add_test(NAME change_denoiser_begins_again COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/change_denoiser_begins.png ${TEST_OUT}/change_denoiser_resumes.png)
+set_tests_properties(change_denoiser_begins change_denoiser_resumes PROPERTIES FIXTURES_SETUP change_denoiser)
+set_tests_properties(change_denoiser_begins_again PROPERTIES FIXTURES_REQUIRED change_denoiser)
+
 # No memory for the images of a new upscaler in frame 3. The frames stay
 # black, nothing half-made reaches the GPU, and once there is memory again the
 # next change of settings brings the picture back. The run counts as failed.

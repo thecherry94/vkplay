@@ -126,9 +126,9 @@ public:
         in_sum_ = s.add_up ? in_sum_ + 1 : 0;
         if (s.denoise && !s.add_up) {
             const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
-                                                             .sun = &sun_visibility, .view = view_, .jitter = jitter_,
-                                                             .sun_radius = light_.to_sun.w,
-                                                             .reset = since_cut == 0 && s.paths.mistake != 66,
+                                                             .sun = &sun_visibility,
+                                                             .now = {.frame = drawn_++, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors,
+                                                                     .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
                                                              .things_move = moves(),
                                                              .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
                                                              .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals}, s.denoiser);
@@ -302,6 +302,7 @@ private:
     PathLight light_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
+    uint64_t drawn_ = 0;
     const Scene& objects_;      // shared by renderers, so none of them moves anything
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;

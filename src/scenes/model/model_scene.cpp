@@ -1004,11 +1004,12 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
             .signals = &realtime_.signals,
             .gbuffer = &gbuffer_,
             .hdr = &hdr_,
-            .view = view,
-            .jitter = jitter_,
-            .mirrors = settings.mirrors,
-            .sun_radius = light.to_sun.w,
-            .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut,
+            .now = {.frame = frame.index,
+                    .view = view,
+                    .jitter = jitter_,
+                    .mirrors = settings.mirrors,
+                    .sun_radius = light.to_sun.w,
+                    .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut},
         };
         denoiser_settings_.mistake = settings.mistake;
         timer = gpu_timer_begin(frame.timers, frame.cmd, "denoise");

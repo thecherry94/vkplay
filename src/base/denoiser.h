@@ -44,6 +44,28 @@ struct DenoiseFrame {
     glm::vec4 strength = {};
 };
 
+// What a frame leaves behind besides images.
+struct DenoiserPast {
+    bool exists = false;
+    uint64_t frame = 0;
+    ViewRays view = {};
+    glm::vec2 jitter = {};
+    bool mirrors = false;
+};
+// The frame to be denoised.
+struct DenoiserNow {
+    uint64_t frame = 0;                    // counts all frames that are drawn, also those without a denoiser
+    ViewRays view = {};
+    glm::vec2 jitter = {};                 // of the projection, in pixels
+    bool mirrors = false;                  // the signals hold what smooth surfaces show
+    float sun_radius = 0;                  // tangent of the angle; 0: its shadows are exact and stay as they are
+    bool reset = false;                    // nothing of the frames before may be used
+};
+// The past counts if it is that of the frame just before this one, and if its
+// light was split between mirrors and what they show in the same way.
+bool denoiser_remembers(const DenoiserPast& past, const DenoiserNow& now);
+DenoiseFrame denoise_frame(const DenoiserSettings& checked, const DenoiserPast& past, const DenoiserNow& now, bool things_move);
+
 struct Denoiser {
     VkDescriptorSetLayout empty_layout = VK_NULL_HANDLE, set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -58,9 +80,7 @@ struct Denoiser {
     GpuImage diffuse[2], specular[2];      // the filter goes back and forth between these
     GpuImage sun_visibility;
     uint32_t newest = 0;
-    bool fresh = true;                     // nothing was ever written
-    ViewRays view = {};                    // of the previous frame
-    glm::vec2 jitter = {};
+    DenoiserPast past;                     // `exists`: something was written since the images were made
 };
 
 bool denoiser_create(Gpu& gpu, Denoiser& out);
@@ -72,11 +92,7 @@ struct DenoiserInputs {
     const LightSignals* signals = nullptr;
     const GBuffer* gbuffer = nullptr;      // with motion; readable by compute shaders
     const GpuImage* hdr = nullptr;         // bound with the G-buffer, not used
-    ViewRays view = {};
-    glm::vec2 jitter = {};                 // of the projection, in pixels
-    bool mirrors = false;                  // the signals hold what smooth surfaces show
-    float sun_radius = 0;                  // tangent of the angle; 0: its shadows are exact and stay as they are
-    bool reset = false;                    // nothing of the frames before may be used
+    DenoiserNow now;
 };
 
 // The result is in images of the denoiser, or, for the sun, possibly of

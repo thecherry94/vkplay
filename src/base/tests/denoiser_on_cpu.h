@@ -34,10 +34,7 @@ public:
     struct Inputs {
         CpuGBuffer* gbuffer = nullptr;
         CpuImage *diffuse = nullptr, *specular = nullptr, *sun = nullptr;
-        ViewRays view = {};
-        glm::vec2 jitter = {};
-        float sun_radius = 0;
-        bool reset = false;
+        DenoiserNow now;
         bool things_move = false;               // then gbuffer->moved counts
         // What smooth surfaces show, now and in the previous frame; or none.
         CpuImage *mirror_place = nullptr, *mirror_normals = nullptr, *past_mirror_place = nullptr, *past_mirror_normals = nullptr;
@@ -58,14 +55,7 @@ public:
     {
         const DenoiserSettings s = denoiser_settings_checked(settings);
         Memory &past = memory_[newest_], &now = memory_[1 - newest_];
-        const DenoiseFrame data = {
-            .view = in.view,
-            .previous = fresh_ ? in.view : view_,
-            .moved = glm::vec4(fresh_ ? glm::vec3(0) : glm::vec3(in.view.camera) - glm::vec3(view_.camera), in.things_move ? 1.0f : 0.0f),
-            .jitter = {in.jitter, jitter_},
-            .options = {!fresh_ && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-            .strength = {s.difference, s.old_light, in.sun_radius, in.mirror_place ? 1.0f : 0.0f},
-        };
+        const DenoiseFrame data = denoise_frame(s, past_, in.now, in.things_move);
         const auto pass = [&](CpuEntry entry, int32_t spacing, int from, int to) {
             const struct {
                 const DenoiseFrame* frame;
@@ -90,12 +80,10 @@ public:
         pass(cs_repair, 0, 0, 1);
         int newest = 1;
         for (uint32_t i = 0; (s.stages & kFilterNeighbours) && i < s.passes; ++i, newest = 1 - newest) pass(cs_filter, 1 << i, newest, 1 - newest);
-        if (in.sun_radius > 0) pass(cs_sun, 0, newest, 1 - newest);
+        if (in.now.sun_radius > 0) pass(cs_sun, 0, newest, 1 - newest);
         newest_ = 1 - newest_;
-        fresh_ = false;
-        view_ = in.view;
-        jitter_ = in.jitter;
-        return {&diffuse_[newest], &specular_[newest], in.sun_radius > 0 ? &sun_ : in.sun, &now.diffuse};
+        past_ = {true, in.now.frame, in.now.view, in.now.jitter, in.now.mirrors};
+        return {&diffuse_[newest], &specular_[newest], in.now.sun_radius > 0 ? &sun_ : in.sun, &now.diffuse};
     }
 
 private:
@@ -108,7 +96,5 @@ private:
     Memory memory_[2];
     CpuImage diffuse_[2], specular_[2], sun_, no_mirror_;
     uint32_t newest_ = 0;
-    bool fresh_ = true;
-    ViewRays view_ = {};
-    glm::vec2 jitter_ = {};
+    DenoiserPast past_;
 };
