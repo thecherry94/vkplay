@@ -72,6 +72,14 @@ add_test(NAME model_culling_same_picture COMMAND ${CMAKE_COMMAND} -E compare_fil
     ${TEST_OUT}/model_culling_0.png ${TEST_OUT}/model_culling_1.png)
 set_tests_properties(model_culling_same_picture PROPERTIES FIXTURES_REQUIRED model_culling)
 
+# Drawing depth first must not change the picture either.
+vkplay_run_test(model_no_depth_first CODE 0 ARGS --scene model --camera ${MODEL_POSE} --validate --set depth_first=0
+    --screenshot ${TEST_OUT}/model_no_depth_first.png)
+set_tests_properties(model_no_depth_first PROPERTIES FIXTURES_SETUP model_no_depth_first)
+add_test(NAME model_depth_first_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/model_lit.png ${TEST_OUT}/model_no_depth_first.png)
+set_tests_properties(model_depth_first_same_picture PROPERTIES FIXTURES_REQUIRED "model_no_depth_first;model_lit_png")
+
 # Real models (cmake -P scripts/fetch-models.cmake). Reported as skipped when
 # they are not there; the pictures are for looking at.
 foreach(model DamagedHelmet MetalRoughSpheres Sponza)

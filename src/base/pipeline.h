@@ -26,6 +26,7 @@ struct GraphicsPipelineDesc {
     std::span<const VkFormat> color_formats;       // instead of color_format when several images are drawn into at once
     VkFormat depth_format = VK_FORMAT_UNDEFINED;   // UNDEFINED = no depth buffer, no depth test
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    bool depth_only = false;                       // no fragment shader; color formats are bound but not written
     bool dynamic_culling = false;                  // cull mode and front face are set while drawing instead
     VkPipelineLayout layout = VK_NULL_HANDLE;      // owned by the caller
 };

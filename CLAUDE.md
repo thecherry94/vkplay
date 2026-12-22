@@ -324,8 +324,8 @@ From step 3:
 - Soft shadows are grainy with few rays (denoising: step 5).
 - Masked parts read the finest texture level along rays, the rasterizer a
   filtered one: leaf edges differ slightly.
-- 43 % of shaded G-buffer fragments in Sponza are hidden (estimate): a
-  depth prepass is the most promising saving. Do not sort by nearest box.
+- Solid parts are drawn depth first (`depth_first`), which saves a quarter of
+  the G-buffer pass in Sponza. Do not sort by nearest box: it made things worse.
 - Intel's first structure build after a driver update takes up to 40 s.
 
 ## Machines

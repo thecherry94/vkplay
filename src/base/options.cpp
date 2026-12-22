@@ -165,7 +165,7 @@ const char* usage_text()
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb); implies --scene model\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
-           "                       tonemapper (0-2), view (0-8), culling (0/1), sun_azimuth,\n"
+           "                       tonemapper (0-2), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
            "                       sun_elevation, sun_strength, sun_size, shadow_rays\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"

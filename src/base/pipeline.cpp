@@ -78,8 +78,7 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
         desc.color_formats.empty() ? std::span(&desc.color_format, 1) : desc.color_formats;
     const uint32_t color_count = static_cast<uint32_t>(color_formats.size());
     const VkPipelineColorBlendAttachmentState no_blending = {
-        .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                          VK_COLOR_COMPONENT_A_BIT,
+        .colorWriteMask = desc.depth_only ? 0u : VkColorComponentFlags(VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT),
     };
     const std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, no_blending);
     const VkPipelineColorBlendStateCreateInfo blend = {
@@ -104,7 +103,7 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
     const VkGraphicsPipelineCreateInfo pipeline_info = {
         .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
         .pNext = &rendering,
-        .stageCount = 2,
+        .stageCount = desc.depth_only ? 1u : 2u,
         .pStages = stages,
         .pVertexInputState = &vertex_input,
         .pInputAssemblyState = &input_assembly,

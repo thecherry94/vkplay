@@ -97,6 +97,17 @@ written, so each image needs a barrier in between, and a change of
 layout. The HDR image goes through three: drawn into, read and written by
 compute (`GENERAL`), read by the tone mapping.
 
+**Depth first.** Objects are drawn in the order of the file. A wall
+drawn before the curtain in front of it has read all its textures for
+nothing. So the solid objects are drawn twice: first their depth alone,
+without any material, then everything. The second time only the nearest
+surface passes the depth test. Drawing every triangle twice costs less
+than it saves: in Sponza at 1920 × 1080 the pass went from 0.94 to
+0.69 ms on the RTX 2000 Ada and from about 3.1 to 2.2 ms on the Intel
+GPU. The picture is the same to the last bit, and a test holds it to
+that. Parts with holes are left out of the first round, because only
+their texture says where they are.
+
 ## In our code
 
 The images:

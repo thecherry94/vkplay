@@ -82,7 +82,7 @@ private:
     Model model_;
     SceneAccel accel_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
+    VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout lighting_layout_ = VK_NULL_HANDLE;
     VkPipeline lighting_ = VK_NULL_HANDLE;
@@ -96,6 +96,7 @@ private:
     float exposure_ = 0.0f;
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
+    bool depth_first_ = true;
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
     float sun_strength_ = 3.0f;
@@ -183,6 +184,9 @@ bool ModelScene::create_pipelines(Gpu& gpu)
         .layout = layout_,
     };
     if (!graphics_pipeline_create(gpu, desc, opaque_)) return false;
+    desc.depth_only = true;
+    if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
+    desc.depth_only = false;
     desc.fragment_entry = "fs_masked";
     return graphics_pipeline_create(gpu, desc, masked_);
 }
@@ -274,10 +278,7 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     const Frustum frustum = frustum_from(frame.view_proj);
     drawn_ = 0;
     VkPipeline bound = VK_NULL_HANDLE;
-    for (const ModelDraw& draw : model_.draws) {
-        if (culling_ && !frustum_sees_box(frustum, draw.min, draw.max)) continue;
-        ++drawn_;
-        const VkPipeline pipeline = draw.masked ? masked_ : opaque_;
+    const auto draw_one = [&](const ModelDraw& draw, VkPipeline pipeline) {
         if (pipeline != bound) vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         bound = pipeline;
         vkCmdSetCullMode(frame.cmd, draw.double_sided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
@@ -290,7 +291,23 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         };
         vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
+    };
+    std::vector<const ModelDraw*> visible;
+    for (const ModelDraw& draw : model_.draws) {
+        if (!culling_ || frustum_sees_box(frustum, draw.min, draw.max)) visible.push_back(&draw);
     }
+    drawn_ = static_cast<uint32_t>(visible.size());
+
+    // Depth first: cheap, without any material. The second time round only
+    // the nearest surface of each pixel passes the depth test, and textures
+    // are read for nothing that is hidden. Parts with holes need their
+    // texture to know where they are, so they come only once.
+    if (depth_first_) {
+        for (const ModelDraw* draw : visible) {
+            if (!draw->masked) draw_one(*draw, depth_);
+        }
+    }
+    for (const ModelDraw* draw : visible) draw_one(*draw, draw->masked ? masked_ : opaque_);
     // book-end: draw-loop
 
     if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
@@ -343,6 +360,7 @@ void ModelScene::ui()
 {
     ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
     ImGui::Checkbox("skip objects out of view", &culling_);
+    ImGui::Checkbox("draw depth first", &depth_first_);
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
@@ -359,6 +377,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
     else if (name == "view") view_ = std::clamp(static_cast<int>(value), 0, 8);
     else if (name == "culling") culling_ = value != 0.0f;
+    else if (name == "depth_first") depth_first_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
     else if (name == "sun_strength") sun_strength_ = value;
@@ -371,7 +390,7 @@ bool ModelScene::set(std::string_view name, float value)
 
 void ModelScene::destroy(Gpu& gpu)
 {
-    for (VkPipeline* pipeline : {&opaque_, &masked_, &lighting_}) {
+    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
     }
