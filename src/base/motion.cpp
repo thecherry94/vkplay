@@ -63,18 +63,33 @@ MotionCamera motion_camera(const CameraState& now, const CameraState& before, Vk
 }
 // book-end: motion-camera
 
+namespace {
+
+// The previous camera's viewing direction is the row of its matrix that
+// yields w.
+glm::vec3 previous_ahead(const MotionCamera& motion)
+{
+    const glm::mat4& m = motion.previous_view_proj;
+    return {m[0][3], m[1][3], m[2][3]};
+}
+
+}   // namespace
+
+glm::vec3 previous_depth_of_moved(const MotionCamera& motion, const ViewRays& view)
+{
+    return previous_ahead(motion) / view.camera.w;
+}
+
 glm::vec4 previous_depth_terms(const MotionCamera& motion, const ViewRays& view)
 {
-    // The previous camera's viewing direction is the row of its matrix that
-    // yields w. The point is ray * near / depth away from this camera, and
-    // `moved` further from the previous one.
-    const glm::mat4& m = motion.previous_view_proj;
-    const glm::vec3 ahead = {m[0][3], m[1][3], m[2][3]};
+    // The point is ray * near / depth away from this camera, and `moved`
+    // further from the previous one.
+    const glm::vec3 ahead = previous_ahead(motion);
     return {glm::dot(ahead, glm::vec3(view.forward)), glm::dot(ahead, glm::vec3(view.right)),
             glm::dot(ahead, glm::vec3(view.down)), glm::dot(ahead, glm::vec3(motion.moved)) / view.camera.w};
 }
 
-bool sky_motion_create(Gpu& gpu, SkyMotion& out)
+bool sky_motion_create(Gpu& gpu, SkyMotion& out, bool moves)
 {
     const VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 2 * sizeof(VkDeviceAddress)};
     const VkPipelineLayoutCreateInfo info = {
@@ -89,9 +104,10 @@ bool sky_motion_create(Gpu& gpu, SkyMotion& out)
     return graphics_pipeline_create(gpu,
                                     {
                                         .shader_file = "sky_motion.spv",
-                                        .color_formats = kGBufferColorFormats,
+                                        .color_formats = gbuffer_color_formats(moves),
                                         .depth_format = kGBufferDepthFormat,
                                         .cull = VK_CULL_MODE_NONE,
+                                        .written_colors = kGBufferStillColors,
                                         .layout = out.layout,
                                     },
                                     out.pipeline);

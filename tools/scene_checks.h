@@ -52,6 +52,15 @@ struct FlightKey {
 };
 FlightKey flight_at(const std::vector<FlightKey>& keys, float time);
 void check_flight(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits);
+// Whatever `hangs`: it touches one other object, what it hangs from, and nothing else.
+void check_hanging(const RayScene& scene, const std::function<bool(const NodeData&)>& hangs, size_t expected);
+// What moves by itself: no lamps, no jump where a movement starts again, no
+// hurry, and nothing touched that is not touched before anything has moved.
+struct MoveLimits {
+    float fastest;    // metres per second, of any corner
+    float widest;     // degrees away from the pose in the file
+};
+void check_moves(const ModelData& model, const MoveLimits& limits);
 void check_size(const RayScene& scene, const SceneLimits& limits);
 
 // Loads the model; a warning in the log is a problem too.

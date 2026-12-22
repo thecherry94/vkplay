@@ -1042,13 +1042,121 @@ def fog_lamp():
     return d
 
 
+# ---- Part 6 ----------------------------------------------------------------------
+
+def keys_between():
+    """The width of the growing cube in moving_scene.gltf: keys at 0, 2 and 4 s."""
+    keys = ((0, 1.0), (2, 1.8), (4, 1.0))
+
+    def around(t):
+        i = 0 if t < 2 else 1
+        (a, p), (b, q) = keys[i], keys[i + 1]
+        return (t - a) / (b - a), p, q
+
+    def step(t):
+        return 1.0 if t >= 4 else around(t)[1]
+
+    def linear(t):
+        s, p, q = around(t)
+        return p + (q - p) * s
+
+    def cubic(t):                                   # Hermite; the slope is 0 at every key
+        s, p, q = around(t)
+        return (2 * s ** 3 - 3 * s ** 2 + 1) * p + (3 * s ** 2 - 2 * s ** 3) * q
+
+    d = Drawing(262)
+    c = Chart(d, 46, 40, 384, 168, (0, 4), (0.8, 2.0))
+    c.axes((0, 1, 2, 3, 4), (1.0, 1.2, 1.4, 1.6, 1.8), lambda v: f"{v} s", lambda v: f"{v:.1f}")
+    d.path([(c.x(0), c.y(1)), (c.x(2), c.y(1)), (c.x(2), c.y(1.8)), (c.x(4), c.y(1.8)), (c.x(4), c.y(1))], "line normal dash")
+    c.curve(linear, "line light")
+    c.curve(cubic, "line view")
+    for t, value in keys:
+        d.dot(c.x(t), c.y(value), 5)
+    for i, (name, color) in enumerate((("cubic spline", "view"), ("linear", "light"), ("step", "normal"))):
+        d.line(52 + 136 * i, 14, 74 + 136 * i, 14, f"line {color}" + (" dash" if name == "step" else ""))
+        d.text(82 + 136 * i, 19, name, color)
+    d.text(430, 252, "time; the dots are the keys", "small quiet end")
+    FACTS["keys-between: at 0.5 s: step, linear, cubic"] = tuple(round(f(0.5), 3) for f in (step, linear, cubic))
+    return d
+
+
+def moving_slots():
+    """Things that move, two frames in flight. Rules: the CPU may write a
+    slot's memory when the GPU has finished the frame two before; the GPU
+    changes the one shared table at the start of its frame."""
+    record, build, draw = 5.0, 2.5, 14.0
+    cpu, gpu = [], []
+    for k in range(4):
+        start = cpu[k - 1][1] if k else 0.0
+        if k >= 2:
+            start = max(start, gpu[k - 2][1])
+        cpu.append((start, start + record))
+        begin = max(cpu[k][1], gpu[k - 1][1] if k else 0.0)
+        gpu.append((begin, begin + draw))
+    end = 62.0
+    left, scale, high = 96, 340 / end, 30
+    x = lambda t: left + min(t, end) * scale
+    d = Drawing(262)
+    rows = (("CPU", 4), ("GPU", 44), ("slot 0", 118), ("slot 1", 158), ("table", 198))
+    for name, y in rows:
+        d.text(0, y + 20, name)
+    colors = ("view", "light")
+
+    def bar(y, a, b, words, color):
+        if a >= end:
+            return
+        for kind in ("solid paper", f"wash {color}", f"line {color}"):
+            d.box(x(a), y, x(b) - x(a), high, kind)
+        d.text((x(a) + x(b)) / 2, y + 20, words, "middle strong " + color)
+
+    for k in range(4):
+        color = colors[k % 2]
+        bar(4, *cpu[k], str(k), color)
+        bar(44, *gpu[k], str(k), color)
+        if gpu[k][0] < end:
+            d.box(x(gpu[k][0]), 44, build * scale, high, f"solid {color}")
+        bar(118 + 40 * (k % 2), cpu[k][0], gpu[k][1], str(k), color)
+        bar(198, *gpu[k], str(k), color)
+    d.text(left, 92, "filled: the copy and the rebuild, drawn too long", "small quiet")
+    d.text(left, 250, "above: which frame is using that memory", "small quiet")
+    FACTS["moving-slots: slot 0 is in use"] = [tuple(round(v, 1) for v in (cpu[k][0], gpu[k][1])) for k in (0, 2)]
+    return d
+
+
+def moved_depth():
+    """A camera that stands still, a post that goes away: seen from above."""
+    before, now = 2.0, 2.5
+    scale, left = 150.0, 24
+    d = Drawing(300)
+    for n, (title, asked, verdict) in enumerate((("as if only the camera could move", now, "2.0 m is nearer: something else was in front, start again"),
+                                                 ("less the way it has come", before, "2.0 m, as expected: the same thing, go on"))):
+        top = n * 152
+        y = top + 66
+        d.text(0, top + 14, title, "strong")
+        d.path([(left - 14, y - 9), (left - 14, y + 9), (left + 2, y)], "solid light", True)
+        d.line(left + 2, y, left + now * scale, y, "line thin quiet")
+        for distance, kind in ((before, "line dash quiet"), (now, "line")):
+            d.box(left + distance * scale, y - 24, 14, 48, "solid paper")
+            d.box(left + distance * scale, y - 24, 14, 48, kind)
+        d.text(left + before * scale + 7, y - 31, "before", "small quiet middle")
+        d.text(left + now * scale + 7, y - 31, "now", "small middle")
+        d.arrow(left + before * scale + 18, y + 14, left + now * scale - 3, y + 14, "normal", "line", 8)
+        d.dot(left + asked * scale, y, 5, "solid view")
+        d.arrow(left + 2, y + 40, left + asked * scale, y + 40, "view", "line thin", 8)
+        d.text(left + 8, y + 34, f"expected in the old picture: {asked:.1f} m", "small view")
+        d.text(left + 8, y + 60, verdict, "small " + ("light" if n == 0 else "normal"))
+    FACTS["moved-depth: expected is further than found by"] = f"{100 * (now / before - 1):.0f} %"
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp}
+    "fog-ray": fog_ray,
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth}
 
 
 def all_diagrams():

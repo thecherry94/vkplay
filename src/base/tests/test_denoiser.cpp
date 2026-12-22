@@ -45,6 +45,7 @@ struct Seen {
     glm::vec3 diffuse = {}, specular = {};      // the right light
     float mirrored = 0;                         // distance to what is mirrored
     float sun = 0, shade_from = 1;     // share of it that is seen; metres to what hides the rest
+    glm::vec3 there = {};              // the place that is mirrored
 };
 
 constexpr float kWall = -6, kPost = -1.5f;
@@ -55,21 +56,30 @@ glm::vec3 wall_light(float x, float y)          // stripes, a metre wide, bright
     return glm::vec3(1.0f, 0.9f, 0.7f) * ((std::sin(x * 3.14f) > 0 ? 0.8f : 0.2f) + 0.1f * y);
 }
 
-Seen look(glm::vec3 eye, glm::vec3 ray, glm::vec3 ahead)        // ray advances by 1 along `ahead`
+// Two of them can move by themselves.
+struct Places {
+    float post = kPost, floor = 0;              // z, y
+    bool water = false;                         // the floor is so smooth that the denoiser looks through it,
+                                                //   and shows stripes that lie: it moves across them
+    bool operator==(const Places&) const = default;
+};
+
+Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances by 1 along the viewing direction
 {
     Seen s;
     float nearest = 1e30f;
     const auto nearer = [&](float t) { return t > 0.1f && t < nearest; };
-    if (const float t = -eye.y / ray.y; nearer(t)) {
+    if (const float t = (places.floor - eye.y) / ray.y; nearer(t)) {
         const glm::vec3 p = eye + ray * t;
         if (p.z > kWall && std::abs(p.x) < 8) {
             nearest = t;
             // A soft gradient, and what stands behind, mirrored.
-            s = {Thing::Floor, p, {0, 1, 0}, t, 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
+            s = {Thing::Floor, p, {0, 1, 0}, t, places.water ? 0.05f : 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
             const float to_wall = (kWall - p.z) / ray.z;
-            const glm::vec3 there = p + glm::vec3(ray.x, -ray.y, ray.z) * to_wall;
-            s.specular = there.y < 3 ? wall_light(there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
+            const glm::vec3 there = p + glm::vec3(ray.x, -ray.y, ray.z) * to_wall;      // the post is left out
+            s.specular = there.y < 3 ? wall_light(places.water ? there.y : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
             s.mirrored = to_wall * glm::length(ray);
+            s.there = there;
             s.sun = std::clamp((p.x + 1) / kHalfShadow, 0.0f, 1.0f);
             s.shade_from = kHalfShadow / (2 * kSunRadius);
         }
@@ -82,11 +92,10 @@ Seen look(glm::vec3 eye, glm::vec3 ray, glm::vec3 ahead)        // ray advances 
             s.sun = std::fmod(p.x + 100, 0.5f) < 0.25f ? 1.0f : 0.0f;       // bars close in front of it
         }
     }
-    if (const float t = (kPost - eye.z) / ray.z; nearer(t)) {
+    if (const float t = (places.post - eye.z) / ray.z; nearer(t)) {
         const glm::vec3 p = eye + ray * t;
         if (std::abs(p.x) < 0.25f && p.y > 0 && p.y < 2) s = {Thing::Post, p, {0, 0, 1}, t, 0.6f, glm::vec3(9.0f, 1.2f, 0.3f), glm::vec3(1.5f), 2.0f, 0.0f};
     }
-    (void)ahead;
     return s;
 }
 
@@ -94,6 +103,7 @@ struct Frame {
     ViewRays view;
     CpuGBuffer gbuffer{kSize};
     CpuImage diffuse{kSize, CpuFormat::Half}, specular{kSize, CpuFormat::Half}, sun{kSize};
+    CpuImage mirror_place{kSize, CpuFormat::Half}, mirror_normals{kSize, CpuFormat::Half};  // as cs_mirrors leaves them; only for water
     std::vector<Seen> seen;
     glm::vec2 jitter = {};
 };
@@ -107,7 +117,8 @@ float random_number()       // PCG, as random.slang
 }
 
 // One quarter of the paths find four times the light, the others nothing.
-Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, bool noisy, float strength = 1, bool jittered = false)
+Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, bool noisy, float strength = 1, bool jittered = false,
+             const Places& places = {}, const Places& places_before = {})
 {
     const float aspect = static_cast<float>(kSize.width) / static_cast<float>(kSize.height);
     const CameraState now = {camera_view(pose), camera_projection(pose.fov_y, aspect), pose.position};
@@ -123,7 +134,7 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
             const size_t i = size_t{y} * kSize.width + x;
             const glm::vec2 at = (glm::vec2(x, y) + 0.5f) / glm::vec2(kSize.width, kSize.height) * 2.0f - 1.0f;
             const glm::vec3 ray = glm::vec3(f.view.forward) + at.x * glm::vec3(f.view.right) + at.y * glm::vec3(f.view.down);
-            const Seen s = look(pose.position, ray, f.view.ahead);
+            const Seen s = look(pose.position, ray, places);
             f.seen.push_back(s);
             const float diffuse_noise = noise() * strength, specular_noise = noise() * strength, sun_number = random_number();
             if (s.thing == Thing::Sky) continue;
@@ -134,23 +145,35 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
             f.gbuffer.base_metal.pixels[i] = glm::vec4(0.5f, 0.5f, 0.5f, 0);
             f.gbuffer.rough_occlusion.pixels[i] = {s.roughness, 1, 0, 0};
             const glm::vec4 a = motion.view_proj * glm::vec4(s.position - pose.position, 0);
-            const glm::vec4 b = motion.previous_view_proj * glm::vec4(s.position - before.position, 0);
+            const glm::vec3 came = s.thing == Thing::Post    ? glm::vec3(0, 0, places.post - places_before.post)
+                                   : s.thing == Thing::Floor ? glm::vec3(0, places.floor - places_before.floor, 0)
+                                                             : glm::vec3(0);
+            f.gbuffer.moved.pixels[i] = glm::vec4(came, 1);
+            const glm::vec4 b = motion.previous_view_proj * glm::vec4(s.position - came - before.position, 0);
             f.gbuffer.motion.pixels[i] = glm::vec4((glm::vec2(b) / b.w - glm::vec2(a) / a.w) * 0.5f * glm::vec2(kSize.width, kSize.height), 0, 0);
             f.diffuse.pixels[i] = glm::vec4(s.diffuse * diffuse_noise, 2);
             f.specular.pixels[i] = glm::vec4(s.specular * specular_noise, s.mirrored);
+            if (places.water && s.thing == Thing::Floor) {
+                // The wall, which faces +z: (0, 0) in both octahedral normals. Or the sky.
+                f.mirror_place.pixels[i] = s.there.y < 3 ? glm::vec4(s.there - pose.position, s.mirrored) : glm::vec4(0, 60000, 0, 60000);
+            }
             f.sun.pixels[i].x = noisy ? (sun_number < s.sun ? 1.0f : -s.shade_from) : s.sun > 0 ? s.sun : -s.shade_from;
         }
     }
     f.gbuffer.motion.store();
+    f.gbuffer.moved.store();
     f.diffuse.store();
     f.specular.store();
+    f.mirror_place.store();
     return f;
 }
 
 // ---- Errors -----------------------------------------------------------------------
 using Region = std::function<bool(const Seen&, uint32_t x, uint32_t y)>;
 const Region kEverywhere = [](const Seen&, uint32_t, uint32_t) { return true; };
+const Region kPostItself = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Post; };
 const Region kFloor = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Floor; };
+const Region kWallInFloor = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Floor && s.there.y < 3; };
 
 struct Error {
     double rms = 0;     // of the brightness, relative to its mean
@@ -185,13 +208,18 @@ const Path kSideways = [](uint32_t n) {
 };
 // change(n): how much light there is in frame n.
 void play(Film& film, const Path& path, uint32_t frames, const DenoiserSettings& settings, bool noisy = true,
-          const std::function<float(uint32_t)>& change = [](uint32_t) { return 1.0f; }, bool jittered = false)
+          const std::function<float(uint32_t)>& change = [](uint32_t) { return 1.0f; }, bool jittered = false,
+          const std::function<Places(uint32_t)>& places = nullptr)
 {
     for (uint32_t n = 0; n < frames; ++n) {
-        film.last = render(path(n), path(n > 0 ? n - 1 : 0), n, noisy, change(n), jittered);
+        const Places now = places ? places(n) : Places{}, then = places ? places(n > 0 ? n - 1 : 0) : Places{};
+        CpuImage past_place = std::move(film.last.mirror_place), past_normals = std::move(film.last.mirror_normals);
+        film.last = render(path(n), path(n > 0 ? n - 1 : 0), n, noisy, change(n), jittered, now, then);
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
                                              .sun = &film.last.sun, .view = film.last.view, .jitter = film.last.jitter,
-                                             .sun_radius = kSunRadius, .reset = n == 0}, settings);
+                                             .sun_radius = kSunRadius, .reset = n == 0, .things_move = places != nullptr,
+                                             .mirror_place = now.water ? &film.last.mirror_place : nullptr, .mirror_normals = &film.last.mirror_normals,
+                                             .past_mirror_place = &past_place, .past_mirror_normals = &past_normals}, settings);
     }
 }
 
@@ -281,6 +309,48 @@ void test_moving()
     expect(jittered < 0.18, text("moving with jitter: diffuse error %.3f", jittered));
     expect(followed < 0.8 * stuck, text("moving: mirrored stripes %.3f, followed with the floor %.3f", followed, stuck));
 }
+
+// book-begin: moving-things
+// Things that move by themselves. The post goes away from the camera by 6 cm
+// per frame, more than the filter forgives (1 % of the distance): it has to
+// know that this is the same post. Without help from neighbours, which would
+// hide the difference.
+double receding_error(uint32_t mistake)
+{
+    Film film;
+    play(film, kStill, 24, {.stages = kMirrorMotion, .mistake = mistake}, true, [](uint32_t) { return 1.0f; }, false,
+         [](uint32_t n) { return Places{.post = 0.8f - 0.06f * float(n)}; });
+    return error_of(*film.result.diffuse, film.last, &Seen::diffuse, kPostItself).rms;
+}
+
+// The floor sinks by 2 cm per frame, and what it mirrors by twice that. In
+// water, the denoiser follows the wall, not the floor. There the filter hides
+// most of the difference, so: no noise, and no help from neighbours.
+double sinking_mirror_error(uint32_t mistake, bool water)
+{
+    Film film;
+    const DenoiserSettings all = {.mistake = mistake}, alone = {.stages = kMirrorMotion | kSharpPast, .mistake = mistake};
+    play(film, kStill, 24, water ? alone : all, !water, [](uint32_t) { return 1.0f; }, false,
+         [&](uint32_t n) { return Places{.floor = -0.02f * float(n), .water = water}; });
+    return error_of(*film.result.specular, film.last, &Seen::specular, water ? kWallInFloor : kFloor).rms;
+}
+
+void test_moving_things()
+{
+    const double post = receding_error(0), new_every_time = receding_error(106);
+    expect(new_every_time > 1.5 * post, text("mistake 106, movement ignored: receding post %.3f instead of %.3f", new_every_time, post));
+    for (const bool water : {false, true}) {
+        const double floor = sinking_mirror_error(0, water), left_behind = sinking_mirror_error(106, water);
+        expect(left_behind > 1.15 * floor, text("mistake 106, movement ignored: in the sinking %s %.3f instead of %.3f", water ? "water" : "mirror", left_behind, floor));
+    }
+    // Nothing has moved, but it could have: exactly the same picture.
+    Film with, without;
+    play(with, kSideways, 6, {}, true, [](uint32_t) { return 1.0f; }, false, [](uint32_t) { return Places{}; });
+    play(without, kSideways, 6, {});
+    expect(with.result.diffuse->pixels == without.result.diffuse->pixels && with.result.specular->pixels == without.result.specular->pixels,
+           "what could move but does not: the same picture, bit for bit");
+}
+// book-end: moving-things
 
 // What the post has just uncovered has no past; what stands in its place in
 // the previous picture must not be taken for it. Without noise, so that
@@ -411,6 +481,7 @@ int main(int argc, char** argv)
     test_energy();
     test_sharp_shadows();
     test_moving();
+    test_moving_things();
     test_change();
     test_hostile();
     expect(uncovered_error(0) < 0.1, text("uncovered: error %.4f", uncovered_error(0)));

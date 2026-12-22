@@ -45,6 +45,7 @@ struct Builder {
     bool build_loose();
     bool compact();
     bool build_tlas();
+    bool make_turns();
     void clean_up();
 };
 
@@ -322,6 +323,73 @@ bool Builder::compact()
     });
 }
 
+// How a list of objects is described to Vulkan.
+VkAccelerationStructureGeometryKHR list_geometry(VkDeviceAddress list)
+{
+    return {
+        .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
+        .geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR,
+        .geometry = {.instances =
+                         {
+                             .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR,
+                             .data = {.deviceAddress = list},
+                         }},
+    };
+}
+
+VkAccelerationStructureBuildGeometryInfoKHR top_build_info(const VkAccelerationStructureGeometryKHR& geometry)
+{
+    return {
+        .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
+        .type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
+        .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
+        .geometryCount = 1,
+        .pGeometries = &geometry,
+    };
+}
+
+// book-begin: make-turns
+// Room for one top level per frame slot. While the GPU still reads one, the
+// other is built. Nothing is built here: that is accel_move's part.
+bool Builder::make_turns()
+{
+    const uint32_t count = static_cast<uint32_t>(plan.instances.size());
+    const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
+    const VkAccelerationStructureGeometryKHR no_list = list_geometry(0);          // the size depends on the count alone
+    const VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(no_list);
+    VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
+    vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &size);
+    std::vector<AccelRebuild> checks;
+    for (AccelTurn& turn : out.turns) {
+        std::vector<VkAccelerationStructureKHR> created;
+        const bool made = create_structures(gpu, {size.accelerationStructureSize}, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+                                            turn.memory, created);
+        if (!created.empty()) turn.tlas = created[0];
+        const VkDeviceSize bytes = plan.instances.size() * sizeof(plan.instances[0]);
+        if (!made ||
+            !create_aligned(gpu, std::max<VkDeviceSize>(size.buildScratchSize, 1), alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) ||
+            !create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
+                            true, turn.list) ||
+            !buffer_write(gpu, turn.list, plan.instances.data(), bytes)) {
+            return false;
+        }
+        checks.push_back({
+            .list = {buffer_address(gpu, turn.list), turn.list.size},
+            .scratch = {buffer_address(gpu, turn.scratch), turn.scratch.size},
+            .structure = {structure_address(gpu, turn.tlas), size.accelerationStructureSize},
+            .scratch_needed = size.buildScratchSize,
+            .structure_needed = size.accelerationStructureSize,
+            .count = plan.instances.size(),
+        });
+    }
+    if (!safe(accel_rebuilds_problem(checks, alignment))) return false;
+    out.moving.assign(plan.instances.end() - static_cast<ptrdiff_t>(plan.moving), plan.instances.end());
+    out.objects = count;
+    return true;
+}
+// book-end: make-turns
+
 bool Builder::build_tlas()
 {
     // The plan names each object's bottom-level structure by its number.
@@ -333,6 +401,7 @@ bool Builder::build_tlas()
         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
     if (!safe(accel_instances_problem(plan, data, addresses))) return false;
+    if (plan.moving > 0) return make_turns();
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
@@ -342,23 +411,8 @@ bool Builder::build_tlas()
     }
     if (buffer_address(gpu, instances) % kInstanceAlignment != 0) return safe("the list of objects is misaligned");
 
-    const VkAccelerationStructureGeometryKHR geometry = {
-        .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
-        .geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR,
-        .geometry = {.instances =
-                         {
-                             .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR,
-                             .data = {.deviceAddress = buffer_address(gpu, instances)},
-                         }},
-    };
-    VkAccelerationStructureBuildGeometryInfoKHR info = {
-        .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
-        .type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
-        .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
-        .geometryCount = 1,
-        .pGeometries = &geometry,
-    };
+    const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, instances));
+    VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry);
     VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
     vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &size);
     std::vector<VkAccelerationStructureKHR> created;
@@ -428,9 +482,38 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
     return true;
 }
 
+// book-begin: accel-move
+VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
+                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown)
+{
+    AccelTurn& turn = accel.turns[slot];
+    const std::vector<AccelPlaced> moving = accel_place_moving(accel.moving, worlds, shown);
+    if (!safe(turn.tlas ? accel_moving_problem(moving, accel.moving) : "nothing in it moves")) return VK_NULL_HANDLE;
+    const VkDeviceSize still = (accel.objects - moving.size()) * sizeof(AccelPlaced);
+    if (!buffer_write(gpu, turn.list, moving.data(), moving.size() * sizeof(AccelPlaced), still)) return VK_NULL_HANDLE;
+
+    const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, turn.list));
+    VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry);
+    info.dstAccelerationStructure = turn.tlas;
+    info.scratchData.deviceAddress = buffer_address(gpu, turn.scratch);
+    const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
+    const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
+    // Before: the bottom levels, in the first frame. This slot's structure
+    // itself was last read by a frame that has finished. After: the rays.
+    barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
+    vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
+    barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
+    return turn.tlas;
+}
+// book-end: accel-move
+
 void accel_destroy(Gpu& gpu, SceneAccel& accel)
 {
     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
+    for (AccelTurn& turn : accel.turns) {
+        if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
+        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch}) buffer_destroy(gpu, *buffer);
+    }
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);
     for (GpuBuffer* buffer : {&accel.tlas_memory, &accel.blas_memory, &accel.micromap_memory}) buffer_destroy(gpu, *buffer);

@@ -6,6 +6,7 @@
 #include "base/compact_triangles.h"
 #include "base/environment.h"
 #include "base/model.h"
+#include "base/moving.h"
 #include "base/tests/cpu_shader.h"
 #include "base/texture_bake.h"
 
@@ -47,6 +48,9 @@ struct Scene {
     std::vector<std::vector<glm::vec4>> texels;
     std::vector<CpuTexture> textures;
     CompactTriangles compact;
+    std::vector<glm::mat4> worlds;      // of each instance, now
+    std::vector<uint8_t> shown;
+    MovingScene moving;
 };
 
 // A tree of boxes: triangles sorted along the longest side, halved.
@@ -96,6 +100,43 @@ inline float all_sky_light()
     return static_cast<float>(sum / kDirections * 4 * 3.14159265358979);
 }
 
+// The triangles and their tree, with every object where it is now.
+inline void place(Scene& scene)
+{
+    const ModelData& data = scene.data;
+    scene.triangles.clear();
+    scene.nodes.clear();
+    for (uint32_t number = 0; number < data.instances.size(); ++number) {
+        if (!scene.shown[number]) continue;
+        const Primitive& p = data.primitives[data.instances[number].primitive];
+        for (uint32_t i = 0; i < p.index_count / 3; ++i) {
+            glm::vec3 c[3];
+            for (uint32_t k = 0; k < 3; ++k) {
+                c[k] = scene.worlds[number] * glm::vec4(data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + k]].position, 1.0f);
+            }
+            scene.triangles.push_back({glm::vec4(c[0], 0), glm::vec4(c[1] - c[0], 0), glm::vec4(c[2] - c[0], 0),
+                                       {number, i, scene.instances[number].material_flags >> 24, 0}});
+        }
+    }
+    build(scene, 0, static_cast<uint32_t>(scene.triangles.size()));
+}
+
+// As the renderer does it at the start of each frame.
+inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
+{
+    MovingScene& m = scene.moving;
+    if (m.objects.empty()) return;
+    moving_step(m, time, cut, static_cast<int>(mistake));
+    std::copy(m.instances.begin(), m.instances.end(), scene.instances.begin() + m.first_instance);
+    for (size_t i = 0; i < m.objects.size(); ++i) {
+        for (uint32_t k = m.objects[i].first; k < m.objects[i].first + m.objects[i].count; ++k) {
+            scene.worlds[m.first_instance + k] = m.worlds[i];
+            scene.shown[m.first_instance + k] = m.shown[i];
+        }
+    }
+    place(scene);
+}
+
 inline bool load(const char* file, Scene& scene)
 {
     // What the GPU gets: compressed, and with mip levels that keep more than the mean.
@@ -124,23 +165,17 @@ inline bool load(const char* file, Scene& scene)
     if (!vertices_pack(data, scene.vertices)) return false;
     scene.materials = gpu_materials(data, numbers);
     for (const Instance& instance : data.instances) {
-        const Primitive& p = data.primitives[instance.primitive];
-        const uint32_t number = static_cast<uint32_t>(scene.instances.size());
         scene.instances.push_back(gpu_instance(data, scene.vertices, instance));
-        for (uint32_t i = 0; i < p.index_count / 3; ++i) {
-            glm::vec3 c[3];
-            for (uint32_t k = 0; k < 3; ++k) {
-                c[k] = instance.world * glm::vec4(data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + k]].position, 1.0f);
-            }
-            scene.triangles.push_back({glm::vec4(c[0], 0), glm::vec4(c[1] - c[0], 0), glm::vec4(c[2] - c[0], 0),
-                                       {number, i, scene.instances.back().material_flags >> 24, 0}});
-        }
+        scene.worlds.push_back(instance.world);
+        scene.shown.push_back(1);
     }
     const std::string problem = scene_data_problem(data, scene.vertices, scene.materials, scene.instances,
                                                    static_cast<uint32_t>(sizes.size()));
     if (!problem.empty()) std::printf("%s\n", problem.c_str());
-    if (scene.triangles.empty() || !problem.empty() || !compact_triangles(data, scene.compact)) return false;
-    build(scene, 0, static_cast<uint32_t>(scene.triangles.size()));
+    if (!problem.empty() || !compact_triangles(data, scene.compact) || scene.compact.triangles.empty()) return false;
+    scene.moving = moving_scene(scene.data, {scene.instances.end() - data.moving_instances, scene.instances.end()}, model_draws(data));
+    place(scene);
+    move(scene, 0, true);
     return true;
 }
 

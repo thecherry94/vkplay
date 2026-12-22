@@ -48,32 +48,89 @@ struct LightListData {
 };
 // book-end: entry
 
+// book-begin: regions
+// The same choice, but knowing where one stands: the scene in boxes of equal
+// size, and in each a table of its own, in which close lamps are likelier. It
+// does not name lamps but groups of them, or it would be too large. A group is
+// a piece of the list, cut so that it lies together in the world.
+constexpr uint32_t kMaxLightGroups = 128;      // MAX_LIGHT_GROUPS in lights.slang
+constexpr uint32_t kMaxLightRegions = 4096;
+
+// Must match LightGroup: lamps `first` to first + count - 1.
+struct LightGroup {
+    uint32_t first, count;
+};
+// Must match RegionSlot. A slot of a region's alias table, and beside it what
+// the region thinks of the group with the slot's number: how many times as
+// likely as in the table for everywhere each of its lamps is.
+struct RegionSlot {
+    float own;
+    uint32_t other;
+    float factor;
+};
+struct LightRegionsData {
+    glm::vec3 corner = {};                  // of the first region
+    float per_metre = 0;                    // regions per metre
+    glm::uvec3 size = {};                   // regions along x, y, z
+    std::vector<LightGroup> groups;
+    std::vector<uint32_t> group_of;         // per lamp
+    std::vector<LightSlot> members;         // per group an alias table over its lamps; numbers as in `lights`
+    std::vector<RegionSlot> slots;          // groups.size() per region
+};
+// Empty if the list is. lo, hi: the space in which surfaces lie; outside, the
+// closest region is used.
+LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, glm::vec3 hi);
+LightRegionsData light_regions_build(const LightListData& list, const ModelData& data);     // around the whole model
+std::string light_regions_problem(const LightListData& list, const LightRegionsData& regions);
+// book-end: regions
+
 // Choosing uses 24 random bits; with more lights than this some would be
 // noticeably preferred. 72 MiB.
 constexpr uint64_t kMaxLights = 1u << 20;
 
+// A deliberate mistake (--set break=109): `also_moving` below is true.
+constexpr uint32_t kBreakMovingLamps = 109;
+
 // Empty if nothing glows, or if too much does (with a warning): lamps are then
 // found by chance as before, and the picture is the same but for its noise.
-LightListData light_list_build(const ModelData& data);
+// The corners are places in the world and stay as they are made here, so what
+// can move is left out: those lamps are still found by chance.
+LightListData light_list_build(const ModelData& data, bool also_moving = false);
 
 // Says why shaders must not be given this list; empty = nothing found.
 std::string light_list_problem(const ModelData& data, const LightListData& list);
+
+// Must match LightRegions in shaders/lights.slang.
+struct LightRegionsRef {
+    glm::vec4 corner = {};                 // w: per_metre
+    glm::uvec4 size = {};                  // w: number of groups
+    VkDeviceAddress groups = 0, group_of = 0, members = 0, slots = 0;
+};
+static_assert(sizeof(LightRegionsRef) == 64);
+LightRegionsRef light_regions_ref(const LightRegionsData& regions, VkDeviceAddress groups, VkDeviceAddress group_of, VkDeviceAddress members,
+                                  VkDeviceAddress slots);
 
 // Must match LightListRef in shaders/lights.slang, behind an address.
 struct LightListRef {
     VkDeviceAddress lights = 0, table = 0, first = 0;
     uint32_t count = 0;
     uint32_t candidates = 0;               // points looked at per choice; 0: do not choose, wait for chance
+    VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
+    uint32_t by_region = 0;                // 1: `regions` is there
+    uint32_t unused = 0;                   // so that structs that end with this stay multiples of 16 bytes
 };
+static_assert(sizeof(LightListRef) == 48);
 constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights.slang
 
 struct LightList {
     GpuBuffer lights, table, first;
+    GpuBuffer regions, groups, group_of, members, slots;   // may be missing
     uint32_t count = 0;
 };
 // Leaves `out` empty if there is nothing to choose from, or if the list must
 // not reach the GPU (logged), or no memory for it: paths then find lamps by
 // chance, which is no failure.
-void light_list_create(Gpu& gpu, const ModelData& data, LightList& out);
-LightListRef light_list_ref(Gpu& gpu, const LightList& list);   // candidates: 0
+void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool also_moving = false);
+// candidates: 0. by_region: each region has a table of its own, if there are any.
+LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region);
 void light_list_destroy(Gpu& gpu, LightList& list);

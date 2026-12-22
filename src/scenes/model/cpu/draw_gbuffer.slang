@@ -5,10 +5,13 @@ import gbuffer;
 import motion;
 import pathtrace;
 import raytrace;
+import scene_data;
 
 struct GBufferPush {
     PathFrame* frame;
     MotionCamera* motion;
+    StoredMovement* movement;   // of the instances from first_moving on
+    uint first_moving;
 };
 [[vk::push_constant]] ConstantBuffer<GBufferPush> drawing;
 [[vk::binding(0, 5)]] RaytracingAccelerationStructure no_world;
@@ -19,6 +22,20 @@ struct GBufferPush {
 [[vk::binding(5, 5)]] RWTexture2D<float2> geometric_normal_out;
 [[vk::binding(6, 5)]] RWTexture2D<float2> rough_occlusion_out;
 [[vk::binding(7, 5)]] RWTexture2D<float2> motion_out;
+[[vk::binding(8, 5)]] RWTexture2D<float4> moved_out;
+
+// As vs_moving in model.slang, for one point instead of the corners.
+float3 way_of(Hit hit, SceneRef scene)
+{
+    if (hit.instance < drawing.first_moving) return 0;
+    const Instance instance = load_instance(scene.instances + hit.instance);
+    const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
+    float3 point = 0;
+    for (uint i = 0; i < 3; ++i) point += weights[i] * load_corner(scene, instance, 3 * hit.triangle + i).position_u.xyz;
+    return way_come(drawing.movement + (hit.instance - drawing.first_moving), point);
+}
+
+static const uint kBreakWrongWay = 108;     // as in model.slang
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -27,6 +44,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     PathFrame* f = drawing.frame;
     if (any(id.xy >= f->view.size.xy)) return;
     const float3 ahead = view_ray(id.xy, f->view), ray = normalize(ahead);
+    moved_out[id.xy] = 0;
     bool gave_up;
     const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9, gave_up);
     if (gave_up) add_to(&f->counters->gave_up, 1);
@@ -38,8 +56,10 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     }
     const PathSurface p = surface_at(f->scene, hit, ray);
     const float3 from_camera = p.position - f->view.camera.xyz;
+    const float3 came = way_of(hit, f->scene), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
-                                          motion_vector(from_camera, where_it_was(from_camera, *drawing.motion), *drawing.motion));
+                                          motion_vector(from_camera, where_it_was(from_camera, *drawing.motion, told), *drawing.motion));
+    moved_out[id.xy] = float4(came, 1);
     light_out[id.xy] = o.light;
     depth_out[id.xy] = f->view.camera.w / dot(from_camera, f->view.ahead.xyz);
     base_metal_out[id.xy] = o.base_metal;

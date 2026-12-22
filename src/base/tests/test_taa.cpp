@@ -57,6 +57,7 @@ void in_parallel(const std::function<void(uint32_t)>& part)
 struct Seen {
     glm::dvec3 color;
     double distance;        // along the viewing direction; 0 = sky
+    bool post = false;      // the one thing that can move by itself
 };
 
 struct Camera {
@@ -77,6 +78,17 @@ Camera camera_of(const CameraPose& pose, VkExtent2D extent)
     return c;
 }
 
+// A shadow on the ground, half a metre wide: where its right edge is. What
+// throws it is out of view, and no motion vector tells of it.
+constexpr double kNoShadow = 1e9;
+double g_shadow = kNoShadow;
+
+double shadow_on(glm::dvec3 ground)
+{
+    const double inside = std::min({g_shadow - ground.x, ground.x - g_shadow + 0.5, ground.z + 2.5, 0.2 - ground.z});   // metres
+    return 1 - 0.4 * std::clamp(inside / 0.02 + 0.5, 0.0, 1.0);
+}
+
 // Waves that fade out where they are finer than a pixel, as a texture's mip
 // levels do. `footprint`: size of a pixel on the surface.
 double waves(double u, double v, double period, double footprint)
@@ -85,7 +97,8 @@ double waves(double u, double v, double period, double footprint)
 }
 
 // What lies in direction c.forward + x * tan_x * right - y * tan_y * up.
-Seen look(const Camera& c, double x, double y, double pixel_size)
+// `post`: how far the post has been moved.
+Seen look(const Camera& c, double x, double y, double pixel_size, glm::dvec3 post = {})
 {
     const glm::dvec3 ray = c.forward + c.right * (x * c.tan_x) - c.up * (y * c.tan_y);
     Seen seen = {glm::mix(glm::dvec3(0.5, 0.6, 0.8), glm::dvec3(0.15, 0.3, 0.7), std::clamp(glm::normalize(ray).y * 2, 0.0, 1.0)), 0};
@@ -97,7 +110,7 @@ Seen look(const Camera& c, double x, double y, double pixel_size)
         const double footprint = t * pixel_size / std::max(std::abs(glm::normalize(ray).y), 0.02);
         nearest = t;
         const double v = 0.3 + 0.2 * waves(p.x, p.z, 0.8, footprint) + 0.09 * waves(p.x, p.z, 0.11, footprint);
-        seen = {glm::dvec3(v, v * 0.95, v * 0.8), t};
+        seen = {glm::dvec3(v, v * 0.95, v * 0.8) * shadow_on(p), t};
     }
     // A wall at z = -6, 2.5 m high, hard-edged squares.
     if (const double t = (-6 - c.position.z) / ray.z; nearer(t)) {
@@ -109,11 +122,13 @@ Seen look(const Camera& c, double x, double y, double pixel_size)
         }
     }
     // A post, 16 cm wide, 3 m high, leaning a little.
-    if (const double t = (-1.5 - c.position.z) / ray.z; nearer(t)) {
-        const glm::dvec3 p = c.position + ray * t;
+    if (const double t = (-1.5 + post.z - c.position.z) / ray.z; nearer(t)) {
+        const glm::dvec3 p = c.position + ray * t - post;
         if (std::abs(p.x - 0.25 - 0.1 * p.y) < 0.08 && p.y < 3 && p.y > 0) {
             nearest = t;
-            seen = {glm::dvec3(0.9, 0.35, 0.05), t};
+            // Striped where it moves by itself: on one colour nobody sees a picture lag behind.
+            const double stripes = post == glm::dvec3(0) ? 1 : 1 + 0.6 * waves(p.y, 0.05, 0.2, t * pixel_size);
+            seen = {glm::dvec3(0.9, 0.35, 0.05) * stripes, t, true};
         }
     }
     return seen;
@@ -122,7 +137,7 @@ Seen look(const Camera& c, double x, double y, double pixel_size)
 double pixel_angle(const Camera& c, VkExtent2D extent) { return 2 * c.tan_y / extent.height; }
 
 // Many samples per pixel, averaged with the renderer's own filter.
-Picture reference(const CameraPose& pose)
+Picture reference(const CameraPose& pose, glm::dvec3 post = {})
 {
     const Camera c = camera_of(pose, kOutput);
     const double size = pixel_angle(c, kOutput);
@@ -136,7 +151,7 @@ Picture reference(const CameraPose& pose)
                 for (int i = 0; i < kGrid * kGrid; ++i) {
                     const double dx = ((i % kGrid + 0.5) / kGrid - 0.5) * 3, dy = ((i / kGrid + 0.5) / kGrid - 0.5) * 3;
                     const double w = sample_weight(dx, dy);
-                    sum += w * to_average(look(c, (x + 0.5 + dx) / kOutput.width * 2 - 1, (y + 0.5 + dy) / kOutput.height * 2 - 1, size).color);
+                    sum += w * to_average(look(c, (x + 0.5 + dx) / kOutput.width * 2 - 1, (y + 0.5 + dy) / kOutput.height * 2 - 1, size, post).color);
                     weight += w;
                 }
                 out.at(x, y) = from_average(sum / weight);
@@ -147,13 +162,13 @@ Picture reference(const CameraPose& pose)
 }
 
 // One sample per pixel: what there is without anti-aliasing.
-Picture plain(const CameraPose& pose)
+Picture plain(const CameraPose& pose, glm::dvec3 post = {})
 {
     const Camera c = camera_of(pose, kOutput);
     Picture out = {kOutput.width, kOutput.height, {}};
     for (uint32_t y = 0; y < kOutput.height; ++y) {
         for (uint32_t x = 0; x < kOutput.width; ++x) {
-            out.pixels.push_back(look(c, (x + 0.5) / kOutput.width * 2 - 1, (y + 0.5) / kOutput.height * 2 - 1, pixel_angle(c, kOutput)).color);
+            out.pixels.push_back(look(c, (x + 0.5) / kOutput.width * 2 - 1, (y + 0.5) / kOutput.height * 2 - 1, pixel_angle(c, kOutput), post).color);
         }
     }
     return out;
@@ -164,15 +179,31 @@ struct Frame {
     std::vector<glm::vec4> color;
     std::vector<float> depth;
     std::vector<glm::vec2> motion;
+    std::vector<glm::vec4> came;        // GBuffer::moved; empty: nothing moves by itself
     glm::vec2 jitter = {};
     glm::vec4 previous_depth_terms = {};
+    glm::vec3 previous_ahead = {};
     float exposure = 1.0f;
     bool reset = false;
 };
 
 glm::vec4 as_half(glm::vec4 v) { return glm::unpackHalf4x16(glm::packHalf4x16(v)); }
 
-Frame render(const CameraPose& now, const CameraPose& before, VkExtent2D size, uint64_t since_cut, bool mip_bias = true)
+// Where the post is now and was before; nothing: it does not move.
+struct PostMoves {
+    glm::dvec3 now, before;
+};
+
+double noise(uint32_t x, uint32_t y, uint64_t frame)
+{
+    uint32_t h = x * 73856093u ^ y * 19349663u ^ static_cast<uint32_t>(frame) * 83492791u;
+    h = (h ^ h >> 16) * 0x45d9f3bu;
+    h = (h ^ h >> 16) * 0x45d9f3bu;
+    return ((h ^ h >> 16) & 0xffff) / 65535.0;
+}
+
+Frame render(const CameraPose& now, const CameraPose& before, VkExtent2D size, uint64_t since_cut, bool mip_bias = true,
+             const PostMoves* post = nullptr)
 {
     const float scale = float(size.width) / float(kOutput.width), aspect = float(kOutput.width) / float(kOutput.height);
     Frame f;
@@ -185,11 +216,15 @@ Frame render(const CameraPose& now, const CameraPose& before, VkExtent2D size, u
     for (uint32_t y = 0; y < size.height; ++y) {
         for (uint32_t x = 0; x < size.width; ++x) {
             const double sx = (x + 0.5 - double(f.jitter.x)) / size.width * 2 - 1, sy = (y + 0.5 - double(f.jitter.y)) / size.height * 2 - 1;
-            const Seen seen = look(c, sx, sy, detail);
-            f.color.push_back(as_half(glm::vec4(glm::vec3(seen.color), 1)));
+            const Seen seen = look(c, sx, sy, detail, post ? post->now : glm::dvec3(0));
+            const glm::dvec3 came = post && seen.post ? post->now - post->before : glm::dvec3(0);
+            if (post) f.came.push_back(as_half(glm::vec4(glm::vec3(came), seen.post ? 1 : 0)));
+            // The post is noisy, as path-traced light is: there only earlier frames can help.
+            const double grain = post && seen.post ? 1 + 0.8 * (noise(x, y, since_cut) - 0.5) : 1;
+            f.color.push_back(as_half(glm::vec4(glm::vec3(seen.color * grain), 1)));
             f.depth.push_back(seen.distance > 0 ? float(0.1 / seen.distance) : 0.0f);
             const glm::dvec3 ray = c.forward + c.right * (sx * c.tan_x) - c.up * (sy * c.tan_y);
-            const glm::dvec3 then = seen.distance > 0 ? ray * seen.distance + moved : ray;
+            const glm::dvec3 then = seen.distance > 0 ? ray * seen.distance + moved - came : ray;
             const double z = glm::dot(then, d.forward);
             const glm::dvec2 was = {glm::dot(then, d.right) / z / d.tan_x, -glm::dot(then, d.up) / z / d.tan_y};
             const glm::vec2 motion = glm::vec2((was - glm::dvec2(sx, sy)) * 0.5 * glm::dvec2(size.width, size.height));
@@ -198,9 +233,10 @@ Frame render(const CameraPose& now, const CameraPose& before, VkExtent2D size, u
     }
     const CameraState now_state = {camera_view(now), camera_projection(now.fov_y, aspect), now.position};
     const CameraState before_state = {camera_view(before), camera_projection(before.fov_y, aspect), before.position};
-    f.previous_depth_terms = previous_depth_terms(
-        motion_camera(now_state, before_state, size),
-        view_rays(now_state.view, jittered_projection(now_state.proj, f.jitter, size), now.position, size));
+    const MotionCamera motion = motion_camera(now_state, before_state, size);
+    const ViewRays view = view_rays(now_state.view, jittered_projection(now_state.proj, f.jitter, size), now.position, size);
+    f.previous_depth_terms = previous_depth_terms(motion, view);
+    f.previous_ahead = previous_depth_of_moved(motion, view);
     return f;
 }
 
@@ -232,13 +268,15 @@ public:
             const glm::vec4* history;
             glm::vec4* results;
             uint32_t* faults;
+            const glm::vec4* came;
             glm::uvec4 size;
             glm::vec4 jitter, terms;
             float exposure;
-            uint32_t has_history, mistake, unused;
-        } push = {in.color.data(), in.depth.data(), in.motion.data(), depth_.data(), history_.data(), out.data(), nullptr,
+            uint32_t has_history, mistake, things_move;
+            glm::vec4 previous_ahead;
+        } push = {in.color.data(), in.depth.data(), in.motion.data(), depth_.data(), history_.data(), out.data(), nullptr, in.came.data(),
                   {render_.width, render_.height, output_.width, output_.height}, {in.jitter, jitter_}, in.previous_depth_terms,
-                  in.exposure, !fresh_ && !in.reset, mistake_, 0};
+                  in.exposure, !fresh_ && !in.reset, mistake_, !in.came.empty(), glm::vec4(in.previous_ahead, 0)};
         const uint32_t rows = (output_.height + 7) / 8;
         in_parallel([&](uint32_t part) {
             Push mine = push;
@@ -275,8 +313,9 @@ public:
               image_create(gpu, {.extent = render, .format = kHdrFormat, .usage = input}, color_) &&
               image_create(gpu, {.extent = render, .format = VK_FORMAT_D32_SFLOAT, .usage = input, .aspect = VK_IMAGE_ASPECT_DEPTH_BIT}, depth_) &&
               image_create(gpu, {.extent = render, .format = VK_FORMAT_R16G16_SFLOAT, .usage = input}, motion_) &&
+              image_create(gpu, {.extent = render, .format = VK_FORMAT_R16G16B16A16_SFLOAT, .usage = input}, came_) &&
               image_create(gpu, {.extent = output, .format = kHdrFormat, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT}, result_) &&
-              buffer_create(gpu, pixels * 16, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_) &&
+              buffer_create(gpu, pixels * 24, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging_) &&
               buffer_create(gpu, out * 8, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, read_back_);
         taa_.mistake = mistake;
     }
@@ -284,20 +323,22 @@ public:
     {
         vkDeviceWaitIdle(gpu_.device);
         taa_destroy(gpu_, taa_);
-        for (GpuImage* image : {&color_, &depth_, &motion_, &result_}) image_destroy(gpu_, *image);
+        for (GpuImage* image : {&color_, &depth_, &motion_, &came_, &result_}) image_destroy(gpu_, *image);
         for (GpuBuffer* buffer : {&staging_, &read_back_}) buffer_destroy(gpu_, *buffer);
     }
     bool frame(const Frame& in, std::vector<glm::vec4>& out) override
     {
         if (!ok_) return false;
         const size_t pixels = in.color.size();
-        std::vector<uint8_t> bytes(pixels * 16);   // colour, then depth, then motion
+        std::vector<uint8_t> bytes(pixels * 24);   // colour, then depth, then motion, then how far things have come
         for (size_t i = 0; i < pixels; ++i) {
             const uint64_t color = glm::packHalf4x16(in.color[i]);
             const uint32_t motion = glm::packHalf2x16(in.motion[i]);
             std::memcpy(&bytes[i * 8], &color, 8);
             std::memcpy(&bytes[pixels * 8 + i * 4], &in.depth[i], 4);
             std::memcpy(&bytes[pixels * 12 + i * 4], &motion, 4);
+            const uint64_t came = in.came.empty() ? 0 : glm::packHalf4x16(in.came[i]);
+            std::memcpy(&bytes[pixels * 16 + i * 8], &came, 8);
         }
         std::vector<uint64_t> halves(size_t{output_.width} * output_.height);
         const auto transfer = VK_PIPELINE_STAGE_2_COPY_BIT;
@@ -308,7 +349,7 @@ public:
                 VkImageAspectFlags aspect;
                 VkDeviceSize offset;
             } inputs[] = {{color_, VK_IMAGE_ASPECT_COLOR_BIT, 0}, {depth_, VK_IMAGE_ASPECT_DEPTH_BIT, pixels * 8},
-                          {motion_, VK_IMAGE_ASPECT_COLOR_BIT, pixels * 12}};
+                          {motion_, VK_IMAGE_ASPECT_COLOR_BIT, pixels * 12}, {came_, VK_IMAGE_ASPECT_COLOR_BIT, pixels * 16}};
             for (const auto& input : inputs) {
                 image_barrier(cmd, input.image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, compute, 0,
                               transfer, VK_ACCESS_2_TRANSFER_WRITE_BIT, input.aspect);
@@ -323,7 +364,7 @@ public:
             taa_evaluate(taa_,
                          {.cmd = cmd, .color = &color_, .depth = &depth_, .motion = &motion_, .output = &result_, .jitter = in.jitter,
                           .exposure = std::log2(in.exposure), .reset = in.reset, .dt = 1 / 60.0f},
-                         in.previous_depth_terms);
+                         in.previous_depth_terms, {in.came.empty() ? nullptr : &came_, in.previous_ahead});
             image_barrier(cmd, result_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, compute,
                           VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, transfer, VK_ACCESS_2_TRANSFER_READ_BIT);
             const VkBufferImageCopy region = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
@@ -345,7 +386,7 @@ private:
     Gpu& gpu_;
     VkExtent2D render_, output_;
     Taa taa_;
-    GpuImage color_, depth_, motion_, result_;
+    GpuImage color_, depth_, motion_, came_, result_;
     GpuBuffer staging_, read_back_;
     bool ok_ = false;
 };
@@ -367,9 +408,13 @@ VkExtent2D scaled(float scale)
 const CameraPose kStart = {.position = {0, 1.2f, 1.5f}, .yaw = 4, .pitch = -8};
 constexpr uint32_t kCutKept = 43, kJitterInMotion = 41, kNoMipBias = 47;   // made in model_scene.cpp; imitated here
 
-// Renders `frames` frames along a path and returns the last.
+using PostPath = std::function<glm::dvec3(uint32_t)>;
+constexpr uint32_t kWrongWay = 108;                                        // made in model.slang; imitated here
+
+// Renders `frames` frames along a path and returns the last. `post`: where the
+// post is in each; nothing: it stands still.
 Picture sequence(float scale, uint32_t frames, const std::function<CameraPose(uint32_t)>& path, uint32_t mistake,
-                 uint32_t cut_at = 0xffffffff)
+                 uint32_t cut_at = 0xffffffff, const PostPath& post = nullptr)
 {
     const VkExtent2D size = scaled(scale);
     const std::unique_ptr<Filter> filter = make_filter(size, kOutput, mistake);
@@ -380,7 +425,12 @@ Picture sequence(float scale, uint32_t frames, const std::function<CameraPose(ui
     for (uint32_t i = 0; ok && i < frames; ++i, ++since_cut) {
         const bool cut = i == 0 || i == cut_at;
         if (cut) since_cut = 0;
-        Frame f = render(path(i), path(cut ? i : i - 1), size, since_cut, mistake != kNoMipBias);
+        const PostMoves moves = post ? PostMoves{post(i), post(cut ? i : i - 1)} : PostMoves{};
+        Frame f = render(path(i), path(cut ? i : i - 1), size, since_cut, mistake != kNoMipBias, post ? &moves : nullptr);
+        if (mistake == kWrongWay) {
+            const PostMoves other = {moves.now, 2.0 * moves.now - moves.before};
+            f.motion = render(path(i), path(cut ? i : i - 1), size, since_cut, true, &other).motion;
+        }
         if (mistake == kCutKept) f.reset = i == 0;
         if (mistake == kJitterInMotion) {
             for (glm::vec2& m : f.motion) m += (cut ? glm::vec2(0) : previous_jitter) - f.jitter;
@@ -418,21 +468,124 @@ Judgement judge(const Picture& picture, const Picture& wanted, const Picture& wi
 
 // Runs a case as it should be, then with each mistake that it must notice.
 void check(const char* name, float scale, uint32_t frames, const std::function<CameraPose(uint32_t)>& path, Limits limits,
-           std::vector<uint32_t> mistakes)
+           std::vector<uint32_t> mistakes, const PostPath& post = nullptr)
 {
 #ifndef NDEBUG
     // Not optimised, the translated shader takes minutes for all of them.
     if (!g_gpu) mistakes.clear();
 #endif
     mistakes.insert(mistakes.begin(), 0);
-    const Picture wanted = reference(path(frames - 1)), without = plain(path(frames - 1));
+    const glm::dvec3 at_last = post ? post(frames - 1) : glm::dvec3(0);
+    const Picture wanted = reference(path(frames - 1), at_last), without = plain(path(frames - 1), at_last);
     for (uint32_t mistake : mistakes) {
-        const Judgement j = judge(sequence(scale, frames, path, mistake), wanted, without, limits);
+        const Judgement j = judge(sequence(scale, frames, path, mistake, 0xffffffff, post), wanted, without, limits);
         std::printf("  %-22s scale %.2f  mistake %2u  error %6.2f (without %5.2f), worst tile %6.2f, worse than without by %6.2f  %s\n",
                     name, scale, mistake, j.error.rms, j.without.rms, j.error.worst_tile, j.loss, j.ok ? "fine" : "WRONG");
         if (mistake == 0) expect(j.ok, "the picture is close to one with many samples per pixel");
         else expect(!j.ok, "the mistake is noticed");
     }
+}
+
+// On the post itself, away from its edges: as calm as many frames together,
+// or as noisy as one?
+void a_moving_thing_keeps_its_past(const CameraPose& pose, uint32_t frames, const PostPath& post)
+{
+    const glm::dvec3 at_last = post(frames - 1);
+    const Picture wanted = reference(pose, at_last);
+    const Camera c = camera_of(pose, kOutput);
+    const auto is_post = [&](int x, int y) { return look(c, (x + 0.5) / kOutput.width * 2 - 1, (y + 0.5) / kOutput.height * 2 - 1, 1, at_last).post; };
+    for (const uint32_t mistake : {0u, 105u}) {
+        const Picture picture = sequence(1.0f, frames, [&](uint32_t) { return pose; }, mistake, 0xffffffff, post);
+        double sum = 0;
+        int count = 0;
+        for (int y = 3; y < int(kOutput.height) - 3; ++y) {
+            for (int x = 3; x < int(kOutput.width) - 3; ++x) {
+                if (!is_post(x - 3, y) || !is_post(x + 3, y) || !is_post(x, y - 3) || !is_post(x, y + 3)) continue;
+                const double off = picture.pixels[size_t{kOutput.width} * y + x].r / wanted.pixels[size_t{kOutput.width} * y + x].r - 1;
+                sum += off * off;
+                ++count;
+            }
+        }
+        const double error = std::sqrt(sum / std::max(count, 1));
+        std::printf("  inside the receding post, mistake %3u: %d pixels, off by %.1f %%\n", mistake, count, 100 * error);
+        expect(count > 100, "the post is wide enough to judge");
+        if (mistake == 0) expect(error < 0.08, "a thing that recedes keeps its past");
+        else expect(error > 0.1, "without its own movement it is taken for something new in every frame");
+    }
+}
+
+// A shadow comes and goes at 1 m/s over ground that stands still. Its light
+// must be right soon after: compared where it has been for 3 to 15 frames,
+// and where it has been gone for as long.
+void a_shadow_keeps_up(const CameraPose& pose, float scale)
+{
+    constexpr uint32_t kFrames = 48;
+    const auto edge = [](uint32_t i) { return -0.45 + i / 60.0; };
+    const Camera c = camera_of(pose, kOutput);
+    for (const uint32_t mistake : {0u, 105u}) {
+        const VkExtent2D size = scaled(scale);
+        const std::unique_ptr<Filter> filter = make_filter(size, kOutput, mistake);
+        std::vector<glm::vec4> out;
+        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};      // but something does move
+        for (uint32_t i = 0; i < kFrames; ++i) {
+            g_shadow = edge(i);
+            expect(filter->frame(render(pose, pose, size, i, true, &stays), out), "the filter runs");
+        }
+        const Picture wanted = reference(pose);
+        g_shadow = kNoShadow;
+        for (const bool comes : {true, false}) {
+            double sum = 0, right = 0;
+            int count = 0;
+            for (uint32_t y = 0; y < kOutput.height; ++y) {
+                for (uint32_t x = 0; x < kOutput.width; ++x) {
+                    const glm::dvec3 ray = c.forward + c.right * (((x + 0.5) / kOutput.width * 2 - 1) * c.tan_x) - c.up * (((y + 0.5) / kOutput.height * 2 - 1) * c.tan_y);
+                    const glm::dvec3 p = c.position - ray * (c.position.y / ray.y);
+                    const double frames = (edge(kFrames - 1) - (comes ? 0 : 0.5) - p.x) * 60;      // since the edge went by
+                    if (ray.y >= 0 || p.z < -2.4 || p.z > 0.1 || frames < 3 || frames > 15) continue;
+                    sum += double(out[size_t{y} * kOutput.width + x].g);
+                    right += wanted.at(x, y).g;
+                    ++count;
+                }
+            }
+            const double off = sum / right - 1;
+            std::printf("  a shadow %s, scale %.2f, mistake %3u: %d pixels, light off by %+.1f %%\n", comes ? "comes" : "goes ", scale, mistake, count, 100 * off);
+            expect(count > 100, "there is enough to judge");
+            if (mistake == 0) expect(std::abs(off) < (scale == 1 ? 0.05 : 0.1), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
+            else expect(std::abs(off) > 0.15, "without a word about movement it lags behind");
+        }
+    }
+}
+
+// Filtered path-traced light still wavers a little, in patches. That is no
+// shadow: the old picture must go on calming it.
+void wavering_light_is_calmed()
+{
+    double left[2] = {};
+    for (const bool others_move : {false, true}) {
+        const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, 0);
+        std::vector<glm::vec4> out, last;
+        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};
+        double sum = 0, pixels = 0;
+        for (uint32_t i = 0; i < 48; ++i) {
+            Frame f = render(kStart, kStart, kOutput, i);
+            if (others_move) f.came.assign(f.color.size(), glm::vec4(0));
+            for (uint32_t y = 0; y < kOutput.height; ++y) {
+                for (uint32_t x = 0; x < kOutput.width; ++x) {
+                    const float wave = 1 + 0.08f * float(noise(x / 6, y / 6, i) - 0.5);      // +-4 %
+                    glm::vec4& c = f.color[size_t{y} * kOutput.width + x];
+                    c = as_half(glm::vec4(glm::vec3(c) * wave, 1));
+                }
+            }
+            expect(filter->frame(f, out), "the filter runs");
+            if (i >= 32) {
+                for (size_t k = 0; k < out.size(); ++k) sum += std::pow(double(out[k].g / last[k].g) - 1, 2), pixels += 1;
+            }
+            last = out;
+        }
+        left[others_move] = 100 * std::sqrt(sum / pixels);
+    }
+    std::printf("  light that wavers by 4 %% either way: %.2f %% from frame to frame, %.2f %% if something moves elsewhere\n", left[0], left[1]);
+    expect(left[1] < 1.7 * left[0], "wavering light is calmed when something moves, too");      // 2.3 % come in
 }
 
 void a_cut_is_a_fresh_start()
@@ -602,6 +755,30 @@ void run_all()
     };
     check("past the post", 1.0f, 24, strafe, {0.85, 6}, {42});
     check("past the post", 0.5f, 24, strafe, {1.0, 12}, {});   // 42 does little more harm here than half the samples do
+
+    // The camera stands still and the post moves: past it, and away from it by
+    // 3 % of its distance per frame.
+    CameraPose close = kStart;
+    close.fov_y = 40;
+    close.yaw = -5;
+    const auto near_post = [&](uint32_t) { return close; };
+    const auto aside = [](uint32_t i) { return glm::dvec3(0.03 * i - 0.5, 0, 0.001); };
+    const auto away = [](uint32_t i) { return glm::dvec3(0.001, 0, 3 - 2 * std::pow(1.03, double(i))); };
+    // At full size light_changed repairs most of what 108 does.
+    check("the post slides", 1.0f, 24, near_post, {0.5, 5}, {}, aside);
+    check("the post slides", 0.5f, 24, near_post, {0.6, 6}, {108}, aside);
+    check("the post recedes", 1.0f, 16, near_post, {0.4, 5}, {}, away);
+    check("the post recedes", 0.5f, 16, near_post, {0.6, 9}, {108}, away);
+    close.fov_y = 20;
+    a_moving_thing_keeps_its_past(close, 16, away);
+
+    // What stands still stays as smooth when something moves elsewhere.
+    const auto stays = [](uint32_t) { return glm::dvec3(0); };
+    check("still, others move", 1.0f, 64, still, {0.3, 1}, {}, stays);
+    check("still, others move", 0.5f, 96, still, {0.35, 3}, {}, stays);
+    a_shadow_keeps_up(kStart, 1.0f);
+    a_shadow_keeps_up(kStart, 0.5f);
+    wavering_light_is_calmed();
 
     a_cut_is_a_fresh_start();
     even_light_stays_even();

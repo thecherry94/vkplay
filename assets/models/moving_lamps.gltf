@@ -1,0 +1,81 @@
+{
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
+  "extensionsUsed": ["KHR_materials_emissive_strength"],
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1, 2, 3, 4]}],
+  "nodes": [
+    {"name": "floor", "mesh": 0},
+    {"name": "wall", "mesh": 1, "translation": [0, 1.25, -3.05]},
+    {"name": "ball", "mesh": 2, "translation": [0.3, 0.3, -2.2]},
+    {"name": "still lamp", "mesh": 3, "translation": [-0.8, 1.2, -2]},
+    {"name": "sliding lamp", "mesh": 4, "translation": [0, 1.2, -2]}
+  ],
+  "materials": [
+    {"name": "grey", "pbrMetallicRoughness": {"baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "metal", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.85, 0.8, 1], "metallicFactor": 1, "roughnessFactor": 0.3}},
+    {"name": "warm", "emissiveFactor": [1, 0.7, 0.4], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 6}},
+     "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "bluish", "emissiveFactor": [0.4, 0.7, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 6}},
+     "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+  ],
+  "animations": [{
+    "samplers": [{"input": 20, "output": 21}],
+    "channels": [{"sampler": 0, "target": {"node": 4, "path": "translation"}}]
+  }],
+  "meshes": [
+    {"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]},
+    {"primitives": [{"attributes": {"POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6}, "indices": 7, "material": 0}]},
+    {"primitives": [{"attributes": {"POSITION": 8, "NORMAL": 9, "TEXCOORD_0": 10}, "indices": 11, "material": 1}]},
+    {"primitives": [{"attributes": {"POSITION": 12, "NORMAL": 13, "TEXCOORD_0": 14}, "indices": 15, "material": 2}]},
+    {"primitives": [{"attributes": {"POSITION": 16, "NORMAL": 17, "TEXCOORD_0": 18}, "indices": 19, "material": 3}]}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-3, 0, -3], "max": [3, 0, 3]},
+    {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3"},
+    {"bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2"},
+    {"bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR"},
+    {"bufferView": 4, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-3, -1.25, -0.05], "max": [3, 1.25, 0.05]},
+    {"bufferView": 5, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 6, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 7, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 8, "componentType": 5126, "count": 561, "type": "VEC3", "min": [-0.3, -0.3, -0.3], "max": [0.3, 0.3, 0.3]},
+    {"bufferView": 9, "componentType": 5126, "count": 561, "type": "VEC3"},
+    {"bufferView": 10, "componentType": 5126, "count": 561, "type": "VEC2"},
+    {"bufferView": 11, "componentType": 5123, "count": 3072, "type": "SCALAR"},
+    {"bufferView": 12, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-0.15, -0.025, -0.15], "max": [0.15, 0.025, 0.15]},
+    {"bufferView": 13, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 14, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 15, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 16, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-0.15, -0.025, -0.15], "max": [0.15, 0.025, 0.15]},
+    {"bufferView": 17, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 18, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 19, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 20, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [4]},
+    {"bufferView": 21, "componentType": 5126, "count": 3, "type": "VEC3"}
+  ],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 96, "byteLength": 32},
+    {"buffer": 0, "byteOffset": 128, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 140, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 428, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 716, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 908, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 980, "byteLength": 6732},
+    {"buffer": 0, "byteOffset": 7712, "byteLength": 6732},
+    {"buffer": 0, "byteOffset": 14444, "byteLength": 4488},
+    {"buffer": 0, "byteOffset": 18932, "byteLength": 6144},
+    {"buffer": 0, "byteOffset": 25076, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 25364, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 25652, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 25844, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 25916, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 26204, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 26492, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 26684, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 26756, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 26768, "byteLength": 36}
+  ],
+  "buffers": [{"uri": "moving_lamps.bin", "byteLength": 26804}]
+}

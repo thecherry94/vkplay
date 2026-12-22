@@ -12,6 +12,7 @@ struct Push {
     uint* vertices;           // of the whole model
     StoredInstance* instance;
     StoredMaterial* material;
+    StoredMovement* movement; // for vs_moving only
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
@@ -55,7 +56,8 @@ float4 sample(uint number, float2 uv)
 }
 
 // book-begin: surface
-GBufferTargets surface_of(VsOut i, bool front, bool masked)
+// `came`: how far the point has come by itself since the last frame.
+GBufferTargets surface_of(VsOut i, bool front, bool masked, float3 came = 0)
 {
     const Material m = load_material(push.material);
     const float4 base = m.base_color * sample(m.textures.x, i.uv);
@@ -81,7 +83,7 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked)
     const float3 emissive = m.emissive_metallic.rgb * sample(m.more.x, i.uv).rgb;
 
     const MotionCamera camera = push.frame.motion;
-    const float2 motion = motion_vector(i.from_camera, where_it_was(i.from_camera, camera), camera);
+    const float2 motion = motion_vector(i.from_camera, where_it_was(i.from_camera, camera, came), camera);
     return gbuffer_pack(s, plane, occlusion, emissive, motion);
 }
 // book-end: surface
@@ -99,3 +101,48 @@ GBufferTargets fs_masked(VsOut i, bool front : SV_IsFrontFace)
 {
     return surface_of(i, front, true);
 }
+
+// book-begin: moving
+// The same for objects that can move. A point inside a triangle has come as
+// far as the mean of the corners, weighted as always, so the way can be worked
+// out per vertex and blended like everything else.
+struct MovingVsOut {
+    VsOut o;
+    float3 came : POSITION1;
+};
+struct MovingTargets {
+    GBufferTargets o;
+    float4 moved : SV_Target6;
+};
+
+static const uint kBreakWrongWay = 108;     // motion vectors as if it came from where it is going
+
+[shader("vertex")]
+MovingVsOut vs_moving(uint id : SV_VertexID)
+{
+    MovingVsOut o;
+    o.o = vs_main(id);
+    o.came = way_come(push.movement, load_position(push.vertices, push.instance.first_vertex + id));
+    return o;
+}
+
+MovingTargets moving_surface(MovingVsOut i, bool front, bool masked)
+{
+    MovingTargets o;
+    o.o = surface_of(i.o, front, masked, push.frame.options.z == kBreakWrongWay ? -i.came : i.came);
+    o.moved = float4(i.came, 1);
+    return o;
+}
+
+[shader("fragment")]
+MovingTargets fs_moving(MovingVsOut i, bool front : SV_IsFrontFace)
+{
+    return moving_surface(i, front, false);
+}
+
+[shader("fragment")]
+MovingTargets fs_moving_masked(MovingVsOut i, bool front : SV_IsFrontFace)
+{
+    return moving_surface(i, front, true);
+}
+// book-end: moving

@@ -3,6 +3,8 @@
 // both must match.
 module compact;
 
+import scene_data;
+
 // book-begin: compact-triangle
 // 96 bytes. The bits of numbers, so that whole numbers can sit in the gaps.
 public struct CompactTriangle {
@@ -11,7 +13,7 @@ public struct CompactTriangle {
     public uint4 corner_n0;         // first corner; normal there
     public uint4 edge1_n1;          // from there to the second
     public uint4 edge2_n2;          // and to the third
-    public uint4 tangents;          // at the three corners; w unused
+    public uint4 tangents;          // at the three corners; w: 1 = its object moves, this is before that
 };
 // book-end: compact-triangle
 
@@ -44,6 +46,35 @@ float3 unpack_normal(uint bits)
     return unfold((float2(bits & 0xffff, bits >> 16) - 32768) / 32767);     // 32768 is exactly 0
 }
 
+// book-begin: place
+// Where the object of a triangle is now, if it moves.
+struct Placement {
+    float3x3 linear, normals;   // for directions along a surface, and for those at right angles to it
+    float3 origin;
+    float side;                 // -1: mirrored
+};
+
+Placement placement(StoredInstance* instance)
+{
+    const StoredInstance s = *instance;
+    const float3 x = s.world[0].xyz, y = s.world[1].xyz, z = s.world[2].xyz;
+    Placement to;
+    to.side = (s.material_flags >> 24 & kMirrored) != 0 ? -1 : 1;
+    to.linear = float3x3(x, y, z);
+    to.normals = float3x3(cross(y, z) * to.side, cross(z, x) * to.side, cross(x, y) * to.side);
+    to.origin = float3(s.world[0].w, s.world[1].w, s.world[2].w);
+    return to;
+}
+
+void place(inout CompactPoint p, Placement to)
+{
+    p.position = mul(to.linear, p.position) + to.origin;
+    const float before = length(p.across);
+    p.across = mul(to.normals, p.across) * to.side;
+    p.density += 0.5 * log2(max(before, 1e-20) / max(length(p.across), 1e-20));   // the same picture on a larger triangle is coarser
+}
+// book-end: place
+
 // The highest bit says on which side the bitangent is.
 float3 unpack_tangent(uint bits, out float side)
 {
@@ -51,7 +82,8 @@ float3 unpack_tangent(uint bits, out float side)
     return unfold((float2(bits & 0xffff, (bits >> 16) & 0x7fff) - float2(32768, 16384)) / float2(32767, 16383));
 }
 
-public CompactPoint compact_point(CompactTriangle t, float2 bary)
+// `moved`: the triangle's object moves; it is brought to where that is now.
+public CompactPoint compact_point(CompactTriangle t, float2 bary, bool moved, StoredInstance* instance)
 {
     const float3 weights = float3(1 - bary.x - bary.y, bary);
     const float3 edge1 = asfloat(t.edge1_n1.xyz), edge2 = asfloat(t.edge2_n2.xyz);
@@ -65,12 +97,23 @@ public CompactPoint compact_point(CompactTriangle t, float2 bary)
     p.normal = 0;
     p.tangent = 0;
     p.bitangent = 0;
+    Placement to = {};
+    if (moved) {
+        to = placement(instance);
+        place(p, to);
+    }
     for (uint i = 0; i < 3; ++i) {
         float side;
-        const float3 n = unpack_normal(normals[i]), along = unpack_tangent(t.tangents[i], side);
+        float3 n = unpack_normal(normals[i]), along = unpack_tangent(t.tangents[i], side);
+        if (moved) {            // each corner before they are blended, see tangent_frame
+            n = unit(mul(to.normals, n));
+            along = unit(mul(to.linear, along));
+            side *= to.side;
+        }
         p.normal += weights[i] * n;
         p.tangent += weights[i] * along;
         p.bitangent += weights[i] * side * cross(n, along);
     }
     return p;
 }
+

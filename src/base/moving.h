@@ -1,0 +1,78 @@
+// The things in a scene that move, from one frame to the next: where they are
+// now, how far they have come, and how the GPU learns of it. Everything but
+// the last part is plain arithmetic.
+//
+// A scene in which nothing moves has none of this, and nobody asks for it.
+#pragma once
+
+#include "base/animation.h"
+#include "base/buffer.h"
+#include "base/model.h"
+#include "base/presenter.h"   // kFramesInFlight
+
+#include <span>
+#include <string>
+#include <vector>
+
+// One placed mesh that can move.
+struct MovingObject {
+    uint32_t node = 0;                     // in AnimationData::nodes
+    uint32_t first = 0, count = 0;         // its parts, counted from the first moving instance of the scene
+};
+
+struct MovingScene {
+    AnimationData animation;
+    std::vector<MovingObject> objects;     // the last ones of ModelData::nodes, in the same order
+    uint32_t first_instance = 0;           // all instances from this one on can move
+    struct Part {
+        glm::vec3 min = {}, max = {};      // bounds, before the object's transform
+        uint32_t draw = 0;                 // in Model::draws
+    };
+    std::vector<Part> parts;               // one per moving instance
+
+    // The last frame moving_step was called for.
+    std::vector<glm::mat4> worlds;         // per object
+    std::vector<uint8_t> shown;            // per object; 0: it cannot be drawn, see moving_step
+    std::vector<GpuInstance> instances;    // per part
+    std::vector<GpuMovement> movement;     // per part
+    uint32_t version = 0;                  // another number whenever something has moved
+    bool started = false;
+
+    std::vector<NodePose> poses;           // working memory
+    std::vector<glm::mat4> nodes;
+};
+
+// Deliberate mistakes (--set break=N) made here; the others are in
+// shaders/model.slang, taa_core.slang, denoise.slang and model_scene.cpp.
+constexpr int kBreakNothingCame = 101;     // nothing ever came from anywhere
+constexpr int kBreakCameTwice = 102;       // counted from the frame before the last: what is kept per frame slot
+constexpr int kBreakOldBoxes = 103;        // the boxes for skipping what is out of view stay where they were
+
+// `instances`: those that move, as the model was uploaded with them. Takes the
+// animation out of `data`.
+MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, const std::vector<ModelDraw>& draws);
+
+// Everything to where it is `time` seconds after the start. How far it has
+// come is counted from the last call; `cut`: from here, because there is no
+// last picture to compare with. An object that is flat, or beyond all sensible
+// numbers, is not shown: rays need the inverse of its transform.
+void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0);
+
+// Brings the draw calls up to date: bounds, winding, whether to draw at all.
+void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int mistake = 0);
+
+// ---- On the GPU --------------------------------------------------------------
+// The table of instances lives in the GPU's own memory, where rays read it
+// quickly. Its last part, and the movements behind it, are copied there at the
+// start of each frame from a buffer of which there is one per frame slot.
+struct MovingBuffers {
+    GpuBuffer upload[kFramesInFlight];
+};
+// Where `movement` lies in Model::instances, in bytes.
+constexpr VkDeviceSize movement_offset(size_t instance_count) { return instance_count * sizeof(GpuInstance); }
+
+bool moving_create(Gpu& gpu, const MovingScene& scene, const Model& model, MovingBuffers& out);
+void moving_destroy(Gpu& gpu, MovingBuffers& buffers);
+// Between frames that read the table and those that read it next; not while
+// rendering.
+bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model);

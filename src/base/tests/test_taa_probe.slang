@@ -9,6 +9,7 @@ struct Push {
     float4* history;
     float4* results;
     uint* faults;           // pixels asked for that do not exist
+    float4* came;
     TaaParams params;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -26,6 +27,7 @@ struct Arrays : ITaaPictures {
     float3 color(int2 pixel) { return push.color[index_of(pixel, push.params.size.xy)].rgb; }
     float depth(int2 pixel) { return push.depth[index_of(pixel, push.params.size.xy)]; }
     float2 motion(int2 pixel) { return push.motion[index_of(pixel, push.params.size.xy)]; }
+    float3 came(int2 pixel) { return push.came[index_of(pixel, push.params.size.xy)].xyz; }
     float previous_depth(int2 pixel) { return push.previous_depth[index_of(pixel, push.params.size.xy)]; }
     float4 history(float2 position)
     {

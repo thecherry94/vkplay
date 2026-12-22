@@ -70,7 +70,7 @@ struct RealtimeSettings {
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
-    uint32_t light_candidates = 8;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
+    uint32_t light_candidates = 4;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
     uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;

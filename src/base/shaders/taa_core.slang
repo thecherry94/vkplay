@@ -20,7 +20,8 @@ public struct TaaParams {
     public float exposure;           // factor
     public uint has_history;
     public uint mistake;             // deliberate, see below
-    public uint unused;
+    public uint things_move;         // 0: `came` is never asked for
+    public float4 previous_ahead;    // previous_depth_of_moved in base/motion.h
 };
 
 // Positions are pixels; every pixel asked for lies inside its picture.
@@ -28,6 +29,7 @@ public interface ITaaPictures {
     float3 color(int2 pixel);             // of this frame, at render size
     float depth(int2 pixel);
     float2 motion(int2 pixel);
+    float3 came(int2 pixel);              // how far the point has moved through the world since the last frame
     float previous_depth(int2 pixel);
     float4 history(float2 position);      // at output size, interpolated between the 4 nearest pixels
 };
@@ -40,7 +42,8 @@ public struct TaaPixel {
 
 // Deliberate mistakes (break=N in the model scene; motion.h and
 // model_scene.cpp have the others).
-static const uint kMotionSign = 40, kNeverReject = 42, kHalfPixelOff = 44, kJitterIgnored = 45, kPlainAverage = 48;
+static const uint kMotionSign = 40, kNeverReject = 42, kHalfPixelOff = 44, kJitterIgnored = 45, kPlainAverage = 48,
+                  kMovementIgnored = 105;
 
 // ---- Colours ----------------------------------------------------------------
 static const float kBrightest = 65504;   // of a 16-bit float
@@ -114,7 +117,8 @@ bool was_hidden<P : ITaaPictures>(P pictures, int2 pixel, float2 motion, TaaPara
     const float2 size = float2(p.size.xy);
     const float2 ndc = (float2(pixel) + 0.5) / size * 2 - 1;
     const float depth = pictures.depth(pixel);
-    const float divisor = p.previous_depth.x + dot(p.previous_depth.yz, ndc) + p.previous_depth.w * depth;
+    float divisor = p.previous_depth.x + dot(p.previous_depth.yz, ndc) + p.previous_depth.w * depth;
+    if (p.things_move != 0 && p.mistake != kMovementIgnored) divisor -= dot(p.previous_ahead.xyz, pictures.came(pixel)) * depth;
     if (!(divisor > 0)) return true;      // it was behind the camera
     const float expected = depth / divisor;
 
@@ -128,6 +132,32 @@ bool was_hidden<P : ITaaPictures>(P pictures, int2 pixel, float2 motion, TaaPara
     return true;
 }
 // book-end: disocclusion
+
+// book-begin: light-changed
+// Things that move cast shadows on things that do not. The ground's motion
+// vector says that all is as it was, and on grainy ground no single old
+// colour is out of place. But the grain cancels out in the mean of nine
+// pixels, and the shadow does not: that mean is compared with the old
+// picture's in the same place. `at`: the middle of the nine there, `apart`:
+// how far from it four reads have to be to weigh the picture as nine pixels do.
+// 0: as before, 1: something else.
+//
+// The two numbers are a compromise, found with test_taa: smaller ones let
+// shadows follow faster, larger ones calm light that wavers.
+static const float kGrain = 0.2;         // the mean of nine is this uncertain, in standard deviations of one,
+static const float kFlicker = 0.05;      // and light this unsteady, as a share of the brightness
+
+float light_changed<P : ITaaPictures>(P pictures, float2 at, float2 apart, float2 size, float3 mean, float3 deviation, TaaParams p)
+{
+    float3 before = 0;
+    for (int i = 0; i < 4; ++i) {
+        const float2 place = at + apart * float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1);
+        before += 0.25 * to_space(plain_numbers(pictures.history(clamp(place, 0.5, size - 0.5)).rgb), p);
+    }
+    const float3 off = abs(mean - before) / (kGrain * deviation + kFlicker * max(mean.x, before.x) + 1e-4);
+    return saturate((max(off.x, max(off.y, off.z)) - 1) / 2);
+}
+// book-end: light-changed
 
 // book-begin: resolve
 public TaaPixel taa_resolve<P : ITaaPictures>(P pictures, uint2 pixel, TaaParams p)
@@ -199,10 +229,16 @@ public TaaPixel taa_resolve<P : ITaaPictures>(P pictures, uint2 pixel, TaaParams
     // old. It is pulled towards the mean until it is `reach` standard
     // deviations away. None of 9 numbers can be more than 2.83 from their
     // mean, so 3 keeps every colour that is still there.
+    float known = 1;        // how much of the past still holds
     if (p.mistake != kNeverReject) {
         const float reach = lerp(3, 1.25, moving);
         mean /= count;
-        const float3 extent = reach * sqrt(max(square / count - mean * mean, 0)) + 1e-4;
+        const float3 deviation = sqrt(max(square / count - mean * mean, 0));
+        if (p.things_move != 0 && p.mistake != kMovementIgnored) {
+            const float2 middle = float2(nearest) + 0.5 - jitter - centre;
+            known -= light_changed(pictures, from + middle / scale, sqrt(2.0 / 3) / scale, output_size, mean, deviation, p);
+        }
+        const float3 extent = reach * deviation + 1e-4;
         const float3 off = (history - mean) / extent;
         const float beyond = max(abs(off.x), max(abs(off.y), abs(off.z)));
         if (beyond > 1) history = mean + (history - mean) / beyond;
@@ -211,7 +247,7 @@ public TaaPixel taa_resolve<P : ITaaPictures>(P pictures, uint2 pixel, TaaParams
     // The mean of all samples so far, each with its weight. The limit turns
     // it into a mean that slowly forgets.
     const float collected = pictures.history(clamp(from, 0.5, output_size - 0.5)).a;
-    const float past = collected > 0 ? min(collected, lerp(48, 12, moving)) : 0;
+    const float past = collected > 0 ? min(collected, lerp(48, 12, moving)) * known : 0;
     if (!(past > 0)) return o;
     o.color = from_space((history * past + sum) / (past + weight), p);
     o.weight = min(past + weight, 64);

@@ -72,3 +72,8 @@
 9. [Light in the air](05-real-time/09-light-in-the-air.md)
 10. [A street at night](05-real-time/10-a-street-at-night.md)
 11. [One ray for all lights](05-real-time/11-one-ray-for-all-lights.md)
+
+## Part 6 — Moving worlds
+
+1. [Things that move](06-moving-worlds/01-things-that-move.md)
+2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)

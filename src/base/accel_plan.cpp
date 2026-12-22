@@ -51,16 +51,29 @@ bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, A
     return true;
 }
 
+// Vulkan wants three rows of four; GLM stores four columns.
+void set_transform(VkAccelerationStructureInstanceKHR& instance, const glm::mat4& world)
+{
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
+    }
+}
+
+glm::mat4 transform_of(const VkAccelerationStructureInstanceKHR& instance)
+{
+    glm::mat4 world(1.0f);
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 4; ++column) world[column][row] = instance.transform.matrix[row][column];
+    }
+    return world;
+}
+
 // book-begin: instances
 // Structure `number`, placed once.
 VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, bool baked)
 {
-    const glm::mat4 world = baked ? glm::mat4(1.0f) : node.world;
     VkAccelerationStructureInstanceKHR instance = {};
-    // Vulkan wants three rows of four; GLM stores four columns.
-    for (int row = 0; row < 3; ++row) {
-        for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
-    }
+    set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
     instance.mask = 0xff;
     // Front and back are told apart in the object's own space, where a
@@ -76,6 +89,16 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, 
 
 }   // namespace
 
+bool accel_usable(const glm::mat4& world)
+{
+    for (int i = 0; i < 4; ++i) {
+        for (int k = 0; k < 3; ++k) {
+            if (!(std::abs(world[i][k]) <= 1e9f)) return false;   // NaN too
+        }
+    }
+    return !needs_baking(world);
+}
+
 bool accel_plan(const ModelData& data, AccelPlan& out)
 {
     out = {};
@@ -88,7 +111,9 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
         if (range.primitive_count == 0) continue;
-        const bool baked = needs_baking(node.world);
+        const bool moves = node.moving != kNoNode;
+        // Something that moves is flat for a moment at most, and is left out then.
+        const bool baked = !moves && needs_baking(node.world);
         uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
         if (number == UINT32_MAX) {
             number = static_cast<uint32_t>(out.meshes.size());
@@ -99,6 +124,11 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
             }
             out.meshes.push_back(std::move(mesh));
         }
+        if (!moves && out.moving > 0) {
+            log_error("acceleration structures: an object that stands still comes after one that moves");
+            return false;
+        }
+        out.moving += moves;
         out.instances.push_back(place(number, node, baked));
     }
     return true;
@@ -224,7 +254,11 @@ std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data
     std::vector<std::pair<VkDeviceAddress, size_t>> known;
     for (size_t i = 0; i < addresses.size(); ++i) known.push_back({addresses[i], i});
     std::sort(known.begin(), known.end());
+    if (plan.moving > plan.instances.size()) return "more objects move than there are";
+    size_t still = plan.instances.size() - plan.moving;
     for (const VkAccelerationStructureInstanceKHR& instance : plan.instances) {
+        const bool moves = still == 0;
+        if (!moves) --still;
         const VkDeviceAddress address = instance.accelerationStructureReference;
         const auto found = std::lower_bound(known.begin(), known.end(), std::make_pair(address, size_t(0)));
         if (address == 0 || found == known.end() || found->first != address) return "an object refers to a structure that will not exist";
@@ -240,12 +274,61 @@ std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data
         }
         // Added to row numbers of the shader binding table, which has one row.
         if (instance.instanceShaderBindingTableRecordOffset != 0) return "an object asks for a row of the shader binding table that does not exist";
-        glm::mat4 world(1.0f);
-        for (int row = 0; row < 3; ++row) {
-            for (int column = 0; column < 4; ++column) world[column][row] = instance.transform.matrix[row][column];
-        }
-        if (needs_baking(world)) return "an object's transform has no usable inverse";
+        // Where a moving one is gets checked every frame.
+        if (!moves && !accel_usable(transform_of(instance))) return "an object's transform has no usable inverse";
     }
     return {};
 }
 // book-end: problems
+
+// book-begin: moving-problems
+std::vector<AccelPlaced> accel_place_moving(std::span<const AccelPlaced> checked, std::span<const glm::mat4> worlds, std::span<const uint8_t> shown)
+{
+    std::vector<AccelPlaced> list(checked.begin(), checked.end());
+    for (size_t i = 0; i < list.size(); ++i) {
+        // Address 0 means: not there. Vulkan allows it, and allows it to
+        // change from build to build; only an update in place would not.
+        const bool there = i < worlds.size() && i < shown.size() && shown[i];
+        if (there) set_transform(list[i], worlds[i]);
+        else list[i].accelerationStructureReference = 0;
+    }
+    return list;
+}
+
+std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<const AccelPlaced> checked)
+{
+    if (now.size() != checked.size()) return "moving objects are missing";
+    for (size_t i = 0; i < now.size(); ++i) {
+        const AccelPlaced &a = now[i], &b = checked[i];
+        if (a.instanceCustomIndex != b.instanceCustomIndex) return "a moving object has another number";
+        if (a.mask != b.mask || a.flags != b.flags || a.instanceShaderBindingTableRecordOffset != b.instanceShaderBindingTableRecordOffset) {
+            return "a moving object has other flags";
+        }
+        if (a.accelerationStructureReference == 0) continue;      // left out: nobody reads the rest
+        if (a.accelerationStructureReference != b.accelerationStructureReference) return "a moving object refers to another structure";
+        if (!accel_usable(transform_of(a))) return "a moving object's transform has no usable inverse";
+    }
+    return {};
+}
+
+std::string accel_rebuilds_problem(std::span<const AccelRebuild> turns, VkDeviceSize scratch_alignment)
+{
+    std::vector<AccelMemory> taken;
+    for (const AccelRebuild& r : turns) {
+        if (r.count == 0) return "there is nothing to build";
+        if (r.list.address == 0 || r.list.address % 16 != 0) return "the list of objects is misaligned";
+        if (r.list.size / sizeof(AccelPlaced) < r.count) return "the list of objects is too short";
+        if (r.scratch.address == 0 || r.scratch.address % scratch_alignment != 0) return "working memory is misaligned";
+        if (r.scratch.size < r.scratch_needed) return "working memory is too small";
+        if (r.structure.size < r.structure_needed) return "a structure does not fit its place";
+        // One is still being read, or built, while the next one is prepared.
+        for (const AccelMemory& mine : {r.list, r.scratch, r.structure}) {
+            for (const AccelMemory& other : taken) {
+                if (mine.address < other.address + other.size && other.address < mine.address + mine.size) return "two builds share memory";
+            }
+            taken.push_back(mine);
+        }
+    }
+    return {};
+}
+// book-end: moving-problems

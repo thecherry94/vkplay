@@ -19,8 +19,8 @@ bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool h
 // temporary host-visible buffer and copied across. Blocks until done.
 bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out);
 
-// Writes to the start of a host-visible buffer.
-bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size);
+// Writes to a host-visible buffer, `offset` bytes from its start.
+bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size, VkDeviceSize offset = 0);
 
 // Copies a GPU-memory buffer (created with TRANSFER_SRC usage) back to the
 // CPU. Blocks until done.

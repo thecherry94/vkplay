@@ -76,21 +76,23 @@ CameraState state_of(const CameraPose& pose, VkExtent2D extent)
 
 // ---- Running the shader --------------------------------------------------------
 struct PointsPush {
-    VkDeviceAddress camera, points, results;
+    VkDeviceAddress camera, points, came, results;
     uint32_t count;
 };
 
-bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& points, std::vector<glm::vec4>& results)
+bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& points, std::vector<glm::vec4>& results,
+         std::vector<glm::vec4> came = {})
 {
     const uint32_t count = static_cast<uint32_t>(points.size());
+    came.resize(count);
     results.assign(count, glm::vec4(0));
     if (!gpu) {
         struct {
             const MotionCamera* camera;
-            const glm::vec4* points;
+            const glm::vec4 *points, *came;
             glm::vec4* results;
             uint32_t count;
-        } push = {&camera, points.data(), results.data(), count};
+        } push = {&camera, points.data(), came.data(), results.data(), count};
         void* globals[] = {&push};
         CpuGroups groups = {{0, 0, 0}, {(count + 63) / 64, 1, 1}};
         motion_of_points(&groups, nullptr, globals);
@@ -100,18 +102,19 @@ bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& poi
     const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PointsPush)};
     const VkPipelineLayoutCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    GpuBuffer a, b, c;
+    GpuBuffer a, b, b2, c;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
     const bool ok = buffer_create_with_data(*gpu, usage, &camera, sizeof(camera), a) &&
                     buffer_create_with_data(*gpu, usage, points.data(), count * sizeof(glm::vec4), b) &&
+                    buffer_create_with_data(*gpu, usage, came.data(), count * sizeof(glm::vec4), b2) &&
                     buffer_create(*gpu, count * sizeof(glm::vec4), usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, c) &&
                     vkCreatePipelineLayout(gpu->device, &info, nullptr, &layout) == VK_SUCCESS &&
                     compute_pipeline_create(*gpu, "test_motion_probe.spv", "motion_of_points", layout, pipeline) &&
                     gpu_run_commands(*gpu,
                                      [&](VkCommandBuffer cmd) {
                                          const PointsPush push = {buffer_address(*gpu, a), buffer_address(*gpu, b),
-                                                                  buffer_address(*gpu, c), count};
+                                                                  buffer_address(*gpu, b2), buffer_address(*gpu, c), count};
                                          vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                                          vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                                          vkCmdDispatch(cmd, (count + 63) / 64, 1, 1);
@@ -119,7 +122,7 @@ bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& poi
                     buffer_read(*gpu, c, results.data(), count * sizeof(glm::vec4));
     vkDestroyPipeline(gpu->device, pipeline, nullptr);
     vkDestroyPipelineLayout(gpu->device, layout, nullptr);
-    for (GpuBuffer* buffer : {&a, &b, &c}) buffer_destroy(*gpu, *buffer);
+    for (GpuBuffer* buffer : {&a, &b, &b2, &c}) buffer_destroy(*gpu, *buffer);
     return ok;
 }
 
@@ -218,7 +221,7 @@ void motion_matches_double_precision(Gpu* gpu)
             const CameraState now_state = state_of(now, kSize), before_state = state_of(before, kSize);
             const MotionCamera camera = motion_camera(now_state, before_state, kSize);
 
-            std::vector<glm::vec4> points, results;
+            std::vector<glm::vec4> points, came, results;
             std::vector<glm::dvec2> want;
             std::vector<double> naive;
             for (double x = 60; x < kSize.width; x += 150) {
@@ -227,6 +230,7 @@ void motion_matches_double_precision(Gpu* gpu)
                         const glm::dvec3 ray = ray_through(c, {x, y}, kSize);
                         if (distance == 0) {   // the sky
                             points.push_back(glm::vec4(glm::vec3(ray), 0));
+                            came.push_back(glm::vec4(0));
                             const glm::dvec3 r = glm::vec3(ray);
                             want.push_back(pixel_of(d, r, kSize) - pixel_of(c, r, kSize));
                             continue;
@@ -234,7 +238,11 @@ void motion_matches_double_precision(Gpu* gpu)
                         // The point as the vertex shader has it, in floats.
                         const glm::vec3 world = glm::vec3(c.position + ray * distance);
                         points.push_back(glm::vec4(world - now.position, 1));
-                        want.push_back(pixel_of(d, glm::dvec3(world) - d.position, kSize) -
+                        // Every other one has moved by itself, up to a tenth
+                        // of its distance.
+                        const double way = came.size() % 2 == 0 ? 0 : 0.06 * distance;
+                        came.push_back(glm::vec4(glm::vec3(glm::dvec3(std::sin(x), std::cos(x + y), std::sin(y)) * way), 0));
+                        want.push_back(pixel_of(d, glm::dvec3(world) - glm::dvec3(glm::vec3(came.back())) - d.position, kSize) -
                                        pixel_of(c, glm::dvec3(world) - c.position, kSize));
                         // For comparison: the usual way, with matrices that
                         // take world coordinates.
@@ -242,11 +250,11 @@ void motion_matches_double_precision(Gpu* gpu)
                             const glm::vec4 clip = (s.proj * s.view) * glm::vec4(world, 1);
                             return (glm::vec2(clip) / clip.w * 0.5f + 0.5f) * glm::vec2(kSize.width, kSize.height);
                         };
-                        naive.push_back(glm::length(glm::dvec2(pixel(before_state) - pixel(now_state)) - want.back()));
+                        if (way == 0) naive.push_back(glm::length(glm::dvec2(pixel(before_state) - pixel(now_state)) - want.back()));
                     }
                 }
             }
-            if (!run(gpu, camera, points, results)) return expect(false, "the motion probe runs");
+            if (!run(gpu, camera, points, results, came)) return expect(false, "the motion probe runs");
             double worst = 0, largest = 0;
             for (size_t i = 0; i < points.size(); ++i) {
                 const double error = glm::length(glm::dvec2(results[i]) - want[i]);
@@ -301,16 +309,22 @@ void previous_depth_is_right()
         const CameraState now_state = state_of(now, kSize), before_state = state_of(before, kSize);
         const glm::vec2 jitter = {0.3f, -0.45f};
         const ViewRays view = view_rays(now_state.view, jittered_projection(now_state.proj, jitter, kSize), now.position, kSize);
-        const glm::vec4 terms = previous_depth_terms(motion_camera(now_state, before_state, kSize), view);
+        const MotionCamera camera = motion_camera(now_state, before_state, kSize);
+        const glm::vec4 terms = previous_depth_terms(camera, view);
+        const glm::vec3 ahead = previous_depth_of_moved(camera, view);
         const Camera c = camera_of(now, kSize), d = camera_of(before, kSize);
         for (glm::dvec2 at : {glm::dvec2(5, 5), glm::dvec2(1500, 300), glm::dvec2(960, 1070)}) {
             for (double distance : {0.8, 10.0, 500.0}) {
                 const glm::dvec3 point = ray_through(c, at - glm::dvec2(jitter), kSize) * distance;
-                const double want = 0.1 / glm::dot(d.forward, point + c.position - d.position);
                 const float depth = 0.1f / float(distance);
                 const glm::vec2 ndc = glm::vec2(at / glm::dvec2(kSize.width, kSize.height) * 2.0 - 1.0);
-                const double got = depth / (terms.x + terms.y * ndc.x + terms.z * ndc.y + terms.w * depth);
-                worst = std::max(worst, std::abs(got / want - 1));
+                const float divisor = terms.x + terms.y * ndc.x + terms.z * ndc.y + terms.w * depth;
+                for (const float way : {0.0f, 0.2f * float(distance)}) {       // it has moved by itself
+                    const glm::vec3 came = glm::vec3(0.4f, -0.3f, 0.8f) * way;
+                    const double want = 0.1 / glm::dot(d.forward, point - glm::dvec3(came) + c.position - d.position);
+                    const double got = depth / (divisor - glm::dot(ahead, came) * depth);
+                    worst = std::max(worst, std::abs(got / want - 1));
+                }
             }
         }
     }
@@ -372,7 +386,7 @@ bool Drawer::create()
     return vkCreatePipelineLayout(gpu.device, &info, nullptr, &read_layout) == VK_SUCCESS &&
            graphics_pipeline_create(gpu,
                                     {.shader_file = "test_motion_draw.spv",
-                                     .color_formats = kGBufferColorFormats,
+                                     .color_formats = gbuffer_color_formats(false),
                                      .depth_format = kGBufferDepthFormat,
                                      .cull = VK_CULL_MODE_NONE,
                                      .layout = draw_layout},

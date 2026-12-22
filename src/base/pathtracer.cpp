@@ -15,7 +15,7 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 304);
+              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 320);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -249,17 +249,19 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     if (scene.lights.count == 0) s.light_candidates = 0;
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
-    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps) |
+    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
+                                            scene.moves && s.mistake != kBreakNotPlaced) |
                               (s.light_candidates > 0 ? kLampsInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
 
     // Every member is four bytes wide or fills its place, so there are no
     // gaps, and comparing the bytes compares the values.
+    const uint32_t moment = s.mistake == kBreakOldSum ? 0 : scene.version % (1u << 24);   // a float holds that exactly
     PathFrame frame = {
         .view = view,
         .light = light,
         .options = {s.bounces, s.seed, s.mistake, s.furnace ? 1u : 0u},
-        .limits = {s.most_light, static_cast<float>(features), s.centred ? 1.0f : 0.0f, 0.0f},
+        .limits = {s.most_light, static_cast<float>(features), s.centred ? 1.0f : 0.0f, static_cast<float>(moment)},
         .vertices = scene.vertices,
         .indices = scene.indices,
         .instances = scene.instances,

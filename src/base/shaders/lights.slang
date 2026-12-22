@@ -26,12 +26,31 @@ public struct LightSlot {
     public float own;
     public uint other;
 };
+public struct LightGroup {
+    public uint first, count;
+};
+public struct RegionSlot {
+    public float own;
+    public uint other;
+    public float factor;        // of the group with this number, see region_factor
+};
+public struct LightRegions {
+    public float4 corner;       // of the first region; w: regions per metre
+    public uint4 size;          // regions along x, y, z; w: groups
+    public LightGroup* groups;
+    public uint* group_of;      // per lamp
+    public LightSlot* members;  // per group a table over its lamps
+    public RegionSlot* slots;   // per region a table over the groups
+};
 public struct LightListRef {
     public LightTriangle* lights;
     public LightSlot* table;
     public uint* first;         // per instance: its first triangle in `lights`
     public uint count;
     public uint candidates;     // 0: nobody chooses, lamps are found by chance
+    public LightRegions* regions;   // or null: the same table everywhere
+    public uint by_region;          // 1: there are regions. Asking the address would take 64-bit integers
+    public uint unused;
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4;
 static const uint kNoLight = 0xffffffff;
@@ -43,7 +62,8 @@ static const float BEHIND = 0.05;
 
 // Deliberate mistakes (--set break=N) of this file and of those who use it.
 // Wrong arithmetic only, as in pathtrace.slang.
-public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83;
+public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83,
+                         kRegionUnpaid = 141;
 
 // book-begin: solid-angle
 // From "per square metre of the lamp" to "per solid angle seen from here", in
@@ -64,6 +84,44 @@ float claimed_density(LightListRef list, LightTriangle t, uint mistake)
     return t.density > 0 ? 2 / (float(list.count) * length(cross(t.edge1, t.edge2))) : 0;
 }
 
+// book-begin: regions
+// Which lamps are worth a look depends on where one stands. So the scene is
+// divided into regions, and each has a table in which groups of close lamps
+// are likelier (light_regions_build in base/light_list.cpp). The first slot of
+// the region around `origin`; outside of all, the closest region counts.
+uint region_slots(LightRegions* r, float3 origin)
+{
+    const uint4 size = r->size;
+    const uint3 at = uint3(clamp((origin - r->corner.xyz) * r->corner.w, float3(0), float3(size.xyz) - 1));
+    const uint3 cell = min(at, size.xyz - 1);
+    return ((cell.z * size.y + cell.y) * size.x + cell.x) * size.w;
+}
+// How many times as likely as everywhere a lamp is there. Whoever chooses and
+// whoever weighs what a bounce has found must ask for the same origin.
+float region_factor(LightListRef list, uint light, float3 origin)
+{
+    if (list.by_region == 0) return 1;
+    return list.regions->slots[region_slots(list.regions, origin) + list.regions->group_of[light]].factor;
+}
+// A lamp for somebody at `origin`: a group by the region's table, then one of
+// the group's lamps by its own. All numbers were checked by the CPU.
+uint draw_from_region(LightRegions* r, float3 origin, inout Random random, out float factor)
+{
+    const uint slots = region_slots(r, origin), groups = r->size.w;
+    uint group = min(uint(random_next(random) * float(groups)), groups - 1);
+    const RegionSlot slot = r->slots[slots + group];
+    factor = slot.factor;
+    if (random_next(random) >= slot.own) {
+        group = slot.other;
+        factor = r->slots[slots + group].factor;
+    }
+    const LightGroup g = r->groups[group];
+    const uint member = g.first + min(uint(random_next(random) * float(g.count)), g.count - 1);
+    const LightSlot lamp = r->members[member];
+    return random_next(random) >= lamp.own ? lamp.other : member;
+}
+// book-end: regions
+
 uint tries(LightListRef list) { return min(list.candidates, MAX_LIGHT_CANDIDATES); }
 
 // How well choose_light finds what a ray from `origin` hit at `p`, for
@@ -75,7 +133,8 @@ public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origi
     const uint first = list.first[hit.instance];
     if (first == kNoLight) return 0;
     const LightTriangle t = list.lights[first + hit.triangle];
-    return tries(list) * per_solid_angle(claimed_density(list, t, mistake), p.position - origin, p.geometric_normal, mistake);
+    const float density = claimed_density(list, t, mistake) * region_factor(list, first + hit.triangle, origin);
+    return tries(list) * per_solid_angle(density, p.position - origin, p.geometric_normal, mistake);
 }
 
 public struct ChosenLight {
@@ -131,24 +190,16 @@ public float lamp_side(LightTriangle t, bool ahead)
     return !front && (t.flags & kOneSided) != 0 ? BEHIND : 1;
 }
 
-// book-begin: blocks
-// A slot of the table. Reading lamps from all over a long list keeps a GPU
-// waiting for memory. With a `block`, a number shared by neighbouring pixels in
-// one frame, they all draw from the same BLOCK_LAMPS slots, themselves chosen
-// at random: what one of them reads is there for the others. Any lamp is as
-// likely as before; only neighbours are more alike.
-static const uint BLOCK_LAMPS = 128;
-uint draw_slot(LightListRef list, uint block, inout Random random)
+// One slot of the table, then its own light or the other one. factor: see
+// region_factor.
+uint draw_lamp(LightListRef list, float3 origin, inout Random random, out float factor)
 {
-    Random from = random;
-    const float u = random_next(random), again = random_next(random);
-    if (block != 0) from = random_start(uint2(block, uint(u * BLOCK_LAMPS)), 0);
-    // One slot of the table, then its own light or the other one.
-    const uint number = min(uint(random_next(from) * float(list.count)), list.count - 1);
+    if (list.by_region != 0) return draw_from_region(list.regions, origin, random, factor);
+    factor = 1;
+    const uint number = min(uint(random_next(random) * float(list.count)), list.count - 1);
     const LightSlot slot = list.table[number];
-    return random_next(from) >= slot.own ? min(slot.other, list.count - 1) : number;
+    return random_next(random) >= slot.own ? min(slot.other, list.count - 1) : number;
 }
-// book-end: blocks
 
 // book-begin: choose
 // Looks at `candidates` points on lamps, drawn from the table, and keeps one:
@@ -157,9 +208,8 @@ uint draw_slot(LightListRef list, uint block, inout Random random)
 // number that is above 0 wherever light can come from; the better it foretells
 // the light, the less noise. (Talbot et al., "Importance Resampling for Global
 // Illumination", 2005.) p.surface as seen from v, which it reflects towards.
-// block: see draw_slot; 0: every pixel chooses from the whole table.
 public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p, float3 v, float3 origin, uint mistake,
-                                inout Random random, uint block = 0)
+                                inout Random random)
 {
     ChosenLight chosen = {};
     LightTriangle lamp = {};
@@ -167,7 +217,9 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     float sum = 0, chosen_target = 1;
     const uint candidates = tries(list);
     for (uint i = 0; i < candidates; ++i) {
-        const LightTriangle t = list.lights[draw_slot(list, block, random)];
+        float factor;
+        const LightTriangle t = list.lights[draw_lamp(list, origin, random, factor)];
+        if (mistake == kRegionUnpaid) factor = 1;
         // Anywhere on it: a point of the parallelogram, folded over the diagonal.
         float2 bary = float2(random_next(random), random_next(random));
         if (bary.x + bary.y > 1) bary = 1 - bary;
@@ -177,7 +229,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
         const float3 point = t.corner + bary.x * t.edge1 + bary.y * t.edge2, to_light = point - origin;
         const float3 l = normalize(to_light);
         const float cosine = dot(p.surface.n, l);
-        const float pdf = per_solid_angle(claimed_density(list, t, mistake), to_light, normal, mistake);
+        const float pdf = per_solid_angle(claimed_density(list, t, mistake) * factor, to_light, normal, mistake);
         if (!(pdf > 0 && cosine > 0 && dot(p.geometric_normal, l) > 0)) continue;
         const bool ahead = dot(normal, to_light) < 0;      // it faces us, going by the order of its corners
         const bool front = ahead != ((t.flags & kLightMirrored) != 0);

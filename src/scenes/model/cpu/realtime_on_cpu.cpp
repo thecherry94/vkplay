@@ -8,7 +8,9 @@
 //     --size WxH            of the picture
 //     --fov <degrees>       vertical field of view, 60 by default. With a sixth of the height of the
 //                           real picture, 11 makes pixels as fine as there
-//     --set name=value      a setting of the model scene, as far as it has to do with this
+//     --set name=value      a setting of the model scene, as far as it has to do with this.
+//                           Things that move do so by 1/60 s per picture, unless
+//                           time=<seconds> or animate=<how fast> says otherwise
 //     --environment <file>  light from a photograph (.hdr)
 //     --exact 1             keeps the visible surfaces as they are; otherwise as the G-buffer's
 //                           8-bit colours and roughness keep them
@@ -85,9 +87,8 @@ struct Settings {
 
 class Renderer {
 public:
-    Renderer(const Scene& scene, const LightListData& lights, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), cpu_scene_{scene.nodes.data(), scene.triangles.data(), scene.textures.data()},
-          fog_(extent, &cpu_scene_)
+    Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -97,7 +98,8 @@ public:
             .environment = {address(environment.texels), address(environment.rows), address(environment.columns), environment.size, environment.params},
             .triangles = address(scene.compact.triangles),
             .first_triangles = address(scene.compact.first),
-            .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()), 0},
+            .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()), 0,
+                       reinterpret_cast<VkDeviceAddress>(regions), regions ? 1u : 0u},
         };
         const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
@@ -107,9 +109,13 @@ public:
         sum = full;
     }
 
-    // The camera's next picture. since_cut: 0 = nothing of the past may be used.
+    // The camera's next picture, with things where `move` has put them.
+    // since_cut: 0 = nothing of the past may be used.
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, const Settings& s)
     {
+        cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
+        if (objects_.moving.version != version_) in_sum_ = 0;
+        version_ = objects_.moving.version;
         draw_gbuffer(pose, before, since_cut, s);
         std::swap(mirror_place, past_mirror_place);
         std::swap(mirror_normals, past_mirror_normals);
@@ -120,6 +126,7 @@ public:
                                                              .sun = &sun_visibility, .view = view_, .jitter = jitter_,
                                                              .sun_radius = light_.to_sun.w,
                                                              .reset = since_cut == 0 && s.paths.mistake != 66,
+                                                             .things_move = moves(),
                                                              .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
                                                              .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals}, s.denoiser);
             compose(*r.diffuse, *r.specular, *r.sun, *r.history, s);
@@ -159,6 +166,8 @@ public:
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
 
 private:
+    bool moves() const { return !objects_.moving.objects.empty(); }
+
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
     {
         const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
@@ -174,6 +183,7 @@ private:
         data.indices = scene_.indices;
         data.instances = scene_.instances;
         data.materials = scene_.materials;
+        data.options.z = s.paths.mistake;
         cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
             PathFrame mine = data;
             uint32_t counters[2] = {};
@@ -181,21 +191,24 @@ private:
             const struct {
                 const PathFrame* frame;
                 const MotionCamera* motion;
-            } push = {&mine, &motion};
+                const GpuMovement* movement;
+                uint32_t first_moving;
+            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX};
             struct {
                 const void* push;
                 void* world;
-                CpuImage *light, *depth, *base_metal, *normal, *geometric_normal, *rough_occlusion, *motion;
+                CpuImage *light, *depth, *base_metal, *normal, *geometric_normal, *rough_occlusion, *motion, *moved;
                 CpuGBufferImages unused;
                 ImportedGlobals imported;
             } globals = {&push, nullptr, &hdr, &gbuffer_.depth, &gbuffer_.base_metal, &gbuffer_.normal,
-                         &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion, &gbuffer_.motion,
+                         &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion, &gbuffer_.motion, &gbuffer_.moved,
                          CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
             go(&globals);
             cut_off += counters[1];
         });
         hdr.store();
         gbuffer_.motion.store();
+        gbuffer_.moved.store();
         if (!s.exact) {
             for (CpuImage* image : {&gbuffer_.base_metal, &gbuffer_.normal, &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion}) image->store();
         }
@@ -282,7 +295,8 @@ private:
     PathLight light_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
-    CpuScene cpu_scene_;
+    const Scene& objects_;      // shared by renderers, so none of them moves anything
+    CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;
     PathScene scene_;
     CpuImage emission_;
@@ -290,6 +304,7 @@ private:
     glm::vec2 jitter_ = {};
     RealtimeFrame frame_;
     uint32_t in_sum_ = 0;
+    uint32_t version_ = 0;      // of the scene, when it was drawn last
 };
 
 Picture exposed(const std::vector<glm::dvec3>& light, VkExtent2D extent, double exposure)
@@ -389,14 +404,15 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
-        {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f}};
+        {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
+        {"time", -1.0f}, {"animate", 1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
-                {"lights", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
+                {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
@@ -456,7 +472,8 @@ int main(int argc, char** argv)
         .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
-                  .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false)},
+                  .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
+                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
@@ -469,16 +486,23 @@ int main(int argc, char** argv)
         .view = count("view"),
     };
 
-    const LightListData lights = light_list_build(scene.data);
+    const LightListData lights = light_list_build(scene.data, set["break"] == kBreakMovingLamps);
     if (const std::string problem = light_list_problem(scene.data, lights); !problem.empty()) {
         std::printf("the list of lights is wrong: %s\n", problem.c_str());
         return 1;
     }
-    static Renderer renderer(scene, lights, environment, extent, light);
+    const LightRegionsData region_data = light_regions_build(lights, scene.data);
+    if (const std::string problem = light_regions_problem(lights, region_data); !problem.empty()) {
+        std::printf("the regions of the lights are wrong: %s\n", problem.c_str());
+        return 1;
+    }
+    const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
+                                                      address(region_data.slots));
+    static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;
-    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, environment, extent, light);
+    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     Noise noise;
     CameraPose before = start;
     uint32_t since_cut = 0;
@@ -489,6 +513,8 @@ int main(int argc, char** argv)
             since_cut = 0;
             before = pose;
         }
+        // Once for both renderers: a second time, nothing would have moved.
+        move(scene, set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f), since_cut == 0, count("break"));
         if (other) other->draw(pose, before, since_cut, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
         renderer.draw(pose, before, since_cut++, settings);

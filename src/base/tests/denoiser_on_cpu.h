@@ -15,12 +15,12 @@ extern "C" void cs_filter(CpuGroups* groups, void* entry_parameters, void* globa
 extern "C" void cs_sun(CpuGroups* groups, void* entry_parameters, void* globals);
 
 struct CpuGBuffer {
-    CpuImage depth, base_metal, normal, geometric_normal, rough_occlusion, motion;
+    CpuImage depth, base_metal, normal, geometric_normal, rough_occlusion, motion, moved;
     CpuGBuffer() = default;
     // The formats of kGBufferColorFormats (base/gbuffer.h).
     explicit CpuGBuffer(VkExtent2D extent)
         : depth(extent), base_metal(extent, CpuFormat::Srgb8), normal(extent, CpuFormat::Snorm16),
-          geometric_normal(extent, CpuFormat::Snorm16), rough_occlusion(extent, CpuFormat::Unorm8), motion(extent, CpuFormat::Half) {}
+          geometric_normal(extent, CpuFormat::Snorm16), rough_occlusion(extent, CpuFormat::Unorm8), motion(extent, CpuFormat::Half), moved(extent, CpuFormat::Half) {}
 };
 // In the order in which generated code wants them.
 struct CpuGBufferImages {
@@ -38,6 +38,7 @@ public:
         glm::vec2 jitter = {};
         float sun_radius = 0;
         bool reset = false;
+        bool things_move = false;               // then gbuffer->moved counts
         // What smooth surfaces show, now and in the previous frame; or none.
         CpuImage *mirror_place = nullptr, *mirror_normals = nullptr, *past_mirror_place = nullptr, *past_mirror_normals = nullptr;
     };
@@ -60,7 +61,7 @@ public:
         const DenoiseFrame data = {
             .view = in.view,
             .previous = fresh_ ? in.view : view_,
-            .moved = fresh_ ? glm::vec4(0) : glm::vec4(glm::vec3(in.view.camera) - glm::vec3(view_.camera), 0.0f),
+            .moved = glm::vec4(fresh_ ? glm::vec3(0) : glm::vec3(in.view.camera) - glm::vec3(view_.camera), in.things_move ? 1.0f : 0.0f),
             .jitter = {in.jitter, jitter_},
             .options = {!fresh_ && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
             .strength = {s.difference, s.old_light, in.sun_radius, in.mirror_place ? 1.0f : 0.0f},
@@ -73,14 +74,15 @@ public:
             } push = {&data, spacing, 0};
             struct {
                 const void* push;
-                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *mirrors[4];
+                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *mirrors[4], *moved;
                 CpuGBufferImages gbuffer;
             } globals = {&push, &in.gbuffer->geometric_normal, &in.gbuffer->motion, {in.diffuse, in.specular, in.sun},
                          {&now.guide, &diffuse_[from], &specular_[from], &now.spread, &now.quick},
                          {&past.guide, &past.diffuse, &past.specular, &past.spread, &past.quick},
                          {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick},
                          {&now.diffuse, &now.specular}, &sun_,
-                         {or_none(in.mirror_place), or_none(in.mirror_normals), or_none(in.past_mirror_place), or_none(in.past_mirror_normals)}, CpuGBufferImages(*in.gbuffer)};
+                         {or_none(in.mirror_place), or_none(in.mirror_normals), or_none(in.past_mirror_place), or_none(in.past_mirror_normals)},
+                         &in.gbuffer->moved, CpuGBufferImages(*in.gbuffer)};
             cpu_dispatch(entry, extent_, [&](const auto& go) { go(&globals); });
             for (CpuImage* image : {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick, &now.diffuse, &now.specular}) image->store();
         };

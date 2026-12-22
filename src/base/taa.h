@@ -36,4 +36,10 @@ void taa_destroy(Gpu& gpu, Taa& taa);
 // compute shaders, output GENERAL and writable by them; they stay that way.
 // After `reset` the result depends on this frame's inputs alone.
 // previous_depth_terms: base/motion.h.
-void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_depth_terms);
+// For things that move by themselves: GBuffer::moved, in the same layout as
+// the motion, and previous_depth_of_moved.
+struct TaaMoved {
+    const GpuImage* image = nullptr;       // null: nothing does
+    glm::vec3 previous_ahead = {};
+};
+void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_depth_terms, const TaaMoved& moved = {});

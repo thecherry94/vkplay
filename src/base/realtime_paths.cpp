@@ -176,7 +176,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     RealtimeSettings s = realtime_settings_checked(settings, extent);
     if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;
     collect_counters(gpu, paths, slot);
-    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false) & kFastInRealtime;
+    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
+                                      scene.moves && s.mistake != kBreakNotPlaced) & kFastInRealtime;
     if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
     const TracePipelines trace = trace_pipelines(gpu, paths, features);
 

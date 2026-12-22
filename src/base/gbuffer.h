@@ -20,6 +20,8 @@ struct GBuffer {
     GpuImage geometric_normal;   // R16G16_SNORM: the triangle's own normal, octahedral
     GpuImage rough_occlusion;    // R8G8_UNORM: roughness, occlusion
     GpuImage motion;             // R16G16_SFLOAT: previous minus current position in pixels, y down, without jitter
+    GpuImage moved;              // R16G16B16A16_SFLOAT, only where things move: how far the point has come through the
+                                 //   world since the last frame, in metres. 0 where nothing that moves was drawn
 };
 
 constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
@@ -28,8 +30,14 @@ constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
 // the HDR image, to which the lighting pass adds.
 constexpr VkFormat kGBufferColorFormats[] = {
     kHdrFormat, VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8_UNORM,
-    VK_FORMAT_R16G16_SFLOAT,
+    VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
 };
+constexpr uint32_t kGBufferStillColors = 6;   // that many without `moved`
+// For a G-buffer created with or without `moves`.
+constexpr std::span<const VkFormat> gbuffer_color_formats(bool moves)
+{
+    return std::span(kGBufferColorFormats).first(moves ? std::size(kGBufferColorFormats) : kGBufferStillColors);
+}
 // book-end: formats
 
 // What the HDR image needs besides being sampled later.
@@ -46,15 +54,18 @@ struct ViewRays {
 // really taken.
 ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camera_position, VkExtent2D extent);
 
-bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out);
+// `moves`: there are things that move by themselves, so with `moved`.
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves = false);
 void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer);
 
 // Between these two the G-buffer is drawn: all attachments bound, depth
-// cleared to infinitely far, viewport and scissor set. Everything else,
-// `hdr` included, is undefined where nothing gets drawn. Afterwards the
+// cleared to infinitely far, `moved` to 0, viewport and scissor set.
+// Everything else, `hdr` included, is undefined where nothing gets drawn.
+// Whoever draws what stands still leaves `moved` alone (written_colors in
+// base/pipeline.h). Afterwards the
 // G-buffer is readable by compute shaders and `hdr` is in GENERAL, for them
 // to read and write. The motion of the sky is written by sky_motion_draw
-// (base/motion.h). gbuffer_push does not bind the motion image.
+// (base/motion.h). gbuffer_push does not bind `motion` and `moved`.
 void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
 void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
 
@@ -62,6 +73,8 @@ void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hd
 // recording time (push descriptors): bindings 0 to 4 the G-buffer, 5 the HDR
 // image as a storage image. `more` adds the pass's own, from 6 on.
 constexpr uint32_t kGBufferHdrBinding = 5, kGBufferFirstFreeBinding = 6;
+// So many of them a set may have on every device (maxPushDescriptors).
+constexpr uint32_t kMostPushDescriptors = 32;
 bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
                                std::span<const VkDescriptorSetLayoutBinding> more = {});
 void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer,

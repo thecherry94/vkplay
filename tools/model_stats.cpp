@@ -1,6 +1,9 @@
 // What the loader makes of glTF files, and how long it takes. No GPU.
 //   model_stats [--repeat <n>] <file>...
+#include "base/accel_plan.h"
+#include "base/moving.h"
 #include "base/tangents.h"
+#include "base/vertex_pack.h"
 
 #include <algorithm>
 #include <array>
@@ -80,6 +83,35 @@ void compare_tangents(const ModelData& m)
     compare("averaged against MikkTSpace", average, average_indices, exact, exact_indices);
 }
 
+// What things that move cost the processor in every frame: all that comes
+// before the GPU's part (move_things in model_scene.cpp).
+bool measure_moving(ModelData& m)
+{
+    if (m.moving_instances == 0) return true;
+    PackedVertices packed;
+    AccelPlan plan;
+    if (!vertices_pack(m, packed) || !accel_plan(m, plan)) return false;
+    for (auto& i : plan.instances) i.accelerationStructureReference = 0x10000 + i.accelerationStructureReference * 256;    // never read
+    const auto checked = std::span(plan.instances).last(plan.moving);
+    std::vector<ModelDraw> draws = model_draws(m);
+    std::vector<GpuInstance> instances;
+    for (size_t i = m.instances.size() - m.moving_instances; i < m.instances.size(); ++i) instances.push_back(gpu_instance(m, packed, m.instances[i]));
+    MovingScene scene = moving_scene(m, std::move(instances), draws);
+    std::vector<double> times;
+    for (int frame = 0; frame < 1000; ++frame) {
+        const auto start = std::chrono::steady_clock::now();
+        moving_step(scene, frame / 60.0, false);
+        moving_draws(scene, draws);
+        const std::vector<AccelPlaced> list = accel_place_moving(checked, scene.worlds, scene.shown);
+        if (!accel_moving_problem(list, checked).empty()) return false;
+        times.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
+    }
+    std::sort(times.begin(), times.end());
+    std::printf("  %zu objects can move: %.1f microseconds per frame on the processor (median of 1000; 99 %% below %.1f)\n",
+                scene.objects.size(), times[500], times[990]);
+    return true;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -109,6 +141,7 @@ int main(int argc, char** argv)
                     times.front(), times.back());
         std::printf("  %u triangles without area\n", m.zero_area_triangles);
         compare_tangents(m);
+        if (!measure_moving(m)) return 1;
     }
     return 0;
 }

@@ -18,6 +18,7 @@
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
+#include "base/moving.h"
 #include "base/night_sky.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
@@ -62,7 +63,7 @@ constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
 
 // Must match Push in model.slang.
 struct Push {
-    VkDeviceAddress frame, vertices, instance, material;
+    VkDeviceAddress frame, vertices, instance, material, movement;
 };
 
 // Must match Push in lighting.slang.
@@ -137,6 +138,8 @@ private:
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
+    bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
+    bool move_things(const SceneFrame& frame);
     // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
     // 9 on show parts of the real-time paths.
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
@@ -183,13 +186,19 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
-    LightList lights_;          // everything that glows, for renderers 1 and 2; may be empty
+    MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
+    MovingBuffers moving_buffers_;
+    VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
+    double clock_ = 0.0;                      // seconds since the start of the animation
+    bool told_about_clock_ = false;
+    LightList lights_;          // everything that glows and stands still, for renderers 1 and 2; may be empty
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
     SkyColours night_colours_ = {};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
+    VkPipeline moving_opaque_ = VK_NULL_HANDLE, moving_masked_ = VK_NULL_HANDLE;   // only in scenes that have use for them
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
     VkPipelineLayout lighting_layout_ = VK_NULL_HANDLE;
     VkPipeline lighting_ = VK_NULL_HANDLE;
@@ -220,6 +229,7 @@ private:
     uint64_t since_cut_ = 0;      // frames; the jitter starts anew after a cut
     glm::vec2 jitter_ = {}, previous_jitter_ = {};
     glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
+    glm::vec3 depth_of_moved_ = {};
 
     // Settings, by panel or --set.
     float exposure_ = 0.0f;       // stops; on top of the automatic ones, if they are on
@@ -230,6 +240,8 @@ private:
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
+    float speed_ = 1.0f;        // of the animation: 0 = everything rests, 1 = as in the file
+    float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
     uint32_t drawn_ = 0;   // objects drawn in the last frame
@@ -253,6 +265,8 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     bool choose_lights_ = true;                // --set lights: choose lamps on purpose, not only find them by chance
+    std::optional<bool> light_regions_;        // --set light_regions: from a table of the region one stands in
+    bool by_region() const { return light_regions_.value_or(renderer_ == 2); }   // the reference stays simple
     int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
     FastChoice fast_choice_;    // --set fast=..., before create
     uint32_t fast_ = 0;         // FastFeature: what is on
@@ -332,6 +346,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         return false;
     }
     start_ = pose_for(file, model_.min, model_.max);
+    moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
+    if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -340,7 +356,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         }
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
-           fog_create(gpu, table_.layout, fog_) && sky_motion_create(gpu, sky_motion_) &&
+           fog_create(gpu, table_.layout, fog_) && sky_motion_create(gpu, sky_motion_, moves()) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
@@ -375,7 +391,7 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
-    light_list_create(gpu, *data_, lights_);
+    light_list_create(gpu, *data_, lights_, break_ == kBreakMovingLamps);
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -399,8 +415,9 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     }
     GraphicsPipelineDesc desc = {
         .shader_file = "model.spv",
-        .color_formats = kGBufferColorFormats,
+        .color_formats = gbuffer_color_formats(moves()),
         .depth_format = kGBufferDepthFormat,
+        .written_colors = kGBufferStillColors,
         .dynamic_culling = true,
         .layout = layout_,
     };
@@ -409,7 +426,15 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     if (!graphics_pipeline_create(gpu, desc, depth_)) return false;
     desc.depth_only = false;
     desc.fragment_entry = "fs_masked";
-    return graphics_pipeline_create(gpu, desc, masked_);
+    if (!graphics_pipeline_create(gpu, desc, masked_)) return false;
+    if (!moves()) return true;
+    // Objects that move leave one number more behind: how far they have come.
+    desc.vertex_entry = "vs_moving";
+    desc.fragment_entry = "fs_moving";
+    desc.written_colors = UINT32_MAX;
+    if (!graphics_pipeline_create(gpu, desc, moving_opaque_)) return false;
+    desc.fragment_entry = "fs_moving_masked";
+    return graphics_pipeline_create(gpu, desc, moving_masked_);
 }
 
 bool ModelScene::create_lighting(Gpu& gpu)
@@ -487,7 +512,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? extent : VkExtent2D{}, fog_) &&
-           gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_) &&
+           gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
 }
@@ -563,6 +588,7 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
 constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NVIDIA's library refuses
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
               kBreakDenoiserIgnoresCut = 66;
+constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
@@ -659,6 +685,7 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
     data.jitter = {jitter_, std::clamp(bias + mip_bias_, -8.0f, 8.0f), 0.0f};
     if (break_ == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
     depth_terms_ = previous_depth_terms(data.motion, data.view);
+    depth_of_moved_ = previous_depth_of_moved(data.motion, data.view);
 }
 
 // Who reads the finished light: exposure and bloom, then tone mapping.
@@ -700,7 +727,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         }
     } else {
         taa_.mistake = static_cast<uint32_t>(break_);
-        taa_evaluate(taa_, inputs, depth_terms_);
+        taa_evaluate(taa_, inputs, depth_terms_, {moves() ? &gbuffer_.moved : nullptr, depth_of_moved_});
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
@@ -724,6 +751,34 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
     });
 }
 // book-end: reconstruct
+
+// book-begin: move-things
+// Everything that moves, brought to where it is in this frame, for the
+// rasterizer and for rays. Before anything is drawn. False: something about it
+// is not safe to hand to the GPU, and this frame must not be drawn.
+bool ModelScene::move_things(const SceneFrame& frame)
+{
+    if (hold_ >= 0.0f) clock_ = hold_;
+    else if (moving_.started) clock_ += static_cast<double>(frame.dt) * static_cast<double>(speed_);
+    const uint32_t version = moving_.version;
+    const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
+    moving_step(moving_, clock_, since_cut_ == 0, break_);
+    moving_draws(moving_, model_.draws, break_);
+    if (moving_.version != version) {
+        realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
+        if (path_tracing() && !fresh_paths() && since_cut_ > 0 && !told_about_clock_) {
+            log_warn("things move, so the reference starts again in every frame; --set time=<seconds> stops the clock");
+            told_about_clock_ = true;
+        }
+    }
+
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
+    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
+    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_);
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+    return ok;
+}
+// book-end: move-things
 
 // book-begin: fog
 // Into the picture at render size, so that an upscaler smooths it too. The
@@ -768,6 +823,8 @@ bool ModelScene::draw(const SceneFrame& output)
         vkDeviceWaitIdle(gpu_->device);
         if (!make_surroundings(*gpu_)) return false;
     }
+    tlas_ = accel_.tlas;
+    if (moves() && !move_things(output)) return false;
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
@@ -807,7 +864,7 @@ bool ModelScene::draw(const SceneFrame& output)
 PathScene ModelScene::path_scene()
 {
     return {
-        .tlas = accel_.tlas,
+        .tlas = tlas_,
         .textures = table_.set,
         .vertices = buffer_address(*gpu_, model_.vertices),
         .indices = buffer_address(*gpu_, model_.indices),
@@ -816,7 +873,9 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
-        .lights = light_list_ref(*gpu_, lights_),
+        .lights = light_list_ref(*gpu_, lights_, by_region()),
+        .moves = moves(),
+        .version = moving_.version,
     };
 }
 
@@ -938,6 +997,10 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     const VkDeviceAddress materials = buffer_address(*gpu_, model_.materials);
     const VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    // How far things have come lies behind the instances, see moving.h.
+    const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
+    const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= moving_.first_instance; };
+
     const Frustum frustum = frustum_from(frame.view_proj);
     drawn_ = 0;
     VkPipeline bound = VK_NULL_HANDLE;
@@ -951,13 +1014,14 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             .vertices = vertices,
             .instance = instances + draw.instance * sizeof(GpuInstance),
             .material = materials + draw.material * sizeof(GpuMaterial),
+            .movement = is_moving(draw) ? movement + (draw.instance - moving_.first_instance) * sizeof(GpuMovement) : 0,
         };
         vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     };
     std::vector<const ModelDraw*> visible;
     for (const ModelDraw& draw : model_.draws) {
-        if (!culling_ || frustum_sees_box(frustum, draw.min, draw.max)) visible.push_back(&draw);
+        if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
 
@@ -970,7 +1034,10 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             if (!draw->masked) draw_one(*draw, depth_);
         }
     }
-    for (const ModelDraw* draw : visible) draw_one(*draw, draw->masked ? masked_ : opaque_);
+    for (const ModelDraw* draw : visible) {
+        if (is_moving(*draw)) draw_one(*draw, draw->masked ? moving_masked_ : moving_opaque_);
+        else draw_one(*draw, draw->masked ? masked_ : opaque_);
+    }
     // book-end: draw-loop
 
     if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
@@ -984,7 +1051,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
     const VkWriteDescriptorSetAccelerationStructureKHR scene = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
         .accelerationStructureCount = 1,
-        .pAccelerationStructures = &accel_.tlas,
+        .pAccelerationStructures = &tlas_,
     };
     const VkWriteDescriptorSet write = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -1036,6 +1103,7 @@ void ModelScene::ui()
             ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
             ImGui::BeginDisabled(!choose_lights_);
             ImGui::SliderInt("candidates", &light_candidates_, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
         fast_ui();
@@ -1058,6 +1126,7 @@ void ModelScene::ui()
             ImGui::BeginDisabled(!choose_lights_);
             slider("candidates", realtime_settings_.light_candidates, 0, kMaxLightCandidates);
             slider("candidates of later surfaces", realtime_settings_.later_candidates, 0, kMaxLightCandidates);
+            if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
         ImGui::Checkbox("denoise", &denoise_);
@@ -1069,6 +1138,16 @@ void ModelScene::ui()
             stage("repair short histories", kRepairShort);
             stage("replace old light", kAntiLag);
             stage("follow mirrored things", kMirrorMotion);
+        }
+    }
+    if (moves()) {
+        ImGui::SliderFloat("speed of moving things", &speed_, 0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        float length = 0.0f, now = static_cast<float>(clock_);
+        for (const AnimationClip& clip : moving_.animation.clips) length = std::max(length, clip.length);
+        if (ImGui::SliderFloat("clock", &now, 0.0f, length, "%.2f s")) {   // to a moment, and stay there
+            clock_ = now;
+            hold_ = -1.0f;
+            speed_ = 0.0f;
         }
     }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
@@ -1166,6 +1245,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
+    else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
+    else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
@@ -1187,6 +1268,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "lights") choose_lights_ = value != 0.0f;
+    else if (name == "light_regions") light_regions_ = value != 0.0f;
     else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;
@@ -1227,7 +1309,7 @@ void ModelScene::destroy(Gpu& gpu)
 {
     dlss_.reset();   // before everything they were handed
     reconstruction_.reset();
-    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &lighting_}) {
+    for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &moving_opaque_, &moving_masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
     }
@@ -1253,6 +1335,7 @@ void ModelScene::destroy(Gpu& gpu)
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);
+    moving_destroy(gpu, moving_buffers_);
     light_list_destroy(gpu, lights_);
     data_.reset();
     accel_destroy(gpu, accel_);
