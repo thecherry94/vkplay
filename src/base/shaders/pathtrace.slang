@@ -5,6 +5,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 what is
 // declared here.
+import compact;
 import environment;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 import pbr;
@@ -25,10 +26,13 @@ struct PathFrame {
     float4 to_sun;              // xyz: unit vector, w: the sun's apparent radius, as a tangent
     float4 sun_light;           // rgb: light arriving from the sun, w: strength of the environment
     uint4 options;              // x: bounces, y: seed, z: deliberate mistake, w: 1 = furnace
-    float4 limits;              // x: most light one path may bring, 0 = no limit; y: 1 = through the pixel's centre
+    float4 limits;              // x: most light one path may bring, 0 = no limit; y: for pathfast.slang;
+                                // z: 1 = every path through its pixel's centre
     SceneRef scene;
     PathCounters* counters;     // also puts the four-component members of `environment` where Vulkan
     EnvironmentRef environment; //   wants them: at multiples of 16 bytes, 24 bytes into it
+    CompactTriangle* triangles; // for pathfast.slang only
+    uint* first_triangles;
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -186,7 +190,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
     // Anywhere within the pixel, not just its centre: this smooths edges.
     // Unless the picture as a whole is shifted instead, from frame to frame.
     float2 jitter = float2(random_next(random), random_next(random));
-    if (f.limits.y != 0) jitter = 0.5;
+    if (f.limits.z != 0) jitter = 0.5;
     const float2 at = (float2(pixel) + jitter) / float2(f.view.size.xy) * 2 - 1;
     const float3 ray = f.view.forward.xyz + at.x * f.view.right.xyz + at.y * f.view.down.xyz;
 

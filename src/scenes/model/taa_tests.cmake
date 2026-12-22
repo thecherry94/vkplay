@@ -106,9 +106,7 @@ if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
 endif()
 
 # After a cut nothing of the old picture may be left: five frames later the
-# picture is that of a fresh start, bit for bit. The camera only turns: were it
-# to rise as well, the depth test would refuse the old picture by itself and
-# hide a forgotten reset (mistake 43).
+# picture is that of a fresh start, bit for bit.
 foreach(scale 1 0.5)
     vkplay_run_test(taa_cut_${scale}_fresh CODE 0 ARGS ${taa_scene} --size 640x360 --camera 0,1.2,1.5,15,-8 --frames 5
         --set upscaler=1 --set scale=${scale} --screenshot ${TEST_OUT}/taa_cut_${scale}_fresh.png)
@@ -121,7 +119,8 @@ foreach(scale 1 0.5)
         set_tests_properties(${name} taa_cut_${scale}_fresh PROPERTIES FIXTURES_SETUP taa_cut_${scale})
         set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED taa_cut_${scale})
     endforeach()
-    set_tests_properties(taa_cut_${scale}_43_content PROPERTIES PASS_REGULAR_EXPRESSION "differ")
+    # compare_files says so with its exit code alone; it prints nothing.
+    set_tests_properties(taa_cut_${scale}_43_content PROPERTIES WILL_FAIL ON)
 endforeach()
 
 # Rays from the shifted picture must still meet what was drawn there, and

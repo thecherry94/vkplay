@@ -2,6 +2,7 @@
 
 #include "base/accel.h"
 #include "base/assets.h"
+#include "base/compact_triangles.h"
 #include "base/compute.h"
 #include "base/dlss.h"
 #include "base/dlss_rr.h"
@@ -26,6 +27,8 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <format>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -71,6 +74,35 @@ uint32_t rays_per_pixel(float sun_size, int wanted, VkExtent2D extent)
     return static_cast<uint32_t>(std::min<uint64_t>(static_cast<uint64_t>(std::clamp(wanted, 1, kMaxShadowRays)), most));
 }
 
+// How the structures for rays are built: also part of --set rays=N, on top of
+// PathFeature. Read once, when the scene appears.
+enum StructureFeature : uint32_t { kMicromaps = 512, kMergedObjects = 1024, kPartsAlone = 2048 };
+constexpr int kAllRays = 4095;
+
+// book-begin: sweep
+// --set sweep=1: another one of these every frame, each timed under its own
+// name. Measured in turns like this, all of them meet the same clock rates
+// and temperatures. 1 leaves out the ray tracing pipelines, 2 has all.
+constexpr size_t kSweepCompute = 10;
+constexpr uint32_t kSweep[] = {
+    0,                                                         // the reference
+    kSideBySide,                                               // then each idea alone, on top of that one
+    kSideBySide | kQuickCamera,
+    kSideBySide | kCompactHits,
+    kSideBySide | kLateLight,
+    15,                                                        // the four that change nothing but the time
+    15 | kTextureCones,
+    15 | kOneLight,
+    15 | kEarlyRoulette,
+    127,                                                       // everything without a pipeline
+    kSideBySide | kPipeline | kLateLight,                      // compare with 9
+    kSideBySide | kPipeline | kLateLight | kReorder,
+    15 | kPipeline,                                            // compare with 15
+    15 | kPipeline | kReorder,
+    kAllPathFeatures,
+};
+// book-end: sweep
+
 class ModelScene final : public Scene {
 public:
     bool create(Gpu& gpu, const SceneInit& init) override;
@@ -85,6 +117,7 @@ public:
 
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
+    bool create_for_rays(Gpu& gpu);
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
@@ -125,6 +158,8 @@ private:
     VkSampler sampler_ = VK_NULL_HANDLE;
     Model model_;
     SceneAccel accel_;
+    std::unique_ptr<ModelData> data_;         // until the structures are built
+    GpuBuffer triangles_, first_triangles_;   // see compact_triangles.h; only if asked for at the start
     Environment environment_;   // for the path tracer: the computed sky or a photograph
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
@@ -171,6 +206,8 @@ private:
     int seed_ = 0;
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
+    int rays_ = 0;              // PathFeature and StructureFeature
+    int sweep_ = 0;
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
     int upscaler_ = 0;          // UpscalerKind
@@ -223,15 +260,15 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         const std::string relative = file.empty() ? kDefaultModel : file.string();
         if (!asset_path(init.assets, relative.c_str(), file)) return false;
     }
-    ModelData data;
-    if (!model_load(file, data)) return false;
+    data_ = std::make_unique<ModelData>();
+    const ModelData& data = *data_;
+    if (!model_load(file, *data_)) return false;
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
     if (!texture_table_create(gpu, table_) || !sampler_create(gpu, sampler_) ||
         !texture_create(gpu, white, 1, 1, white_, false) ||
         texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_) ||
-        !accel_build(gpu, data, model_, accel_) ||
         !(init.environment.empty() ? environment_from_sky(gpu, environment_)
                                    : environment_from_file(gpu, init.environment, environment_))) {
         return false;
@@ -247,6 +284,30 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && guides_create(gpu, table_.layout, guides_);
+}
+
+// What depends on settings that are only known after `create`.
+bool ModelScene::create_for_rays(Gpu& gpu)
+{
+    const uint32_t rays = static_cast<uint32_t>(rays_);
+    const AccelLayout layout = rays & kMergedObjects ? AccelLayout::Merged : rays & kPartsAlone ? AccelLayout::PerPart : AccelLayout::PerMesh;
+    if ((rays & kMicromaps) && !gpu.micromaps) log_warn("this GPU has no opacity micromaps, going on without");
+    if (!accel_build(gpu, *data_, model_, accel_, {.layout = layout, .micromaps = (rays & kMicromaps) != 0})) return false;
+
+    if (sweep_ > 0 || (rays & (kCompactHits | kTextureCones))) {
+        CompactTriangles compact;
+        if (compact_triangles(*data_, compact) && !compact.triangles.empty()) {
+            const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+            const VkDeviceSize bytes = compact.triangles.size() * sizeof(CompactTriangle);
+            if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, triangles_) ||
+                !buffer_create_with_data(gpu, usage, compact.first.data(), compact.first.size() * sizeof(uint32_t), first_triangles_)) {
+                return false;
+            }
+            log_info("{} triangles in one piece each, {:.1f} MiB", compact.triangles.size(), static_cast<double>(bytes) / (1024.0 * 1024.0));
+        }
+    }
+    data_.reset();
+    return true;
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -305,6 +366,12 @@ bool ModelScene::create_lighting(Gpu& gpu)
 
 bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
 {
+    try {
+        if (data_ && !create_for_rays(gpu)) return false;
+    } catch (const std::exception& e) {
+        log_error("cannot prepare the model for rays: {}", e.what());
+        return false;
+    }
     output_size_ = output;
     since_cut_ = 0;
     asked_ = wanted_upscaling();
@@ -351,6 +418,7 @@ PathSettings ModelScene::path_settings() const
         .seed = count(seed_),
         .most_light = most_light_,
         .mistake = count(break_),
+        .features = count(rays_) & kAllPathFeatures,
         .furnace = furnace_,
     };
 }
@@ -577,6 +645,8 @@ PathScene ModelScene::path_scene()
         .instances = buffer_address(*gpu_, model_.instances),
         .materials = buffer_address(*gpu_, model_.materials),
         .environment = path_environment(*gpu_, environment_),
+        .triangles = triangles_.buffer ? buffer_address(*gpu_, triangles_) : 0,
+        .first_triangles = first_triangles_.buffer ? buffer_address(*gpu_, first_triangles_) : 0,
     };
 }
 
@@ -584,9 +654,11 @@ PathScene ModelScene::path_scene()
 // new, noisy picture.
 void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
-    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
-    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light,
-                    fresh_paths() ? fresh_path_settings() : path_settings(), hdr_);
+    PathSettings settings = fresh_paths() ? fresh_path_settings() : path_settings();
+    if (sweep_ > 0) settings.features = kSweep[frame.index % (sweep_ == 1 ? kSweepCompute : std::size(kSweep))];
+    const std::string name = sweep_ > 0 ? std::format("rays={}", settings.features) : "paths";
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, name.c_str());
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light, settings, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -598,7 +670,9 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .to_sun = light_in.to_sun,
         .sun_light = light_in.sun_light,
         .options = {static_cast<uint32_t>(view_), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
-                    static_cast<uint32_t>(break_), 0},
+                    static_cast<uint32_t>(break_),
+                    // Ray Reconstruction averages over frames; the others would show noise that changes.
+                    kind_ == UpscalerKind::RayReconstruction ? static_cast<uint32_t>(since_cut_) : 0},
     };
     add_motion(frame, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
@@ -731,6 +805,17 @@ void ModelScene::ui()
                          ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
         ImGui::SliderFloat("limit of a path's light", &most_light_, 0.0f, 100.0f, most_light_ > 0.0f ? "%.1f (darkens)" : "none",
                            ImGuiSliderFlags_AlwaysClamp);
+        // Only what works without building anything new.
+        constexpr std::pair<uint32_t, const char*> kFast[] = {
+            {kSideBySide, "bands side by side"}, {kQuickCamera, "quick camera rays"}, {kCompactHits, "triangles in one piece"},
+            {kLateLight, "light looked up late"}, {kTextureCones, "coarser textures after a bounce"}, {kOneLight, "one shadow ray"},
+            {kEarlyRoulette, "early roulette"}, {kPipeline, "ray tracing pipeline"}, {kReorder, "sorting between rays"}};
+        for (const auto& [feature, label] : kFast) {
+            if ((feature & (kCompactHits | kTextureCones)) && !triangles_.buffer) continue;
+            if ((feature & (kPipeline | kReorder)) && gpu_->reorder == Reorder::None) continue;
+            bool on = (static_cast<uint32_t>(rays_) & feature) != 0;
+            if (ImGui::Checkbox(label, &on)) rays_ ^= static_cast<int>(feature);
+        }
     } else {
         ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
         ImGui::Checkbox("skip objects out of view", &culling_);
@@ -777,6 +862,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "samples_per_frame") samples_per_frame_ = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
+    else if (name == "rays") rays_ = whole(value, 0, kAllRays);
+    else if (name == "sweep") sweep_ = whole(value, 0, 2);
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
     else if (name == "reflections") reflections_ = value != 0.0f;
@@ -811,6 +898,9 @@ void ModelScene::destroy(Gpu& gpu)
     gbuffer_destroy(gpu, gbuffer_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
+    buffer_destroy(gpu, triangles_);
+    buffer_destroy(gpu, first_triangles_);
+    data_.reset();
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);
     image_destroy(gpu, white_);

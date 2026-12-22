@@ -4,13 +4,16 @@
 # Downloads the few files needed from NVIDIA's public repository, at a pinned
 # version and with checksums: five headers, the NGX library to link with, and
 # the DLSS library that is loaded at run time. 63 MB on Windows, 60 MB on
-# Linux; the whole repository has over a gigabyte. Nothing of it is committed.
+# Linux; the whole repository has over a gigabyte. Ray Reconstruction needs
+# three more headers and a library of its own. Nothing of it is committed.
 #
 # Defines the target `dlss_sdk`. With DLSS it carries the include folder, the
-# library and VKPLAY_HAS_DLSS=1; without it only VKPLAY_HAS_DLSS=0, and the
+# library and VKPLAY_HAS_DLSS=1 (and VKPLAY_HAS_DLSS_RR=1 with the second
+# part); without it only VKPLAY_HAS_DLSS=0 and VKPLAY_HAS_DLSS_RR=0, and the
 # program says so when asked for DLSS. A failed download is a warning, never
 # an error.
 option(VKPLAY_DLSS "Build with NVIDIA DLSS (downloads about 63 MB once)" ON)
+option(VKPLAY_DLSS_RR "With its Ray Reconstruction too (about 48 MB more)" ON)
 
 set(DLSS_VERSION 310.9.16)
 # Outside the preset's folder: debug and release share it, and -Clean keeps it.

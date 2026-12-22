@@ -263,11 +263,15 @@ size the neighbourhood reaches twice as far into the wall. The simulated
 world has no ropes and did not show it. It is not solved: the limits of the
 tests `taa_moving_*` say what is, and DLSS does not have the problem.
 
-**A test that could not fail.** Mistake 43 keeps the history after a cut, and
-the first real run did not notice: the picture was the right one, bit for
-bit. The test's camera jumped 10 cm upwards as well as turning, so every
-depth differed, and the depth test threw the old picture away by itself. Now
-the camera only turns, and the mistake is up to 122 steps wrong.
+**The wrong culprit.** Mistake 43 keeps the history after a cut, and the test
+for it failed on the first real run: "no difference found". The camera also
+jumped 10 cm upwards in that test, so the explanation seemed clear: every depth
+differs, the depth test throws the old picture away, the mistake cannot show.
+The jump was changed, the test failed again. Only then were the two pictures
+of the *first* test compared: they had differed by up to 110 steps all along.
+The test waited for the word "differ", and `cmake -E compare_files` prints
+nothing; it only returns 1. An explanation that sounds right is still a guess
+until the thing it explains has been looked at.
 
 ## Further reading
 

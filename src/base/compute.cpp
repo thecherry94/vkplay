@@ -4,10 +4,12 @@
 #include "base/shader.h"
 
 bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout,
-                             VkPipeline& out)
+                             VkPipeline& out, uint32_t constant)
 {
     VkShaderModule module = VK_NULL_HANDLE;
     if (!shader_load(gpu, shader_file, module)) return false;
+    const VkSpecializationMapEntry map = {.constantID = 0, .offset = 0, .size = sizeof(uint32_t)};
+    const VkSpecializationInfo constants = {1, &map, sizeof(uint32_t), &constant};
     const VkComputePipelineCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
         .stage =
@@ -16,6 +18,7 @@ bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entr
                 .stage = VK_SHADER_STAGE_COMPUTE_BIT,
                 .module = module,
                 .pName = entry,
+                .pSpecializationInfo = &constants,
             },
         .layout = layout,
     };

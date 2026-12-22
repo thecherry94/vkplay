@@ -86,6 +86,15 @@ uint alias_choose(float2* table, uint first, uint count, inout float u)
 // not even at the poles.
 public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
 {
+    EnvironmentSample s = environment_choose(e, u);
+    s.light = environment_light(e, s.direction);
+    return s;
+}
+
+// The same without looking up the light, which most directions do not need:
+// something is in the way.
+public EnvironmentSample environment_choose(EnvironmentRef e, float2 u)
+{
     EnvironmentSample s = {float3(0, 1, 0), float3(0), 0};
     if (any(e.size.xy == 0)) return s;
     const uint width = e.size.x, height = e.size.y;
@@ -99,7 +108,6 @@ public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
     const float around = 2 * sqrt(half_angle.x * half_angle.y);
     const float bearing = 2 * PI * ((float(column) + unit(u.x)) / float(width) - 0.5);
     s.direction = float3(around * sin(bearing), half_angle.y - half_angle.x, -around * cos(bearing));
-    s.light = environment_light(e, s.direction);
     s.pdf = e.texels[row * width + column].w;
     return s;
 }

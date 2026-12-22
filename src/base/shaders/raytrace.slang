@@ -26,7 +26,7 @@ public struct Hit {
 // book-begin: alpha-test
 // Whether a masked part is solid at this point of a triangle. There are no
 // neighbouring pixels to derive a mip level from, so it is given: the finest.
-bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
     const uint4 geometry = data.instances[instance].geometry;
     const uint first = geometry.x + 3 * triangle;
@@ -58,12 +58,17 @@ public float4 sample_finest(uint number, float2 uv)
 {
     return textures[NonUniformResourceIndex(number)].SampleLevel(uv, 0);
 }
+// Averaged over a wider area: `level` is the mip level, 0 the finest.
+public float4 sample_level(uint number, float2 uv, float level)
+{
+    return textures[NonUniformResourceIndex(number)].SampleLevel(uv, level);
+}
 
 // How often one ray may stop at masked parts. Far more than a real scene
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which
 // happens inside the hardware.
-static const uint MAX_CANDIDATES = 4096;
+public static const uint MAX_CANDIDATES = 4096;
 
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
