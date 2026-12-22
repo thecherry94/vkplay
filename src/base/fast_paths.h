@@ -75,6 +75,15 @@ bool fast_set(FastChoice& choice, std::string_view name, float value);
 uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all = kFast);
 // `moves`: something in the scene does.
 uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false);
+// What was made when the scene was loaded, and cannot be had later.
+struct FastBuilt {
+    bool triangles = false, micromaps = false;
+};
+// What is on now. Asked in every frame: the renderer may have been changed, and
+// `fast` stands for something else in each.
+uint32_t fast_now(const FastChoice& choice, bool otherwise, bool realtime, const FastBuilt& built);
+// The switches that do something there, without building anything anew.
+uint32_t fast_switches(bool realtime, const FastBuilt& built);
 // "off", or the settings that are on.
 std::string fast_text(uint32_t features);
 

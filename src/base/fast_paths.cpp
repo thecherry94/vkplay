@@ -38,6 +38,18 @@ uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps
     return features;
 }
 
+uint32_t fast_now(const FastChoice& choice, bool otherwise, bool realtime, const FastBuilt& built)
+{
+    return fast_possible(fast_features(choice, otherwise, realtime ? kFastRealtime : kFast), built.triangles, built.micromaps);
+}
+
+uint32_t fast_switches(bool realtime, const FastBuilt& built)
+{
+    // The real-time paths never wait between two bands.
+    const uint32_t act = realtime ? kFastInRealtime : kFastInShader | kBandsTogether;
+    return fast_possible(act, built.triangles, false);
+}
+
 std::string fast_text(uint32_t features)
 {
     std::string text;

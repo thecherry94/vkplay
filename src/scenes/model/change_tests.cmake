@@ -16,6 +16,17 @@ add_test(NAME change_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files
 set_tests_properties(change_nothing change_everything PROPERTIES FIXTURES_SETUP change)
 set_tests_properties(change_leaves_no_trace PROPERTIES FIXTURES_REQUIRED change)
 
+# What "fast" stands for follows the renderer: real-time paths chosen later are
+# those of a run that began with them, bit for bit. A cut makes both begin anew.
+# (Triangles in one piece are only made at the start, so both do without.)
+set(change_realtime ${change_scene} --frames 8 --path cut:5,0,1.5,3.5,0,0 --set fast_triangles=0 --set fast_micromaps=0)
+vkplay_run_test(change_realtime_always CODE 0 ARGS ${change_realtime} --set renderer=2 --screenshot ${TEST_OUT}/change_realtime_always.png)
+vkplay_run_test(change_realtime_later CODE 0 ARGS ${change_realtime} --set renderer=1 --set renderer=2@2 --screenshot ${TEST_OUT}/change_realtime_later.png)
+add_test(NAME change_realtime_is_as_fast COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/change_realtime_always.png ${TEST_OUT}/change_realtime_later.png)
+set_tests_properties(change_realtime_always change_realtime_later PROPERTIES FIXTURES_SETUP change_realtime)
+set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED change_realtime)
+
 # No memory for the images of a new upscaler in frame 3. The frames stay
 # black, nothing half-made reaches the GPU, and once there is memory again the
 # next change of settings brings the picture back. The run counts as failed.

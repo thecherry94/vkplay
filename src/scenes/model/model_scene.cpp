@@ -274,8 +274,10 @@ private:
     std::optional<bool> light_regions_;        // --set light_regions: from a table of the region one stands in
     bool by_region() const { return light_regions_.value_or(renderer_ == 2); }   // the reference stays simple
     int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
-    FastChoice fast_choice_;    // --set fast=..., before create
-    uint32_t fast_ = 0;         // FastFeature: what is on
+    FastChoice fast_choice_;    // --set fast=... or the panel
+    bool fast_by_itself_ = false;   // if nobody has said anything
+    FastBuilt fast_built_;      // what was made for it: decided before create
+    uint32_t fast() const { return fast_now(fast_choice_, fast_by_itself_ || (renderer_ == 2 && !add_up_), renderer_ == 2, fast_built_); }
     bool sweep_ = false;
     void fast_ui();
     void lens_ui();
@@ -331,7 +333,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Who looks at it wants it fast; what is compared or measured is the
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
-    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_), renderer_ == 2 ? kFastRealtime : kFast);
+    fast_by_itself_ = init.interactive;
+    fast_built_ = {true, true};   // all of it can still be made
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
@@ -401,12 +404,12 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
-    if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
+    if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
-    if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
-    fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
-    log_info("path tracer: fast paths {}", fast_text(fast_));
+    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
+    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps};
+    log_info("path tracer: fast paths {}", fast_text(fast()));
     data_.reset();
     return true;
 }
@@ -539,7 +542,7 @@ PathSettings ModelScene::path_settings() const
         .seed = count(seed_),
         .most_light = most_light_,
         .mistake = count(break_),
-        .features = fast_,
+        .features = fast(),
         .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
     };
@@ -560,7 +563,7 @@ RealtimeSettings ModelScene::wanted_realtime() const
     RealtimeSettings settings = realtime_settings_;
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
-    settings.features = fast_;
+    settings.features = fast();
     if (!choose_lights_ || lights_.count == 0) settings.light_candidates = settings.later_candidates = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
@@ -1165,6 +1168,7 @@ void ModelScene::ui()
             if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
+        fast_ui();
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
             slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
@@ -1249,17 +1253,17 @@ void ModelScene::fog_ui()
 // book-begin: fast-panel
 void ModelScene::fast_ui()
 {
-    // What works without building anything new.
-    uint32_t available = kBandsTogether | kEarlyRoulette;
-    if (triangles_.triangles.buffer) available |= kCompactHits | kTextureCones;
-    ImGui::Text("shown: %s", (fast_ & ~uint32_t{kMicromaps}) == 0 ? "the reference" : "a faster way to the same light");
-    ImGui::CheckboxFlags("fast", &fast_, available & kFast);
+    const uint32_t here = fast_switches(renderer_ == 2, fast_built_), on = fast() & here;
+    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast);
+    if (renderer_ == 1) ImGui::Text("shown: %s", on == 0 ? "the reference" : "a faster way to the same light");
+    uint32_t box = on;
+    if (ImGui::CheckboxFlags("fast", &box, all)) fast_choice_ = {.all = (box & all) != 0};   // and no exceptions
     ImGui::Indent();
     for (const FastSwitch& s : kFastSwitches) {
-        if (!(available & s.feature)) continue;
-        const bool useless = s.feature == kTextureCones && !(fast_ & kCompactHits);
-        ImGui::BeginDisabled(useless);
-        ImGui::CheckboxFlags(s.label, &fast_, s.feature);
+        if (!(here & s.feature)) continue;
+        bool checked = (on & s.feature) != 0;
+        ImGui::BeginDisabled(s.feature == kTextureCones && !(on & kCompactHits));
+        if (ImGui::Checkbox(s.label, &checked)) fast_set(fast_choice_, s.setting, checked ? 1.0f : 0.0f);
         ImGui::EndDisabled();
     }
     ImGui::TextDisabled("opacity micromaps: %s", accel_.micromap ? "built" : "none");
