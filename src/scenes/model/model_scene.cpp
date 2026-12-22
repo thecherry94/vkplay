@@ -162,7 +162,15 @@ private:
         bool realtime = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
         bool glow = false, fog = false;    // and those of the bloom and the fog
         bool operator==(const Upscaling&) const = default;
+        // The images of these two stand alone: nobody else has to begin again.
+        bool only_effects_differ(Upscaling other) const
+        {
+            other.glow = glow;
+            other.fog = fog;
+            return *this == other;
+        }
     };
+    bool make_effect_images(Gpu& gpu);
     Upscaling wanted_upscaling() const;
     UpscalerKind upscaler() const { return kind_; }
     VkExtent2D render_size() const { return hdr_.extent; }
@@ -526,10 +534,14 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? extent : VkExtent2D{}, fog_) &&
-           gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_effect_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
+}
+
+bool ModelScene::make_effect_images(Gpu& gpu)
+{
+    return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, fog_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -676,9 +688,14 @@ bool ModelScene::start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create
 // Settings change while frames are being drawn; the images follow here.
 bool ModelScene::prepare_upscaling(const SceneFrame& output)
 {
-    if (wanted_upscaling() != asked_) {
+    if (const Upscaling wanted = wanted_upscaling(); wanted != asked_) {
         vkDeviceWaitIdle(gpu_->device);
-        resize(*gpu_, output.extent);
+        if (images_ready_ && wanted.only_effects_differ(asked_)) {
+            asked_ = wanted;
+            images_ready_ = make_effect_images(*gpu_);
+        } else {
+            resize(*gpu_, output.extent);
+        }
     }
     if (output.cut) since_cut_ = 0;
     return images_ready_;

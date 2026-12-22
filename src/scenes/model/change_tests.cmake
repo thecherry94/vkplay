@@ -27,6 +27,31 @@ add_test(NAME change_realtime_is_as_fast COMMAND ${CMAKE_COMMAND} -E compare_fil
 set_tests_properties(change_realtime_always change_realtime_later PROPERTIES FIXTURES_SETUP change_realtime)
 set_tests_properties(change_realtime_is_as_fast PROPERTIES FIXTURES_REQUIRED change_realtime)
 
+# Bloom and fog come and go without disturbing anybody: the reference goes on
+# adding up. (Both runs show the reference, which has no fog, without bloom.)
+set(change_sum ${change_scene} --set renderer=1 --set samples=16)
+vkplay_run_test(change_sum_undisturbed CODE 0 ARGS ${change_sum} --screenshot ${TEST_OUT}/change_sum_undisturbed.png)
+vkplay_run_test(change_sum_with_effects CODE 0 ARGS ${change_sum} --set bloom=0.05@6 --set fog=0.05@8 --set bloom=0@10 --set fog=0@12
+    --screenshot ${TEST_OUT}/change_sum_with_effects.png)
+add_test(NAME change_sum_goes_on COMMAND ${CMAKE_COMMAND} -E compare_files
+    ${TEST_OUT}/change_sum_undisturbed.png ${TEST_OUT}/change_sum_with_effects.png)
+set_tests_properties(change_sum_undisturbed change_sum_with_effects PROPERTIES FIXTURES_SETUP change_sum)
+set_tests_properties(change_sum_goes_on PROPERTIES FIXTURES_REQUIRED change_sum)
+
+# The sun goes out in the last frame. Fog that has been lit by it for ten frames
+# must look like fog that begins only now, bit for bit; not if it does not notice
+# (171). Both runs are in the same frame since the start, or their noise would differ.
+set(change_fog ${change_scene} --frames 11 --set fog_height=3)
+vkplay_run_test(change_fog_begins CODE 0 ARGS ${change_fog} --set sun_strength=0 --set fog=0.15@10 --screenshot ${TEST_OUT}/change_fog_begins.png)
+foreach(mistake 0 171)
+    set(name change_fog_sunset_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS ${change_fog} --set fog=0.15 --set sun_strength=0@10 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+    add_test(NAME ${name}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/change_fog_begins.png)
+    set_tests_properties(${name} change_fog_begins PROPERTIES FIXTURES_SETUP change_fog)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED change_fog)
+endforeach()
+set_tests_properties(change_fog_sunset_171_content PROPERTIES WILL_FAIL ON)
+
 # A denoiser that was switched off for a while begins again: in the last frame
 # it is the first one for both runs. Meanwhile the camera has walked on.
 set(change_denoiser ${change_scene} --frames 10 --path move:0.02,0,0 --set renderer=2)
