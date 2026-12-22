@@ -264,6 +264,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/frustum.*` | Skipping objects out of view |
+| `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`, `gbuffer`, `raytrace`) and `tonemap` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
@@ -281,6 +282,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
+| `cmake/Dlss.cmake` | Downloads the DLSS files (63 MB, once, into `build/`) |
 | `docs/book/` | The book's sources |
 | `docs/superpowers/specs`, `plans` | Design and plan per roadmap step |
 
