@@ -1,5 +1,5 @@
-// Writes the two test scenes for moving pictures, <dir>/motion_scene.gltf and
-// <dir>/moving_scene.gltf, each with its .bin.
+// Writes the test scenes for moving pictures, <dir>/motion_scene.gltf,
+// <dir>/moving_scene.gltf and <dir>/moving_lamps.gltf, each with its .bin.
 //   make_motion_scene <dir>
 //   make_motion_scene <dir> --crowd <count>   only crowd.*: so many turning things in rows that
 //                                             rise and sink; for measuring, not committed
@@ -19,6 +19,10 @@
 //   grower  0.6 at (1.9, 1.2, -4), plain blue, up to 1.8 times as large
 //   flipper 0.5 x 0.5 x 0.05 at (0.4, 2, -4): its width goes from 1 to -1 and
 //           back, so for a moment it is nothing, and then its own mirror image
+// In moving_lamps two lamps are the only light, for paths that choose lamps:
+//   still   0.3 x 0.05 x 0.3 at (-0.8, 1.2, -2), warm
+//   slider  the same, bluish, from x = 0 to 1.6 and back in 4 seconds
+//   ball    radius 0.3 at (0.3, 0.3, -2.2), smooth metal, on a grey floor
 #include "base/mesh.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -135,12 +139,17 @@ bool write(const std::filesystem::path& file, const std::string& bytes)
     return static_cast<bool>(out);
 }
 
-// Starts a scene with what both have: the ground and the wall.
-void begin_scene()
+void clear_scene()
 {
     g_bin.clear();
     g_views = g_accessors = g_meshes = "";
     g_view_count = g_accessor_count = g_mesh_count = 0;
+}
+
+// Starts a scene with what most have: the ground and the wall.
+void begin_scene()
+{
+    clear_scene();
     MeshData ground = mesh_plane(12.0f, 1.0f);
     for (Vertex& v : ground.vertices) v.uv = {v.position.x / 1.5f, v.position.z / 1.5f};
     MeshData wall = box({10.0f, 2.5f, 0.1f});
@@ -238,6 +247,46 @@ bool write_moving_scene(const std::filesystem::path& dir)
     return finish_scene(dir, "moving_scene", json);
 }
 
+// Two lamps, one of which moves. No textures, no sun: whatever is seen came
+// from them.
+bool write_moving_lamps(const std::filesystem::path& dir)
+{
+    clear_scene();
+    add_mesh(mesh_plane(6.0f, 1.0f), 0);
+    add_mesh(box({6.0f, 2.5f, 0.1f}), 0);
+    add_mesh(mesh_sphere(0.3f, 32, 16), 1);
+    add_mesh(box({0.3f, 0.05f, 0.3f}), 2);
+    add_mesh(box({0.3f, 0.05f, 0.3f}), 3);
+    std::string json = R"({
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
+  "extensionsUsed": ["KHR_materials_emissive_strength"],
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1, 2, 3, 4]}],
+  "nodes": [
+    {"name": "floor", "mesh": 0},
+    {"name": "wall", "mesh": 1, "translation": [0, 1.25, -3.05]},
+    {"name": "ball", "mesh": 2, "translation": [0.3, 0.3, -2.2]},
+    {"name": "still lamp", "mesh": 3, "translation": [-0.8, 1.2, -2]},
+    {"name": "sliding lamp", "mesh": 4, "translation": [0, 1.2, -2]}
+  ],
+  "materials": [
+    {"name": "grey", "pbrMetallicRoughness": {"baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "metal", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.85, 0.8, 1], "metallicFactor": 1, "roughnessFactor": 0.3}},
+    {"name": "warm", "emissiveFactor": [1, 0.7, 0.4], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 6}},
+     "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "bluish", "emissiveFactor": [0.4, 0.7, 1], "extensions": {"KHR_materials_emissive_strength": {"emissiveStrength": 6}},
+     "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+  ],
+)";
+    const int seconds = add_floats({0, 2, 4}, 1), slide = add_floats({0, 1.2f, -2, 1.6f, 1.2f, -2, 0, 1.2f, -2}, 3);
+    json += std::format(R"(  "animations": [{{
+    "samplers": [{{"input": {}, "output": {}}}],
+    "channels": [{{"sampler": 0, "target": {{"node": 4, "path": "translation"}}}}]
+  }}],
+)", seconds, slide);
+    return finish_scene(dir, "moving_lamps", json);
+}
+
 // Boxes and balls in a square, 10 x 10. Each row is a node that rises and
 // sinks; each thing in it turns by itself.
 bool write_crowd(const std::filesystem::path& dir, int count)
@@ -306,7 +355,7 @@ int main(int argc, char** argv)
     }
     const std::filesystem::path dir = argv[1];
     if (crowd) return write_crowd(dir, count) ? 0 : 1;
-    if (!write_moving_scene(dir)) return 1;
+    if (!write_moving_scene(dir) || !write_moving_lamps(dir)) return 1;
 
     begin_scene();
     add_mesh(box({0.16f, 3.0f, 0.16f}), 2);

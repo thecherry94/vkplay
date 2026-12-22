@@ -269,28 +269,39 @@ static void test_choices()
     other.keys(0, "translation", t2, v2).keys(-1, "translation", t2, v2).keys(1, "pointer", t2, v2).clip("odd");
     CHECK(other.load(m) && m.moving_instances == 0 && says("is ignored") && says("'odd'"));
     CHECK(close_to(m.instances[0].world[3], {3, 0, 0, 1}));
-    // Many objects with many keys do not take long.
-    MovingFile many;
-    many.nodes = R"({"mesh":0})";
-    many.scene = "0";
-    std::vector<float> times, places;
-    for (int i = 0; i < 100000; ++i) times.push_back(static_cast<float>(i)), places.insert(places.end(), {0, static_cast<float>(i), 0});
-    const int long_t = many.floats(times, 1), long_v = many.floats(places, 3);
-    for (int i = 1; i < 300; ++i) {
-        many.nodes += R"(,{"mesh":0})";
-        many.scene += std::format(",{}", i);
-        many.keys(i, "translation", long_t, long_v);
-    }
-    many.clip("many");
-    CHECK(many.load(m) && m.moving_instances == 299);
-    CHECK(m.animation.times.size() == 100000 && m.animation.values.size() == 100000);   // shared, as in the file
-    std::vector<NodePose> poses;
-    std::vector<glm::mat4> worlds;
-    const auto start = std::chrono::steady_clock::now();
-    for (int i = 0; i < 100; ++i) animation_worlds(m.animation, 777.7 * i, poses, worlds);
-    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / 100;
-    std::printf("299 moving nodes, 100000 keys: %.1f us per frame\n", us);
-    CHECK(us < 2000);
+    // Many keys cost hardly more than a few: looking at each of them would
+    // take thousands of times as long. Compared with each other, because a
+    // limit in microseconds would judge the machine and the build.
+    const auto time_for = [&](int keys) {
+        MovingFile many;
+        many.nodes = R"({"mesh":0})";
+        many.scene = "0";
+        std::vector<float> times, places;
+        for (int i = 0; i < keys; ++i) times.push_back(static_cast<float>(i)), places.insert(places.end(), {0, static_cast<float>(i), 0});
+        const int all_times = many.floats(times, 1), all_places = many.floats(places, 3);
+        for (int i = 1; i < 300; ++i) {
+            many.nodes += R"(,{"mesh":0})";
+            many.scene += std::format(",{}", i);
+            many.keys(i, "translation", all_times, all_places);
+        }
+        many.clip("many");
+        CHECK(many.load(m) && m.moving_instances == 299);
+        const size_t stored = static_cast<size_t>(keys);
+        CHECK(m.animation.times.size() == stored && m.animation.values.size() == stored);   // shared, as in the file
+        std::vector<NodePose> poses;
+        std::vector<glm::mat4> worlds;
+        double best = 1e30;                    // of several: whatever else runs only makes it slower
+        for (int n = 0; n < 20; ++n) {
+            const auto start = std::chrono::steady_clock::now();
+            // Late in the animation, where many keys lie before the right one.
+            for (int i = 0; i < 5; ++i) animation_worlds(m.animation, (0.9 + 0.001 * (n + i)) * (keys - 1), poses, worlds);
+            best = std::min(best, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / 5);
+        }
+        std::printf("299 moving nodes, %d keys: %.1f us per frame\n", keys, best);
+        return best;
+    };
+    const double few = time_for(2), many = time_for(100000);
+    CHECK(many < 20 * few);
 }
 
 static void test_damaged()

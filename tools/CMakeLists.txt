@@ -45,7 +45,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     endforeach()
 endif()
 
-# assets/models/motion_scene.*, moving_scene.*
+# assets/models/motion_scene.*, moving_scene.*, moving_lamps.*
 add_executable(make_motion_scene make_motion_scene.cpp)
 target_link_libraries(make_motion_scene PRIVATE vkplay_base stb)
 
