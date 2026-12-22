@@ -591,7 +591,7 @@ void check_moving(Gpu& gpu, const ModelData& data)
         const uint32_t slot = frame++ % kFramesInFlight;
         const bool ran = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             loaded.tlas = accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown);
-            if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model)) loaded.tlas = VK_NULL_HANDLE;
+            if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model, {})) loaded.tlas = VK_NULL_HANDLE;
         });
         if (!ran || !loaded.tlas) {
             std::printf("FAIL moving scene: cannot move things to %.2f s\n", time);

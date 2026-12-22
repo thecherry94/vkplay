@@ -62,7 +62,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
         add_test(NAME night_alley_check_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley.gltf ${alley}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()
-    foreach(damage lamp_moves jump hurry collision meeting)
+    foreach(damage lamp_wanders lamp_grows jump hurry collision meeting)
         add_test(NAME night_alley_moves_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
     endforeach()

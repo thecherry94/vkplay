@@ -143,8 +143,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `lights` (1): every surface aims at a lamp on purpose (`light_list.h`), weighed against finding
   it by chance; `rt_light_candidates` (4) points are looked at first at the visible surface,
   `rt_later_candidates` (1) at later ones; `light_candidates` for `renderer=1`. `light_regions`
-  (on with `renderer=2`): close lamps first, from a table per region. Lamps on things that move are
-  not in the list and are found by chance: let nothing that glows move. Mistakes 80-83, 109, 140, 141.
+  (on with `renderer=2`): close lamps first, from a table per region. Lamps may sway around their
+  place (in our scenes within 30 cm, same size); one that travels keeps its right light but gets
+  noisier, since the regions are made once. Mistakes 80-83, 109, 140, 141.
 - What `fast` means in real time is `kFastRealtime`: it adds `fast_roulette`, `fast_later_ray` (sun and
   lamp share a ray after a bounce) and `fast_visible_ray` (sky and lamp do at the visible surface).
 - `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
@@ -486,7 +487,7 @@ From motion and TAA (step 5):
 
 From the real-time paths (step 5):
 
-- Lamps that move are found by chance and light no fog. Reservoirs were measured and not built: even
+- With our own denoiser the light of a moving lamp lags behind. Reservoirs were measured and not built: even
   perfect lamp light would hardly calm the picture (`docs/superpowers/research/restir-plan.md`).
   Lost light: 2-3 % with three surfaces per path.
 - Fog: surfaces are lit as if the air were clear, light is scattered once, mirrors show none.

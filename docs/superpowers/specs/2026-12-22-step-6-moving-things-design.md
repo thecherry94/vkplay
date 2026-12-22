@@ -79,6 +79,14 @@ picture to the bit.
 ## Non-goals
 
 Skins, morph targets, choosing or blending clips, animated cameras, motion of
-what is seen in a mirror. Lamps that can move are found by chance only: the
-list of lamps is made once and holds places in the world, so they are left out
-of it (mistake 109 leaves them in), and do not make fog glow.
+what is seen in a mirror.
+
+## Lamps that move (added later the same day)
+
+The end of the list of lamps is written anew each frame, as the end of the
+table of instances is: corners where they are now, and the chance per square
+metre from the table's chance and today's area. The tables stay. One more copy
+between the same two barriers, no change to a shader, nothing at all where
+nothing that glows moves. A step costs the CPU about 27 ns per triangle
+(measured while other programs kept it busy).
+Mistake 109 leaves the lamps where the file has them.

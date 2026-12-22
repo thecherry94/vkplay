@@ -103,18 +103,13 @@ int main(int argc, char** argv)
     }
     static Scene scene;
     if (!load(argv[1], scene)) return 1;
-    move(scene, set["time"], true);
+    move(scene, set["time"], true, static_cast<uint32_t>(set["break"]));
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const glm::mat4 view = camera_view(pose);
     const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
-    const LightListData lights = light_list_build(scene.data, set["break"] == kBreakMovingLamps);
-    const std::string problem = light_list_problem(scene.data, lights);
-    if (!problem.empty()) {
-        std::printf("the list of lights is wrong: %s\n", problem.c_str());
-        return 1;
-    }
+    const LightListData& lights = scene.lights;
     const LightRegionsData region_data = light_regions_build(lights, scene.data);
     if (const std::string wrong = light_regions_problem(lights, region_data); !wrong.empty()) {
         std::printf("the regions of the lights are wrong: %s\n", wrong.c_str());

@@ -84,18 +84,26 @@ light that wavers by 2.3 % still changes by 1.3 % from frame to frame, instead
 of 0.8 % without the comparison. Our denoiser does not need this: in the
 same shadow its light is within 7 % of the truth.
 
-**Fog** looks only at the lamps in the list. A lamp that moves is found by
-chance on surfaces, but the fog's rays do not ask what they hit: it does not
-make the fog glow. And the fog's memory of up to 32 frames asks only whether there was as much
+**Fog.** Its memory of up to 32 frames asks only whether there was as much
 fog. Where a moving thing cuts a beam of light, the dark part of the beam follows
 late.
 
-**Lamps that move** are not chosen on purpose. The [list of
-lamps](../05-real-time/06-choosing-lamps.md) holds their corners as places in the world and is made once, so
-a lamp that has moved on would still be aimed at where it was. We leave out
-everything that can move. Nothing else is needed: whoever hits a lamp that is
-not in the list counts all of its light. Such lamps are found by chance, and
-are as noisy as all lamps were before there was a list.
+**Lamps that move.** Paths choose lamps from a [list](../05-real-time/06-choosing-lamps.md)
+that holds their corners as places in the world. For a lamp that has moved on, rays would
+still be sent to where it was. So the corners must follow. Moving instances are the last ones
+of the scene, and the list is in the order of the instances: what moves is the end of the
+list, in one piece. It is worked out anew in every frame and travels to the GPU with the
+places of the things.
+
+How often a lamp is chosen is in a table, and the table stays. But every weight asks for
+the chance *per square metre*. A lamp that grows to twice its area is chosen as often as before,
+so each square metre of it half as often. That number is worked out anew as well. A lamp that has
+shrunk to nothing gets 0, and nobody takes it.
+
+What the table knows about *near* lamps gets older: each region of the scene prefers
+the lamps that were close to it when the scene was loaded. For a lantern in the wind that stays
+true. Where a lamp has travelled across the room, the choice only fits less well. The light
+is right all the same, because whoever weighs asks the same table as whoever chooses.
 
 ## In our code
 
@@ -123,6 +131,10 @@ The denoiser does the same with planes, and follows mirror images:
 {{code: src/base/shaders/denoise.slang#mirror-history}}
 
 {{code: src/base/shaders/denoise.slang#mirror-motion}}
+
+The end of the list of lamps, where it is now:
+
+{{code: src/base/moving.cpp#moving-lamps-step}}
 
 ## Checking it
 
@@ -282,15 +294,18 @@ thought, they gave a picture of two lamps, one of which had slid away, with
 35 % too much light. Rays were aimed at the place where that lamp had been,
 found nothing in the way, and brought its light. Others met the lamp by chance
 where it was now, and brought it again, a little weaker, because somebody
-seemed to be aiming at it already.
+seemed to be aiming at it already. For a day the way out was to leave all lamps that can
+move out of the list. Whoever hits a lamp that is not in it counts all of its light, so the
+picture was right, and as noisy as before there was a list. With the corners brought up to
+date, one path has 14 times less variance in this scene (0.52 instead of 7.4).
 
 **The last look was needed after all.** Later the last surface of a path learned to
 ask the list for a lamp instead of sending one more ray
 ([One ray for all lights](../05-real-time/11-one-ray-for-all-lights.md)). That spares
 the only ray that could have met a lamp that moves. With two surfaces per path, 3.9 %
 of the light in the scene with two lamps were gone. Neither change was wrong
-by itself, and git merged them without a word. The switch is now off wherever
-something that glows can move.
+by itself, and git merged them without a word. (The switch is gone for another reason:
+it made bright dots beside lamps.)
 
 **Stripes in the wrong direction.** Water that sinks takes its picture along,
 twice as far. The test for that said that the correction made things worse:

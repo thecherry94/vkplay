@@ -2,7 +2,7 @@
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
 //   check_night_alley <night_alley_moving.gltf> moves [--catch what]
 //   what: leak, inside_out, coplanar, texture, lamp, water, crowd
-//         and for "moves": lamp_moves, jump, hurry, collision, meeting
+//         and for "moves": lamp_wanders, lamp_grows, jump, hurry, collision, meeting
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
 // have room. Besides: few lamps, umbrellas that touch their rope and nothing
@@ -109,6 +109,33 @@ bool is_umbrella(const NodeData& n)
     return at.y > 4 && std::abs(at.x) < 1.65f && at.z < -5 && at.z > -15;
 }
 
+// The poses that move lamps, in the order of the file.
+std::vector<uint32_t> lamp_poses(const ModelData& m)
+{
+    std::vector<uint32_t> poses;
+    for (const NodeData& node : m.nodes) {
+        bool lamp = false;
+        for (uint32_t i = 0; i < m.meshes[node.mesh].primitive_count; ++i) lamp |= m.materials[m.primitives[m.meshes[node.mesh].first_primitive + i].material].emissive != vec3(0);
+        uint32_t moving = lamp ? node.moving : kNoNode;
+        while (moving != kNoNode && m.animation.nodes[moving].pose == kNoNode) moving = m.animation.nodes[moving].parent;
+        if (moving != kNoNode) poses.push_back(m.animation.nodes[moving].pose);
+    }
+    return poses;
+}
+
+// Another animation for the first of them: `by` more in x after 12 seconds, and back after 24.
+bool move_a_lamp(ModelData& m, KeyTarget target, float by)
+{
+    AnimationData& data = m.animation;
+    const std::vector<uint32_t> poses = lamp_poses(m);
+    if (poses.empty()) return false;
+    const NodePose& rest = data.rest[poses[0]];
+    data.clips.push_back({"mistake", 24, {{poses[0], target, KeyStep::Linear, static_cast<uint32_t>(data.times.size()), 3, static_cast<uint32_t>(data.values.size())}}});
+    data.times.insert(data.times.end(), {0.0f, 12.0f, 24.0f});
+    for (const float more : {0.0f, by, 0.0f}) data.values.push_back(glm::vec4((target == KeyTarget::Scale ? rest.scale : rest.translation) + vec3(more, 0, 0), 0));
+    return true;
+}
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -135,8 +162,10 @@ bool damage(ModelData& m, const std::string& what)
         for (uint32_t i = 0; i < m.meshes[one->mesh].primitive_count; ++i) m.instances[one->first_instance + i].world = one->world;
     } else if (m.moving_instances == 0) {
         return false;
-    } else if (what == "lamp_moves") {
-        m.materials[m.primitives[m.instances.back().primitive].material].emissive = glm::vec3(1);
+    } else if (what == "lamp_wanders") {   // half a metre to the side and back
+        return move_a_lamp(m, KeyTarget::Translation, 0.5f);
+    } else if (what == "lamp_grows") {     // to 1.2 times its width and back
+        return move_a_lamp(m, KeyTarget::Scale, 0.2f);
     } else if (what == "jump") {   // the last key is missing
         for (AnimationClip& clip : m.animation.clips) {
             for (AnimationChannel& c : clip.channels) --c.key_count;
@@ -151,9 +180,10 @@ bool damage(ModelData& m, const std::string& what)
         }
     } else if (what == "collision") {   // everything that moves stands half a metre further down
         for (NodePose& pose : m.animation.rest) pose.translation.y -= 0.5f;
-    } else if (what == "meeting") {   // the last thing that moves is where the first is
-        const auto first = std::find_if(m.nodes.begin(), m.nodes.end(), [](const NodeData& n) { return n.moving != kNoNode; });
-        m.animation.rest[m.nodes.back().moving].translation = m.animation.rest[first->moving].translation;
+    } else if (what == "meeting") {   // one lantern hangs 20 cm beside the next
+        const std::vector<uint32_t> lamps = lamp_poses(m);
+        if (lamps.size() < 2) return false;
+        m.animation.rest[lamps[0]].translation = m.animation.rest[lamps[1]].translation + vec3(0, 0, 0.2f);
     } else {
         return false;
     }
@@ -177,7 +207,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
         log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd]\n"
-                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_moves|jump|hurry|collision|meeting]");
+                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_wanders|lamp_grows|jump|hurry|collision|meeting]");
         return 2;
     }
     const bool moves = std::string(argv[2]) == "moves";   // the same scene; only what is new about it
@@ -187,7 +217,7 @@ int main(int argc, char** argv)
     if (!catch_what.empty() && !damage(model, catch_what)) return 2;
 
     if (moves) {
-        check_moves(model, {0.5f, 25.0f});
+        check_moves(model, {0.5f, 25.0f, 0.3f, 7 + 5});   // lanterns, strings of bulbs
         return verdict(catch_what);
     }
     const RayScene scene = ray_scene_build(model);

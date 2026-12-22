@@ -90,9 +90,9 @@ path_judge(path_gpu_moving_break_104_is_caught WRONG same gpu:moving gpu:moving_
 path_judge(path_gpu_moving_as_on_cpu ok same cpu:moving gpu:moving_fast)
 
 # Two lamps, one of which has slid away from where the file has it. Whether
-# paths choose lamps or find them by chance, the light is the same. Lamps that
-# move are not in the list of base/light_list.h; 109: they are, at their first
-# place, so light comes from where there is nothing.
+# paths choose lamps or find them by chance, the light is the same. 109: the
+# list of base/light_list.h has it at its first place, so light comes from where
+# there is nothing.
 set(PATH_LAMPS "moving_lamps;0,1.1,1,0,-10")
 set(two_lamps time=1.3 sky=0 sun_strength=0 bounces=3 samples=256 exposure=1)
 path_picture(moving_lamps_chance PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=1 lights=0)

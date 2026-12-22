@@ -138,14 +138,12 @@ bool glows(const MaterialData& m)
 }   // namespace
 
 // book-begin: build
-LightListData light_list_build(const ModelData& data, bool also_moving)
+LightListData light_list_build(const ModelData& data)
 {
     LightListData list;
     uint64_t count = 0;
-    // Those that can move are the last ones.
-    const size_t choosable = data.instances.size() - (also_moving ? 0 : std::min<size_t>(data.moving_instances, data.instances.size()));
-    for (size_t number = 0; number < choosable; ++number) {
-        const Primitive& p = data.primitives[data.instances[number].primitive];
+    for (const Instance& instance : data.instances) {
+        const Primitive& p = data.primitives[instance.primitive];
         if (glows(data.materials[p.material])) count += p.index_count / 3;
     }
     if (count == 0) return list;
@@ -163,7 +161,7 @@ LightListData light_list_build(const ModelData& data, bool also_moving)
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
         const MaterialData& m = data.materials[p.material];
-        list.first.push_back(number < choosable && glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
+        list.first.push_back(glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
         if (list.first.back() == kNoLight) continue;
 
         const size_t texture = static_cast<size_t>(std::max(m.tex_emissive, 0));
@@ -488,16 +486,16 @@ std::string light_regions_problem(const LightListData& list, const LightRegionsD
     return "";
 }
 
-void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool also_moving)
+LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out)
 {
-    const LightListData list = light_list_build(data, also_moving);
+    LightListData list = light_list_build(data);
     const std::string problem = light_list_problem(data, list);
     if (!problem.empty()) {
         // Right pictures all the same, only noisier.
         log_error("the list of lights is wrong and not used: {}", problem);
-        return;
+        return {};
     }
-    if (list.lights.empty()) return;
+    if (list.lights.empty()) return {};
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const auto upload = [&](const auto& items, GpuBuffer& buffer) {
         return buffer_create_with_data(gpu, usage, items.data(), items.size() * sizeof(items[0]), buffer);
@@ -505,7 +503,7 @@ void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool als
     if (!upload(list.lights, out.lights) || !upload(list.table, out.table) || !upload(list.first, out.first)) {
         log_warn("no memory for the list of lights, paths find lamps by chance");
         light_list_destroy(gpu, out);
-        return;
+        return {};
     }
     out.count = static_cast<uint32_t>(list.lights.size());
     log_info("{} glowing triangles to choose from", out.count);
@@ -514,7 +512,7 @@ void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool als
     const LightRegionsData regions = light_regions_build(list, data);
     if (const std::string wrong = light_regions_problem(list, regions); !wrong.empty()) {
         log_error("the regions of the lights are wrong and not used: {}", wrong);
-        return;
+        return list;
     }
     bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&
               upload(regions.slots, out.slots);
@@ -526,10 +524,11 @@ void light_list_create(Gpu& gpu, const ModelData& data, LightList& out, bool als
     if (!ok) {
         log_warn("no memory for the regions of the lights, going on without");
         for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
-        return;
+        return list;
     }
     log_info("in {} groups, for {} x {} x {} regions of {:.2f} m, {:.1f} MiB", regions.groups.size(), regions.size.x, regions.size.y, regions.size.z,
              1 / regions.per_metre, static_cast<double>(regions.slots.size() * sizeof(RegionSlot)) / (1024.0 * 1024.0));
+    return list;
 }
 
 LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)
