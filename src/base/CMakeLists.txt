@@ -4,7 +4,9 @@ add_library(vkplay_base STATIC
     accel_plan.cpp
     app.cpp
     assets.cpp
+    auto_exposure.cpp
     benchmark.cpp
+    bloom.cpp
     buffer.cpp
     camera.cpp
     camera_path.cpp
@@ -153,7 +155,7 @@ add_subdirectory(tests/denoiser)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang)
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -174,6 +176,27 @@ foreach(test pbr pbr_sample)
     add_test(NAME ${test}_on_cpu COMMAND test_${test} --cpu)
     set_tests_properties(${test}_on_cpu PROPERTIES TIMEOUT 120)
 endforeach()
+
+# ---- Between the scene and the eye --------------------------------------------
+# On the CPU first; the GPU is then compared with it.
+foreach(test bloom auto_exposure)
+    add_executable(test_${test} tests/test_${test}.cpp)
+    target_link_libraries(test_${test} PRIVATE vkplay_base)
+    add_dependencies(test_${test} base_shaders)
+    add_test(NAME ${test}_on_cpu COMMAND test_${test} --cpu)
+    add_test(NAME gpu_${test} COMMAND test_${test})
+    set_tests_properties(${test}_on_cpu PROPERTIES FIXTURES_SETUP ${test}_on_cpu TIMEOUT 240)
+    set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 120
+        FIXTURES_REQUIRED ${test}_on_cpu WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endforeach()
+vkplay_shader_on_cpu(test_bloom shaders/bloom.slang cs_bloom_down cs_bloom_up)
+vkplay_shader_on_cpu(test_auto_exposure shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
+# What the camera makes of light from a .pfm file, to look at and to compare
+# the renderer with.
+add_executable(camera_on_cpu tests/camera_on_cpu.cpp)
+target_link_libraries(camera_on_cpu PRIVATE vkplay_base)
+vkplay_shader_on_cpu(camera_on_cpu shaders/bloom.slang cs_bloom_down cs_bloom_up)
+vkplay_shader_on_cpu(camera_on_cpu shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
 
 # What Ray Reconstruction is told about the surfaces, without a GPU.
 add_executable(test_guides tests/test_guides.cpp)

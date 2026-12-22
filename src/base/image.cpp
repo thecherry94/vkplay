@@ -214,3 +214,18 @@ bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u, VkSam
     return true;
 }
 // book-end: sampler
+
+bool picture_sampler_create(Gpu& gpu, VkSampler& out)
+{
+    const VkSamplerCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+        .magFilter = VK_FILTER_LINEAR,
+        .minFilter = VK_FILTER_LINEAR,
+        .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    };
+    if (vkCreateSampler(gpu.device, &info, nullptr, &out) == VK_SUCCESS) return true;
+    log_error("cannot create a sampler for pictures");
+    return false;
+}

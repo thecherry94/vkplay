@@ -446,7 +446,9 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &accel,
-        .features = {.samplerAnisotropy = VK_TRUE, .textureCompressionBC = offered_features.textureCompressionBC},
+        // The extended formats: every Vulkan 1.4 device has them (B10G11R11 in bloom.slang).
+        .features = {.samplerAnisotropy = VK_TRUE, .textureCompressionBC = offered_features.textureCompressionBC,
+                     .shaderStorageImageExtendedFormats = VK_TRUE},
     };
     // book-end: device-features
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));

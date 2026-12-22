@@ -16,7 +16,7 @@ struct PassTime {
 };
 
 struct GpuTimers {
-    static constexpr uint32_t kMaxPasses = 16;
+    static constexpr uint32_t kMaxPasses = 24;
 
     VkDevice device = VK_NULL_HANDLE;
     VkQueryPool pools[kFramesInFlight] = {};         // two timestamps per pass

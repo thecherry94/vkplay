@@ -1,0 +1,50 @@
+# Bloom and automatic exposure in the renderer. Included from CMakeLists.txt.
+# bloom_on_cpu and auto_exposure_on_cpu test the shaders without a GPU,
+# gpu_bloom and gpu_auto_exposure the modules by themselves; here the question
+# is whether they are connected correctly. camera_on_cpu calculates from the
+# renderer's light what its picture has to be.
+set(lens_scene --scene model --validate --camera ${MODEL_POSE} --size 1283x717)
+vkplay_run_test(lens_gpu_light CODE 0 ARGS ${lens_scene} --screenshot ${TEST_OUT}/lens_gpu_light.pfm)
+set_tests_properties(lens_gpu_light PROPERTIES FIXTURES_SETUP lens_gpu_light)
+# lens_test(<name> <renderer's settings> <camera_on_cpu's arguments> [WRONG])
+function(lens_test name settings arguments)
+    list(TRANSFORM settings PREPEND "--set;")
+    vkplay_run_test(lens_gpu_${name} CODE 0 ARGS ${lens_scene} ${settings} --screenshot ${TEST_OUT}/lens_gpu_${name}.png)
+    add_test(NAME lens_gpu_${name}_content COMMAND camera_on_cpu ${TEST_OUT}/lens_gpu_light.pfm ${arguments} --compare ${TEST_OUT}/lens_gpu_${name}.png)
+    set_tests_properties(lens_gpu_${name} PROPERTIES FIXTURES_SETUP lens_gpu_${name})
+    set_tests_properties(lens_gpu_${name}_content PROPERTIES FIXTURES_REQUIRED "lens_gpu_light;lens_gpu_${name}")
+    if(ARGN)
+        set_tests_properties(lens_gpu_${name}_content PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+    endif()
+endfunction()
+lens_test(off "bloom=0;auto_exposure=0" "")
+lens_test(bloom "bloom=0.1;bloom_width=0.7" "--bloom;0.1;--width;0.7")
+lens_test(auto "auto_exposure=1;exposure=0.5" "--auto;0.8;--exposure;0.5")
+lens_test(both "auto_exposure=1;exposure_strength=1;bloom=0.05" "--auto;1;--bloom;0.05")
+lens_test(break_110 "bloom=0.1;bloom_width=0.7;break=110" "--bloom;0.1;--width;0.7" WRONG)
+
+# Switched on and off again they leave no trace.
+vkplay_run_test(lens_gpu_was_on CODE 0 ARGS ${lens_scene} --frames 12 --set bloom=0.2@2 --set auto_exposure=1@3 --set bloom=0@6
+    --set auto_exposure=0@7 --screenshot ${TEST_OUT}/lens_gpu_was_on.png)
+add_test(NAME lens_gpu_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/lens_gpu_was_on.png ${TEST_OUT}/lens_gpu_off.png)
+set_tests_properties(lens_gpu_was_on PROPERTIES FIXTURES_SETUP lens_gpu_was_on)
+set_tests_properties(lens_gpu_leaves_no_trace PROPERTIES FIXTURES_REQUIRED "lens_gpu_was_on;lens_gpu_off")
+
+# After a cut to somewhere else the exposure is that of a fresh start, bit for
+# bit; not if it is not told (115).
+vkplay_run_test(lens_gpu_cut_fresh CODE 0 ARGS --scene model --validate --size 640x360 --camera 0,1.5,7,0,60 --frames 1
+    --set auto_exposure=1 --screenshot ${TEST_OUT}/lens_gpu_cut_fresh.png)
+foreach(mistake 0 115)
+    set(name lens_gpu_cut_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS --scene model --validate --size 640x360 --camera 0,1.5,7,0,-60 --path cut:7,0,1.5,7,0,60
+        --frames 8 --set auto_exposure=1 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+    add_test(NAME ${name}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/lens_gpu_cut_fresh.png)
+    set_tests_properties(${name} lens_gpu_cut_fresh PROPERTIES FIXTURES_SETUP lens_gpu_cut)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED lens_gpu_cut)
+endforeach()
+set_tests_properties(lens_gpu_cut_115_content PROPERTIES WILL_FAIL ON)
+
+# With an upscaler, and through every resize.
+vkplay_run_test(lens_gpu_selftest CODE 0 ARGS --scene model --validate --selftest --set upscaler=1 --set scale=0.6 --set bloom=0.05
+    --set auto_exposure=1)
+set_tests_properties(lens_gpu_selftest PROPERTIES RUN_SERIAL ON)

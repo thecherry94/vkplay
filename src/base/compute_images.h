@@ -24,6 +24,10 @@ bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLay
 // What earlier compute passes have written is visible to all that follow.
 void compute_barrier(VkCommandBuffer cmd);
 
+// The same between any stages, for everything they have written in memory.
+void memory_barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from_stage, VkAccessFlags2 written, VkPipelineStageFlags2 to_stage,
+                    VkAccessFlags2 use);
+
 // From UNDEFINED, forgetting the contents, to GENERAL. Waits for compute
 // passes that may still use the image.
 void image_to_general(VkCommandBuffer cmd, const GpuImage& image);

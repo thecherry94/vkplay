@@ -16,6 +16,7 @@
 // feature to gpu.cpp (device-features) first.
 constexpr uint32_t kSwitchedOn[] = {
     1,      // Shader: every GPU
+    49,     // StorageImageExtendedFormats: shaderStorageImageExtendedFormats
     4427,   // DrawParameters: shaderDrawParameters
     4472,   // RayQueryKHR: rayQuery
     5301,   // ShaderNonUniform: Vulkan 1.2 has it
