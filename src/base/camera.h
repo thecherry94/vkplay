@@ -30,6 +30,13 @@ glm::mat4 camera_view(const CameraPose& pose);
 // the top of the image. aspect = width / height.
 glm::mat4 camera_projection(float fov_y_degrees, float aspect, float near_plane = 0.1f);
 
+// The camera of one frame, as the frame loop remembers it for the next.
+struct CameraState {
+    glm::mat4 view = glm::mat4(1.0f);
+    glm::mat4 proj = glm::mat4(1.0f);
+    glm::vec3 position = {};
+};
+
 // "x,y,z,yaw,pitch", as --camera takes it and as the UI shows it. fov_y is
 // not part of it and is left as it is. Returns false, leaving pose untouched,
 // for anything else, including a pitch outside -90..90.

@@ -12,13 +12,14 @@
 #include <span>
 
 // book-begin: formats
-// 18 bytes per pixel, plus the HDR image.
+// 22 bytes per pixel, plus the HDR image.
 struct GBuffer {
     GpuImage depth;              // D32_SFLOAT: near / distance, 0 = nothing there
     GpuImage base_metal;         // R8G8B8A8_SRGB: base colour; alpha, which stays linear: metalness
     GpuImage normal;             // R16G16_SNORM: shading normal, octahedral
     GpuImage geometric_normal;   // R16G16_SNORM: the triangle's own normal, octahedral
     GpuImage rough_occlusion;    // R8G8_UNORM: roughness, occlusion
+    GpuImage motion;             // R16G16_SFLOAT: previous minus current position in pixels, y down, without jitter
 };
 
 constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
@@ -27,6 +28,7 @@ constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;
 // the HDR image, to which the lighting pass adds.
 constexpr VkFormat kGBufferColorFormats[] = {
     kHdrFormat, VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R16G16_SNORM, VK_FORMAT_R8G8_UNORM,
+    VK_FORMAT_R16G16_SFLOAT,
 };
 // book-end: formats
 
@@ -38,7 +40,10 @@ struct ViewRays {
     glm::vec4 camera;                 // xyz: position, w: distance of the near plane
     glm::vec4 right, down, forward;   // ray through (x, y), each -1..1: forward + x * right + y * down
     glm::uvec4 size;                  // xy: the image in pixels
+    glm::vec4 ahead;                  // the viewing direction; `forward` unless the projection is jittered
 };
+// proj may be jittered (base/motion.h): the rays then go where the picture was
+// really taken.
 ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camera_position, VkExtent2D extent);
 
 bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out);
@@ -48,7 +53,8 @@ void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer);
 // cleared to infinitely far, viewport and scissor set. Everything else,
 // `hdr` included, is undefined where nothing gets drawn. Afterwards the
 // G-buffer is readable by compute shaders and `hdr` is in GENERAL, for them
-// to read and write.
+// to read and write. The motion of the sky is written by sky_motion_draw
+// (base/motion.h). gbuffer_push does not bind the motion image.
 void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
 void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr);
 

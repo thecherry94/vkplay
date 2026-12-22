@@ -57,3 +57,7 @@
 
 1. [Light from everywhere](04-path-tracing/01-light-from-everywhere.md)
 2. [Following light](04-path-tracing/02-following-light.md)
+
+## Part 5 — Real time
+
+1. [Motion and history](05-real-time/01-motion-and-history.md)

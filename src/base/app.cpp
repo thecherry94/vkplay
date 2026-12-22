@@ -3,6 +3,7 @@
 #include "base/assets.h"
 #include "base/benchmark.h"
 #include "base/camera.h"
+#include "base/camera_path.h"
 #include "base/display_image.h"
 #include "base/gpu.h"
 #include "base/headless.h"
@@ -49,6 +50,10 @@ struct App {
     GpuTimers timers;
     std::filesystem::path assets;
     CameraPose camera;
+    CameraPath path;             // --path
+    CameraPose path_start;
+    CameraState previous;        // the camera of the frame recorded last
+    bool cut = true;             // the camera jumps to the next frame's pose
     double scene_time = 0.0;   // seconds
 
     Ui ui;
@@ -215,6 +220,9 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
     const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
     const glm::mat4 view = camera_view(app.camera);
     const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
+    const CameraState now = {view, proj, app.camera.position};
+    const bool cut = app.cut;
+    if (cut) app.previous = now;
 
     const uint32_t frame_timer = gpu_timer_begin(&app.timers, cmd, "frame");
     display_image_begin_frame(app.display, cmd);
@@ -232,7 +240,11 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
         .proj = proj,
         .view_proj = proj * view,
         .camera_position = app.camera.position,
+        .previous = app.previous,
+        .cut = cut,
     });
+    app.previous = now;
+    app.cut = false;
     gpu_timer_end(&app.timers, cmd, scene_timer);
     if (ui_on) {
         const uint32_t ui_timer = gpu_timer_begin(&app.timers, cmd, "ui");
@@ -244,6 +256,14 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
 }
 // book-end: frame
 
+// --path: puts the camera where it belongs in this frame.
+void follow_path(App& app, uint64_t index)
+{
+    if (app.path.kind == CameraPath::Kind::None) return;
+    app.camera = camera_path_pose(app.path, app.path_start, index);
+    if (camera_path_cuts(app.path, index)) app.cut = true;
+}
+
 // --screenshot: a fixed number of frames with a fixed time step, no window.
 bool run_headless(App& app)
 {
@@ -252,6 +272,7 @@ bool run_headless(App& app)
     const float dt = static_cast<float>(kFixedTimeStep);
     const bool ok = headless_run(app.gpu, frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
         gpu_timers_begin_frame(app.timers, cmd, slot);
+        follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
@@ -273,7 +294,7 @@ bool run_benchmark(App& app)
         log_error("cannot write '{}'", app.options.benchmark_path);
         return false;
     }
-    std::string settings;
+    std::string settings = app.options.path.empty() ? "" : "path=" + app.options.path;
     for (const Setting& s : app.options.settings) settings += std::format("{}{}={}", settings.empty() ? "" : " ", s.name, s.value);
 
     Benchmark benchmark;
@@ -281,6 +302,7 @@ bool run_benchmark(App& app)
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
         if (index == Benchmark::kWarmupFrames) start = Clock::now();
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
+        follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
@@ -296,7 +318,7 @@ bool run_benchmark(App& app)
                             {
                                 .gpu = app.gpu.name,
                                 .scene = app.options.scene,
-                                .camera = format_camera_pose(app.camera),
+                                .camera = format_camera_pose(app.path.kind == CameraPath::Kind::None ? app.camera : app.path_start),
                                 .model = path_text(path_from_text(app.options.model).filename()),
                                 .settings = settings,
                                 .build = std::string(kDebugBuild ? "debug" : "release") + (app.gpu.messenger ? "+validation" : ""),
@@ -462,6 +484,8 @@ bool apply_options(App& app)
     // and angles (already checked by the option parser).
     app.camera = app.scene.start_pose();
     if (!app.options.camera.empty()) parse_camera_pose(app.options.camera, app.camera);
+    if (!app.options.path.empty()) parse_camera_path(app.options.path, app.path);
+    app.path_start = app.camera;
     return true;
 }
 
@@ -519,6 +543,7 @@ int app_run(const Options& options, Scene& scene)
         .validate_required = options.validate,
         .present = !headless,
         .selector = options.gpu,
+        .dlss = true,   // enabled where offered; started only when a scene asks for it
     };
     Gpu gpu;
     bool ok = gpu_create(desc, gpu);

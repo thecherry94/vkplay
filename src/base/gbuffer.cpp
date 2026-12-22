@@ -12,9 +12,9 @@ constexpr VkPipelineStageFlags2 kDepthStages =
     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
 
 // Everything but depth, in the order of kGBufferColorFormats after the HDR image.
-std::array<const GpuImage*, 4> color_images(const GBuffer& g)
+std::array<const GpuImage*, 5> color_images(const GBuffer& g)
 {
-    return {&g.base_metal, &g.normal, &g.geometric_normal, &g.rough_occlusion};
+    return {&g.base_metal, &g.normal, &g.geometric_normal, &g.rough_occlusion, &g.motion};
 }
 
 bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, GpuImage& out)
@@ -50,12 +50,17 @@ ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camer
     // The camera's axes are the rows of the view matrix; the projection says
     // how far the image reaches along them, and where the near plane is.
     const glm::mat4 axes = glm::transpose(view);
+    const glm::vec4 right = glm::vec4(glm::vec3(axes[0]) / proj[0][0], 0.0f);
+    const glm::vec4 down = glm::vec4(glm::vec3(axes[1]) / proj[1][1], 0.0f);   // proj[1][1] is negative: the Y flip
+    const glm::vec4 ahead = glm::vec4(-glm::vec3(axes[2]), 0.0f);
     return {
         .camera = glm::vec4(camera_position, proj[3][2]),
-        .right = glm::vec4(glm::vec3(axes[0]) / proj[0][0], 0.0f),
-        .down = glm::vec4(glm::vec3(axes[1]) / proj[1][1], 0.0f),   // proj[1][1] is negative: the Y flip
-        .forward = glm::vec4(-glm::vec3(axes[2]), 0.0f),
+        .right = right,
+        .down = down,
+        // A jittered picture has its middle a little beside the viewing direction.
+        .forward = ahead + right * proj[2][0] + down * proj[2][1],
         .size = {extent.width, extent.height, 0, 0},
+        .ahead = ahead,
     };
 }
 // book-end: view-rays
@@ -66,13 +71,14 @@ bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out)
            target_create(gpu, extent, kGBufferColorFormats[1], false, out.base_metal) &&
            target_create(gpu, extent, kGBufferColorFormats[2], false, out.normal) &&
            target_create(gpu, extent, kGBufferColorFormats[3], false, out.geometric_normal) &&
-           target_create(gpu, extent, kGBufferColorFormats[4], false, out.rough_occlusion);
+           target_create(gpu, extent, kGBufferColorFormats[4], false, out.rough_occlusion) &&
+           target_create(gpu, extent, kGBufferColorFormats[5], false, out.motion);
 }
 
 void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer)
 {
     for (GpuImage* image : {&gbuffer.depth, &gbuffer.base_metal, &gbuffer.normal, &gbuffer.geometric_normal,
-                            &gbuffer.rough_occlusion}) {
+                            &gbuffer.rough_occlusion, &gbuffer.motion}) {
         image_destroy(gpu, *image);
     }
 }
@@ -90,9 +96,9 @@ void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
         image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     }
-    // And its tone mapping.
+    // And its tone mapping, or whatever enlarged it.
     image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 
     // Only depth is cleared. The rest is undefined where nothing was drawn,
     // and nothing reads it there.
@@ -107,7 +113,7 @@ void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& 
     };
     const VkRenderingAttachmentInfo colors[] = {
         color(hdr), color(gbuffer.base_metal), color(gbuffer.normal), color(gbuffer.geometric_normal),
-        color(gbuffer.rough_occlusion),
+        color(gbuffer.rough_occlusion), color(gbuffer.motion),
     };
     const VkRenderingAttachmentInfo depth = {
         .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,

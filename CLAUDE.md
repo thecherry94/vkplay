@@ -104,8 +104,14 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set renderer=1` traces paths: samples (default 64 in a screenshot, one
   per frame), bounces, seed, samples_per_frame, clamp, furnace. Limits on the
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
-- Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$"`. `path_on_cpu`
+- Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$" -E "_as_on_cpu$"`.
+  Leave the `-E` out and ctest also starts the GPU renders those tests compare
+  with; list with `-N` before running "CPU" tests beside GPU work. `path_on_cpu`
   runs the path tracer's own shader, translated to C++ by slangc.
+- `--set upscaler=N`: 0 none, 1 our own TAA with `scale` (render size,
+  0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
+  ultra performance); without DLSS our own takes over and the log says why.
+  `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
@@ -118,6 +124,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--camera x,y,z,yaw,pitch` places the camera (metres, degrees). Look at
   a scene from several sides before calling it right. The UI panel shows
   the current pose in the same form, so Philipp can hand over a view.
+- `--path <rule>` moves the camera by the same amount every frame of a
+  screenshot or benchmark (`orbit:0.3,4`, `move:x,y,z`, `turn:1`, or a jump:
+  `cut:7,x,y,z,yaw,pitch`); see `src/base/camera_path.h`.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -193,6 +202,11 @@ small module (plain structs, free functions); no structure ahead of need.
   compute in linear light; the display image encodes on write.
 - GLM matrices are copied to shaders unchanged: `slangc` runs with
   `-matrix-layout-column-major`, shaders write `mul(M, v)`.
+- Motion vectors: previous minus current position in render pixels, y down,
+  without jitter, from camera-relative positions. Passes before the upscaler
+  work at render size with a jittered projection; use `view.ahead`, not
+  `view.forward`, as the viewing direction. Jitter restarts after a cut.
+- History alternates per frame, not per frame slot.
 - Scenes light in HDR (`kHdrFormat`) and end with `tonemap_draw`.
 - Materials, instances, vertices are read through buffer addresses;
   textures come from one table by number, 0 = white / none.
@@ -291,7 +305,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
-| `src/base/pathtracer.*` | The reference path tracer and its work limits |
+| `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
+| `src/base/camera_path.*` | The scripted camera (`--path`) |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
@@ -309,7 +324,6 @@ Philipp wants a book that teaches every technique, generated later from
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
-| `tools/` | Small programs that produce committed files |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
@@ -367,6 +381,12 @@ From step 2:
 - The surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn (no occlusion culling).
+
+From motion and TAA (step 5):
+
+- Only the camera moves so far. Objects need their previous world matrix
+  (`where_it_was` in `motion.slang`) and their own previous depth.
+- Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From step 3:
 

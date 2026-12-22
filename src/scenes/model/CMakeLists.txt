@@ -153,3 +153,6 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp PRO
 add_executable(check_path check_path.cpp)
 target_link_libraries(check_path PRIVATE vkplay_base)
 include(path_tests.cmake)
+
+# ---- Motion and temporal anti-aliasing ----------------------------------------
+include(taa_tests.cmake)

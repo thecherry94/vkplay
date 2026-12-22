@@ -3,21 +3,28 @@
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/compute.h"
+#include "base/dlss.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/log.h"
 #include "base/model.h"
+#include "base/motion.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/taa.h"
 #include "base/tonemap.h"
+#include "base/upscaler.h"
 #include "base/vk_util.h"
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <exception>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace {
@@ -30,6 +37,8 @@ struct FrameData {
     ViewRays view;
     glm::vec4 to_sun, sun_light;
     glm::uvec4 options;
+    MotionCamera motion;
+    glm::vec4 jitter;   // xy: pixels, z: added to the texture level
 };
 
 // Must match Push in model.slang.
@@ -81,6 +90,23 @@ private:
     // The debug views show the G-buffer, whichever renderer is chosen.
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
 
+    // Upscaling: everything up to the light is drawn at `render_size()`, tone
+    // mapping happens at the size of the output.
+    struct Upscaling {
+        UpscalerKind kind = UpscalerKind::None;
+        int quality = 0;
+        float scale = 1.0f;
+        bool operator==(const Upscaling&) const = default;
+    };
+    Upscaling wanted_upscaling() const;
+    UpscalerKind upscaler() const { return kind_; }
+    VkExtent2D render_size() const { return hdr_.extent; }
+    bool start_dlss(VkExtent2D output, VkExtent2D& render);
+    bool prepare_upscaling(const SceneFrame& output);
+    SceneFrame at_render_size(const SceneFrame& output);
+    void add_motion(const SceneFrame& frame, FrameData& data);
+    const GpuImage& upscale(const SceneFrame& frame);
+
     Gpu* gpu_ = nullptr;
     TextureTable table_;
     GpuImage white_;
@@ -99,6 +125,17 @@ private:
     Tonemap tonemap_;
     PathTracer paths_;
     CameraPose start_;
+    SkyMotion sky_motion_;
+    Taa taa_;
+    std::unique_ptr<Upscaler> dlss_;   // started when first asked for
+    bool dlss_failed_ = false;         // then our own takes its place
+    Upscaling asked_;                  // what the images were made for
+    UpscalerKind kind_ = UpscalerKind::None;   // what is really used
+    GpuImage upscaled_;           // HDR, output size; exists while there is an upscaler
+    VkExtent2D output_size_ = {};
+    uint64_t since_cut_ = 0;      // frames; the jitter starts anew after a cut
+    glm::vec2 jitter_ = {}, previous_jitter_ = {};
+    glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
 
     // Settings, by panel or --set.
     float exposure_ = 0.0f;
@@ -119,6 +156,10 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     PathSettings path_settings() const;
+    int upscaler_ = 0;          // UpscalerKind
+    int quality_ = 1;           // UpscalerQuality, for DLSS
+    float scale_ = 1.0f;        // render size / output size, for our own upscaler
+    float mip_bias_ = 0.0f;     // on top of what the scale asks for
 };
 
 constexpr uint32_t kScreenshotSamples = 64;
@@ -186,7 +227,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return tonemap_create(gpu, init.target_format, tonemap_) && create_pipelines(gpu) && create_lighting(gpu) &&
+    return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
+           taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_);
 }
 
@@ -244,10 +286,30 @@ bool ModelScene::create_lighting(Gpu& gpu)
     return compute_pipeline_create(gpu, "lighting.spv", "cs_main", lighting_layout_, lighting_);
 }
 
-bool ModelScene::resize(Gpu& gpu, VkExtent2D extent)
+bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
 {
+    output_size_ = output;
+    since_cut_ = 0;
+    asked_ = wanted_upscaling();
+    kind_ = asked_.kind;
+    VkExtent2D extent = output;
+    if (kind_ == UpscalerKind::Dlss && !start_dlss(output, extent)) kind_ = UpscalerKind::Taa;
+    if (kind_ == UpscalerKind::Taa) {
+        const auto scaled = [&](uint32_t n) { return std::max(static_cast<uint32_t>(std::lround(static_cast<float>(n) * asked_.scale)), 1u); };
+        extent = {scaled(output.width), scaled(output.height)};
+    }
     image_destroy(gpu, hdr_);
+    image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
+    if (kind_ != UpscalerKind::None &&
+        (!image_create(gpu,
+                       {.extent = output,
+                        .format = kHdrFormat,
+                        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | kUpscalerOutputUsage},
+                       upscaled_) ||
+         (kind_ == UpscalerKind::Taa && !taa_resize(gpu, extent, output, taa_)))) {
+        return false;
+    }
     return image_create(gpu,
                         {.extent = extent,
                          .format = kHdrFormat,
@@ -277,8 +339,132 @@ uint32_t ModelScene::least_frames() const
     return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
 }
 
-void ModelScene::draw(const SceneFrame& frame)
+// ---- Upscaling ---------------------------------------------------------------
+// Deliberate mistakes (--set break=N) made here; the others are in
+// shaders/taa_core.slang and lighting.slang.
+constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47;
+
+ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
+    // The reference collects samples of its own and stays untouched.
+    if (upscaler_ == 0 || path_tracing()) return {};
+    if (upscaler_ == 2 && !dlss_failed_) return {UpscalerKind::Dlss, quality_, 1.0f};
+    return {UpscalerKind::Taa, 0, scale_};
+}
+
+// Sets DLSS up for this output size and says at which size to render. On
+// false there is no DLSS here, or not at this size.
+bool ModelScene::start_dlss(VkExtent2D output, VkExtent2D& render)
+{
+    if (!dlss_) {
+        std::string why_not;
+        dlss_ = dlss_create(*gpu_, why_not);
+        if (!dlss_) {
+            log_info("no DLSS, using our own upscaler: {}", why_not);
+            dlss_failed_ = true;
+            return false;
+        }
+    }
+    const auto quality = static_cast<UpscalerQuality>(quality_);
+    const VkExtent2D size = dlss_->render_size(output, quality);
+    if (size.width == 0 || !dlss_->resize(size, output, quality)) return false;
+    render = size;
+    return true;
+}
+
+// Settings change while frames are being drawn; the images follow here.
+bool ModelScene::prepare_upscaling(const SceneFrame& output)
+{
+    if (wanted_upscaling() != asked_) {
+        vkDeviceWaitIdle(gpu_->device);
+        if (!resize(*gpu_, output.extent)) return false;
+    }
+    if (output.cut) since_cut_ = 0;
+    return true;
+}
+
+// book-begin: render-size
+// The frame as the passes before the upscaler see it: smaller, and shifted
+// by a fraction of a pixel. Without an upscaler it is the frame itself.
+SceneFrame ModelScene::at_render_size(const SceneFrame& output)
+{
+    SceneFrame frame = output;
+    previous_jitter_ = since_cut_ == 0 ? glm::vec2(0) : jitter_;
+    jitter_ = {};
+    if (upscaler() == UpscalerKind::None) return frame;
+    frame.extent = render_size();
+    jitter_ = jitter_at(since_cut_, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width));
+    frame.proj = jittered_projection(output.proj, jitter_, frame.extent);
+    frame.view_proj = frame.proj * frame.view;
+    return frame;
+}
+// book-end: render-size
+
+void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
+{
+    CameraState now = {frame.view, frame.proj, frame.camera_position}, before = frame.previous;
+    if (break_ == kBreakJitterInMotion) {
+        before.proj = jittered_projection(before.proj, previous_jitter_, frame.extent);
+    } else {
+        // Undo the shift: motion is that of the scene alone.
+        now.proj[2][0] = now.proj[2][1] = 0.0f;
+    }
+    data.motion = motion_camera(now, before, frame.extent);
+    const float wanted_bias = kind_ == UpscalerKind::None ? 0.0f
+                              : kind_ == UpscalerKind::Dlss ? upscaler_mip_bias(frame.extent, output_size_)
+                                                            : upscaling_mip_bias(frame.extent.width, output_size_.width);
+    const float bias = break_ == kBreakNoMipBias ? 0.0f : wanted_bias;
+    data.jitter = {jitter_, std::clamp(bias + mip_bias_, -8.0f, 8.0f), 0.0f};
+    if (break_ == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
+    depth_terms_ = previous_depth_terms(data.motion, data.view);
+}
+
+// From the lit picture at render size to one at output size, both HDR.
+const GpuImage& ModelScene::upscale(const SceneFrame& frame)
+{
+    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
+                  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    // Last read by the previous frame's tone mapping.
+    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "upscale");
+    const UpscalerInputs inputs = {
+        .cmd = frame.cmd,
+        .color = &hdr_,
+        .depth = &gbuffer_.depth,
+        .motion = &gbuffer_.motion,
+        .output = &upscaled_,
+        .jitter = jitter_,
+        .exposure = exposure_,
+        .reset = since_cut_ == 0 && break_ != kBreakIgnoreCut,
+        .dt = frame.dt,
+    };
+    if (kind_ == UpscalerKind::Dlss) {
+        if (!dlss_->evaluate(inputs)) {
+            // One black frame; the next one is made by our own upscaler.
+            log_error("DLSS gave up; using our own upscaler");
+            dlss_failed_ = true;
+            const VkClearColorValue black = {};
+            const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+        }
+    } else {
+        taa_.mistake = static_cast<uint32_t>(break_);
+        taa_evaluate(taa_, inputs, depth_terms_);
+    }
+    gpu_timer_end(frame.timers, frame.cmd, timer);
+    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
+                  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    ++since_cut_;
+    return upscaled_;
+}
+
+void ModelScene::draw(const SceneFrame& output)
+{
+    if (!prepare_upscaling(output)) return;
+    const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
                               std::cos(azimuth) * std::cos(elevation)};
@@ -291,11 +477,16 @@ void ModelScene::draw(const SceneFrame& frame)
     // book-begin: renderers
     if (path_tracing()) trace_paths(frame, view, light);
     else rasterize(frame, view, light);
-    image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    const GpuImage* lit = &hdr_;
+    if (upscaler() == UpscalerKind::None) {
+        image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    } else {
+        lit = &upscale(frame);
+    }
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
-    tonemap_draw(tonemap_, frame.cmd, hdr_.view, frame.target, frame.extent, exposure_,
+    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
                  static_cast<ToneMapper>(tonemapper_));
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
@@ -320,7 +511,7 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
 
 void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light_in)
 {
-    const FrameData data = {
+    FrameData data = {
         .view_proj = frame.view_proj,
         .view = view,
         .to_sun = light_in.to_sun,
@@ -328,6 +519,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .options = {static_cast<uint32_t>(view_), rays_per_pixel(sun_size_, shadow_rays_, frame.extent),
                     static_cast<uint32_t>(break_), 0},
     };
+    add_motion(frame, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
 
@@ -335,6 +527,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
     gbuffer_begin(frame.cmd, gbuffer_, hdr_);
     draw_geometry(frame, frame_data);
+    sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
@@ -455,6 +648,13 @@ void ModelScene::ui()
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
+    ImGui::Combo("upscaler", &upscaler_, "none\0our own\0DLSS\0");
+    if (upscaler_ != 0) {
+        if (upscaler_ == 2 && !dlss_failed_) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
+        else ImGui::SliderFloat("render scale", &scale_, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        if (upscaler_ == 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
+        ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
+    }
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
@@ -484,12 +684,17 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "furnace") furnace_ = value != 0.0f;
+    else if (name == "upscaler") upscaler_ = std::clamp(static_cast<int>(value), 0, 2);
+    else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
+    else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
+    else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);
     else return false;
     return true;
 }
 
 void ModelScene::destroy(Gpu& gpu)
 {
+    dlss_.reset();   // before everything it was handed
     for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
@@ -502,6 +707,9 @@ void ModelScene::destroy(Gpu& gpu)
     lighting_set_layout_ = VK_NULL_HANDLE;
     pathtracer_destroy(gpu, paths_);
     tonemap_destroy(gpu, tonemap_);
+    sky_motion_destroy(gpu, sky_motion_);
+    taa_destroy(gpu, taa_);
+    image_destroy(gpu, upscaled_);
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);

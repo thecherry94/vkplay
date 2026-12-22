@@ -13,6 +13,7 @@ public struct ViewRays {
     public float4 down;         //   each from -1 to 1, is
     public float4 forward;      //   forward + x * right + y * down.
     public uint4 size;          // xy: the image in pixels
+    public float4 ahead;        // the viewing direction; `forward` unless the picture is jittered
 };
 
 // Set 1 of every pass that calls load_surface (gbuffer_push). Binding 5 is
@@ -75,9 +76,11 @@ public struct GBufferTargets {
     public float2 normal : SV_Target2;
     public float2 geometric_normal : SV_Target3;
     public float2 rough_occlusion : SV_Target4;
+    public float2 motion : SV_Target5;            // motion_vector in motion.slang
 };
 
-public GBufferTargets gbuffer_pack(Surface s, float3 geometric_normal, float occlusion, float3 emission)
+public GBufferTargets gbuffer_pack(Surface s, float3 geometric_normal, float occlusion, float3 emission,
+                                   float2 motion)
 {
     GBufferTargets o;
     o.light = float4(emission, 1);
@@ -85,6 +88,7 @@ public GBufferTargets gbuffer_pack(Surface s, float3 geometric_normal, float occ
     o.normal = oct_encode(s.n);
     o.geometric_normal = oct_encode(geometric_normal);
     o.rough_occlusion = float2(s.roughness, occlusion);
+    o.motion = motion;
     return o;
 }
 

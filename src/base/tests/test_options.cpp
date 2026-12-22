@@ -149,6 +149,14 @@ static void camera_malformed_is_an_error()
     CHECK(parse({"--camera", "1,2,3"}).error.find("1,2,3") != std::string::npos);
 }
 
+static void path_is_parsed()
+{
+    CHECK(parse({"--path", "turn:0.5", "--screenshot", "x.png"}).options.path == "turn:0.5");
+    CHECK(parse({"--path", "orbit:1,3", "--benchmark", "x.json"}).error.empty());
+    CHECK(!parse({"--path", "turn:0.5"}).error.empty());   // the person at the controls moves the camera
+    CHECK(parse({"--path", "sideways:1", "--screenshot", "x.png"}).error.find("sideways:1") != std::string::npos);
+}
+
 static void ui_and_assets_are_parsed()
 {
     CHECK(!parse({}).options.ui);
@@ -218,6 +226,7 @@ int main()
     scene_is_parsed();
     camera_is_parsed();
     camera_malformed_is_an_error();
+    path_is_parsed();
     ui_and_assets_are_parsed();
     benchmark_is_parsed();
     model_and_settings_are_parsed();

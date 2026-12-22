@@ -13,8 +13,8 @@ namespace {
 
 // Offsets as slangc lays the shader's structs out behind an address.
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
-static_assert(offsetof(PathFrame, options) == 112 && offsetof(PathFrame, vertices) == 144 &&
-              offsetof(PathFrame, counters) == 176 && offsetof(PathFrame, environment) == 184 && sizeof(PathFrame) == 240);
+static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
+              offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && sizeof(PathFrame) == 256);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {

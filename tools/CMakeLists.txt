@@ -40,3 +40,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
             COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
     endforeach()
 endif()
+
+# assets/models/motion_scene.*
+add_executable(make_motion_scene make_motion_scene.cpp)
+target_link_libraries(make_motion_scene PRIVATE vkplay_base stb)
