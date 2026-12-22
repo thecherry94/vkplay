@@ -17,3 +17,30 @@ vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathfast.slang cs_fast)
 # The type exists on GPUs only; the stand-in never looks at it.
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${CMAKE_CURRENT_BINARY_DIR}/pathfast_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+
+# The real-time path tracer and its denoiser in the same way, in a folder of
+# its own: it uses the renderer's own environment.slang.
+set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
+set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
+foreach(name pathtrace realtime_frame realtime_paths realtime_compose denoise)
+    list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
+endforeach()
+set(realtime_copies "")
+foreach(source ${realtime_sources})
+    get_filename_component(name ${source} NAME)
+    list(APPEND realtime_copies ${realtime_dir}/${name})
+endforeach()
+add_custom_command(OUTPUT ${realtime_copies}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${realtime_dir}
+    COMMAND ${CMAKE_COMMAND} -E copy ${realtime_sources} ${realtime_dir}
+    DEPENDS ${realtime_sources} VERBATIM)
+add_executable(realtime_on_cpu realtime_on_cpu.cpp)
+target_link_libraries(realtime_on_cpu PRIVATE vkplay_base)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuffer)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_compose)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
+foreach(name draw_gbuffer realtime_paths realtime_compose)
+    set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp PROPERTIES
+        COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+endforeach()
