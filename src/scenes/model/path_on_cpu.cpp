@@ -4,7 +4,7 @@
 //   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
 // Takes the model scene's settings that concern the path tracer and writes
 // what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
-// for finding mistakes in the shader before a GPU runs it, and afterwards for
+// `centred` (PathSettings) can be set only here. For finding mistakes in the shader before a GPU runs it, and afterwards for
 // telling mistakes of the shader from those of its surroundings.
 #include "base/camera.h"
 #include "base/image_io.h"
@@ -182,7 +182,7 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
-        {"sun_elevation", 36.39f}, {"exposure", 0.0f}};
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f}, {"centred", 0.0f}};
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
     VkExtent2D extent = {320, 180};
@@ -216,7 +216,7 @@ int main(int argc, char** argv)
                              std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                   .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
         .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
-        .limits = {set["clamp"], 0, 0, 0},
+        .limits = {set["clamp"], set["centred"], 0, 0},
         .vertices = address(scene.data.vertices),
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),

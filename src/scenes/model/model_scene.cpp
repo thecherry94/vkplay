@@ -4,8 +4,10 @@
 #include "base/assets.h"
 #include "base/compute.h"
 #include "base/dlss.h"
+#include "base/dlss_rr.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
+#include "base/guides.h"
 #include "base/hdr_readback.h"
 #include "base/log.h"
 #include "base/model.h"
@@ -89,8 +91,12 @@ private:
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    PathScene path_scene();
     // The debug views show the G-buffer, whichever renderer is chosen.
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
+    // Every frame a new picture for Ray Reconstruction, instead of one that
+    // gets better the longer nothing changes.
+    bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
 
     // Upscaling: everything up to the light is drawn at `render_size()`, tone
     // mapping happens at the size of the output.
@@ -98,16 +104,20 @@ private:
         UpscalerKind kind = UpscalerKind::None;
         int quality = 0;
         float scale = 1.0f;
+        bool paths = false;   // Ray Reconstruction of path-traced light: without it there is no upscaling at all
         bool operator==(const Upscaling&) const = default;
     };
     Upscaling wanted_upscaling() const;
     UpscalerKind upscaler() const { return kind_; }
     VkExtent2D render_size() const { return hdr_.extent; }
-    bool start_dlss(VkExtent2D output, VkExtent2D& render);
+    template <typename T>
+    bool start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool), const char* name,
+               bool& failed, VkExtent2D output, VkExtent2D& render);
     bool prepare_upscaling(const SceneFrame& output);
     SceneFrame at_render_size(const SceneFrame& output);
     void add_motion(const SceneFrame& frame, FrameData& data);
     const GpuImage& upscale(const SceneFrame& frame);
+    bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -131,6 +141,10 @@ private:
     Taa taa_;
     std::unique_ptr<Upscaler> dlss_;   // started when first asked for
     bool dlss_failed_ = false;         // then our own takes its place
+    std::unique_ptr<RayReconstruction> reconstruction_;   // the same
+    bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
+    Guides guides_;                    // its images exist while Ray Reconstruction is used
+    bool reflections_ = true;          // tell it how far away reflected things are
     Upscaling asked_;                  // what the images were made for
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
     GpuImage upscaled_;           // HDR, output size; exists while there is an upscaler
@@ -158,8 +172,9 @@ private:
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
     PathSettings path_settings() const;
+    PathSettings fresh_path_settings() const;
     int upscaler_ = 0;          // UpscalerKind
-    int quality_ = 1;           // UpscalerQuality, for DLSS
+    int quality_ = 1;           // UpscalerQuality, for DLSS and Ray Reconstruction
     float scale_ = 1.0f;        // render size / output size, for our own upscaler
     float mip_bias_ = 0.0f;     // on top of what the scale asks for
 };
@@ -231,7 +246,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
-           pathtracer_create(gpu, table_.layout, paths_);
+           pathtracer_create(gpu, table_.layout, paths_) && guides_create(gpu, table_.layout, guides_);
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -295,7 +310,11 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
     asked_ = wanted_upscaling();
     kind_ = asked_.kind;
     VkExtent2D extent = output;
-    if (kind_ == UpscalerKind::Dlss && !start_dlss(output, extent)) kind_ = UpscalerKind::Taa;
+    if (kind_ == UpscalerKind::RayReconstruction &&
+        !start(reconstruction_, dlss_rr_create, "DLSS Ray Reconstruction", reconstruction_failed_, output, extent)) {
+        kind_ = asked_.paths ? UpscalerKind::None : UpscalerKind::Dlss;
+    }
+    if (kind_ == UpscalerKind::Dlss && !start(dlss_, dlss_create, "DLSS", dlss_failed_, output, extent)) kind_ = UpscalerKind::Taa;
     if (kind_ == UpscalerKind::Taa) {
         const auto scaled = [&](uint32_t n) { return std::max(static_cast<uint32_t>(std::lround(static_cast<float>(n) * asked_.scale)), 1u); };
         extent = {scaled(output.width), scaled(output.height)};
@@ -303,6 +322,8 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
     image_destroy(gpu, hdr_);
     image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
+    guides_free_images(gpu, guides_);
+    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
                        {.extent = output,
@@ -334,8 +355,19 @@ PathSettings ModelScene::path_settings() const
     };
 }
 
+// One noisy picture of its own per frame, with other random numbers each time
+// and through the centres of the pixels: the jitter is in the projection.
+PathSettings ModelScene::fresh_path_settings() const
+{
+    PathSettings settings = path_settings_one_frame(path_settings(), hdr_.extent);
+    settings.seed = settings.seed * 0x10000u + static_cast<uint32_t>(since_cut_);
+    settings.centred = true;
+    return settings;
+}
+
 uint32_t ModelScene::least_frames() const
 {
+    if (fresh_paths()) return kRayReconstructionJitters;
     if (!path_tracing()) return 1;
     const PathSettings settings = path_settings();
     return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
@@ -344,7 +376,7 @@ uint32_t ModelScene::least_frames() const
 // The last frame's light, before exposure and tone mapping.
 bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
 {
-    if (!path_tracing()) {
+    if (!path_tracing() || fresh_paths()) {
         const GpuImage& lit = kind_ == UpscalerKind::None ? hdr_ : upscaled_;
         return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
     }
@@ -366,28 +398,32 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
-    // The reference collects samples of its own and stays untouched.
-    if (upscaler_ == 0 || path_tracing()) return {};
-    if (upscaler_ == 2 && !dlss_failed_) return {UpscalerKind::Dlss, quality_, 1.0f};
+    if (upscaler_ == 0) return {};
+    if (upscaler_ == 3 && !reconstruction_failed_) return {UpscalerKind::RayReconstruction, quality_, 1.0f, path_tracing()};
+    // Otherwise the reference collects samples of its own and stays untouched.
+    if (path_tracing()) return {};
+    if (upscaler_ >= 2 && !dlss_failed_) return {UpscalerKind::Dlss, quality_, 1.0f};
     return {UpscalerKind::Taa, 0, scale_};
 }
 
-// Sets DLSS up for this output size and says at which size to render. On
-// false there is no DLSS here, or not at this size.
-bool ModelScene::start_dlss(VkExtent2D output, VkExtent2D& render)
+// Sets one of NVIDIA's upscalers up for this output size and says at which
+// size to render. On false there is none here (`failed`), or not at this size.
+template <typename T>
+bool ModelScene::start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create)(Gpu&, std::string&, bool),
+                       const char* name, bool& failed, VkExtent2D output, VkExtent2D& render)
 {
-    if (!dlss_) {
+    if (!upscaler) {
         std::string why_not;
-        dlss_ = dlss_create(*gpu_, why_not);
-        if (!dlss_) {
-            log_info("no DLSS, using our own upscaler: {}", why_not);
-            dlss_failed_ = true;
+        upscaler = create(*gpu_, why_not, false);
+        if (!upscaler) {
+            log_info("no {}, doing without: {}", name, why_not);
+            failed = true;
             return false;
         }
     }
     const auto quality = static_cast<UpscalerQuality>(quality_);
-    const VkExtent2D size = dlss_->render_size(output, quality);
-    if (size.width == 0 || !dlss_->resize(size, output, quality)) return false;
+    const VkExtent2D size = upscaler->render_size(output, quality);
+    if (size.width == 0 || !upscaler->resize(size, output, quality)) return false;
     render = size;
     return true;
 }
@@ -413,7 +449,8 @@ SceneFrame ModelScene::at_render_size(const SceneFrame& output)
     jitter_ = {};
     if (upscaler() == UpscalerKind::None) return frame;
     frame.extent = render_size();
-    jitter_ = jitter_at(since_cut_, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width));
+    jitter_ = jitter_at(since_cut_, static_cast<float>(frame.extent.width) / static_cast<float>(output.extent.width),
+                        kind_ == UpscalerKind::RayReconstruction ? kRayReconstructionJitters : 1);
     frame.proj = jittered_projection(output.proj, jitter_, frame.extent);
     frame.view_proj = frame.proj * frame.view;
     return frame;
@@ -431,8 +468,8 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
     }
     data.motion = motion_camera(now, before, frame.extent);
     const float wanted_bias = kind_ == UpscalerKind::None ? 0.0f
-                              : kind_ == UpscalerKind::Dlss ? upscaler_mip_bias(frame.extent, output_size_)
-                                                            : upscaling_mip_bias(frame.extent.width, output_size_.width);
+                              : kind_ == UpscalerKind::Taa ? upscaling_mip_bias(frame.extent.width, output_size_.width)
+                                                           : upscaler_mip_bias(frame.extent, output_size_);
     const float bias = break_ == kBreakNoMipBias ? 0.0f : wanted_bias;
     data.jitter = {jitter_, std::clamp(bias + mip_bias_, -8.0f, 8.0f), 0.0f};
     if (break_ == kBreakRaysNotJittered) data.view = view_rays(frame.view, now.proj, frame.camera_position, frame.extent);
@@ -460,11 +497,12 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         .reset = since_cut_ == 0 && break_ != kBreakIgnoreCut,
         .dt = frame.dt,
     };
-    if (kind_ == UpscalerKind::Dlss) {
-        if (!dlss_->evaluate(inputs)) {
-            // One black frame; the next one is made by our own upscaler.
-            log_error("DLSS gave up; using our own upscaler");
-            dlss_failed_ = true;
+    if (kind_ == UpscalerKind::Dlss || kind_ == UpscalerKind::RayReconstruction) {
+        const bool dlss = kind_ == UpscalerKind::Dlss;
+        if (!(dlss ? dlss_->evaluate(inputs) : reconstruct(frame, inputs))) {
+            // One black frame; the next one is made without it.
+            log_error("{} gave up; going on without", dlss ? "DLSS" : "DLSS Ray Reconstruction");
+            (dlss ? dlss_failed_ : reconstruction_failed_) = true;
             const VkClearColorValue black = {};
             const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdClearColorImage(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
@@ -481,6 +519,23 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
     return upscaled_;
 }
 
+// book-begin: reconstruct
+bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs)
+{
+    glm::mat4 proj = frame.proj;
+    proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+    return reconstruction_->evaluate({
+        .frame = inputs,
+        .diffuse_albedo = &guides_.diffuse_albedo,
+        .specular_albedo = &guides_.specular_albedo,
+        .normal_roughness = &guides_.normal_roughness,
+        .specular_distance = reflections_ ? &guides_.reflection_distance : nullptr,
+        .view = frame.view,
+        .proj = proj,
+    });
+}
+// book-end: reconstruct
+
 void ModelScene::draw(const SceneFrame& output)
 {
     if (!prepare_upscaling(output)) return;
@@ -495,7 +550,7 @@ void ModelScene::draw(const SceneFrame& output)
     };
 
     // book-begin: renderers
-    if (path_tracing()) trace_paths(frame, view, light);
+    if (path_tracing() && !fresh_paths()) trace_paths(frame, view, light);
     else rasterize(frame, view, light);
     const GpuImage* lit = &hdr_;
     if (upscaler() == UpscalerKind::None) {
@@ -512,10 +567,9 @@ void ModelScene::draw(const SceneFrame& output)
     // book-end: renderers
 }
 
-// The reference: slow, and right in the long run.
-void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+PathScene ModelScene::path_scene()
 {
-    const PathScene scene = {
+    return {
         .tlas = accel_.tlas,
         .textures = table_.set,
         .vertices = buffer_address(*gpu_, model_.vertices),
@@ -524,8 +578,15 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
         .materials = buffer_address(*gpu_, model_.materials),
         .environment = path_environment(*gpu_, environment_),
     };
+}
+
+// The reference: slow, and right in the long run. For Ray Reconstruction one
+// new, noisy picture.
+void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
-    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, scene, view, light, path_settings(), hdr_);
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light,
+                    fresh_paths() ? fresh_path_settings() : path_settings(), hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -550,6 +611,16 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
     sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
+
+    if (kind_ == UpscalerKind::RayReconstruction) {
+        timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
+        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), path_scene(), reflections_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
+    if (fresh_paths()) {
+        trace_paths(frame, view, light_in);   // overwrites hdr_, glow included
+        return;
+    }
 
     timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
     light(frame, frame_data);
@@ -668,11 +739,14 @@ void ModelScene::ui()
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0");
-    ImGui::Combo("upscaler", &upscaler_, "none\0our own\0DLSS\0");
+    ImGui::Combo("upscaler", &upscaler_, "none\0our own\0DLSS\0DLSS Ray Reconstruction\0");
     if (upscaler_ != 0) {
-        if (upscaler_ == 2 && !dlss_failed_) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
+        const bool nvidia = (upscaler_ == 3 && !reconstruction_failed_) || (upscaler_ >= 2 && !dlss_failed_);
+        if (nvidia) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
         else ImGui::SliderFloat("render scale", &scale_, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        if (upscaler_ == 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
+        if (upscaler_ == 3 && reconstruction_failed_) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
+        else if (upscaler_ == 3) ImGui::Checkbox("tell it how far reflections are", &reflections_);
+        if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
@@ -704,7 +778,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
     else if (name == "furnace") furnace_ = value != 0.0f;
-    else if (name == "upscaler") upscaler_ = std::clamp(static_cast<int>(value), 0, 2);
+    else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
+    else if (name == "reflections") reflections_ = value != 0.0f;
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);
@@ -714,7 +789,8 @@ bool ModelScene::set(std::string_view name, float value)
 
 void ModelScene::destroy(Gpu& gpu)
 {
-    dlss_.reset();   // before everything it was handed
+    dlss_.reset();   // before everything they were handed
+    reconstruction_.reset();
     for (VkPipeline* pipeline : {&depth_, &opaque_, &masked_, &lighting_}) {
         if (*pipeline) vkDestroyPipeline(gpu.device, *pipeline, nullptr);
         *pipeline = VK_NULL_HANDLE;
@@ -726,6 +802,7 @@ void ModelScene::destroy(Gpu& gpu)
     if (lighting_set_layout_) vkDestroyDescriptorSetLayout(gpu.device, lighting_set_layout_, nullptr);
     lighting_set_layout_ = VK_NULL_HANDLE;
     pathtracer_destroy(gpu, paths_);
+    guides_destroy(gpu, guides_);
     tonemap_destroy(gpu, tonemap_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);

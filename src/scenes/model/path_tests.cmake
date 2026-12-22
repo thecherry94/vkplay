@@ -122,3 +122,19 @@ set_tests_properties(path_gpu_same_seed_same_picture PROPERTIES FIXTURES_REQUIRE
 vkplay_run_test(path_gpu_samples_decide CODE 0 REGEX "rendering 5 frame.*path tracer: 5 samples per pixel"
     ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --size 64x64 --set renderer=1 --set samples=5
          --screenshot ${TEST_OUT}/path_gpu_five.png)
+
+# For Ray Reconstruction each path goes through the centre of its pixel. With
+# nothing but glowing surfaces there is then no chance left in the picture:
+# two seeds, one picture. Not so when paths go anywhere within the pixel.
+set(glow bounces=1 samples=1 sun_strength=0 sky=0)
+foreach(centred 0 1)
+    foreach(seed 0 1)
+        path_picture(centred_${centred}_${seed} PATH_ROOM cpu 160x90 ${glow} centred=${centred} seed=${seed})
+    endforeach()
+    path_file(first cpu centred_${centred}_0)
+    path_file(second cpu centred_${centred}_1)
+    add_test(NAME path_cpu_centred_${centred}_two_seeds COMMAND ${CMAKE_COMMAND} -E compare_files ${first} ${second})
+    set_tests_properties(path_cpu_centred_${centred}_two_seeds PROPERTIES
+        FIXTURES_REQUIRED "path_cpu_centred_${centred}_0;path_cpu_centred_${centred}_1")
+endforeach()
+set_tests_properties(path_cpu_centred_0_two_seeds PROPERTIES PASS_REGULAR_EXPRESSION "differ")

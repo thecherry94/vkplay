@@ -91,6 +91,20 @@ if(VKPLAY_DLSS)
     endforeach()
 endif()
 
+# Ray Reconstruction with both renderers: runs, is really used, and validation
+# has no complaint. How good the picture is gets judged once it has been seen;
+# the feature by itself is judged by gpu_dlss_rr. Needs an RTX GPU as well.
+if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
+    foreach(renderer 0 1)
+        set(name dlss_rr_renderer_${renderer})
+        vkplay_run_test(${name} CODE 0 REGEX "Ray Reconstruction: performance, 320x180 to 640x360"
+            ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --path move:0.01,0,0
+            --size 640x360 --frames 32 --validate --set renderer=${renderer} --set upscaler=3 --set quality=3
+            --set tonemapper=2 --screenshot ${TEST_OUT}/${name}.png)
+        set_tests_properties(${name} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    endforeach()
+endif()
+
 # After a cut nothing of the old picture may be left: five frames later the
 # picture is that of a fresh start, bit for bit. The camera only turns: were it
 # to rise as well, the depth test would refuse the old picture by itself and

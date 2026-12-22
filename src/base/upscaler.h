@@ -11,7 +11,8 @@
 // clears it first.
 constexpr VkImageUsageFlags kUpscalerOutputUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-enum class UpscalerKind : uint32_t { None, Taa, Dlss };   // None: render size = output size
+// None: render size = output size. RayReconstruction also removes noise (dlss_rr.h).
+enum class UpscalerKind : uint32_t { None, Taa, Dlss, RayReconstruction };
 
 // How many pixels are rendered, as a factor per axis: 1, 1/1.5, 1/1.724, 1/2, 1/3.
 enum class UpscalerQuality : uint32_t { Dlaa, Quality, Balanced, Performance, UltraPerformance };
