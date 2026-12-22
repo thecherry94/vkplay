@@ -33,5 +33,6 @@
 
 ## Part 3 — First rays
 
-1. [The G-buffer](03-first-rays/02-g-buffer.md)
-2. [Shadows, and how to prove them right](03-first-rays/03-shadows-and-proof.md)
+1. [Acceleration structures](03-first-rays/01-acceleration-structures.md)
+2. [The G-buffer](03-first-rays/02-g-buffer.md)
+3. [Shadows, and how to prove them right](03-first-rays/03-shadows-and-proof.md)

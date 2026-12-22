@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <vector>
@@ -467,34 +468,54 @@ bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& reco
         .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
         .commandBufferCount = 1,
     };
+    const VkFenceCreateInfo fence_info = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence fence = VK_NULL_HANDLE;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
-    vkAllocateCommandBuffers(gpu.device, &alloc_info, &cmd);
-
     const VkCommandBufferBeginInfo begin = {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
         .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
     };
-    vkBeginCommandBuffer(cmd, &begin);
-    record(cmd);
-    vkEndCommandBuffer(cmd);
-
-    const VkCommandBufferSubmitInfo cmd_info = {
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-        .commandBuffer = cmd,
-    };
-    const VkSubmitInfo2 submit = {
-        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-        .commandBufferInfoCount = 1,
-        .pCommandBufferInfos = &cmd_info,
-    };
-    VkResult result = vkQueueSubmit2(gpu.queue, 1, &submit, VK_NULL_HANDLE);
-    if (result == VK_SUCCESS) result = vkQueueWaitIdle(gpu.queue);
-    vkDestroyCommandPool(gpu.device, pool, nullptr);
-    if (result != VK_SUCCESS) {
-        log_error("submitting commands failed (VkResult {})", static_cast<int>(result));
-        return false;
+    VkResult result = vkCreateFence(gpu.device, &fence_info, nullptr, &fence);
+    if (result == VK_SUCCESS) result = vkAllocateCommandBuffers(gpu.device, &alloc_info, &cmd);
+    if (result == VK_SUCCESS) result = vkBeginCommandBuffer(cmd, &begin);
+    bool refused = false;
+    // book-begin: refuse-to-submit
+    if (result == VK_SUCCESS) {
+        const uint32_t errors = validation_error_count();
+        record(cmd);
+        result = vkEndCommandBuffer(cmd);
+        // Commands known to be wrong can hang the GPU, and then the system
+        // resets the driver under every other program.
+        refused = validation_error_count() != errors;
     }
-    return true;
+    // book-end: refuse-to-submit
+    if (result == VK_SUCCESS && !refused) {
+        const VkCommandBufferSubmitInfo cmd_info = {
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+            .commandBuffer = cmd,
+        };
+        const VkSubmitInfo2 submit = {
+            .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &cmd_info,
+        };
+        result = vkQueueSubmit2(gpu.queue, 1, &submit, fence);
+        if (result == VK_SUCCESS) {
+            const uint64_t limit = gpu.wait_limit_seconds ? gpu.wait_limit_seconds * 1'000'000'000ull : UINT64_MAX;
+            result = vkWaitForFences(gpu.device, 1, &fence, VK_TRUE, limit);
+            if (result == VK_TIMEOUT) {
+                // Nothing the GPU may still be using can be released, so
+                // there is no orderly way on from here.
+                log_error("the GPU has not finished after {} seconds; giving up", gpu.wait_limit_seconds);
+                std::_Exit(1);
+            }
+        }
+    }
+    vkDestroyFence(gpu.device, fence, nullptr);
+    vkDestroyCommandPool(gpu.device, pool, nullptr);
+    if (refused) log_error("commands not submitted: validation found errors in them");
+    if (result != VK_SUCCESS) log_error("submitting commands failed (VkResult {})", static_cast<int>(result));
+    return result == VK_SUCCESS && !refused;
 }
 
 // book-begin: inject-error

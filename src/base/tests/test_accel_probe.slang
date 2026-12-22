@@ -10,7 +10,7 @@ struct Result {
     uint found, instance, triangle, front;
     float2 bary;
     float t;
-    uint blocked;
+    uint blocked;             // bit 0: blocked; bits 1 and 2: a search gave up
 };
 struct Push {
     SceneRef scene;
@@ -29,7 +29,8 @@ void shoot(uint3 id : SV_DispatchThreadID)
     const Ray ray = push.rays[id.x];
     const float3 origin = ray.origin_t_min.xyz, direction = ray.direction_t_max.xyz;
     const float t_min = ray.origin_t_min.w, t_max = ray.direction_t_max.w;
-    const Hit hit = trace_closest(scene, push.scene, origin, direction, t_min, t_max);
+    bool closest_gave_up, blocked_gave_up;
+    const Hit hit = trace_closest_checked(scene, push.scene, origin, direction, t_min, t_max, closest_gave_up);
     Result r;
     r.found = hit.found ? 1 : 0;
     r.instance = hit.instance;
@@ -37,6 +38,7 @@ void shoot(uint3 id : SV_DispatchThreadID)
     r.front = hit.front ? 1 : 0;
     r.bary = hit.bary;
     r.t = hit.t;
-    r.blocked = ray_blocked(scene, push.scene, origin, direction, t_min, t_max) ? 1 : 0;
+    r.blocked = ray_blocked_checked(scene, push.scene, origin, direction, t_min, t_max, blocked_gave_up) ? 1 : 0;
+    r.blocked |= (closest_gave_up ? 2 : 0) | (blocked_gave_up ? 4 : 0);
     push.results[id.x] = r;
 }
