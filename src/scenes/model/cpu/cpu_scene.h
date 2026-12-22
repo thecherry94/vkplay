@@ -148,10 +148,10 @@ inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
     place(scene);
 }
 
-inline bool load(const char* file, Scene& scene)
+inline bool load(const char* file, Scene& scene, float animation = -1.0f)
 {
     // What the GPU gets: compressed, and with mip levels that keep more than the mean.
-    if (!model_load(file, scene.data, {.bake = true, .cache = VKPLAY_TEXTURE_CACHE})) return false;
+    if (!model_load(file, scene.data, {.bake = true, .cache = VKPLAY_TEXTURE_CACHE}, animation >= 0.0f ? static_cast<uint32_t>(animation) : kAllAnimations)) return false;
     const ModelData& data = scene.data;
     std::vector<uint32_t> numbers;
     scene.texels.push_back({glm::vec4(1)});

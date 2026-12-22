@@ -258,6 +258,15 @@ static void test_choices()
     f.keys(0, "translation", t, v).clip("walk").keys(1, "scale", t, v).clip("grow").keys(0, "scale", t, v).keys(1, "translation", t, v).clip("run");
     CHECK(f.load(m) && m.animation.clips.size() == 2 && m.moving_instances == 2);
     CHECK(says("only the first of several animations of an object is played") && says("'run'"));
+    // Or one is chosen by its number, and nobody is told of the others.
+    const auto play = [&](uint32_t number) {
+        ModelData chosen;
+        CHECK(model_load(g_out / "ldr_file.gltf", chosen, {}, number));
+        std::string names;
+        for (const AnimationClip& c : chosen.animation.clips) names += c.name + ' ';
+        return names;
+    };
+    CHECK(play(kAllAnimations) == "walk grow " && play(0) == "walk " && play(2) == "run " && play(3) == "walk grow ");
     // What moves without showing anything is no concern of ours.
     MovingFile empty = one_mesh();
     empty.keys(2, "translation", empty.floats({0, 1}, 1), empty.floats({0, 0, 0, 1, 1, 1}, 3)).clip("ghost");

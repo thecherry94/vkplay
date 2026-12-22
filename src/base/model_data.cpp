@@ -206,6 +206,7 @@ struct Loader {
     cgltf_data* data = nullptr;
     ModelData& out;
     const PictureSettings& settings;
+    uint32_t only_animation = kAllAnimations;
 
     LoadWarnings warnings;
     std::set<std::string, std::less<>> lacking;   // extensions used in a way we cannot show
@@ -915,7 +916,12 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
         }
         return k;
     };
+    if (only_animation != kAllAnimations && only_animation >= data->animations_count) {
+        warnings.add(std::format("there is no animation {}, the file has {}; it is shown as without a choice", only_animation, data->animations_count), nullptr);
+        only_animation = kAllAnimations;
+    }
     for (size_t i = 0; i < data->animations_count; ++i) {
+        if (only_animation != kAllAnimations && i != only_animation) continue;
         const cgltf_animation& source = data->animations[i];
         std::vector<const cgltf_animation_channel*> channels;
         bool taken = false;             // by an earlier animation that plays
@@ -1298,7 +1304,7 @@ bool Loader::scene()
 
 }   // namespace
 
-static bool load(const fs::path& file, ModelData& out, const PictureSettings& pictures)
+static bool load(const fs::path& file, ModelData& out, const PictureSettings& pictures, uint32_t animation)
 {
     const auto start = std::chrono::steady_clock::now();
     const std::string name = path_text(file);
@@ -1356,7 +1362,7 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
     }
 
     const auto parsed_at = std::chrono::steady_clock::now();
-    Loader loader = {.file = file, .name = name, .data = data.get(), .out = out, .settings = pictures};
+    Loader loader = {.file = file, .name = name, .data = data.get(), .out = out, .settings = pictures, .only_animation = animation};
     for (size_t i = 0; i < data->extensions_used_count; ++i) {
         if (!is_known(data->extensions_used[i])) {
             loader.warnings.add("a glTF extension is not supported and ignored", data->extensions_used[i]);
@@ -1394,12 +1400,12 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
     return true;
 }
 
-bool model_load(const fs::path& file, ModelData& out, const PictureSettings& pictures)
+bool model_load(const fs::path& file, ModelData& out, const PictureSettings& pictures, uint32_t animation)
 {
     out = {};
     bool ok = false;
     try {
-        ok = load(file, out, pictures);
+        ok = load(file, out, pictures, animation);
     } catch (const std::exception& e) {   // out of memory, above all
         log_error("cannot load the model: {}", e.what());
     }

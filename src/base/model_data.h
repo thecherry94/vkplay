@@ -110,4 +110,7 @@ struct PictureSettings {
 // primitive are worked into the vertices and materials. What we cannot show
 // is left out with a warning, one per kind; if the file calls it required,
 // or is missing or damaged, the reason is logged and the result is false.
-bool model_load(const std::filesystem::path& file, ModelData& out, const PictureSettings& pictures = {});
+// animation: plays only the one with this number in the file; without a number
+// all play that do not get in each other's way, the first ones first.
+constexpr uint32_t kAllAnimations = UINT32_MAX;
+bool model_load(const std::filesystem::path& file, ModelData& out, const PictureSettings& pictures = {}, uint32_t animation = kAllAnimations);

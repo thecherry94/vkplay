@@ -415,7 +415,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"time", -1.0f}, {"animate", 1.0f}};
+        {"time", -1.0f}, {"animate", 1.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -471,7 +471,7 @@ int main(int argc, char** argv)
         if (!night) return environment_build_sky(out);
         return environment_build_night({.clouds = set["clouds"], .city = set["city"], .city_azimuth = set["city_azimuth"], .stars = set["stars"]}, out);
     };
-    if (!load(argv[1], scene) || !surroundings(environment)) return 1;
+    if (!load(argv[1], scene, set["animation"]) || !surroundings(environment)) return 1;
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
