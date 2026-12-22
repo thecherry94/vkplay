@@ -142,13 +142,15 @@ inside out, a wall that is there twice, a picture of odd size, lamps three times
 bright, and ground that is neither water nor stone.
 
 The file that moves has a check of its own. No lamp may move, nothing may be faster than 0.5 m/s, and
-at 24 moments nothing may touch what it does not touch at rest. The most important one is the seam,
+at 24 moments nothing may touch what it does not touch at rest, neither things that stand still nor
+others that move. The most important one is the seam,
 where a movement starts again:
 
 {{code: tools/scene_checks.cpp#check-seam}}
 
-Four kinds of damage prove it (`night_alley_moves_catches_*`): a lamp that moves, a last
-key that is missing, a wind eight times as fast, and things half a metre too low.
+Five kinds of damage prove it (`night_alley_moves_catches_*`): a lamp that moves, a last
+key that is missing, a wind eight times as fast, everything half a metre too low, and the
+cat's tail in the bar's door.
 
 None of this says whether the scene is beautiful. For that, `preview_model` draws it
 on the CPU, and one has to look, name the weakest thing, change it, and look again.
@@ -191,6 +193,10 @@ gave the bicycle, the posters and the crates an edge.
 **Two umbrellas that hung from nothing.** Of the 17 umbrellas over the lane, two ended just below
 their wire. Nobody had seen it. The check for collisions did: as soon as they swayed, their tips
 touched a wire that they did not touch at rest. The tips are 6 mm longer now.
+
+The same check found four pairs of umbrellas whose rims pass into each other, even at
+rest. In the two rows of four they hang only 0.88 m apart on average. They still do. But neighbours in
+these rows swing in one rhythm, so that one does not saw through the other.
 
 ## Further reading
 

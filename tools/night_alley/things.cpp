@@ -93,9 +93,10 @@ void umbrellas()
             put(bulbs, "festoon", turned({{0, -0.118f}, {0.032f, -0.104f}, {0.043f, -0.075f}, {0.032f, -0.046f}, {0.013f, -0.034f, true}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
         file.object("string of bulbs", bulbs);
+        const bool crowded = r.count > 3;   // neighbours nearly touch, so they swing together and never sideways
         for (int i = 0; i < r.count; ++i) {
             const float x = -1.75f + 3.5f * (static_cast<float>(i) + 0.5f) / static_cast<float>(r.count) + rng.in(-0.12f, 0.12f);
-            sways("hung umbrella", open[static_cast<size_t>((r.first + next++) % 5)], at(x, hang(x) - 0.06f, r.z) * turn(rng.in(-9, 9), {1, 0, 0}) * turn(rng.in(-9, 9), {0, 0, 1}) * turn_y(rng.in(0, 45)), {{0.15f, 0, 1}, 2.0f, 2.2f, 1.5f, 7});
+            sways("hung umbrella", open[static_cast<size_t>((r.first + next++) % 5)], at(x, hang(x) - 0.06f, r.z) * turn(rng.in(-9, 9), {1, 0, 0}) * turn(rng.in(-9, 9), {0, 0, 1}) * turn_y(rng.in(0, 45)), crowded ? Sway{{0, 0, 1}, 2.0f, 2.2f, 0, 7, false, i > 0} : Sway{{0.15f, 0, 1}, 2.0f, 2.2f, 1.5f, 7});
         }
     }
 }

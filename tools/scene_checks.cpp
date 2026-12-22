@@ -311,29 +311,51 @@ void check_moves(const ModelData& m, const MoveLimits& limits)
     if (fastest > limits.fastest) problem("something moves at {:.2f} m/s", fastest);
     if (widest > limits.widest) problem("something turns by {:.0f} degrees", widest);
 
-    // What a thing touches where the file puts it, it hangs from or stands on. More than that is a collision.
-    ModelData others = m;
-    others.instances.resize(first_moving);
-    const RayScene still = ray_scene_build(others);
+    // What a thing touches where the file puts it, it hangs from or stands on. More than that is a
+    // collision, with something that stands still or with another thing that moves.
+    ModelData still = m, moving = m;
+    still.instances.resize(first_moving);
+    moving.instances.erase(moving.instances.begin(), moving.instances.begin() + static_cast<std::ptrdiff_t>(first_moving));
+    const RayScene still_scene = ray_scene_build(still);
     std::vector<NodePose> poses;
     std::vector<glm::mat4> now;
+    std::vector<size_t> thing_of;   // for each moving instance
+    for (size_t t = 0; t < things.size(); ++t) thing_of.insert(thing_of.end(), m.meshes[things[t].mesh].primitive_count, t);
+    // Two numbers: things that move, or, from things.size() on, instances that stand still. The smaller first.
+    using Touch = std::pair<size_t, size_t>;
+    const auto touching = [&](const auto& place) {
+        for (size_t i = 0; i < thing_of.size(); ++i) moving.instances[i].world = place(things[thing_of[i]]);
+        const RayScene moving_scene = ray_scene_build(moving);
+        std::set<Touch> all;
+        for (size_t t = 0; t < things.size(); ++t) {
+            std::set<uint32_t> by, by_moving;
+            touched(m, still_scene, things[t], place(things[t]), by);
+            touched(m, moving_scene, things[t], place(things[t]), by_moving);
+            for (const uint32_t i : by) all.insert({t, things.size() + i});
+            for (const uint32_t i : by_moving) {
+                if (thing_of[i] != t) all.insert(std::minmax(t, thing_of[i]));
+            }
+        }
+        return all;
+    };
+    const std::set<Touch> at_rest = touching([](const NodeData& thing) { return thing.world; });
+    std::set<Touch> later;
     constexpr int kMoments = 24;
-    size_t touches = 0;
-    for (const NodeData& thing : things) {
-        std::set<uint32_t> at_rest, later;
-        touched(m, still, thing, thing.world, at_rest);
-        for (int i = 0; i < kMoments; ++i) {
-            animation_worlds(m.animation, (i + 0.5) * longest / kMoments, poses, now);
-            touched(m, still, thing, now[thing.moving], later);
-        }
-        for (const uint32_t i : later) {
-            if (at_rest.contains(i)) continue;
-            ++touches;
-            const vec3 at = thing.world[3], other = others.instances[i].world[3];
-            problem("the thing at ({:.2f}, {:.2f}, {:.2f}) runs into instance {} at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z, i, other.x, other.y, other.z);
-        }
+    for (int i = 0; i < kMoments; ++i) {
+        animation_worlds(m.animation, (i + 0.5) * longest / kMoments, poses, now);
+        later.merge(touching([&](const NodeData& thing) { return now[thing.moving]; }));
     }
-    log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not", things.size(), longest, fastest, widest, touches);
+    size_t touches = 0;
+    for (const Touch& touch : later) {
+        if (at_rest.contains(touch)) continue;
+        ++touches;
+        const bool both = touch.second < things.size();
+        const vec3 at = things[touch.first].world[3], other = both ? things[touch.second].world[3] : m.instances[touch.second - things.size()].world[3];
+        problem("the thing at ({:.2f}, {:.2f}, {:.2f}) runs into {} at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z, both ? "another" : std::format("instance {}", touch.second - things.size()), other.x, other.y, other.z);
+    }
+    const auto pairs = std::count_if(at_rest.begin(), at_rest.end(), [&](const Touch& touch) { return touch.second < things.size(); });
+    log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not, {} pairs touch at rest already",
+             things.size(), longest, fastest, widest, touches, pairs);
 }
 
 void check_size(const RayScene& scene, const SceneLimits& limits)

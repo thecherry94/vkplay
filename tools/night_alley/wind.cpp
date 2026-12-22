@@ -40,8 +40,9 @@ void sways(const std::string& name, int mesh, const mat4& place, const Sway& s)
     // Two axes: one carries the lower end where the wind blows, the other across.
     const vec3 down(0, -1, 0), forward = glm::cross(down, glm::normalize(s.blown)), aside = glm::cross(down, forward);
     const float lag = place[3].z / 1.5f;   // the wind walks down the lane
-    const float swings = static_cast<float>(s.swings) + std::floor(chance.in(0, 2.99f)), start = chance.in(0, 2 * kPi), start_aside = chance.in(0, 2 * kPi);
-    const auto turn_at = [=](float time) {
+    static float swings, start, start_aside;
+    if (!s.together) swings = static_cast<float>(s.swings) + std::floor(chance.in(0, 2.99f)), start = chance.in(0, 2 * kPi), start_aside = chance.in(0, 2 * kPi);
+    const auto turn_at = [&](float time) {
         const float now = wind(time + lag), restless = 0.65f + 0.35f * now, swing = std::sin(swings * kOnce * time + start);
         const float a = s.one_way ? s.lean * (0.5f + 0.5f * now) + s.swing * restless * (0.5f + 0.5f * swing) : s.lean * now + s.swing * restless * swing;
         const float b = s.aside * restless * std::sin((swings + 1) * kOnce * time + start_aside);

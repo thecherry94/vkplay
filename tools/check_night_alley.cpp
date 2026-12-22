@@ -2,7 +2,7 @@
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
 //   check_night_alley <night_alley_moving.gltf> moves [--catch what]
 //   what: leak, inside_out, coplanar, texture, lamp, water
-//         and for "moves": lamp_moves, jump, hurry, collision
+//         and for "moves": lamp_moves, jump, hurry, collision, meeting
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
 // have room. Besides: few lamps, and ground that is either water or damp
@@ -138,6 +138,9 @@ bool damage(ModelData& m, const std::string& what)
         }
     } else if (what == "collision") {   // everything that moves stands half a metre further down
         for (NodePose& pose : m.animation.rest) pose.translation.y -= 0.5f;
+    } else if (what == "meeting") {   // the last thing that moves is where the first is
+        const auto first = std::find_if(m.nodes.begin(), m.nodes.end(), [](const NodeData& n) { return n.moving != kNoNode; });
+        m.animation.rest[m.nodes.back().moving].translation = m.animation.rest[first->moving].translation;
     } else {
         return false;
     }
@@ -161,7 +164,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
         log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water]\n"
-                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_moves|jump|hurry|collision]");
+                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_moves|jump|hurry|collision|meeting]");
         return 2;
     }
     const bool moves = std::string(argv[2]) == "moves";   // the same scene; only what is new about it

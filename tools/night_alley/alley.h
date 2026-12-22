@@ -123,6 +123,7 @@ struct Sway {
     float lean, swing, aside;          // degrees: with the wind, to and fro, and across
     int swings;                        // to and fro within 24 seconds, or up to two more
     bool one_way = false;              // there is something behind it
+    bool together = false;             // in the rhythm of the thing before it
 };
 void sways(const std::string& name, int mesh, const glm::mat4& place, const Sway& s);
 struct Stop {
