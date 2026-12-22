@@ -21,7 +21,7 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "error: %s\n\n%s", parsed.error.c_str(), usage_text());
         return 2;
     }
-    const Options& options = parsed.options;
+    Options options = parsed.options;
     if (options.help) {
         std::fputs(usage_text(), stdout);
         print_scenes(stdout);
@@ -34,6 +34,8 @@ int main(int argc, char** argv)
         print_scenes(stderr);
         return 2;
     }
+
+    options.scene = entry->name;   // the default scene by its real name
 
     const std::unique_ptr<Scene> scene = entry->make();
     return app_run(options, *scene);

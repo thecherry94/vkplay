@@ -1,9 +1,11 @@
 #include "base/app.h"
 
 #include "base/assets.h"
+#include "base/benchmark.h"
 #include "base/camera.h"
 #include "base/display_image.h"
 #include "base/gpu.h"
+#include "base/headless.h"
 #include "base/image_io.h"
 #include "base/log.h"
 #include "base/presenter.h"
@@ -13,6 +15,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -35,6 +38,7 @@ struct App {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Presenter presenter;
     DisplayImage display;
+    GpuTimers timers;
     std::filesystem::path assets;
     CameraPose camera;
     double scene_time = 0.0;   // seconds
@@ -116,9 +120,7 @@ FlyInput read_fly_input(App& app)
 
 bool create_window(App& app)
 {
-    const bool hidden = !app.options.screenshot_path.empty();
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);   // no OpenGL context
-    glfwWindowHint(GLFW_VISIBLE, hidden ? GLFW_FALSE : GLFW_TRUE);
     const std::string title = "vkplay - " + app.gpu.name;
     app.window = glfwCreateWindow(static_cast<int>(app.options.width), static_cast<int>(app.options.height),
                                   title.c_str(), nullptr, nullptr);
@@ -157,10 +159,126 @@ bool save_screenshot(App& app)
 }
 // book-end: screenshot
 
+// book-begin: frame
+// Builds the UI for the coming frame. Returns true if there is one to draw.
+bool prepare_ui(App& app, float dt)
+{
+    if (!app.ui.created) return false;
+    const VkExtent2D extent = app.display.extent;
+    ui_begin_frame(app.ui, extent, dt);
+    if (!app.ui.visible) {
+        // Hidden with F1: nothing is built or drawn, but the UI must still
+        // take in the mouse and key events the window keeps sending. Left
+        // unprocessed they pile up, and the panel replays them all when it
+        // is shown again.
+        ui_cancel_frame();
+        return false;
+    }
+    ui_begin_panel(app.ui, {
+                               .gpu_name = app.gpu.name,
+                               .extent = extent,
+                               .frame_ms = app.frame_ms,
+                               .camera = format_camera_pose(app.camera),
+                               .fly_speed = app.fly_speed,
+                               .gpu_times = app.window ? std::span<const PassTime>(app.timers.results) : std::span<const PassTime>(),
+                           });
+    app.scene.ui();
+    ui_end_panel();
+    return true;
+}
+
+// Records one frame into the display image. The same for a window and for a
+// screenshot; it does not know which of the two it is drawing for.
+void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, float dt, bool ui_on)
+{
+    const VkExtent2D extent = app.display.extent;
+    const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
+    const glm::mat4 view = camera_view(app.camera);
+    const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
+
+    const uint32_t frame_timer = gpu_timer_begin(&app.timers, cmd, "frame");
+    display_image_begin_frame(app.display, cmd);
+    const uint32_t scene_timer = gpu_timer_begin(&app.timers, cmd, "scene");
+    app.scene.draw({
+        .cmd = cmd,
+        .target = app.display.view,
+        .extent = extent,
+        .time = app.scene_time,
+        .dt = dt,
+        .index = index,
+        .slot = slot,
+        .timers = &app.timers,
+        .view = view,
+        .proj = proj,
+        .view_proj = proj * view,
+        .camera_position = app.camera.position,
+    });
+    gpu_timer_end(&app.timers, cmd, scene_timer);
+    if (ui_on) {
+        const uint32_t ui_timer = gpu_timer_begin(&app.timers, cmd, "ui");
+        ui_render(app.ui, cmd, app.display.view_ui, extent);
+        gpu_timer_end(&app.timers, cmd, ui_timer);
+    }
+    display_image_end_frame(app.display, cmd);
+    gpu_timer_end(&app.timers, cmd, frame_timer);
+}
+// book-end: frame
+
+// --screenshot: a fixed number of frames with a fixed time step, no window.
+bool run_headless(App& app)
+{
+    log_info("rendering {} frame(s) without a window", app.options.frames);
+    const float dt = static_cast<float>(kFixedTimeStep);
+    const bool ok = headless_run(app.gpu, app.options.frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
+        gpu_timers_begin_frame(app.timers, cmd, slot);
+        const bool ui_on = prepare_ui(app, dt);
+        record_frame(app, cmd, slot, index, dt, ui_on);
+        app.scene_time += dt;
+    });
+    return ok && save_screenshot(app);
+}
+
+// --benchmark: the same frames, as fast as possible, their GPU times kept.
+// book-begin: benchmark
+bool run_benchmark(App& app)
+{
+    using Clock = std::chrono::steady_clock;
+    const uint32_t total = Benchmark::kWarmupFrames + app.options.frames;
+    const float dt = static_cast<float>(kFixedTimeStep);
+    log_info("benchmark: {} frames after {} to warm up", app.options.frames, Benchmark::kWarmupFrames);
+
+    Benchmark benchmark;
+    Clock::time_point start = Clock::now();
+    const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
+        if (index == Benchmark::kWarmupFrames) start = Clock::now();
+        if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
+        const bool ui_on = prepare_ui(app, dt);
+        record_frame(app, cmd, slot, index, dt, ui_on);
+        app.scene_time += dt;
+    });
+    if (!ok) return false;
+    const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;
+
+    // The last frames were still in flight when the loop ended.
+    for (uint32_t i = 0; i < kFramesInFlight; ++i) {
+        if (gpu_timers_collect(app.timers, (total + i) % kFramesInFlight)) benchmark_add(benchmark, app.timers.results);
+    }
+    return benchmark_report(benchmark,
+                            {
+                                .gpu = app.gpu.name,
+                                .scene = app.options.scene,
+                                .camera = format_camera_pose(app.camera),
+                                .width = app.options.width,
+                                .height = app.options.height,
+                                .wall_ms_per_frame = elapsed.count() / app.options.frames,
+                            },
+                            app.options.benchmark_path);
+}
+// book-end: benchmark
+
 bool main_loop(App& app)
 {
-    const bool screenshot = !app.options.screenshot_path.empty();
-    const bool scripted = screenshot || app.options.selftest;
+    const bool scripted = app.options.selftest;
     Presenter& presenter = app.presenter;
     SelfTest selftest;
     double last_time = glfwGetTime();
@@ -183,14 +301,11 @@ bool main_loop(App& app)
         if (!presenter_prepare(app.gpu, presenter, width, height)) return false;
         if (presenter.stale) continue;   // became minimised meanwhile
 
-        // In a window the display image follows the window size. A screenshot
-        // keeps the requested --size whatever the hidden window ended up as.
-        if (!screenshot) {
-            const VkExtent2D before = app.display.extent;
-            if (!display_image_resize(app.gpu, app.display, presenter.swapchain.extent)) return false;
-            const bool resized = before.width != app.display.extent.width || before.height != app.display.extent.height;
-            if (resized && !scene.resize(app.gpu, app.display.extent)) return false;
-        }
+        // The display image follows the window size.
+        const VkExtent2D before = app.display.extent;
+        if (!display_image_resize(app.gpu, app.display, presenter.swapchain.extent)) return false;
+        const bool resized = before.width != app.display.extent.width || before.height != app.display.extent.height;
+        if (resized && !scene.resize(app.gpu, app.display.extent)) return false;
 
         // Scripted runs use a fixed time step so their images are reproducible.
         // Otherwise the step is the real time since the last frame, clamped
@@ -213,60 +328,18 @@ bool main_loop(App& app)
             }
         }
 
-        const VkExtent2D extent = app.display.extent;
-        const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
-        const glm::mat4 view = camera_view(app.camera);
-        const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
-
-        // The UI is built before the frame is recorded and drawn after the scene.
-        const bool ui_on = app.ui.created && app.ui.visible;
+        const bool ui_on = prepare_ui(app, dt);
         bool recorded = false;
-        if (ui_on) {
-            ui_begin_frame(app.ui, extent, dt);
-            ui_begin_panel(app.ui, {
-                                       .gpu_name = app.gpu.name,
-                                       .extent = extent,
-                                       .frame_ms = app.frame_ms,
-                                       .camera = format_camera_pose(app.camera),
-                                       .fly_speed = app.fly_speed,
-                                   });
-            scene.ui();
-            ui_end_panel();
-        } else if (app.ui.created) {
-            // Hidden with F1: nothing is built or drawn, but the UI must
-            // still take in the mouse and key events the window keeps
-            // sending. Left unprocessed they pile up, and the panel replays
-            // them all when it is shown again.
-            ui_begin_frame(app.ui, extent, dt);
-            ui_cancel_frame();
-        }
-
-        const FrameResult result = presenter_frame(
-            app.gpu, presenter, app.display.image, extent, [&](VkCommandBuffer cmd) {
+        const FrameResult result =
+            presenter_frame(app.gpu, presenter, app.display.image, app.display.extent, [&](VkCommandBuffer cmd) {
                 recorded = true;
-                display_image_begin_frame(app.display, cmd);
-                scene.draw({
-                    .cmd = cmd,
-                    .target = app.display.view,
-                    .extent = extent,
-                    .time = app.scene_time,
-                    .dt = dt,
-                    .index = presenter.presented,
-                    .slot = presenter.frame_index,
-                    .view = view,
-                    .proj = proj,
-                    .view_proj = proj * view,
-                    .camera_position = app.camera.position,
-                });
-                if (ui_on) ui_render(app.ui, cmd, app.display.view_ui, extent);
-                display_image_end_frame(app.display, cmd);
+                gpu_timers_begin_frame(app.timers, cmd, presenter.frame_index);
+                record_frame(app, cmd, presenter.frame_index, presenter.presented, dt, ui_on);
             });
         if (ui_on && !recorded) ui_cancel_frame();   // the frame was abandoned before recording
         if (result == FrameResult::Failed) return false;
         if (result == FrameResult::Skipped) continue;
         app.scene_time += dt;
-
-        if (screenshot && presenter.presented >= app.options.frames) return save_screenshot(app);
     }
     // book-end: main-loop
 
@@ -281,7 +354,7 @@ bool main_loop(App& app)
     return true;
 }
 
-bool run_windowed(const Options& options, Gpu& gpu, Scene& scene)
+bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
 {
     App app = {.options = options, .gpu = gpu, .scene = scene};
 
@@ -291,26 +364,27 @@ bool run_windowed(const Options& options, Gpu& gpu, Scene& scene)
     if (!options.camera.empty()) parse_camera_pose(options.camera, app.camera);
 
     // The UI is shown in a window, and in a screenshot only when asked for,
-    // so image tests see the scene alone. In a screenshot it gets no input
-    // and no DPI scaling, so the picture does not depend on the machine. The
-    // self-test's window is a real one and runs the UI the way a person
-    // would get it.
-    const bool screenshot = !options.screenshot_path.empty();
-    const bool want_ui = !screenshot || options.ui;
-    const bool with_input = !screenshot;
+    // so image tests see the scene alone. Without a window it gets no input
+    // and no DPI scaling, so the picture does not depend on the machine.
+    const bool want_ui = !headless || options.ui;
 
-    const bool ok = assets_resolve(options.assets, app.assets) && create_window(app) &&
-                    presenter_create(gpu, app.surface, app.presenter) &&
+    const bool ok = assets_resolve(options.assets, app.assets) &&
+                    (headless || (create_window(app) && presenter_create(gpu, app.surface, app.presenter))) &&
+                    gpu_timers_create(gpu, app.timers) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
-                    (!want_ui || ui_create(gpu, app.window, with_input, app.ui)) &&
+                    (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) &&
                     scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets}) &&
-                    scene.resize(gpu, app.display.extent) && main_loop(app);
+                    scene.resize(gpu, app.display.extent) &&
+                    (!headless                        ? main_loop(app)
+                     : options.benchmark_path.empty() ? run_headless(app)
+                                                      : run_benchmark(app));
 
     // Every destroy tolerates things that were never created.
     vkDeviceWaitIdle(gpu.device);
     ui_destroy(gpu, app.ui);
     scene.destroy(gpu);
     display_image_destroy(gpu, app.display);
+    gpu_timers_destroy(gpu, app.timers);
     presenter_destroy(gpu, app.presenter);
     if (app.surface) vkDestroySurfaceKHR(gpu.instance, app.surface, nullptr);
     if (app.window) glfwDestroyWindow(app.window);
@@ -322,7 +396,9 @@ bool run_windowed(const Options& options, Gpu& gpu, Scene& scene)
 int app_run(const Options& options, Scene& scene)
 {
     log_open("vkplay.log");
-    if (!glfwInit()) {
+    // Only a visible window needs the window system.
+    const bool headless = options.list_gpus || !options.screenshot_path.empty() || !options.benchmark_path.empty();
+    if (!headless && !glfwInit()) {
         log_error("GLFW could not be initialised");
         return 1;
     }
@@ -335,16 +411,17 @@ int app_run(const Options& options, Scene& scene)
     const GpuDesc desc = {
         .validate = options.validate || debug_build,
         .validate_required = options.validate,
+        .present = !headless,
         .selector = options.gpu,
     };
     Gpu gpu;
     bool ok = gpu_create(desc, gpu);
     if (ok) {
         if (!options.inject_error.empty()) gpu_inject_error(gpu, options.inject_error);
-        if (!options.list_gpus) ok = run_windowed(options, gpu, scene);
+        if (!options.list_gpus) ok = run_scene(options, gpu, scene, headless);
         gpu_destroy(gpu);
     }
-    glfwTerminate();
+    if (!headless) glfwTerminate();
 
     // book-begin: exit-codes
     if (!ok) return 1;

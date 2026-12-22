@@ -7,8 +7,9 @@
 
 struct Options {
     uint32_t width = 1280, height = 720;
-    uint32_t frames = 3;            // frames rendered before a screenshot is taken
+    uint32_t frames = 3;            // rendered before a screenshot, or measured by a benchmark (then 300)
     std::string screenshot_path;    // empty = not screenshot mode
+    std::string benchmark_path;     // JSON file; empty = not benchmark mode
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose

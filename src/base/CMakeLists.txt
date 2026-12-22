@@ -2,10 +2,13 @@
 add_library(vkplay_base STATIC
     app.cpp
     assets.cpp
+    benchmark.cpp
     buffer.cpp
     camera.cpp
     display_image.cpp
     gpu.cpp
+    gpu_timers.cpp
+    headless.cpp
     image.cpp
     image_io.cpp
     log.cpp
@@ -42,6 +45,10 @@ add_test(NAME options COMMAND test_options)
 add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
+
+add_executable(test_benchmark tests/test_benchmark.cpp)
+target_link_libraries(test_benchmark PRIVATE vkplay_base)
+add_test(NAME benchmark_statistics COMMAND test_benchmark)
 
 add_executable(test_mesh tests/test_mesh.cpp)
 target_link_libraries(test_mesh PRIVATE vkplay_base)

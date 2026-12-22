@@ -159,6 +159,19 @@ static void ui_and_assets_are_parsed()
     CHECK(!parse({"--assets"}).error.empty());
 }
 
+static void benchmark_is_parsed()
+{
+    CHECK(parse({}).options.benchmark_path.empty());
+    ParseResult r = parse({"--benchmark", "b.json"});
+    CHECK(r.error.empty() && r.options.benchmark_path == "b.json");
+    CHECK(r.options.frames == 300);                                               // enough for steady numbers
+    CHECK(parse({"--frames", "7", "--benchmark", "b.json"}).options.frames == 7);   // in either order
+    CHECK(parse({"--benchmark", "b.json", "--frames", "3"}).options.frames == 3);
+    CHECK(!parse({"--benchmark"}).error.empty());
+    CHECK(!parse({"--benchmark", "b.json", "--screenshot", "a.png"}).error.empty());
+    CHECK(!parse({"--benchmark", "b.json", "--selftest"}).error.empty());
+}
+
 static void error_names_the_offending_argument()
 {
     CHECK(parse({"--bogus"}).error.find("--bogus") != std::string::npos);
@@ -180,6 +193,7 @@ int main()
     camera_is_parsed();
     camera_malformed_is_an_error();
     ui_and_assets_are_parsed();
+    benchmark_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

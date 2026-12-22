@@ -1,0 +1,41 @@
+// Collecting frame times and writing them down.
+#pragma once
+
+#include "base/gpu_timers.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
+#include <vector>
+
+struct Summary {
+    double median = 0.0;
+    double p95 = 0.0;   // 95 of 100 samples are no larger than this
+    double min = 0.0, max = 0.0;
+    size_t count = 0;
+};
+Summary summarize(std::vector<double> samples);
+
+struct Benchmark {
+    static constexpr uint32_t kWarmupFrames = 30;   // rendered first and not counted
+
+    struct Pass {
+        std::string name;
+        std::vector<double> samples;
+    };
+    uint32_t frames_seen = 0;
+    std::vector<Pass> passes;
+};
+
+// Adds one finished frame's times; the first kWarmupFrames are dropped.
+void benchmark_add(Benchmark& benchmark, std::span<const PassTime> times);
+
+struct BenchmarkInfo {
+    std::string gpu, scene, camera;
+    uint32_t width = 0, height = 0;
+    double wall_ms_per_frame = 0.0;   // elapsed time / frames: CPU and GPU together
+};
+
+// Logs a table and writes the same as JSON.
+bool benchmark_report(const Benchmark& benchmark, const BenchmarkInfo& info, const std::filesystem::path& file);

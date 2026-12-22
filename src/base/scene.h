@@ -5,6 +5,7 @@
 
 #include "base/camera.h"
 #include "base/gpu.h"
+#include "base/gpu_timers.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -29,6 +30,9 @@ struct SceneFrame {
     // reads during the frame (uniform buffers) must exist once per slot,
     // because the previous frame may still be executing.
     uint32_t slot = 0;
+
+    // For timing the scene's own passes: gpu_timer_begin(frame.timers, ...).
+    GpuTimers* timers = nullptr;
 
     // The camera, see base/camera.h. view_proj = proj * view.
     glm::mat4 view = glm::mat4(1.0f);

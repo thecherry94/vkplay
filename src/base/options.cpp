@@ -33,6 +33,7 @@ ParseResult parse_options(std::span<const char* const> args)
 {
     ParseResult result;
     Options& o = result.options;
+    bool frames_given = false;
 
     for (size_t i = 0; i < args.size(); ++i) {
         const std::string_view arg = args[i];
@@ -59,6 +60,9 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--screenshot") {
             if (!value(v)) return result;
             o.screenshot_path = v;
+        } else if (arg == "--benchmark") {
+            if (!value(v)) return result;
+            o.benchmark_path = v;
         } else if (arg == "--scene") {
             if (!value(v)) return result;
             o.scene = v;
@@ -88,6 +92,7 @@ ParseResult parse_options(std::span<const char* const> args)
             o.inject_error = v;
         } else if (arg == "--frames") {
             if (!value(v)) return result;
+            frames_given = true;
             if (!parse_uint(v, o.frames) || o.frames < 1 || o.frames > kMaxFrames) {
                 result.error = "invalid --frames value '" + std::string(v) + "' (expected a number >= 1)";
                 return result;
@@ -104,8 +109,9 @@ ParseResult parse_options(std::span<const char* const> args)
         }
     }
 
-    if (!o.screenshot_path.empty() && o.selftest) {
-        result.error = "--screenshot and --selftest cannot be combined";
+    if (!o.benchmark_path.empty() && !frames_given) o.frames = 300;
+    if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) > 1) {
+        result.error = "--screenshot, --benchmark and --selftest cannot be combined";
     }
     return result;
 }
@@ -116,8 +122,11 @@ const char* usage_text()
            "\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
-           "  --screenshot <file>  render with a hidden window, write a PNG, exit\n"
-           "  --frames <n>         frames rendered before the screenshot (default 3)\n"
+           "  --screenshot <file>  render without a window, write a PNG, exit\n"
+           "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
+           "                       measured by the benchmark (default 300)\n"
+           "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"
+           "                       time of each pass, write it as JSON, exit\n"
            "  --camera <x,y,z,yaw,pitch>\n"
            "                       start the camera here instead of the scene's own pose: position\n"
            "                       in metres, angles in degrees (yaw turns left, pitch looks up)\n"

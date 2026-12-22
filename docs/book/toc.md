@@ -19,3 +19,8 @@
 7. [Getting data to shaders](01-interactive-core/07-binding-data.md)
 8. [First light](01-interactive-core/08-simple-lighting.md)
 9. [A panel on screen, a hand on the camera](01-interactive-core/09-debug-ui.md)
+
+## Part 2 — Real scenes
+
+1. [Rendering without a window](02-real-scenes/01-without-a-window.md)
+2. [Measuring the GPU](02-real-scenes/02-measuring.md)

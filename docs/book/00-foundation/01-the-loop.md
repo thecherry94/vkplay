@@ -17,7 +17,7 @@ Three parts:
 
 1. **One command builds everything** from a plain shell: compiler
    environment, third-party code, shaders, the program, the tests.
-2. **A screenshot mode.** The program opens a hidden window, renders a
+2. **A screenshot mode.** The program renders a
    fixed number of frames with a fixed time step, writes the last one as a
    PNG and exits. The picture can then be opened and looked at, or
    inspected by a small test program.

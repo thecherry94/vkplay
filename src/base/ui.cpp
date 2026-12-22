@@ -92,8 +92,8 @@ void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
     ImGui_ImplVulkan_NewFrame();
     if (ui.with_input) ImGui_ImplGlfw_NewFrame();
 
-    // The UI is laid out for the image it is drawn into, which in screenshot
-    // mode is not the size of the (hidden) window.
+    // The UI is laid out for the image it is drawn into, as a window in screenshot
+    // mode does not exist.
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = {static_cast<float>(display_extent.width), static_cast<float>(display_extent.height)};
     io.DisplayFramebufferScale = {1.0f, 1.0f};
@@ -105,7 +105,8 @@ void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
 void ui_begin_panel(Ui& ui, const UiStats& stats)
 {
     ImGui::SetNextWindowPos({kPanelX, kPanelY});
-    ImGui::SetNextWindowSize({kPanelWidth * ui.scale, kPanelHeight * ui.scale});
+    // Fixed for the image tests; in a window as tall as its contents need.
+    ImGui::SetNextWindowSize({kPanelWidth * ui.scale, ui.with_input ? 0.0f : kPanelHeight});
     ImGui::Begin("vkplay", nullptr,
                  ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
                      ImGuiWindowFlags_NoSavedSettings);
@@ -113,6 +114,7 @@ void ui_begin_panel(Ui& ui, const UiStats& stats)
     ImGui::TextUnformatted(stats.gpu_name.c_str());
     ImGui::Text("%u x %u", stats.extent.width, stats.extent.height);
     ImGui::Text("%.2f ms   %.0f fps", stats.frame_ms, stats.frame_ms > 0.0f ? 1000.0f / stats.frame_ms : 0.0f);
+    for (const PassTime& pass : stats.gpu_times) ImGui::Text("GPU %-10s %7.3f ms", pass.name.c_str(), pass.ms);
     // Exactly what --camera takes, so a view found by flying can be
     // reproduced in a screenshot.
     ImGui::Text("--camera %s", stats.camera.c_str());

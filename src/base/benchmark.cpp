@@ -1,0 +1,77 @@
+#include "base/benchmark.h"
+
+#include "base/log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <fstream>
+
+// book-begin: summarize
+Summary summarize(std::vector<double> samples)
+{
+    if (samples.empty()) return {};
+    std::sort(samples.begin(), samples.end());
+    const size_t n = samples.size();
+    const size_t rank = static_cast<size_t>(std::ceil(0.95 * static_cast<double>(n)));
+    return {
+        .median = (samples[(n - 1) / 2] + samples[n / 2]) * 0.5,
+        .p95 = samples[rank - 1],
+        .min = samples.front(),
+        .max = samples.back(),
+        .count = n,
+    };
+}
+// book-end: summarize
+
+void benchmark_add(Benchmark& benchmark, std::span<const PassTime> times)
+{
+    if (benchmark.frames_seen++ < Benchmark::kWarmupFrames) return;
+    for (const PassTime& time : times) {
+        auto it = std::find_if(benchmark.passes.begin(), benchmark.passes.end(),
+                               [&](const Benchmark::Pass& pass) { return pass.name == time.name; });
+        if (it == benchmark.passes.end()) it = benchmark.passes.insert(it, {time.name, {}});
+        it->samples.push_back(time.ms);
+    }
+}
+
+static std::string json_string(const std::string& text)
+{
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += static_cast<unsigned char>(c) < 0x20 ? ' ' : c;
+    }
+    return out + '"';
+}
+
+bool benchmark_report(const Benchmark& benchmark, const BenchmarkInfo& info, const std::filesystem::path& file)
+{
+    if (benchmark.passes.empty()) {
+        log_error("the benchmark collected no times");
+        return false;
+    }
+    std::string passes;
+    for (const Benchmark::Pass& pass : benchmark.passes) {
+        const Summary s = summarize(pass.samples);
+        log_info("  {:<12} median {:8.3f} ms   p95 {:8.3f} ms   min {:8.3f}   max {:8.3f}", pass.name, s.median, s.p95,
+                 s.min, s.max);
+        passes += std::format("{}    {{ \"name\": {}, \"median_ms\": {:.6f}, \"p95_ms\": {:.6f}, \"min_ms\": {:.6f}, "
+                              "\"max_ms\": {:.6f} }}",
+                              passes.empty() ? "" : ",\n", json_string(pass.name), s.median, s.p95, s.min, s.max);
+    }
+    log_info("  whole program: {:.3f} ms per frame", info.wall_ms_per_frame);
+
+    std::ofstream out(file, std::ios::binary);
+    out << std::format("{{\n  \"gpu\": {},\n  \"scene\": {},\n  \"camera\": {},\n  \"width\": {},\n  \"height\": {},\n"
+                       "  \"frames\": {},\n  \"wall_ms_per_frame\": {:.6f},\n  \"passes\": [\n{}\n  ]\n}}\n",
+                       json_string(info.gpu), json_string(info.scene), json_string(info.camera), info.width,
+                       info.height, benchmark.passes.front().samples.size(), info.wall_ms_per_frame, passes);
+    out.close();
+    if (!out) {
+        log_error("cannot write '{}'", file.string());
+        return false;
+    }
+    log_info("wrote {}", file.string());
+    return true;
+}

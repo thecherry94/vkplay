@@ -3,7 +3,7 @@ target_sources(vkplay_scenes PRIVATE shapes_scene.cpp)
 vkplay_compile_shaders(shapes_shaders shapes.slang)
 add_dependencies(vkplay_scenes shapes_shaders)
 
-# Tests: render with a hidden window, then inspect the PNG. check_shapes
+# Tests: render without a window, then inspect the PNG. check_shapes
 # makes its assertions about points in the world and finds their pixels
 # with the renderer's own camera maths, so it needs the pose it was shot from.
 add_executable(check_shapes check_shapes.cpp)
@@ -14,7 +14,7 @@ set(SHAPES_START_POSE "0,1.5,4,0,-12")   # ShapesScene::start_pose()
 # shapes_test(<name> <width> <height> <pose> <mode> [extra vkplay args...])
 # adds the test <name> (render) and <name>_content (inspect).
 function(shapes_test name width height pose mode)
-    vkplay_run_test(${name} CODE 0 WORKDIR ${TEST_OUT}
+    vkplay_run_test(${name} CODE 0
         ARGS --scene shapes --validate --size ${width}x${height} --screenshot ${TEST_OUT}/${name}.png ${ARGN})
     add_test(NAME ${name}_content
         COMMAND check_shapes ${TEST_OUT}/${name}.png ${width} ${height} ${pose} ${mode})
@@ -37,7 +37,7 @@ shapes_test(shapes_mips 64 64 "3,200,3,0,-90" mips --camera 3,200,3,0,-90)
 
 # The assets folder exists but the texture is not in it.
 file(MAKE_DIRECTORY ${TEST_OUT}/empty_assets)
-vkplay_run_test(shapes_missing_texture CODE 1 REGEX "uv_grid.png" WORKDIR ${TEST_OUT}
+vkplay_run_test(shapes_missing_texture CODE 1 REGEX "uv_grid.png"
     ARGS --scene shapes --assets ${TEST_OUT}/empty_assets --screenshot ${TEST_OUT}/shapes_missing_texture.png)
 
 # The UI panel: the same frame with --ui must differ from shapes_start inside
@@ -45,7 +45,7 @@ vkplay_run_test(shapes_missing_texture CODE 1 REGEX "uv_grid.png" WORKDIR ${TEST
 add_executable(check_ui check_ui.cpp)
 target_link_libraries(check_ui PRIVATE vkplay_base)
 
-vkplay_run_test(shapes_ui CODE 0 WORKDIR ${TEST_OUT}
+vkplay_run_test(shapes_ui CODE 0
     ARGS --scene shapes --validate --ui --screenshot ${TEST_OUT}/shapes_ui.png)
 add_test(NAME shapes_ui_content
     COMMAND check_ui ${TEST_OUT}/shapes_start.png ${TEST_OUT}/shapes_ui.png 10 10 360 240)

@@ -25,10 +25,11 @@ struct Gpu {
 struct GpuDesc {
     bool validate = false;            // enable the validation layers if present
     bool validate_required = false;   // fail instead of warn when they are missing
+    bool present = true;              // false = never shows anything: no window system needed
     std::string selector;             // empty = auto; all digits = index; else part of the name
 };
 
-// glfwInit() must have been called. Logs every GPU and the one selected.
+// With desc.present, glfwInit() must have been called. Logs every GPU and the one selected.
 // On failure logs the reason, cleans up and returns false.
 bool gpu_create(const GpuDesc& desc, Gpu& out);
 void gpu_destroy(Gpu& gpu);

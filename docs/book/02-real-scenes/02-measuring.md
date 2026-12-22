@@ -1,0 +1,87 @@
+# Measuring the GPU
+
+## Why
+
+"Fast" needs a number. The frame rate on screen is a poor one: it is
+capped by the display, it mixes the CPU's work with the GPU's, and it
+says nothing about which part of a frame is expensive. Without a time
+per part, optimising is guessing.
+
+## The idea
+
+The GPU has a clock. A command can ask it to write the current time into
+a small buffer. One such *timestamp* before a piece of work and one
+after it, and the difference is what that work cost.
+
+The GPU runs behind the CPU, so the answer is not available when the
+question is asked. It is read when the frame has finished, two frames
+later in our case, just before its slot is reused. By then its fence has
+been waited for anyway, so reading costs no extra wait.
+
+A *benchmark* is then a fixed situation (scene, camera, size) rendered
+many times without a window, and a summary of the times.
+
+## The details
+
+**Ticks.** Timestamps count ticks whose length differs per GPU: 1 ns on
+the RTX 2000 Ada, 52.08 ns on the Intel Arc. Some GPUs use fewer than 64
+bits and wrap around; subtracting and masking gives the right answer
+even across the wrap.
+
+**What a timestamp waits for.** Ours are written when all earlier
+commands have finished. The passes then do not overlap in the numbers,
+and their times add up. The price is that the GPU cannot overlap the end
+of one pass with the start of the next, which it otherwise might. The
+sum is slightly pessimistic, and comparable from run to run.
+
+**Median, not mean.** Now and then a frame takes much longer because the
+system did something else. One such frame shifts a mean and leaves the
+median alone. The 95th percentile stands next to it because those slow
+frames are what a player feels as stutter.
+
+**Warm-up.** The first 30 frames are rendered and not counted: clocks
+are still rising and caches are cold.
+
+**A laptop's numbers drift** with temperature, power source and whatever
+else is running. Differences of a few percent between runs mean
+nothing. That is why the normal tests check that the benchmark works,
+not that it is fast.
+
+## In our code
+
+Writing the timestamps:
+
+{{code: src/base/gpu_timers.cpp#timestamps}}
+
+Reading them:
+
+{{code: src/base/gpu_timers.cpp#collect}}
+
+The benchmark run and the statistics:
+
+{{code: src/base/app.cpp#benchmark}}
+
+{{code: src/base/benchmark.cpp#summarize}}
+
+## Checking it
+
+    build/release/vkplay.exe --scene shapes --size 1920x1080 --benchmark result.json
+
+The statistics are unit-tested (`benchmark_statistics`).
+`benchmark_20_json` checks that a run writes valid JSON with times that
+are above zero and below a second. `benchmark_1_json` measures a single
+frame, fewer than are in flight at once, which would come out empty if
+the last frames were not collected after the loop.
+
+In an interactive window the panel lists the same times live.
+
+## What went wrong
+
+Nothing yet. One trap was avoided knowingly: the panel does not show
+times in screenshots, because they differ on every run and the image
+tests compare pixels.
+
+## Further reading
+
+- Vulkan specification, "Timestamp Queries"
+- Vulkan Guide, "Queries"

@@ -80,13 +80,16 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         validate = false;
     }
 
-    uint32_t glfw_count = 0;
-    const char** glfw_extensions = glfwGetRequiredInstanceExtensions(&glfw_count);
-    if (!glfw_extensions) {
-        log_error("this system cannot present Vulkan images to a window");
-        return false;
+    std::vector<const char*> extensions;
+    if (desc.present) {
+        uint32_t glfw_count = 0;
+        const char** glfw_extensions = glfwGetRequiredInstanceExtensions(&glfw_count);
+        if (!glfw_extensions) {
+            log_error("this system cannot present Vulkan images to a window");
+            return false;
+        }
+        extensions.assign(glfw_extensions, glfw_extensions + glfw_count);
     }
-    std::vector<const char*> extensions(glfw_extensions, glfw_extensions + glfw_count);
     std::vector<const char*> layers;
     if (validate) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -193,8 +196,8 @@ bool has_swapchain_extension(VkPhysicalDevice device)
     });
 }
 
-// Finds a queue family that can both draw and present to a window.
-bool find_queue_family(VkInstance instance, VkPhysicalDevice device, uint32_t& family)
+// Finds a queue family that can draw and, if asked for, present to a window.
+bool find_queue_family(VkInstance instance, VkPhysicalDevice device, bool present, uint32_t& family)
 {
     uint32_t count = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(device, &count, nullptr);
@@ -202,7 +205,7 @@ bool find_queue_family(VkInstance instance, VkPhysicalDevice device, uint32_t& f
     vkGetPhysicalDeviceQueueFamilyProperties(device, &count, families.data());
     for (uint32_t i = 0; i < count; ++i) {
         if ((families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
-            glfwGetPhysicalDevicePresentationSupport(instance, device, i)) {
+            (!present || glfwGetPhysicalDevicePresentationSupport(instance, device, i))) {
             family = i;
             return true;
         }
@@ -210,7 +213,7 @@ bool find_queue_family(VkInstance instance, VkPhysicalDevice device, uint32_t& f
     return false;
 }
 
-std::vector<Candidate> list_devices(VkInstance instance)
+std::vector<Candidate> list_devices(VkInstance instance, bool present)
 {
     uint32_t count = 0;
     vkEnumeratePhysicalDevices(instance, &count, nullptr);
@@ -224,10 +227,10 @@ std::vector<Candidate> list_devices(VkInstance instance)
         vkGetPhysicalDeviceProperties(device, &c.props);
         if (c.props.apiVersion < kApiVersion) {
             c.reject = "driver does not support Vulkan 1.4";
-        } else if (!has_swapchain_extension(device)) {
+        } else if (present && !has_swapchain_extension(device)) {
             c.reject = "no swapchain support";
-        } else if (!find_queue_family(instance, device, c.queue_family)) {
-            c.reject = "no queue that can draw and present";
+        } else if (!find_queue_family(instance, device, present, c.queue_family)) {
+            c.reject = present ? "no queue that can draw and present" : "no queue that can draw";
         }
         candidates.push_back(c);
     }
@@ -267,7 +270,7 @@ int select_device(const std::vector<Candidate>& candidates, const std::string& s
 
 bool pick_device(const GpuDesc& desc, Gpu& gpu)
 {
-    const std::vector<Candidate> candidates = list_devices(gpu.instance);
+    const std::vector<Candidate> candidates = list_devices(gpu.instance, desc.present);
     for (size_t i = 0; i < candidates.size(); ++i) {
         const Candidate& c = candidates[i];
         log_info("GPU {}: {} ({}, Vulkan {}.{}.{}){}{}", i, c.props.deviceName, type_name(c.props.deviceType),
@@ -291,7 +294,7 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
     return true;
 }
 
-bool create_device(Gpu& gpu)
+bool create_device(const GpuDesc& desc, Gpu& gpu)
 {
     const float priority = 1.0f;
     const VkDeviceQueueCreateInfo queue = {
@@ -334,7 +337,7 @@ bool create_device(Gpu& gpu)
         .pNext = &features,
         .queueCreateInfoCount = 1,
         .pQueueCreateInfos = &queue,
-        .enabledExtensionCount = 1,
+        .enabledExtensionCount = desc.present ? 1u : 0u,
         .ppEnabledExtensionNames = extensions,
     };
     const VkResult result = vkCreateDevice(gpu.physical, &info, nullptr, &gpu.device);
@@ -375,7 +378,7 @@ bool create_allocator(Gpu& gpu)
 
 bool gpu_create(const GpuDesc& desc, Gpu& out)
 {
-    if (create_instance(desc, out) && pick_device(desc, out) && create_device(out) && create_allocator(out)) {
+    if (create_instance(desc, out) && pick_device(desc, out) && create_device(desc, out) && create_allocator(out)) {
         return true;
     }
     gpu_destroy(out);

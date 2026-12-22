@@ -87,19 +87,19 @@ enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
 
 # book-begin: run-test
-# vkplay_run_test(<name> CODE <exit code> [REGEX <re>] [WORKDIR <dir>] ARGS <vkplay args...>)
+# vkplay_run_test(<name> CODE <exit code> [REGEX <re>] ARGS <vkplay args...>)
 # Runs vkplay and checks its exit code and (optionally) its output.
 function(vkplay_run_test name)
-    cmake_parse_arguments(T "" "CODE;REGEX;WORKDIR" "ARGS" ${ARGN})
+    cmake_parse_arguments(T "" "CODE;REGEX" "ARGS" ${ARGN})
     set(cmd "$<TARGET_FILE:vkplay>" ${T_ARGS})
     string(REPLACE ";" "\\;" cmd "${cmd}")
     set(defs "-DCMD=${cmd}" "-DEXPECT_CODE=${T_CODE}")
     if(DEFINED T_REGEX)
         list(APPEND defs "-DEXPECT_REGEX=${T_REGEX}")
     endif()
-    if(DEFINED T_WORKDIR)
-        list(APPEND defs "-DWORKDIR=${T_WORKDIR}")
-    endif()
+    # Each run writes vkplay.log into its working directory. One directory
+    # per test, so tests can run at the same time.
+    list(APPEND defs "-DWORKDIR=${TEST_OUT}/runs/${name}")
     add_test(NAME ${name}
         COMMAND ${CMAKE_COMMAND} ${defs} -P ${CMAKE_SOURCE_DIR}/tests/run_expect.cmake)
     set_tests_properties(${name} PROPERTIES TIMEOUT 60)
@@ -127,24 +127,44 @@ vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu 
 vkplay_run_test(unknown_scene CODE 2 REGEX "no-such-scene.*triangle" ARGS --scene no-such-scene)
 vkplay_run_test(help_lists_scenes CODE 0 REGEX "Scenes:.*triangle" ARGS --help)
 
-vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir" WORKDIR ${TEST_OUT}
+vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir"
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
 
 # An --assets folder that does not exist stops every scene at start-up,
 # also one that would never load anything from it.
-vkplay_run_test(assets_bad_dir CODE 1 REGEX "no-such-assets" WORKDIR ${TEST_OUT}
+vkplay_run_test(assets_bad_dir CODE 1 REGEX "no-such-assets"
     ARGS --scene triangle --assets no-such-assets --screenshot ${TEST_OUT}/assets_bad_dir.png)
 
+# Screenshots need no window, no desktop and do not wait for the display:
+# 1200 frames would take 20 s at 60 Hz.
+vkplay_run_test(screenshot_needs_no_window CODE 0 REGEX "without a window"
+    ARGS --scene triangle --size 320x180 --screenshot ${TEST_OUT}/no_window.png)
+vkplay_run_test(screenshot_is_not_vsynced CODE 0
+    ARGS --scene triangle --size 640x360 --frames 1200 --screenshot ${TEST_OUT}/no_vsync.png)
+set_tests_properties(screenshot_is_not_vsynced PROPERTIES TIMEOUT 10 RUN_SERIAL ON)
+
+# --benchmark: exits by itself and writes plausible numbers, also when only
+# one frame is measured (fewer than there are frames in flight).
+foreach(frames 20 1)
+    vkplay_run_test(benchmark_${frames} CODE 0 REGEX "frame +median" ARGS --scene shapes --size 640x360 --frames ${frames}
+        --validate --benchmark ${TEST_OUT}/benchmark_${frames}.json)
+    add_test(NAME benchmark_${frames}_json COMMAND ${CMAKE_COMMAND} -DJSON=${TEST_OUT}/benchmark_${frames}.json
+        -DFRAMES=${frames} -P ${CMAKE_SOURCE_DIR}/tests/benchmark_check.cmake)
+    set_tests_properties(benchmark_${frames} PROPERTIES FIXTURES_SETUP benchmark_${frames})
+    set_tests_properties(benchmark_${frames}_json PROPERTIES FIXTURES_REQUIRED benchmark_${frames})
+endforeach()
+
 # Visible window that resizes, minimises, restores and closes itself.
-vkplay_run_test(selftest CODE 0 WORKDIR ${TEST_OUT} ARGS --scene shapes --validate --selftest)
+vkplay_run_test(selftest CODE 0 ARGS --scene shapes --validate --selftest)
+set_tests_properties(selftest PROPERTIES RUN_SERIAL ON)   # a visible window, one at a time
 
 # book-begin: self-check-tests
 # The self-check itself: a validation error must end in exit code 3, and
 # synchronisation validation must be switched on. --inject-error commits a
 # deliberate offence of each kind.
-vkplay_run_test(validation_error_exit_code CODE 3 REGEX "validation error" WORKDIR ${TEST_OUT}
+vkplay_run_test(validation_error_exit_code CODE 3 REGEX "validation error"
     ARGS --validate --inject-error validation --list-gpus)
-vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE" WORKDIR ${TEST_OUT}
+vkplay_run_test(sync_validation_enabled CODE 3 REGEX "WRITE_AFTER_WRITE"
     ARGS --validate --inject-error sync --list-gpus)
 # book-end: self-check-tests
 

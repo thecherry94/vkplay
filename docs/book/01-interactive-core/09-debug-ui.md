@@ -47,8 +47,8 @@ same image with the format `R8G8B8A8_UNORM`, which stores values
 unchanged. An image that will be viewed in more than one format must say
 so when it is created (`MUTABLE_FORMAT`), with the list of formats.
 
-**Layout for the image, not the window.** In screenshot mode the window
-is hidden and may be smaller than the requested image. The UI is laid
+**Layout for the image, not the window.** In screenshot mode there is
+no window. The UI is laid
 out for the image's size.
 
 **Screenshots stay reproducible.** In a screenshot the UI is off unless

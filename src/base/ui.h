@@ -7,7 +7,9 @@
 #pragma once
 
 #include "base/gpu.h"
+#include "base/gpu_timers.h"
 
+#include <span>
 #include <string>
 
 struct GLFWwindow;
@@ -30,6 +32,7 @@ struct UiStats {
     float frame_ms = 0.0f;
     std::string camera;      // as --camera takes it
     float fly_speed = 0.0f;  // metres per second
+    std::span<const PassTime> gpu_times;   // empty = not shown (screenshots: they differ on every run)
 };
 
 // with_input = false: no mouse or keyboard reaches the UI and nothing about
