@@ -2,6 +2,8 @@
 
 #include "base/log.h"
 
+#include <cstring>
+
 bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible, GpuBuffer& out)
 {
     const VkBufferCreateInfo buffer_info = {
@@ -25,6 +27,26 @@ bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool h
     out.mapped = host_visible ? info.pMappedData : nullptr;
     out.size = size;
     return true;
+}
+
+bool buffer_create_for_reading(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, GpuBuffer& out)
+{
+    const VkBufferCreateInfo buffer_info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = size, .usage = usage};
+    const VmaAllocationCreateInfo alloc_info = {
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
+    VmaAllocationInfo info = {};
+    const VkResult result = vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info);
+    if (result != VK_SUCCESS) {
+        log_error("cannot create a buffer of {} bytes for reading (VkResult {})", size, static_cast<int>(result));
+        out = {};
+        return false;
+    }
+    out.mapped = info.pMappedData;
+    out.size = size;
+    std::memset(out.mapped, 0, static_cast<size_t>(size));
+    return vmaFlushAllocation(gpu.allocator, out.allocation, 0, VK_WHOLE_SIZE) == VK_SUCCESS;
 }
 
 // book-begin: staging-upload

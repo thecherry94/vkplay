@@ -58,6 +58,9 @@ function(vkplay_shader_on_cpu target src)
         COMMENT "slangc ${src} (to C++)"
         VERBATIM)
     target_sources(${target} PRIVATE ${out})
-    # Generated code: not ours to keep free of warnings.
-    set_source_files_properties(${out} PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
+    # Generated code: not ours to keep free of warnings. Atomics it takes from
+    # a header of ours; unused ones cost nothing.
+    set(atomics ${CMAKE_SOURCE_DIR}/src/base/tests/cpu_atomics.h)
+    set_source_files_properties(${out} PROPERTIES
+        COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0;/FI${atomics},-w;-include;${atomics}>")
 endfunction()

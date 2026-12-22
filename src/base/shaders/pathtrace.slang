@@ -11,6 +11,7 @@ import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 __exported import path_surface;
 import pbr;
 import pbr_sample;
+import radiance_cache;  // CacheFrame only: the reference never reads the cache
 import random;
 import raytrace;
 import scene_data;
@@ -34,6 +35,7 @@ struct PathFrame {
     EnvironmentRef environment; //   wants them: at multiples of 16 bytes, 24 bytes into it
     CompactTriangle* triangles; // for pathfast.slang only
     uint* first_triangles;
+    CacheFrame* cache;          // for pathfast.slang only
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {

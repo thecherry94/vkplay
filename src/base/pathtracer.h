@@ -84,6 +84,7 @@ struct PathScene {
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
+    VkDeviceAddress cache = 0;                           // from radiance_cache_update; 0: every path goes to its end
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -100,6 +101,7 @@ struct PathFrame {
     VkDeviceAddress counters = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;
+    VkDeviceAddress cache = 0;
 };
 
 struct PathTracer {

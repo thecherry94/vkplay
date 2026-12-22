@@ -10,13 +10,14 @@ import environment;
 import pathtrace;       // PathFrame, the bindings, and whatever is the same
 import pbr;
 import pbr_sample;
+import radiance_cache;
 import random;
 import raytrace;
 import scene_data;
 import sun_ray;         // leaving_offset
 
 // Must match FastFeature in fast_paths.h. The others concern the C++ side.
-static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
+static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kReadCache = 32;
 
 // book-begin: features
 // Fixed when the pipeline is created, so the compiler removes what is
@@ -93,6 +94,18 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         light += through * p.emission;
 
         const float3 v = -direction;
+        // book-begin: read-cache
+        // Others have been here: what they found stands for the rest of the path.
+        // The surface's own glow is not in it; it was added above.
+        if (has(f, kReadCache) && i > 0) {
+            float3 rest;
+            if (cache_ends_path(f->cache, p.surface, v, p.position, p.geometric_normal, distance(p.position, origin), found_by_bounce, rest)) {
+                light += through * rest;
+                if (f->cache->options.y == kCacheGlowLost) light -= through * p.emission;
+                break;
+            }
+        }
+        // book-end: read-cache
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
 

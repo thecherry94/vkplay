@@ -32,8 +32,11 @@ enum FastFeature : uint32_t {
     kAllFast = 31,
     kFast = kAllFast & ~kEarlyRoulette,   // what `fast` stands for: roulette costs more in noise than it saves
 };
+// Not one of them, because the light is not quite the same, but handed to the
+// same shader: paths may end in the radiance cache (radiance_cache.h).
+constexpr uint32_t kReadCache = 32;
 // What pathfast.slang does; the others need no other shader.
-constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette;
+constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kReadCache;
 
 struct FastSwitch {
     FastFeature feature;

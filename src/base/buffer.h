@@ -15,6 +15,10 @@ struct GpuBuffer {
 // and is filled through buffer_create_with_data.
 bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible, GpuBuffer& out);
 
+// Memory the GPU writes and the CPU reads through `mapped`: counters. Starts
+// with zeros. The CPU has to invalidate the allocation before it reads.
+bool buffer_create_for_reading(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, GpuBuffer& out);
+
 // A GPU-memory buffer with these contents: the data is written to a
 // temporary host-visible buffer and copied across. Blocks until done.
 bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* data, VkDeviceSize size, GpuBuffer& out);
