@@ -89,6 +89,16 @@ foreach(mistake 23 25)
     endforeach()
 endforeach()
 
+# Pictures that need not be the same but close, like those of a network that
+# removes noise (taa_tests.cmake, which uses the same limits). Not close enough:
+# bounces without colour, and nothing at all.
+set(NEAR_LIMITS 3 10 35)
+path_picture(black PATH_ROOM cpu 160x96 bounces=1 samples=1 exposure=-30)
+path_judge(path_cpu_near ok near cpu:room_few_a cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_not_25 WRONG near cpu:break_25 cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_not_black WRONG near cpu:black cpu:room_b ${NEAR_LIMITS})
+path_judge(path_cpu_near_needs_light WRONG near cpu:black cpu:black ${NEAR_LIMITS})
+
 # One bounce, no sky: what the G-buffer renderer shows with its shadows. One
 # sample is enough, because nothing is left to chance but the place in the
 # pixel. On the tilted plane far from the origin nothing may differ. (The

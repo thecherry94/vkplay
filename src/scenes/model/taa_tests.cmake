@@ -72,8 +72,10 @@ taa_test(uncover 1 42 0.8 6)
 # (0). It sharpens, and so stays further from the averaged yardstick than ours
 # on a still picture; in motion it is far ahead. Measured: still 0.67/1.7 and
 # 0.68/0.4, moving 0.80/6.3 and 0.72/3.4, uncover 0.78/2.0.
-# Without DLSS on this machine our own takes over and `moving` fails: leave
-# them out there with `ctest -LE dlss`.
+# When DLSS cannot run or gives up, our own takes over, the program ends with 0,
+# and `still` looks as good as before. So the log must not say that. On a
+# machine without DLSS leave these tests out with `ctest -LE dlss`.
+set(DLSS_IS_OUT "gave up|doing without")
 if(VKPLAY_DLSS)
     foreach(case still:3:0.75:3 still:0:0.75:3 moving:3:0.9:8 moving:0:0.8:5 uncover:3:0.85:4)
         string(REPLACE ":" ";" case ${case})
@@ -82,7 +84,8 @@ if(VKPLAY_DLSS)
         list(GET case 2 share)
         list(GET case 3 loss)
         set(name dlss_${view}_${quality})
-        vkplay_run_test(${name} CODE 0 ARGS ${taa_args_${view}} --size 640x360 --validate --set upscaler=2
+        vkplay_run_test(${name} CODE 0 REGEX "DLSS: [a-zA-Z ]+, [0-9x]+ to 640x360" WITHOUT "${DLSS_IS_OUT}"
+            ARGS ${taa_args_${view}} --size 640x360 --validate --set upscaler=2
             --set quality=${quality} --screenshot ${TEST_OUT}/${name}.png)
         add_test(NAME ${name}_content COMMAND check_taa ${TEST_OUT}/${name}.png ${TEST_OUT}/taa_${view}_large.png
             ${TEST_OUT}/taa_${view}_plain.png ${share} ${loss})
@@ -91,17 +94,38 @@ if(VKPLAY_DLSS)
     endforeach()
 endif()
 
-# Ray Reconstruction with both renderers: runs, is really used, and validation
-# has no complaint. How good the picture is gets judged once it has been seen;
-# the feature by itself is judged by gpu_dlss_rr. Needs an RTX GPU as well.
+# Ray Reconstruction with both renderers: runs, is really used to the end, and
+# validation has no complaint. The last of its 32 pictures must be close to the
+# same view without it: the reference path tracer's with 256 samples, or the
+# rasterizer's. An earlier picture (path tracer, 2026-12-22) was off by 0.8 % as
+# a whole, 95 of 100 blocks by at most 5.1 % and the worst by 16 %, measured
+# against path_on_cpu; the limits are twice to four times that. TO BE CONFIRMED,
+# above all for renderer 0. Mistake 25, bounces without colour, must be refused.
+# The feature by itself is judged by gpu_dlss_rr. Needs an RTX GPU as well.
 if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
-    foreach(renderer 0 1)
+    set(rr_scene --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --size 640x360 --validate --set tonemapper=2)
+    foreach(case "0;0;ok" "1;0;ok" "1;25;WRONG")
+        list(GET case 0 renderer)
+        list(GET case 1 mistake)
+        list(GET case 2 verdict)
+        set(right dlss_rr_yardstick_${renderer})
         set(name dlss_rr_renderer_${renderer})
-        vkplay_run_test(${name} CODE 0 REGEX "Ray Reconstruction: performance, 320x180 to 640x360"
-            ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --path move:0.01,0,0
-            --size 640x360 --frames 32 --validate --set renderer=${renderer} --set upscaler=3 --set quality=3
-            --set tonemapper=2 --screenshot ${TEST_OUT}/${name}.png)
-        set_tests_properties(${name} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+        if(mistake EQUAL 0)
+            # Frame 31 of the moving camera, standing still.
+            vkplay_run_test(${right} CODE 0 ARGS ${rr_scene} --camera 0.31,1.5,3.5,0,0 --set renderer=${renderer}
+                --set samples=256 --screenshot ${TEST_OUT}/${right}.png)
+            set_tests_properties(${right} PROPERTIES FIXTURES_SETUP ${right})
+        else()
+            string(APPEND name _break_${mistake})
+        endif()
+        vkplay_run_test(${name} CODE 0 REGEX "Ray Reconstruction: performance, 320x180 to 640x360" WITHOUT "${DLSS_IS_OUT}"
+            ARGS ${rr_scene} --camera 0,1.5,3.5,0,0 --path move:0.01,0,0 --frames 32 --set renderer=${renderer}
+            --set upscaler=3 --set quality=3 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+        add_test(NAME ${name}_content COMMAND check_path near ${TEST_OUT}/${name}.png ${TEST_OUT}/${right}.png ${NEAR_LIMITS})
+        set_tests_properties(${right} ${name} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+        set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+        set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};${right}" LABELS dlss
+            PASS_REGULAR_EXPRESSION "pictures ${verdict}")
     endforeach()
 endif()
 

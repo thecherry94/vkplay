@@ -183,7 +183,7 @@ foreach(case "accepts:set up" "refuses:set up, then gave up")
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 verdict)
     list(GET case 1 said)
-    add_test(NAME run_expect_${verdict} COMMAND ${CMAKE_COMMAND} "-DCMD=${CMAKE_COMMAND}\\;-E\\;echo\\;${said}"
+    add_test(NAME run_expect_${verdict} COMMAND ${CMAKE_COMMAND} "-DCMD=${CMAKE_COMMAND};-E;echo;${said}"
         -DEXPECT_CODE=0 "-DEXPECT_REGEX=set up" "-DREFUSE_REGEX=gave up|doing without"
         -P ${CMAKE_SOURCE_DIR}/tests/run_expect.cmake)
 endforeach()

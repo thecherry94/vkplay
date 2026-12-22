@@ -5,6 +5,9 @@
 //                                                does the path tracer show what the G-buffer renderer shows?
 //   check_path noise <few1> <few2> <many1> <many2> <factor>
 //                                                `many` have `factor` times the samples: is their noise less by its root?
+//   check_path near <a.png> <right.png> <whole> <most> <all>
+//                                                is the light of the whole right to <whole> percent, that of 95 in 100
+//                                                blocks to <most> and that of every block to <all> percent?
 //   check_path furnace <a.png> <light>           is everything as bright as the uniform light around it?
 //   check_path bias <right.pfm> <other.pfm> <least> <most> <region>
 //                                                two pictures in linear light with the same random numbers: does the light
@@ -91,6 +94,46 @@ bool same(const Picture& a, const Picture& b)
     return blocks > 0 && off * 200 <= blocks && std::abs(overall) < 5;
 }
 // book-end: same
+
+// book-begin: near
+// A picture made another way: it need not be the same, but it must not lose
+// its light, its colours or a part of what there is to see.
+bool near_enough(const Picture& a, const Picture& right, double whole, double most, double all)
+{
+    if (!same_size(a, right)) return false;
+    std::vector<double> off;                    // percent, for each block and colour
+    double sum_a[3] = {}, sum_right[3] = {};
+    for (uint32_t by = 0; by + kBlock <= a.height; by += kBlock) {
+        for (uint32_t bx = 0; bx + kBlock <= a.width; bx += kBlock) {
+            for (int c = 0; c < 3; ++c) {
+                double block_a = 0, block_right = 0;
+                for (uint32_t y = by; y < by + kBlock; ++y) {
+                    for (uint32_t x = bx; x < bx + kBlock; ++x) {
+                        block_a += a.light(x, y, c);
+                        block_right += right.light(x, y, c);
+                    }
+                }
+                sum_a[c] += block_a;
+                sum_right[c] += block_right;
+                // Hardly any light, hardly any error: 0.02 is the least a block counts for.
+                off.push_back(100 * std::abs(block_a - block_right) / (block_right + 0.02 * kBlock * kBlock));
+            }
+        }
+    }
+    if (off.empty()) return false;
+    const double pixels = static_cast<double>(off.size() / 3) * kBlock * kBlock;
+    double all_off = 0, darkest = 1e9;
+    for (int c = 0; c < 3; ++c) {
+        darkest = std::min(darkest, sum_right[c] / pixels);
+        all_off = std::max(all_off, 100 * std::abs(sum_a[c] / std::max(sum_right[c], 1e-9) - 1));
+    }
+    std::sort(off.begin(), off.end());
+    const double of_95 = off[off.size() * 95 / 100], worst = off.back();
+    std::printf("light of the whole off by %.2f %% (allowed %.2f), 95 of 100 blocks by at most %.1f %% (%.1f), the worst by %.1f %% (%.1f); "
+                "light to compare with at least %.3f\n", all_off, whole, of_95, most, worst, all, darkest);
+    return darkest > 0.02 && all_off <= whole && of_95 <= most && worst <= all;
+}
+// book-end: near
 
 // book-begin: raster
 // The path tracer looks through random points of a pixel, the rasterizer
@@ -243,7 +286,8 @@ bool biased(const FloatImage& right, const FloatImage& other, double least, doub
 
 int usage()
 {
-    std::printf("usage: check_path same <a> <b> | raster <path> <raster> [--allowed <percent>] |\n"
+    std::printf("usage: check_path same <a> <b> | near <a> <right> <whole> <most> <all> |\n"
+                "       raster <path> <raster> [--allowed <percent>] |\n"
                 "       noise <few1> <few2> <many1> <many2> <factor> | furnace <a> <light> |\n"
                 "       bias <right.pfm> <other.pfm> <least> <most> <region>\n");
     return 2;
@@ -259,6 +303,9 @@ int main(int argc, char** argv)
     if (mode == "same" && argc == 4) {
         if (!read(argv[2], p[0]) || !read(argv[3], p[1])) return 1;
         ok = same(p[0], p[1]);
+    } else if (mode == "near" && argc == 7) {
+        if (!read(argv[2], p[0]) || !read(argv[3], p[1])) return 1;
+        ok = near_enough(p[0], p[1], std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]));
     } else if (mode == "raster" && (argc == 4 || (argc == 6 && std::string(argv[4]) == "--allowed"))) {
         if (!read(argv[2], p[0]) || !read(argv[3], p[1])) return 1;
         ok = like_raster(p[0], p[1], argc == 6 ? std::atof(argv[5]) : 0.0);
