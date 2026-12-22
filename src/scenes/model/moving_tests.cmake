@@ -243,15 +243,18 @@ endfunction()
 trails(cpu_room room 256x144 1.5 12 "")
 # The upscalers mix finished pictures, so there a trail would be seen first.
 # 105: ours does not know that things move. 101: nobody is told of movement.
-# The limits are guesses, no GPU has run this yet.
+# The limits are guesses, no GPU has run this yet. In the lane much is allowed:
+# the light on the swinging umbrellas and their glossy handles follows late, on
+# the CPU 10.5 % with our denoiser at 256x144. Look at map_film_0_.png: there
+# must be no outline of an umbrella in its lowest part.
 trails(gpu_room_ours room 640x360 2 15 "renderer=2 upscaler=1" 105)
-trails(gpu_lane_ours lane 640x360 3 20 "renderer=2 upscaler=1")
+trails(gpu_lane_ours lane 640x360 15 50 "renderer=2 upscaler=1")
 if(VKPLAY_DLSS)
     trails(gpu_room_dlss room 640x360 2 15 "renderer=2 upscaler=2 quality=1" 101)
-    trails(gpu_lane_dlss lane 640x360 3 20 "renderer=2 upscaler=2 quality=1")
+    trails(gpu_lane_dlss lane 640x360 15 50 "renderer=2 upscaler=2 quality=1")
     if(VKPLAY_DLSS_RR)
         trails(gpu_room_reconstruction room 640x360 2 15 "renderer=2 upscaler=3 quality=1" 101)
-        trails(gpu_lane_reconstruction lane 640x360 3 20 "renderer=2 upscaler=3 quality=1")
+        trails(gpu_lane_reconstruction lane 640x360 15 50 "renderer=2 upscaler=3 quality=1")
     endif()
 endif()
 
