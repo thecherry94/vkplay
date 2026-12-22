@@ -1,16 +1,5 @@
 # The reference path tracer: CPU only, shares no code with the shaders.
-#
-# Optimised in debug builds too: it is nothing but arithmetic, and many
-# times slower otherwise. Asserts and checked containers stay on. (/RTC1
-# cannot be combined with optimisation.)
-if(MSVC)
-    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REPLACE "/Od" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REPLACE "/Ob0" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(APPEND CMAKE_CXX_FLAGS_DEBUG " /O2 /Ob2")
-else()
-    string(APPEND CMAKE_CXX_FLAGS_DEBUG " -O2")
-endif()
+include(${CMAKE_SOURCE_DIR}/cmake/OptimisedDebug.cmake)
 
 add_library(vkplay_reference STATIC material.cpp scene.cpp tracer.cpp exact.cpp compare.cpp)
 target_link_libraries(vkplay_reference PUBLIC vkplay_base)
@@ -78,7 +67,7 @@ reference_scene(scene corner)
 foreach(mistake 0 9)
     set(file ${TEST_OUT}/reference_simulated_${mistake})
     add_test(NAME reference_simulated_${mistake} COMMAND reference render ${scenes}/corner.gltf ${scene_pose} ${file}
-        --light ${scene_light} --size ${REFERENCE_SIZE} --samples 128 --seed 77 --mistake ${mistake})
+        --light ${scene_light} ${scene_options} --size ${REFERENCE_SIZE} --samples 128 --seed 77 --mistake ${mistake})
     add_test(NAME reference_simulated_${mistake}_content COMMAND reference compare ${file}.pfm ${references}/corner)
     set_tests_properties(reference_simulated_${mistake} PROPERTIES FIXTURES_SETUP reference_simulated_${mistake})
     set_tests_properties(reference_simulated_${mistake}_content PROPERTIES FIXTURES_REQUIRED reference_simulated_${mistake})
