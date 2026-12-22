@@ -176,6 +176,7 @@ bool is_local(const char* uri)
 constexpr float kMaxNumber = 1e9f;                 // larger coordinates leave no precision for anything
 constexpr size_t kMaxVertices = 1u << 25;          // 33 million, 1.6 GB
 constexpr size_t kMaxInstances = 1u << 20;
+constexpr size_t kMaxKeys = 1u << 22;              // of all animations together
 
 // Which texture coordinates a texture uses, and how it moves them
 // (KHR_texture_transform). Our vertices carry one pair of coordinates, so
@@ -231,9 +232,12 @@ struct Loader {
     size_t picture_work() const { return settings.bake ? out.textures.size() : pictures.size(); }
     void images_begin();
     bool images_end();
-    bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values);
+    bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing = "a vertex attribute");
     bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
     bool primitive(const cgltf_primitive& source, const char* mesh_name);
+    bool animations(std::vector<uint32_t>& pose_of);
+    void keep_what_shows();
+    void moving_last();
     bool scene();
 };
 
@@ -622,11 +626,11 @@ uint32_t count_zero_area(const std::vector<ModelVertex>& vertices, const std::ve
 }
 
 // All values of one attribute, whatever they are stored as.
-bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values)
+bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing)
 {
     if (!accessor) return true;
     if (accessor->type != type) {
-        log_error("cannot load '{}': a vertex attribute has the wrong type", name);
+        log_error("cannot load '{}': {} has the wrong type", name, thing);
         return false;
     }
     const size_t components = cgltf_num_components(type);
@@ -662,12 +666,12 @@ bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vec
         }
     }
     if (!ok) {
-        log_error("cannot load '{}': a vertex attribute cannot be read", name);
+        log_error("cannot load '{}': {} cannot be read", name, thing);
         return false;
     }
     // Written so that NaN fails too.
     if (!std::all_of(values.begin(), values.end(), [](float v) { return std::abs(v) <= kMaxNumber; })) {
-        log_error("cannot load '{}': a vertex has an impossible value (infinite, undefined or huge)", name);
+        log_error("cannot load '{}': {} has an impossible value (infinite, undefined or huge)", name, thing);
         return false;
     }
     return true;
@@ -812,6 +816,149 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
     return true;
 }
 
+// Reads all keys. pose_of: which of the poses each node of the file has, kNoNode
+// for most.
+bool Loader::animations(std::vector<uint32_t>& pose_of)
+{
+    AnimationData& a = out.animation;
+    pose_of.assign(data->nodes_count, kNoNode);
+    // Channels often share their times, and copies of an object their values.
+    std::map<const cgltf_accessor*, uint32_t> known_times;
+    std::map<std::pair<const cgltf_accessor*, cgltf_type>, uint32_t> known_values;
+    std::vector<float> numbers;
+    for (size_t i = 0; i < data->animations_count; ++i) {
+        const cgltf_animation& source = data->animations[i];
+        std::vector<const cgltf_animation_channel*> channels;
+        bool taken = false;             // by an earlier animation that plays
+        for (size_t k = 0; k < source.channels_count; ++k) {
+            const cgltf_animation_channel& c = source.channels[k];
+            if (c.target_path == cgltf_animation_path_type_weights) {
+                warnings.add("an animation of a mesh's shape (morph targets) is ignored", source.name);
+            } else if (!c.target_node || c.target_path == cgltf_animation_path_type_invalid) {
+                warnings.add("an animation of something other than place, rotation and size is ignored", source.name);
+            } else if (c.target_node->has_matrix) {   // which glTF does not allow
+                warnings.add("an animation of an object that is placed by a matrix is ignored", source.name);
+            } else {
+                channels.push_back(&c);
+                taken = taken || pose_of[cgltf_node_index(data, c.target_node)] != kNoNode;
+            }
+        }
+        if (taken) {
+            warnings.add("only the first of several animations of an object is played", source.name);
+            continue;
+        }
+        AnimationClip clip = {.name = printable(source.name)};
+        for (const cgltf_animation_channel* c : channels) {
+            const cgltf_accessor *input = c->sampler->input, *output = c->sampler->output;
+            const bool rotation = c->target_path == cgltf_animation_path_type_rotation;
+            const cgltf_type type = rotation ? cgltf_type_vec4 : cgltf_type_vec3;
+            const auto [times, new_times] = known_times.try_emplace(input, static_cast<uint32_t>(a.times.size()));
+            const auto [values, new_values] = known_values.try_emplace({output, type}, static_cast<uint32_t>(a.values.size()));
+            if ((new_times && input->count > kMaxKeys - a.times.size()) || (new_values && output->count > 3 * kMaxKeys - a.values.size())) {
+                log_error("cannot load '{}': more than {} keys in its animations", name, kMaxKeys);
+                return false;
+            }
+            if (new_times) {
+                if (!attribute(input, cgltf_type_scalar, numbers, "an animation's time")) return false;
+                a.times.insert(a.times.end(), numbers.begin(), numbers.end());
+            }
+            if (new_values) {
+                if (!attribute(output, type, numbers, "an animation's key")) return false;
+                for (size_t n = 0; n < output->count; ++n) {
+                    const float* v = &numbers[n * (rotation ? 4 : 3)];
+                    a.values.push_back({v[0], v[1], v[2], rotation ? v[3] : 0.0f});
+                }
+            }
+            uint32_t& pose = pose_of[cgltf_node_index(data, c->target_node)];
+            if (pose == kNoNode) {
+                const cgltf_node& n = *c->target_node;
+                pose = static_cast<uint32_t>(a.rest.size());
+                a.rest.push_back({{n.translation[0], n.translation[1], n.translation[2]},
+                                  glm::quat(n.rotation[3], n.rotation[0], n.rotation[1], n.rotation[2]),
+                                  {n.scale[0], n.scale[1], n.scale[2]}});
+            }
+            clip.channels.push_back({
+                .pose = pose,
+                .target = rotation                                                  ? KeyTarget::Rotation
+                          : c->target_path == cgltf_animation_path_type_translation ? KeyTarget::Translation
+                                                                                    : KeyTarget::Scale,
+                .step = c->sampler->interpolation == cgltf_interpolation_type_cubic_spline ? KeyStep::Cubic
+                        : c->sampler->interpolation == cgltf_interpolation_type_step       ? KeyStep::Step
+                                                                                           : KeyStep::Linear,
+                .first_key = times->second,
+                .key_count = static_cast<uint32_t>(input->count),
+                .first_value = values->second,
+            });
+            if (input->count > 0) clip.length = std::max(clip.length, a.times[times->second + input->count - 1]);
+        }
+        if (!clip.channels.empty()) a.clips.push_back(std::move(clip));
+    }
+    if (const std::string problem = animation_problem(a); !problem.empty()) {
+        log_error("cannot load '{}': {}", name, problem);
+        return false;
+    }
+    // glTF asks for quaternions of length 1; rounded numbers miss that a little.
+    for (const AnimationClip& clip : a.clips) {
+        for (const AnimationChannel& c : clip.channels) {
+            if (c.target != KeyTarget::Rotation) continue;
+            const uint32_t each = c.step == KeyStep::Cubic ? 3 : 1;
+            for (uint32_t i = 0; i < c.key_count; ++i) {
+                glm::vec4& v = a.values[c.first_value + i * each + each / 2];
+                v = glm::normalize(v);
+            }
+        }
+    }
+    return true;
+}
+
+// Forgets the movement of nodes that show nothing and carry nothing that
+// does, such as the bones of skins, which we do not draw.
+void Loader::keep_what_shows()
+{
+    AnimationData& a = out.animation;
+    std::vector<bool> shows(a.nodes.size()), moves(a.rest.size());
+    for (const NodeData& node : out.nodes) {
+        if (node.moving != kNoNode) shows[node.moving] = true;
+    }
+    for (size_t i = a.nodes.size(); i-- > 0;) {       // children before parents
+        if (!shows[i]) continue;
+        if (a.nodes[i].parent != kNoNode) shows[a.nodes[i].parent] = true;
+        if (a.nodes[i].pose != kNoNode) moves[a.nodes[i].pose] = true;
+    }
+    std::vector<uint32_t> number(a.nodes.size(), kNoNode);
+    std::vector<MovingNode> kept;
+    for (size_t i = 0; i < a.nodes.size(); ++i) {
+        if (!shows[i]) continue;
+        number[i] = static_cast<uint32_t>(kept.size());
+        kept.push_back(a.nodes[i]);
+        if (kept.back().parent != kNoNode) kept.back().parent = number[kept.back().parent];
+    }
+    a.nodes = std::move(kept);
+    for (NodeData& node : out.nodes) {
+        if (node.moving != kNoNode) node.moving = number[node.moving];
+    }
+    for (AnimationClip& clip : a.clips) std::erase_if(clip.channels, [&](const AnimationChannel& c) { return !moves[c.pose]; });
+    std::erase_if(a.clips, [](const AnimationClip& clip) { return clip.channels.empty(); });
+    if (a.clips.empty()) a = {};
+}
+
+// book-begin: moving-last
+// Numbers the objects so that all that can move come last: whatever is kept
+// for moving things only is then one piece, and one comparison tells which
+// is which.
+void Loader::moving_last()
+{
+    std::stable_partition(out.nodes.begin(), out.nodes.end(), [](const NodeData& n) { return n.moving == kNoNode; });
+    out.instances.clear();
+    for (NodeData& node : out.nodes) {
+        const auto [first, count] = out.meshes[node.mesh];
+        node.first_instance = static_cast<uint32_t>(out.instances.size());
+        for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, node.world});
+        if (node.moving != kNoNode) out.moving_instances += count;
+    }
+}
+// book-end: moving-last
+
 bool Loader::scene()
 {
     // Room for everything at once, so that the arrays need not move while
@@ -831,7 +978,6 @@ bool Loader::scene()
     out.vertices.reserve(std::min(vertices, bytes / 12));   // a position is at least that, in all but odd files
     out.indices.reserve(std::min(indices, bytes));
 
-    if (data->animations_count > 0) warnings.add("animations are ignored", data->animations[0].name);
     if (data->skins_count > 0) warnings.add("skins are ignored; the mesh keeps the shape it has in the file", data->skins[0].name);
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
@@ -849,23 +995,41 @@ bool Loader::scene()
         out.meshes.push_back({first, static_cast<uint32_t>(out.primitives.size()) - first});
     }
 
+    std::vector<uint32_t> pose_of;
+    if (!animations(pose_of)) return false;
+
     // Walk the node tree of the scene; every node with a mesh places it.
     // Each with its parent's place, so no node has to look upwards.
-    std::vector<std::pair<const cgltf_node*, glm::mat4>> stack;
+    struct Visit {
+        const cgltf_node* node;
+        glm::mat4 parent;
+        uint32_t moving;                // the parent's number among the moving nodes
+    };
+    std::vector<Visit> stack;
     const glm::mat4 origin(1.0f);
     if (const cgltf_scene* s = data->scene ? data->scene : data->scenes_count ? &data->scenes[0] : nullptr) {
-        for (size_t i = s->nodes_count; i-- > 0;) stack.push_back({s->nodes[i], origin});
+        for (size_t i = s->nodes_count; i-- > 0;) stack.push_back({s->nodes[i], origin, kNoNode});
     } else {
         for (size_t i = data->nodes_count; i-- > 0;) {
-            if (!data->nodes[i].parent) stack.push_back({&data->nodes[i], origin});
+            if (!data->nodes[i].parent) stack.push_back({&data->nodes[i], origin, kNoNode});
         }
     }
     while (!stack.empty()) {
-        const auto [node, parent] = stack.back();
+        auto [node, parent, moving] = stack.back();
         stack.pop_back();
         glm::mat4 local;
         cgltf_node_transform_local(node, &local[0][0]);
         const glm::mat4 world = parent * local;
+        if (const uint32_t pose = pose_of[cgltf_node_index(data, node)]; pose != kNoNode || moving != kNoNode) {
+            if (out.animation.nodes.size() == kMaxInstances) {
+                log_error("cannot load '{}': more than {} moving objects", name, kMaxInstances);
+                return false;
+            }
+            // With keys the pose takes the place of `local`.
+            const glm::mat4 above = moving == kNoNode ? parent : origin;
+            out.animation.nodes.push_back({moving, pose, pose == kNoNode ? above * local : above});
+            moving = static_cast<uint32_t>(out.animation.nodes.size() - 1);
+        }
         if (node->mesh) {
             for (int i = 0; i < 16; ++i) {
                 if (!(std::abs(world[i / 4][i % 4]) <= kMaxNumber)) {
@@ -879,14 +1043,23 @@ bool Loader::scene()
                 log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                 return false;
             }
-            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world});
+            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving});
             for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
         }
-        for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world});
+        for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world, moving});
     }
     if (out.instances.empty()) {
         log_error("cannot load '{}': there is nothing to show in it", name);
         return false;
+    }
+    if (!out.animation.nodes.empty() || !out.animation.clips.empty()) {
+        keep_what_shows();
+        if (!out.animation.nodes.empty()) moving_last();
+        // The matrices of what stands above a moving node are not from a key.
+        if (const std::string problem = animation_problem(out.animation); !problem.empty()) {
+            log_error("cannot load '{}': {}", name, problem);
+            return false;
+        }
     }
     return true;
 }
@@ -973,6 +1146,8 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
     log_info("loaded {}: {} triangles, {} instances, {} materials, {} textures; {:.0f} ms reading, {:.0f} ms geometry, "
              "{:.0f} ms more for the pictures", name, out.indices.size() / 3, out.instances.size(), data->materials_count,
              out.textures.size(), ms(start, parsed_at), ms(parsed_at, geometry_at), ms(geometry_at, images_at));
+    for (const AnimationClip& clip : out.animation.clips) log_info("animation '{}': {:.2f} s, {} channels", clip.name, clip.length, clip.channels.size());
+    if (out.moving_instances > 0) log_info("{} of {} instances can move", out.moving_instances, out.instances.size());
     if (pictures.bake) {
         size_t total = 0;
         for (const TextureData& t : out.textures) total += t.baked.bytes.size();

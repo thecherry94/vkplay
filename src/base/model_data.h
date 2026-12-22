@@ -1,6 +1,7 @@
 // A 3D scene in ordinary memory, read from a glTF 2.0 file. No GPU involved.
 #pragma once
 
+#include "base/animation.h"
 #include "base/texture_bake.h"
 
 #include <glm/glm.hpp>
@@ -69,7 +70,8 @@ struct MeshRange {
 // in the order of the mesh's primitives.
 struct NodeData {
     uint32_t mesh = 0, first_instance = 0;
-    glm::mat4 world = glm::mat4(1.0f);
+    glm::mat4 world = glm::mat4(1.0f);     // before anything has moved
+    uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
 };
 
 struct ModelData {
@@ -80,7 +82,9 @@ struct ModelData {
     std::vector<TextureData> textures;
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
-    std::vector<NodeData> nodes;           // only nodes that show something
+    std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last
+    uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
+    AnimationData animation;               // empty if nothing moves
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
 };
 

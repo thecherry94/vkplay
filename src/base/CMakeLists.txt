@@ -2,6 +2,7 @@
 add_library(vkplay_base STATIC
     accel.cpp
     accel_plan.cpp
+    animation.cpp
     app.cpp
     assets.cpp
     benchmark.cpp
@@ -110,6 +111,10 @@ add_executable(test_model_features tests/test_model_features.cpp)
 target_link_libraries(test_model_features PRIVATE vkplay_base)
 add_test(NAME model_features COMMAND test_model_features ${TEST_OUT}/runs/model_features)
 set_tests_properties(model_features PROPERTIES TIMEOUT 120)
+
+add_executable(test_animation tests/test_animation.cpp)
+target_link_libraries(test_animation PRIVATE vkplay_base)
+add_test(NAME animation COMMAND test_animation ${TEST_OUT}/runs/animation)
 
 add_executable(test_vertex_pack tests/test_vertex_pack.cpp)
 target_link_libraries(test_vertex_pack PRIVATE vkplay_base)
