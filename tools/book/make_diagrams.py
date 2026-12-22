@@ -1,0 +1,855 @@
+"""Draws the diagrams of the book whose geometry follows from a formula.
+
+    python tools/book/make_diagrams.py          writes docs/book/diagrams/*.svg
+
+Nothing here is placed by eye that could be calculated: curves are the
+formulas of the shaders, reflections leave at the angle they arrived, and the
+example point of the coordinate spaces goes through the real matrices. The
+numbers a caption or a chapter quotes are printed at the end. A test compares
+the committed files with this script's output.
+
+Diagrams that only arrange words may be written by hand; the rules for both
+are in docs/book/README.md.
+"""
+import math
+from pathlib import Path
+
+WIDTH = 440
+FACTS = {}          # name -> value, for the text of the book
+
+
+# ---- Drawing -------------------------------------------------------------------
+
+def num(value):
+    text = f"{value:.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def polar(degrees, length=1.0):
+    """A direction in the picture: 0 is straight up, positive to the right."""
+    a = math.radians(degrees)
+    return math.sin(a) * length, -math.cos(a) * length
+
+
+class Drawing:
+    def __init__(self, height):
+        self.height = height
+        self.rows = []
+
+    def add(self, markup):
+        self.rows.append(markup)
+
+    def path(self, points, kind="line", closed=False, **more):
+        data = "M" + "L".join(f"{num(x)} {num(y)}" for x, y in points) + ("Z" if closed else "")
+        extra = "".join(f' {k.replace("_", "-")}="{v}"' for k, v in more.items())
+        self.add(f'<path class="{kind}" d="{data}"{extra}/>')
+
+    def line(self, x1, y1, x2, y2, kind="line"):
+        self.path([(x1, y1), (x2, y2)], kind)
+
+    def arrow(self, x1, y1, x2, y2, color="", kind="line", head=9):
+        length = math.hypot(x2 - x1, y2 - y1)
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        bx, by = x2 - ux * head, y2 - uy * head
+        side = head * 0.42
+        self.line(x1, y1, bx, by, f"{kind} {color}".strip())
+        self.path([(x2, y2), (bx - uy * side, by + ux * side), (bx + uy * side, by - ux * side)],
+                  f"solid {color}".strip(), True)
+
+    def box(self, x, y, w, h, kind="line", round_=0, **more):
+        extra = "".join(f' {k.replace("_", "-")}="{v}"' for k, v in more.items())
+        corner = f' rx="{round_}"' if round_ else ""
+        self.add(f'<rect class="{kind}" x="{num(x)}" y="{num(y)}" width="{num(w)}" height="{num(h)}"{corner}{extra}/>')
+
+    def dot(self, x, y, r=4, kind="solid"):
+        self.add(f'<circle class="{kind}" cx="{num(x)}" cy="{num(y)}" r="{num(r)}"/>')
+
+    def text(self, x, y, words, kind=""):
+        words = words.replace("&", "&amp;").replace("<", "&lt;")
+        name = f' class="{kind}"' if kind else ""
+        self.add(f'<text{name} x="{num(x)}" y="{num(y)}">{words}</text>')
+
+    def arc(self, cx, cy, r, start, end, kind="line thin"):
+        steps = max(2, int(abs(end - start) / 3))
+        self.path([(cx + polar(start + (end - start) * i / steps, r)[0],
+                    cy + polar(start + (end - start) * i / steps, r)[1]) for i in range(steps + 1)], kind)
+
+    def svg(self):
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {self.height}">\n' +
+                "\n".join(self.rows) + "\n</svg>\n")
+
+
+def srgb(linear):
+    """0 to 1, linear light, to the stored 8-bit value."""
+    v = 12.92 * linear if linear <= 0.0031308 else 1.055 * linear ** (1 / 2.4) - 0.055
+    return round(255 * v)
+
+
+# ---- The formulas of src/base/shaders/pbr.slang ------------------------------------
+
+def alpha_of(roughness):
+    return max(roughness, 0.045) ** 2
+
+
+def d_ggx(cos_nh, alpha):
+    a2 = alpha * alpha
+    return a2 / (math.pi * (cos_nh * cos_nh * (a2 - 1) + 1) ** 2)
+
+
+def v_smith(nv, nl, alpha):
+    a2 = alpha * alpha
+    return 0.5 / (nl * math.sqrt(nv * nv * (1 - a2) + a2) + nv * math.sqrt(nl * nl * (1 - a2) + a2))
+
+
+def f_schlick(f0, cosine):
+    return f0 + (1 - f0) * (1 - cosine) ** 5
+
+
+def f_exact(index, cosine):
+    """Fresnel's equations for light without polarisation entering from air."""
+    t = math.sqrt(1 - (1 - cosine * cosine) / (index * index))
+    s = (cosine - index * t) / (cosine + index * t)
+    p = (t - index * cosine) / (t + index * cosine)
+    return (s * s + p * p) / 2
+
+
+def brdf_in_plane(light, view, roughness, base):
+    """(diffuse, specular) of a non-metal; both angles in degrees from the normal, right is positive."""
+    nl, nv = math.cos(math.radians(light)), math.cos(math.radians(view))
+    half = (light + view) / 2
+    a = alpha_of(roughness)
+    specular = (f_schlick(0.04, math.cos(math.radians(view - half))) *
+                d_ggx(math.cos(math.radians(half)), a) * v_smith(nv, nl, a))
+    diffuse = base * (1 - f_schlick(0.04, nl)) * (1 - f_schlick(0.04, nv)) * 21 / (20 * math.pi * 0.96)
+    return diffuse, specular
+
+
+# ---- Part 0 ----------------------------------------------------------------------
+
+def draw_call():
+    """Above: how a command reaches the GPU. Below: what the GPU makes of it."""
+    d = Drawing(296)
+    d.text(0, 14, "CPU", "strong")
+    d.text(312, 14, "GPU", "strong")
+    d.box(0, 24, 84, 52, "line", 4)
+    d.text(42, 47, "program", "middle")
+    d.text(42, 65, "records", "small quiet middle")
+    d.box(118, 24, 134, 78, "line view", 4)
+    d.text(185, 43, "command buffer", "small middle")
+    for row, words in enumerate(("set pipeline", "draw 3 corners")):
+        d.box(126, 51 + 23 * row, 118, 20, "wash view", 2)
+        d.text(185, 65 + 23 * row, words, "small middle")
+    d.box(312, 24, 128, 52, "line", 4)
+    d.text(376, 47, "queue", "middle")
+    d.text(376, 65, "works in order", "small quiet middle")
+    d.arrow(86, 50, 116, 50)
+    d.arrow(254, 50, 310, 50)
+    d.text(282, 41, "submit", "small quiet middle")
+
+    # The triangle of triangle.slang on a small image. A pixel is covered if
+    # its centre is inside.
+    corners = [(0.0, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+    columns, rows, cell = 12, 12, 10
+    top = 146
+    def edge(a, b, p):
+        return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    area = edge(*corners)
+    covered = []
+    for y in range(rows):
+        for x in range(columns):
+            p = ((x + 0.5) / columns * 2 - 1, (y + 0.5) / rows * 2 - 1)
+            w = [edge(corners[1], corners[2], p) / area, edge(corners[2], corners[0], p) / area,
+                 edge(corners[0], corners[1], p) / area]
+            if min(w) >= 0:
+                covered.append((x, y, w))
+    FACTS["draw-call: pixels covered of 144"] = len(covered)
+    names = (("vertex shader", "3 corners"), ("rasterizer", "covered pixels"), ("fragment shader", "a colour for each"))
+    for n, (name, what) in enumerate(names):
+        left = n * 160
+        for i in range(columns + 1):
+            d.line(left + i * cell, top, left + i * cell, top + rows * cell, "line thin faint")
+        for i in range(rows + 1):
+            d.line(left, top + i * cell, left + columns * cell, top + i * cell, "line thin faint")
+        shape = [(left + (x + 1) / 2 * columns * cell, top + (y + 1) / 2 * rows * cell) for x, y in corners]
+        if n:
+            for x, y, w in covered:
+                color = "#" + "".join(f"{srgb(c):02x}" for c in w)
+                if n == 1:
+                    d.box(left + x * cell, top + y * cell, cell, cell, "wash view")
+                else:
+                    d.box(left + x * cell, top + y * cell, cell, cell, "", fill=color)
+        if n < 2:
+            d.path(shape, "line" + (" thin" if n else ""), True)
+        if n == 0:
+            for i, (x, y) in enumerate(shape):
+                d.dot(x, y, 4)
+                d.text(x + (9 if i < 2 else -9), y + (4 if i == 0 else 14), str(i), "small" + ("" if i < 2 else " end"))
+        d.text(left + 60, top - 10, name, "small strong middle")
+        d.text(left + 60, top + rows * cell + 20, what, "small quiet middle")
+        if n < 2:
+            d.arrow(left + 126, top + 60, left + 154, top + 60)
+    return d
+
+
+def frame_timeline():
+    """Two frames in flight. Only the fence rule is applied: a frame may be
+    recorded when the GPU has finished the one two before it."""
+    record, draw, refresh = 6.0, 15.0, 1000 / 60
+    count = 4
+    cpu, gpu, shown = [], [], []
+    for k in range(count):
+        start = cpu[k - 1][1] if k else 0.0
+        if k >= 2:
+            start = max(start, gpu[k - 2][1])
+        cpu.append((start, start + record))
+        begin = max(cpu[k][1], gpu[k - 1][1] if k else 0.0)
+        gpu.append((begin, begin + draw))
+        at = math.ceil(gpu[k][1] / refresh) * refresh
+        if k:
+            at = max(at, shown[k - 1] + refresh)
+        shown.append(at)
+    FACTS["frame-timeline: recorded, drawn, shown"] = [
+        tuple(round(v, 1) for v in (*cpu[k], *gpu[k], shown[k])) for k in range(count)]
+    end = 71.0
+    d = Drawing(262)
+    left, scale = 64, 370 / end
+    x = lambda t: left + t * scale
+    rows = {"CPU": 34, "GPU": 98, "display": 162}
+    high = 34
+    for n in range(5):
+        at = x(n * refresh)
+        d.line(at, 20, at, 204, "line thin dash quiet")
+        d.text(at, 220, num(n * refresh), "small quiet middle")
+    d.text(434, 238, "milliseconds; a dashed line is a refresh of the display", "small quiet end")
+    for name, y in rows.items():
+        d.text(0, y + 22, name)
+    colors = ("view", "light")
+    for k in range(count):
+        color = colors[k % 2]
+        for name, (a, b) in (("CPU", cpu[k]), ("GPU", gpu[k]), ("display", (shown[k], shown[k] + refresh))):
+            if a >= end:
+                continue
+            b = min(b, end)
+            d.box(x(a), rows[name], x(b) - x(a), high, f"solid paper")
+            d.box(x(a), rows[name], x(b) - x(a), high, f"wash {color}")
+            d.box(x(a), rows[name], x(b) - x(a), high, f"line {color}")
+            d.text((x(a) + x(b)) / 2, rows[name] + 22, str(k), "middle strong " + color)
+        d.arrow(x(cpu[k][1]) - 1, rows["CPU"] + high, x(max(gpu[k][0], cpu[k][1])) + (1 if k < 1 else 3), rows["GPU"], "quiet",
+                "line thin", 7)
+        if shown[k] < end:
+            d.arrow(x(gpu[k][1]), rows["GPU"] + high, x(shown[k]) + 2, rows["display"], "quiet", "line thin", 7)
+    # The CPU's wait for the fence of the frame two before.
+    a, b = cpu[1][1], cpu[2][0]
+    d.box(x(a) + 1, rows["CPU"], x(b) - x(a) - 2, high, "line thin dash quiet")
+    d.text((x(a) + x(b)) / 2, rows["CPU"] + 21, "waits", "small quiet middle")
+    d.box(64, 250, 12, 10, "wash view"), d.box(64, 250, 12, 10, "line view thin")
+    d.text(82, 260, "frame slot 0", "small")
+    d.box(186, 250, 12, 10, "wash light"), d.box(186, 250, 12, 10, "line light thin")
+    d.text(204, 260, "frame slot 1", "small")
+    return d
+
+
+# ---- Part 1 ----------------------------------------------------------------------
+
+def coordinate_spaces():
+    """The top right front corner of the cube in the scene "shapes", seen
+    from the start position, through the matrices of camera.cpp."""
+    eye, pitch, near, fov = (0.0, 1.5, 4.0), math.radians(-12), 0.1, math.radians(60)
+    width, height = 960, 540
+    f = 1 / math.tan(fov / 2)
+
+    def to_view(p):
+        x, y, z = (a - b for a, b in zip(p, eye))
+        return x, y * math.cos(-pitch) - z * math.sin(-pitch), y * math.sin(-pitch) + z * math.cos(-pitch)
+
+    def to_clip(v):
+        return v[0] * f * height / width, -v[1] * f, near, -v[2]
+
+    def to_picture(p):
+        c = to_clip(to_view(p))
+        return c[0] / c[3], c[1] / c[3], c[2] / c[3]
+
+    local = (0.5, 0.5, 0.5)
+    world = (0.5, 1.0, 0.5)
+    view = to_view(world)
+    clip = to_clip(view)
+    ndc = to_picture(world)
+    pixel = ((ndc[0] + 1) / 2 * width, (ndc[1] + 1) / 2 * height)
+    FACTS["spaces: view"] = [round(v, 3) for v in view]
+    FACTS["spaces: clip"] = [round(v, 3) for v in clip]
+    FACTS["spaces: divided"] = [round(v, 4) for v in ndc]
+    FACTS["spaces: pixel"] = [round(v, 1) for v in pixel]
+
+    d = Drawing(560)
+    step = 114
+    tag = 214
+
+    def row(n, name, values, note, how=None):
+        y = n * step
+        d.text(tag, y + 24, name, "strong")
+        d.text(tag, y + 46, values, "view")
+        d.text(tag, y + 65, note, "small quiet")
+        if how:
+            d.arrow(tag + 6, y + 76, tag + 6, y + 110, "quiet")
+            d.text(tag + 18, y + 98, how, "small")
+
+    fmt = lambda values, digits=2: "(" + ", ".join(f"{v:.{digits}f}".replace("-", "−") for v in values) + ")"
+    row(0, "object", fmt(local, 1), "from the cube’s own middle", "object matrix: put in its place")
+    row(1, "world", fmt(world, 1), "metres, from the scene’s origin", "view matrix: from the camera")
+    row(2, "view", fmt(view), "the camera looks along −z", "projection matrix: the lens")
+    row(3, "clip", fmt(clip), "a fourth number w: the distance", "the GPU divides by w")
+    row(4, "picture", fmt(ndc[:2]) + f", depth {ndc[2]:.3f}", f"of 960 × 540: pixel ({pixel[0]:.0f}, {pixel[1]:.0f})")
+
+    # Object: the cube from the side, x to the right, y up.
+    def mark(x, y):
+        d.dot(x, y, 4.5, "solid view")
+    cx, cy, s = 100, 52, 56
+    d.box(cx - s / 2, cy - s / 2, s, s, "wash quiet"), d.box(cx - s / 2, cy - s / 2, s, s)
+    d.arrow(cx, cy, cx + 58, cy, "quiet", "line thin", 7), d.arrow(cx, cy, cx, cy - 48, "quiet", "line thin", 7)
+    d.text(cx + 62, cy + 5, "x", "small quiet slant"), d.text(cx + 6, cy - 40, "y", "small quiet slant")
+    mark(cx + s / 2, cy - s / 2)
+
+    # World and view: from the right side, so the camera looks to the left.
+    side = [(0.5, 0.0), (0.5, 1.0), (-0.5, 1.0), (-0.5, 0.0)]           # (z, y)
+    scale = 34
+    def camera(at, angle):
+        x, y = at
+        c, s_ = math.cos(angle), math.sin(angle)
+        turn = lambda px, py: (x + px * c + py * s_, y - px * s_ + py * c)
+        d.path([turn(0, 0), turn(-13, -7), turn(-13, 7)], "solid light", True)
+        d.path([turn(0, -5), turn(12, -5), turn(12, 5), turn(0, 5)], "solid light", True)
+    ground = step + 82
+    to = lambda z, y: (26 + (z + 0.5) * scale, ground - y * scale)
+    d.line(2, ground, 196, ground, "line quiet")
+    d.path([to(*p) for p in side], "wash quiet", True), d.path([to(*p) for p in side], "line", True)
+    d.dot(*to(0, 0), 2.5), d.text(to(0, 0)[0], ground + 15, "origin", "small quiet middle")
+    camera(to(eye[2], eye[1]), pitch * -1)
+    mark(*to(world[2], world[1]))
+
+    base = 2 * step + 52
+    seen = lambda z, y: (174 + to_view((0, y, z))[2] * scale, base - to_view((0, y, z))[1] * scale)
+    d.line(4, base, 174, base, "line thin dash light")
+    d.path([seen(*p) for p in side], "wash quiet", True), d.path([seen(*p) for p in side], "line", True)
+    d.path([seen(-0.8, 0), seen(4.3, 0)], "line quiet")
+    camera((174, base), 0)
+    mark(174 + view[2] * scale, base - view[1] * scale)
+    d.text(180, base + 24, "origin", "small quiet middle")
+
+    # Clip: the division, written out.
+    y = 3 * step
+    for n, (name, a, b) in enumerate((("x", clip[0], ndc[0]), ("y", clip[1], ndc[1]), ("depth", clip[2], ndc[2]))):
+        sign = lambda v, k: f"{v:.{k}f}".replace("-", "−")
+        d.text(4, y + 34 + 23 * n, name, "small slant")
+        d.text(192, y + 34 + 23 * n, f"{sign(a, 2)} ÷ {sign(clip[3], 2)} = {sign(b, 3)}", "small end")
+
+    # The picture, with all edges of the cube through the same matrices.
+    top, w = 4 * step + 2, 176
+    h = w * height / width
+    put = lambda p: (4 + (to_picture(p)[0] + 1) / 2 * w, top + (to_picture(p)[1] + 1) / 2 * h)
+    d.box(4, top, w, h)
+    faces = {"front": [(-.5, 0, .5), (.5, 0, .5), (.5, 1, .5), (-.5, 1, .5)],
+             "top": [(-.5, 1, .5), (.5, 1, .5), (.5, 1, -.5), (-.5, 1, -.5)]}
+    for corners in faces.values():
+        d.path([put(p) for p in corners], "wash quiet", True), d.path([put(p) for p in corners], "line", True)
+    mark(*put(world))
+    return d
+
+
+def pinhole():
+    d = Drawing(164)
+    focal = 1 / math.tan(math.radians(30))
+    scale, x0, y0 = 76, 34, 108
+    x, y = (lambda v: x0 + v * scale), (lambda v: y0 - v * scale)
+    d.line(x(0), y(0), 436, y(0), "line thin dash quiet")
+    # The image plane, one unit high above the axis.
+    d.line(x(focal), y(0), x(focal), y(1), "line view")
+    d.line(x(focal) - 5, y(1), x(focal) + 5, y(1), "line view"), d.line(x(focal) - 5, y(0), x(focal) + 5, y(0), "line view")
+    d.text(x(focal), y(1) - 9, "image", "view middle")
+    for distance, color in ((2.5, "light"), (5.0, "normal")):
+        on_plane = focal / distance
+        d.line(x(0), y(0), x(distance), y(1), f"line thin {color}")
+        d.line(x(distance), y(0), x(distance), y(1), f"line {color}")
+        d.dot(x(distance), y(1), 4, f"solid {color}")
+        d.dot(x(focal), y(on_plane), 4, f"solid {color}")
+        d.text(x(distance) + (-4 if distance < 3 else 12), y(1) - 9, "1 m high", f"small {color}" + ("" if distance < 3 else " end"))
+        d.text(x(distance), y(0) + 20, f"w = {distance:g}", f"middle {color}")
+        d.text(x(focal) - 9, y(on_plane) - 5, f"{on_plane:.2f}", f"small end {color}")
+        FACTS[f"pinhole: height on the image at w = {distance:g}"] = round(on_plane, 3)
+    d.path([(x(0) + 6, y(0)), (x(0) - 12, y(0) - 9), (x(0) - 12, y(0) + 9)], "solid", True)
+    d.text(x(0) - 14, y(0) + 28, "eye")
+    d.text(x0 + 236, 156, "distance along the viewing direction", "small quiet middle")
+    return d
+
+
+def mipmaps():
+    d = Drawing(352)
+    # Above: an 8 x 8 picture and its averages.
+    picture = ["########", "########", "##......", "######..", "######..", "##......", "##......", "##......"]
+    level = [[1.0 if c == "#" else 0.0 for c in row] for row in picture]
+    tile = 80
+    for n in range(4):
+        size = len(level)
+        left, cell = n * (tile + 40), tile / size
+        for y, row in enumerate(level):
+            for x, value in enumerate(row):
+                if value:
+                    d.box(left + x * cell, 22 + y * cell, cell, cell, "solid", opacity=f"{value * 0.85:.3f}")
+        d.box(left, 22, tile, tile, "line thin")
+        d.text(left + tile / 2, 14, f"level {n}", "small strong middle")
+        d.text(left + tile / 2, 120, f"{size} × {size}" if size > 1 else "1 texel", "small quiet middle")
+        if n < 3:
+            d.arrow(left + tile + 7, 62, left + tile + 34, 62, "quiet", "line thin", 7)
+        level = [[(level[2 * y][2 * x] + level[2 * y][2 * x + 1] + level[2 * y + 1][2 * x] + level[2 * y + 1][2 * x + 1]) / 4
+                  for x in range(size // 2)] for y in range(size // 2)]
+
+    # Below: what one pixel of a 1280 x 720 picture covers on the floor of
+    # "shapes" (64 texels per metre), 10 m away, seen from 1.5 m above.
+    away, eye, texels = 10.0, 1.5, 64
+    pixel = 2 * math.tan(math.radians(30)) / 720
+    slant = math.hypot(away, eye)
+    wide, long_ = slant * pixel * texels, slant * slant * pixel / eye * texels
+    chosen = math.log2(long_)
+    FACTS["mipmaps: footprint in texels (across, along), level"] = (round(wide, 2), round(long_, 2), round(chosen, 2))
+    FACTS["mipmaps: footprint in mm"] = (round(wide / texels * 1000, 1), round(long_ / texels * 1000, 1))
+    cell, top = 12, 176
+    for n, name in enumerate(("one level for both directions", "samples along the strip")):
+        left = n * 232
+        d.text(left + 104, top - 16, name, "small strong middle")
+        for i in range(17):
+            d.line(left + 8 + i * cell, top, left + 8 + i * cell, top + 10 * cell, "line thin faint")
+        for i in range(11):
+            d.line(left + 8, top + i * cell, left + 200, top + i * cell, "line thin faint")
+        cx, cy = left + 104, top + 5 * cell
+        if n == 0:
+            size = 2 ** round(chosen) * cell
+            d.box(cx - size / 2, cy - size / 2, size, size, "wash light"), d.box(cx - size / 2, cy - size / 2, size, size, "line light")
+        else:
+            count = math.ceil(long_ / wide)
+            FACTS["mipmaps: samples along the strip"] = count
+            for i in range(count):
+                x = cx + (i - (count - 1) / 2) * cell * long_ / count
+                d.box(x - cell / 2, cy - cell / 2, cell, cell, "wash light"), d.box(x - cell / 2, cy - cell / 2, cell, cell, "line thin light")
+        d.box(cx - long_ * cell / 2, cy - wide * cell / 2, long_ * cell, wide * cell, "line view")
+    d.box(8, 316, 22, 11, "line view"), d.text(38, 326, "what one pixel covers: 1 texel wide, 7 long", "small")
+    d.box(8, 336, 22, 11, "wash light"), d.box(8, 336, 22, 11, "line thin light")
+    d.text(38, 346, "what is read and averaged for it", "small")
+    return d
+
+
+# ---- Part 2 ----------------------------------------------------------------------
+
+def profile(slopes, width, left, base):
+    """A chain of facets, equally wide, that starts and ends on the same height."""
+    step = width / len(slopes)
+    points = [(left, 0.0)]
+    for s in slopes:
+        points.append((points[-1][0] + step, points[-1][1] - step * math.tan(math.radians(s))))
+    middle = (max(p[1] for p in points) + min(p[1] for p in points)) / 2
+    return [(x, base + y - middle) for x, y in points]
+
+
+def microfacets():
+    d = Drawing(392)
+    for n, (name, slopes) in enumerate((("smooth", (1.5, -2, 1, -1, 2, -1.5, 0.5, -0.5)),
+                                        ("rough", (6, -17, -6, 14, -9, -8, 3, 17)))):
+        left, base = n * 230, 104
+        points = profile(slopes, 210, left, base)
+        d.text(left + 105, 14, name, "strong middle")
+        d.path(points + [(left + 210, base + 34), (left, base + 34)], "wash quiet", True)
+        d.path(points)
+        for i, s in enumerate(slopes):
+            if i % 2 == 0:
+                continue
+            (ax, ay), (bx, by) = points[i], points[i + 1]
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            coming = polar(-45, 44)
+            going = polar(45 - 2 * s, 58)                 # the facet's normal leans by -s
+            d.line(mx + coming[0], my + coming[1], mx, my, "line thin light")
+            d.arrow(mx, my, mx + going[0], my + going[1], "view", "line", 8)
+    d.text(105, 158, "all go the same way", "small quiet middle")
+    d.text(335, 158, "they spread out", "small quiet middle")
+
+    # One facet: it sends l to v only if its own normal is halfway between.
+    cx, cy, reach = 220, 344, 128
+    light, view = -56, 24
+    half = (light + view) / 2
+    d.line(cx - 200, cy, cx + 200, cy, "line thin dash quiet")
+    d.text(cx + 200, cy + 18, "the surface as a whole", "small quiet end")
+    tilt = polar(half + 90, 62)
+    d.line(cx - tilt[0], cy - tilt[1], cx + tilt[0], cy + tilt[1])
+    d.text(cx - tilt[0] - 2, cy - tilt[1] + 20, "one facet", "small middle")
+    for angle, name, color, length in ((light, "l", "light", reach), (half, "h", "", reach), (view, "v", "view", reach),
+                                       (0, "n", "normal", reach)):
+        x, y = polar(angle, length)
+        if name == "l":
+            d.arrow(cx + x, cy + y, cx, cy, color)
+        else:
+            d.arrow(cx, cy, cx + x, cy + y, color)
+        lx, ly = polar(angle, length + 13)
+        d.text(cx + lx, cy + ly + 5, name, f"slant strong middle {color}".strip())
+    for a, b in ((light, half), (half, view)):
+        d.arc(cx, cy, 46, a + 2, b - 2)
+        mx, my = polar((a + b) / 2, 46)
+        tx, ty = polar((a + b) / 2, 5)
+        d.line(cx + mx - tx, cy + my - ty, cx + mx + tx, cy + my + ty, "line thin")
+    d.text(cx - 150, cy - 84, "light", "small light end"), d.text(cx + 82, cy - 116, "viewer", "small view")
+    return d
+
+
+class Chart:
+    """Axes with a grid. Curves are drawn in the chart's own units."""
+
+    def __init__(self, drawing, left, top, width, height, x_range, y_range):
+        self.d, self.left, self.top, self.w, self.h = drawing, left, top, width, height
+        self.xr, self.yr = x_range, y_range
+
+    def x(self, v):
+        return self.left + (v - self.xr[0]) / (self.xr[1] - self.xr[0]) * self.w
+
+    def y(self, v):
+        return self.top + self.h - (v - self.yr[0]) / (self.yr[1] - self.yr[0]) * self.h
+
+    def axes(self, x_ticks, y_ticks, x_text, y_text):
+        for v in y_ticks:
+            self.d.line(self.left, self.y(v), self.left + self.w, self.y(v), "line thin faint")
+            self.d.text(self.left - 7, self.y(v) + 5, y_text(v), "small quiet end")
+        for v in x_ticks:
+            self.d.line(self.x(v), self.top + self.h, self.x(v), self.top + self.h + 5, "line thin quiet")
+            self.d.text(self.x(v), self.top + self.h + 20, x_text(v), "small quiet middle")
+        self.d.line(self.left, self.top + self.h, self.left + self.w, self.top + self.h, "line thin quiet")
+
+    def curve(self, function, kind, steps=180):
+        a, b = self.xr
+        self.d.path([(self.x(v), self.y(function(v))) for v in (a + (b - a) * i / steps for i in range(steps + 1))], kind)
+
+
+def ggx():
+    d = Drawing(282)
+    c = Chart(d, 46, 26, 384, 204, (0, 60), (0, 1))
+    c.axes((0, 15, 30, 45, 60), (0, 0.25, 0.5, 0.75, 1), lambda v: f"{v}°", lambda v: f"{100 * v:.0f} %")
+    peak = {r: d_ggx(1, alpha_of(r)) for r in (0.2, 0.4, 0.7)}
+    for row, (roughness, color) in enumerate(((0.2, "view"), (0.4, "light"), (0.7, "normal"))):
+        a = alpha_of(roughness)
+        share = lambda v: d_ggx(math.cos(math.radians(v)), a) / peak[roughness]
+        c.curve(share, f"line {color}")
+        FACTS[f"ggx: roughness {roughness}: peak, angle of half the peak"] = (
+            round(peak[roughness], 2), next(v / 100 for v in range(9000) if share(v / 100) < 0.5))
+        d.line(218, 44 + 24 * row, 242, 44 + 24 * row, f"line {color}")
+        d.text(250, 49 + 24 * row, f"roughness {roughness}, peak {peak[roughness]:.3g}", color)
+    d.text(46, 14, "D, as a share of its peak", "small quiet")
+    d.text(430, 272, "angle between the facet and the surface", "small quiet end")
+    return d
+
+
+def hidden_facets():
+    d = Drawing(236)
+    slopes = (32, -38, 26, 34, -45, -20, 40, -30, 18, -30, 38, -28)
+    points = profile(slopes, 440, 0, 156)
+    height = lambda x: next(ay + (by - ay) * (x - ax) / (bx - ax)
+                            for (ax, ay), (bx, by) in zip(points, points[1:]) if ax <= x <= bx)
+    light, view = -66, 52                         # degrees from straight up
+    def free(x, angle):
+        dx, dy = polar(angle)
+        px, py, t = x, height(x) - 0.05, 0.5
+        while 0 <= px + dx * t <= 440 and t < 400:
+            if py + dy * t > height(px + dx * t):
+                return False
+            t += 0.5
+        return True
+    d.path(points + [(440, 206), (0, 206)], "wash quiet", True)
+    runs = []
+    steps = 880
+    for i in range(steps):
+        x = (i + 0.5) / steps * 440
+        lit, seen = free(x, light), free(x, view)
+        state = "both" if lit and seen else "dark" if not lit else "hidden"
+        if not runs or runs[-1][0] != state:
+            runs.append([state, i / steps * 440, 0])
+        runs[-1][2] = (i + 1) / steps * 440
+    FACTS["hidden-facets: share lit and seen"] = round(sum(b - a for s, a, b in runs if s == "both") / 440, 2)
+    styles = {"both": "line normal", "dark": "line", "hidden": "line dash view"}
+    for state, a, b in runs:
+        inner = [p for p in points if a < p[0] < b]
+        run = [(a, height(a)), *inner, (b, height(b))]
+        for lift in ((0, 1.2, 2.4) if state == "both" else (0,)):
+            d.path([(x, y - lift) for x, y in run], styles[state])
+    for start in (100, 164):
+        x, y = polar(light, 88)
+        d.arrow(start + x, 92 + y, start, 92, "light")
+    for start in (276, 340):
+        x, y = polar(view, 88)
+        d.arrow(start, 92, start + x, 92 + y, "view")
+    d.text(2, 40, "light", "light"), d.text(438, 30, "to the viewer", "view end")
+    y = 228
+    d.line(0, y - 5, 20, y - 5, "line normal"), d.line(0, y - 7, 20, y - 7, "line normal"), d.text(26, y, "lit and seen", "small")
+    d.line(122, y - 5, 142, y - 5, "line"), d.text(148, y, "in shadow", "small")
+    d.line(236, y - 5, 256, y - 5, "line dash view"), d.text(262, y, "lit, but hidden from view", "small")
+    return d
+
+
+def fresnel():
+    d = Drawing(290)
+    c = Chart(d, 50, 26, 380, 212, (0, 90), (0, 1))
+    c.axes((0, 30, 60, 90), (0, 0.25, 0.5, 0.75, 1), lambda v: f"{v}°", lambda v: f"{100 * v:.0f} %")
+    cosine = lambda v: math.cos(math.radians(v))
+    c.curve(lambda v: f_schlick(0.34, cosine(v)), "line light")
+    c.curve(lambda v: f_schlick(0.04, cosine(v)), "line view")
+    c.curve(lambda v: f_exact(1.5, cosine(v)), "line thin dash")
+    d.text(c.x(4), c.y(0.34) - 10, "metal, base colour 0.34", "light")
+    d.text(c.x(4), c.y(0.04) - 10, "non-metal", "view")
+    d.text(c.x(50), c.y(0.21), "exact, glass", "small end")
+    d.line(c.x(51), c.y(0.22), c.x(66), c.y(f_exact(1.5, cosine(66))) - 3, "line thin quiet")
+    d.text(50, 14, "F, the share of light reflected", "small quiet")
+    d.text(430, 280, "angle between the light and the facet’s normal", "small quiet end")
+    for v in (0, 60, 80):
+        FACTS[f"fresnel at {v} deg: Schlick 0.04, exact 1.5, Schlick 0.34"] = tuple(
+            round(100 * x, 1) for x in (f_schlick(0.04, cosine(v)), f_exact(1.5, cosine(v)), f_schlick(0.34, cosine(v))))
+    FACTS["fresnel: largest difference Schlick - exact (percent points)"] = round(
+        max(abs(f_schlick(0.04, cosine(v / 10)) - f_exact(1.5, cosine(v / 10))) for v in range(901)) * 100, 1)
+    return d
+
+
+def brdf_lobes():
+    d = Drawing(250)
+    light, base = -45, 0.5
+    scale = 280
+    for n, roughness in enumerate((0.35, 0.7)):
+        cx, cy = 104 + n * 228, 150
+        d.line(cx - 104, cy, cx + 104, cy)
+        d.text(cx, cy + 32, f"roughness {roughness}", "middle")
+        full, inner = [], []
+        for i in range(-178, 179):
+            v = i / 2
+            diffuse, specular = brdf_in_plane(light, v, roughness, base)
+            x, y = polar(v, (diffuse + specular) * scale)
+            full.append((cx + x, cy + y))
+            x, y = polar(v, diffuse * scale)
+            inner.append((cx + x, cy + y))
+        d.path(full, "wash view", True), d.path(full, "line view")
+        d.path(inner, "line thin dash")
+        x, y = polar(light, 112)
+        d.arrow(cx + x, cy + y, cx, cy, "light")
+        best = max(range(-178, 179), key=lambda i: sum(brdf_in_plane(light, i / 2, roughness, base)))
+        FACTS[f"lobes: roughness {roughness}: strongest direction, value, diffuse there"] = (
+            best / 2, *(round(v, 3) for v in (sum(brdf_in_plane(light, best / 2, roughness, base)),
+                                              brdf_in_plane(light, best / 2, roughness, base)[0])))
+    d.text(2, 62, "light", "light")
+    d.box(2, 206, 24, 12, "wash view"), d.box(2, 206, 24, 12, "line view"), d.text(36, 217, "light leaving in each direction", "small")
+    d.line(2, 236, 26, 236, "line thin dash"), d.text(36, 241, "of which scattered inside the material", "small")
+    return d
+
+
+def tangent_space():
+    d = Drawing(284)
+    # The surface lies flat; seen a little from above: u runs right, v
+    # (down in the image) towards us, n up.
+    cx, cy = 150, 134
+    def at(u, v, n=0.0):
+        return cx + 96 * u - 40 * v, cy + 44 * v - 112 * n
+    d.path([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], "wash quiet", True)
+    for i in range(5):
+        k = i / 2 - 1
+        d.path([at(k, -1), at(k, 1)], "line thin quiet"), d.path([at(-1, k), at(1, k)], "line thin quiet")
+    origin = at(0, 0)
+    d.arrow(*origin, *at(1, 0), ""), d.text(at(1, 0)[0] + 8, origin[1] + 5, "tangent (along u)", "")
+    d.arrow(*origin, *at(0, -1), ""), d.text(at(0, -1)[0] + 8, at(0, -1)[1] - 8, "bitangent (against v)", "small")
+    d.arrow(*origin, *at(0, 0, 1), "normal"), d.text(at(0, 0, 1)[0] - 9, at(0, 0, 1)[1] + 6, "n", "normal slant strong end")
+    stored = (204, 128, 230)
+    lean = tuple(v / 255 * 2 - 1 for v in stored)
+    FACTS["tangent-space: direction read from (204, 128, 230), its length"] = (
+        *(round(v, 3) for v in lean), round(math.sqrt(sum(v * v for v in lean)), 3))
+    tip = at(lean[0], -lean[1], lean[2])
+    d.arrow(*origin, *tip, "view"), d.text(tip[0] + 8, tip[1] + 2, "the direction shaded with", "view")
+    y = 210
+    for color, name, what in (((128, 128, 255), "(128, 128, 255)", "straight out: a flat spot"),
+                              (stored, "(204, 128, 230)", "0.6 along u, 0 against v, 0.8 out")):
+        d.box(2, y, 26, 26, "", fill="#" + "".join(f"{c:02x}" for c in color)), d.box(2, y, 26, 26, "line thin")
+        d.text(38, y + 18, name), d.text(158, y + 18, what, "small quiet")
+        y += 40
+    return d
+
+
+def frame_pairs():
+    d = Drawing(284)
+    refresh = 1000 / 60
+    even = [n * refresh for n in range(7)]
+    pairs = [(n // 2) * 2 * refresh + (n % 2) * 1.0 for n in range(7)]
+    for n, (name, drawn, color) in enumerate((("even", even, "view"), ("in pairs", pairs, "light"))):
+        c = Chart(d, 26 + n * 226, 34, 186, 176, (0, 6), (0, 100))
+        for v in range(7):
+            d.line(c.x(v), c.top, c.x(v), c.top + c.h, "line thin faint")
+            d.text(c.x(v), c.top + c.h + 18, str(v), "small quiet middle")
+        d.line(c.left, c.top + c.h, c.left + c.w, c.top + c.h, "line thin quiet")
+        d.text(c.left + c.w / 2, 16, name, "strong middle")
+        if n:
+            c.curve(lambda v: v * refresh, "line thin dash quiet", 1)
+        stairs = []
+        for i, t in enumerate(drawn):
+            stairs += [(c.x(i), c.y(t)), (c.x(min(i + 1, 6)), c.y(t))]
+        d.path(stairs, f"line {color}")
+        for i, t in enumerate(drawn):
+            d.dot(c.x(i), c.y(t), 4, f"solid {color}")
+        d.text(c.left + c.w / 2, c.top + c.h + 36, "refresh of the display", "small quiet middle")
+    d.text(4, 278, "upwards: how far the scene has moved in this picture", "small quiet")
+    FACTS["frame-pairs: steps in ms"] = [round(b - a, 1) for a, b in zip(pairs, pairs[1:])]
+    return d
+
+
+# ---- Part 3 ----------------------------------------------------------------------
+
+def bounding_boxes():
+    d = Drawing(392)
+    triangles = [((26, 40), (66, 28), (52, 66)), ((74, 74), (108, 58), (104, 92)),
+                 ((40, 126), (76, 118), (60, 152)), ((90, 138), (128, 130), (118, 166)),
+                 ((222, 36), (262, 26), (250, 62)), ((276, 58), (314, 52), (298, 88)),
+                 ((288, 116), (330, 106), (322, 146)), ((350, 132), (396, 120), (380, 162))]
+    class Node:
+        def __init__(self, ids, children=()):
+            points = [p for i in ids for p in triangles[i]]
+            pad = 4 + 4 * (len(ids) > 2) + 4 * (len(ids) > 4)
+            self.ids, self.children = ids, children
+            self.box = (min(p[0] for p in points) - pad, min(p[1] for p in points) - pad,
+                        max(p[0] for p in points) + pad, max(p[1] for p in points) + pad)
+            self.hit = self.tested = False
+    leaves = [Node((i, i + 1)) for i in range(0, 8, 2)]
+    halves = [Node((0, 1, 2, 3), leaves[:2]), Node((4, 5, 6, 7), leaves[2:])]
+    root = Node(tuple(range(8)), halves)
+    origin, target = (12, 196), (430, 84)
+    step = (target[0] - origin[0], target[1] - origin[1])
+
+    def meets_box(box):
+        enter, leave = 0.0, 1.0
+        for axis in (0, 1):
+            a, b = sorted(((box[axis] - origin[axis]) / step[axis], (box[axis + 2] - origin[axis]) / step[axis]))
+            enter, leave = max(enter, a), min(leave, b)
+        return enter <= leave
+
+    def meets_triangle(points):
+        sides = [step[0] * (y - origin[1]) - step[1] * (x - origin[0]) for x, y in points]
+        return min(sides) < 0 < max(sides)
+
+    tested = []
+    def walk(node):
+        node.tested, node.hit = True, meets_box(node.box)
+        if not node.hit:
+            return
+        for child in node.children:
+            walk(child)
+        if not node.children:
+            tested.extend(node.ids)
+    walk(root)
+    nodes = [root, *halves, *leaves]
+    met = [i for i in tested if meets_triangle(triangles[i])]
+    assert met == [i for i in range(8) if meets_triangle(triangles[i])]      # the boxes must not lose a hit
+    FACTS["bounding-boxes: boxes tested, triangles tested, met"] = (
+        sum(n.tested for n in nodes), [i + 1 for i in tested], [i + 1 for i in met])
+
+    for node in nodes:
+        x0, y0, x1, y1 = node.box
+        d.box(x0, y0, x1 - x0, y1 - y0, "line view" if node.hit else "line thin dash quiet", 2)
+    for i, points in enumerate(triangles):
+        d.path(points, "wash light" if i in met else "wash quiet", True)
+        d.path(points, "line light" if i in met else "line thin", True)
+        d.text(sum(p[0] for p in points) / 3, sum(p[1] for p in points) / 3 + 4.5, str(i + 1), "small middle")
+    d.arrow(*origin, *target, "light")
+    d.text(14, 214, "ray", "light")
+
+    # The same boxes as a tree.
+    top = [(220, 246), (116, 292), (324, 292), (60, 338), (172, 338), (268, 338), (380, 338)]
+    for a, b in ((0, 1), (0, 2), (1, 3), (1, 4), (2, 5), (2, 6)):
+        used = nodes[a].hit
+        d.line(top[a][0], top[a][1] + 12, top[b][0], top[b][1] - 12, "line view" if used and nodes[b].hit else "line thin quiet")
+    for node, (x, y) in zip(nodes, top):
+        wide = 46 if node.children else 58
+        d.box(x - wide / 2, y - 12, wide, 24, "wash view" if node.hit else "solid paper", 3)
+        d.box(x - wide / 2, y - 12, wide, 24, "line view" if node.hit else "line thin dash quiet", 3)
+        words = f"{node.ids[0] + 1}–{node.ids[-1] + 1}" if node.children else f"{node.ids[0] + 1}, {node.ids[1] + 1}"
+        d.text(x, y + 5, words, "small middle" + ("" if node.hit else " quiet"))
+    d.box(4, 368, 24, 12, "wash view"), d.box(4, 368, 24, 12, "line view"), d.text(36, 379, "box met: look inside", "small")
+    d.box(214, 368, 24, 12, "line thin dash quiet"), d.text(246, 379, "box missed: skip it all", "small")
+    return d
+
+
+def frame_passes():
+    d = Drawing(462)
+    passes = [("Depth first", "draws triangles", None), ("G-buffer", "draws triangles", None),
+              ("Lighting", "compute, sends rays", "light"), ("Tone mapping", "draws one triangle", None),
+              ("Panel", "draws the UI", None)]
+    high, gap = 50, 46
+    y = lambda n: 24 + n * (high + gap)
+    d.text(80, 12, "pass", "small quiet middle"), d.text(323, 12, "image it writes", "small quiet middle")
+    for n, (name, how, color) in enumerate(passes):
+        kind = color or "view"
+        d.box(0, y(n), 160, high, f"wash {kind}", 4), d.box(0, y(n), 160, high, f"line {kind}", 4)
+        d.text(80, y(n) + 21, name, "strong middle"), d.text(80, y(n) + 39, how, "small middle")
+        if n:
+            d.arrow(28, y(n) - gap + 2, 28, y(n) - 2, "quiet", "line thin", 8)
+    def image(top, height, title, what=()):
+        d.box(212, top, 222, height, "solid paper", 4), d.box(212, top, 222, height, "line", 4)
+        d.text(323, top + 20, title, "middle")
+        for i, words in enumerate(what):
+            d.text(323, top + 38 + 17 * i, words, "small quiet middle")
+    image(y(0), 28, "depth")
+    image(y(1) - 24, 84, "G-buffer", ("base colour, metalness", "two normals", "roughness, occlusion"))
+    image(y(2) - 10, 48, "HDR image", ("light, no upper limit",))
+    image(y(3), 48, "display image", ("8 bits, sRGB",))
+    d.arrow(162, y(0) + 14, 210, y(0) + 14)
+    d.arrow(162, y(1) + 18, 210, y(1) + 18)
+    d.arrow(210, y(1) + 50, 162, y(2) + 4, "quiet")
+    d.arrow(162, y(2) + 20, 210, y(2) + 14)
+    d.arrow(210, y(2) + 32, 162, y(3) + 4, "quiet")
+    d.arrow(162, y(3) + 24, 210, y(3) + 24)
+    d.arrow(162, y(4) + 20, 214, y(3) + 50)
+    d.text(323, y(2) + 60, "+ emitted light, from the", "small quiet middle")
+    d.text(323, y(2) + 76, "G-buffer pass", "small quiet middle")
+    return d
+
+
+def ray_offset():
+    d = Drawing(236)
+    sun = 36.4                                      # degrees above the ground, as in the shadow scene
+    errors = (5.0, -4.5, 2.5, -7.0, 6.0, -3.0)      # rounding, enlarged: above (+) and below (-) the surface
+    base, reach = 132, 74
+    dx, dy = math.cos(math.radians(sun)), -math.sin(math.radians(sun))
+    for n, (name, offset) in enumerate((("started where it was stored", 0.0), ("moved off along the normal", 11.0))):
+        left = n * 232
+        d.text(left + 104, 14, name, "small strong middle")
+        d.box(left, base, 208, 34, "wash quiet"), d.line(left, base, left + 208, base)
+        for i, error in enumerate(errors):
+            x, y = left + 14 + i * 28, base - error - offset
+            blocked = error + offset < 0
+            if blocked:
+                t = (y - base) / -dy
+                d.line(x, y, x + dx * t, base, "line light")
+                hx, hy = x + dx * t, base
+                d.line(hx - 4, hy - 4, hx + 4, hy + 4), d.line(hx - 4, hy + 4, hx + 4, hy - 4)
+            else:
+                length = min(reach, (left + 206 - x) / dx)
+                d.arrow(x, y, x + dx * length, y + dy * length, "light", "line thin", 7)
+            if offset:
+                d.line(x, base - error, x, y, "line normal")
+                d.dot(x, base - error, 2, "solid quiet")
+            d.dot(x, y, 3.2)
+            d.box(left + 2 + i * 34, 178, 34, 22, "", fill="#3c3f4a" if blocked else "#e2ddcf"), d.box(left + 2 + i * 34, 178, 34, 22, "line thin")
+        d.text(left + 104, 220, "speckles" if not offset else "evenly lit", "small quiet middle")
+    return d
+
+
+DIAGRAMS = {
+    "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
+    "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
+    "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
+    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset}
+
+
+def all_diagrams():
+    return {name + ".svg": draw().svg() for name, draw in DIAGRAMS.items()}
+
+
+if __name__ == "__main__":
+    folder = Path(__file__).resolve().parents[2] / "docs" / "book" / "diagrams"
+    folder.mkdir(exist_ok=True)
+    for file, drawing in all_diagrams().items():
+        (folder / file).write_text(drawing, encoding="utf-8", newline="\n")
+    for name, value in FACTS.items():
+        print(f"{name}: {value}")

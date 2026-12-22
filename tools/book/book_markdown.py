@@ -2,7 +2,8 @@
 
 Not all of Markdown: the parts the chapters use (headings, paragraphs,
 lists, tables, quotes, indented and fenced code, emphasis, code spans, links)
-plus our references {{code:}}, {{file:}}, {{figure:}} and $formulas$.
+plus our references {{code:}}, {{file:}}, {{figure:}}, {{diagram:}} and
+$formulas$.
 
 Two promises:
 - Text never becomes markup. HTML in a chapter is shown, not obeyed.
@@ -15,7 +16,7 @@ import re
 import book_math
 from book_highlight import highlight
 
-REFERENCE = re.compile(r"\{\{(code|file|figure): ([^{}\n]+)\}\}")
+REFERENCE = re.compile(r"\{\{(code|file|figure|diagram): ([^{}\n]+)\}\}")
 _ITEM = re.compile(r"^( {0,3})([-*+]|\d{1,9}[.)])( +|$)")
 _HEADING = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 _FENCE = re.compile(r"^( {0,3})(`{3,}|~{3,})[ \t]*([^`]*)$")
@@ -300,7 +301,7 @@ class Inline:
                 if not reference:
                     stray = text[i:].split("\n", 1)[0]
                     self.host.problem(here(), f"'{stray}' is not a reference (expected {{{{code: path#region}}}}, "
-                                              "{{file: path}} or {{figure: path}})")
+                                              "{{file: path}}, {{figure: path}} or {{diagram: path}})")
                     buffer += "{{"
                     i += 2
                     continue

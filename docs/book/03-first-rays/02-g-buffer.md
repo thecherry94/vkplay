@@ -3,7 +3,7 @@
 ## Why
 
 Until now one shader did everything: it found out what a pixel shows and
-lit it at once. A shadow ray would fit into that shader. What comes later
+lit it at once. A [shadow ray](03-shadows-by-ray.md) would fit into that shader. What comes later
 would not. Removing noise from ray-traced light needs to know, for a
 pixel *and its neighbours*, how far away the surface is and which way it
 faces. A shader that is busy with one triangle cannot look at the
@@ -13,7 +13,7 @@ neighbours; they may not have been drawn yet.
 
 Split the work. First the rasterizer writes down, for each pixel, what
 is visible there: position, normal, colour, roughness. These images
-together are the **G-buffer** (G for geometry). Then a compute shader goes
+together are the **G-buffer** (G for geometry). Then a [compute shader](01-acceleration-structures.md#the-details) goes
 over the finished images and lights each pixel once.
 
 Light is then computed only for what is visible in the end, never for a
@@ -40,7 +40,7 @@ here metalness, stays linear.
 picture in any case, so the rasterizer writes it straight into the HDR
 image and the lighting pass adds the rest.
 
-**The position is not stored either.** Our depth is near ÷ distance, so
+**The position is not stored either.** Our [depth](../01-interactive-core/02-projection-reversed-z.md) is near ÷ distance, so
 the distance is near ÷ depth, and the point is
 
     camera + ray · (near / depth)
@@ -67,8 +67,8 @@ an octahedron and folds the lower half out around the upper one, which
 gives a square. With 16 bits for each side, the worst error over
 262 144 directions is 0.0037°.
 
-**Two normals.** The *shading normal* comes from interpolation and normal
-maps and decides how light is reflected. The *geometric normal* is that of
+**Two normals.** The *shading normal* comes from interpolation and [normal
+maps](../02-real-scenes/03-normal-maps-and-occlusion.md) and decides how light is reflected. The *geometric normal* is that of
 the flat triangle. A ray leaving a surface must start on the correct side
 of the real triangle, and only this one knows which side that is.
 
@@ -175,7 +175,7 @@ moved.
 **What it costs.** Sponza at 1920×1080, release build, lowest median of
 several runs, measured before the lighting pass traced any rays.
 Provisional: other programs were using the GPU. The numbers with shadows
-are in the next chapter.
+are in the [next chapter](03-shadows-by-ray.md#checking-it).
 
 | GPU | one pass | G-buffer | lighting | frame before | frame now |
 |-----|----------|----------|----------|--------------|-----------|

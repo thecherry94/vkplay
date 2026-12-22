@@ -39,7 +39,7 @@ contain the C++ tools.
 **Tools installed after the shell started.** A shell keeps the `PATH` it
 was started with. Right after installing CMake, an already open shell does
 not find it. The script therefore reads `PATH` from the registry, but only
-when a tool is actually missing (see *What went wrong*).
+when a tool is actually missing (see [What went wrong](#what-went-wrong)).
 
 **Reproducible pictures.** Screenshot runs advance time by exactly 1/60 s
 per frame instead of reading the clock, so an animated scene gives the
@@ -59,7 +59,9 @@ The build script, first the tools, then the compiler environment:
 
 {{code: scripts/build.ps1#msvc-environment}}
 
-Writing the picture, and the place in the main loop that decides when:
+Writing the picture, and the main loop, where it is decided when. (What a
+frame consists of is the subject of [a later
+chapter](04-frames-and-swapchain.md).)
 
 {{code: src/base/app.cpp#screenshot}}
 

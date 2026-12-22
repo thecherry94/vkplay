@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 462">
+<text class="small quiet middle" x="80" y="12">pass</text>
+<text class="small quiet middle" x="323" y="12">image it writes</text>
+<rect class="wash view" x="0" y="24" width="160" height="50" rx="4"/>
+<rect class="line view" x="0" y="24" width="160" height="50" rx="4"/>
+<text class="strong middle" x="80" y="45">Depth first</text>
+<text class="small middle" x="80" y="63">draws triangles</text>
+<rect class="wash view" x="0" y="120" width="160" height="50" rx="4"/>
+<rect class="line view" x="0" y="120" width="160" height="50" rx="4"/>
+<text class="strong middle" x="80" y="141">G-buffer</text>
+<text class="small middle" x="80" y="159">draws triangles</text>
+<path class="line thin quiet" d="M28 76L28 110"/>
+<path class="solid quiet" d="M28 118L24.6 110L31.4 110Z"/>
+<rect class="wash light" x="0" y="216" width="160" height="50" rx="4"/>
+<rect class="line light" x="0" y="216" width="160" height="50" rx="4"/>
+<text class="strong middle" x="80" y="237">Lighting</text>
+<text class="small middle" x="80" y="255">compute, sends rays</text>
+<path class="line thin quiet" d="M28 172L28 206"/>
+<path class="solid quiet" d="M28 214L24.6 206L31.4 206Z"/>
+<rect class="wash view" x="0" y="312" width="160" height="50" rx="4"/>
+<rect class="line view" x="0" y="312" width="160" height="50" rx="4"/>
+<text class="strong middle" x="80" y="333">Tone mapping</text>
+<text class="small middle" x="80" y="351">draws one triangle</text>
+<path class="line thin quiet" d="M28 268L28 302"/>
+<path class="solid quiet" d="M28 310L24.6 302L31.4 302Z"/>
+<rect class="wash view" x="0" y="408" width="160" height="50" rx="4"/>
+<rect class="line view" x="0" y="408" width="160" height="50" rx="4"/>
+<text class="strong middle" x="80" y="429">Panel</text>
+<text class="small middle" x="80" y="447">draws the UI</text>
+<path class="line thin quiet" d="M28 364L28 398"/>
+<path class="solid quiet" d="M28 406L24.6 398L31.4 398Z"/>
+<rect class="solid paper" x="212" y="24" width="222" height="28" rx="4"/>
+<rect class="line" x="212" y="24" width="222" height="28" rx="4"/>
+<text class="middle" x="323" y="44">depth</text>
+<rect class="solid paper" x="212" y="96" width="222" height="84" rx="4"/>
+<rect class="line" x="212" y="96" width="222" height="84" rx="4"/>
+<text class="middle" x="323" y="116">G-buffer</text>
+<text class="small quiet middle" x="323" y="134">base colour, metalness</text>
+<text class="small quiet middle" x="323" y="151">two normals</text>
+<text class="small quiet middle" x="323" y="168">roughness, occlusion</text>
+<rect class="solid paper" x="212" y="206" width="222" height="48" rx="4"/>
+<rect class="line" x="212" y="206" width="222" height="48" rx="4"/>
+<text class="middle" x="323" y="226">HDR image</text>
+<text class="small quiet middle" x="323" y="244">light, no upper limit</text>
+<rect class="solid paper" x="212" y="312" width="222" height="48" rx="4"/>
+<rect class="line" x="212" y="312" width="222" height="48" rx="4"/>
+<text class="middle" x="323" y="332">display image</text>
+<text class="small quiet middle" x="323" y="350">8 bits, sRGB</text>
+<path class="line" d="M162 38L201 38"/>
+<path class="solid" d="M210 38L201 41.8L201 34.2Z"/>
+<path class="line" d="M162 138L201 138"/>
+<path class="solid" d="M210 138L201 141.8L201 134.2Z"/>
+<path class="line quiet" d="M210 170L168.2 213.5"/>
+<path class="solid quiet" d="M162 220L165.5 210.9L171 216.1Z"/>
+<path class="line" d="M162 236L201.1 231.1"/>
+<path class="solid" d="M210 230L201.5 234.9L200.6 227.4Z"/>
+<path class="line quiet" d="M210 248L167.2 308.6"/>
+<path class="solid quiet" d="M162 316L164.1 306.5L170.3 310.8Z"/>
+<path class="line" d="M162 336L201 336"/>
+<path class="solid" d="M210 336L201 339.8L201 332.2Z"/>
+<path class="line" d="M162 428L208.4 369.1"/>
+<path class="solid" d="M214 362L211.4 371.4L205.5 366.7Z"/>
+<text class="small quiet middle" x="323" y="276">+ emitted light, from the</text>
+<text class="small quiet middle" x="323" y="292">G-buffer pass</text>
+</svg>

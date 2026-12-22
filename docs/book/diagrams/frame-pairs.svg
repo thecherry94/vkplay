@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 284">
+<path class="line thin faint" d="M26 34L26 210"/>
+<text class="small quiet middle" x="26" y="228">0</text>
+<path class="line thin faint" d="M57 34L57 210"/>
+<text class="small quiet middle" x="57" y="228">1</text>
+<path class="line thin faint" d="M88 34L88 210"/>
+<text class="small quiet middle" x="88" y="228">2</text>
+<path class="line thin faint" d="M119 34L119 210"/>
+<text class="small quiet middle" x="119" y="228">3</text>
+<path class="line thin faint" d="M150 34L150 210"/>
+<text class="small quiet middle" x="150" y="228">4</text>
+<path class="line thin faint" d="M181 34L181 210"/>
+<text class="small quiet middle" x="181" y="228">5</text>
+<path class="line thin faint" d="M212 34L212 210"/>
+<text class="small quiet middle" x="212" y="228">6</text>
+<path class="line thin quiet" d="M26 210L212 210"/>
+<text class="strong middle" x="119" y="16">even</text>
+<path class="line view" d="M26 210L57 210L57 180.7L88 180.7L88 151.3L119 151.3L119 122L150 122L150 92.7L181 92.7L181 63.3L212 63.3L212 34L212 34"/>
+<circle class="solid view" cx="26" cy="210" r="4"/>
+<circle class="solid view" cx="57" cy="180.7" r="4"/>
+<circle class="solid view" cx="88" cy="151.3" r="4"/>
+<circle class="solid view" cx="119" cy="122" r="4"/>
+<circle class="solid view" cx="150" cy="92.7" r="4"/>
+<circle class="solid view" cx="181" cy="63.3" r="4"/>
+<circle class="solid view" cx="212" cy="34" r="4"/>
+<text class="small quiet middle" x="119" y="246">refresh of the display</text>
+<path class="line thin faint" d="M252 34L252 210"/>
+<text class="small quiet middle" x="252" y="228">0</text>
+<path class="line thin faint" d="M283 34L283 210"/>
+<text class="small quiet middle" x="283" y="228">1</text>
+<path class="line thin faint" d="M314 34L314 210"/>
+<text class="small quiet middle" x="314" y="228">2</text>
+<path class="line thin faint" d="M345 34L345 210"/>
+<text class="small quiet middle" x="345" y="228">3</text>
+<path class="line thin faint" d="M376 34L376 210"/>
+<text class="small quiet middle" x="376" y="228">4</text>
+<path class="line thin faint" d="M407 34L407 210"/>
+<text class="small quiet middle" x="407" y="228">5</text>
+<path class="line thin faint" d="M438 34L438 210"/>
+<text class="small quiet middle" x="438" y="228">6</text>
+<path class="line thin quiet" d="M252 210L438 210"/>
+<text class="strong middle" x="345" y="16">in pairs</text>
+<path class="line thin dash quiet" d="M252 210L438 34"/>
+<path class="line light" d="M252 210L283 210L283 208.2L314 208.2L314 151.3L345 151.3L345 149.6L376 149.6L376 92.7L407 92.7L407 90.9L438 90.9L438 34L438 34"/>
+<circle class="solid light" cx="252" cy="210" r="4"/>
+<circle class="solid light" cx="283" cy="208.2" r="4"/>
+<circle class="solid light" cx="314" cy="151.3" r="4"/>
+<circle class="solid light" cx="345" cy="149.6" r="4"/>
+<circle class="solid light" cx="376" cy="92.7" r="4"/>
+<circle class="solid light" cx="407" cy="90.9" r="4"/>
+<circle class="solid light" cx="438" cy="34" r="4"/>
+<text class="small quiet middle" x="345" y="246">refresh of the display</text>
+<text class="small quiet" x="4" y="278">upwards: how far the scene has moved in this picture</text>
+</svg>

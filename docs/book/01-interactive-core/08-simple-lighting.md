@@ -9,7 +9,9 @@ the question the whole rest of this book is about: how much light
 arrives at a point, and how much of it leaves towards the eye.
 
 This chapter's answer is deliberately crude. Step 2 replaces it with
-physically based materials, steps 4 and 5 with real light transport.
+[physically based
+materials](../02-real-scenes/02-physically-based-materials.md), steps 4 and 5
+with real light transport.
 
 ## The idea
 
@@ -67,7 +69,8 @@ n · l = 0.94, so it is lit at 0.2 + 0.8 × 0.94 = 0.95: red 0.68, which
 encodes to 215. The other point has n · l = 0.31: lit at 0.45, red
 0.32, which encodes to 153.
 
-In the picture from behind (previous chapter) the sphere's near side
+In the picture from behind (in [The depth
+buffer](04-depth-buffer.md#checking-it)) the sphere's near side
 faces away from the sun and shows the ambient term alone.
 
 ## What went wrong

@@ -16,11 +16,13 @@ the pyramid's faces, the object cannot be visible and is not drawn.
 ## The details
 
 **The planes come out of the matrix.** A point is in the image when its
-clip-space x lies between −w and w, and likewise y. Since x and w are rows
-of the matrix times the point, "x ≥ −w" is itself a plane equation: row 4
-plus row 1. No trigonometry, and it stays right whatever the projection.
+[clip-space](../01-interactive-core/02-projection-reversed-z.md) x lies
+between −w and w, and likewise y. Since x and w are rows of the matrix times
+the point, "x ≥ −w" is itself a plane equation: row 4 plus row 1. No
+trigonometry, and it stays right whatever the projection.
 
-**Five planes, not six.** With reversed infinite depth there is no far
+**Five planes, not six.** With [reversed infinite
+depth](../01-interactive-core/02-projection-reversed-z.md) there is no far
 plane.
 
 **One corner is enough.** For each plane only the box corner furthest in
@@ -48,8 +50,8 @@ poses: 2132 contained a visible point, and none of those may be dropped.
 17 560 others were dropped. `model_culling_same_picture` renders one view
 with and without culling and requires identical files.
 
-What it saves depends on the view. Sponza at 1920×1080 on the RTX 2000
-Ada, geometry pass as it was in step 2, lighting included:
+What it saves depends on the view. [Sponza](10-a-real-scene.md) at 1920×1080
+on the RTX 2000 Ada, geometry pass as it was in step 2, lighting included:
 
 | View | without | with |
 |------|---------|------|

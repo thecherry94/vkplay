@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 392">
+<text class="strong middle" x="105" y="14">smooth</text>
+<path class="wash quiet" d="M0 104.2L26.2 103.5L52.5 104.5L78.8 104L105 104.5L131.2 103.5L157.5 104.2L183.8 104L210 104.2L210 138L0 138Z"/>
+<path class="line" d="M0 104.2L26.2 103.5L52.5 104.5L78.8 104L105 104.5L131.2 103.5L157.5 104.2L183.8 104L210 104.2"/>
+<path class="line thin light" d="M8.3 72.9L39.4 104"/>
+<path class="line view" d="M39.4 104L77.1 71.2"/>
+<path class="solid view" d="M83.1 65.9L79.3 73.7L74.9 68.7Z"/>
+<path class="line thin light" d="M60.8 73.1L91.9 104.2"/>
+<path class="line view" d="M91.9 104.2L128.4 70.1"/>
+<path class="solid view" d="M134.3 64.7L130.7 72.6L126.2 67.7Z"/>
+<path class="line thin light" d="M113.3 72.8L144.4 103.9"/>
+<path class="line view" d="M144.4 103.9L181.5 70.4"/>
+<path class="solid view" d="M187.5 65.1L183.8 72.9L179.3 67.9Z"/>
+<path class="line thin light" d="M165.8 73L196.9 104.1"/>
+<path class="line view" d="M196.9 104.1L232.8 69.4"/>
+<path class="solid view" d="M238.6 63.8L235.2 71.8L230.5 67Z"/>
+<text class="strong middle" x="335" y="14">rough</text>
+<path class="wash quiet" d="M230 100.7L256.2 98L282.5 106L308.8 108.7L335 102.2L361.2 106.4L387.5 110L413.8 108.7L440 100.6L440 138L230 138Z"/>
+<path class="line" d="M230 100.7L256.2 98L282.5 106L308.8 108.7L335 102.2L361.2 106.4L387.5 110L413.8 108.7L440 100.6"/>
+<path class="line thin light" d="M238.3 70.9L269.4 102"/>
+<path class="line view" d="M269.4 102L318.5 92.4"/>
+<path class="solid view" d="M326.3 90.9L319.1 95.7L317.8 89.1Z"/>
+<path class="line thin light" d="M290.8 74.4L321.9 105.5"/>
+<path class="line view" d="M321.9 105.5L336.5 57.7"/>
+<path class="solid view" d="M338.8 50L339.7 58.6L333.3 56.7Z"/>
+<path class="line thin light" d="M343.3 77.1L374.4 108.2"/>
+<path class="line view" d="M374.4 108.2L418.1 84"/>
+<path class="solid view" d="M425.1 80.1L419.7 86.9L416.5 81Z"/>
+<path class="line thin light" d="M395.8 73.5L426.9 104.7"/>
+<path class="line view" d="M426.9 104.7L436.4 55.6"/>
+<path class="solid view" d="M437.9 47.7L439.7 56.2L433.1 54.9Z"/>
+<text class="small quiet middle" x="105" y="158">all go the same way</text>
+<text class="small quiet middle" x="335" y="158">they spread out</text>
+<path class="line thin dash quiet" d="M20 344L420 344"/>
+<text class="small quiet end" x="420" y="362">the surface as a whole</text>
+<path class="line" d="M160.4 361.1L279.6 326.9"/>
+<text class="small middle" x="158.4" y="381.1">one facet</text>
+<path class="line light" d="M113.9 272.4L212.5 339"/>
+<path class="solid light" d="M220 344L210.4 342.1L214.7 335.8Z"/>
+<text class="slant strong middle light" x="103.1" y="270.2">l</text>
+<path class="line" d="M220 344L187.2 229.6"/>
+<path class="solid" d="M184.7 221L190.8 228.6L183.6 230.7Z"/>
+<text class="slant strong middle" x="181.1" y="213.5">h</text>
+<path class="line view" d="M220 344L268.4 235.3"/>
+<path class="solid view" d="M272.1 227.1L271.9 236.8L264.9 233.8Z"/>
+<text class="slant strong middle view" x="277.3" y="220.2">v</text>
+<path class="line normal" d="M220 344L220 225"/>
+<path class="solid normal" d="M220 216L223.8 225L216.2 225Z"/>
+<text class="slant strong middle normal" x="220" y="208">n</text>
+<path class="line thin" d="M182.8 317L184.3 315.1L185.8 313.2L187.5 311.5L189.2 309.8L191.1 308.3L193 306.8L194.9 305.4L197 304.2L199.1 303L201.3 302L203.5 301.1L205.8 300.3"/>
+<path class="line thin" d="M195.9 310.8L190 302.7"/>
+<path class="line thin" d="M208.9 299.4L211.2 298.8L213.6 298.4L216 298.2L218.4 298L220.8 298L223.2 298.1L225.6 298.3L228 298.7L230.3 299.2L232.7 299.8L235 300.5L237.2 301.3"/>
+<path class="line thin" d="M222.9 303.1L223.6 293.1"/>
+<text class="small light end" x="70" y="260">light</text>
+<text class="small view" x="302" y="228">viewer</text>
+</svg>

@@ -159,6 +159,24 @@ math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto 
 figure.picture { margin: 1.75rem 0 1.5rem; }
 img { display: block; max-width: 100%; height: auto; }
 .picture figcaption { margin-top: .6rem; max-width: var(--measure); font-size: .9375rem; line-height: 1.45; color: var(--quiet); }
+/* Diagrams: 440 units wide, so that a label is as large as the text around
+   it, and still 13 pixels high on a telephone. The colours have meanings, see
+   docs/book/README.md; book_diagram.py knows the names. */
+.diagram svg { display: block; width: 100%; max-width: 33rem; height: auto; overflow: visible; color: var(--ink); font: 400 16px var(--serif); font-variant-numeric: lining-nums; }
+.diagram text { fill: currentColor; }
+.diagram .view { color: var(--k); } .diagram .light { color: var(--n); } .diagram .normal { color: var(--s); }
+.diagram .quiet { color: var(--quiet); } .diagram .faint { color: var(--line); }
+.diagram .line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.diagram .thin { stroke-width: 1; }
+.diagram .dash { stroke-dasharray: 4 4; }
+.diagram .solid { fill: currentColor; }
+.diagram .wash { fill: currentColor; fill-opacity: .17; }
+.diagram .paper { fill: var(--paper); }
+.diagram .small { font-size: 14px; }
+.diagram rect.solid, .diagram rect[fill] { shape-rendering: crispEdges; }
+.diagram .strong { font-weight: 650; }
+.diagram .slant { font-style: italic; }
+.diagram .middle { text-anchor: middle; } .diagram .end { text-anchor: end; }
 .table { overflow-x: auto; margin: 1.35rem 0 1.75rem; }
 table { border-collapse: collapse; font-size: 1rem; line-height: 1.4; font-variant-numeric: lining-nums tabular-nums; border-block: 1px solid var(--ink); }
 th, td { padding: .45rem 1.75rem .45rem 0; text-align: left; vertical-align: top; }
@@ -249,6 +267,7 @@ dialog input { flex: 1; min-width: 0; font: inherit; color: inherit; background:
   figure.code, figure.picture, pre.shell, pre.plain { margin-inline: -1rem; border-radius: 0; max-width: none; }
   pre.shell, pre.plain { width: auto; }
   .picture figcaption { padding: 0 1rem; }
+  .diagram svg { padding: 0 .4rem; }
   .age { margin-left: 0; }
   .l::before { width: calc(var(--digits, 3) * 1ch + 1.1rem); padding-right: .5rem; }
   .formula { margin-left: 0; }
@@ -305,6 +324,7 @@ dialog input { flex: 1; min-width: 0; font: inherit; color: inherit; background:
   figure.code summary { display: none; }
   figure.picture, tr, .formula, .glossary > div { break-inside: avoid; }
   figure.picture img { max-height: 95mm; width: auto; }
+  .diagram svg { max-width: 118mm; max-height: 150mm; }
   table, figcaption, .picture figcaption, .figure.code figcaption { font-size: 9pt; }
   .path { font-size: 8.5pt; }
 }

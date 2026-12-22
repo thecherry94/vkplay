@@ -2,11 +2,11 @@
 
 ## Why
 
-The triangle's pipeline took ninety lines, of which perhaps five said
-anything about the triangle. A second scene would copy the other
-eighty-five, and the third would copy them with one accidental
-difference. Before the second scene exists is the cheap moment to decide
-what is the same for every pipeline and write that once.
+The [triangle's](../00-foundation/03-first-triangle.md) pipeline took ninety
+lines, of which perhaps five said anything about the triangle. A second scene
+would copy the other eighty-five, and the third would copy them with one
+accidental difference. Before the second scene exists is the cheap moment to
+decide what is the same for every pipeline and write that once.
 
 There is a second reason to understand pipelines early: in a large
 renderer, how many exist and when they are created is a performance
@@ -34,20 +34,20 @@ What is fixed for every pipeline in this renderer, and why:
 | State | Value | Reason |
 |-------|-------|--------|
 | Topology | triangle list | the only primitive we draw |
-| Front face | counter-clockwise | our meshes' convention (below) |
-| Depth compare | greater or equal, with write | reversed depth |
+| Front face | counter-clockwise | our [meshes'](03-meshes.md#the-details) convention (below) |
+| Depth compare | greater or equal, with write | [reversed depth](04-depth-buffer.md) |
 | Blending | off | opaque surfaces only, so far |
 | Samples | 1 | anti-aliasing will be temporal, not multisampled |
 | Dynamic | viewport, scissor | a resize must not need a new pipeline |
 
-**Winding, and why the Y flip does not disturb it.** A triangle's front
-is the side from which its corners appear in counter-clockwise order.
-Our meshes are counter-clockwise seen from outside. The projection flips
-Y, which mirrors the picture and would turn the order around; but Vulkan
-judges the order in its framebuffer coordinates, where Y points down,
-which mirrors it once more. Two mirrorings cancel: the pipeline says
-counter-clockwise, matching the meshes. (Renderers that flip Y with a
-negative viewport height instead reach the same result by a different
+**Winding, and why the Y flip does not disturb it.** A triangle's front is the
+side from which its corners appear in counter-clockwise order (see
+[Meshes](03-meshes.md#the-details)). Our meshes are counter-clockwise seen
+from outside. The projection flips Y, which mirrors the picture and would turn
+the order around; but Vulkan judges the order in its framebuffer coordinates,
+where Y points down, which mirrors it once more. Two mirrorings cancel: the
+pipeline says counter-clockwise, matching the meshes. (Renderers that flip Y
+with a negative viewport height instead reach the same result by a different
 route.)
 
 **Formats, not images.** With dynamic rendering the pipeline records

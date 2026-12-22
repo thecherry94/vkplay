@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 352">
+<rect class="solid" x="0" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="20" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="30" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="40" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="50" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="60" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="70" y="22" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="20" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="30" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="40" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="50" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="60" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="70" y="32" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="42" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="42" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="20" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="30" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="40" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="50" y="52" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="20" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="30" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="40" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="50" y="62" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="72" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="72" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="82" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="82" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="0" y="92" width="10" height="10" opacity="0.850"/>
+<rect class="solid" x="10" y="92" width="10" height="10" opacity="0.850"/>
+<rect class="line thin" x="0" y="22" width="80" height="80"/>
+<text class="small strong middle" x="40" y="14">level 0</text>
+<text class="small quiet middle" x="40" y="120">8 × 8</text>
+<path class="line thin quiet" d="M87 62L107 62"/>
+<path class="solid quiet" d="M114 62L107 64.9L107 59.1Z"/>
+<rect class="solid" x="120" y="22" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="140" y="22" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="160" y="22" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="180" y="22" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="120" y="42" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="140" y="42" width="20" height="20" opacity="0.425"/>
+<rect class="solid" x="160" y="42" width="20" height="20" opacity="0.425"/>
+<rect class="solid" x="120" y="62" width="20" height="20" opacity="0.850"/>
+<rect class="solid" x="140" y="62" width="20" height="20" opacity="0.425"/>
+<rect class="solid" x="160" y="62" width="20" height="20" opacity="0.425"/>
+<rect class="solid" x="120" y="82" width="20" height="20" opacity="0.850"/>
+<rect class="line thin" x="120" y="22" width="80" height="80"/>
+<text class="small strong middle" x="160" y="14">level 1</text>
+<text class="small quiet middle" x="160" y="120">4 × 4</text>
+<path class="line thin quiet" d="M207 62L227 62"/>
+<path class="solid quiet" d="M234 62L227 64.9L227 59.1Z"/>
+<rect class="solid" x="240" y="22" width="40" height="40" opacity="0.744"/>
+<rect class="solid" x="280" y="22" width="40" height="40" opacity="0.531"/>
+<rect class="solid" x="240" y="62" width="40" height="40" opacity="0.531"/>
+<rect class="solid" x="280" y="62" width="40" height="40" opacity="0.106"/>
+<rect class="line thin" x="240" y="22" width="80" height="80"/>
+<text class="small strong middle" x="280" y="14">level 2</text>
+<text class="small quiet middle" x="280" y="120">2 × 2</text>
+<path class="line thin quiet" d="M327 62L347 62"/>
+<path class="solid quiet" d="M354 62L347 64.9L347 59.1Z"/>
+<rect class="solid" x="360" y="22" width="80" height="80" opacity="0.478"/>
+<rect class="line thin" x="360" y="22" width="80" height="80"/>
+<text class="small strong middle" x="400" y="14">level 3</text>
+<text class="small quiet middle" x="400" y="120">1 texel</text>
+<text class="small strong middle" x="104" y="160">one level for both directions</text>
+<path class="line thin faint" d="M8 176L8 296"/>
+<path class="line thin faint" d="M20 176L20 296"/>
+<path class="line thin faint" d="M32 176L32 296"/>
+<path class="line thin faint" d="M44 176L44 296"/>
+<path class="line thin faint" d="M56 176L56 296"/>
+<path class="line thin faint" d="M68 176L68 296"/>
+<path class="line thin faint" d="M80 176L80 296"/>
+<path class="line thin faint" d="M92 176L92 296"/>
+<path class="line thin faint" d="M104 176L104 296"/>
+<path class="line thin faint" d="M116 176L116 296"/>
+<path class="line thin faint" d="M128 176L128 296"/>
+<path class="line thin faint" d="M140 176L140 296"/>
+<path class="line thin faint" d="M152 176L152 296"/>
+<path class="line thin faint" d="M164 176L164 296"/>
+<path class="line thin faint" d="M176 176L176 296"/>
+<path class="line thin faint" d="M188 176L188 296"/>
+<path class="line thin faint" d="M200 176L200 296"/>
+<path class="line thin faint" d="M8 176L200 176"/>
+<path class="line thin faint" d="M8 188L200 188"/>
+<path class="line thin faint" d="M8 200L200 200"/>
+<path class="line thin faint" d="M8 212L200 212"/>
+<path class="line thin faint" d="M8 224L200 224"/>
+<path class="line thin faint" d="M8 236L200 236"/>
+<path class="line thin faint" d="M8 248L200 248"/>
+<path class="line thin faint" d="M8 260L200 260"/>
+<path class="line thin faint" d="M8 272L200 272"/>
+<path class="line thin faint" d="M8 284L200 284"/>
+<path class="line thin faint" d="M8 296L200 296"/>
+<rect class="wash light" x="56" y="188" width="96" height="96"/>
+<rect class="line light" x="56" y="188" width="96" height="96"/>
+<rect class="line view" x="62" y="229.8" width="84" height="12.5"/>
+<text class="small strong middle" x="336" y="160">samples along the strip</text>
+<path class="line thin faint" d="M240 176L240 296"/>
+<path class="line thin faint" d="M252 176L252 296"/>
+<path class="line thin faint" d="M264 176L264 296"/>
+<path class="line thin faint" d="M276 176L276 296"/>
+<path class="line thin faint" d="M288 176L288 296"/>
+<path class="line thin faint" d="M300 176L300 296"/>
+<path class="line thin faint" d="M312 176L312 296"/>
+<path class="line thin faint" d="M324 176L324 296"/>
+<path class="line thin faint" d="M336 176L336 296"/>
+<path class="line thin faint" d="M348 176L348 296"/>
+<path class="line thin faint" d="M360 176L360 296"/>
+<path class="line thin faint" d="M372 176L372 296"/>
+<path class="line thin faint" d="M384 176L384 296"/>
+<path class="line thin faint" d="M396 176L396 296"/>
+<path class="line thin faint" d="M408 176L408 296"/>
+<path class="line thin faint" d="M420 176L420 296"/>
+<path class="line thin faint" d="M432 176L432 296"/>
+<path class="line thin faint" d="M240 176L432 176"/>
+<path class="line thin faint" d="M240 188L432 188"/>
+<path class="line thin faint" d="M240 200L432 200"/>
+<path class="line thin faint" d="M240 212L432 212"/>
+<path class="line thin faint" d="M240 224L432 224"/>
+<path class="line thin faint" d="M240 236L432 236"/>
+<path class="line thin faint" d="M240 248L432 248"/>
+<path class="line thin faint" d="M240 260L432 260"/>
+<path class="line thin faint" d="M240 272L432 272"/>
+<path class="line thin faint" d="M240 284L432 284"/>
+<path class="line thin faint" d="M240 296L432 296"/>
+<rect class="wash light" x="294" y="230" width="12" height="12"/>
+<rect class="line thin light" x="294" y="230" width="12" height="12"/>
+<rect class="wash light" x="306" y="230" width="12" height="12"/>
+<rect class="line thin light" x="306" y="230" width="12" height="12"/>
+<rect class="wash light" x="318" y="230" width="12" height="12"/>
+<rect class="line thin light" x="318" y="230" width="12" height="12"/>
+<rect class="wash light" x="330" y="230" width="12" height="12"/>
+<rect class="line thin light" x="330" y="230" width="12" height="12"/>
+<rect class="wash light" x="342" y="230" width="12" height="12"/>
+<rect class="line thin light" x="342" y="230" width="12" height="12"/>
+<rect class="wash light" x="354" y="230" width="12" height="12"/>
+<rect class="line thin light" x="354" y="230" width="12" height="12"/>
+<rect class="wash light" x="366" y="230" width="12" height="12"/>
+<rect class="line thin light" x="366" y="230" width="12" height="12"/>
+<rect class="line view" x="294" y="229.8" width="84" height="12.5"/>
+<rect class="line view" x="8" y="316" width="22" height="11"/>
+<text class="small" x="38" y="326">what one pixel covers: 1 texel wide, 7 long</text>
+<rect class="wash light" x="8" y="336" width="22" height="11"/>
+<rect class="line thin light" x="8" y="336" width="22" height="11"/>
+<text class="small" x="38" y="346">what is read and averaged for it</text>
+</svg>

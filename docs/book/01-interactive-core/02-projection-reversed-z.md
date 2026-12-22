@@ -12,15 +12,44 @@ nothing if it is chosen at the start.
 
 ## The idea
 
-Perspective divides by distance: a point twice as far away lands half as
-far from the centre of the image. The projection matrix arranges this by
-putting the distance into the fourth coordinate (w); the GPU divides x,
-y and z by w afterwards.
+**Perspective is a division.** Hold a sheet of glass in front of one eye
+and trace on it what you see. A post twice as far away comes out half as
+high:
 
-Depth after that division is proportional to 1/distance. This is
-unavoidable (it is what makes depth interpolate correctly across a
-triangle), and it is the source of the precision problem: 1/distance
-changes quickly close to the camera and hardly at all far away.
+{{diagram: diagrams/pinhole.svg}}
+
+The straight lines form similar triangles, and all that is left of the
+geometry is: height on the image = height ÷ distance, times a constant
+that says how far the glass is from the eye.
+
+**Why there is a fourth number.** A matrix can turn, scale and move a
+point, but it cannot divide one coordinate by another. So the work is
+shared. The projection matrix only *writes down* the divisor: it puts the
+distance into a fourth coordinate, called **w**, next to x, y and z. The
+GPU then divides the other three by it, for every vertex, without being
+asked. Coordinates that carry their divisor along like this are called
+**homogeneous**.
+
+**Where a point passes through.** What the matrix produces, before the
+division, is **clip space**. The name comes from the step the GPU takes
+there: it cuts away (*clips*) what lies outside the picture, which is
+simply where x or y is larger than w or smaller than −w. After the
+division the picture reaches from −1 to 1 in both directions, whatever its
+size in pixels. Here is one corner of the cube from the scene of this
+part, on its whole way to the screen:
+
+{{diagram: diagrams/coordinate-spaces.svg}}
+
+You can find it in the [picture of the scene](03-meshes.md#checking-it),
+the upper right corner of the cube's front. The next section calculates
+it.
+
+**Depth.** The third number says how far away the point is, so that nearer
+surfaces can hide farther ones; the [depth buffer](04-depth-buffer.md) will
+need it. Depth after the division is proportional to 1/distance. This is
+unavoidable (it is what makes depth interpolate correctly across a triangle),
+and it is the source of the precision problem: 1/distance changes quickly
+close to the camera and hardly at all far away.
 
 **Reversed depth** maps the near plane to 1 and infinity to 0, instead of
 near to 0 and far to 1. Floating-point numbers are densest around 0. So
@@ -44,16 +73,39 @@ camera (so z is negative):
 After the division by w: depth = n / distance. At the near plane this is
 1, far away it tends to 0.
 
+**One corner with numbers.** The camera stands at (0, 1.5, 4), 1.5 m above
+the ground, and looks down by 12°. The corner is at (0.5, 1, 0.5).
+
+1. *View.* Seen from the camera's position the corner is at (0.5, −0.5,
+   −3.5). Undoing the camera's tilt gives (0.5, 0.239, −3.527): half a
+   metre to the right, a little above the line of sight, 3.527 m ahead.
+2. *Clip.* The lens opens 60° from top to bottom, so f = 1 / tan 30° =
+   1.732; the image is 960 × 540, so a = 1.778. Then
+
+       x_clip = 0.5 · 1.732 / 1.778 = 0.487
+       y_clip = −0.239 · 1.732 = −0.413
+       z_clip = 0.1
+       w_clip = 3.527
+
+3. *Division.* 0.487 / 3.527 = 0.138, −0.413 / 3.527 = −0.117, and the
+   depth is 0.1 / 3.527 = 0.028.
+4. *Pixels.* From −1..1 to 0..960 is (0.138 + 1) / 2 · 960 = 546, and
+   likewise (−0.117 + 1) / 2 · 540 = 238. In the screenshot the cube's
+   front ends at exactly that pixel.
+
+Twice as far away, w would be twice as large, and everything on the image
+half as far from its centre.
+
 **The Y flip lives here.** In Vulkan's clip space Y points down. The
 minus sign in y_clip makes "up in the world" come out at the top of the
 image. Everything after the projection is plain Vulkan convention; in
-particular the viewport keeps a positive height. Rays for ray tracing
-will later be generated from the inverse of this same matrix and inherit
-the flip without further thought.
+particular the viewport keeps a positive height. The
+[rays of part 3](../03-first-rays/02-g-buffer.md) are built from the
+numbers in this same matrix and inherit the flip without further thought.
 
 **What changes elsewhere because depth is reversed:**
 
-- the depth buffer is cleared to 0 (infinitely far), not 1;
+- the [depth buffer](04-depth-buffer.md) is cleared to 0 (infinitely far), not 1;
 - the depth test is "greater or equal", not "less";
 - the depth format is 32-bit float (`D32_SFLOAT`); the trick depends on
   floating point and gains nothing with integer depth formats.
@@ -88,9 +140,10 @@ exactly on the image corner.
 
 ## What went wrong
 
-Nothing yet; see the end of the camera chapter. The depth test direction
-and the clear value are separate places that must agree with this
-matrix, and they are set where the first depth buffer is created.
+Nothing yet; see the end of [the camera
+chapter](01-camera.md#what-went-wrong). The depth test direction and the clear
+value are separate places that must agree with this matrix, and they are set
+where the first [depth buffer](04-depth-buffer.md) is created.
 
 ## Further reading
 

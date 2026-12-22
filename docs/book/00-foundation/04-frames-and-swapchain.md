@@ -2,11 +2,13 @@
 
 ## Why
 
-A window shows a sequence of images. The GPU works asynchronously: the
-program records commands and submits them, and the GPU carries them out
-some time later. Between the two sits the question this chapter answers:
-who may touch which image when, and what happens when the window changes
-size or disappears.
+The [triangle](03-first-triangle.md) was one picture. A window shows a
+sequence of them, and three parties work on it at the same time. The program
+records commands into a command buffer and submits it to the queue. The GPU
+carries the commands out some time later. And the display fetches a new
+picture at its own steady rate, say every 16.7 milliseconds. Between them sits
+the question this chapter answers: who may touch which image when, and what
+happens when the window changes size or disappears.
 
 Getting this wrong does not give a wrong picture. It gives a program that
 works on one machine and flickers, stalls or crashes on another.
@@ -19,8 +21,19 @@ back to be shown (*present*).
 
 To keep the CPU from waiting on the GPU, two frames may be in progress at
 once (**frames in flight**). Each has its own command buffer and its own
-synchronisation objects, so recording frame N+1 never disturbs frame N,
-which the GPU may still be executing.
+synchronisation objects, together called a **frame slot**, so recording
+frame N+1 never disturbs frame N, which the GPU may still be executing.
+
+{{diagram: diagrams/frame-timeline.svg}}
+
+The times are invented, 6 ms to record and 15 ms to draw, but the order
+follows from the rules. If CPU and GPU took turns, a frame would need 21
+ms, and the display, which asks for one every 16.7 ms, would now and then
+have to show the same picture twice. Overlapped, the GPU finishes one every
+15 ms. The price is visible too: frame 2 uses slot 0 again, so the CPU
+cannot record it before the GPU has finished frame 0. And a picture is
+seen a good while after it was recorded; [Even
+motion](../02-real-scenes/08-even-motion.md) comes back to that.
 
 Three kinds of object order the work:
 
@@ -30,7 +43,7 @@ Three kinds of object order the work:
   work: "do not write to the swapchain image before it has really been
   acquired", "do not present before rendering has finished".
 - A **barrier** inside a command buffer orders uses of one image and
-  changes its layout: "the copy out of this image must finish before it
+  changes its [layout](03-first-triangle.md#the-details): "the copy out of this image must finish before it
   is drawn into again".
 
 The scene does not draw into the swapchain image. It draws into our own
@@ -72,8 +85,8 @@ created for it. The presenter stays "stale" and the loop waits for events
 instead of spinning.
 
 **Present mode** is FIFO (vsync): always available, no tearing, and the
-frame rate is capped at the display's. Performance measurement will need
-an uncapped mode later.
+frame rate is capped at the display's. To measure performance we [leave the
+window out](../02-real-scenes/01-without-a-window.md) instead.
 
 **Formats.** The swapchain prefers an 8-bit sRGB format so that the copy
 from our sRGB offscreen image is a plain copy of values.
@@ -116,7 +129,8 @@ mode:
     build/debug/vkplay.exe --validate --selftest
 
 opens a visible window, shows 30 frames, hides the UI panel for 30 more
-(a later addition, see the chapter on the panel), resizes to 800×600,
+(a later addition, see [the chapter on the
+panel](../01-interactive-core/09-debug-ui.md#what-went-wrong)), resizes to 800×600,
 then to 1600×900, minimises for half a second, restores, and closes. It
 fails if the script gets stuck, if fewer than 150 frames were shown, or
 if validation reported anything. The script:

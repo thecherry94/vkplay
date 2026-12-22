@@ -9,6 +9,18 @@ nothing replaces it.
 
 ## The idea
 
+The program does not draw. It writes down what is to be drawn: it
+*records* commands into a **command buffer** and hands the finished list
+to the queue, from which the GPU takes its work. The CPU does not wait for
+the result. How the two keep out of each other's way is the subject of the
+[next chapter](04-frames-and-swapchain.md); for a single picture it is
+enough to wait until the GPU is done.
+
+One of the recorded commands is the draw call, "draw three corners". From
+there on the GPU works by itself:
+
+{{diagram: diagrams/draw-call.svg}}
+
 - A **shader** is a small program the GPU runs: the vertex shader once
   per corner to say where it lands on screen, the fragment shader once
   per covered pixel to say what colour it gets.
@@ -33,7 +45,9 @@ shader module serves both stages.
 
 **Clip space.** The vertex shader outputs positions in clip space: x from
 −1 (left) to 1 (right), y from −1 (**top**) to 1 (bottom), depth from 0
-to 1. Y pointing down is Vulkan's convention and differs from OpenGL.
+to 1. Y pointing down is Vulkan's convention and differs from OpenGL. (The fourth number the shader writes, 1,
+is a divisor. [Projection and reversed
+depth](../01-interactive-core/02-projection-reversed-z.md) explains it.)
 
 **What stays dynamic.** Viewport and scissor are set while drawing rather
 than baked into the pipeline, so a window resize needs no new pipeline.
@@ -47,8 +61,12 @@ dark background, linear (0.02, 0.02, 0.03), is stored as (39, 39, 48).
 Writing already-encoded values into an sRGB image is a classic way to get
 a washed-out picture.
 
-**Layouts.** An image must be in the right *layout* for each use. Per
-frame the offscreen image goes: undefined (old contents not needed) →
+**Layouts.** A **layout** is the way the GPU arranges an image's pixels in
+memory. One arrangement suits drawing into the image, another suits
+copying from it, and only the driver knows what they look like. Vulkan
+therefore wants to be told before every new kind of use, by a command
+called a *barrier*, which also makes the new use wait until the old one is
+finished. Per frame the offscreen image goes: undefined (old contents not needed) →
 colour attachment → transfer source (to be copied to the window or read
 back). The foundation does these transitions around the scene's drawing,
 so a scene only draws.
@@ -60,8 +78,8 @@ The whole shader:
 {{file: src/scenes/triangle/triangle.slang}}
 
 Building the pipeline. The scene states what is particular to it; the
-rest is the same for every pipeline and lives in a helper (see the
-chapter on pipelines):
+rest is the same for every pipeline and lives in a helper (see
+[Pipelines](../01-interactive-core/05-pipelines.md)):
 
 {{code: src/scenes/triangle/triangle_scene.cpp#pipeline}}
 
@@ -97,10 +115,11 @@ than the display, to prove the picture does not depend on the window.
 ## What went wrong
 
 The validation error about draw parameters appeared here first; it is
-told in the chapter on the device, where its fix lives.
+told in [Instance, GPU and device](02-instance-and-device.md#what-went-wrong),
+where its fix lives.
 
 Nothing else went wrong with the triangle itself. That is a property of
-the order of work: the loop of the first chapter existed before the
+the order of work: [the loop](01-the-loop.md) existed before the
 triangle did, so the first render was already a checked one.
 
 ## Further reading

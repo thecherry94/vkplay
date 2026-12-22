@@ -2,16 +2,17 @@
 
 ## Why
 
-A triangle given directly in screen coordinates needs no camera. A world
-does: objects have positions in metres, and the picture depends on where
-the viewer stands and which way they look. The camera is the piece that
-turns "a cube at the origin, a viewer four metres back" into "these
-pixels".
+A [triangle](../00-foundation/03-first-triangle.md) given directly in screen
+coordinates needs no camera. A world does: objects have positions in metres,
+and the picture depends on where the viewer stands and which way they look.
+The camera is the piece that turns "a cube at the origin, a viewer four metres
+back" into "these pixels".
 
-It is also the first place where conventions must be fixed for good.
-Which way is up, which way is forward, what a positive angle means: every
-later part of the renderer (loaded models, ray generation, motion
-vectors) silently assumes the answers.
+It is also the first place where conventions must be fixed for good. Which way
+is up, which way is forward, what a positive angle means: every later part of
+the renderer ([loaded models](../02-real-scenes/05-loading-gltf.md), [ray
+generation](../03-first-rays/02-g-buffer.md), motion vectors) silently assumes
+the answers.
 
 ## The idea
 
@@ -27,7 +28,8 @@ It is simply the inverse of "where the camera is": if the camera stands
 The **fly controller** changes the pose from keyboard and mouse input:
 turn first, then move along the new viewing direction.
 
-The projection (the lens) is the next chapter.
+The projection (the lens) is the [next
+chapter](02-projection-reversed-z.md).
 
 ## The details
 
@@ -98,10 +100,10 @@ being written as text and read back; malformed text is rejected.
 
 ## What went wrong
 
-Nothing yet. The tests were written from the conventions before the
-code, and the code passed on the first build. The real test of the
-conventions comes when the first lit mesh is rendered: a sign error here
-shows as a mirrored or inside-out picture.
+Nothing yet. The tests were written from the conventions before the code, and
+the code passed on the first build. The real test of the conventions comes
+when the first [lit mesh](08-simple-lighting.md) is rendered: a sign error
+here shows as a mirrored or inside-out picture.
 
 ## Further reading
 

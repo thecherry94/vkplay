@@ -28,9 +28,9 @@ compares checksums. Tests that need them are reported as disabled when
 they are missing. For the same reason this chapter shows only the chart;
 the commands for the others are below.
 
-**A baseline.** One benchmark result is committed. A comparison script
-reports the difference per pass and fails above 15 %. It refuses to
-compare different GPUs, builds, models, settings, cameras or sizes.
+**A baseline.** One [benchmark](07-measuring.md) result is committed. A
+comparison script reports the difference per pass and fails above 15 %. It
+refuses to compare different GPUs, builds, models, settings, cameras or sizes.
 
 ## In our code
 
@@ -67,7 +67,7 @@ of 255 on average; 0.05 % of the pixels differ by more than 20, at edges.
 
 **What is missing in the picture** is plain to see: no shadows. Sunlight
 passes through walls and lights the ground under the arches. That is
-where ray tracing begins.
+where [ray tracing](../03-first-rays/01-acceleration-structures.md) begins.
 
 ## What went wrong
 
@@ -76,10 +76,10 @@ files recorded the scene as "model" but not which one. Measured against
 Sponza's baseline, the helmet was reported as "90 % faster". The file
 name, the settings and the kind of build are now part of the result.
 
-**A decision came late:** pictures of the helmet
-and of Sponza were already made for this chapter when their licences
-were read. The helmet's is partly non-commercial and Sponza's terms could
-not be found where its licence file points. They were left out.
+**A decision came late:** pictures of the helmet and of Sponza were already
+made for this chapter when their licences were read. The helmet's is partly
+non-commercial and Sponza's terms could not be found where its licence file
+points. They were left out.
 
 ## Further reading
 

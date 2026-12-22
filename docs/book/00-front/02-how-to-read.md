@@ -34,7 +34,7 @@ A few words are used from the first page on:
 - To **rasterize** is to find the pixels a triangle covers. The small
   piece of a triangle that falls on one pixel is a **fragment**.
 - To **trace a ray** is to ask what a straight line meets first. Parts 0
-  to 2 only rasterize; rays begin in part 3.
+  to 2 only rasterize; rays begin in [part 3](../03-first-rays/01-acceleration-structures.md).
 - A **texel** is one pixel of an image that is laid onto a surface.
 - **sRGB** is the usual way to store colours in 8 bits. Its numbers are
   not proportional to light: half of the light is stored as 188 of 255,
@@ -58,11 +58,22 @@ This allows three ways of reading:
   find in it.
 - **To look something up:** use the search and the glossary.
 
-If a chapter's *Details* become too much, go on to *Checking it* and come
-back later. Three chapters are clearly harder than those before them:
-*Frames and the swapchain*, *Physically based materials* and
-*Acceleration structures*. Nobody understands synchronisation on the
-first reading.
+If a chapter's *Details* become too much, go on to *Checking it* and come back
+later. Three chapters are clearly harder than those before them: [Frames and
+the swapchain](../00-foundation/04-frames-and-swapchain.md), [Physically based
+materials](../02-real-scenes/02-physically-based-materials.md) and
+[Acceleration structures](../03-first-rays/01-acceleration-structures.md).
+Nobody understands synchronisation on the first reading.
+
+## The two kinds of picture
+
+A *screenshot* was made by the program, and the command that made it stands
+beside it. A *diagram* is drawn, but not by eye: its curves come from the
+formulas in the shaders, and its rays leave at the angle at which they
+arrived. The colours mean the same in all of them. Orange is light or
+where it comes from, blue is the viewer or the thing the diagram is about,
+green is a surface's normal. Where a diagram has to tell apart things that
+are none of these, its labels say so.
 
 ## The code beside the text
 
@@ -93,13 +104,14 @@ Then draw a picture, or fly through a scene:
     build/debug/vkplay.exe --scene shapes
 
 Hold the right mouse button to look around, move with W A S D, leave with
-Esc. Under each picture in the book stands the command that made it.
+Esc. The commands beside the screenshots in this book work the same way.
 
-The best exercise needs no preparation: break something. Turn a sign
-around, leave a line out, and guess what the picture will do before you
-look. Keep to colours, angles and positions, though. A mistake in an
-address, a size or an index can stop the whole graphics driver, as the
-chapter on acceleration structures tells.
+The best exercise needs no preparation: break something. Turn a sign around,
+leave a line out, and guess what the picture will do before you look. Keep to
+colours, angles and positions, though. A mistake in an address, a size or an
+index can stop the whole graphics driver, as [Acceleration
+structures](../03-first-rays/01-acceleration-structures.md#what-went-wrong)
+tells.
 
 ## Conventions
 

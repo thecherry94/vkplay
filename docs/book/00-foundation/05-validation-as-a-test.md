@@ -43,7 +43,8 @@ same callback description is attached to the instance creation call.
 
 **Synchronisation validation is off by default.** The standard checks
 look at each call by itself. Whether two uses of a buffer or image are
-properly ordered (the subject of the previous chapter) is checked by a
+properly ordered (the subject of the [previous
+chapter](04-frames-and-swapchain.md)) is checked by a
 separate, more expensive part that has to be switched on, through the
 `VK_EXT_layer_settings` extension and the setting `validate_sync`.
 
@@ -102,11 +103,11 @@ non-zero. A typo in the severity check would have gone unnoticed
 indefinitely. Fix: `--inject-error validation` and a test expecting exit
 code 3. The test was written first and seen failing with exit code 0.
 
-**Synchronisation validation was not on.** The barriers of the previous
-chapter had been "validated" by a layer configuration that does not look
-at them. Fix: the layer setting, and a test whose offence only
-synchronisation validation can see. Seen failing (exit code 0), then
-passing (exit code 3).
+**Synchronisation validation was not on.** The barriers of the [previous
+chapter](04-frames-and-swapchain.md) had been "validated" by a layer
+configuration that does not look at them. Fix: the layer setting, and a test
+whose offence only synchronisation validation can see. Seen failing (exit code
+0), then passing (exit code 3).
 
 **The test looked for the wrong text.** The first version of that test
 searched the output for `SYNC-HAZARD`. The layer puts that identifier in

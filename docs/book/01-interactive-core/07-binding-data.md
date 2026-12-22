@@ -36,7 +36,8 @@ constants for the vertex stage. The shader declares the same bindings.
 The pipeline is built against the layout, and the same layout is named
 again when data is pushed.
 
-**One uniform buffer per frame in flight.** While the CPU prepares frame
+**One uniform buffer per [frame in
+flight](../00-foundation/04-frames-and-swapchain.md).** While the CPU prepares frame
 N+1, the GPU may still be drawing frame N. Writing frame N+1's camera
 into the buffer frame N is reading from would make frame N jump. So
 there are two buffers, and each frame uses the one belonging to its
@@ -58,7 +59,8 @@ is copied unchanged and the shader multiplies as the maths is written:
 
 **Where this goes.** Pushing two descriptors per object is fine for
 three objects and wasteful for three thousand. Step 2 replaces the
-per-object texture binding with one table of all textures, bound once,
+per-object texture binding with [one table of all
+textures](../02-real-scenes/06-one-table-for-all-textures.md), bound once,
 that shaders index by number. Ray tracing needs that form anyway: a ray
 can hit any object, so every texture must be reachable at once.
 

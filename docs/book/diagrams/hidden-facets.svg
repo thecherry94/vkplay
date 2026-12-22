@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<path class="wash quiet" d="M0 167.9L36.7 145L73.3 173.6L110 155.7L146.7 131L183.3 167.7L220 181L256.7 150.2L293.3 171.4L330 159.5L366.7 180.7L403.3 152L440 171.5L440 206L0 206Z"/>
+<path class="line normal" d="M0 167.9L36.7 145L37 145.2"/>
+<path class="line normal" d="M0 166.7L36.7 143.8L37 144"/>
+<path class="line normal" d="M0 165.5L36.7 142.6L37 142.8"/>
+<path class="line" d="M37 145.2L73.3 173.6L86.5 167.2"/>
+<path class="line normal" d="M86.5 167.2L110 155.7L146.7 131L147 131.3"/>
+<path class="line normal" d="M86.5 166L110 154.5L146.7 129.8L147 130.1"/>
+<path class="line normal" d="M86.5 164.8L110 153.3L146.7 128.6L147 128.9"/>
+<path class="line" d="M147 131.3L183.3 167.7L220 181L233.5 169.7"/>
+<path class="line dash view" d="M233.5 169.7L255.5 151.2"/>
+<path class="line normal" d="M255.5 151.2L256.7 150.2L257 150.4"/>
+<path class="line normal" d="M255.5 150L256.7 149L257 149.2"/>
+<path class="line normal" d="M255.5 148.8L256.7 147.8L257 148"/>
+<path class="line" d="M257 150.4L293.3 171.4L299.5 169.4"/>
+<path class="line normal" d="M299.5 169.4L330 159.5L330.5 159.8"/>
+<path class="line normal" d="M299.5 168.2L330 158.3L330.5 158.6"/>
+<path class="line normal" d="M299.5 167L330 157.1L330.5 157.4"/>
+<path class="line" d="M330.5 159.8L366.7 180.7L370.5 177.7"/>
+<path class="line normal" d="M370.5 177.7L403.3 152L404 152.4"/>
+<path class="line normal" d="M370.5 176.5L403.3 150.8L404 151.2"/>
+<path class="line normal" d="M370.5 175.3L403.3 149.6L404 150"/>
+<path class="line" d="M404 152.4L440 171.5"/>
+<path class="line light" d="M19.6 56.2L91.8 88.3"/>
+<path class="solid light" d="M100 92L90.2 91.8L93.3 84.9Z"/>
+<path class="line light" d="M83.6 56.2L155.8 88.3"/>
+<path class="solid light" d="M164 92L154.2 91.8L157.3 84.9Z"/>
+<path class="line view" d="M276 92L338.3 43.4"/>
+<path class="solid view" d="M345.3 37.8L340.6 46.3L335.9 40.4Z"/>
+<path class="line view" d="M340 92L402.3 43.4"/>
+<path class="solid view" d="M409.3 37.8L404.6 46.3L399.9 40.4Z"/>
+<text class="light" x="2" y="40">light</text>
+<text class="view end" x="438" y="30">to the viewer</text>
+<path class="line normal" d="M0 223L20 223"/>
+<path class="line normal" d="M0 221L20 221"/>
+<text class="small" x="26" y="228">lit and seen</text>
+<path class="line" d="M122 223L142 223"/>
+<text class="small" x="148" y="228">in shadow</text>
+<path class="line dash view" d="M236 223L256 223"/>
+<text class="small" x="262" y="228">lit, but hidden from view</text>
+</svg>

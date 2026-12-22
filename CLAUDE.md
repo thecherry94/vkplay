@@ -241,12 +241,16 @@ Philipp wants a book that teaches every technique, generated later from
   source), `{{file: path}}`, `{{figure: figures/x.png}}`. The test
   `book_references` fails when a reference does not resolve; moving code
   means moving its markers in the same commit.
-- Figures are screenshots made by the program; the chapter gives the command.
+- Figures are screenshots made by the program; the chapter gives the
+  command. What no screenshot can show is a diagram,
+  `{{diagram: diagrams/x.svg}}`: calculated, not sketched, in the one
+  visual language `docs/book/README.md` describes
+  (`tools/book/make_diagrams.py`).
 - Write the chapter in the same task as the code. Put real mistakes into
   *What went wrong* in the same commit as the fix, with the numbers seen.
 - `scripts/book.ps1 -Open` builds the readable book into `build/book`
   (`tools/book/build_book.py`, Python only); broken references stop it.
-  New figures get a caption in `docs/book/captions.md`.
+  New figures and diagrams get a caption in `docs/book/captions.md`.
 - Check every number a chapter states against a measurement or a
   calculation before committing it.
 

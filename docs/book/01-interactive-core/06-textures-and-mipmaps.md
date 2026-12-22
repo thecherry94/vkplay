@@ -33,6 +33,16 @@ coarse enough for the strip's length is far too blurry across its width.
 Anisotropic filtering takes several samples (up to 16 here) along the
 strip from a sharper level.
 
+{{diagram: diagrams/mipmaps.svg}}
+
+The lower half is calculated for our checkered floor, which has 64 texels
+per metre. A pixel in the middle of a 1280 × 720 picture, looking at a
+point 10 m away from a height of 1.5 m, covers a strip 16 mm wide and 109
+mm long: 1 texel by 7. A single mip level has to suit the length, so it
+reads texels that average 8 × 8 of the original, eight times too coarse
+across. Seven samples along the strip read what the pixel covers and
+nothing else.
+
 ## The details
 
 **Colour space.** Image files store colour sRGB-encoded (roughly: the
@@ -54,10 +64,9 @@ is mostly barriers.
 **Repeat.** Coordinates outside 0..1 wrap around, which is how a 2×2
 checker image covers a 20 m floor in one-metre squares.
 
-**Not every format can be blitted with filtering** on every GPU. 8-bit
-sRGB can on all desktop GPUs, so the code does not ask. Compressed
-formats, which step 2 will meet, cannot; their mip chains come from the
-file.
+**Not every format can be blitted with filtering** on every GPU. 8-bit sRGB
+can on all desktop GPUs, so the code does not ask. Compressed formats cannot;
+their mip chains come from the file.
 
 ## In our code
 
@@ -79,11 +88,11 @@ run and failed: neighbouring pixels read (179, 179, 179) and
 (71, 71, 71), whichever square each pixel's centre happened to hit. With
 the chain every centre pixel reads (139, 139, 139).
 
-That value can be predicted. The two squares are 200 and 80 as stored,
-0.578 and 0.080 as light; their mean is 0.329. The ground is lit at
-78 % (see the lighting chapter): 0.257, which encodes to 139. Averaging
-the stored values instead (140, then lit) would give 125. So the number
-also proves the averaging happens in linear light.
+That value can be predicted. The two squares are 200 and 80 as stored, 0.578
+and 0.080 as light; their mean is 0.329. The ground is lit at 78 % (see [First
+light](08-simple-lighting.md)): 0.257, which encodes to 139. Averaging the
+stored values instead (140, then lit) would give 125. So the number also
+proves the averaging happens in linear light.
 
 **A flat viewing angle**, where anisotropic filtering matters:
 

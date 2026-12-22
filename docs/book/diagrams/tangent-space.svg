@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 284">
+<path class="wash quiet" d="M94 90L286 90L206 178L14 178Z"/>
+<path class="line thin quiet" d="M94 90L14 178"/>
+<path class="line thin quiet" d="M94 90L286 90"/>
+<path class="line thin quiet" d="M142 90L62 178"/>
+<path class="line thin quiet" d="M74 112L266 112"/>
+<path class="line thin quiet" d="M190 90L110 178"/>
+<path class="line thin quiet" d="M54 134L246 134"/>
+<path class="line thin quiet" d="M238 90L158 178"/>
+<path class="line thin quiet" d="M34 156L226 156"/>
+<path class="line thin quiet" d="M286 90L206 178"/>
+<path class="line thin quiet" d="M14 178L206 178"/>
+<path class="line" d="M150 134L237 134"/>
+<path class="solid" d="M246 134L237 137.8L237 130.2Z"/>
+<text x="254" y="139">tangent (along u)</text>
+<path class="line" d="M150 134L183.9 96.7"/>
+<path class="solid" d="M190 90L186.7 99.2L181.1 94.1Z"/>
+<text class="small" x="198" y="82">bitangent (against v)</text>
+<path class="line normal" d="M150 134L150 31"/>
+<path class="solid normal" d="M150 22L153.8 31L146.2 31Z"/>
+<text class="normal slant strong end" x="141" y="28">n</text>
+<path class="line view" d="M150 134L202.9 51.4"/>
+<path class="solid view" d="M207.8 43.8L206.1 53.4L199.7 49.3Z"/>
+<text class="view" x="215.8" y="45.8">the direction shaded with</text>
+<rect class="" x="2" y="210" width="26" height="26" fill="#8080ff"/>
+<rect class="line thin" x="2" y="210" width="26" height="26"/>
+<text x="38" y="228">(128, 128, 255)</text>
+<text class="small quiet" x="158" y="228">straight out: a flat spot</text>
+<rect class="" x="2" y="250" width="26" height="26" fill="#cc80e6"/>
+<rect class="line thin" x="2" y="250" width="26" height="26"/>
+<text x="38" y="268">(204, 128, 230)</text>
+<text class="small quiet" x="158" y="268">0.6 along u, 0 against v, 0.8 out</text>
+</svg>

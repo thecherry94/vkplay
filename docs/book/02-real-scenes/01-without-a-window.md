@@ -2,14 +2,14 @@
 
 ## Why
 
-Until now a screenshot was taken by opening an invisible window,
-presenting frames to it, and saving the last one. That ties a picture to
-things it does not need: a desktop session, a window system willing to
-present to a window nobody sees, and the display's refresh rate. The
-last one hurts most. Presenting waits for the display, so 1200 frames
-take 20 seconds on a 60 Hz screen however fast the GPU is. Speed cannot
-be measured that way, and a path tracer that needs a thousand frames for
-one picture would be unusable.
+Until now a [screenshot](../00-foundation/01-the-loop.md) was taken by opening
+an invisible window, presenting frames to it, and saving the last one. That
+ties a picture to things it does not need: a desktop session, a window system
+willing to present to a window nobody sees, and the display's refresh rate.
+The last one hurts most. Presenting waits for the display, so 1200 frames take
+20 seconds on a 60 Hz screen however fast the GPU is. Speed cannot be
+[measured](07-measuring.md) that way, and a path tracer that needs a thousand
+frames for one picture would be unusable.
 
 ## The idea
 
@@ -26,9 +26,10 @@ swapchain is created, the swapchain extension is not enabled, and the
 GPU is not asked whether it can present. A GPU without any display
 support would do.
 
-**What stays.** Two frames in flight, each with its own command buffer
-and fence. Before a slot is reused, its fence is waited for. That is the
-only point where the CPU stops.
+**What stays.** Two [frames in
+flight](../00-foundation/04-frames-and-swapchain.md), each with its own
+command buffer and fence. Before a slot is reused, its fence is waited for.
+That is the only point where the CPU stops.
 
 **The semaphores disappear too.** They ordered our work against the
 window system's. With no window system there is nothing to order

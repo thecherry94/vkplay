@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<text class="small strong middle" x="104" y="14">started where it was stored</text>
+<rect class="wash quiet" x="0" y="132" width="208" height="34"/>
+<path class="line" d="M0 132L208 132"/>
+<path class="line thin light" d="M14 127L67.9 87.2"/>
+<path class="solid light" d="M73.6 83.1L69.7 89.6L66.2 84.9Z"/>
+<circle class="solid" cx="14" cy="127" r="3.2"/>
+<rect class="" x="2" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="2" y="178" width="34" height="22"/>
+<path class="line light" d="M42 136.5L48.1 132"/>
+<path class="line" d="M44.1 128L52.1 136"/>
+<path class="line" d="M44.1 136L52.1 128"/>
+<circle class="solid" cx="42" cy="136.5" r="3.2"/>
+<rect class="" x="36" y="178" width="34" height="22" fill="#3c3f4a"/>
+<rect class="line thin" x="36" y="178" width="34" height="22"/>
+<path class="line thin light" d="M70 129.5L123.9 89.7"/>
+<path class="solid light" d="M129.6 85.6L125.7 92.1L122.2 87.4Z"/>
+<circle class="solid" cx="70" cy="129.5" r="3.2"/>
+<rect class="" x="70" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="70" y="178" width="34" height="22"/>
+<path class="line light" d="M98 139L107.5 132"/>
+<path class="line" d="M103.5 128L111.5 136"/>
+<path class="line" d="M103.5 136L111.5 128"/>
+<circle class="solid" cx="98" cy="139" r="3.2"/>
+<rect class="" x="104" y="178" width="34" height="22" fill="#3c3f4a"/>
+<rect class="line thin" x="104" y="178" width="34" height="22"/>
+<path class="line thin light" d="M126 126L179.9 86.2"/>
+<path class="solid light" d="M185.6 82.1L181.7 88.6L178.2 83.9Z"/>
+<circle class="solid" cx="126" cy="126" r="3.2"/>
+<rect class="" x="138" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="138" y="178" width="34" height="22"/>
+<path class="line light" d="M154 135L158.1 132"/>
+<path class="line" d="M154.1 128L162.1 136"/>
+<path class="line" d="M154.1 136L162.1 128"/>
+<circle class="solid" cx="154" cy="135" r="3.2"/>
+<rect class="" x="172" y="178" width="34" height="22" fill="#3c3f4a"/>
+<rect class="line thin" x="172" y="178" width="34" height="22"/>
+<text class="small quiet middle" x="104" y="220">speckles</text>
+<text class="small strong middle" x="336" y="14">moved off along the normal</text>
+<rect class="wash quiet" x="232" y="132" width="208" height="34"/>
+<path class="line" d="M232 132L440 132"/>
+<path class="line thin light" d="M246 116L299.9 76.2"/>
+<path class="solid light" d="M305.6 72.1L301.7 78.6L298.2 73.9Z"/>
+<path class="line normal" d="M246 127L246 116"/>
+<circle class="solid quiet" cx="246" cy="127" r="2"/>
+<circle class="solid" cx="246" cy="116" r="3.2"/>
+<rect class="" x="234" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="234" y="178" width="34" height="22"/>
+<path class="line thin light" d="M274 125.5L327.9 85.7"/>
+<path class="solid light" d="M333.6 81.6L329.7 88.1L326.2 83.4Z"/>
+<path class="line normal" d="M274 136.5L274 125.5"/>
+<circle class="solid quiet" cx="274" cy="136.5" r="2"/>
+<circle class="solid" cx="274" cy="125.5" r="3.2"/>
+<rect class="" x="268" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="268" y="178" width="34" height="22"/>
+<path class="line thin light" d="M302 118.5L355.9 78.7"/>
+<path class="solid light" d="M361.6 74.6L357.7 81.1L354.2 76.4Z"/>
+<path class="line normal" d="M302 129.5L302 118.5"/>
+<circle class="solid quiet" cx="302" cy="129.5" r="2"/>
+<circle class="solid" cx="302" cy="118.5" r="3.2"/>
+<rect class="" x="302" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="302" y="178" width="34" height="22"/>
+<path class="line thin light" d="M330 128L383.9 88.2"/>
+<path class="solid light" d="M389.6 84.1L385.7 90.6L382.2 85.9Z"/>
+<path class="line normal" d="M330 139L330 128"/>
+<circle class="solid quiet" cx="330" cy="139" r="2"/>
+<circle class="solid" cx="330" cy="128" r="3.2"/>
+<rect class="" x="336" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="336" y="178" width="34" height="22"/>
+<path class="line thin light" d="M358 115L411.9 75.2"/>
+<path class="solid light" d="M417.6 71.1L413.7 77.6L410.2 72.9Z"/>
+<path class="line normal" d="M358 126L358 115"/>
+<circle class="solid quiet" cx="358" cy="126" r="2"/>
+<circle class="solid" cx="358" cy="115" r="3.2"/>
+<rect class="" x="370" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="370" y="178" width="34" height="22"/>
+<path class="line thin light" d="M386 124L432.4 89.8"/>
+<path class="solid light" d="M438 85.7L434.1 92.2L430.6 87.4Z"/>
+<path class="line normal" d="M386 135L386 124"/>
+<circle class="solid quiet" cx="386" cy="135" r="2"/>
+<circle class="solid" cx="386" cy="124" r="3.2"/>
+<rect class="" x="404" y="178" width="34" height="22" fill="#e2ddcf"/>
+<rect class="line thin" x="404" y="178" width="34" height="22"/>
+<text class="small quiet middle" x="336" y="220">evenly lit</text>
+</svg>

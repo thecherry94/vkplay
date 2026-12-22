@@ -11,9 +11,18 @@ picture of 1920 × 1080 has two million pixels.
 
 Put boxes around the triangles, and larger boxes around those boxes. A
 ray that misses a box misses everything in it, so a few dozen box tests
-replace thousands of triangle tests. The GPU has hardware that walks such
-a tree. Vulkan calls the tree an *acceleration structure*; the driver
-builds it and does not tell us what it looks like.
+replace thousands of triangle tests.
+
+{{diagram: diagrams/bounding-boxes.svg}}
+
+Boxes within boxes form a tree, a **bounding volume hierarchy**. In the
+drawing the ray meets five of seven boxes and so four of the eight
+triangles never come into question. That saves little here, but a tree
+grows slowly: twice as many triangles need only one more level.
+
+The GPU has hardware that walks such a tree. Vulkan calls the tree an
+*acceleration structure*; the driver builds it and does not tell us what it
+looks like.
 
 There are two levels. A **bottom-level** structure holds the triangles of
 one mesh, in the mesh's own coordinates. The **top-level** structure holds
@@ -24,6 +33,16 @@ A shader then sends a ray with a *ray query*: it starts a search, answers
 questions while the search runs, and reads the result.
 
 ## The details
+
+**Where rays are sent from.** So far shaders ran because something was
+drawn, once per corner or once per covered pixel. A **compute shader** runs
+without drawing: the program asks for a number of runs, each run learns its
+own number and uses it to decide what to work on, say one pixel or one ray.
+There is no fixed output either; it reads and writes buffers and images as
+it likes. The runs come in groups of a size written in the shader. Groups
+of 8 × 8, one run per pixel, cover a picture of 1920 × 1080 with 240 × 135
+groups. The test of this chapter sends its rays from a compute shader, and
+from the [next chapter](02-g-buffer.md) on all light is calculated in one.
 
 **From a hit to a material.** A hit reports three numbers: a number we
 gave the instance, which part of the mesh, and which triangle of the
@@ -36,7 +55,7 @@ it has. The instance number has 24 bits, a limit that is checked.
 marked *opaque* and the hardware settles them alone. For the others the
 search stops and the shader looks at the picture. A pixel knows how
 coarse a texture to read by comparing with its neighbours; a ray has none,
-so the finest level is read.
+so the finest [level](../01-interactive-core/06-textures-and-mipmaps.md) is read.
 
 **Transforms.** Vulkan wants three rows of four numbers, GLM stores four
 columns. The hardware moves the ray into the object's space, so it needs
@@ -109,21 +128,20 @@ every single vertex, as Vulkan's rules say, and compares with where the
 model has it. The largest difference is 0.5 micrometres. It also damages
 the descriptions in many ways and expects each to be refused.
 
-`gpu_accel` shoots rays, random ones and ones aimed at random points of
-every object, and compares each answer with a search through all
-triangles on the CPU in double precision. In a second round
-the rays end just before or just behind what they hit in the first, or
-start just behind it. Besides
-the test scene there is an awkward one: a mesh of five parts, two of them
-with different holes, placed turned, mirrored, squashed, sheared,
-flattened, nearly flattened and mirrored, and shrunk to nothing.
+`gpu_accel` shoots rays, random ones and ones aimed at random points of every
+object, and compares each answer with a search through all triangles on the
+CPU in double precision. In a second round the rays end just before or just
+behind what they hit in the first, or start just behind it. Besides the test
+scene there is an awkward one: a mesh of five parts, two of them with
+different holes, placed turned, mirrored, squashed, sheared, flattened, nearly
+flattened and mirrored, and shrunk to nothing.
 
-On both GPUs none of 112,586 rays was wrong. A ray that passes within
-0.03 mm of an edge, or meets a hole's border, may rightly be seen either
-way; these are left out, 0.88 % of the rays in the first scene and 1.39 %
-in the second. The test fails above 3 %. The rays were later split into
-portions (see below). Repeated after that on the NVIDIA GPU, the test gave
-the same counts; the Intel numbers are from before.
+On both GPUs none of 112,586 rays was wrong. A ray that passes within 0.03 mm
+of an edge, or meets a hole's border, may rightly be seen either way; these
+are left out, 0.88 % of the rays in the first scene and 1.39 % in the second.
+The test fails above 3 %. The rays were later split into portions (see [What
+went wrong](#what-went-wrong)). Repeated after that on the NVIDIA GPU, the
+test gave the same counts; the Intel numbers are from before.
 
     build/debug/test_accel_plan.exe
     build/debug/test_accel.exe NVIDIA
