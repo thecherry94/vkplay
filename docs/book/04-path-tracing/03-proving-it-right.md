@@ -105,8 +105,10 @@ make the same ones. A test scene must avoid what is not agreed.
 - Textures are read at their finest level.
 - "At most N bounces" means light scattered up to N times between its source
   and the eye. Light found after the last scattering still counts.
-- Rough metals get the light that bounces between microfacets, by Kulla and
-  Conty's formula, for the metallic share of the material.
+- Light that bounces between microfacets is returned by Kulla and Conty's
+  formula, on every surface, with the fitted polynomial of `pbr.slang`. How
+  well that polynomial fits is a question for `gpu_pbr`, not for this test.
+- Light is scattered at most 16 times.
 
 The last one matters more than expected. We had planned to leave it out of
 the comparison for metals of roughness 0.3 and below. But a white metal of
@@ -246,6 +248,21 @@ GAP: the shader's deliberate mistakes and by how much each is caught.
 GAP: the same on the Intel GPU.
 
 ## What went wrong
+
+- On the first comparison 9 of 10 scenes and the furnace were refused, and
+  the renderer was right in all of them. The two tracers had not agreed on
+  three things. The tests let the renderer stop at its default of 8 bounces,
+  the reference never stopped: the inside of the sphere was 3.5 % too dark.
+  The reference returned the light between microfacets on metals only, the
+  renderer on everything: 0.3 % on ordinary surfaces, 2 % on the dark
+  channels of coloured walls, 5 % on a sphere that is half metal. And
+  stb_image adds half a step to every number in an .hdr file, so that the
+  white surroundings were 1 + 1/256. A difference that follows a pattern is
+  a clue; loosening the limits would have hidden all three.
+- The same run "agreed" with mistake 21, a wrong density. Its values were
+  so wild (a standard error of 10^11 times the picture) that no difference
+  was significant. A picture in which not even a bias of 5 % would show now
+  counts as wrong.
 
 - The first exact answer for the mirror was wrong, not the tracer. In
   one colour the two differed by 0.09 % with a standard error of 0.004 %, a z

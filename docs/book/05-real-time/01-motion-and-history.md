@@ -1,6 +1,6 @@
 # Motion and history
 
-*(Written before the first run on a GPU. Everything marked GAP is still to
+*(Everything marked GAP is still to
 be measured or photographed by the program itself.)*
 
 ## Why
@@ -199,8 +199,21 @@ notice:
 The tests `taa_*` repeat most of this in the real renderer against a
 picture four times as large each way.
 
-GAP: results of `gpu_motion`, `gpu_taa` and `taa_*` on both GPUs; limits of
-`taa_*` checked against them.
+In the real renderer, at 640x360 on the RTX 2000 Ada, against a picture with
+16 times as many pixels. The error is a root mean square in steps of 255; in
+brackets, as a share of the picture without anti-aliasing. DLSS (the next
+step up, and only on NVIDIA GPUs) sees the same inputs:
+
+| | None | Ours, full size | Ours, half | DLSS, full size | DLSS, half |
+|---|---|---|---|---|---|
+| Standing still | 7.06 | 1.49 (0.21) | 2.89 (0.41) | 4.78 (0.68) | 4.75 (0.67) |
+| Walking and turning | 6.94 | 6.39 (0.92) | 11.58 (1.67) | 4.99 (0.72) | 5.56 (0.80) |
+| Past a post | 7.04 | 5.08 (0.72) | | | 5.49 (0.78) |
+
+Standing still ours is closer to the average, because it is an average; DLSS
+sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
+
+GAP: the same on the Intel GPU.
 
 GAP: GPU time of the pass `upscale`, and of a whole frame at 0.5, 0.67 and 1.
 
@@ -229,7 +242,19 @@ expected to trade trails for smoothness. The errors of the whole pictures
 changed by at most 0.7 steps, the larger changes all for the worse. The
 tight values stayed.
 
-GAP: whatever the first runs on the GPU bring to light.
+**Bent squares.** At half size and turning quickly, the chequered wall behind
+the thin ropes came out bent. Each pixel takes its motion from the nearest
+surface among its neighbours, so that edges stay whole. Next to a rope that
+is the rope, which moves differently from the wall behind it, and at half
+size the neighbourhood reaches twice as far into the wall. The simulated
+world has no ropes and did not show it. It is not solved: the limits of the
+tests `taa_moving_*` say what is, and DLSS does not have the problem.
+
+**A test that could not fail.** Mistake 43 keeps the history after a cut, and
+the first real run did not notice: the picture was the right one, bit for
+bit. The test's camera jumped 10 cm upwards as well as turning, so every
+depth differed, and the depth test threw the old picture away by itself. Now
+the camera only turns, and the mistake is up to 122 steps wrong.
 
 ## Further reading
 
