@@ -172,7 +172,11 @@ int main(int argc, char** argv)
         const size_t old_vertices = raw.vertices.size() * sizeof(ModelVertex);
         print_order("order of the file", m);
         ModelData ordered;
-        const double order_ms = milliseconds(repeat, [&] { ordered = m; mesh_order_optimize(ordered); });
+        std::vector<ModelData> copies(repeat, m);
+        size_t next = 0;
+        const double order_ms = milliseconds(repeat, [&] { mesh_order_optimize(copies[next++]); });
+        ordered = std::move(copies.back());
+        copies.clear();
         print_order("order for the GPU", ordered);
         PackedVertices packed;
         const double pack_ms = milliseconds(repeat, [&] { vertices_pack(ordered, packed); });

@@ -3,6 +3,7 @@
 #include "base/log.h"
 #include "base/platform.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <format>

@@ -1,6 +1,7 @@
 #include "base/vertex_pack.h"
 
 #include "base/log.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <bit>
@@ -124,7 +125,7 @@ bool vertices_pack(const ModelData& data, PackedVertices& out)
     for (size_t i = 0; i < data.vertices.size(); ++i) {
         std::memcpy(&out.words[i * kPositionWords], &data.vertices[i].position, kPositionBytes);
     }
-    for (size_t k = 0; k < data.primitives.size(); ++k) {
+    share_work(static_cast<uint32_t>(data.primitives.size()), work_threads(), [&](uint32_t k) {
         const Primitive& p = data.primitives[k];
         const PackedPart& part = out.parts[k];
         uint32_t* to = out.words.data() + part.first_attribute;
@@ -141,7 +142,7 @@ bool vertices_pack(const ModelData& data, PackedVertices& out)
                 to[2] = uv_code(v.u, part.uv_offset.x, part.uv_step.x) | uv_code(v.v, part.uv_offset.y, part.uv_step.y) << 16;
             }
         }
-    }
+    });
     // book-end: pack
     return true;
 }

@@ -2,6 +2,7 @@
 // No GPU. Damaged and hostile files are part of it.
 //   test_texture_bake <scratch folder>
 #include "base/platform.h"
+#include "base/share_work.h"
 #include "base/texture_bake.h"
 #include "base/texture_cache.h"
 #include "base/upload_plan.h"
@@ -16,6 +17,7 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <stdexcept>
 
 namespace {
 
@@ -269,6 +271,22 @@ void model_through_cache(const std::filesystem::path& scratch)
     for (size_t i = 0; i < third.textures.size(); ++i) CHECK(same(third.textures[i].baked, first.textures[i].baked));
 }
 
+// Every piece once, and an exception reaches the caller.
+void shared_work()
+{
+    std::vector<std::atomic<int>> done(1000);
+    share_work(1000, 8, [&](uint32_t i) { ++done[i]; });
+    CHECK(std::all_of(done.begin(), done.end(), [](const auto& n) { return n == 1; }));
+    bool caught = false;
+    try {
+        share_work(1000, 8, [](uint32_t i) { if (i % 100 == 7) throw std::runtime_error("no"); });
+    } catch (const std::runtime_error&) {
+        caught = true;
+    }
+    CHECK(caught);
+    share_work(0, 8, [](uint32_t) { CHECK(false); });
+}
+
 // ---- The plan for the upload ---------------------------------------------------------
 
 void uploads()
@@ -342,6 +360,7 @@ int main(int argc, char** argv)
     compression();
     damaged_files(argv[1]);
     model_through_cache(argv[1]);
+    shared_work();
     uploads();
     if (g_failures == 0) std::printf("all texture tests passed\n");
     return g_failures == 0 ? 0 : 1;

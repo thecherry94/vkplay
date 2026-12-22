@@ -1,5 +1,6 @@
 #include "base/texture_image.h"
 
+#include <algorithm>
 #include <format>
 
 BlockSize block_size(TextureFormat format)

@@ -4,6 +4,7 @@
 #include "base/load_warnings.h"
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/share_work.h"
 #include "base/tangents.h"
 #include "base/texture_cache.h"
 
@@ -541,7 +542,7 @@ bool Loader::bake(size_t number, uint32_t cores)
 // idle; they help with the blocks of each.
 void Loader::bake_textures()
 {
-    const uint32_t cores = std::clamp(std::thread::hardware_concurrency(), 2u, 16u);
+    const uint32_t cores = work_threads();
     const uint32_t each = std::max(cores / static_cast<uint32_t>(std::max<size_t>(out.textures.size(), 1)), 1u);
     for (size_t i = next_picture++; i < out.textures.size() && pictures_ok; i = next_picture++) {
         try {

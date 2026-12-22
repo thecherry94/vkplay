@@ -1,11 +1,14 @@
 #include "base/texture_bake.h"
 
+#include "base/share_work.h"
+
 #include <bc7decomp.h>
 #include <bc7enc.h>
 #include <rgbcx.h>
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>

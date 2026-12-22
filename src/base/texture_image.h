@@ -41,24 +41,3 @@ TextureImage texture_image_layout(TextureFormat format, bool srgb, uint32_t widt
 // Says why this must not be given to the GPU; empty = nothing found. A chain
 // of levels that each halve the one before, inside the bytes there are.
 std::string texture_image_problem(const TextureImage& image);
-
-// Splits `count` pieces of work among `threads` threads (this one included).
-// `work` must not throw.
-template <typename Work>
-void share_work(uint32_t count, uint32_t threads, const Work& work);
-
-#include <algorithm>
-#include <atomic>
-#include <thread>
-
-template <typename Work>
-void share_work(uint32_t count, uint32_t threads, const Work& work)
-{
-    std::atomic<uint32_t> next = 0;
-    const auto take = [&] {
-        for (uint32_t i = next++; i < count; i = next++) work(i);
-    };
-    std::vector<std::jthread> others;
-    for (uint32_t i = 1; i < std::min(threads, count); ++i) others.emplace_back(take);
-    take();
-}

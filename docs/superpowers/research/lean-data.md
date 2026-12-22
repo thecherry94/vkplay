@@ -13,7 +13,7 @@ not fit there comes from graphics memory, over a bus that all cores share.
 Data half the size means twice as much of it in the cache, and rays, which
 jump around in a scene, profit most.
 
-Sponza before: 367 MiB of textures, 8.8 MiB of vertices, and one blocking
+Sponza before: 363 MiB of textures, 8.8 MiB of vertices, and one blocking
 round trip to the GPU for each of 69 textures.
 
 ## The idea
@@ -66,7 +66,7 @@ which does the first of these and none of the others.
 
 ### Vertices: 48 bytes become 24
 
-{{layout, to be drawn as a diagram}}
+(To be drawn: the vertex buffer as a strip, positions first, then each part.)
 
 | | before | now | largest error |
 |---|---|---|---|
@@ -114,7 +114,7 @@ A material takes 32 bytes instead of 80: sixteen numbers of 16 bits. An
 object takes 80 instead of 144: the matrix without its constant last row,
 and no matrix for normals, which three cross products give
 (`scene_data.slang#normal-matrix`). There are only a hundred of each; the
-gain is not the memory but that a hit reads two cache lines instead of four.
+gain is not the memory but that a hit has 112 bytes to read here instead of 224.
 
 ### The encoder and the file format
 
@@ -160,7 +160,31 @@ compress_textures=0`, `mesh_order=0`, `lean_depth=0`.
 
 ### Results
 
-@@RESULTS@@
+Sponza, release build. The machine was busy with other work, so times are
+rough; the same runs were repeated three times.
+
+| | before | after |
+|---|---|---|
+| textures | 362.7 MiB | 90.7 MiB |
+| vertices | 8.81 MiB | 4.42 MiB, 2.20 of it positions |
+| indices | 3.00 MiB | 3.00 MiB |
+| materials (26) | 2080 bytes | 832 bytes |
+| objects (103) | 14,832 bytes | 8240 bytes |
+| loading, CPU | about 190 ms | about 115 ms (88 loading, 14 ordering, 13 packing) |
+| first start with a model | the same | 8 to 11 s (Damaged Helmet 1.6 to 1.9 s) |
+
+What compression costs, largest level, against the file:
+
+| | textures | PSNR | worst texture |
+|---|---|---|---|
+| Sponza, colour | 21 | 41.1 dB | 34.9 dB |
+| Sponza, colour with holes | 3 | 44.2 dB | 42.9 dB |
+| Sponza, normals | 24 | 43.1 dB, 0.77 degrees on average | 34.9 dB |
+| Sponza, roughness and metalness | 20 | 44.2 dB | 34.4 dB |
+| Damaged Helmet, colour | 2 | 50.4 dB | 48.0 dB |
+| Damaged Helmet, normals | 1 | 54.4 dB, 0.11 degrees | |
+| Damaged Helmet, occlusion | 1 | 50.0 dB | |
+| Damaged Helmet, roughness and metalness | 1 | 42.1 dB | |
 
 ### Expected on the GPU
 
@@ -182,6 +206,9 @@ applies to that part.
   (0, 255, 1 in the file, up to 40 % of the picture). With z rebuilt they
   point outwards. A check of 16 points in every triangle showed that the
   filler between the pieces is never looked at.
+- The first version ordered and packed the parts one after the other. That
+  took 100 ms for Sponza, about what the texture cache had just saved. The
+  parts are independent, so now all cores share them: 27 ms.
 - The first version of the coverage rule gave up when many texels had the
   same alpha, which is the rule and not the exception in masks drawn in
   black and white: 1.6 % of the texels were left of 25.8 %.
@@ -202,3 +229,20 @@ applies to that part.
 - Cigolle et al. 2014, *A Survey of Efficient Representations for
   Independent Unit Vectors*
 - Khronos, *KTX File Format Specification 2.0*
+
+## Lines for CLAUDE.md, once this is merged
+
+- `src/base/vertex_pack.*`: vertices as the GPU gets them, positions first;
+  `mesh_order.*`: order of triangles (only before upload and structures).
+- `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*`: mip
+  levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be
+  deleted at any time). Raise `kBakeVersion` in `model_data.cpp` whenever the
+  same picture leads to other bytes.
+- `src/base/upload.*`, `upload_plan.*`: the staging ring and its checks.
+- `src/base/share_work.h`: independent pieces of work on all cores.
+- `tools/data_stats`: bytes, errors, PSNR and load time of glTF files.
+- `--set` is applied before `create()`. `compress_textures`, `mesh_order`,
+  `lean_depth` (1/0) decide how the model scene is made.
+- Shaders read vertices, objects and materials only through the functions of
+  `scene_data.slang`; normal maps through `normal_from_map` (z is not stored).
+- Colour textures are no longer always `R8G8B8A8_SRGB`.
