@@ -10,6 +10,7 @@
 #include "base/camera.h"
 #include "base/motion.h"
 #include "base/taa.h"
+#include "base/tests/cpu_shader.h"
 #include "base/tests/picture_error.h"
 #include "base/tonemap.h"
 #include "base/vk_util.h"
@@ -27,9 +28,6 @@
 #include <thread>
 #include <vector>
 
-struct CpuGroups {   // what slangc generates for an entry point
-    uint32_t first[3], end[3];
-};
 extern "C" void resolve_arrays(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
@@ -249,7 +247,7 @@ public:
             CpuGroups groups = {{0, rows * part / kThreads, 0}, {(output_.width + 7) / 8, rows * (part + 1) / kThreads, 1}};
             if (groups.first[1] < groups.end[1]) resolve_arrays(&groups, nullptr, globals);
         });
-        for (glm::vec4& v : out) v = as_half(v);
+        for (glm::vec4& v : out) v = {cut_to_half(v.x), cut_to_half(v.y), cut_to_half(v.z), cut_to_half(v.w)};
         history_ = out;
         depth_ = in.depth;
         jitter_ = in.jitter;
@@ -479,6 +477,31 @@ void even_light_stays_even()
     }
 }
 
+// The mean of many slightly different pictures is their mean, and not a
+// little less: a GPU that cuts off what a 16-bit float cannot hold does so
+// in every frame.
+void a_long_mean_keeps_the_light()
+{
+    const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, 0);
+    std::vector<glm::vec4> out;
+    const glm::vec3 light = {0.7f, 0.2f, 3.0f};
+    Frame f = render(kStart, kStart, kOutput, 1);       // where things are; what they look like comes from chance
+    uint32_t random = 1;
+    for (uint32_t i = 0; i < 200; ++i) {
+        f.reset = i == 0;
+        for (glm::vec4& c : f.color) {
+            random = random * 1664525u + 1013904223u;
+            c = as_half(glm::vec4(light * (0.95f + 0.1f * float(random >> 16) / 65535.0f), 1));
+        }
+        expect(filter->frame(f, out), "the filter runs");
+    }
+    glm::dvec3 mean(0);
+    for (const glm::vec4& c : out) mean += glm::dvec3(c) / double(out.size());
+    const glm::dvec3 off = (mean / glm::dvec3(light) - 1.0) * 100.0;
+    std::printf("  200 frames of light that flickers by 5 %%: %+.2f %+.2f %+.2f %% off\n", off.r, off.g, off.b);
+    for (int k = 0; k < 3; ++k) expect(std::abs(off[k]) < 0.2, "a long mean keeps the light");
+}
+
 void broken_numbers_do_not_spread()
 {
     const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
@@ -555,6 +578,7 @@ void odd_sizes_work()
 
 void run_all()
 {
+    a_long_mean_keeps_the_light();
     // A camera that stands still sees more with every frame.
     const auto still = [](uint32_t) { return kStart; };
     check("still", 1.0f, 64, still, {0.3, 1}, {41, 44});   // 45 needs an enlarged picture
