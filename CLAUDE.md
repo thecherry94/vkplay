@@ -6,50 +6,35 @@ of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
 there from a triangle, one step at a time, in plain Vulkan. Mostly built
 by Claude; Philipp steers.
 
-## Where we are (handoff, written 2026-12-21)
+## Where we are (2026-12-22)
 
-Steps 0 and 1 are done, reviewed and tagged (`step-1-interactive-core`);
-30 of 30 tests passed in debug and release on the Windows laptop. Work
-continues on another machine. Read this section first.
+Steps 0 and 1 are done, reviewed and tagged (`step-1-interactive-core`).
+Work continues on the Windows laptop with roadmap step 2.
 
-**Next: the Linux port. Decision by Philipp (2026-12-21), in his words:
-"we will port this project to work from a containerized environment
-running Nobara."** His home machine runs Nobara (Fedora-based) and most
-further work will happen there. This comes before roadmap step 2.
+## Later: the Linux port
 
-Nothing of the port is built yet. What exists:
+Philipp's home PC runs Nobara (Fedora-based). He decided on 2026-12-22 to
+postpone the port until we are actually working on that PC, and to keep
+the switch in mind until then. His earlier decision on its shape
+(2026-12-21): "we will port this project to work from a containerized
+environment running Nobara." Do not start it on the laptop.
 
-- `docs/superpowers/specs/2026-12-21-cross-platform-design.md`: a design
-  Claude wrote *before* that decision. Philipp has **not** approved it.
-  It assumed native builds on Windows and Linux, with a Fedora container
-  only for checking Linux from Windows. It must be revised around the
-  container decision before anything is planned or built. Its list of
-  what is Windows-only today, and its verified facts, still hold.
+Keeping the switch in mind, for all new code:
 
-Ask Philipp at the start of the next session (none of this is known):
+- Operating-system calls only in `src/base/platform.*`; compiler flags and
+  platform defines only in CMake. Standard C++20, no MSVC extensions.
+- File names and `#include`s match in upper and lower case; paths through
+  `std::filesystem`, never with hard-coded backslashes.
+- New dependencies must exist for Linux and be fetched by CMake at a
+  pinned version, not taken from the machine.
+- New tests must not need a visible window unless that is what they test.
 
-1. What "containerized environment running Nobara" means concretely:
-   which tool (distrobox, toolbox, podman, docker), which image, and
-   whether the host is the Nobara machine itself.
-2. Whether the container gets the real GPU and the desktop's display, so
-   the interactive window and `--selftest` run in it, or whether only
-   headless rendering is expected there.
-3. Whether the native Windows build stays supported next to it.
-4. Which GPU the home machine has (it sets the performance targets, and
-   ray tracing from step 3 on needs hardware support).
-5. Whether Claude may push finished, tested work without asking each
-   time. So far every push was asked for individually.
-
-Claude's notes for that conversation, not decisions: Nobara is
-Fedora-based, so a Fedora image may be the practical base if no Nobara
-image exists (not checked). Whatever the container is, `--screenshot`
-should stop needing a window (see the design), because a container may
-have no display. The first build with GCC will probably surface small
-errors MSVC accepted.
-
-On the Windows laptop the folder is still `C:\misc\vulkan-test`;
-Philipp wants it renamed to `vkplay` (close Claude Code first, delete
-`build/` afterwards). On a new machine, clone it as `vkplay`.
+When it starts, ask Philipp (none of this is known): which container tool
+and image; whether the container gets the real GPU and the display;
+whether the native Windows build stays supported; which GPU the PC has.
+`docs/superpowers/specs/2026-12-21-cross-platform-design.md` lists what is
+Windows-only today, but it is not approved and predates the container
+decision, so revise it first.
 
 ## The loop
 
@@ -178,8 +163,7 @@ small module (plain structs, free functions); no structure ahead of need.
   itself.
 - Commit locally as each step works. The remote is
   `origin` = https://github.com/thecherry94/vkplay (public). Push only
-  when Philipp asks, until he gives standing permission (see the handoff
-  section).
+  when Philipp asks, until he gives standing permission.
 
 ## The book
 
@@ -274,9 +258,9 @@ From step 1:
 
 ## Machines
 
-**Home machine:** Nobara Linux. GPU, desktop session and container setup
-are not known yet; record them here in the first session there. The
-project does not build on Linux yet.
+**Home PC:** Nobara Linux, for later (see "Later: the Linux port"). GPU
+and desktop session are not known yet. The project does not build on
+Linux yet.
 
 **Windows laptop** (everything so far was built and tested here):
 
@@ -291,7 +275,7 @@ RenderDoc is installed for frame inspection.
 |------|------|--------|
 | 0 | Toolchain, self-checking loop, triangle | done (tag `step-0-foundation`) |
 | 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | done (tag `step-1-interactive-core`) |
-| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode | after the Linux port (see "Where we are") |
+| 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping, G-buffer with motion vectors; GPU timers and a benchmark mode | next |
 | 3 | Ray tracing bring-up: acceleration structures, ray-traced shadows, checked against the rasterizer | |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | |
 | 5 | Real-time path-traced lighting: reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | |
@@ -299,6 +283,7 @@ RenderDoc is installed for frame inspection.
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
+| on the home PC | Linux port, containerized Nobara (see "Later: the Linux port") | postponed |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
 
 From step 2 on, performance is checked the way images are: frame-time
