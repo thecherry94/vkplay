@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
+<path class="solid paper" d="M4 284L4 276.5L4 269L4 261.5L4 254L4 246.5L4 239L4 231.5L4 224L4 216.5L4 209L4 201.5L4 194L4 186.5L4 179L4 171.5L4 164L4 156.5L4 149L4 141.5L4 134L4 126.5L4 119L4 111.5L4 104L4 96.5L4 89L4 81.5L4 74L4 66.5L4 59L4 51.5L4 44L64 44L64 51.5L64 59L64 66.5L64 74L64 81.5L64 89L64 96.5L64 104L64 111.5L64 119L64 126.5L64 134L64 141.5L64 149L64 156.5L64 164L64 171.5L64 179L64 186.5L64 194L64 201.5L64 209L64 216.5L64 224L64 231.5L64 239L64 246.5L64 254L64 261.5L64 269L64 276.5L64 284Z"/>
+<path class="line thin quiet" d="M4 284L64 284"/>
+<path class="line thin quiet" d="M4 269L64 269"/>
+<path class="line thin quiet" d="M4 254L64 254"/>
+<path class="line thin quiet" d="M4 239L64 239"/>
+<path class="line thin quiet" d="M4 224L64 224"/>
+<path class="line thin quiet" d="M4 209L64 209"/>
+<path class="line thin quiet" d="M4 194L64 194"/>
+<path class="line thin normal" d="M4 179L64 179"/>
+<path class="line thin normal" d="M4 164L64 164"/>
+<path class="line thin normal" d="M4 149L64 149"/>
+<path class="line thin light" d="M4 134L64 134"/>
+<path class="line thin light" d="M4 119L64 119"/>
+<path class="line thin light" d="M4 104L64 104"/>
+<path class="line thin light" d="M4 89L64 89"/>
+<path class="line thin light" d="M4 74L64 74"/>
+<path class="line thin light" d="M4 59L64 59"/>
+<path class="line thin light" d="M4 44L64 44"/>
+<path class="line" d="M4 284L4 276.5L4 269L4 261.5L4 254L4 246.5L4 239L4 231.5L4 224L4 216.5L4 209L4 201.5L4 194L4 186.5L4 179L4 171.5L4 164L4 156.5L4 149L4 141.5L4 134L4 126.5L4 119L4 111.5L4 104L4 96.5L4 89L4 81.5L4 74L4 66.5L4 59L4 51.5L4 44L64 44L64 51.5L64 59L64 66.5L64 74L64 81.5L64 89L64 96.5L64 104L64 111.5L64 119L64 126.5L64 134L64 141.5L64 149L64 156.5L64 164L64 171.5L64 179L64 186.5L64 194L64 201.5L64 209L64 216.5L64 224L64 231.5L64 239L64 246.5L64 254L64 261.5L64 269L64 276.5L64 284Z"/>
+<text class="strong" x="0" y="20">undeformed</text>
+<circle class="solid quiet" cx="34" cy="284" r="5"/>
+<circle class="solid light" cx="34" cy="164" r="5"/>
+<path class="solid paper" d="M196 284L196 276.5L196 269L196 261.5L196 254L196 246.5L196 239L196 231.5L196 224L196 216.5L196 209L196 201.5L196 194L195.4 181.8L196.5 170.6L199.2 160.4L203.5 151L209.4 142.6L217 135.1L226.2 128.6L237 123L243.5 119.3L250 115.5L256.5 111.8L263 108L269.5 104.3L276 100.5L282.4 96.8L288.9 93L295.4 89.3L301.9 85.5L308.4 81.8L314.9 78L344.9 130L338.4 133.7L331.9 137.5L325.4 141.2L318.9 145L312.4 148.7L306 152.5L299.5 156.2L293 160L286.5 163.7L280 167.5L273.5 171.2L267 175L259.9 174.1L254.5 174.1L250.7 175.1L248.5 177L247.9 179.8L249 183.6L251.7 188.3L256 194L256 201.5L256 209L256 216.5L256 224L256 231.5L256 239L256 246.5L256 254L256 261.5L256 269L256 276.5L256 284Z"/>
+<path class="line thin quiet" d="M196 284L256 284"/>
+<path class="line thin quiet" d="M196 269L256 269"/>
+<path class="line thin quiet" d="M196 254L256 254"/>
+<path class="line thin quiet" d="M196 239L256 239"/>
+<path class="line thin quiet" d="M196 224L256 224"/>
+<path class="line thin quiet" d="M196 209L256 209"/>
+<path class="line thin quiet" d="M196 194L256 194"/>
+<path class="line thin normal" d="M196.5 170.6L249 183.6"/>
+<path class="line thin normal" d="M203.5 151L248.5 177"/>
+<path class="line thin normal" d="M217 135.1L254.5 174.1"/>
+<path class="line thin light" d="M237 123L267 175"/>
+<path class="line thin light" d="M250 115.5L280 167.5"/>
+<path class="line thin light" d="M263 108L293 160"/>
+<path class="line thin light" d="M276 100.5L306 152.5"/>
+<path class="line thin light" d="M288.9 93L318.9 145"/>
+<path class="line thin light" d="M301.9 85.5L331.9 137.5"/>
+<path class="line thin light" d="M314.9 78L344.9 130"/>
+<path class="line" d="M196 284L196 276.5L196 269L196 261.5L196 254L196 246.5L196 239L196 231.5L196 224L196 216.5L196 209L196 201.5L196 194L195.4 181.8L196.5 170.6L199.2 160.4L203.5 151L209.4 142.6L217 135.1L226.2 128.6L237 123L243.5 119.3L250 115.5L256.5 111.8L263 108L269.5 104.3L276 100.5L282.4 96.8L288.9 93L295.4 89.3L301.9 85.5L308.4 81.8L314.9 78L344.9 130L338.4 133.7L331.9 137.5L325.4 141.2L318.9 145L312.4 148.7L306 152.5L299.5 156.2L293 160L286.5 163.7L280 167.5L273.5 171.2L267 175L259.9 174.1L254.5 174.1L250.7 175.1L248.5 177L247.9 179.8L249 183.6L251.7 188.3L256 194L256 201.5L256 209L256 216.5L256 224L256 231.5L256 239L256 246.5L256 254L256 261.5L256 269L256 276.5L256 284Z"/>
+<text class="strong" x="192" y="20">bent by 60 degrees</text>
+<circle class="solid quiet" cx="226" cy="284" r="5"/>
+<circle class="solid light" cx="226" cy="164" r="5"/>
+<text class="small quiet" x="74" y="246.5">hangs on the foot</text>
+<text class="small normal" x="74" y="168">on both</text>
+<text class="small light" x="74" y="81.5">on the upper joint</text>
+<path class="line dash view" d="M196 164L211 138"/>
+<circle class="solid quiet" cx="196" cy="164" r="4"/>
+<circle class="solid quiet" cx="211" cy="138" r="4"/>
+<circle class="solid view" cx="203.5" cy="151" r="5"/>
+<text class="small view" x="290" y="230">one vertex:</text>
+<text class="small" x="290" y="246">where each joint would</text>
+<text class="small" x="290" y="260">put it, and half way</text>
+<text class="small" x="290" y="274">between the two</text>
+<path class="line thin view" d="M285 224L209.5 156"/>
+</svg>

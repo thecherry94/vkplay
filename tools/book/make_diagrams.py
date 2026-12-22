@@ -1149,14 +1149,69 @@ def moved_depth():
     return d
 
 
+def skin_blend():
+    """The column of tests/skin_scene cut open: where two joints put it, and the mean."""
+    scale, foot, elbow, angle, radius = 150.0, 284, 0.8, 60, 0.2
+    d = Drawing(300)
+
+    def upper(y):
+        return min(max((y - 0.6) / 0.4, 0), 1)
+
+    def turned(x, y):
+        a = math.radians(angle)
+        return x * math.cos(a) + (y - elbow) * math.sin(a), elbow + (y - elbow) * math.cos(a) - x * math.sin(a)
+
+    def blended(x, y):
+        (tx, ty), w = turned(x, y), upper(y)
+        return x + (tx - x) * w, y + (ty - y) * w
+
+    def on(left, point):
+        return left + point[0] * scale, foot - point[1] * scale
+
+    heights = [1.6 * i / 32 for i in range(33)]
+    for left, place, title in ((34, lambda x, y: (x, y), "undeformed"), (226, blended, "bent by 60 degrees")):
+        outline = [on(left, place(-radius, y)) for y in heights] + [on(left, place(radius, y)) for y in reversed(heights)]
+        d.path(outline, "solid paper", True)
+        for y in heights[::2]:
+            w = upper(y)
+            d.line(*on(left, place(-radius, y)), *on(left, place(radius, y)), "line thin " + ("light" if w > 0.99 else "quiet" if w < 0.01 else "normal"))
+        d.path(outline, "line", True)
+        d.text(left - 34, 20, title, "strong")
+        d.dot(*on(left, (0, 0)), 5, "solid quiet")
+        d.dot(*on(left, (0, elbow)), 5, "solid light")
+    d.text(74, foot - 0.25 * scale, "hangs on the foot", "small quiet")
+    d.text(74, foot - 0.8 * scale + 4, "on both", "small normal")
+    d.text(74, foot - 1.35 * scale, "on the upper joint", "small light")
+
+    # One vertex on the outside of the bend, half and half.
+    corner = (-radius, elbow)
+    places = [on(226, corner), on(226, turned(*corner))]
+    d.line(*places[0], *places[1], "line dash view")
+    for p in places:
+        d.dot(*p, 4, "solid quiet")
+    middle = on(226, blended(*corner))
+    d.dot(*middle, 5, "solid view")
+    x, y = 290, foot - 0.36 * scale
+    d.text(x, y, "one vertex:", "small view")
+    d.text(x, y + 16, "where each joint would", "small")
+    d.text(x, y + 30, "put it, and half way", "small")
+    d.text(x, y + 44, "between the two", "small")
+    d.line(x - 5, y - 6, middle[0] + 6, middle[1] + 5, "line thin view")
+    reach = math.hypot(blended(*corner)[0], blended(*corner)[1] - elbow)
+    for degrees in (60, 90, 180):
+        FACTS[f"skin-blend: half way between two joints, {degrees} degrees apart, of the radius is left"] = f"{100 * math.cos(math.radians(degrees) / 2):.0f} %"
+    assert abs(reach / radius - math.cos(math.radians(angle) / 2)) < 1e-9
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "fog-ray": fog_ray,
-    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth}
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp,
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 
 def all_diagrams():
