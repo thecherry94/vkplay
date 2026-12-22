@@ -34,6 +34,7 @@ struct CpuScene {
     CpuNode* nodes;
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
+    uint* rays;                 // counts them, unless it is 0
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -92,6 +93,7 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 
 Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any)
 {
+    if (cpu_scene.rays != nullptr) *cpu_scene.rays += 1;
     Hit hit = {};
     hit.t = t_max;
     const float3 inverse = 1 / direction;

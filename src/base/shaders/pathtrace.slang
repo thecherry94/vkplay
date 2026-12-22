@@ -15,6 +15,7 @@ import random;
 import raytrace;
 import scene_data;
 import sun_ray;
+__exported import lights;
 
 // Must match PathCounters in pathtracer.cpp.
 struct PathCounters {
@@ -34,6 +35,7 @@ struct PathFrame {
     EnvironmentRef environment; //   wants them: at multiples of 16 bytes, 24 bytes into it
     CompactTriangle* triangles; // for pathfast.slang only
     uint* first_triangles;
+    LightListRef lights;        // everything that glows, to choose from
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -127,6 +129,31 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     return light;
 }
 
+// book-begin: lamps
+// Light from a lamp that was chosen on purpose, going on towards v. A bounce
+// could have hit the same lamp, so what each of the two brings is weighted:
+// here, and in lamp_weight where a bounce did. Whoever calls this must follow
+// the bounce as well, or the other half is missing.
+float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up)
+{
+    const ChosenLight chosen = choose_light(f.lights, f.scene, p, v, origin, f.options.z, random);
+    if (!any(chosen.light > 0)) return 0;
+    bool too_many;
+    const bool blocked = ray_blocked_checked(world, f.scene, origin, chosen.ray, 0, 1, too_many);
+    gave_up += too_many ? 1 : 0;
+    if (blocked) return 0;
+    return chosen.light * (f.options.z == kNoLampWeight ? 1 : mis_weight(chosen.claim, brdf_pdf(p.surface, v, chosen.direction)));
+}
+
+// How much of a lamp's light counts that a ray from `origin` found: all of it
+// if nobody chooses lamps, or if the ray comes from the camera (`found` = 0).
+float lamp_weight(PathFrame f, Hit hit, PathSurface p, float3 origin, float found)
+{
+    if (f.lights.candidates == 0 || !(found > 0) || !any(p.emission > 0) || f.options.z == kNoLampWeight) return 1;
+    return mis_weight(found, light_claim(f.lights, hit, p, origin, f.options.z));
+}
+// book-end: lamps
+
 // book-begin: path
 // The light that one random path brings to a pixel. It touches at most
 // `bounces` surfaces.
@@ -180,12 +207,14 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
-        light += through * p.emission;
+        light += through * p.emission * lamp_weight(f, hit, p, origin, found_by_bounce);
 
         const float3 v = -direction;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
         light += through * direct_light(f, p, v, origin, random, gave_up);
+        // Not from the last surface: no bounce from there finds a lamp.
+        if (f.lights.candidates > 0 && i + 1 < bounces) light += through * lamp_light(f, p, v, origin, random, gave_up);
 
         // book-begin: bounce
         Surface s = p.surface;

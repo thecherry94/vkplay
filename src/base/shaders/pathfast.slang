@@ -17,6 +17,7 @@ import sun_ray;         // leaving_offset
 
 // Must match FastFeature in fast_paths.h. The others concern the C++ side.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
+static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 
 // book-begin: features
 // Fixed when the pipeline is created, so the compiler removes what is
@@ -90,6 +91,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
+        if (has(f, kLampsInShader)) p.emission *= lamp_weight(*f, hit, p, origin, found_by_bounce);
         light += through * p.emission;
 
         const float3 v = -direction;
@@ -97,6 +99,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         origin = p.position + p.geometric_normal * offset;
 
         light += through * direct_light(*f, p, v, origin, random, gave_up);
+        if (has(f, kLampsInShader) && i + 1 < bounces) light += through * lamp_light(*f, p, v, origin, random, gave_up);
 
         Surface s = p.surface;
         if (mistake == kColorlessBounce) s.base_color = 1;
