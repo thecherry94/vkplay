@@ -107,12 +107,14 @@ $$
 h \cos 2a + s \sin 2a
 $$
 
-and setting this to h/4 gives 2a.
+and setting this to h/4 gives 2a. The same is done to a normal that points into the
+triangle, wherever it mirrors to.
 
 Now the same road returns 95 to 100 %. The price is some relief: seen that flat,
 half of its normals are turned, all those that lean away, by 14 to 18 degrees on
-average. From 30 degrees above it is 38 % by 10 degrees, from 70 none. A smooth normal at the edge of a ball built from few triangles
-can turn away as well, and is caught in the same way.
+average. From 30 degrees above it is 38 % by 10 degrees, from 70 none. A smooth normal at
+the edge of a ball built from few triangles can turn away as well, and is caught in
+the same way.
 
 **Occlusion** is a number r from 0, sees nothing of its surroundings, to 1,
 sees all of them. With a strength s it becomes
@@ -173,10 +175,10 @@ sky. Next to the middle are the normal map with strength 0, which must look
 flat, and one whose tangent carries the opposite sign: there up and down
 change places.
 
-The scene `bumps` is a floor of three white metals, seen from 12 degrees and less, in
-white light. The reference picture, from a tracer with its own version of the rule, must be
+The scene `bumps` is a floor of three white metals in white light, seen from 18
+degrees above it and less, and before it a small sheet whose normals point into it. The reference picture, from a tracer with its own version of the rule, must be
 white: it loses 0.5 % as a whole and 1.9 % in the worst of 64 regions. Without the
-rule it was 5 and 35 %.
+rule it was 8.8 and 35 %.
 
 ## What went wrong
 
@@ -215,6 +217,14 @@ that lean 25 at most. Seen flat, v and r point in nearly opposite directions and
 and what remains is whatever r has to the side: the normal tips over sideways. In
 white light, which comes from everywhere, nobody sees that. A lamp to one side would
 have shown it.
+
+**The check had the same blind spot.** With the rule in place we counted the black pixels
+once more: 2 instead of 138. In these two the normal pointed almost straight away from
+the viewer, and *into* its triangle. Models have such places. The rule let them pass,
+because a normal and its opposite mirror to the same direction. The independent tracer
+let them pass as well: it finds the same normal in another way, but the question it asks
+was thought up by the same head. The sheet with the wrong normals was
+added to `bumps`, lost all its light, and only then was the rule completed.
 
 **A gap that is still open.** The tests check occlusion on a rough surface.
 When the renderer was broken once more in step 3, one breakage passed them

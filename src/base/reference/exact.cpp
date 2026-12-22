@@ -363,7 +363,7 @@ std::vector<Tile> floor_tiles()
 // mirrors to the height r * cos(2a - turn), solved here for a.
 dvec3 seen_from(dvec3 v, dvec3 n)
 {
-    if (2.0 * glm::dot(n, v) * n.y - v.y >= 0.25 * v.y) return n;
+    if (n.y > 0.0 && 2.0 * glm::dot(n, v) * n.y - v.y >= 0.25 * v.y) return n;
     const dvec3 lean = glm::normalize(dvec3(n.x, 0.0, n.z));
     const double s = glm::dot(lean, v), r = std::hypot(v.y, s), turn = std::atan2(s, v.y);
     const double a = 0.5 * (turn + std::acos(0.25 * v.y / r));

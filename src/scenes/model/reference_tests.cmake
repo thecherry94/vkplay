@@ -95,7 +95,7 @@ endforeach()
 # between microfacets. Seen: they lose 0.26 % of furnace_rough as a whole and
 # up to 1.7 % in a region (in the open box, where light meets them more than
 # once), and never return too much. Smooth metals lose nothing. The bumpy floor
-# loses 0.5 %, and up to 2 % where it is seen flattest. It lost 5 and 35 % when bumps
+# loses 0.5 %, and up to 2 % where it is seen flattest. It lost 9 and 35 % when bumps
 # could mirror into the ground (seen_normal in pbr.slang).
 set(WHITE_furnace --region-allowance 0.001)
 set(WHITE_furnace_rough --allowance 0.003 --region-allowance 0.02)

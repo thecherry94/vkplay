@@ -431,6 +431,11 @@ File make_bumps()
         for (vec2& uv : strip.uvs) uv.y *= 20;
         f.add(strip, strips[i], names[i]);
     }
+    // Real models have a few triangles like this one, whose normals contradict
+    // them altogether: seen from above, they point away and into the ground.
+    Mesh wrong = sheet({-0.35f, 0, 0.35f}, {0.7f, 0, 0}, {0, 0, -0.3f});
+    wrong.normals.assign(wrong.positions.size(), glm::normalize(vec3(0.3f, -0.5f, -1.0f)));
+    f.add(wrong, {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.12f}, "normals the wrong way round");
     return f;
 }
 
