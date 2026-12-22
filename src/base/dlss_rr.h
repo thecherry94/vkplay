@@ -77,3 +77,5 @@ std::vector<std::string> dlss_rr_device_extensions(VkInstance instance, VkPhysic
 // A matrix of ours in the order of numbers in which Ray Reconstruction reads
 // one. The derivation is in dlss_rr.cpp.
 std::array<float, 16> dlss_rr_matrix(const glm::mat4& m);
+// The same for the projection, whose y Ray Reconstruction wants to point up.
+std::array<float, 16> dlss_rr_projection(glm::mat4 proj);

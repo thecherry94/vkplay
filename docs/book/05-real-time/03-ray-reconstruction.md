@@ -103,7 +103,8 @@ We have neither: columns, and the matrix on the left of the point. The two
 differences cancel. A point written as a row, times the transposed matrix, is
 the same sum of products, and a transposed matrix stored by rows is, number for
 number, the original stored by columns. So nothing is to be done, which is worth
-a test, because the usual reflex is to transpose once.
+a test, because the usual reflex is to transpose once. Only the projection's y
+has to be turned over: Vulkan's points down, the network expects it to point up.
 
 **Random numbers** must be independent from pixel to pixel and from frame to
 frame. The usual well-spread patterns, chosen to look pleasant in a single
@@ -187,14 +188,40 @@ With one:
 
 - `gpu_dlss_rr` shows that pattern to Ray Reconstruction. It must come out with
   less than half the error of plain enlarging, and every wrong sign must be
-  worse. For a mirror it prints the error with the distance, without it, and
-  with the y axis turned over.
+  worse. For a moving mirror the distance must bring the error down by at least
+  a third against no distance and against a y axis turned over.
 - `dlss_rr_renderer_0` and `_1` run it in the scene, with the validation layers.
 
-GAP: the results of both. GAP: figures: one sample per pixel, the same after Ray
+The first test on the RTX 2000 Ada, 640x360 to 1280x720:
+
+| | Error |
+|--|--|
+| plain enlarging | 0.377 |
+| Ray Reconstruction | 0.065 |
+| with a wrong sign in the motion | 0.084 to 0.088 |
+| with a wrong sign in the jitter | 0.129 to 0.293 |
+| moving mirror, plain enlarging | 0.381 |
+| moving mirror, without the distance | 0.221 |
+| moving mirror, with the distance | 0.108 |
+
+GAP: the results in the scene. GAP: figures: one sample per pixel, the same after Ray
 Reconstruction, the reference; a moving mirror with and without the distance.
 
 ## What went wrong
+
+**Upside down.** The guide does not say which way the projection's y axis
+points. NVIDIA's Vulkan sample leaves Vulkan's flip in, so we did too, and noted
+the doubt. The first run on a GPU answered it: with y down the mirror's error was
+0.222, the same as without telling the distance at all, and 0.108 with y up.
+Nothing had failed; in a scene, reflections would have been a little blurred in
+motion, and that would have been taken for the best the network can do.
+
+**An error that is not ours.** The very first frame was stopped by the validation
+layers: a write to an image that nobody had waited for. The image is one the
+library makes for itself, and so are both steps. We now let such messages pass,
+under narrow conditions: they are about waiting, they come while the library
+records, and every object they name is its own. A single image of ours in the
+message, and it counts again. `upscaler_conventions` checks that.
 
 **The code that was never compiled.** The switch for Ray Reconstruction was
 used in the build script and never declared, and CMake takes an unknown name

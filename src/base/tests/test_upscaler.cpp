@@ -217,8 +217,8 @@ void ray_reconstruction()
     const glm::mat4 proj = camera_projection(60.0f, size.x / size.y);
     CameraPose pose{.position = {0.3f, -0.2f, 0.1f}, .yaw = 20.0f, .pitch = -10.0f};
     const glm::vec3 point = {0.4f, 0.9f, -6.0f};
-    const glm::vec4 clip = left(left(glm::vec4(point, 1.0f), dlss_rr_matrix(camera_view(pose))), dlss_rr_matrix(proj));
-    const glm::vec2 pixel = (glm::vec2(clip) / clip.w * 0.5f + 0.5f) * size;
+    const glm::vec4 clip = left(left(glm::vec4(point, 1.0f), dlss_rr_matrix(camera_view(pose))), dlss_rr_projection(proj));
+    const glm::vec2 pixel = (glm::vec2(clip.x, -clip.y) / clip.w * 0.5f + 0.5f) * size;   // y up
     CHECK(near_to(pixel, pixel_of(proj * camera_view(pose), point, size), 1e-3f));
     CHECK(std::abs(clip.z / clip.w - 0.1f / clip.w) < 1e-6f && clip.w > 0.0f);   // depth = near / distance
 
@@ -237,8 +237,27 @@ void ray_reconstruction()
 
 }   // namespace
 
+// ---- Whose mistake -----------------------------------------------------------
+
+void whose_mistake()
+{
+    // As the layers write it (13:32 on 2026-12-22, driver 1.4.329).
+    const char* hazard = "SYNC-HAZARD-WRITE-AFTER-WRITE";
+    const std::string theirs = "vkCmdClearColorImage(): WRITE_AFTER_WRITE hazard detected. vkCmdClearColorImage writes to VkImage "
+                               "0x1150000000115[nv.ngx.dlssd.resource], which was previously written during an image layout transition";
+    CHECK(validation_is_vendors_own("NGX evaluate", hazard, theirs));
+    CHECK(!validation_is_vendors_own("", hazard, theirs));                       // while we record
+    CHECK(!validation_is_vendors_own("NGX create", hazard, theirs));
+    CHECK(!validation_is_vendors_own("NGX evaluate", "VUID-vkCmdClearColorImage-image-00002", theirs));   // no matter of waiting
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " by a write to VkImage 0x42[render light]"));
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " by a write to VkImage 0x42"));    // without a name
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " and VkBuffer 0x43[counters]"));
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, "vkCmdDispatch(): hazard detected"));         // names nothing
+}
+
 int main()
 {
+    whose_mistake();
     sizes();
     signs();
     moving_picture();

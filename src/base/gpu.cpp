@@ -33,6 +33,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
         // Loader chatter about other software's layers is not our bug; only
         // validation-layer errors count against the run.
+        if (validation_is_vendors_own(t_origin ? t_origin : "", id, text)) {
+            static std::atomic<int> seen = 0;
+            const int before = seen++;
+            if (before < 3) log_warn("vulkan: not ours, not counted: [{}]{} {}", id, during, text);
+            if (before == 3) log_warn("vulkan: more of the same is not shown");
+            return VK_FALSE;
+        }
         if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
         log_error("vulkan: [{}]{} {}", id, during, text);
     } else {
@@ -647,6 +654,18 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind)
 uint32_t validation_error_count()
 {
     return g_validation_errors.load();
+}
+
+bool validation_is_vendors_own(std::string_view origin, std::string_view id, std::string_view text)
+{
+    if (origin != "NGX evaluate" || !id.starts_with("SYNC-HAZARD-")) return false;
+    // Objects are written as "VkImage 0x1150000000115[name]".
+    size_t objects = 0;
+    for (size_t at = text.find(" 0x"); at != text.npos; at = text.find(" 0x", at + 1), ++objects) {
+        const size_t end = text.find_first_not_of("0123456789abcdef", at + 3);
+        if (end == text.npos || !text.substr(end).starts_with("[nv.ngx.")) return false;
+    }
+    return objects > 0;
 }
 
 ValidationOrigin::ValidationOrigin(const char* what) : before_(t_origin)

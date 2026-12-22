@@ -150,7 +150,8 @@ mapping, like DLSS.
 
 ### Decisions
 
-- **Matrices are handed over unchanged**, without jitter. "Row major, left
+- **Matrices are handed over unchanged**, without jitter, except that the
+  projection's y must point up (measured; [S] and the guide do not say so). "Row major, left
   multiplication" [RR 3.4.9] is, number for number, what GLM has in memory for
   column vectors. [S] does the same. `upscaler_conventions` checks it.
 - **Jitter sign.** [S] moves the sampling point by j and hands over -j. We

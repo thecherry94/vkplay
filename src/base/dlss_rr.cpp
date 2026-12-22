@@ -27,11 +27,11 @@
 // of N: the numbers lie in memory in the same order. Nothing to do. (The
 // sample comes to the same conclusion.)
 //
-// The y axis of clip space. The guide does not say whether it should point
-// up, as in Direct3D, or down, as in our projection. The sample hands over
-// its projection with Vulkan's flip in it, and so do we. A mistake here
-// would show only in how reflections move up and down; test_dlss_rr measures
-// both ways.
+// The y axis of clip space points up, as in Direct3D, so Vulkan's flip has to
+// come out of our projection. The guide does not say so and the sample leaves
+// the flip in; test_dlss_rr settled it. With y down, the distance of what a
+// moving mirror shows is of no use at all (error 0.222, without the distance
+// 0.221); with y up the error is 0.108.
 //
 // Depth: near / distance, straight from the depth buffer: InUseHWDepth with
 // DepthInverted. How it becomes a distance is in the projection matrix,
@@ -42,6 +42,12 @@ std::array<float, 16> dlss_rr_matrix(const glm::mat4& m)
     static_assert(sizeof(numbers) == sizeof(m));
     std::memcpy(numbers.data(), &m, sizeof(m));
     return numbers;
+}
+
+std::array<float, 16> dlss_rr_projection(glm::mat4 proj)
+{
+    for (int column = 0; column < 4; ++column) proj[column][1] = -proj[column][1];
+    return dlss_rr_matrix(proj);
 }
 // book-end: signs
 
@@ -186,7 +192,7 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
     NVSDK_NGX_Resource_VK distance = readable(in.specular_distance);
     NVSDK_NGX_Resource_VK reflected_motion = readable(in.specular_motion);
     const DlssOffsets offsets = dlss_offsets(in.frame.jitter);
-    std::array<float, 16> view = dlss_rr_matrix(in.view), proj = dlss_rr_matrix(in.proj);
+    std::array<float, 16> view = dlss_rr_matrix(in.view), proj = dlss_rr_projection(in.proj);
 
     NVSDK_NGX_VK_DLSSD_Eval_Params info = {};
     info.pInColor = &color;

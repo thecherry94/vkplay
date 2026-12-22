@@ -59,7 +59,7 @@ struct Case {
     glm::vec2 motion_sign = {1, 1}, jitter_sign = {1, 1};
     float mirrored = 0.0f;                // 0: painted
     bool tell_distance = false;           // of what is mirrored
-    bool y_up = false;                    // a projection without Vulkan's flip
+    bool y_over = false;                  // the projection's y turned over
 };
 
 glm::vec2 content_velocity(const Case& c)
@@ -104,7 +104,7 @@ bool run(Gpu& gpu, RayReconstruction& rr, Rig& rig, int frames, const Case& c, p
         }
         pose.position = step * static_cast<float>(frame);
         glm::mat4 told = proj;
-        if (c.y_up) told[1][1] = -told[1][1];
+        if (c.y_over) told[1][1] = -told[1][1];
 
         bool evaluated = false;
         const bool submitted = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
@@ -194,22 +194,30 @@ bool pictures(Gpu& gpu, RayReconstruction& rr)
         }
     }
 
-    // Measured, not judged: the guide leaves open which way y has to point in
-    // the projection. The smallest number should be the one dlss_rr.h asks for.
+    // The guide leaves open which way y has to point in the projection; this
+    // settles it: only with y up is the distance of any use.
     const glm::vec2 fast = {16.0f, -12.0f};
     const Case mirrors[] = {
-        {.name = "distance, y down (ours)", .velocity = fast, .mirrored = 15.0f, .tell_distance = true},
-        {.name = "distance, y up", .velocity = fast, .mirrored = 15.0f, .tell_distance = true, .y_up = true},
+        {.name = "distance", .velocity = fast, .mirrored = 15.0f, .tell_distance = true},
+        {.name = "distance, y turned over", .velocity = fast, .mirrored = 15.0f, .tell_distance = true, .y_over = true},
         {.name = "no distance", .velocity = fast, .mirrored = 15.0f},
     };
     const pattern::Image mirror_truth = truth(mirrors[0]);
     if (ok) {
-        std::printf("mirror (for information):\n  %-32s %.4f\n", "bilinear",
+        std::printf("mirror:\n  %-32s %.4f\n", "bilinear",
                     pattern::error(enlarged(mirrors[0]), mirror_truth, kBorder));
     }
     for (const Case& c : mirrors) {
         ok = ok && run(gpu, rr, rig, kFrames, c, got);
-        if (ok) std::printf("  %-32s %.4f\n", c.name, pattern::error(got, mirror_truth, kBorder));
+        if (!ok) break;
+        const double error = pattern::error(got, mirror_truth, kBorder);
+        std::printf("  %-32s %.4f\n", c.name, error);
+        if (&c == mirrors) {
+            right = error;
+        } else if (!(right < 0.7 * error)) {
+            std::printf("FAIL the distance of what is mirrored should help much more\n");
+            ++failures;
+        }
     }
     rig.destroy(gpu);
     if (!ok || failures > 0) return false;

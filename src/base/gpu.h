@@ -57,9 +57,15 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind);
 // Number of validation-layer errors reported so far in this process.
 uint32_t validation_error_count();
 
+// Whether a message is about NVIDIA's library alone: it accuses the library
+// of not waiting for itself, on images that the library made. We can neither
+// cause nor repair that, so it is logged but not counted as an error. As soon
+// as one image of ours is involved, it counts.
+bool validation_is_vendors_own(std::string_view origin, std::string_view id, std::string_view text);
+
 // While one of these exists, validation messages from this thread also name
 // `what`: for libraries that make Vulkan calls of their own on our device.
-// Their errors count like ours.
+// Their errors count like ours, with the one exception above.
 class ValidationOrigin {
 public:
     explicit ValidationOrigin(const char* what);
