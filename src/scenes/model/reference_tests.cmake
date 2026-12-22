@@ -62,6 +62,7 @@ set(PATH_CPU_LIGHT_white --set sun_strength=0 --set furnace=1 --set sky=1.003906
 set(PATH_CPU_FEW_squares --must-find 0.01)
 set(PATH_CPU_FEW_squares2 --must-find 0.01)
 set(PATH_CPU_FEW_panel --must-find 0.01)
+set(PATH_CPU_FEW_bumps --must-find 0.01)
 # path_cpu_reference(<name of the test> <scene> <samples> [name=value ...])
 function(path_cpu_reference which name samples)
     reference_scene(scene ${name})
@@ -80,7 +81,7 @@ function(path_cpu_reference which name samples)
         PASS_REGULAR_EXPRESSION " 0 paths dropped, 0 rays cut off.*wrote")
     set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED ${test})
 endfunction()
-foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 metals:256 rough:256 furnace_rough:512
+foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 bumps:1024 metals:256 rough:256 furnace_rough:512
         sphere:1024 sphere1:1024 squares:1024 squares2:1024 panel:1024)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
@@ -93,13 +94,16 @@ endforeach()
 # it can judge what both path tracers share: the polynomials for the light
 # between microfacets. Seen: they lose 0.26 % of furnace_rough as a whole and
 # up to 1.7 % in a region (in the open box, where light meets them more than
-# once), and never return too much. Smooth metals lose nothing.
+# once), and never return too much. Smooth metals lose nothing. The bumpy floor
+# loses 0.5 %, and up to 2 % where it is seen flattest. It lost 9 and 35 % when bumps
+# could mirror into the ground (seen_normal in pbr.slang).
 set(WHITE_furnace --region-allowance 0.001)
 set(WHITE_furnace_rough --allowance 0.003 --region-allowance 0.02)
+set(WHITE_bumps --allowance 0.006 --region-allowance 0.03 --must-find 0.01)
 add_test(NAME path_cpu_reference_furnace_rough_is_white COMMAND reference compare
     ${TEST_OUT}/path_cpu_reference_furnace_rough_fast_0.pfm white ${WHITE_furnace_rough})
 set_tests_properties(path_cpu_reference_furnace_rough_is_white PROPERTIES FIXTURES_REQUIRED path_cpu_reference_furnace_rough_fast_0)
-foreach(name furnace furnace_rough)
+foreach(name furnace furnace_rough bumps)
     set(white ${WHITE_${name}})
     add_test(NAME reference_${name}_is_white COMMAND reference compare ${REFERENCE_PICTURES}/${name}.pfm white ${white})
     add_test(NAME pathtrace_${name}_is_white COMMAND reference compare ${TEST_OUT}/pathtrace_${name}.pfm white ${white})

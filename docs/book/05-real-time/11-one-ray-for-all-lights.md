@@ -70,25 +70,13 @@ that chose*. It is the old chance per square metre times one factor, stored in t
 table for each group. Whoever weighs a lamp that a bounce has hit asks the region where the
 bounce *began*.
 
-**Lamps in reach of the cache.** Before one lamp is kept, eight are looked at, and
-they lie anywhere in a list of 780 kB. Each look waits for memory. If the 64 pixels
-of an 8×8 block draw from the same 128 slots of the table, what one of them has read
-is there for the others. The slots are drawn anew for each block and each frame, with
-the table's own chances, so every lamp is as likely as before. Nothing has to be
-prepared or stored: the block's number starts a row of random numbers, and that row
-*is* the list of slots.
-
 ## In our code
 
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
 
-A block's lamps:
-
-{{code: src/base/shaders/lights.slang#blocks}}
-
 Each part has a switch, like the other [faster paths](02-faster-paths.md):
-`fast_later_ray`, `fast_visible_ray` and `fast_lamp_blocks`. With
-all of them off the picture is the old one, bit for bit.
+`fast_later_ray` and `fast_visible_ray`. With
+both off the picture is the old one, bit for bit.
 
 Regions and groups are made when the model is loaded:
 
@@ -96,7 +84,8 @@ Regions and groups are made when the model is loaded:
 
 {{code: src/base/shaders/lights.slang#regions}}
 
-`--set light_regions=1` turns them on, for the path tracer that adds up samples too.
+The real-time paths use them unless `--set light_regions=0` says otherwise; the path tracer that adds up
+samples only with `light_regions=1`, because the reference shall stay simple.
 
 ## Checking it
 
@@ -162,7 +151,24 @@ court with 12 260.
 Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
 nothing that could be measured here.
 
-GAP: times and swim on the GPU with regions, and how many candidates stay.
+**On the GPU.** The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
+the pass "paths" and of the whole frame, in the passage and in the lane. Swim is that of whole pictures
+against the reference (`tools/films`), in the passage, at the puddle and before the shop:
+
+| | passage | lane | swim |
+|---|---|---|---|
+| lamps by chance, no sharing | 6.15, 13.92 | 4.26, 12.01 | 3.07, not filmed |
+| every light its own ray, 8 candidates | 11.10, 18.70 | 8.55, 16.17 | 1.75, 1.12, 1.92 |
+| with shared rays | 9.18, 16.86 | 7.60, 15.14 | 1.89, 1.11, 1.94 |
+| and early roulette | 7.94, 15.63 | 6.41, 14.02 | 1.92, 1.14, 2.00 |
+| 4 candidates from one table | 6.97, 14.70 | 5.61, 13.23 | 1.97, 1.19, 2.12 |
+| 1 from the region | 6.43, 14.22 | 5.01, 12.69 | 2.04, 1.15, 2.21 |
+| 2 from the region | 6.74, 14.52 | 5.27, 12.88 | 1.98, 1.11, 2.09 |
+| **4 from the region** | 7.35, 15.12 | 5.81, 13.51 | 1.92, 1.08, 1.98 |
+
+We took the last line: as calm as eight from one table or calmer, and half a millisecond
+faster. The line with shared rays was filmed together with the switch described first under
+*What went wrong*, which saved another 0.2 to 0.4 ms.
 
 ## What went wrong
 
@@ -174,6 +180,12 @@ Without the last look a lamp is found in one way only, by choosing a point on it
 very close to a lamp that way brings rare, extremely bright dots. The two ways with their weights
 exist to prevent just this. It saved 0.4 ms of 11.1. It is gone, and so is the habit of measuring
 noise in one scene.
+
+**Lamps in reach of the cache.** Each look at a candidate waits for memory, since the lamps lie anywhere
+in a list of 780 kB. So for a while the 64 pixels of a block drew from the same 128 slots of the
+table, drawn anew for each frame: what one had read was there for the others. It cost no noise
+and saved 0.2 ms with four candidates from one table. With two from the region it saved 0.04 in the
+passage and lost 0.03 in the lane. No gain, no code.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame

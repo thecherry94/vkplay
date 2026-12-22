@@ -23,6 +23,8 @@
 //   panel    a closed room lit by a glowing sheet only
 //   relief   normal maps on objects stretched unevenly, one of them mirrored,
 //            with the texture lying askew on them
+//   bumps    a white floor with dents and bumps, seen so flat that many of them
+//            turn away: three metals from smooth to rough
 //   lamps    an open room lit by small lamps of every awkward kind: strong and
 //            weak, scaled, mirrored, with a picture, with holes
 // Not for the reference, but for paths that read coarser textures after a bounce:
@@ -416,6 +418,27 @@ File make_relief()
     return f;
 }
 
+File make_bumps()
+{
+    File f;
+    const int bumps = f.texture(64, false, bumps_at);
+    const Look strips[3] = {{.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.12f, .normal_texture = bumps},
+                            {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.4f, .normal_texture = bumps},
+                            {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.7f, .normal_texture = bumps}};
+    const char* const names[3] = {"smooth", "rougher", "rough"};
+    for (int i = 0; i < 3; ++i) {
+        Mesh strip = sheet({-1.5f + float(i), 0, 0}, {1, 0, 0}, {0, 0, -20});
+        for (vec2& uv : strip.uvs) uv.y *= 20;
+        f.add(strip, strips[i], names[i]);
+    }
+    // Real models have a few triangles like this one, whose normals contradict
+    // them altogether: seen from above, they point away and into the ground.
+    Mesh wrong = sheet({-0.35f, 0, 0.35f}, {0.7f, 0, 0}, {0, 0, -0.3f});
+    wrong.normals.assign(wrong.positions.size(), glm::normalize(vec3(0.3f, -0.5f, -1.0f)));
+    f.add(wrong, {.base = vec3(1.0f), .metallic = 1.0f, .roughness = 0.12f}, "normals the wrong way round");
+    return f;
+}
+
 // Tiles of 16 texels with joints between them, twenty to the metre. About half
 // are gold leaf, the others blue glaze. The average of the two is neither.
 File make_mosaic()
@@ -583,7 +606,7 @@ int main(int argc, char** argv)
                     make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
                     make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
-                    make_puddles().write(dir / "puddles.gltf");
+                    make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf");
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;

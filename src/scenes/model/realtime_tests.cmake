@@ -61,8 +61,8 @@ function(realtime_converges name)
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames 512 --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
     set(samples 2048)
-    if(suffix MATCHES "few_rays|^lamps1?$")
-        set(samples 6144)           # small lamps far away: noisier
+    if(suffix MATCHES "few_rays")
+        set(samples 6144)           # noisier
     endif()
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
         --set renderer=2 ${settings} --set samples=${samples} --screenshot ${gpu})
@@ -74,11 +74,11 @@ function(realtime_converges name)
         set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
-            if(name MATCHES "^(floor|mirror|sheet|metals|rough)$")
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
-            if(name STREQUAL "relief")
+            if(name MATCHES "^(relief|bumps)$")
                 # Small pictures: a pixel covers three texels of the bumps. The rasterizer
                 # reads a coarser mip level there, the reference never does. Imitated on
                 # the CPU, one region gets 1.4 % brighter, the picture 0.2 %.
@@ -87,6 +87,11 @@ function(realtime_converges name)
         endif()
         if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays")
             set(must_find 0.009)        # small lamps; or fewer rays
+        endif()
+        if(test MATCHES "gpu" AND name MATCHES "^lamps1?$")
+            # The edge of a bright lamp is in the picture. Here a pixel is looked at in its
+            # centre only, in the reference everywhere, and more samples do not help.
+            set(must_find 0.013)
         endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.014)        # they are noisier still

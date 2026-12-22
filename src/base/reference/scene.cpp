@@ -260,6 +260,24 @@ SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 
         p.plane_normal = -p.plane_normal;
         if (!rules.back_not_flipped) n = -n;
     }
+    // Agreed with the renderer: what n mirrors to rises from the triangle at
+    // least a quarter as steeply as the viewer, or n is turned towards the
+    // triangle's normal until it does. Here by halving the way, 60 times. (-n
+    // mirrors like n, but points into the triangle.)
+    const auto mirrors_high_enough = [&](dvec3 m) {
+        const double viewer = -glm::dot(p.plane_normal, direction), upright = glm::dot(m, p.plane_normal);
+        return upright > 0.0 && -2.0 * glm::dot(m, direction) * upright - viewer >= 0.25 * viewer;
+    };
+    if (!mirrors_high_enough(n)) {
+        dvec3 good = p.plane_normal, bad = n;
+        for (int i = 0; i < 60; ++i) {
+            const dvec3 between = good + bad;
+            if (glm::dot(between, between) < 1e-24) break;
+            const dvec3 middle = glm::normalize(between);
+            (mirrors_high_enough(middle) ? good : bad) = middle;
+        }
+        n = good;
+    }
     p.surface.n = n;
     return p;
 }
