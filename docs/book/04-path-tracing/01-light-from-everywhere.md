@@ -191,7 +191,7 @@ lock on the same door. With both removed the test fails.
 questions and compares with the copy in C++. Both choose the same texel
 every time. Directions differ by at most 4.2 · 10⁻⁷ on the NVIDIA GPU and
 3.4 · 10⁻⁵ on the Intel one, whose sine and arctangent are coarser; that is
-a hundredth of a texel. 2744 further questions with infinite and undefined
+less than a hundredth of a texel. 2744 further questions with infinite and undefined
 input all get finite answers. Before the first run the shader was
 translated to C++ by the shader compiler and run on the CPU through the same
 comparison: directions agree to 1.2 · 10⁻⁷ in 262 144 queries. That proves
