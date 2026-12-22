@@ -2,6 +2,7 @@
 
 #include "base/accel_plan.h"
 #include "base/log.h"
+#include "base/opacity.h"
 
 #include <algorithm>
 #include <chrono>
@@ -34,10 +35,13 @@ struct Builder {
 
     // Needed only while building.
     GpuBuffer baked, scratch, loose_memory, instances, tlas_scratch;
+    OpacityMaps opacity;
+    GpuBuffer opacity_data, opacity_list, opacity_indices, opacity_scratch;
     std::vector<VkAccelerationStructureKHR> loose;   // before compaction
     VkQueryPool queries = VK_NULL_HANDLE;
 
     bool describe();
+    bool build_micromap();
     bool build_loose();
     bool compact();
     bool build_tlas();
@@ -163,6 +167,72 @@ bool Builder::describe()
     blas = accel_describe(plan, inputs);
     return safe(accel_inputs_problem(data, blas, inputs));
 }
+
+// book-begin: micromap
+// One micromap array for the whole scene. The structures refer to it, so it
+// has to exist first and stay as long as they do.
+bool Builder::build_micromap()
+{
+    VkPhysicalDeviceOpacityMicromapPropertiesEXT able = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_PROPERTIES_EXT};
+    VkPhysicalDeviceProperties2 props = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &able};
+    vkGetPhysicalDeviceProperties2(gpu.physical, &props);
+    const uint32_t level = able.maxOpacity4StateSubdivisionLevel;
+    opacity = opacity_maps(data, level);
+    if (opacity.maps.empty()) return true;                 // nothing masked, or nothing worth it
+    if (!safe(opacity_problem(data, opacity, level))) return false;
+
+    constexpr VkDeviceSize kInputAlignment = 256;
+    const VkBufferUsageFlags input = VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT;
+    const auto upload = [&](const auto& items, VkBufferUsageFlags usage, GpuBuffer& buffer) {
+        const VkDeviceSize bytes = items.size() * sizeof(items[0]);
+        return create_aligned(gpu, bytes, kInputAlignment, usage, true, buffer) && buffer_write(gpu, buffer, items.data(), bytes) &&
+               (buffer_address(gpu, buffer) % kInputAlignment == 0 || safe("an opacity buffer is misaligned"));
+    };
+    if (!upload(opacity.data, input, opacity_data) || !upload(opacity.maps, input, opacity_list) ||
+        !upload(opacity.indices, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, opacity_indices)) {
+        return false;
+    }
+    VkMicromapBuildInfoEXT info = {
+        .sType = VK_STRUCTURE_TYPE_MICROMAP_BUILD_INFO_EXT,
+        .type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT,
+        .flags = VK_BUILD_MICROMAP_PREFER_FAST_TRACE_BIT_EXT,
+        .mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT,
+        .usageCountsCount = static_cast<uint32_t>(opacity.usage.size()),
+        .pUsageCounts = opacity.usage.data(),
+        .data = {.deviceAddress = buffer_address(gpu, opacity_data)},
+        .triangleArray = {.deviceAddress = buffer_address(gpu, opacity_list)},
+        .triangleArrayStride = sizeof(VkMicromapTriangleEXT),
+    };
+    VkMicromapBuildSizesInfoEXT size = {.sType = VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT};
+    vkGetMicromapBuildSizesEXT(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &size);
+    const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
+    if (!create_aligned(gpu, size.micromapSize, kStructureAlignment, VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT, false, out.micromap_memory) ||
+        !create_aligned(gpu, std::max<VkDeviceSize>(size.buildScratchSize, 1), alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, opacity_scratch)) {
+        return false;
+    }
+    const VkMicromapCreateInfoEXT create = {
+        .sType = VK_STRUCTURE_TYPE_MICROMAP_CREATE_INFO_EXT,
+        .buffer = out.micromap_memory.buffer,
+        .size = size.micromapSize,
+        .type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT,
+    };
+    if (!ok(vkCreateMicromapEXT(gpu.device, &create, nullptr, &out.micromap), "creating a micromap")) return false;
+    info.dstMicromap = out.micromap;
+    info.scratchData.deviceAddress = buffer_address(gpu, opacity_scratch);
+    if (info.scratchData.deviceAddress % alignment != 0) return safe("the micromap's working memory is misaligned");
+
+    const AccelMemory indices = {buffer_address(gpu, opacity_indices), opacity_indices.size};
+    accel_attach_opacity(plan, opacity, indices.address, out.micromap, blas);
+    if (!safe(accel_opacity_problem(plan, opacity, indices, out.micromap, blas))) return false;
+    log_info("opacity micromaps: {} of {} masked triangles have one, {:.2f} MiB, {:.1f} % of the area needs no shader",
+             opacity.maps.size(), opacity.triangles, static_cast<double>(opacity.data.size()) / (1024.0 * 1024.0), 100.0 * opacity.known);
+    return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+        vkCmdBuildMicromapsEXT(cmd, 1, &info);
+        barrier(cmd, VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT, VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT, kBuild,
+                VK_ACCESS_2_MICROMAP_READ_BIT_EXT);
+    });
+}
+// book-end: micromap
 
 bool Builder::build_loose()
 {
@@ -309,7 +379,8 @@ bool Builder::build_tlas()
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         barrier(cmd, kBuild, kWrite, kBuild, kRead);
         vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
-        barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
+        const VkPipelineStageFlags2 sorted = gpu.reorder != Reorder::None ? VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR : 0;
+        barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | sorted, kRead);
     });
 }
 
@@ -317,16 +388,17 @@ void Builder::clean_up()
 {
     for (VkAccelerationStructureKHR structure : loose) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (queries) vkDestroyQueryPool(gpu.device, queries, nullptr);
-    for (GpuBuffer* buffer : {&baked, &scratch, &loose_memory, &instances, &tlas_scratch}) buffer_destroy(gpu, *buffer);
+    for (GpuBuffer* buffer : {&baked, &scratch, &loose_memory, &instances, &tlas_scratch, &opacity_data, &opacity_list,
+                              &opacity_indices, &opacity_scratch}) buffer_destroy(gpu, *buffer);
 }
 
 }   // namespace
 
-bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out)
+bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, AccelOptions options)
 {
     const Clock::time_point start = Clock::now();
     AccelPlan plan;
-    if (!accel_plan(data, plan)) return false;
+    if (!accel_plan(data, plan, options.layout)) return false;
     Builder builder = {.gpu = gpu, .data = data, .model = model, .plan = plan, .out = out};
     builder.limits.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
     VkPhysicalDeviceProperties2 props = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &builder.limits};
@@ -336,7 +408,8 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
         log_error("acceleration structures: {} objects are more than this GPU can place", plan.instances.size());
         return false;
     }
-    const bool built = builder.describe() && builder.build_loose() && builder.compact() && builder.build_tlas();
+    const bool built = builder.describe() && (!options.micromaps || !gpu.micromaps || builder.build_micromap()) &&
+                       builder.build_loose() && builder.compact() && builder.build_tlas();
     builder.clean_up();
     if (!built) {
         accel_destroy(gpu, out);
@@ -354,7 +427,7 @@ void accel_destroy(Gpu& gpu, SceneAccel& accel)
 {
     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
-    buffer_destroy(gpu, accel.tlas_memory);
-    buffer_destroy(gpu, accel.blas_memory);
+    if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);
+    for (GpuBuffer* buffer : {&accel.tlas_memory, &accel.blas_memory, &accel.micromap_memory}) buffer_destroy(gpu, *buffer);
     accel = {};
 }

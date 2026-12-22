@@ -5,6 +5,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 what is
 // declared here.
+import compact;
 import environment;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 import pbr;
@@ -25,10 +26,12 @@ struct PathFrame {
     float4 to_sun;              // xyz: unit vector, w: the sun's apparent radius, as a tangent
     float4 sun_light;           // rgb: light arriving from the sun, w: strength of the environment
     uint4 options;              // x: bounces, y: seed, z: deliberate mistake, w: 1 = furnace
-    float4 limits;              // x: most light one path may bring, 0 = no limit
+    float4 limits;              // x: most light one path may bring, 0 = no limit; y: for pathfast.slang
     SceneRef scene;
     PathCounters* counters;     // also puts the four-component members of `environment` where Vulkan
     EnvironmentRef environment; //   wants them: at multiples of 16 bytes, 24 bytes into it
+    CompactTriangle* triangles; // for pathfast.slang only
+    uint* first_triangles;
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {

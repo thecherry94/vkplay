@@ -1,6 +1,7 @@
 // Packing the scene's data and reading it back: by the C++ code, and by the
 // shaders' own code (translated to C++). And that damaged data is refused
 // before a shader can follow a wrong number out of a buffer.
+#include "base/compact_triangles.h"
 #include "base/mesh_order.h"
 #include "base/model.h"
 #include "base/tests/test_accel_scenes.h"
@@ -185,6 +186,7 @@ void shader_reads_the_same(const char* name, const ModelData& data)
         const int textures[] = {m.tex_base_color, m.tex_metal_rough, m.tex_normal, m.tex_occlusion};
         for (int t = 0; t < 4; ++t) CHECK(r.textures[t] == static_cast<float>(textures[t] + 1));
         CHECK(r.more.x == static_cast<float>(m.tex_emissive + 1));
+        CHECK(r.more.y == static_cast<float>(pack_texture_sizes(data, m)));
     }
 
     // Normals stay upright on their surface under every transform: the turned

@@ -25,12 +25,14 @@ public struct StoredInstance {
     public float2 uv_offset, uv_step;
 };
 
-// Sixteen numbers of 16 bits: floats, except for the textures' numbers.
+// Sixteen numbers of 16 bits: floats, except for the textures' numbers. And
+// how large the textures are, for rays that choose a mip level.
 public struct StoredMaterial {
     public uint base_color_rg, base_color_b_cutoff;
     public uint emissive_rg, emissive_b_normal_scale;
     public uint metallic_roughness, occlusion_base_texture;
     public uint metal_rough_normal_texture, occlusion_emissive_texture;
+    public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
 // book-end: stored
 
@@ -57,7 +59,7 @@ public struct Material {
     public float4 emissive_metallic;
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
-    public uint4 more;                 // emissive texture
+    public uint4 more;                 // emissive texture, texture_sizes
 };
 
 public struct Instance {
@@ -170,7 +172,7 @@ public Material load_material(StoredMaterial* stored)
     m.params = float4(metallic_roughness.y, blue_scale.y, halves(s.occlusion_base_texture).x, blue_cutoff.y);
     m.textures = uint4(s.occlusion_base_texture >> 16, s.metal_rough_normal_texture & 0xffff,
                        s.metal_rough_normal_texture >> 16, s.occlusion_emissive_texture & 0xffff);
-    m.more = uint4(s.occlusion_emissive_texture >> 16, 0, 0, 0);
+    m.more = uint4(s.occlusion_emissive_texture >> 16, s.texture_sizes, 0, 0);
     return m;
 }
 // book-end: material

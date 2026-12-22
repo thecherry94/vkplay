@@ -13,6 +13,7 @@
 //   --samples <n>      per pixel or probe (default 256)
 //   --size <W>x<H>     default 128x128
 //   --bounces <n>      default 0: no limit
+//   --allowance <share>   compare: relative difference not held against the picture (0.0001)
 //   --light sun+sky | sky | dark | white      default sun+sky (the renderer's); white: uniform light of 1
 //   --multi-scatter none | kulla-conty | turquin | renderer
 //   --mistake <n>      make this one on purpose
@@ -38,6 +39,7 @@ using namespace ref;
 namespace {
 
 struct Arguments {
+    double allowance = kAllowance;
     std::vector<std::string> plain;
     Settings settings;
     View view;
@@ -73,6 +75,8 @@ bool parse(int argc, char** argv, Arguments& a)
             const size_t x = value.find('x');
             ok = x != std::string::npos && number(value.substr(0, x), a.view.width) && number(value.substr(x + 1), a.view.height) &&
                  a.view.width > 0 && a.view.height > 0 && a.view.width <= 4096 && a.view.height <= 4096;
+        } else if (arg == "--allowance") {
+            ok = number(value, a.allowance);
         } else if (arg == "--bounces") {
             ok = number(value, a.settings.bounces);
         } else if (arg == "--light") {
@@ -135,7 +139,7 @@ int run_compare(const Arguments& a)
     } else if (!reference_read(path_from_text(a.plain[2]), reference)) {
         return 1;
     }
-    const Comparison c = compare(picture, reference);
+    const Comparison c = compare(picture, reference, 8, a.allowance);
     print(c);
     return c.same ? 0 : 1;
 }

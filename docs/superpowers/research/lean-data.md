@@ -110,11 +110,12 @@ from.
 
 ### Materials and objects
 
-A material takes 32 bytes instead of 80: sixteen numbers of 16 bits. An
+A material takes 36 bytes instead of 80: sixteen numbers of 16 bits, and
+the sizes of its textures for rays that choose a mip level. An
 object takes 80 instead of 144: the matrix without its constant last row,
 and no matrix for normals, which three cross products give
 (`scene_data.slang#normal-matrix`). There are only a hundred of each; the
-gain is not the memory but that a hit has 112 bytes to read here instead of 224.
+gain is not the memory but that a hit has 116 bytes to read here instead of 224.
 
 ### The encoder and the file format
 
@@ -168,7 +169,7 @@ rough; the same runs were repeated three times.
 | textures | 362.7 MiB | 90.7 MiB |
 | vertices | 8.81 MiB | 4.42 MiB, 2.20 of it positions |
 | indices | 3.00 MiB | 3.00 MiB |
-| materials (26) | 2080 bytes | 832 bytes |
+| materials (26) | 2080 bytes | 936 bytes |
 | objects (103) | 14,832 bytes | 8240 bytes |
 | loading, CPU | about 190 ms | about 115 ms (88 loading, 14 ordering, 13 packing) |
 | first start with a model | the same | 8 to 11 s (Damaged Helmet 1.6 to 1.9 s) |
@@ -206,6 +207,9 @@ applies to that part.
   (0, 255, 1 in the file, up to 40 % of the picture). With z rebuilt they
   point outwards. A check of 16 points in every triangle showed that the
   filler between the pieces is never looked at.
+- Opacity micromaps, written at the same time on another branch, read alpha
+  from the plain pixels, which a baked texture no longer has. They now unpack
+  the compressed texture, so they judge the very texels the shader reads.
 - `f16tof32` unpacks the materials' numbers. slangc turns it into types of
   16 bits, which are a feature the device has to be asked for, and we do not
   ask. Neither the compiler nor `spirv-val` minds. `unpackHalf2x16ToFloat`

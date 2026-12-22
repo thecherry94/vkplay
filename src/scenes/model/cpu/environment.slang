@@ -34,6 +34,11 @@ public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
     return s;
 }
 
+public EnvironmentSample environment_choose(EnvironmentRef e, float2 u)
+{
+    return environment_sample(e, u);
+}
+
 public float environment_pdf(EnvironmentRef e, float3 direction)
 {
     return 1 / (4 * 3.14159265358979);

@@ -215,7 +215,20 @@ sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
 GAP: the same on the Intel GPU.
 
-GAP: GPU time of the pass `upscale`, and of a whole frame at 0.5, 0.67 and 1.
+GPU time in milliseconds (median of 200 frames, the dyer's court at 1920x1080
+with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
+
+| | G-buffer | Light | Upscaling | Frame |
+|---|---|---|---|---|
+| no upscaler | 0.81 | 1.27 |  | 2.17 |
+| ours, full size | 0.84 | 1.39 | 0.60 | 2.94 |
+| ours, half | 0.48 | 0.34 | 0.49 | 1.45 |
+| DLSS, full size | 1.25 | 1.38 | 1.92 | 4.68 |
+| DLSS, quality (1280x720) | 0.89 | 0.63 | 1.84 | 3.54 |
+| DLSS, performance (960x540) | 0.73 | 0.40 | 2.32 | 3.52 |
+
+Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
+more than it saves; with path-traced light it is the other way round.
 
 GAP: figures: the rails and the wall without, with, and at half size; the
 trail of mistake 42.
@@ -250,11 +263,15 @@ size the neighbourhood reaches twice as far into the wall. The simulated
 world has no ropes and did not show it. It is not solved: the limits of the
 tests `taa_moving_*` say what is, and DLSS does not have the problem.
 
-**A test that could not fail.** Mistake 43 keeps the history after a cut, and
-the first real run did not notice: the picture was the right one, bit for
-bit. The test's camera jumped 10 cm upwards as well as turning, so every
-depth differed, and the depth test threw the old picture away by itself. Now
-the camera only turns, and the mistake is up to 122 steps wrong.
+**The wrong culprit.** Mistake 43 keeps the history after a cut, and the test
+for it failed on the first real run: "no difference found". The camera also
+jumped 10 cm upwards in that test, so the explanation seemed clear: every depth
+differs, the depth test throws the old picture away, the mistake cannot show.
+The jump was changed, the test failed again. Only then were the two pictures
+of the *first* test compared: they had differed by up to 110 steps all along.
+The test waited for the word "differ", and `cmake -E compare_files` prints
+nothing; it only returns 1. An explanation that sounds right is still a guess
+until the thing it explains has been looked at.
 
 ## Further reading
 

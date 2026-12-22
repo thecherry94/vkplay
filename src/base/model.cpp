@@ -1,5 +1,6 @@
 #include "base/model.h"
 
+#include "base/compact_triangles.h"
 #include "base/log.h"
 #include "base/upload.h"
 
@@ -81,6 +82,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
+            .texture_sizes = pack_texture_sizes(data, m),
         });
     }
     return materials;
