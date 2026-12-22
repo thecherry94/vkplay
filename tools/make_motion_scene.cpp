@@ -1,6 +1,8 @@
 // Writes the two test scenes for moving pictures, <dir>/motion_scene.gltf and
 // <dir>/moving_scene.gltf, each with its .bin.
 //   make_motion_scene <dir>
+//   make_motion_scene <dir> --crowd <count>   only crowd.*: so many turning things in rows that
+//                                             rise and sink; for measuring, not committed
 // In metres; the camera of the tests stands at about (0, 1.2, 1.5) and looks
 // along -Z. In motion_scene only the camera moves:
 //   ground  12 x 12 at y = 0, a texture with detail at every scale
@@ -23,7 +25,9 @@
 #include <stb_image_write.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -234,15 +238,74 @@ bool write_moving_scene(const std::filesystem::path& dir)
     return finish_scene(dir, "moving_scene", json);
 }
 
+// Boxes and balls in a square, 10 x 10. Each row is a node that rises and
+// sinks; each thing in it turns by itself.
+bool write_crowd(const std::filesystem::path& dir, int count)
+{
+    begin_scene();
+    const int side = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count))));
+    const float space = 10.0f / static_cast<float>(side), middle = static_cast<float>(side - 1) * 0.5f;
+    add_mesh(box(glm::vec3(space * 0.5f)), 2);
+    add_mesh(mesh_sphere(space * 0.3f, 24, 12), 3);
+
+    // Node 0 is the ground, 1 to `side` are the rows, then come the things.
+    std::string roots = "0", rows, things, channels;
+    for (int row = 0; row < side; ++row) {
+        std::string children;
+        for (int i = row * side; i < std::min((row + 1) * side, count); ++i) {
+            children += std::format("{}{}", children.empty() ? "" : ", ", 1 + side + i);
+            things += std::format(",\n    {{\"mesh\": {}, \"translation\": [{}, 0, {}]}}", 2 + (i % side + row) % 2,
+                                  (static_cast<float>(i % side) - middle) * space, (static_cast<float>(row) - middle) * space);
+            channels += std::format("      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}},\n", i % 2, 1 + side + i);
+        }
+        roots += std::format(", {}", 1 + row);
+        rows += std::format(",\n    {{\"name\": \"row\"{}}}", children.empty() ? "" : ", \"children\": [" + children + "]");
+        channels += std::format("      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"translation\"}}}}{}\n", 2 + row % 3, 1 + row,
+                                row + 1 < side ? "," : "");
+    }
+    std::string json = std::format(R"({{
+  "asset": {{"version": "2.0", "generator": "vkplay tools/make_motion_scene"}},
+  "scene": 0,
+  "scenes": [{{"nodes": [{}]}}],
+  "nodes": [
+    {{"name": "ground", "mesh": 0}}{}{}
+  ],
+)", roots, rows, things);
+    json += R"(  "materials": [
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "wall", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "box", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 0.6}},
+    {"name": "ball", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 0.3}}
+  ],
+  "textures": [{"source": 0}, {"source": 1}],
+)" + add_pictures();
+
+    const float half = 0.70710678f, low = space * 0.5f, high = space * 1.5f, mean = space;
+    const int seconds = add_floats({0, 1, 2, 3, 4}, 1);
+    const int left = add_floats({0, 0, 0, 1, 0, half, 0, half, 0, 1, 0, 0, 0, half, 0, -half, 0, 0, 0, -1}, 4);
+    const int right = add_floats({0, 0, 0, 1, half, 0, 0, half, 1, 0, 0, 0, half, 0, 0, -half, 0, 0, 0, -1}, 4);
+    std::string samplers = std::format("{{\"input\": {0}, \"output\": {1}}}, {{\"input\": {0}, \"output\": {2}}}", seconds, left, right);
+    for (const std::vector<float>& height : {std::vector<float>{0, low, 0, 0, mean, 0, 0, high, 0, 0, mean, 0, 0, low, 0},
+                                             std::vector<float>{0, mean, 0, 0, high, 0, 0, mean, 0, 0, low, 0, 0, mean, 0},
+                                             std::vector<float>{0, high, 0, 0, mean, 0, 0, low, 0, 0, mean, 0, 0, high, 0}}) {
+        samplers += std::format(", {{\"input\": {}, \"output\": {}}}", seconds, add_floats(height, 3));
+    }
+    json += "  \"animations\": [{\n    \"samplers\": [" + samplers + "],\n    \"channels\": [\n" + channels + "    ]\n  }],\n";
+    return finish_scene(dir, "crowd", json);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 2) {
-        std::printf("usage: make_motion_scene <dir>\n");
+    const bool crowd = argc == 4 && std::strcmp(argv[2], "--crowd") == 0;
+    const int count = crowd ? std::atoi(argv[3]) : 0;
+    if (argc != 2 && (count < 1 || count > 100000)) {
+        std::printf("usage: make_motion_scene <dir> [--crowd <count, up to 100000>]\n");
         return 2;
     }
     const std::filesystem::path dir = argv[1];
+    if (crowd) return write_crowd(dir, count) ? 0 : 1;
     if (!write_moving_scene(dir)) return 1;
 
     begin_scene();
