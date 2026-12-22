@@ -14,12 +14,16 @@
 //                           8-bit colours and roughness keep them
 //     --frames N            pictures to calculate; the last one counts
 //     --path <rule>         the camera's movement, as for vkplay
+//     --paths N             paths per pixel instead of one, which no GPU has time for: tells how much of what
+//                           is wrong with a picture is noise, that better paths could take away, and how
+//                           much is left to the filter
 //     --truth N             judge the last picture: N more are calculated of
 //                           the same view and averaged without a filter
 //     --truth-file <f.pfm>  keeps that average for the next time
 //     --at-most E           fail if the last picture is further than E from it
 //     --mean-within S       fail if its mean light is off by more than this share
 //     --out <f.pfm|f.png>   writes the last picture
+//     --before <f.pfm|f.png>   and the one before it, to see what changes from one to the next
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -69,6 +73,7 @@ struct Settings {
     DenoiserSettings denoiser;
     FogSettings fog;
     bool denoise = true, add_up = false, jitter = false;
+    uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
 };
@@ -101,7 +106,9 @@ public:
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, const Settings& s)
     {
         draw_gbuffer(pose, before, since_cut, s);
-        trace(since_cut, s);
+        std::swap(mirror_place, past_mirror_place);
+        std::swap(mirror_normals, past_mirror_normals);
+        trace_all(since_cut, s);
         in_sum_ = s.add_up ? in_sum_ + 1 : 0;
         if (s.denoise && !s.add_up) {
             const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
@@ -190,6 +197,28 @@ private:
         emission_ = hdr;
     }
 
+    // The mean light of paths_per_pixel paths; all else is the last one's.
+    void trace_all(uint32_t frame, Settings s)
+    {
+        std::vector<glm::vec4> sums[2];
+        for (uint32_t i = 0; i < s.paths_per_pixel; ++i, s.paths.seed += 0x10001) {
+            trace(frame, s);
+            if (s.paths_per_pixel == 1) return;
+            const CpuImage* const images[2] = {&diffuse_light, &specular_light};
+            for (int k = 0; k < 2; ++k) {
+                sums[k].resize(images[k]->pixels.size());
+                for (size_t j = 0; j < sums[k].size(); ++j) sums[k][j] += images[k]->pixels[j];
+            }
+        }
+        CpuImage* const images[2] = {&diffuse_light, &specular_light};
+        for (int k = 0; k < 2; ++k) {
+            for (size_t j = 0; j < sums[k].size(); ++j) {
+                images[k]->pixels[j] = glm::vec4(glm::vec3(sums[k][j]) / static_cast<float>(s.paths_per_pixel), images[k]->pixels[j].a);
+            }
+            images[k]->store();
+        }
+    }
+
     void trace(uint32_t frame, const Settings& settings)
     {
         RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
@@ -203,8 +232,6 @@ private:
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         };
         frame_.paths.lights.candidates = s.light_candidates;
-        std::swap(mirror_place, past_mirror_place);
-        std::swap(mirror_normals, past_mirror_normals);
         for (const CpuEntry entry : {cs_paths, cs_mirrors}) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {}, my_rays = 0;
@@ -289,6 +316,14 @@ bool write(const std::string& file, const std::vector<glm::dvec3>& light, VkExte
     return write_png(file, extent.width, extent.height, rgba.data());
 }
 
+// What the renderer shows now.
+std::vector<glm::dvec3> light_of(const Renderer& renderer, const Settings& settings)
+{
+    std::vector<glm::dvec3> light;
+    for (const glm::vec4& c : settings.add_up ? renderer.sum.pixels : renderer.hdr.pixels) light.push_back(glm::dvec3(c) / static_cast<double>(c.a));
+    return light;
+}
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -320,10 +355,10 @@ int main(int argc, char** argv)
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
     VkExtent2D extent = {160, 90};
     CameraPath path;
-    uint32_t frames = 1, truth_count = 0;
+    uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1;
     double at_most = 0, mean_within = 0;
     bool exact = false;
-    std::string truth_file, out, environment_file;
+    std::string truth_file, out, out_before, environment_file;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         char name[32] = {}, end = 0;
@@ -338,11 +373,13 @@ int main(int argc, char** argv)
         } else if (option == "--path") {
             if (!parse_camera_path(value, path)) return usage("bad path");
         } else if (option == "--frames") frames = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
+        else if (option == "--paths") paths_per_pixel = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth") truth_count = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
         else if (option == "--out") out = value;
+        else if (option == "--before") out_before = value;
         else if (option == "--fov") start.fov_y = static_cast<float>(std::clamp(std::atof(value.c_str()), 1.0, 120.0));
         else if (option == "--environment") environment_file = value;
         else if (option == "--exact") exact = value == "1";
@@ -375,6 +412,7 @@ int main(int argc, char** argv)
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
+        .paths_per_pixel = paths_per_pixel,
         .exact = exact,
         .view = count("view"),
     };
@@ -394,11 +432,11 @@ int main(int argc, char** argv)
             since_cut = 0;
             before = pose;
         }
+        if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
         renderer.draw(pose, before, since_cut++, settings);
         before = pose;
     }
-    std::vector<glm::dvec3> picture;
-    for (const glm::vec4& c : settings.add_up ? renderer.sum.pixels : renderer.hdr.pixels) picture.push_back(glm::dvec3(c) / static_cast<double>(c.a));
+    const std::vector<glm::dvec3> picture = light_of(renderer, settings);
     const glm::dvec3 mean = mean_of(picture);
     std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u rays cut off, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
