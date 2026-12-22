@@ -9,6 +9,7 @@ add_library(vkplay_base STATIC
     camera.cpp
     compute.cpp
     display_image.cpp
+    environment.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
@@ -75,13 +76,21 @@ add_executable(test_accel_plan tests/test_accel_plan.cpp)
 target_link_libraries(test_accel_plan PRIVATE vkplay_base)
 add_test(NAME accel_plan COMMAND test_accel_plan)
 
+# CPU only. Reads sky.slang to compare it with the C++ copy, and the
+# downloaded photographs if they are there.
+add_executable(test_environment tests/test_environment.cpp)
+target_link_libraries(test_environment PRIVATE vkplay_base)
+target_compile_definitions(test_environment PRIVATE SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_test(NAME environment COMMAND test_environment ${TEST_OUT}/runs/environment)
+set_tests_properties(environment PROPERTIES TIMEOUT 240)
+
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
-    tests/test_accel_probe.slang)
+    tests/test_accel_probe.slang tests/test_environment_probe.slang)
 foreach(test accel pbr tonemap gbuffer)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
@@ -94,3 +103,12 @@ endforeach()
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
 set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_plan)
+
+# Only when the C++ copy of the same lookups is right.
+add_executable(test_environment_gpu tests/test_environment_gpu.cpp)
+target_link_libraries(test_environment_gpu PRIVATE vkplay_base)
+add_dependencies(test_environment_gpu base_test_shaders)
+add_test(NAME gpu_environment COMMAND test_environment_gpu)
+set_tests_properties(environment PROPERTIES FIXTURES_SETUP environment)
+set_tests_properties(gpu_environment PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
+    FIXTURES_REQUIRED environment WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
