@@ -1,0 +1,231 @@
+# Light from everywhere
+
+## Why
+
+Outdoors, light does not come from the sun alone. The whole sky shines, and
+in a photograph of a real place every wall and cloud does too. A path tracer
+has to ask, at every point it reaches: how much light arrives here from all
+those directions?
+
+It can only try some. Trying them blindly works for an even sky and fails
+for a sky with a sun in it. In our test photograph the 100 strongest cells
+of 524 288 hold 56.9 % of all light. A floor under it lit by 300 000
+directions chosen evenly came out at 2.63; the right value is 5.46. The sun
+had hardly been hit.
+
+## The idea
+
+Store the light from all directions as one picture, wrapped around the world
+like a map around a globe. Then choose directions from the picture so that
+bright places come up often and dark ones rarely.
+
+Choosing unevenly would make bright places count too much, so each sample is
+divided by its chance of being chosen. A place ten times as likely counts a
+tenth each time. The average comes out right for any way of choosing, as
+long as everything that shines has some chance. Choosing well only makes the
+result settle sooner.
+
+## The details
+
+**Which way is where.** The picture is twice as wide as high. The top edge
+is straight up (+Y), the bottom edge straight down. The centre is −Z, where
+a camera with yaw 0 looks; three quarters of the way to the right is +X, on
+that camera's right hand, so writing in a photograph is not mirrored. The
+left and right edges meet at +Z.
+
+**A pixel is not a pixel.** Rows near the top cover much less of the sphere
+than rows at the horizon. In a picture of 512 rows, a texel of the first row
+covers 326 times less than one at the horizon. A texel's chance must follow
+the light that comes through it: brightness times solid angle.
+
+**Between the texels.** Light is interpolated between texel centres;
+otherwise the photograph behind the scene would show squares of 0.35
+degrees. But then a bright texel also shines into the cells around it. If the
+chance came from the texel alone, a black cell beside the sun would have
+light and no chance, and that light would be lost. So a cell's weight is the
+*interpolated* light integrated over the cell, which can be done exactly:
+the average along a row is 1/8 of the left neighbour, 3/4 of the texel and
+1/8 of the right one, and across rows a small formula takes the changing
+solid angle into account. The chance is above zero wherever there is light.
+Inside a cell all directions are equally likely while the light varies a
+little; that is the noise that remains.
+
+**The poles.** The usual way chooses a point of the flat picture and
+converts its chance by dividing by the sine of the angle from the pole,
+which goes to zero there. We avoid the division. Within a row, the height y
+is chosen evenly, and equal steps of height are equal areas on a sphere
+(Archimedes). Every direction in a cell then has the same chance per solid
+angle, one number, stored beside the colour.
+
+One trap is left. Near the pole y is almost 1, and the distance from the
+axis computed as √(1 − y²) has lost most of its digits. The table therefore
+stores sin² and cos² of half the angle for every row edge. Both are chosen
+between linearly, y is their difference, and the distance is 2√(sin² · cos²),
+exact at both ends.
+
+**Choosing in one step.** An alias table has as many slots as items, all
+equally likely. A slot belongs to one item up to a threshold and to one other
+item above it. The large items fill what the small ones leave over. One
+random number picks the slot, and its remaining digits decide between the
+two. There is no search and no loop, however large the picture. One table
+chooses the row, one per row the column. What is left of each random number
+then picks the place inside the cell.
+
+A 32-bit random number has 24 useful digits. A picture of 1024 columns uses
+10, which leaves 14 for the threshold and the place. This is why the width
+is limited to 8192.
+
+**The sun in a photograph** is kept as it is. In our clear sky the brightest
+texel is 71 923, the average 0.87. Many renderers cut such values off to
+avoid white specks; that darkens every picture lit by the file, and a
+reference may not do it. Only values above a billion are refused, as damage.
+The scene's own sun has to be switched off with such a photograph, or there
+are two.
+
+**Files are not trusted.** `stb_image` reads the file, but carries on with
+zeros when it ends early: a file cut in half would load with a black lower
+half. We hand it the bytes through a function that notices when more is
+asked for than exists. The size is checked before memory is allocated.
+
+**No way out of the table.** On a GPU a wrong index can reset the driver.
+Every index is limited as a whole number just before use, because "not a
+number" passes through ordinary comparisons in unexpected ways. The lookup
+decides on the bits of the number instead.
+
+**Two layouts for one struct.** The struct with the three addresses takes 64
+bytes in push constants and uniform buffers. Read through an address, the
+same struct has 56, because the shader compiler packs it more tightly there.
+Our C++ version is the 64-byte one.
+
+## In our code
+
+The weights and the alias tables:
+
+{{code: src/base/environment.cpp#weights}}
+
+{{code: src/base/environment.cpp#alias}}
+
+The lookup and the choice of a direction, in the shader:
+
+{{code: src/base/shaders/environment.slang#light}}
+
+{{code: src/base/shaders/environment.slang#sample}}
+
+The computed sky, so that both renderers show the same one:
+
+{{code: src/base/environment.cpp#sky}}
+
+## Checking it
+
+A copy of the shader's lookups in C++ is tested on the CPU
+(`environment`), and the GPU test (`gpu_environment`) compares the shader
+with the copy.
+
+**The tables.** For each picture the chances sum to 1 within 4 · 10⁻⁸, and
+what the alias tables really do differs from the stored chance by at most
+1.6 · 10⁻⁸.
+
+**All light.** 300 000 samples each, against the exact sum:
+
+| Picture | Exact | Estimate |
+|---------|-------|----------|
+| computed sky | 4.80725 | 4.80731 ± 0.00009 |
+| the same light everywhere | 6.97622 | 6.97622 |
+| noise over five orders of magnitude | 368.19 | 368.32 ± 0.46 |
+| one bright texel | 530.1 | 529.5 ± 1.0 |
+| one bright texel at the top pole | 29.93 | 29.97 ± 0.07 |
+| clear sky with sun, photograph | 10.882 | 10.870 ± 0.010 |
+| living room, photograph | 9.1002 | 9.1007 ± 0.0008 |
+
+A black picture has no brightness to follow. All directions are then
+equally likely, and the light is 0.
+
+**The distribution.** A million samples are counted per cell and compared
+with the light in each cell, integrated separately. The chi-square test says
+how far the counts are from chance: 1.0 standard deviations for the noise
+picture, 0.1 for the pole. Up to 4 are allowed.
+
+**What it brings.** Noise of a single sample, as a multiple of the value, for
+a white floor facing up:
+
+| Light | directions chosen evenly | by brightness |
+|-------|--------------------------|---------------|
+| computed sky | 1.2 | 0.96 |
+| living room | 1.7 | 1.35 |
+| clear sky with sun | about 250 | 0.90 |
+
+Halving noise takes four times the samples. For the sunny sky, choosing by
+brightness saves a factor of (250 / 0.9)², about 77 000. The 250 is itself
+a rough number, since it depends on how often the sun happened to be hit.
+
+**The sky.** The picture of 1024 × 512 texels is at most 0.012 off the
+formula, at the lower edge of the soft horizon, and holds the same light to
+about 1 part in 100 000. The formula exists in the shader and in C++; the test
+compares the two texts character by character.
+
+**Files.** Two small files, cut off at every possible length: all refused. Of
+3000 damaged ones, 1650 could still be read, and lookups in them stayed
+inside the tables.
+
+**Mistakes made on purpose.**
+
+Seventeen on the CPU, one at a time; sixteen
+were caught. Some of them:
+
+| Mistake | How it showed |
+|---------|---------------|
+| rows weighted without their solid angle | chances sum to 0.68 for the sky |
+| a cell's weight ignores its neighbours | light of the single texel is lost |
+| above and below swapped in the row formula | only pictures with strong contrast notice |
+| picture mirrored, lookup and choice alike | only the test of the directions notices |
+| height within a row chosen evenly by angle | single texel at the pole, evenness within cells |
+| random number not rescaled after the slot is chosen | evenness within cells |
+| no wrap at the left edge | noise and the texels in the corners |
+| files cut off are accepted | 2336 of the shortened files load |
+
+The one that passed was a missing index limit in `environment_pdf`. The
+step before it already keeps the position below 1, so the limit is a second
+lock on the same door. With both removed the test fails.
+
+**On the GPU.** To be measured: *(GPU numbers missing: results of
+`gpu_environment` on both GPUs; time per lookup.)* Before that, the shader was
+translated to C++ by the shader compiler and run on the CPU through the same
+comparison: directions agree to 1.2 · 10⁻⁷ in 262 144 queries. That proves
+the text of the shader, not the driver's sine and arctangent.
+
+Pictures: *(figure missing: the photographs as backgrounds, once the path
+tracer draws them.)*
+
+## What went wrong
+
+**Noise that hides itself.** Both ways of choosing must give the same light
+on the floor, within four standard errors. For the sunny photograph the
+evenly chosen directions gave 2.63 and the others 5.46, less than half, and
+the test passed. That is correct: with 300 000 samples the error of the even
+way is about 2.5. But it means this comparison proves nothing for that
+picture. The proof there is the sum over all texels, 10.882 against 10.870.
+More generally, an estimate that has missed the sun does not know it, and
+its own error estimate is too small as well.
+
+**A layout that depends on the reader.** Before writing the C++ struct we
+compiled a small shader to look at the offsets. The same struct had `size` at
+byte 32 in push constants and at byte 24 behind an address. With one C++ struct for
+both, one of them would have read a wrong size, and with it addressed
+memory outside the tables.
+
+**A lock on a wall.** The alias table had a special case for items of weight
+zero left over by rounding. Removing it broke no test, so we wrote one with
+5000 pictures made for the case, and it still broke nothing. The case cannot happen: while
+an item of weight zero waits, the large items together have a whole slot to
+give, and rounding errors are a million times smaller than that. The special
+case is gone, the test stayed. It fails when the table is built wrongly.
+
+## Further reading
+
+- *Physically Based Rendering*, 4th edition, sections 12.5 (infinite area
+  lights) and A.1 (the alias method)
+- Michael Vose, *A Linear Algorithm for Generating Random Numbers with a
+  Given Distribution*, 1991
+- Greg Ward, *Real Pixels*, in Graphics Gems II, 1991: the .hdr format
+- [Poly Haven](https://polyhaven.com): the photographs, free for any
+  use (CC0)

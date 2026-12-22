@@ -37,3 +37,7 @@
 2. [The G-buffer](03-first-rays/02-g-buffer.md)
 3. [Shadows, and how to prove them right](03-first-rays/03-shadows-and-proof.md)
 4. [Even motion](03-first-rays/04-even-motion.md)
+
+## Part 4 — Path tracing
+
+1. [Light from everywhere](04-path-tracing/01-light-from-everywhere.md)
