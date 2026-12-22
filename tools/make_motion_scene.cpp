@@ -5,6 +5,9 @@
 //   make_motion_scene <dir> --crowd <count> [--still]
 //                                  only crowd.*: so many turning things in rows that rise and
 //                                  sink, or the same without animation; for measuring, not committed
+//   make_motion_scene <dir> --figures <count> [--still]
+//                                  only figures.*: so many columns of 4900 triangles, about what a
+//                                  simple figure has, each bent by joints of its own, or none bent
 // In metres; the camera of the tests stands at about (0, 1.2, 1.5) and looks
 // along -Z. In motion_scene only the camera moves:
 //   ground  12 x 12 at y = 0, a texture with detail at every scale
@@ -369,7 +372,7 @@ void add_sheet(SkinMesh& out, int across, int up, const At& at)
     }
 }
 
-SkinMesh column()
+SkinMesh column(int around = 24, int up = 32)
 {
     constexpr double kHeight = 1.6, kRadius = 0.2, kPi = 3.14159265358979;
     SkinMesh out;
@@ -378,13 +381,13 @@ SkinMesh column()
         const double upper = glm::clamp((y - 0.6) / 0.4, 0.0, 1.0);
         return glm::dvec4(1 - upper, upper, 0, 0);
     };
-    add_sheet(out, 24, 32, [&](double u, double v) {
+    add_sheet(out, around, up, [&](double u, double v) {
         const double angle = 2 * kPi * u;        // seen from outside, u grows to the right
         const glm::dvec3 n(std::cos(angle), 0, -std::sin(angle));
         out.mesh.vertices.push_back({.position = glm::dvec3(n.x * kRadius, v * kHeight, n.z * kRadius), .normal = n, .uv = {u * 2, (1 - v) * 2.6}});
         out.weights.push_back(weights(v * kHeight));
     });
-    add_sheet(out, 24, 1, [&](double u, double v) {      // the lid
+    add_sheet(out, around, 1, [&](double u, double v) {  // the lid
         const double angle = 2 * kPi * u, r = kRadius * (1 - v);
         out.mesh.vertices.push_back({.position = glm::dvec3(std::cos(angle) * r, kHeight, -std::sin(angle) * r), .normal = {0, 1, 0}, .uv = {u * 2, v * 0.3}});
         out.weights.push_back(weights(kHeight));
@@ -504,6 +507,59 @@ bool write_skin_scenes(const std::filesystem::path& dir)
     return true;
 }
 
+// A crowd of columns in a square, 10 x 10. One mesh, but each has a skin, joints
+// and so vertices of its own.
+bool write_figures(const std::filesystem::path& dir, int count, bool still)
+{
+    begin_scene();
+    const SkinMesh figure = column(48, 50);
+    std::vector<uint8_t> numbers;
+    std::vector<float> weights;
+    for (const glm::dvec4& w : figure.weights) {
+        numbers.insert(numbers.end(), {0, 1, 0, 0});
+        weights.insert(weights.end(), {static_cast<float>(w.x), static_cast<float>(w.y), 0, 0});
+    }
+    const int j = add_accessor(add_view(numbers.data(), numbers.size()), numbers.size() / 4, "VEC4", 5121);
+    add_mesh(figure.mesh, 2, std::format(", \"JOINTS_0\": {}, \"WEIGHTS_0\": {}", j, add_floats(weights, 4)));
+    std::vector<float> matrices = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -0.8f, 0, 1};
+    const int inverse = add_accessor(add_view(matrices.data(), matrices.size() * 4), 2, "MAT4", 5126);
+
+    const int side = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count))));
+    const double space = 10.0 / side;
+    std::string roots = "0", nodes = "    {\"name\": \"ground\", \"mesh\": 0}", skins, samplers, channels;
+    for (int i = 0; i < count; ++i) {
+        const int node = 1 + 3 * i;
+        nodes += std::format(",\n    {{\"mesh\": 2, \"skin\": {}}}, {{\"translation\": [{}, 0, {}], \"children\": [{}]}}, {{\"translation\": [0, 0.8, 0]}}", i,
+                             (i % side + 0.5) * space - 5, (i / side + 0.5) * space - 5, node + 2);
+        roots += std::format(", {}, {}", node, node + 1);
+        skins += std::format("{}\n    {{\"joints\": [{}, {}], \"inverseBindMatrices\": {}}}", i ? "," : "", node + 1, node + 2, inverse);
+        channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}}", i ? "," : "", i % 4, node + 2);
+    }
+    std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_motion_scene\"},\n  \"scene\": 0,\n";
+    json += "  \"scenes\": [{\"nodes\": [" + roots + "]}],\n  \"nodes\": [\n" + nodes + "\n  ],\n  \"skins\": [" + skins + "\n  ],\n";
+    json += R"(  "materials": [
+    {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "wall", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "figure", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 0.6}}
+  ],
+  "textures": [{"source": 0}, {"source": 1}],
+)" + add_pictures();
+    if (!still) {
+        const int seconds = add_floats({0, 1, 2, 3, 4}, 1);
+        for (int k = 0; k < 4; ++k) {          // the same swing, begun at another moment or towards another side
+            std::vector<float> turned;
+            for (int key = 0; key < 5; ++key) {
+                constexpr double kBends[4] = {0, 60, 0, -60};
+                const double half = glm::radians(kBends[(key + k) % 4]) / 2;
+                turned.insert(turned.end(), {k % 2 ? static_cast<float>(std::sin(half)) : 0.0f, 0, k % 2 ? 0.0f : static_cast<float>(std::sin(half)), static_cast<float>(std::cos(half))});
+            }
+            samplers += std::format("{}{{\"input\": {}, \"output\": {}}}", k ? ", " : "", seconds, add_floats(turned, 4));
+        }
+        json += "  \"animations\": [{\n    \"samplers\": [" + samplers + "],\n    \"channels\": [" + channels + "\n    ]\n  }],\n";
+    }
+    return finish_scene(dir, "figures", json);
+}
+
 // Boxes and balls in a square, 10 x 10. Each row is a node that rises and
 // sinks; each thing in it turns by itself.
 bool write_crowd(const std::filesystem::path& dir, int count, bool still)
@@ -568,13 +624,15 @@ int main(int argc, char** argv)
 {
     const bool still = argc == 5 && std::strcmp(argv[4], "--still") == 0;
     const bool crowd = (argc == 4 || still) && std::strcmp(argv[2], "--crowd") == 0;
-    const int count = crowd ? std::atoi(argv[3]) : 0;
+    const bool figures = (argc == 4 || still) && std::strcmp(argv[2], "--figures") == 0;
+    const int count = crowd || figures ? std::atoi(argv[3]) : 0;
     if (argc != 2 && (count < 1 || count > 100000)) {
-        std::printf("usage: make_motion_scene <dir> [--crowd <count, up to 100000> [--still]]\n");
+        std::printf("usage: make_motion_scene <dir> [--crowd|--figures <count, up to 100000> [--still]]\n");
         return 2;
     }
     const std::filesystem::path dir = argv[1];
     if (crowd) return write_crowd(dir, count, still) ? 0 : 1;
+    if (figures) return write_figures(dir, count, still) ? 0 : 1;
     if (!write_moving_scene(dir) || !write_moving_lamps(dir) || !write_skin_scenes(dir)) return 1;
 
     begin_scene();
