@@ -32,7 +32,8 @@ struct RayScene {
     std::vector<Node> nodes;
 };
 
-RayScene ray_scene_build(const ModelData& model);
+// Of all instances, or of those from `first` up to `end`.
+RayScene ray_scene_build(const ModelData& model, uint32_t first = 0, uint32_t end = UINT32_MAX);
 
 // The nearest hit between t_min and t_max. Holes of masked materials are
 // open. `skip_backs`: one-sided triangles cannot be seen from behind.

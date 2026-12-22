@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -229,22 +230,59 @@ void check_flight(const RayScene& scene, const std::filesystem::path& file, cons
 
 namespace {
 
-// The still instances that a thing touches: edges of its triangles that pass through theirs.
-void touched(const ModelData& m, const RayScene& still, const NodeData& node, const glm::mat4& world, std::set<uint32_t>& by)
+using Touch = std::pair<uint32_t, uint32_t>;   // two instances, the smaller first
+
+// Edges of some triangles of `from` that pass through triangles of `others`,
+// another scene of the same model. Two bodies have to be asked both ways: a
+// thin rod through a large face cuts it, but no edge of the face cuts the rod.
+void crossings(const RayScene& from, const std::vector<uint32_t>& triangles, const RayScene& others, std::set<Touch>& out)
 {
     std::vector<RayHit> hits;
-    const MeshRange mesh = m.meshes[node.mesh];
-    for (uint32_t k = mesh.first_primitive; k < mesh.first_primitive + mesh.primitive_count; ++k) {
-        const Primitive& p = m.primitives[k];
-        const auto corner = [&](uint32_t at) { return vec3(world * glm::vec4(m.vertices[p.first_vertex + m.indices[p.first_index + at]].position, 1)); };
-        for (uint32_t i = 0; i < p.index_count; ++i) {
-            const vec3 a = corner(i), b = corner(i % 3 == 2 ? i - 2 : i + 1);
-            const float length = glm::length(b - a);
+    for (const uint32_t t : triangles) {
+        const RayTriangle& triangle = from.triangles[t];
+        const vec3 corners[] = {triangle.a, triangle.a + triangle.e1, triangle.a + triangle.e2};
+        for (int i = 0; i < 3; ++i) {
+            const vec3 along = corners[(i + 1) % 3] - corners[i];
+            const float length = glm::length(along);
             if (length < 1e-5f) continue;
-            ray_all(still, a, (b - a) / length, 0.0f, length, hits);
-            for (const RayHit& hit : hits) by.insert(still.triangles[hit.triangle].instance);
+            ray_all(others, corners[i], along / length, 0.0f, length, hits);
+            for (const RayHit& hit : hits) {
+                const uint32_t other = others.triangles[hit.triangle].instance;
+                if (other != triangle.instance) out.insert(std::minmax(triangle.instance, other));
+            }
         }
     }
+}
+
+std::vector<uint32_t> all_triangles(const RayScene& scene)
+{
+    std::vector<uint32_t> all(scene.triangles.size());
+    std::iota(all.begin(), all.end(), 0u);
+    return all;
+}
+
+struct Box {
+    vec3 lo = vec3(1e9f), hi = vec3(-1e9f);
+    void add(vec3 p) { lo = glm::min(lo, p), hi = glm::max(hi, p); }
+};
+// The triangles that reach into one of the boxes.
+std::vector<uint32_t> triangles_in(const RayScene& scene, const std::vector<Box>& boxes)
+{
+    std::vector<uint32_t> found;
+    for (uint32_t t = 0; t < scene.triangles.size(); ++t) {
+        const RayTriangle& r = scene.triangles[t];
+        Box own;
+        for (const vec3 p : {r.a, r.a + r.e1, r.a + r.e2}) own.add(p);
+        const auto meets = [&](const Box& b) { return glm::all(glm::lessThanEqual(own.lo, b.hi)) && glm::all(glm::greaterThanEqual(own.hi, b.lo)); };
+        if (std::any_of(boxes.begin(), boxes.end(), meets)) found.push_back(t);
+    }
+    return found;
+}
+
+bool glows(const ModelData& m, uint32_t instance)
+{
+    const vec3 glow = m.materials[m.primitives[m.instances[instance].primitive].material].emissive;
+    return std::max({glow.x, glow.y, glow.z}) > 0;
 }
 
 // book-begin: check-seam
@@ -274,10 +312,13 @@ void check_hanging(const RayScene& scene, const std::function<bool(const NodeDat
     for (size_t n = 0; n < m.nodes.size(); ++n) {
         if (!hangs(m.nodes[n])) continue;
         ++count;
-        std::set<uint32_t> instances;
+        const uint32_t first = m.nodes[n].first_instance;
+        const RayScene own = ray_scene_build(m, first, first + m.meshes[m.nodes[n].mesh].primitive_count);
+        std::set<Touch> touches;
+        crossings(own, all_triangles(own), scene, touches);
+        crossings(scene, triangles_in(scene, {{own.nodes[0].min, own.nodes[0].max}}), own, touches);
         std::set<size_t> others;
-        touched(m, scene, m.nodes[n], m.nodes[n].world, instances);
-        for (const uint32_t i : instances) others.insert(node_of[i]);
+        for (const Touch& touch : touches) others.insert({node_of[touch.first], node_of[touch.second]});
         others.erase(n);
         if (others.size() == 1) continue;
         std::string numbers;
@@ -317,17 +358,45 @@ std::pair<float, float> speed_and_turn(const ModelData& m, const std::vector<Nod
     return {fastest, widest};
 }
 
+// book-begin: check-lamps
+// Lamps that move: what the renderer knows about them beforehand was made for
+// their size and for the place they have in the file.
+void check_lamps(const ModelData& m, const std::vector<NodeData>& things, float seconds, const MoveLimits& limits)
+{
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> now;
+    float furthest = 0, grown = 0;
+    size_t lamps = 0;
+    for (const NodeData& thing : things) {
+        for (uint32_t i = thing.first_instance; i < thing.first_instance + m.meshes[thing.mesh].primitive_count; ++i) lamps += glows(m, i);
+    }
+    for (int frame = 0; frame <= static_cast<int>(seconds * 60); ++frame) {
+        animation_worlds(m.animation, frame / 60.0, poses, now);
+        for (const NodeData& thing : things) {
+            const glm::mat4& world = now[thing.moving];
+            for (uint32_t k = 0; k < m.meshes[thing.mesh].primitive_count; ++k) {
+                if (!glows(m, thing.first_instance + k)) continue;
+                const Primitive& p = m.primitives[m.instances[thing.first_instance + k].primitive];
+                for (int c = 0; c < 8; ++c) {
+                    const glm::vec4 corner(c & 1 ? p.max.x : p.min.x, c & 2 ? p.max.y : p.min.y, c & 4 ? p.max.z : p.min.z, 1);
+                    furthest = std::max(furthest, glm::length(vec3(world * corner - thing.world * corner)));
+                }
+                for (int axis = 0; axis < 3; ++axis) grown = std::max(grown, std::abs(glm::length(vec3(world[axis])) / glm::length(vec3(thing.world[axis])) - 1));
+            }
+        }
+    }
+    log_info("{} lamps move, at most {:.3f} m away from their place", lamps, furthest);
+    if (lamps != limits.lamps) problem("{} lamps move, not {}", lamps, limits.lamps);
+    if (furthest > limits.astray) problem("a lamp gets {:.2f} m away from its place", furthest);
+    if (grown > 1e-3f) problem("a lamp changes its size by {:.0f} %", 100 * grown);
+}
+// book-end: check-lamps
+
 }   // namespace
 
-void check_moves(const ModelData& m, const MoveLimits& limits)
+void check_moves(ModelData& m, const MoveLimits& limits)
 {
     if (m.moving_instances == 0 || m.animation.clips.empty()) return problem("nothing moves");
-    const size_t first_moving = m.instances.size() - m.moving_instances;
-    for (size_t i = first_moving; i < m.instances.size(); ++i) {
-        const uint32_t material = m.primitives[m.instances[i].primitive].material;
-        const vec3 glow = m.materials[material].emissive;
-        if (std::max({glow.x, glow.y, glow.z}) > 0) problem("a lamp moves (material {})", material);
-    }
     float longest = 0;
     for (const AnimationClip& clip : m.animation.clips) {
         longest = std::max(longest, clip.length);
@@ -340,56 +409,69 @@ void check_moves(const ModelData& m, const MoveLimits& limits)
     const auto [fastest, widest] = speed_and_turn(m, things, longest);
     if (fastest > limits.fastest) problem("something moves at {:.2f} m/s", fastest);
     if (widest > limits.widest) problem("something turns by {:.0f} degrees", widest);
+    check_lamps(m, things, longest, limits);
 
-    // What a thing touches where the file puts it, it hangs from or stands on. More than that is a
-    // collision, with something that stands still or with another thing that moves.
-    ModelData still = m, moving = m;
-    still.instances.resize(first_moving);
-    moving.instances.erase(moving.instances.begin(), moving.instances.begin() + static_cast<std::ptrdiff_t>(first_moving));
-    const RayScene still_scene = ray_scene_build(still);
+    // Which instances belong together: they hang on the same thing.
+    const uint32_t first_moving = static_cast<uint32_t>(m.instances.size()) - m.moving_instances;
+    std::vector<uint32_t> family(m.instances.size(), kNoNode);
+    for (const NodeData& thing : things) {
+        uint32_t top = thing.moving;
+        while (m.animation.nodes[top].parent != kNoNode) top = m.animation.nodes[top].parent;
+        for (uint32_t i = 0; i < m.meshes[thing.mesh].primitive_count; ++i) family[thing.first_instance + i] = top;
+    }
+
+    // All moments to look at; the first is the pose in the file.
+    constexpr int kMoments = 48;
+    std::vector<std::vector<glm::mat4>> moments(1 + kMoments);
     std::vector<NodePose> poses;
-    std::vector<glm::mat4> now;
-    std::vector<size_t> thing_of;   // for each moving instance
-    for (size_t t = 0; t < things.size(); ++t) thing_of.insert(thing_of.end(), m.meshes[things[t].mesh].primitive_count, t);
-    // Two numbers: things that move, or, from things.size() on, instances that stand still. The smaller first.
-    using Touch = std::pair<size_t, size_t>;
-    const auto touching = [&](const auto& place) {
-        for (size_t i = 0; i < thing_of.size(); ++i) moving.instances[i].world = place(things[thing_of[i]]);
-        const RayScene moving_scene = ray_scene_build(moving);
-        std::set<Touch> all;
-        for (size_t t = 0; t < things.size(); ++t) {
-            std::set<uint32_t> by, by_moving;
-            touched(m, still_scene, things[t], place(things[t]), by);
-            touched(m, moving_scene, things[t], place(things[t]), by_moving);
-            for (const uint32_t i : by) all.insert({t, things.size() + i});
-            for (const uint32_t i : by_moving) {
-                if (thing_of[i] != t) all.insert(std::minmax(t, thing_of[i]));
+    for (int i = 0; i < kMoments; ++i) animation_worlds(m.animation, (i + 0.5) * longest / kMoments, poses, moments[1 + i]);
+    const auto place = [&](const NodeData& thing, size_t moment) { return moment ? moments[moment][thing.moving] : thing.world; };
+
+    // What still triangles anything could ever meet.
+    std::vector<Box> reach;
+    for (const NodeData& thing : things) {
+        for (uint32_t k = 0; k < m.meshes[thing.mesh].primitive_count; ++k) {
+            const Primitive& p = m.primitives[m.instances[thing.first_instance + k].primitive];
+            Box box;
+            for (size_t i = 0; i < moments.size(); ++i) {
+                for (int c = 0; c < 8; ++c) box.add(vec3(place(thing, i) * glm::vec4(c & 1 ? p.max.x : p.min.x, c & 2 ? p.max.y : p.min.y, c & 4 ? p.max.z : p.min.z, 1)));
             }
+            reach.push_back(box);
         }
+    }
+    const RayScene still = ray_scene_build(m, 0, first_moving);
+    const std::vector<uint32_t> close = triangles_in(still, reach);
+    const auto touching = [&](size_t moment) {
+        for (const NodeData& thing : things) {
+            for (uint32_t i = 0; i < m.meshes[thing.mesh].primitive_count; ++i) m.instances[thing.first_instance + i].world = place(thing, moment);
+        }
+        const RayScene moving = ray_scene_build(m, first_moving);
+        std::set<Touch> all;
+        crossings(moving, all_triangles(moving), still, all);
+        crossings(moving, all_triangles(moving), moving, all);
+        crossings(still, close, moving, all);
+        std::erase_if(all, [&](const Touch& t) { return family[t.first] == family[t.second]; });
         return all;
     };
-    const std::set<Touch> at_rest = touching([](const NodeData& thing) { return thing.world; });
+    const auto name = [&](uint32_t i) {
+        const vec3 at = m.instances[i].world[3];
+        return std::format("instance {} (material {}) at ({:.2f}, {:.2f}, {:.2f})", i, m.primitives[m.instances[i].primitive].material, at.x, at.y, at.z);
+    };
+
+    // What a part touches where the file puts it, it hangs from or stands on.
+    // Two things that move may not touch even there, and lamps nothing at all.
+    // More than that is a collision.
+    const std::set<Touch> at_rest = touching(0);
+    for (const Touch& t : at_rest) {
+        if (t.first >= first_moving) problem("{} and {} touch before they move", name(t.first), name(t.second));
+        else if (glows(m, t.second)) problem("a lamp, {}, touches {} before it moves", name(t.second), name(t.first));
+    }
     std::set<Touch> later;
-    constexpr int kMoments = 24;
-    for (int i = 0; i < kMoments; ++i) {
-        animation_worlds(m.animation, (i + 0.5) * longest / kMoments, poses, now);
-        later.merge(touching([&](const NodeData& thing) { return now[thing.moving]; }));
-    }
-    size_t touches = 0;
-    for (const Touch& touch : later) {
-        if (at_rest.contains(touch)) continue;
-        ++touches;
-        const bool both = touch.second < things.size();
-        const vec3 at = things[touch.first].world[3], other = both ? things[touch.second].world[3] : m.instances[touch.second - things.size()].world[3];
-        problem("the thing at ({:.2f}, {:.2f}, {:.2f}) runs into {} at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z, both ? "another" : std::format("instance {}", touch.second - things.size()), other.x, other.y, other.z);
-    }
-    for (const Touch& touch : at_rest) {
-        if (touch.second >= things.size()) continue;
-        const vec3 at = things[touch.first].world[3], other = things[touch.second].world[3];
-        problem("the things at ({:.2f}, {:.2f}, {:.2f}) and ({:.2f}, {:.2f}, {:.2f}) touch before they move", at.x, at.y, at.z, other.x, other.y, other.z);
-    }
+    for (size_t i = 1; i < moments.size(); ++i) later.merge(touching(i));
+    std::erase_if(later, [&](const Touch& t) { return at_rest.contains(t); });
+    for (const Touch& t : later) problem("{} runs into {}", name(t.second), name(t.first));
     log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not",
-             things.size(), longest, fastest, widest, touches);
+             things.size(), longest, fastest, widest, later.size());
 }
 
 void check_size(const RayScene& scene, const SceneLimits& limits)

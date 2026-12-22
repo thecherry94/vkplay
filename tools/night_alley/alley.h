@@ -126,6 +126,15 @@ struct Sway {
     bool together = false;             // in the rhythm of the thing before it
 };
 void sways(const std::string& name, int mesh, const glm::mat4& place, const Sway& s);
+// A point that sways, to hang things from: file.node(..., pivot.node).
+struct Pivot {
+    int node;
+    glm::mat4 place;
+    std::function<glm::quat(float)> turn;   // out of its rest, for any time
+};
+Pivot sways_about(const std::string& name, const glm::mat4& place, const Sway& s);
+// Hangs from such a point and does as it does, `late` seconds later and `more` times as far.
+void follows(const std::string& name, int mesh, const glm::mat4& place, const Pivot& above, float late, float more);
 struct Stop {
     float time, degrees;
 };
@@ -134,7 +143,7 @@ void write_movements();
 
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
-void lantern(const glm::mat4& place);                             // hangs from the origin
+void lantern(const glm::mat4& place, float wind);                 // hangs from the origin; `wind`: 1 as at the bar
 int stool_mesh();
 
 }   // namespace alley
