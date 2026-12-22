@@ -778,6 +778,7 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
     settings.features = fast_;
+    if (!choose_lights_) settings.light_candidates = settings.later_candidates = 0;
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
@@ -931,6 +932,13 @@ void ModelScene::ui()
         slider("surfaces per path", realtime_settings_.bounces, 1, kMaxRealtimeBounces);
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
         ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
+        if (lights_.count > 0) {
+            ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
+            ImGui::BeginDisabled(!choose_lights_);
+            slider("candidates", realtime_settings_.light_candidates, 0, kMaxLightCandidates);
+            slider("candidates of later surfaces", realtime_settings_.later_candidates, 0, kMaxLightCandidates);
+            ImGui::EndDisabled();
+        }
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
             slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
@@ -1028,6 +1036,8 @@ bool ModelScene::set_realtime(std::string_view name, float value)
     if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
     else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
     else if (name == "rt_later_sky") realtime_settings_.later_sky_rays = value != 0.0f;
+    else if (name == "rt_light_candidates") realtime_settings_.light_candidates = count(0, kMaxLightCandidates);
+    else if (name == "rt_later_candidates") realtime_settings_.later_candidates = count(0, kMaxLightCandidates);
     else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
     else if (name == "rt_sum") add_up_ = value != 0.0f;
     else if (name == "denoise") denoise_ = value != 0.0f;

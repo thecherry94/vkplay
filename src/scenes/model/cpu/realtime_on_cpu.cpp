@@ -10,6 +10,8 @@
 //                           real picture, 11 makes pixels as fine as there
 //     --set name=value      a setting of the model scene, as far as it has to do with this
 //     --environment <file>  light from a photograph (.hdr)
+//     --exact 1             keeps the visible surfaces as they are; otherwise as the G-buffer's
+//                           8-bit colours and roughness keep them
 //     --frames N            pictures to calculate; the last one counts
 //     --path <rule>         the camera's movement, as for vkplay
 //     --truth N             judge the last picture: N more are calculated of
@@ -25,6 +27,7 @@
 #include "base/camera_path.h"
 #include "base/fast_paths.h"
 #include "base/image_io.h"
+#include "base/light_list.h"
 #include "base/motion.h"
 #include "base/pfm.h"
 #include "base/platform.h"
@@ -60,12 +63,13 @@ struct Settings {
     RealtimeSettings paths;
     DenoiserSettings denoiser;
     bool denoise = true, add_up = false, jitter = false;
+    bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
 };
 
 class Renderer {
 public:
-    Renderer(const Scene& scene, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
+    Renderer(const Scene& scene, const LightListData& lights, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
         : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), cpu_scene_{scene.nodes.data(), scene.triangles.data(), scene.textures.data()}
     {
         scene_ = {
@@ -76,8 +80,9 @@ public:
             .environment = {address(environment.texels), address(environment.rows), address(environment.columns), environment.size, environment.params},
             .triangles = address(scene.compact.triangles),
             .first_triangles = address(scene.compact.first),
+            .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()), 0},
         };
-        const CpuImage half(extent, true), full(extent);
+        const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
         diffuse_light = specular_light = half;
         sun_visibility = full;
@@ -126,6 +131,7 @@ public:
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
+    std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
 
 private:
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
@@ -165,21 +171,30 @@ private:
         });
         hdr.store();
         gbuffer_.motion.store();
+        if (!s.exact) {
+            for (CpuImage* image : {&gbuffer_.base_metal, &gbuffer_.normal, &gbuffer_.geometric_normal, &gbuffer_.rough_occlusion}) image->store();
+        }
         emission_ = hdr;
     }
 
     void trace(uint32_t frame, const Settings& settings)
     {
-        const RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
+        RealtimeSettings s = realtime_settings_checked(settings.paths, extent_);
+        if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
+        if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), 0, 0},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
-                      .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles},
-            .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
+                      .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
+                      .lights = scene_.lights},
+            .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         };
+        frame_.paths.lights.candidates = s.light_candidates;
         cpu_dispatch(cs_paths, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
-            uint32_t counters[2] = {};
+            uint32_t counters[2] = {}, my_rays = 0;
+            CpuScene my_scene = cpu_scene_;
+            my_scene.rays = &my_rays;
             mine.paths.counters = reinterpret_cast<VkDeviceAddress>(counters);
             const struct {
                 const RealtimeFrame* frame;
@@ -192,8 +207,9 @@ private:
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, 0, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, 0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
+            rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
@@ -275,7 +291,8 @@ int main(int argc, char** argv)
     const DenoiserSettings d;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
-                {"rt_clamp", p.most_light}, {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
+                {"rt_clamp", p.most_light}, {"lights", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
+                {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light}});
     FastChoice fast;
     CameraPose start;
@@ -284,6 +301,7 @@ int main(int argc, char** argv)
     CameraPath path;
     uint32_t frames = 1, truth_count = 0;
     double at_most = 0, mean_within = 0;
+    bool exact = false;
     std::string truth_file, out, environment_file;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
@@ -306,6 +324,7 @@ int main(int argc, char** argv)
         else if (option == "--out") out = value;
         else if (option == "--fov") start.fov_y = static_cast<float>(std::clamp(std::atof(value.c_str()), 1.0, 120.0));
         else if (option == "--environment") environment_file = value;
+        else if (option == "--exact") exact = value == "1";
         else return usage("unknown option");
     }
     static Scene scene;
@@ -319,17 +338,24 @@ int main(int argc, char** argv)
                              .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
         .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0,
-                  .later_sky_rays = set["rt_later_sky"] != 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
+                  .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
+                  .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
+        .exact = exact,
         .view = count("view"),
     };
 
-    static Renderer renderer(scene, environment, extent, light);
+    const LightListData lights = light_list_build(scene.data);
+    if (const std::string problem = light_list_problem(scene.data, lights); !problem.empty()) {
+        std::printf("the list of lights is wrong: %s\n", problem.c_str());
+        return 1;
+    }
+    static Renderer renderer(scene, lights, environment, extent, light);
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -347,6 +373,8 @@ int main(int argc, char** argv)
     const glm::dvec3 mean = mean_of(picture);
     std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u rays cut off, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
+    std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
+                lights.lights.size());
     if (renderer.dropped + CpuImage::faults > 0) return 1;
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
     if (truth_count == 0) return 0;

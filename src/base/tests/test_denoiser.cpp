@@ -90,7 +90,7 @@ Seen look(glm::vec3 eye, glm::vec3 ray, glm::vec3 ahead)        // ray advances 
 struct Frame {
     ViewRays view;
     CpuGBuffer gbuffer{kSize};
-    CpuImage diffuse{kSize, true}, specular{kSize, true}, sun{kSize};
+    CpuImage diffuse{kSize, CpuFormat::Half}, specular{kSize, CpuFormat::Half}, sun{kSize};
     std::vector<Seen> seen;
     glm::vec2 jitter = {};
 };
@@ -328,7 +328,7 @@ void test_hostile()
     for (const VkExtent2D size : {VkExtent2D{1, 1}, VkExtent2D{7, 5}, VkExtent2D{9, 17}}) {
         CpuDenoiser small(size);
         CpuGBuffer g(size);
-        CpuImage light(size, true), sun(size);
+        CpuImage light(size, CpuFormat::Half), sun(size);
         for (size_t i = 0; i < light.pixels.size(); ++i) {
             g.depth.pixels[i].x = i % 3 == 0 ? 0.0f : i % 3 == 1 ? 1.0f : 1e-6f;    // sky, right at the camera, 100 km away
             g.rough_occlusion.pixels[i] = glm::vec4(i % 2 == 0 ? 0.0f : 1.0f);

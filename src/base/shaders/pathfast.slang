@@ -87,7 +87,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
-        if (has(f, kLampsInShader)) p.emission *= lamp_weight(*f, hit, p, origin, found_by_bounce);
+        if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
         light += through * p.emission;
         if (i == bounces) break;
 

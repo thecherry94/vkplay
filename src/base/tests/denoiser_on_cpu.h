@@ -17,10 +17,10 @@ extern "C" void cs_sun(CpuGroups* groups, void* entry_parameters, void* globals)
 struct CpuGBuffer {
     CpuImage depth, base_metal, normal, geometric_normal, rough_occlusion, motion;
     CpuGBuffer() = default;
-    explicit CpuGBuffer(VkExtent2D extent) : motion(extent, true)
-    {
-        depth = base_metal = normal = geometric_normal = rough_occlusion = CpuImage(extent);
-    }
+    // The formats of kGBufferColorFormats (base/gbuffer.h).
+    explicit CpuGBuffer(VkExtent2D extent)
+        : depth(extent), base_metal(extent, CpuFormat::Srgb8), normal(extent, CpuFormat::Snorm16),
+          geometric_normal(extent, CpuFormat::Snorm16), rough_occlusion(extent, CpuFormat::Unorm8), motion(extent, CpuFormat::Half) {}
 };
 // In the order in which generated code wants them.
 struct CpuGBufferImages {
@@ -44,7 +44,7 @@ public:
 
     explicit CpuDenoiser(VkExtent2D extent) : extent_(extent), sun_(extent)
     {
-        CpuImage rubbish(extent, true);         // must never be used
+        CpuImage rubbish(extent, CpuFormat::Half);         // must never be used
         for (glm::vec4& p : rubbish.pixels) p = glm::vec4(777);
         for (Memory& m : memory_) m.guide = m.diffuse = m.specular = m.spread = m.quick = rubbish;
         for (int i = 0; i < 2; ++i) diffuse_[i] = specular_[i] = rubbish;

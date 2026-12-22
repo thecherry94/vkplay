@@ -142,15 +142,16 @@ float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Ran
     const bool blocked = ray_blocked_checked(world, f.scene, origin, chosen.ray, 0, 1, too_many);
     gave_up += too_many ? 1 : 0;
     if (blocked) return 0;
-    return chosen.light * (f.options.z == kNoLampWeight ? 1 : mis_weight(chosen.claim, brdf_pdf(p.surface, v, chosen.direction)));
+    return chosen.light * brdf(p.surface, v, chosen.direction) *
+           (f.options.z == kNoLampWeight ? 1 : mis_weight(chosen.claim, brdf_pdf(p.surface, v, chosen.direction)));
 }
 
 // How much of a lamp's light counts that a ray from `origin` found: all of it
 // if nobody chooses lamps, or if the ray comes from the camera (`found` = 0).
-float lamp_weight(PathFrame f, Hit hit, PathSurface p, float3 origin, float found)
+float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, float found, uint mistake)
 {
-    if (f.lights.candidates == 0 || !(found > 0) || !any(p.emission > 0) || f.options.z == kNoLampWeight) return 1;
-    return mis_weight(found, light_claim(f.lights, hit, p, origin, f.options.z));
+    if (lights.candidates == 0 || !(found > 0) || !any(p.emission > 0) || mistake == kNoLampWeight) return 1;
+    return mis_weight(found, light_claim(lights, hit, p, origin, mistake));
 }
 // book-end: lamps
 
@@ -201,7 +202,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
-        light += through * p.emission * lamp_weight(f, hit, p, origin, found_by_bounce);
+        light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.
         if (i == bounces) break;

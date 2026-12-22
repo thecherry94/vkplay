@@ -99,11 +99,11 @@ path_judge(path_cpu_near_not_25 WRONG near cpu:break_25 cpu:room_b ${NEAR_LIMITS
 path_judge(path_cpu_near_not_black WRONG near cpu:black cpu:room_b ${NEAR_LIMITS})
 path_judge(path_cpu_near_needs_light WRONG near cpu:black cpu:black ${NEAR_LIMITS})
 
-# One bounce, no sky: what the G-buffer renderer shows with its shadows. One
+# One bounce, no sky, no lamps: what the G-buffer renderer shows with its shadows. One
 # sample is enough, because nothing is left to chance but the place in the
 # pixel. On the tilted plane far from the origin nothing may differ. (The
 # limit of `relief` is a guess, still to be confirmed on a GPU.)
-set(direct bounces=1 sky=0 exposure=-1 samples=1)
+set(direct bounces=1 sky=0 lights=0 exposure=-1 samples=1)
 foreach(case "objects;PATH_OBJECTS;0.3" "wide;PATH_WIDE;0.3" "room;PATH_ROOM;0.3" "near;PATH_NEAR;0.01" "relief;PATH_RELIEF;0.3")
     list(GET case 0 name)
     list(GET case 1 place)
@@ -217,9 +217,12 @@ fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
 # How wrong cones are. The scenes above cannot tell, their textures have at
 # most 64 texels a side. This one is made to show it: small tiles of gold and
 # glaze, whose mean is neither. The same random numbers with and without cones;
-# seen on the CPU, with four seeds: 2.7 to 2.9 % less red, 9 to 10 % in the worst
-# region. Cones that claim the whole angle (mistake 90): 5.7 to 5.9 and 36 %.
-# (On a GPU, whose textures are compressed, still to be confirmed.)
+# seen on the CPU, with four seeds: 4.4 to 5.2 % less light, 14 to 15 % in the
+# worst region; on the GPU 4.7 and 13.8 %. Nearly all of it is the roughness:
+# a coarse mip level is rougher than its texels, to make up for the normals it
+# has lost, and scatters what a tile would mirror. (With levels that are plain
+# means it was 2.7 and 9.8 %; compression changes nothing.) Cones that claim the
+# whole angle (mistake 90): 10 to 11 and 62 %.
 set(mosaic ${CMAKE_SOURCE_DIR}/assets/models/reference/mosaic.gltf)
 set(mosaic_pose 1.5,1.7,2.6,28,-18)
 foreach(case "sharp;fast_triangles=1" "cones;fast_cones=1" "wide;fast_cones=1;break=90")
@@ -246,7 +249,7 @@ foreach(device cpu gpu)
         list(GET case 0 name)
         list(GET case 1 verdict)
         add_test(NAME path_${device}_mosaic_${name}_bias COMMAND check_path bias ${TEST_OUT}/path_${device}_mosaic_sharp.pfm
-            ${TEST_OUT}/path_${device}_mosaic_${name}.pfm 1 4 15)
+            ${TEST_OUT}/path_${device}_mosaic_${name}.pfm 3 6 18)
         set_tests_properties(path_${device}_mosaic_${name}_bias PROPERTIES PASS_REGULAR_EXPRESSION "pictures ${verdict}"
             FIXTURES_REQUIRED "path_${device}_mosaic_sharp;path_${device}_mosaic_${name}")
     endforeach()

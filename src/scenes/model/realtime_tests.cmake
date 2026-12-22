@@ -43,7 +43,7 @@ function(realtime_converges name)
     set(model ${REFERENCE_MODELS}/${scene_file}.gltf)
     set(cpu ${TEST_OUT}/realtime_cpu_${suffix}.pfm)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
-    add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --frames 512 --out ${cpu})
+    add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames 512 --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 120)
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
         --set renderer=2 ${settings} --set samples=2048 --screenshot ${gpu})

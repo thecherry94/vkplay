@@ -81,7 +81,7 @@ public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origi
 public struct ChosenLight {
     public float3 direction;    // of length 1
     public float3 ray;          // from the surface to just before the lamp: nothing may be between 0 and 1 times this
-    public float3 light;        // what arrives if nothing is, times BRDF and cosine, divided by the chance
+    public float3 light;        // what arrives if nothing is, times the cosine, divided by the chance. Still to be scattered: brdf()
     public float claim;         // light_claim for this point
 };
 
@@ -147,8 +147,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     }
     if (!(sum > 0)) return chosen;
     const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
-    chosen.light = light_at(scene, lamp, where) * brdf(p.surface, v, chosen.direction) *
-                   (dot(p.surface.n, chosen.direction) * sum / (share * chosen_target));
+    chosen.light = light_at(scene, lamp, where) * (dot(p.surface.n, chosen.direction) * sum / (share * chosen_target));
     return chosen;
 }
 // book-end: choose

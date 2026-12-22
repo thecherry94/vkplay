@@ -53,6 +53,8 @@ struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
+    uint32_t light_candidates = 8;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
+    uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
@@ -62,12 +64,22 @@ struct RealtimeSettings {
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
 constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realtime_paths.slang
-// Rays per pixel at most: to the sun and the sky from the visible surface;
-// then per bounce one onwards and one or two to lights, where the last
-// bounce only looks for the sky.
-constexpr uint32_t realtime_rays(uint32_t bounces, bool later_sky_rays)
+// Rays per pixel at most: to the sun, the sky and a lamp from the visible
+// surface; then per bounce one onwards and one to three to lights, where the
+// last bounce only looks for the sky and what glows. Looking at lamps counts
+// too, see lamp_rays.
+constexpr uint32_t realtime_rays(const RealtimeSettings& s)
 {
-    return 2 + bounces + (bounces - 1) * (later_sky_rays ? 2 : 1);
+    return 2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates));
+}
+// Pieces of path per pixel, counted as more where lamps are chosen, as in
+// path_segments.
+constexpr uint32_t realtime_segments(const RealtimeSettings& s)
+{
+    RealtimeSettings plain = s;
+    plain.light_candidates = plain.later_candidates = 0;
+    const uint32_t usual = realtime_rays(plain);
+    return (path_segments(s.bounces) * realtime_rays(s) + usual - 1) / usual;
 }
 // Within the limits, and with fewer bounces if the picture is so large that
 // one frame would trace more than kMaxPathRaysPerFrame.
@@ -79,7 +91,7 @@ std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& 
 // Must match RealtimeFrame in shaders/realtime_frame.slang.
 struct RealtimeFrame {
     PathFrame paths;
-    glm::uvec4 options = {};        // frame, sky ray, later sky rays
+    glm::uvec4 options = {};        // frame, sky ray, later sky rays, lamp candidates of later surfaces
     glm::uvec4 show = {};           // debug view, pictures in the sum
 };
 

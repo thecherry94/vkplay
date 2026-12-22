@@ -55,9 +55,10 @@ constexpr uint64_t kMaxPathSegmentsPerDispatch = 1'000'000;
 // rays go to the sun and to the surroundings. Where lamps are chosen, one more
 // goes to a lamp, and looking at eight of them counts as much as a ray; a
 // path's segments then count for more, in the same proportion.
+constexpr uint32_t lamp_rays(uint32_t candidates) { return candidates > 0 ? 1 + (candidates + 7) / 8 : 0; }
 constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0)
 {
-    return 3 * bounces + 1 + (light_candidates > 0 ? bounces * (1 + (light_candidates + 7) / 8) : 0);
+    return 3 * bounces + 1 + bounces * lamp_rays(light_candidates);
 }
 constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0)
 {
@@ -114,7 +115,8 @@ struct PathFrame {
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
 };
-// What pathfast.slang is told besides FastFeature: lamps are chosen on purpose.
+// What pathfast.slang and realtime_paths.slang are told besides FastFeature:
+// lamps are chosen on purpose.
 constexpr uint32_t kLampsInShader = 256;
 
 struct PathTracer {
