@@ -1,5 +1,6 @@
 #include "base/gpu.h"
 
+#include "base/dlss.h"
 #include "base/log.h"
 
 #include <GLFW/glfw3.h>
@@ -18,6 +19,7 @@ constexpr uint32_t kApiVersion = VK_API_VERSION_1_4;
 constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
 std::atomic<uint32_t> g_validation_errors{0};
+thread_local const char* t_origin = nullptr;   // see ValidationOrigin
 
 // book-begin: debug-callback
 VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -26,13 +28,14 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
 {
     const char* text = data && data->pMessage ? data->pMessage : "(no message)";
     const char* id = data && data->pMessageIdName ? data->pMessageIdName : "";
+    const std::string during = t_origin ? std::string(" (during ") + t_origin + ")" : std::string();
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
         // Loader chatter about other software's layers is not our bug; only
         // validation-layer errors count against the run.
         if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
-        log_error("vulkan: [{}] {}", id, text);
+        log_error("vulkan: [{}]{} {}", id, during, text);
     } else {
-        log_warn("vulkan: [{}] {}", id, text);
+        log_warn("vulkan: [{}]{} {}", id, during, text);
     }
     return VK_FALSE;
 }
@@ -59,6 +62,14 @@ bool validation_layer_present()
     vkEnumerateInstanceLayerProperties(&count, layers.data());
     return std::any_of(layers.begin(), layers.end(),
                        [](const VkLayerProperties& l) { return std::strcmp(l.layerName, kValidationLayer) == 0; });
+}
+
+// Naming an extension twice is an error.
+void add_extension(std::vector<const char*>& extensions, const char* name)
+{
+    const bool there = std::any_of(extensions.begin(), extensions.end(),
+                                   [&](const char* other) { return std::strcmp(other, name) == 0; });
+    if (!there) extensions.push_back(name);
 }
 
 bool create_instance(const GpuDesc& desc, Gpu& gpu)
@@ -92,10 +103,23 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         }
         extensions.assign(glfw_extensions, glfw_extensions + glfw_count);
     }
+    std::vector<std::string> dlss_names;   // owns the names in `extensions`
+    if (desc.dlss) {
+        uint32_t count = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> offered(count);
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, offered.data());
+        dlss_names = dlss_instance_extensions();
+        std::erase_if(dlss_names, [&](const std::string& name) {
+            return std::none_of(offered.begin(), offered.end(),
+                                [&](const VkExtensionProperties& e) { return name == e.extensionName; });
+        });
+        for (const std::string& name : dlss_names) add_extension(extensions, name.c_str());
+    }
     std::vector<const char*> layers;
     if (validate) {
-        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-        extensions.push_back(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+        add_extension(extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        add_extension(extensions, VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
         layers.push_back(kValidationLayer);
     }
 
@@ -404,6 +428,21 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         extensions.push_back(VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
     }
     if (gpu.present_wait) features11.pNext = &present_id;   // the end of the chain
+    // book-begin: dlss-extensions
+    // DLSS brings its own list. All of it or nothing: with a part missing it
+    // could not start, and dlss_create says so.
+    const std::vector<std::string> dlss_names =
+        desc.dlss ? dlss_device_extensions(gpu.instance, gpu.physical) : std::vector<std::string>();
+    gpu.dlss_extensions = !dlss_names.empty();
+    for (const std::string& name : dlss_names) {
+        if (has_extension(gpu.physical, name.c_str())) continue;
+        log_warn("DLSS will not be available: the driver does not offer {}", name);
+        gpu.dlss_extensions = false;
+    }
+    if (gpu.dlss_extensions) {
+        for (const std::string& name : dlss_names) add_extension(extensions, name.c_str());
+    }
+    // book-end: dlss-extensions
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .pNext = &features,
@@ -577,4 +616,14 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind)
 uint32_t validation_error_count()
 {
     return g_validation_errors.load();
+}
+
+ValidationOrigin::ValidationOrigin(const char* what) : before_(t_origin)
+{
+    t_origin = what;
+}
+
+ValidationOrigin::~ValidationOrigin()
+{
+    t_origin = before_;
 }

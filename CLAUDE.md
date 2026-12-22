@@ -285,6 +285,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/pathtracer.*` | The reference path tracer and its work limits |
 | `src/base/frustum.*` | Skipping objects out of view |
+| `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `sun_ray`), `pathtrace` and `tonemap` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
@@ -302,6 +303,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
+| `cmake/Dlss.cmake` | Downloads the DLSS files (63 MB, once, into `build/`) |
 | `docs/book/` | The book's sources |
 | `docs/superpowers/specs`, `plans` | Design and plan per roadmap step |
 

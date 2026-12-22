@@ -104,6 +104,7 @@ target_compile_definitions(vkplay_warnings INTERFACE
     _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 
 include(cmake/Shaders.cmake)
+include(cmake/Dlss.cmake)
 
 enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
