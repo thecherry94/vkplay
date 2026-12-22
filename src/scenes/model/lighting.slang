@@ -30,10 +30,10 @@ static const uint kNoRays = 1, kSunOff = 2, kOffset1cm = 3, kOffset2mm = 4, kSta
 
 // book-begin: sun-direction
 // Two numbers from 0 to 1, evenly spread over the rays of a pixel (Roberts'
-// R2 sequence) and shifted differently for each pixel.
-float2 ray_sample(uint2 pixel, uint ray)
+// R2 sequence) and shifted differently for each pixel, and for each `draw`.
+float2 ray_sample(uint2 pixel, uint ray, uint draw)
 {
-    uint h = pixel.x * 0x9E3779B1u ^ pixel.y * 0x85EBCA77u;   // well mixed bits of the pixel's position
+    uint h = pixel.x * 0x9E3779B1u ^ pixel.y * 0x85EBCA77u ^ draw * 0x27D4EB2Fu;   // well mixed bits of the pixel's position
     h = (h ^ (h >> 15)) * 0xC2B2AE3Du;
     h ^= h >> 13;
     const float2 shift = float2(h & 0xffff, h >> 16) / 65536;
@@ -66,7 +66,7 @@ float sun_visibility(GSurface g, uint2 pixel)
     const uint count = clamp(frame.options.y, 1, 64);
     uint reached = 0;
     for (uint i = 0; i < count; ++i) {
-        const float3 direction = radius > 0 ? towards_sun(centre, radius, ray_sample(pixel, i)) : centre;
+        const float3 direction = radius > 0 ? towards_sun(centre, radius, ray_sample(pixel, i, frame.options.w)) : centre;
         const bool turned_away = dot(n, direction) <= 0;
         if (turned_away && mistake != kTurnedAwayLit) continue;
         if (mistake == kNoRays || turned_away || !ray_blocked(world, push.scene, origin, direction, start, 1e9)) ++reached;

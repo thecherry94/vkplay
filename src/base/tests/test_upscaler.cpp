@@ -1,6 +1,7 @@
 // The numbers and signs every upscaler depends on. No GPU.
 #include "base/camera.h"
 #include "base/dlss.h"
+#include "base/dlss_rr.h"
 #include "base/tests/test_upscaler_pattern.h"
 #include "base/upscaler.h"
 
@@ -163,13 +164,105 @@ void moving_picture()
     }
 }
 
+// The same picture in noisy light, as test_dlss_rr uses it: the noise averages
+// out, and the signs still tell.
+void noisy_picture()
+{
+    using namespace pattern;
+    constexpr int kWidth = 160, kHeight = 112, kBorder = 48, kMany = 32;
+    double mean = 0.0, square = 0.0;
+    Image white(kWidth, kHeight);
+    for (glm::vec3& p : white.pixels) p = glm::vec3(1.0f);
+    for (int i = 0; i < kMany; ++i) {
+        for (const glm::vec3& p : noisy(white, i).pixels) {
+            mean += p.x;
+            square += double(p.x) * p.x;
+        }
+    }
+    mean /= double(kMany) * kWidth * kHeight;
+    square /= double(kMany) * kWidth * kHeight;
+    CHECK(std::abs(mean - 1.0) < 0.01 && std::abs(square - mean * mean - 1.0) < 0.03);
+
+    const glm::vec2 velocity = {5.0f, -3.0f};
+    std::vector<Image> frames;
+    for (int i = 0; i < kMany; ++i) frames.push_back(noisy(render(kWidth, kHeight, i, velocity, jitter(i)), i));
+    const Image want = truth(kWidth * 2, kHeight * 2, kMany - 1, velocity);
+    const double plain = error(bilinear(frames.back(), kWidth * 2, kHeight * 2, jitter(kMany - 1)), want, kBorder);
+    const auto score = [&](glm::vec2 motion_sign, glm::vec2 jitter_sign) {
+        return error(accumulate(frames, velocity, motion_sign, jitter_sign, 3.0f), want, kBorder);
+    };
+    const double right = score({1, 1}, {1, 1});
+    std::printf("noisy, error: bilinear %.4f, accumulated %.4f; wrong:", plain, right);
+    CHECK(right < 0.5 * plain);
+    for (glm::vec2 sign : {glm::vec2(-1, 1), glm::vec2(1, -1), glm::vec2(-1, -1)}) {
+        const double motion = score(sign, {1, 1}), shift = score({1, 1}, sign);
+        std::printf(" motion %.4f jitter %.4f", motion, shift);
+        CHECK(motion > 1.1 * right && shift > 1.02 * right);
+    }
+    std::printf("\n");
+}
+
+// The matrices for Ray Reconstruction, used as its guide says: row after row,
+// the point a row on the left. And the moving camera of test_dlss_rr.
+void ray_reconstruction()
+{
+    const auto left = [](glm::vec4 p, const std::array<float, 16>& m) {
+        glm::vec4 out(0.0f);
+        for (int column = 0; column < 4; ++column) {
+            for (int row = 0; row < 4; ++row) out[column] += p[row] * m[static_cast<size_t>(4 * row + column)];
+        }
+        return out;
+    };
+    const glm::vec2 size = {640, 360};
+    const glm::mat4 proj = camera_projection(60.0f, size.x / size.y);
+    CameraPose pose{.position = {0.3f, -0.2f, 0.1f}, .yaw = 20.0f, .pitch = -10.0f};
+    const glm::vec3 point = {0.4f, 0.9f, -6.0f};
+    const glm::vec4 clip = left(left(glm::vec4(point, 1.0f), dlss_rr_matrix(camera_view(pose))), dlss_rr_projection(proj));
+    const glm::vec2 pixel = (glm::vec2(clip.x, -clip.y) / clip.w * 0.5f + 0.5f) * size;   // y up
+    CHECK(near_to(pixel, pixel_of(proj * camera_view(pose), point, size), 1e-3f));
+    CHECK(std::abs(clip.z / clip.w - 0.1f / clip.w) < 1e-6f && clip.w > 0.0f);   // depth = near / distance
+
+    // A wall 5 m away that mirrors something 15 m in front of it.
+    const glm::vec2 velocity = {16.0f, -12.0f};
+    const glm::vec3 step = pattern::camera_step(velocity, 5.0f, proj, 360);
+    const auto moved = [&](float depth) {
+        const glm::vec3 p = {0.5f, 0.25f, -depth};
+        const CameraPose before{.position = {}}, now{.position = step};
+        return pixel_of(proj * camera_view(now), p, size) - pixel_of(proj * camera_view(before), p, size);
+    };
+    CHECK(near_to(moved(5.0f), velocity / pattern::kScale));
+    CHECK(near_to(-moved(5.0f), pattern::motion(velocity)));
+    CHECK(near_to(moved(20.0f), pattern::mirrored_velocity(velocity, 5.0f, 15.0f) / pattern::kScale));
+}
+
 }   // namespace
+
+// ---- Whose mistake -----------------------------------------------------------
+
+void whose_mistake()
+{
+    // As the layers write it (13:32 on 2026-12-22, driver 1.4.329).
+    const char* hazard = "SYNC-HAZARD-WRITE-AFTER-WRITE";
+    const std::string theirs = "vkCmdClearColorImage(): WRITE_AFTER_WRITE hazard detected. vkCmdClearColorImage writes to VkImage "
+                               "0x1150000000115[nv.ngx.dlssd.resource], which was previously written during an image layout transition";
+    CHECK(validation_is_vendors_own("NGX evaluate", hazard, theirs));
+    CHECK(!validation_is_vendors_own("", hazard, theirs));                       // while we record
+    CHECK(!validation_is_vendors_own("NGX create", hazard, theirs));
+    CHECK(!validation_is_vendors_own("NGX evaluate", "VUID-vkCmdClearColorImage-image-00002", theirs));   // no matter of waiting
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " by a write to VkImage 0x42[render light]"));
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " by a write to VkImage 0x42"));    // without a name
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " and VkBuffer 0x43[counters]"));
+    CHECK(!validation_is_vendors_own("NGX evaluate", hazard, "vkCmdDispatch(): hazard detected"));         // names nothing
+}
 
 int main()
 {
+    whose_mistake();
     sizes();
     signs();
     moving_picture();
+    noisy_picture();
+    ray_reconstruction();
     if (g_failures == 0) std::printf("all upscaler tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

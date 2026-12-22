@@ -35,6 +35,7 @@ struct PathSettings {
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
     uint32_t features = 0;           // FastFeature; 0: the reference, pathtrace.slang
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
+    bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
 };
 
 // book-begin: plan
@@ -64,6 +65,11 @@ struct PathBand {
 };
 PathSettings path_settings_checked(PathSettings settings);
 
+// For a picture that is begun and finished in one frame: samples_per_frame
+// samples, but fewer of them, and then fewer bounces, where the limits
+// demand it.
+PathSettings path_settings_one_frame(PathSettings settings, VkExtent2D extent);
+
 // The dispatches of the next frame; moves `progress` on.
 std::vector<PathBand> path_bands(PathProgress& progress, VkExtent2D extent, const PathSettings& settings);
 
@@ -89,7 +95,7 @@ struct PathFrame {
     ViewRays view = {};
     PathLight light;
     glm::uvec4 options = {};         // bounces, seed, mistake, furnace
-    glm::vec4 limits = {};           // most light, features
+    glm::vec4 limits = {};           // most light, features, 1 = through the pixel's centre
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress counters = 0;
     PathEnvironment environment;

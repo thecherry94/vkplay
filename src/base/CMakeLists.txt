@@ -13,11 +13,13 @@ add_library(vkplay_base STATIC
     display_image.cpp
     environment.cpp
     dlss.cpp
+    dlss_rr.cpp
     fast_paths.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
     gpu_timers.cpp
+    guides.cpp
     hdr_readback.cpp
     headless.cpp
     image.cpp
@@ -29,6 +31,7 @@ add_library(vkplay_base STATIC
     model.cpp
     model_data.cpp
     motion.cpp
+    ngx.cpp
     opacity.cpp
     options.cpp
     pathtracer.cpp
@@ -141,13 +144,14 @@ target_link_libraries(test_path_plan PRIVATE vkplay_base)
 add_test(NAME path_plan COMMAND test_path_plan)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang shaders/taa.slang)
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
+    shaders/taa.slang shaders/guides.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang tests/test_environment_probe.slang)
-foreach(test accel pbr pbr_sample tonemap gbuffer dlss upload)
+foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -163,10 +167,16 @@ foreach(test pbr pbr_sample)
     set_tests_properties(${test}_on_cpu PROPERTIES TIMEOUT 120)
 endforeach()
 
+# What Ray Reconstruction is told about the surfaces, without a GPU.
+add_executable(test_guides tests/test_guides.cpp)
+target_link_libraries(test_guides PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_guides tests/test_guides_probe.slang guides_of_surfaces)
+add_test(NAME guides_on_cpu COMMAND test_guides)
+
 # Exit code 77: no DLSS here (other GPU, build without it), nothing tested.
 # Never started when the CPU says the signs are wrong.
 set_tests_properties(upscaler_conventions PROPERTIES FIXTURES_SETUP upscaler_conventions)
-set_tests_properties(gpu_dlss PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON
+set_tests_properties(gpu_dlss gpu_dlss_rr PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON
     FIXTURES_REQUIRED upscaler_conventions)
 
 # ---- Motion vectors and temporal anti-aliasing ---------------------------------

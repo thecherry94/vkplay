@@ -6,7 +6,8 @@
 // Takes the model scene's settings that concern the path tracer and writes
 // what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
 // for finding mistakes in the shader before a GPU runs it, and afterwards for
-// telling mistakes of the shader from those of its surroundings.
+// telling mistakes of the shader from those of its surroundings. Only here is
+// `centred` (PathSettings) a setting.
 // Also says how noisy one sample is: a faster variant is only better if its
 // time times this number is smaller.
 #include "base/camera.h"
@@ -226,7 +227,7 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
-        {"sun_elevation", 36.39f}, {"exposure", 0.0f}};
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -263,7 +264,7 @@ int main(int argc, char** argv)
                              std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                   .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
         .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
-        .limits = {set["clamp"], static_cast<float>(features), 0, 0},
+        .limits = {set["clamp"], static_cast<float>(features), set["centred"], 0},
         .vertices = address(scene.vertices.words),
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),

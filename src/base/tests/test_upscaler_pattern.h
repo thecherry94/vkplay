@@ -91,6 +91,35 @@ inline glm::vec2 motion(glm::vec2 velocity)
     return -velocity / kScale;
 }
 
+// The same in light that was sampled with one random ray per pixel: right on
+// average (the mean of -log(1 - u) is 1), and in a single frame off by about
+// as much as the light itself. Other random numbers in every frame.
+inline Image noisy(Image image, int frame)
+{
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            image.at(x, y) *= -std::log(1.0f - random(x, y, 1000u + static_cast<uint32_t>(frame)));
+        }
+    }
+    return image;
+}
+
+// How far a camera that looks along -z goes per frame, in metres, for a wall
+// at this distance to move by `velocity`. proj: base/camera.h.
+inline glm::vec3 camera_step(glm::vec2 velocity, float distance, const glm::mat4& proj, int height)
+{
+    const float focal = -proj[1][1] * 0.5f * static_cast<float>(height);   // render pixels per (metre / metre)
+    const glm::vec2 v = velocity / kScale * distance / focal;
+    return {-v.x, v.y, 0.0f};   // the other way than the picture, and y up
+}
+
+// What is seen in a flat mirror stands as far behind it as it really is in
+// front, so it moves more slowly than the mirror, as anything further away.
+inline glm::vec2 mirrored_velocity(glm::vec2 velocity, float distance, float mirrored)
+{
+    return velocity * (distance / (distance + mirrored));
+}
+
 // The answer: each output pixel the mean over its area.
 inline Image truth(int width, int height, int frame, glm::vec2 velocity)
 {

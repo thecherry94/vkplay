@@ -1,5 +1,5 @@
 // NVIDIA DLSS Super Resolution (and DLAA: the same at full size), used
-// directly through NVIDIA's NGX library. Optional in every respect: builds
+// directly through NVIDIA's NGX library (base/ngx.h). Optional in every respect: builds
 // without the SDK, other GPUs, old drivers and a missing library all end in
 // "not available" with a reason, never in an error.
 #pragma once
