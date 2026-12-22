@@ -20,7 +20,7 @@ enum DenoiseStage : uint32_t {
     kRepairShort = 2,       // places that have just come into view borrow from around them
     kAntiLag = 4,           // light that has changed replaces the old light sooner
     kMirrorMotion = 8,      // mirrored things are followed as what they are, not with their mirror
-    kAllDenoiseStages = 63,
+    kAllDenoiseStages = 15,
 };
 
 struct DenoiserSettings {

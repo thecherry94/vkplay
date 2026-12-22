@@ -323,7 +323,7 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
 
     // Around this pixel: how the fast mean scatters, how single frames did
     // over time, and by how much the slow mean is ahead of the fast one.
-    float2 mean = 0, square = 0, spread = 0, lead = 0, lead_square = 0, level_sum = 0, level_square = 0, weight = 0, weight_square = 0;
+    float2 mean = 0, square = 0, spread = 0, lead = 0, lead_square = 0, weight = 0, weight_square = 0;
     for (int y = -2; y <= 2; ++y) {
         for (int x = -2; x <= 2; ++x) {
             const int2 at = int2(pixel) + int2(x, y);
@@ -334,8 +334,6 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
             mean += w * quick.xy;
             square += w * quick.xy * quick.xy;
             spread += w * there.xy;
-            level_sum += w * float2(there.w, quick.w);
-            level_square += w * float2(there.w, quick.w) * float2(there.w, quick.w);
             lead += w * ahead;
             lead_square += w * ahead * ahead;
             weight += w;
@@ -346,16 +344,9 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
     weight = max(weight, 1e-6);
     mean /= weight;
     square = max(square / weight - mean * mean, 0);
-    spread /= weight;
-    if ((f->options.w & 16) != 0) spread = max(spread, in_spread.Load(here).xy);
-    if ((f->options.w & 32) != 0) {
-        const float2 own = float2(in_spread.Load(here).w, in_quick.Load(here).w);
-        const float2 others = max(weight - 1, 1e-6);
-        const float2 m = (level_sum - own) / others, sd = sqrt(max((level_square - own * own) / others - m * m, 0));
-        const float2 dim = select(weight > 3 && own > 0, min((m + 3 * sd) / max(own, 1e-6), 1), float2(1));
-        diffuse.rgb *= dim.x;
-        specular.rgb *= dim.y;
-    }
+    // A pixel that a rare, bright path has hit is far noisier than those around
+    // it. It has to know, or it stays alone with its light: a white dot.
+    spread = max(spread / weight, in_spread.Load(here).xy);
     lead /= weight;
     lead_square = max(lead_square / weight - lead * lead, 0);
 

@@ -81,7 +81,7 @@ Seen look(glm::vec3 eye, glm::vec3 ray, glm::vec3 ahead)        // ray advances 
     }
     if (const float t = (kPost - eye.z) / ray.z; nearer(t)) {
         const glm::vec3 p = eye + ray * t;
-        if (std::abs(p.x) < 0.25f && p.y > 0 && p.y < 2) s = {Thing::Post, p, {0, 0, 1}, t, 0.6f, glm::vec3(3.0f, 0.4f, 0.1f), glm::vec3(1.5f), 2.0f, 0.0f};
+        if (std::abs(p.x) < 0.25f && p.y > 0 && p.y < 2) s = {Thing::Post, p, {0, 0, 1}, t, 0.6f, glm::vec3(9.0f, 1.2f, 0.3f), glm::vec3(1.5f), 2.0f, 0.0f};
     }
     (void)ahead;
     return s;
@@ -257,7 +257,7 @@ void test_moving()
 
 // What the post has just uncovered has no past; what stands in its place in
 // the previous picture must not be taken for it. Without noise, so that
-// nothing but such a mix-up can show.
+// nothing but such a mix-up can show, and without help from neighbours.
 double uncovered_error(uint32_t mistake)
 {
     const Path quickly = [](uint32_t n) {
@@ -266,7 +266,7 @@ double uncovered_error(uint32_t mistake)
         return p;
     };
     Film film;
-    play(film, quickly, 5, {.mistake = mistake}, false);
+    play(film, quickly, 5, {.stages = kMirrorMotion, .mistake = mistake}, false);
     const glm::vec3 eye = quickly(3).position;
     return error_of(*film.result.diffuse, film.last, &Seen::diffuse, [&](const Seen& s, uint32_t, uint32_t) {
         const glm::vec3 to = s.position - eye;
@@ -353,6 +353,19 @@ double first_frames_error(uint32_t mistake)
     return error_of(*film.result.diffuse, film.last, &Seen::diffuse).rms;
 }
 
+// Of the third frame, within four pixels of where one thing hides another.
+double edge_error(uint32_t mistake)
+{
+    Film film;
+    play(film, kStill, 3, {.mistake = mistake});
+    return error_of(*film.result.diffuse, film.last, &Seen::diffuse, [&](const Seen& s, uint32_t x, uint32_t y) {
+        for (uint32_t near_x = x - std::min(x, 4u); near_x <= std::min(x + 4, kSize.width - 1); ++near_x) {
+            if (film.last.seen[size_t{y} * kSize.width + near_x].thing != s.thing) return true;
+        }
+        return false;
+    }).rms;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -372,22 +385,19 @@ int main(int argc, char** argv)
     test_moving();
     test_change();
     test_hostile();
-    expect(uncovered_error(0) < 0.5, text("uncovered: error %.4f", uncovered_error(0)));
+    expect(uncovered_error(0) < 0.1, text("uncovered: error %.4f", uncovered_error(0)));
     expect(cut_is_clean(true), "nothing survives a cut");
 
     // Deliberate mistakes.
     const double right = moving_error({}, &Seen::diffuse), backwards = moving_error({.mistake = 64}, &Seen::diffuse);
     expect(backwards > 1.25 * right, text("mistake 64, motion backwards: %.3f instead of %.3f", backwards, right));
-    expect(uncovered_error(65) > 1, text("mistake 65, the past never refused: %.4f", uncovered_error(65)));
+    expect(uncovered_error(65) > 0.3, text("mistake 65, the past never refused: %.4f", uncovered_error(65)));
     expect(!cut_is_clean(false), "mistake 66, a forgotten cut");
     Film dim;
     play(dim, kStill, 4, {.mistake = 67}, false);
     const double lost = error_of(*dim.result.diffuse, dim.last, &Seen::diffuse).mean;
     expect(std::abs(lost) > 0.0005, text("mistake 67, weights not divided by their sum: mean light %+.3f", lost));
-    Film smeared;
-    play(smeared, kStill, 32, {.mistake = 68});
-    const double edges = error_of(*smeared.result.diffuse, smeared.last, &Seen::diffuse).rms;
-    expect(edges > 0.1, text("mistake 68, edges ignored: %.3f", edges));
+    expect(edge_error(68) > 1.5 * edge_error(0), text("mistake 68, edges ignored: %.3f instead of %.3f", edge_error(68), edge_error(0)));
     const double slow = first_frames_error(69), quick = first_frames_error(0);
     expect(slow > 1.25 * quick, text("mistake 69, fixed share from the start: %.3f instead of %.3f", slow, quick));
 

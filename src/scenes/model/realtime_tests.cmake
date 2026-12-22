@@ -80,3 +80,90 @@ function(realtime_cpu_view name pose error)
         --fov 11 ${REALTIME_SUN} --set exposure=1.5 --truth 256 --at-most ${error} --mean-within 0.04 ${ARGN})
     set_tests_properties(realtime_cpu_${name} PROPERTIES PROCESSORS 8 TIMEOUT 240)
 endfunction()
+realtime_cpu_view(first 4.2,1.65,3.75,50,-3 30 --frames 1)
+realtime_cpu_view(still 4.2,1.65,3.75,50,-3 17 --frames 32)
+# Walking sideways to the same place, 2 cm per frame; through the lens of
+# --fov that is three pixels per frame.
+realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 20 --frames 21 --path move:0.02,0,0)
+realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 20 --frames 21 --path move:0.02,0,0 --set jitter=1)
+
+# ---- The renderer ------------------------------------------------------------
+set(realtime_room --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --set renderer=2)
+set(realtime_room_pose 0,1.5,3.5,0,0)
+
+# The first to run: 64x64 pixels, three frames.
+vkplay_run_test(realtime_gpu_small CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 64x64
+    --screenshot ${TEST_OUT}/realtime_gpu_small.png)
+
+# The same picture as on the CPU, noise included, before and after the filter:
+# rays, arithmetic, barriers and bindings are right. No textures in this room.
+foreach(case one:0:1 filtered:1:12)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 denoise)
+    list(GET case 2 frames)
+    set(arguments --size 160x96 --frames ${frames} --path move:0.02,0,0 --set denoise=${denoise} --set sun_size=0.53)
+    set(file ${TEST_OUT}/realtime_signals_${name})
+    add_test(NAME realtime_cpu_signals_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
+        ${realtime_room_pose} ${arguments} --out ${file}_cpu.pfm)
+    add_test(NAME realtime_cpu_signals_other_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
+        ${realtime_room_pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
+    vkplay_run_test(realtime_gpu_signals_${name} CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} ${arguments}
+        --screenshot ${file}_gpu.pfm)
+    set_tests_properties(realtime_cpu_signals_${name} realtime_cpu_signals_other_${name} realtime_gpu_signals_${name}
+        PROPERTIES FIXTURES_SETUP realtime_signals_${name})
+    # Much closer than with other random numbers.
+    add_test(NAME realtime_gpu_signals_${name}_as_on_cpu COMMAND compare_light ${file}_gpu.pfm ${file}_cpu.pfm
+        --better-than ${file}_other.pfm 0.4 --mean-within 0.01)
+    set_tests_properties(realtime_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED realtime_signals_${name})
+endforeach()
+
+# Every debug view, every upscaler, through every resize: no validation errors.
+foreach(view RANGE 9 17)
+    vkplay_run_test(realtime_gpu_view_${view} CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 320x180
+        --set view=${view} --screenshot ${TEST_OUT}/realtime_gpu_view_${view}.png)
+endforeach()
+vkplay_run_test(realtime_gpu_taa CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 640x360 --frames 16
+    --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/realtime_gpu_taa.png)
+if(VKPLAY_DLSS)
+    vkplay_run_test(realtime_gpu_dlss CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 640x360 --frames 16
+        --set upscaler=2 --set quality=3 --screenshot ${TEST_OUT}/realtime_gpu_dlss.png)
+    set_tests_properties(realtime_gpu_dlss PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+endif()
+vkplay_run_test(realtime_gpu_selftest CODE 0 ARGS --scene model --validate --selftest --set renderer=2 --set upscaler=1 --set scale=0.6)
+set_tests_properties(realtime_gpu_selftest PROPERTIES RUN_SERIAL ON)
+
+# After a cut the picture is that of a fresh start, bit for bit; not if the
+# denoiser is not told (66). The camera only turns, see taa_cut_*.
+vkplay_run_test(realtime_gpu_cut_fresh CODE 0 ARGS ${realtime_room} --size 320x180 --camera 0,1.5,3.5,10,0 --frames 5
+    --screenshot ${TEST_OUT}/realtime_gpu_cut_fresh.png)
+foreach(mistake 0 66)
+    set(name realtime_gpu_cut_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS ${realtime_room} --size 320x180 --camera ${realtime_room_pose} --path cut:7,0,1.5,3.5,10,0
+        --frames 12 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+    add_test(NAME ${name}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/realtime_gpu_cut_fresh.png)
+    set_tests_properties(${name} realtime_gpu_cut_fresh PROPERTIES FIXTURES_SETUP realtime_gpu_cut)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED realtime_gpu_cut)
+endforeach()
+set_tests_properties(realtime_gpu_cut_66_content PROPERTIES PASS_REGULAR_EXPRESSION "differ")
+
+# The dyer's court against many samples of the last frame's view, both at
+# 640x360 and smoothed over pixels: standing still, and after walking there.
+# The limits are guesses until the first run; then a tenth above what it says.
+set(realtime_view ${REALTIME_COURT} ${REALTIME_SUN} --size 640x360 --validate)
+vkplay_run_test(realtime_gpu_showcase_reference CODE 0 ARGS ${realtime_view} --camera 4.2,1.65,3.75,50,-3 --set renderer=1
+    --set samples=1024 --set bounces=3 --screenshot ${TEST_OUT}/realtime_gpu_reference.pfm)
+set_tests_properties(realtime_gpu_showcase_reference PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP realtime_gpu_reference)
+foreach(case "still;4.2,1.65,3.75,50,-3;move:0,0,0;16" "moving;2.94,1.65,3.75,50,-3;move:0.02,0,0;22")
+    list(GET case 0 name)
+    list(GET case 1 pose)
+    list(GET case 2 path)
+    list(GET case 3 error)
+    set(file ${TEST_OUT}/realtime_gpu_showcase_${name}.pfm)
+    vkplay_run_test(realtime_gpu_showcase_${name} CODE 0 ARGS ${realtime_view} --camera ${pose} --path ${path} --frames 64
+        --set renderer=2 --set upscaler=1 --screenshot ${file})
+    set_tests_properties(realtime_gpu_showcase_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP realtime_gpu_showcase_${name})
+    add_test(NAME realtime_gpu_showcase_${name}_content COMMAND compare_light ${file} ${TEST_OUT}/realtime_gpu_reference.pfm
+        --exposure 1.5 --at-most ${error} --mean-within 0.05)
+    set_tests_properties(realtime_gpu_showcase_${name}_content PROPERTIES FIXTURES_REQUIRED "realtime_gpu_showcase_${name};realtime_gpu_reference")
+endforeach()
