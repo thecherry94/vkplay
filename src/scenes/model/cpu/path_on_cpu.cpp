@@ -3,6 +3,7 @@
 // C++ by slangc and run on the CPU. Only following a ray and reading a texture
 // are done another way (cpu/raytrace.slang).
 //   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
+// With <out.pfm> it writes the light itself, for `reference compare`.
 // Takes the model scene's settings that concern the path tracer and writes
 // what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
 // for finding mistakes in the shader before a GPU runs it, and afterwards for
@@ -16,6 +17,7 @@
 #include "base/image_io.h"
 #include "base/model.h"
 #include "base/pathtracer.h"
+#include "base/pfm.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,6 +26,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -307,11 +310,13 @@ int main(int argc, char** argv)
     for (std::thread& t : threads) t.join();
 
     std::vector<uint8_t> rgba;
+    FloatImage light = {.width = extent.width, .height = extent.height};
     glm::dvec3 total(0);
     for (const glm::vec4& p : sum.pixels) {
         const glm::vec3 mean = p.a > 0 ? glm::vec3(p) / p.a : glm::vec3(0);
         total += glm::dvec3(mean);
         for (int c = 0; c < 3; ++c) {
+            light.rgb.push_back(mean[c]);
             const float x = std::clamp(mean[c] * std::exp2(set["exposure"]), 0.0f, 1.0f);
             const float s = x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1 / 2.4f) - 0.055f;
             rgba.push_back(static_cast<uint8_t>(s * 255.0f + 0.5f));
@@ -333,7 +338,9 @@ int main(int argc, char** argv)
     const size_t counted = noise.size() - noise.size() / 100;
     for (size_t i = 0; i < counted; ++i) noisy += noise[i];
     if (counted > 0) std::printf("fast paths %s: relative variance of one sample %.4f\n", fast_text(features).c_str(), noisy / static_cast<double>(counted));
-    if (!write_png(argv[3], extent.width, extent.height, rgba.data())) return 1;
+    const bool written = std::string_view(argv[3]).ends_with(".pfm") ? write_pfm(argv[3], light)
+                                                                     : write_png(argv[3], extent.width, extent.height, rgba.data());
+    if (!written) return 1;
     std::printf("wrote %s\n", argv[3]);
     return 0;
 }

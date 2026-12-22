@@ -210,7 +210,8 @@ every scene without a limit of its own. One bounce too few is found with a limit
 4 or 8 in the closed room (at 8 it is 1.4 % too dark), but not with 16.
 By the same rate the light lost there beyond 16 bounces is about 0.03 %
 (estimated). So whether 16 is counted exactly right must be judged with a
-small limit, which is what `corner2` is for.
+small limit, which is what `corner2` is for, and `sphere1` and `squares2` where
+the light comes from things that glow.
 
 {{code: src/base/reference/CMakeLists.txt#reference-tests}}
 
