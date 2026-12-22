@@ -343,12 +343,7 @@ int main(int argc, char** argv)
     }
     ModelData model;
     if (!model_load(argv[1], model)) return 1;
-    std::vector<NodePose> poses;
-    std::vector<glm::mat4> worlds;
-    if (!model.animation.clips.empty()) animation_worlds(model.animation, set["time"], poses, worlds);
-    for (const NodeData& node : model.nodes) {
-        for (uint32_t i = 0; !worlds.empty() && node.moving != kNoNode && i < model.meshes[node.mesh].primitive_count; ++i) model.instances[node.first_instance + i].world = worlds[node.moving];
-    }
+    pose_model(model, set["time"]);
     const RayScene scene = ray_scene_build(model);
 
     const float az = glm::radians(set["sun_azimuth"]), el = glm::radians(set["sun_elevation"]);

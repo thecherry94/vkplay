@@ -61,6 +61,10 @@ MeshData rod(glm::vec3 a, glm::vec3 b, float radius, int sides = 8);
 MeshData pipe(const std::vector<glm::vec3>& points, float radius, int sides = 8, int steps = 4);   // smooth bends
 // The surface where `distance` is 0 (negative inside), for grown shapes; it must lie well inside the box.
 MeshData grown(const std::function<float(glm::vec3)>& distance, glm::vec3 low, glm::vec3 high, float step);
+// Distances for it, about right near the surface: a rod with round ends, a stretched ball, both of two bodies without a crease.
+float capsule(glm::vec3 p, glm::vec3 a, glm::vec3 b, float ra, float rb);
+float egg(glm::vec3 p, glm::vec3 centre, glm::vec3 radii);
+float both(float a, float b, float soft);
 MeshData disc(float radius, int sides);                           // faces +Y
 MeshData ring(float radius, float thick, int around = 32, int sides = 6);   // around the Y axis
 
@@ -140,10 +144,12 @@ struct Stop {
 };
 void turns(const std::string& name, int mesh, const glm::mat4& place, glm::vec3 axis, const std::vector<Stop>& stops);
 void write_movements();
+void walker();   // last: starts a third file
 
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
 void lantern(const glm::mat4& place, float wind);                 // hangs from the origin; `wind`: 1 as at the bar
+extern std::vector<int> open_umbrellas;                           // meshes in five colours: red, mustard, teal, plum, cream; the tip is the origin
 int stool_mesh();
 
 }   // namespace alley

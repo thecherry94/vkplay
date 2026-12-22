@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numeric>
 #include <set>
 #include <sstream>
@@ -132,93 +133,75 @@ void check_materials(const ModelData& model, float glow_limit)
     }
 }
 
-void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits)
+std::vector<NamedPose> read_poses(const std::filesystem::path& file)
 {
+    std::vector<NamedPose> poses;
     std::vector<uint8_t> bytes;
-    if (!read_file(file, bytes)) {
-        problem("cannot read {}", path_text(file));
-        return;
-    }
+    if (!read_file(file, bytes)) problem("cannot read {}", path_text(file));
     std::istringstream text(std::string(bytes.begin(), bytes.end()));
-    int count = 0;
     for (std::string line; std::getline(text, line);) {
         const size_t at = line.find("--camera ");
         if (line.starts_with("#") || at == std::string::npos) continue;
         std::string pose_text;
         std::istringstream(line.substr(at + 9)) >> pose_text;
         CameraPose pose;
-        if (!parse_camera_pose(pose_text, pose)) {
-            problem("not a camera pose: {}", line);
-            continue;
-        }
-        ++count;
-        const vec3 p = pose.position;
-        if (glm::any(glm::lessThan(p, limits.lowest)) || glm::any(glm::greaterThan(p, limits.highest))) problem("camera outside: {}", pose_text);
+        if (parse_camera_pose(pose_text, pose)) poses.push_back({line.substr(0, line.find(' ')), pose});
+        else problem("not a camera pose: {}", line);
+    }
+    return poses;
+}
+
+void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits)
+{
+    const std::vector<NamedPose> poses = read_poses(file);
+    for (const NamedPose& view : poses) {
+        const vec3 p = view.pose.position;
+        if (glm::any(glm::lessThan(p, limits.lowest)) || glm::any(glm::greaterThan(p, limits.highest))) problem("camera outside: {}", view.name);
         float nearest = 1e9f;
         Rng rng(5);
         for (int i = 0; i < 3000; ++i) {
             const RayHit hit = ray_nearest(scene, p, random_direction(rng), 0, 1e9f);
             if (hit.found) nearest = std::min(nearest, hit.t);
         }
-        if (nearest < 0.15f) problem("camera {} is only {:.2f} m from something", pose_text, nearest);   // the near plane is at 0.1 m
+        if (nearest < 0.15f) problem("camera {} is only {:.2f} m from something", view.name, nearest);   // the near plane is at 0.1 m
     }
-    if (count < 4) problem("only {} camera poses", count);
-    log_info("{} camera poses", count);
+    if (poses.size() < 4) problem("only {} camera poses", poses.size());
+    log_info("{} camera poses", poses.size());
 }
 
 // Cubic between two keys, with the slope at each key taken from its two
 // neighbours; at both ends the camera rests.
-FlightKey flight_at(const std::vector<FlightKey>& keys, float time)
+std::vector<CameraKey> read_flight(const std::filesystem::path& file)
 {
-    size_t i = 0;
-    while (i + 2 < keys.size() && keys[i + 1].time <= time) ++i;
-    using Values = glm::mat2x3;   // position; yaw and pitch
-    const auto values = [&](size_t k) { return Values(keys[k].position, vec3(keys[k].yaw, keys[k].pitch, 0)); };
-    const auto slope = [&](size_t k) { return k == 0 || k + 1 == keys.size() ? Values(0.0f) : (values(k + 1) - values(k - 1)) / (keys[k + 1].time - keys[k - 1].time); };
-    const float length = keys[i + 1].time - keys[i].time, t = std::clamp((time - keys[i].time) / length, 0.0f, 1.0f), t2 = t * t, t3 = t2 * t;
-    const Values v = values(i) * (2 * t3 - 3 * t2 + 1) + slope(i) * ((t3 - 2 * t2 + t) * length) + values(i + 1) * (3 * t2 - 2 * t3) + slope(i + 1) * ((t3 - t2) * length);
-    return {time, v[0], v[1].x, v[1].y};
+    std::vector<uint8_t> bytes;
+    std::vector<CameraKey> keys;
+    uint32_t line = 0;
+    if (!read_file(file, bytes)) problem("cannot read {}", path_text(file));
+    else if (!parse_camera_flight(std::string(bytes.begin(), bytes.end()), keys, line)) problem("line {} is not a key of a flight", line);
+    return keys;
 }
 
 void check_flight(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits)
 {
-    std::vector<uint8_t> bytes;
-    if (!read_file(file, bytes)) {
-        problem("cannot read {}", path_text(file));
-        return;
-    }
-    std::vector<FlightKey> keys;
-    std::istringstream lines(std::string(bytes.begin(), bytes.end()));
-    for (std::string line; std::getline(lines, line);) {
-        if (line.empty() || line[0] == '#') continue;
-        std::istringstream words(line);
-        FlightKey k{};
-        if (!(words >> k.time >> k.position.x >> k.position.y >> k.position.z >> k.yaw >> k.pitch) || (!keys.empty() && k.time <= keys.back().time)) {
-            problem("not a key of a flight: {}", line);
-            return;
-        }
-        keys.push_back(k);
-    }
-    if (keys.size() < 2) {
-        problem("only {} keys in the flight", keys.size());
-        return;
-    }
-    const float from = keys.front().time, length = keys.back().time - from;
+    const std::vector<CameraKey> keys = read_flight(file);
+    if (keys.empty()) return;
+    const float length = keys.back().seconds;
     constexpr int kFrames = 300;
     float closest = 1e9f, fastest = 0, turning = 0;
     Rng rng(6);
-    FlightKey last = keys.front();
+    CameraPose last = keys.front().pose;
     for (int f = 0; f <= kFrames; ++f) {
-        const FlightKey now = flight_at(keys, from + length * static_cast<float>(f) / kFrames);
-        if (glm::any(glm::lessThan(now.position, limits.lowest)) || glm::any(glm::greaterThan(now.position, limits.highest))) problem("the flight leaves the scene after {:.1f} s", now.time);
+        const float seconds = length * static_cast<float>(f) / kFrames;
+        const CameraPose now = camera_flight_pose(keys, seconds);
+        if (glm::any(glm::lessThan(now.position, limits.lowest)) || glm::any(glm::greaterThan(now.position, limits.highest))) problem("the flight leaves the scene after {:.1f} s", seconds);
         for (int i = 0; i < 300; ++i) {
             const RayHit hit = ray_nearest(scene, now.position, random_direction(rng), 0, 1e9f);
             if (hit.found) closest = std::min(closest, hit.t);
         }
         if (f > 0) {
-            const float step = length / kFrames;
+            const float step = length / kFrames, turned = std::acos(std::clamp(glm::dot(camera_forward(now), camera_forward(last)), -1.0f, 1.0f));
             fastest = std::max(fastest, glm::distance(now.position, last.position) / step);
-            turning = std::max(turning, std::hypot(now.yaw - last.yaw, now.pitch - last.pitch) / step);
+            turning = std::max(turning, glm::degrees(turned) / step);
         }
         last = now;
     }
@@ -235,7 +218,8 @@ using Touch = std::pair<uint32_t, uint32_t>;   // two instances, the smaller fir
 // Edges of some triangles of `from` that pass through triangles of `others`,
 // another scene of the same model. Two bodies have to be asked both ways: a
 // thin rod through a large face cuts it, but no edge of the face cuts the rod.
-void crossings(const RayScene& from, const std::vector<uint32_t>& triangles, const RayScene& others, std::set<Touch>& out)
+// Below `floor` they do not count.
+void crossings(const RayScene& from, const std::vector<uint32_t>& triangles, const RayScene& others, std::set<Touch>& out, float floor = -1e9f)
 {
     std::vector<RayHit> hits;
     for (const uint32_t t : triangles) {
@@ -248,7 +232,7 @@ void crossings(const RayScene& from, const std::vector<uint32_t>& triangles, con
             ray_all(others, corners[i], along / length, 0.0f, length, hits);
             for (const RayHit& hit : hits) {
                 const uint32_t other = others.triangles[hit.triangle].instance;
-                if (other != triangle.instance) out.insert(std::minmax(triangle.instance, other));
+                if (other != triangle.instance && (corners[i] + along * (hit.t / length)).y > floor) out.insert(std::minmax(triangle.instance, other));
             }
         }
     }
@@ -472,6 +456,161 @@ void check_moves(ModelData& m, const MoveLimits& limits)
     for (const Touch& t : later) problem("{} runs into {}", name(t.second), name(t.first));
     log_info("{} things move, again after at most {:.0f} s: at most {:.2f} m/s and {:.0f} degrees, {} touch what they should not",
              things.size(), longest, fastest, widest, later.size());
+}
+
+namespace {
+
+// How much of the figure a camera sees, in parts of its corners.
+float share_in_view(const RayScene& still, const std::vector<vec3>& corners, const CameraPose& camera)
+{
+    const glm::mat4 see = camera_projection(camera.fov_y, 16.0f / 9.0f) * camera_view(camera);
+    size_t seen = 0;
+    for (const vec3 p : corners) {
+        const glm::vec4 on_screen = see * glm::vec4(p, 1);
+        if (on_screen.w <= 0 || std::abs(on_screen.x) > on_screen.w || std::abs(on_screen.y) > on_screen.w) continue;
+        const vec3 way = p - camera.position;
+        seen += !ray_is_blocked(still, camera.position, glm::normalize(way), 0.0f, glm::length(way));
+    }
+    return static_cast<float>(seen) / static_cast<float>(corners.size());
+}
+
+}   // namespace
+
+void check_walk(ModelData& m, const std::vector<NamedPose>& views, const std::vector<CameraKey>& flight, const WalkLimits& limits)
+{
+    // The figure: what is bent, and what hangs on the joints.
+    std::vector<const NodeData*> bent, held;
+    for (const NodeData& node : m.nodes) {
+        if (node.skin != kNoSkin) bent.push_back(&node);
+    }
+    if (bent.size() < 2) return problem("nobody walks");
+    const std::vector<uint32_t>& joints = m.skins[bent[0]->skin].joints;
+    for (const NodeData& node : m.nodes) {
+        for (uint32_t up = node.moving; node.skin == kNoSkin && up != kNoNode; up = m.animation.nodes[up].parent) {
+            if (std::find(joints.begin(), joints.end(), up) == joints.end()) continue;
+            held.push_back(&node);
+            break;
+        }
+    }
+    const uint32_t first_moving = static_cast<uint32_t>(m.instances.size()) - m.moving_instances;
+    uint32_t first = bent[0]->first_instance;
+    for (const NodeData* node : held) first = std::min(first, node->first_instance);
+    const NodeData &clothes = *bent[0], &legs = *bent[1];
+    const auto part_of = [&](const NodeData& node, uint32_t instance) { return instance >= node.first_instance && instance < node.first_instance + m.meshes[node.mesh].primitive_count; };
+    float length = 0;
+    for (const AnimationClip& clip : m.animation.clips) {
+        for (const AnimationChannel& c : clip.channels) {
+            if (c.pose == m.animation.nodes[joints[0]].pose) length = clip.length;
+        }
+    }
+    if (length <= 0) return problem("the figure does not walk");
+
+    // Corners of the figure where it is now.
+    const auto corners = [&](const NodeData& node, uint32_t every) {
+        std::vector<vec3> all;
+        for (uint32_t k = 0; k < m.meshes[node.mesh].primitive_count; ++k) {
+            const Instance& instance = m.instances[node.first_instance + k];
+            const Primitive& p = m.primitives[instance.primitive];
+            for (uint32_t v = 0; v < p.vertex_count; v += every) all.push_back(vec3(instance.world * glm::vec4(m.vertices[p.first_vertex + v].position, 1)));
+        }
+        return all;
+    };
+    const auto whole = [&](uint32_t every) {
+        std::vector<vec3> all;
+        for (const auto* list : {&bent, &held}) {
+            for (const NodeData* node : *list) {
+                const std::vector<vec3> some = corners(*node, every);
+                all.insert(all.end(), some.begin(), some.end());
+            }
+        }
+        return all;
+    };
+
+    // Sixty times a second: soles, and room for the cameras.
+    float slide = 0, deepest = 0, highest = 0, room = 1e9f, least_room = 1e9f;
+    std::string least_view;
+    std::vector<vec3> put_down;            // where a corner that touches the ground touched it first
+    std::vector<uint8_t> touches;
+    const int frames = static_cast<int>(length * 60);
+    for (int f = 0; f < frames; ++f) {
+        const float seconds = static_cast<float>(f) / 60;
+        pose_model(m, seconds);
+        const std::vector<vec3> now = corners(legs, 1);
+        put_down.resize(now.size()), touches.resize(now.size());
+        float lowest = 1e9f;
+        for (size_t v = 0; v < now.size(); ++v) {
+            lowest = std::min(lowest, now[v].y);
+            const bool here = now[v].y < 0.003f;
+            if (here && touches[v]) slide = std::max(slide, glm::distance(now[v], put_down[v]));
+            else put_down[v] = now[v];
+            touches[v] = here;
+        }
+        deepest = std::min(deepest, lowest), highest = std::max(highest, lowest);
+        if (f % 4) continue;
+        const vec3 camera = flight.empty() ? vec3(1e9f) : camera_flight_pose(flight, seconds).position;
+        for (const vec3 p : whole(2)) {
+            room = std::min(room, glm::distance(p, camera));
+            for (const NamedPose& view : views) {
+                const float here = glm::distance(p, view.pose.position);
+                if (here < least_room) least_room = here, least_view = view.name;
+            }
+        }
+    }
+    if (slide > 0.008f) problem("a sole slides by {:.0f} mm", 1000 * slide);
+    if (deepest < -0.004f) problem("a foot is {:.1f} mm in the ground", -1000 * deepest);
+    if (highest > 0.008f) problem("the figure is {:.1f} mm above the ground", 1000 * highest);
+    if (room < 0.40f) problem("the flight comes within {:.2f} m of the figure", room);
+    if (least_room < 0.20f) problem("the figure comes within {:.2f} m of the view '{}'", least_room, least_view);
+
+    // At moments that fall on all parts of a step: collisions.
+    const RayScene still = ray_scene_build(m, 0, first_moving);
+    std::set<Touch> walked_into, clothes_open, others;
+    std::map<Touch, float> when;
+    size_t triangles = 0;
+    for (float seconds = 0.03f; seconds < length; seconds += 0.14f) {
+        pose_model(m, seconds);
+        const RayScene figure = ray_scene_build(m, first), moving = ray_scene_build(m, first_moving, first);
+        const std::vector<uint32_t> all = all_triangles(figure);
+        triangles = all.size();
+        const Box box{figure.nodes[0].min, figure.nodes[0].max};
+        std::set<Touch> now;
+        for (const RayScene* scene : {&still, &moving}) {
+            crossings(figure, all, *scene, now, 0.02f);
+            crossings(*scene, triangles_in(*scene, {box}), figure, now, 0.02f);
+        }
+        for (const Touch& t : now) when.try_emplace(t, seconds);
+        walked_into.merge(now);
+        now.clear();
+        crossings(figure, all, figure, now);
+        for (const Touch& t : now) {
+            const auto between = [&](const NodeData& a, const NodeData& b) { return (part_of(a, t.first) && part_of(b, t.second)) || (part_of(b, t.first) && part_of(a, t.second)); };
+            if (between(clothes, legs)) clothes_open.insert(t), when.try_emplace(t, seconds);
+        }
+    }
+    for (const Touch& t : walked_into) {
+        const vec3 at = m.instances[t.first].world[3];
+        problem("after {:.2f} s the figure walks into instance {} (material {}) at ({:.2f}, {:.2f}, {:.2f})", when[t], t.first, m.primitives[m.instances[t.first].primitive].material, at.x, at.y, at.z);
+    }
+    for (const Touch& t : clothes_open) problem("after {:.2f} s a leg comes through the clothes", when[t]);
+    if (triangles > limits.triangles) problem("the figure has {} triangles, more than {}", triangles, limits.triangles);
+
+    // The seam.
+    for (const float seconds : {0.0f, length - 0.001f}) {
+        pose_model(m, seconds);
+        const std::vector<vec3> some = whole(7);
+        const auto look = [&](const std::string& name, const CameraPose& pose) {
+            const float share = share_in_view(still, some, pose);
+            if (share == 0) return;
+            const float away = glm::distance(some[0], pose.position);
+            if (std::find(limits.far_views.begin(), limits.far_views.end(), name) != limits.far_views.end()) log_info("'{}' sees {:.0f} % of the figure after {:.0f} s, {:.0f} m away", name, 100 * share, seconds, away);
+            else problem("'{}' sees {:.0f} % of the figure after {:.0f} s, where the walk starts again", name, 100 * share, seconds);
+        };
+        for (const NamedPose& view : views) look(view.name, view.pose);
+        if (!flight.empty()) look("the flight", camera_flight_pose(flight, seconds));
+    }
+    pose_model(m, 0);
+    log_info("somebody walks for {:.0f} s, {} triangles: soles slide by {:.1f} mm at most and are {:.1f} to {:.1f} mm above the ground; {:.2f} m from the flight, {:.2f} m from '{}'",
+             length, triangles, 1000 * slide, 1000 * deepest, 1000 * highest, room, least_room, least_view);
 }
 
 void check_size(const RayScene& scene, const SceneLimits& limits)

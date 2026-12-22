@@ -9,6 +9,8 @@ namespace alley {
 
 using glm::mat4, glm::vec2, glm::vec3;
 
+std::vector<int> open_umbrellas;
+
 namespace {
 
 constexpr float kCanopy = 0.52f, kCanopyHigh = 0.25f, kBend = 1.12f;   // radius, depth, how far it curves (radians)
@@ -67,7 +69,7 @@ void umbrellas()
     file.node("fallen umbrella", umbrella_mesh("canopy red", "canopy red"), lying);
 
     // Others hang over the lane from ropes, as if it were the mender's sky.
-    std::vector<int> open;
+    std::vector<int>& open = open_umbrellas;
     for (const auto& [cloth, trim] : {std::pair{"canopy red", "canopy cream"}, {"canopy mustard", "canopy mustard"}, {"canopy teal", "canopy cream"}, {"canopy plum", "canopy plum"}, {"canopy cream", "canopy red"}}) open.push_back(umbrella_mesh(cloth, trim));
     struct Rope {
         float z, y, sag;
@@ -419,19 +421,6 @@ void cart(const mat4& place)   // 1.6 m wide, open towards +Z
 
 void cat(const mat4& place)   // sits, looks along +Z, 0.38 m high
 {
-    const auto capsule = [](vec3 p, vec3 a, vec3 b, float ra, float rb) {
-        const vec3 ab = b - a;
-        const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
-        return glm::length(p - a - ab * t) - glm::mix(ra, rb, t);
-    };
-    const auto egg = [](vec3 p, vec3 c, vec3 r) {
-        const float k = glm::length((p - c) / r);
-        return (k - 1) * std::min({r.x, r.y, r.z});
-    };
-    const auto both = [](float a, float b, float soft) {   // a union without a crease
-        const float h = std::max(soft - std::abs(a - b), 0.0f) / soft;
-        return std::min(a, b) - h * h * soft * 0.25f;
-    };
     const vec3 tail[] = {{0.0f, 0.025f, -0.135f}, {0.055f, 0.017f, -0.155f}, {0.110f, 0.016f, -0.115f}, {0.130f, 0.015f, -0.045f}, {0.115f, 0.015f, 0.030f}, {0.080f, 0.016f, 0.085f}};
     // Three pieces: the head turns within the collar, the end of the tail about its fourth point.
     const vec3 collar(0, 0.254f, 0.036f), neck = vec3(turn(24, {1, 0, 0}) * glm::vec4(0, 1, 0, 0)), joint = tail[3];

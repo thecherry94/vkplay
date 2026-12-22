@@ -110,6 +110,22 @@ MeshData grown(const std::function<float(vec3)>& distance, vec3 low, vec3 high, 
     return m;
 }
 // book-end: surface-nets
+float capsule(vec3 p, vec3 a, vec3 b, float ra, float rb)
+{
+    const vec3 ab = b - a;
+    const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+    return glm::length(p - a - ab * t) - glm::mix(ra, rb, t);
+}
+float egg(vec3 p, vec3 c, vec3 r)
+{
+    const float k = glm::length((p - c) / r);
+    return (k - 1) * std::min({r.x, r.y, r.z});
+}
+float both(float a, float b, float soft)
+{
+    const float h = std::max(soft - std::abs(a - b), 0.0f) / soft;
+    return std::min(a, b) - h * h * soft * 0.25f;
+}
 MeshData disc(float radius, int sides) { return turned({{radius, 0, true}, {0, 0}}, sides, 1, 1, 1); }
 MeshData ring(float radius, float thick, int around, int sides)
 {

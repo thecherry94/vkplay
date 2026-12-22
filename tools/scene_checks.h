@@ -6,6 +6,7 @@
 #include "mesh_builder.h"   // Rng
 #include "ray_scene.h"
 
+#include "base/camera_path.h"
 #include "base/log.h"
 
 #include <filesystem>
@@ -42,15 +43,15 @@ glm::vec3 random_direction(Rng& rng);
 void check_overlaps(const RayScene& scene);
 void check_materials(const ModelData& model, float glow_limit);
 void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits);
-// A flight: lines "<seconds> <x> <y> <z> <yaw> <pitch>", # for remarks. Between
-// them the camera follows flight_at(); it must keep clear of everything, and
-// move and turn calmly.
-struct FlightKey {
-    float time;
-    glm::vec3 position;
-    float yaw, pitch;
+// The camera poses of a file: "<name> | ... --camera <pose> ...", # for remarks.
+struct NamedPose {
+    std::string name;
+    CameraPose pose;
 };
-FlightKey flight_at(const std::vector<FlightKey>& keys, float time);
+std::vector<NamedPose> read_poses(const std::filesystem::path& file);
+// The keys of a flight (camera_path.h); empty, and a problem, if the file is not one.
+std::vector<CameraKey> read_flight(const std::filesystem::path& file);
+// The camera must keep clear of everything, and move and turn calmly.
 void check_flight(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits);
 // Whatever `hangs`: it touches one other object, what it hangs from, and nothing else.
 void check_hanging(const RayScene& scene, const std::function<bool(const NodeData&)>& hangs, size_t expected);
@@ -64,6 +65,16 @@ struct MoveLimits {
     size_t lamps;     // that move, exactly
 };
 void check_moves(ModelData& model, const MoveLimits& limits);
+// Somebody who walks: the last thing in the scene, bent by joints, first the
+// clothes and then the legs, and whatever hangs on the same joints.
+// Soles do not slide; legs stay inside the clothes; nothing is walked through;
+// the cameras have room, that of the flight at the time it is there; and
+// where the walk starts again, nobody sees somebody vanish but `far_views`.
+struct WalkLimits {
+    size_t triangles;
+    std::vector<std::string> far_views;
+};
+void check_walk(ModelData& model, const std::vector<NamedPose>& views, const std::vector<CameraKey>& flight, const WalkLimits& limits);
 void check_size(const RayScene& scene, const SceneLimits& limits);
 
 // Loads the model; a warning in the log is a problem too.
