@@ -205,6 +205,9 @@ One at a time, looking at the Windows log after each.
 5. `ctest -j1 -R "^dlss_rr_renderer_1$"`: with the path tracer.
 6. Sponza and the showcase at 1920x1080 with `--benchmark`.
 
+By hand: `--set renderer=1 --set upscaler=3 --set quality=3`, with the fast
+rays `--set rays=597` on top once `rays=0` is known to work.
+
 ## First runs (2026-12-22, RTX 2000 Ada, driver 597.01)
 
 `test_dlss` passes. Error against the known pattern, 640x360 to 1280x720:

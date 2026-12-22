@@ -27,6 +27,7 @@ add_library(vkplay_base STATIC
     log.cpp
     mesh_data.cpp
     mesh_gpu.cpp
+    mesh_order.cpp
     model.cpp
     model_data.cpp
     motion.cpp
@@ -44,12 +45,18 @@ add_library(vkplay_base STATIC
     shader.cpp
     swapchain.cpp
     taa.cpp
+    texture_bake.cpp
+    texture_cache.cpp
+    texture_image.cpp
     texture_table.cpp
     tangents.cpp
     tonemap.cpp
     ui.cpp
+    upload.cpp
+    upload_plan.cpp
     upscaler.cpp
     vk_util.cpp
+    vertex_pack.cpp
     vma_impl.cpp
 )
 # Includes are written from src/: "base/gpu.h", "scenes/scenes.h".
@@ -60,10 +67,11 @@ target_compile_definitions(vkplay_base PUBLIC
     VMA_STATIC_VULKAN_FUNCTIONS=0      # VMA gets its function pointers from volk
     VMA_DYNAMIC_VULKAN_FUNCTIONS=0
     # Last place assets are looked for, so a fresh build runs without copying.
-    VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets")
+    VKPLAY_SOURCE_ASSETS="${CMAKE_SOURCE_DIR}/assets"
+    VKPLAY_TEXTURE_CACHE="${VKPLAY_TEXTURE_CACHE}")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf mikktspace dlss_sdk)
+    PRIVATE stb cgltf mikktspace meshoptimizer bc7enc dlss_sdk)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
@@ -102,6 +110,20 @@ target_link_libraries(test_model_features PRIVATE vkplay_base)
 add_test(NAME model_features COMMAND test_model_features ${TEST_OUT}/runs/model_features)
 set_tests_properties(model_features PROPERTIES TIMEOUT 120)
 
+add_executable(test_vertex_pack tests/test_vertex_pack.cpp)
+target_link_libraries(test_vertex_pack PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_vertex_pack tests/test_scene_data_probe.slang read_scene)
+add_test(NAME vertex_pack COMMAND test_vertex_pack)
+
+add_executable(test_texture_bake tests/test_texture_bake.cpp)
+target_link_libraries(test_texture_bake PRIVATE vkplay_base)
+add_test(NAME texture_bake COMMAND test_texture_bake ${TEST_OUT}/runs/texture_bake)
+set_tests_properties(texture_bake PROPERTIES TIMEOUT 120)
+
+add_executable(test_shader_capabilities tests/test_shader_capabilities.cpp)
+target_link_libraries(test_shader_capabilities PRIVATE vkplay_base)
+add_test(NAME shader_capabilities COMMAND test_shader_capabilities ${CMAKE_BINARY_DIR}/shaders)
+
 add_executable(test_accel_plan tests/test_accel_plan.cpp)
 target_link_libraries(test_accel_plan PRIVATE vkplay_base)
 add_test(NAME accel_plan COMMAND test_accel_plan)
@@ -134,7 +156,7 @@ add_dependencies(vkplay_base base_shaders)
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang tests/test_environment_probe.slang)
-foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr)
+foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
@@ -184,6 +206,9 @@ set_tests_properties(gpu_motion gpu_taa PROPERTIES ENVIRONMENT DISABLE_VULKAN_OB
 # Much work on the CPU, unoptimised in debug. Never started when the plan
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
+set_tests_properties(texture_bake PROPERTIES FIXTURES_SETUP upload_plan)
+set_tests_properties(gpu_upload PROPERTIES FIXTURES_REQUIRED upload_plan)
+set_tests_properties(vertex_pack PROPERTIES FIXTURES_SETUP accel_plan)   # a GPU test must not run on data that is wrong
 set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_plan)
 
 # Only when the C++ copy of the same lookups is right.

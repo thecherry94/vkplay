@@ -96,6 +96,7 @@ struct FastGlobals {
 
 struct Scene {
     ModelData data;
+    PackedVertices vertices;
     std::vector<GpuMaterial> materials;
     std::vector<GpuInstance> instances;
     std::vector<CpuTriangle> triangles;
@@ -194,21 +195,25 @@ bool load(const char* file, Scene& scene)
     }
     for (size_t i = 0; i < sizes.size(); ++i) scene.textures.push_back({scene.texels[i].data(), sizes[i]});
 
+    if (!vertices_pack(data, scene.vertices)) return false;
     scene.materials = gpu_materials(data, numbers);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
         const uint32_t number = static_cast<uint32_t>(scene.instances.size());
-        scene.instances.push_back(gpu_instance(data, instance));
+        scene.instances.push_back(gpu_instance(data, scene.vertices, instance));
         for (uint32_t i = 0; i < p.index_count / 3; ++i) {
             glm::vec3 c[3];
             for (uint32_t k = 0; k < 3; ++k) {
                 c[k] = instance.world * glm::vec4(data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + k]].position, 1.0f);
             }
             scene.triangles.push_back({glm::vec4(c[0], 0), glm::vec4(c[1] - c[0], 0), glm::vec4(c[2] - c[0], 0),
-                                       {number, i, scene.instances.back().geometry.w, 0}});
+                                       {number, i, scene.instances.back().material_flags >> 24, 0}});
         }
     }
-    if (scene.triangles.empty() || !compact_triangles(data, scene.compact)) return false;
+    const std::string problem = scene_data_problem(data, scene.vertices, scene.materials, scene.instances,
+                                                   static_cast<uint32_t>(sizes.size()));
+    if (!problem.empty()) std::printf("%s\n", problem.c_str());
+    if (scene.triangles.empty() || !problem.empty() || !compact_triangles(data, scene.compact)) return false;
     build(scene, 0, static_cast<uint32_t>(scene.triangles.size()));
     return true;
 }
@@ -269,7 +274,7 @@ int main(int argc, char** argv)
                   .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
         .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
         .limits = {set["clamp"], static_cast<float>(features), set["centred"], 0},
-        .vertices = address(scene.data.vertices),
+        .vertices = address(scene.vertices.words),
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),
         .materials = address(scene.materials),

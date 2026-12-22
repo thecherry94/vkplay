@@ -470,10 +470,13 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         vkGetPhysicalDeviceFeatures2(gpu.physical, &offered);
         gpu.present_wait = present_id.presentId && present_wait.presentWait;
     }
+    VkPhysicalDeviceFeatures offered_features = {};
+    vkGetPhysicalDeviceFeatures(gpu.physical, &offered_features);
+    gpu.bc_textures = offered_features.textureCompressionBC == VK_TRUE;
     VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &accel,
-        .features = {.samplerAnisotropy = VK_TRUE},
+        .features = {.samplerAnisotropy = VK_TRUE, .textureCompressionBC = offered_features.textureCompressionBC},
     };
     // book-end: device-features
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));

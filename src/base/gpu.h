@@ -24,6 +24,7 @@ struct Gpu {
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
+    bool bc_textures = false;         // can read block-compressed textures (BC1 to BC7; every desktop GPU)
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
     bool dlss_rr_extensions = false;  // the same for its Ray Reconstruction
     Reorder reorder = Reorder::None;  // else ray tracing pipelines work too

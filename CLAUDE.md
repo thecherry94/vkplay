@@ -106,10 +106,13 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
 - `--set rays=N` (a sum of `PathFeature` in `pathtracer.h` and
   `StructureFeature` in `model_scene.cpp`) picks faster ways to trace the same
-  paths (`pathfast.slang`); 0 is the reference. Not yet measured: reasons,
-  risks and the order for first GPU runs in
-  `docs/superpowers/research/fast-rays.md`, measuring with
-  `cmake -P scripts/measure-rays.cmake`.
+  paths (`pathfast.slang`); 0 is the reference. Measured 2026-12-22 (1
+  sample at 1280x720): best is 597 (1+4+16+64+512), Sponza 10.1-11.3 -> 3.4 ms, dyer's
+  court 13.3-14.4 -> 5.2-5.5 ms, with about a third more noise. 2, 8, 32, 1024, 2048 and
+  the ray tracing pipeline with sorting (128, 256) gained nothing: to be
+  removed. Measure with `cmake -P scripts/measure-rays.cmake`.
+- `--set` is applied before `create()`. `compress_textures`, `mesh_order`,
+  `lean_depth` (1/0) decide how the model scene is made.
 - Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$" -E "_as_on_cpu$"`.
   Leave the `-E` out and ctest also starts the GPU renders those tests compare
   with; list with `-N` before running "CPU" tests beside GPU work. `path_on_cpu`
@@ -204,7 +207,9 @@ small module (plain structs, free functions); no structure ahead of need.
 - Meshes are counter-clockwise seen from outside; pipelines cull back
   faces with `FRONT_FACE_COUNTER_CLOCKWISE`. Texture coordinate (0, 0) is
   the image's top-left corner.
-- Colour textures are `R8G8B8A8_SRGB` with a full mip chain; shaders
+- Shaders read vertices, objects and materials only through the functions of
+  `scene_data.slang`; normal maps through `normal_from_map` (z is not stored).
+- Colour textures are BC7 sRGB (small ones stay `R8G8B8A8_SRGB`) with a full mip chain; shaders
   compute in linear light; the display image encodes on write.
 - GLM matrices are copied to shaders unchanged: `slangc` runs with
   `-matrix-layout-column-major`, shaders write `mul(M, v)`.
@@ -306,6 +311,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
 | `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
 | `src/base/tangents.*`, `load_warnings.*` | MikkTSpace and averaged tangents; one warning per kind and file |
+| `src/base/vertex_pack.*`, `mesh_order.*` | Vertices as the GPU gets them, positions first; order of triangles |
+| `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `model_data.cpp` when the same picture leads to other bytes |
+| `src/base/upload.*`, `upload_plan.*`, `share_work.h` | The staging ring and its checks; work spread over all cores |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |

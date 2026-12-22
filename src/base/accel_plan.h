@@ -42,7 +42,7 @@ struct AccelMemory {
     VkDeviceSize size = 0;
 };
 struct AccelInputs {
-    AccelMemory vertices, indices, baked;
+    AccelMemory vertices, indices, baked;   // vertices: positions only, kPositionBytes each
 };
 // One bottom-level structure as Vulkan wants it described.
 struct AccelBlas {
@@ -70,4 +70,4 @@ std::string accel_scratch_problem(const std::vector<AccelBlas>& blas, const Acce
                                   VkDeviceSize alignment);
 // `addresses`: of the structures that will still exist when rays are traced,
 // in the order of plan.meshes.
-std::string accel_instances_problem(const AccelPlan& plan, size_t instance_count, const std::vector<VkDeviceAddress>& addresses);
+std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data, const std::vector<VkDeviceAddress>& addresses);
