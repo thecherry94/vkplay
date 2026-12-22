@@ -206,6 +206,11 @@ applies to that part.
   (0, 255, 1 in the file, up to 40 % of the picture). With z rebuilt they
   point outwards. A check of 16 points in every triangle showed that the
   filler between the pieces is never looked at.
+- `f16tof32` unpacks the materials' numbers. slangc turns it into types of
+  16 bits, which are a feature the device has to be asked for, and we do not
+  ask. Neither the compiler nor `spirv-val` minds. `unpackHalf2x16ToFloat`
+  does the same without them, and the test `shader_capabilities` now compares
+  every compiled shader with what `gpu.cpp` switches on.
 - The first version ordered and packed the parts one after the other. That
   took 100 ms for Sponza, about what the texture cache had just saved. The
   parts are independent, so now all cores share them: 27 ms.

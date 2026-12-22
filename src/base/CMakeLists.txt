@@ -113,6 +113,10 @@ target_link_libraries(test_texture_bake PRIVATE vkplay_base)
 add_test(NAME texture_bake COMMAND test_texture_bake ${TEST_OUT}/runs/texture_bake)
 set_tests_properties(texture_bake PROPERTIES TIMEOUT 120)
 
+add_executable(test_shader_capabilities tests/test_shader_capabilities.cpp)
+target_link_libraries(test_shader_capabilities PRIVATE vkplay_base)
+add_test(NAME shader_capabilities COMMAND test_shader_capabilities ${CMAKE_BINARY_DIR}/shaders)
+
 add_executable(test_accel_plan tests/test_accel_plan.cpp)
 target_link_libraries(test_accel_plan PRIVATE vkplay_base)
 add_test(NAME accel_plan COMMAND test_accel_plan)

@@ -152,9 +152,11 @@ public Instance load_instance(StoredInstance* stored)
 }
 
 // book-begin: material
+// (f16tof32 would do the same through types of 16 bits, which a GPU has to
+// be asked for.)
 float2 halves(uint pair)
 {
-    return float2(f16tof32(pair & 0xffff), f16tof32(pair >> 16));
+    return unpackHalf2x16ToFloat(pair);
 }
 
 public Material load_material(StoredMaterial* stored)
@@ -165,7 +167,7 @@ public Material load_material(StoredMaterial* stored)
     Material m;
     m.base_color = float4(halves(s.base_color_rg), blue_cutoff.x, 1);
     m.emissive_metallic = float4(halves(s.emissive_rg), blue_scale.x, metallic_roughness.x);
-    m.params = float4(metallic_roughness.y, blue_scale.y, f16tof32(s.occlusion_base_texture & 0xffff), blue_cutoff.y);
+    m.params = float4(metallic_roughness.y, blue_scale.y, halves(s.occlusion_base_texture).x, blue_cutoff.y);
     m.textures = uint4(s.occlusion_base_texture >> 16, s.metal_rough_normal_texture & 0xffff,
                        s.metal_rough_normal_texture >> 16, s.occlusion_emissive_texture & 0xffff);
     m.more = uint4(s.occlusion_emissive_texture >> 16, 0, 0, 0);
