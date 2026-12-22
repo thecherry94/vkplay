@@ -97,6 +97,59 @@ float3 light_at(SceneRef scene, LightTriangle t, float2 bary)
     return m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
 }
 
+// ---- For those who choose in another way (fog_lamps.slang) ----------------------
+
+// A point on a lamp, drawn from the table: brighter and larger lamps more often.
+public struct LampPoint {
+    public LightTriangle lamp;
+    public float2 bary;
+    public float3 position;
+    public float3 normal;       // by the order of the corners
+    public float density;       // the chance to be drawn, per square metre
+};
+public uint light_tries(LightListRef list) { return tries(list); }
+// which: 0 to 1, a random slot of the table.
+public LampPoint lamp_point(LightListRef list, float which, uint mistake, inout Random random)
+{
+    LampPoint p;
+    uint number = min(uint(which * float(list.count)), list.count - 1);
+    const LightSlot slot = list.table[number];
+    if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
+    p.lamp = list.lights[number];
+    p.bary = float2(random_next(random), random_next(random));
+    if (p.bary.x + p.bary.y > 1) p.bary = 1 - p.bary;
+    p.position = p.lamp.corner + p.bary.x * p.lamp.edge1 + p.bary.y * p.lamp.edge2;
+    p.normal = normalize(cross(p.lamp.edge1, p.lamp.edge2));
+    p.density = claimed_density(list, p.lamp, mistake);
+    return p;
+}
+public float3 light_from(SceneRef scene, LampPoint p) { return light_at(scene, p.lamp, p.bary); }
+// How readily light from this side of a lamp is looked for; ahead: `normal` points at us.
+public float lamp_side(LightTriangle t, bool ahead)
+{
+    const bool front = ahead != ((t.flags & kLightMirrored) != 0);
+    return !front && (t.flags & kOneSided) != 0 ? BEHIND : 1;
+}
+
+// book-begin: blocks
+// A slot of the table. Reading lamps from all over a long list keeps a GPU
+// waiting for memory. With a `block`, a number shared by neighbouring pixels in
+// one frame, they all draw from the same BLOCK_LAMPS slots, themselves chosen
+// at random: what one of them reads is there for the others. Any lamp is as
+// likely as before; only neighbours are more alike.
+static const uint BLOCK_LAMPS = 128;
+uint draw_slot(LightListRef list, uint block, inout Random random)
+{
+    Random from = random;
+    const float u = random_next(random), again = random_next(random);
+    if (block != 0) from = random_start(uint2(block, uint(u * BLOCK_LAMPS)), 0);
+    // One slot of the table, then its own light or the other one.
+    const uint number = min(uint(random_next(from) * float(list.count)), list.count - 1);
+    const LightSlot slot = list.table[number];
+    return random_next(from) >= slot.own ? min(slot.other, list.count - 1) : number;
+}
+// book-end: blocks
+
 // book-begin: choose
 // Looks at `candidates` points on lamps, drawn from the table, and keeps one:
 // each as likely as the light it would bring if nothing were in the way. What
@@ -104,8 +157,9 @@ float3 light_at(SceneRef scene, LightTriangle t, float2 bary)
 // number that is above 0 wherever light can come from; the better it foretells
 // the light, the less noise. (Talbot et al., "Importance Resampling for Global
 // Illumination", 2005.) p.surface as seen from v, which it reflects towards.
+// block: see draw_slot; 0: every pixel chooses from the whole table.
 public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p, float3 v, float3 origin, uint mistake,
-                                inout Random random)
+                                inout Random random, uint block = 0)
 {
     ChosenLight chosen = {};
     LightTriangle lamp = {};
@@ -113,11 +167,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     float sum = 0, chosen_target = 1;
     const uint candidates = tries(list);
     for (uint i = 0; i < candidates; ++i) {
-        // One slot of the table, then its own light or the other one.
-        uint number = min(uint(random_next(random) * float(list.count)), list.count - 1);
-        const LightSlot slot = list.table[number];
-        if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
-        const LightTriangle t = list.lights[number];
+        const LightTriangle t = list.lights[draw_slot(list, block, random)];
         // Anywhere on it: a point of the parallelogram, folded over the diagonal.
         float2 bary = float2(random_next(random), random_next(random));
         if (bary.x + bary.y > 1) bary = 1 - bary;

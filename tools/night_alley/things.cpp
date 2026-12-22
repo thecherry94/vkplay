@@ -339,6 +339,10 @@ void crates_and_boxes()
                           {red, -1.95f, kFoot, -11.2f, 93}, {red, -1.96f, kFoot + 0.272f, -11.2f, 88}, {yellow, -1.94f, kFoot, -11.65f, 90}}) {
         file.node("crate", s.mesh, at(s.x, s.y, s.z) * turn_y(s.angle));
     }
+    {
+        const SpareChance spare;   // beside the bar's plants, and as dark as they are
+        file.node("crate", crate("plastic green", true), at(-1.96f, kFoot, 0.16f) * turn_y(91));
+    }
     cardboard(at(1.80f, kFoot + 0.8165f, 2.90f) * turn_y(88), {0.40f, 0.022f, 0.29f}, false);
     cardboard(at(1.93f, kFoot, 0.40f) * turn_y(4), {0.46f, 0.36f, 0.40f}, false);
     cardboard(at(1.95f, kFoot + 0.3615f, 0.43f) * turn_y(-9), {0.38f, 0.26f, 0.33f}, true);
@@ -584,6 +588,15 @@ void pipes()
     put(parts, "soot", box({0.19f, 0.016f, 0.010f}, 0.002f), tiles * at(-9.90f, 1.41f, 0.132f));
     put(parts, "signs", picture(0.13f, 0.13f, {0.502f, 0.752f}, {0.748f, 0.998f}), tiles * at(-9.90f, 1.27f, 0.1335f));
     put(parts, "signs", picture(0.16f, 0.16f, {0.752f, 0.752f}, {0.998f, 0.998f}), tiles * at(-10.38f, 2.24f, 0.012f));
+    // What the bar has today, in chalk.
+    const SpareChance spare;
+    const mat4 board = wall * at(0.335f, 1.66f, 0.018f) * turn(-1.2f, {0, 0, 1});
+    put(parts, "menu", picture(0.40f, 0.64f), board * at(0, 0, 0.0095f));
+    put(parts, "wood dark", box({0.41f, 0.65f, 0.018f}, 0.002f), board);
+    for (float s : {-1.0f, 1.0f}) {
+        put(parts, "wood light", box({0.032f, 0.71f, 0.030f}, 0.004f), board * at(s * 0.212f, 0, 0.004f));
+        put(parts, "wood light", box({0.400f, 0.032f, 0.026f}, 0.004f), board * at(0, s * 0.334f, 0.004f));
+    }
     file.object("pipes and meters", parts);
 }
 

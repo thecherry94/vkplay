@@ -19,9 +19,9 @@ bool fast_set(FastChoice& choice, std::string_view name, float value)
     return false;
 }
 
-uint32_t fast_features(const FastChoice& choice, bool otherwise)
+uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all)
 {
-    uint32_t features = choice.all.value_or(otherwise) ? kFast : 0;
+    uint32_t features = choice.all.value_or(otherwise) ? all : 0;
     features |= choice.on;
     if (choice.on & kTextureCones) features |= kCompactHits;   // who asks for one gets what it needs
     features &= ~choice.off;

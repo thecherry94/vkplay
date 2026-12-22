@@ -1,12 +1,13 @@
 """Judges the real-time renderer by what no single picture shows: motion.
 
-Short films of the dyer's court with a moving camera are compared with the
+Short films of our scenes with a moving camera are compared with the
 correct picture of every frame, made by the reference path tracer.
 
-    films.py truth                                  once: 20 pictures, minutes each
+    films.py truth                                  once: 5 pictures per clip, minutes each
     films.py film new -- renderer=2 upscaler=2 quality=1
     films.py judge new old                          numbers
     films.py map new --clip gallery                 where it swims, as a picture
+    films.py judge new --scene lane                 the night lane instead of the dyer's court
 
 Needs a release build, numpy and Pillow. Everything goes to build/films. One
 program runs on the GPU at a time.
@@ -29,16 +30,23 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "films"
-SUN = ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]
+MODELS = ROOT / "assets/models"
+# Name: model, further options, settings.
+SCENES = {
+    "court": (MODELS / "showcase/showcase.gltf", [], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]),
+    "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
+}
 SIZE = "1280x720"
 FRAMES = range(55, 60)      # of 60: the history is full by then
 
-# Name: start pose, movement per frame, exposure.
+# Name: start pose, movement per frame, exposure, scene.
 CLIPS = {
-    "ewer": ((-0.9, 0.75, 3.3, -20, -18), ("move", 0.02, 0, 0), 1.4),           # past the pool
-    "court": ((4.2, 1.65, 3.75, 50, -3), ("orbit", 0.25, 5.0), 1.5),            # leaf shadows, cloth
-    "vat": ((0.0, 1.35, -1.2, 22, -10), ("move", 0.008, 0, 0.004), 1.4),        # copper over coals
-    "gallery": ((-4.3, 1.6, -3.7, -125, -4), ("turn", 0.4), 1.5),               # walls lit by small lamps
+    "ewer": ((-0.9, 0.75, 3.3, -20, -18), ("move", 0.02, 0, 0), 1.4, "court"),           # past the pool
+    "court": ((4.2, 1.65, 3.75, 50, -3), ("orbit", 0.25, 5.0), 1.5, "court"),            # leaf shadows, cloth
+    "vat": ((0.0, 1.35, -1.2, 22, -10), ("move", 0.008, 0, 0.004), 1.4, "court"),        # copper over coals
+    "gallery": ((-4.3, 1.6, -3.7, -125, -4), ("turn", 0.4), 1.5, "court"),               # walls lit by small lamps
+    "puddle": ((0.1, 1.15, 4.9, 0, -4), ("move", 0, 0, -0.012), 1.3, "lane"),            # neon in wet ground, thin wheels
+    "shop": ((-1.0, 1.5, -2.9, -42, 1), ("turn", 0.3), 1.3, "lane"),                     # many lamps, glazed tiles
 }
 
 
@@ -49,7 +57,7 @@ def forward(yaw, pitch):
 
 def pose(clip, frame):
     """The camera of a frame, as src/base/camera_path.cpp works it out."""
-    (x, y, z, yaw, pitch), (rule, *by), _ = CLIPS[clip]
+    (x, y, z, yaw, pitch), (rule, *by), *_ = CLIPS[clip]
     at = np.array([x, y, z], float)
     if rule == "move":
         return (*(at + np.array(by) * frame), yaw, pitch)
@@ -63,9 +71,11 @@ def pose(clip, frame):
 
 def render(exe, clip, camera, settings, picture, more=()):
     picture.parent.mkdir(parents=True, exist_ok=True)
-    command = [str(exe), "--model", str(ROOT / "assets/models/showcase/showcase.gltf"), "--size", SIZE,
+    exposure, scene = CLIPS[clip][2:]
+    model, options, light = SCENES[scene]
+    command = [str(exe), "--model", str(model), *options, "--size", SIZE,
                "--camera", ",".join(f"{v:.6f}" for v in camera), "--screenshot", str(picture), *more]
-    for setting in [*SUN, f"exposure={CLIPS[clip][2]}", *settings]:
+    for setting in [*light, f"exposure={exposure}", *settings]:
         command += ["--set", setting]
     done = subprocess.run(command, cwd=Path(exe).parent, capture_output=True, text=True)
     if done.returncode:
@@ -103,6 +113,7 @@ def main():
     parser.add_argument("what", choices=["truth", "film", "judge", "map"])
     parser.add_argument("names", nargs="*", help="of films")
     parser.add_argument("--clip", action="append", choices=list(CLIPS), help="only this one (repeatable)")
+    parser.add_argument("--scene", choices=list(SCENES), default="court", help="all clips of this one, unless --clip names some")
     parser.add_argument("--samples", type=int, default=3000, help="paths per pixel of the truth")
     parser.add_argument("--exe", type=Path, default=ROOT / "build/release" / ("vkplay.exe" if os.name == "nt" else "vkplay"))
     own, settings = sys.argv[1:], []
@@ -110,7 +121,7 @@ def main():
         settings = own[own.index("--") + 1:]
         own = own[:own.index("--")]
     args = parser.parse_args(own)
-    clips = args.clip or list(CLIPS)
+    clips = args.clip or [name for name, clip in CLIPS.items() if clip[3] == args.scene]
     os.environ.setdefault("DISABLE_VULKAN_OBS_CAPTURE", "1")
 
     if args.what == "truth":

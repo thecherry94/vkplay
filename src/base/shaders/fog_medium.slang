@@ -28,11 +28,20 @@ public float optical_depth(Medium m, float y, float climb, float length)
     return min(densest * length * falling(abs(climb) * m.per_metre * length), 1e4);
 }
 
+// Share of the light lost per metre at the height y.
+public float density_at(Medium m, float y) { return m.density * exp(clamp(-y * m.per_metre, -80, 40)); }
+
 // How much of what lies behind is hidden, and as much of the light arriving
 // in the fog is seen instead: 1 - exp(-depth).
 public float opacity(float depth)
 {
     return depth * falling(depth);
+}
+
+// The other way round: the optical depth that hides this much.
+public float depth_hiding(float hidden)
+{
+    return hidden < 0.01 ? hidden * (1 + hidden * (0.5 + hidden / 3)) : -log(1 - min(hidden, 0.9999999));
 }
 
 // How far from the lower end of the way this much fog has been crossed. The

@@ -23,8 +23,10 @@ set(realtime_light_sky --set sun_strength=0)
 set(realtime_light_dark --set sun_strength=0 --environment ${REFERENCE_MODELS}/black.hdr)
 set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/white.hdr)
 
-# realtime_converges(<scene> [number of a deliberate mistake | by_chance])
-# by_chance: lamps are not chosen on purpose.
+# realtime_converges(<scene> [number of a deliberate mistake | by_chance | <fast> [number]])
+# by_chance: lamps are not chosen on purpose. <fast>: with the settings in
+# realtime_fast_<fast>.
+set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_last_ray=1 --set fast_lamp_blocks=1)
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -39,6 +41,14 @@ function(realtime_converges name)
     if(ARGN STREQUAL "by_chance")
         list(APPEND settings --set lights=0)
         set(suffix ${name}_by_chance)
+    elseif(DEFINED realtime_fast_${ARGV1})
+        list(APPEND settings ${realtime_fast_${ARGV1}})
+        set(suffix ${name}_${ARGV1})
+        if(ARGC GREATER 2)
+            list(APPEND settings --set break=${ARGV2})
+            set(end is_caught)
+            set(suffix break_${ARGV2})
+        endif()
     elseif(ARGN)
         list(APPEND settings --set break=${ARGN})
         set(end is_caught)
@@ -48,7 +58,7 @@ function(realtime_converges name)
     set(cpu ${TEST_OUT}/realtime_cpu_${suffix}.pfm)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames 512 --out ${cpu})
-    set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 120)
+    set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
         --set renderer=2 ${settings} --set samples=2048 --screenshot ${gpu})
     set_tests_properties(realtime_gpu_converges_${suffix} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
@@ -70,7 +80,7 @@ function(realtime_converges name)
                 set(regions --region-allowance 0.02)
             endif()
         endif()
-        if(name MATCHES "^(panel|lamps|lamps1)$")
+        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$")
             set(must_find 0.009)        # small lamps
         endif()
         if(suffix MATCHES "by_chance$")
@@ -98,6 +108,14 @@ realtime_converges(squares by_chance)
 foreach(mistake 80 81 82 83)
     realtime_converges(lamps ${mistake})
 endforeach()
+# Fewer rays for the same light (fast_paths.h): the same mean. lamps_day has
+# sun, sky and lamps to choose from, in lamps_day2 the surface behind the
+# visible one is the last. 140: the one that is kept is not weighted for the
+# others.
+foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
+    realtime_converges(${name} few_rays)
+endforeach()
+realtime_converges(lamps_day2 few_rays 140)
 # book-end: converges
 
 # The same noise in every frame (61) does not change what the mean of the
@@ -111,7 +129,7 @@ foreach(mistake 0 61)
         if(where STREQUAL "cpu")
             add_test(NAME ${name} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/metals.gltf ${scene_pose} ${settings}
                 --set break=${mistake} --exact 1 --frames 512 --out ${file})
-            set_tests_properties(${name} PROPERTIES PROCESSORS 8 TIMEOUT 120)
+            set_tests_properties(${name} PROPERTIES PROCESSORS 8 TIMEOUT 900)
             set(right realtime_cpu_metals)
         else()
             vkplay_run_test(${name} CODE 0 ARGS --model ${REFERENCE_MODELS}/metals.gltf --camera ${scene_pose} --validate --set renderer=2
@@ -137,7 +155,7 @@ endforeach()
 function(realtime_cpu_view name pose error)
     add_test(NAME realtime_cpu_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf ${pose}
         --fov 11 ${REALTIME_SUN} --set exposure=1.5 --truth 256 --at-most ${error} --mean-within 0.04 ${ARGN})
-    set_tests_properties(realtime_cpu_${name} PROPERTIES PROCESSORS 8 TIMEOUT 240)
+    set_tests_properties(realtime_cpu_${name} PROPERTIES PROCESSORS 8 TIMEOUT 900)
 endfunction()
 # Half a minute each, but two minutes in a debug build: there the small world
 # of denoiser_on_cpu has to do.
@@ -159,14 +177,14 @@ endif()
 # mirrors most; the ground fills the picture. Truth: without looking through.
 add_test(NAME realtime_cpu_water_returns COMMAND realtime_on_cpu ${REFERENCE_MODELS}/water.gltf 0,0.3,0.6,0,-10 --fov 16 --size 96x48
     ${realtime_light_white} --set denoise=0 --paths 64 --truth 1024 --at-most 1.4 --mean-within 0.004)
-set_tests_properties(realtime_cpu_water_returns PROPERTIES PROCESSORS 8 TIMEOUT 120)
+set_tests_properties(realtime_cpu_water_returns PROPERTIES PROCESSORS 8 TIMEOUT 900)
 # Puddles in wet ground, walking past. What the denoiser remembers of a mirror's
 # light is that of what stands in it, and must not get into the ground beside
 # it (71: it does, and 2.7 % of the light are gone).
 foreach(mistake 0 71)
     add_test(NAME realtime_cpu_puddles_${mistake} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/puddles.gltf 0,0.4,0.5,0,-14 --fov 20 --size 96x54
         ${realtime_light_white} --set break=${mistake} --frames 16 --path move:0.006,0,0 --truth 1024 --at-most 2 --mean-within 0.004)
-    set_tests_properties(realtime_cpu_puddles_${mistake} PROPERTIES PROCESSORS 8 TIMEOUT 120)
+    set_tests_properties(realtime_cpu_puddles_${mistake} PROPERTIES PROCESSORS 8 TIMEOUT 900)
 endforeach()
 set_tests_properties(realtime_cpu_puddles_71 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
 

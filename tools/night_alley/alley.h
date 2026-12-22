@@ -47,6 +47,12 @@ using Parts = std::vector<Part>;
 
 // Adds a mesh in its place, with normals.
 void put(Parts& to, const char* material, MeshData mesh, const glm::mat4& where = glm::mat4(1), float crease = 60);
+// Afterwards the random numbers go on as if nothing had been made meanwhile: for
+// parts added later, so that they do not move every leaf in the lane.
+struct SpareChance {
+    Rng before = rng;
+    ~SpareChance() { rng = before; }
+};
 glm::vec2 anywhere();                                             // a random offset for textures
 MeshData box(glm::vec3 size, float bevel = 0.004f, float uv = 1.0f);
 MeshData block(glm::vec3 size);                                   // twelve triangles, no more: for lamps
@@ -95,6 +101,7 @@ bool write_sky(const std::filesystem::path& out);
 struct Hole {
     float x0, x1, y0, y1;
 };
+inline constexpr Hole kAdvert = {8.75f, 11.25f, 0.80f, 3.05f};   // on the stair house, as on_wall() counts
 struct House {
     glm::mat4 place;
     float x0, x1, height;
@@ -102,6 +109,8 @@ struct House {
     float uv;                          // metres its texture covers
     std::vector<Hole> holes;
     const char* foot = nullptr;        // the material of its lowest 0.8 m, which the rain wets
+    Hole painted = {};                 // no hole: a picture painted on the wall, its material covers it once
+    const char* paint = nullptr;
 };
 void house(const char* name, const House& h);
 enum class Pane { Dark, Curtain, Paper, Blind, Lamp };

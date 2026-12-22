@@ -31,6 +31,10 @@ set(REFERENCE_corner2 corner sun+sky 3.3,2,0.4,74,-22 --multi-scatter renderer -
 set(REFERENCE_sphere1 sphere dark 0.6,0.3,0.2,60,0 --multi-scatter renderer --bounces 1)
 set(REFERENCE_squares2 squares dark 0.55,0.75,1.15,25,-24 --multi-scatter renderer --bounces 2)
 set(REFERENCE_lamps1 lamps dark 0.3,1.15,2.6,6,-12 --multi-scatter renderer --bounces 1)
+# Sun, sky and lamps at once: whoever asks only one of them must weigh it for
+# all. Many bounces, and two, where the last surface matters most.
+set(REFERENCE_lamps_day lamps sun+sky 0.3,1.15,2.6,6,-12 ${as_rendered})
+set(REFERENCE_lamps_day2 lamps sun+sky 0.3,1.15,2.6,6,-12 --multi-scatter renderer --bounces 2)
 # Rough metals.
 set(REFERENCE_rough rough sky 0,1.3,2.9,0,-18 ${as_rendered})
 # Normal maps on things that are stretched and mirrored: do all ways to a
@@ -48,7 +52,7 @@ set(REFERENCE_bumps bumps white 0,0.5,1.5,0,-12 ${as_rendered})
 # test_pbr compares the fit with its integral.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
 set(REFERENCE_furnace_rough furnace_rough white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 rough furnace furnace_rough)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough furnace furnace_rough)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

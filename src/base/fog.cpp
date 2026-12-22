@@ -10,7 +10,7 @@
 
 namespace {
 
-static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 80 + 40 + sizeof(PathEnvironment) && sizeof(FogFrame) % 16 == 0);
+static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 80 + 40 + sizeof(PathEnvironment) + sizeof(LightListRef) && sizeof(FogFrame) % 16 == 0);
 static_assert(offsetof(FogFrame, environment) % 16 == 8);
 
 // Must match Push in shaders/fog.slang.
@@ -38,6 +38,7 @@ FogSettings fog_settings_checked(FogSettings s)
     s.density = within(s.density, 0.0f, 10.0f, 0.0f);
     s.height = within(s.height, 0.1f, 1e5f, 10.0f);
     s.forward = within(s.forward, -0.9f, 0.9f, 0.0f);
+    s.lamps = std::min(s.lamps, kMaxLightCandidates);
     s.frames = std::clamp(s.frames, 1u, kMaxFogFrames);
     s.passes = std::min(s.passes, kMaxFogPasses);
     return s;
@@ -45,9 +46,9 @@ FogSettings fog_settings_checked(FogSettings s)
 
 VkExtent2D fog_size(VkExtent2D picture) { return {(picture.width + 1) / 2, (picture.height + 1) / 2}; }
 
-std::vector<PathBand> fog_bands(VkExtent2D fog)
+std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps)
 {
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (2 * uint64_t{std::max(fog.width, 1u)});
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / ((lamps ? 3 : 2) * uint64_t{std::max(fog.width, 1u)});
     const uint32_t most = static_cast<uint32_t>(std::max<uint64_t>(rows / 8 * 8, 8));   // whole groups of 8x8
     std::vector<PathBand> bands;
     for (uint32_t row = 0; row < fog.height; row += most) bands.push_back({row, std::min(most, fog.height - row), 0});
@@ -58,6 +59,8 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const ViewRays* p
                    uint32_t frame)
 {
     const ViewRays& before = previous ? *previous : view;
+    LightListRef lights = scene.lights;
+    lights.candidates = lights.count > 0 ? s.lamps : 0;
     return {
         .view = view,
         .previous = before,
@@ -70,6 +73,7 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const ViewRays* p
         .instances = scene.instances,
         .materials = scene.materials,
         .environment = scene.environment,
+        .lights = lights,
     };
 }
 
@@ -169,7 +173,7 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     const PathBand everything[] = {{0, size.height, 0}}, picture[] = {{0, hdr.extent.height, 0}};
 
     uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
-    pass(fog.scatter, size, fog_bands(size), 0, {{kTo, &fog.found[now], true}});
+    pass(fog.scatter, size, fog_bands(size, data.lights.candidates > 0), 0, {{kTo, &fog.found[now], true}});
     gpu_timer_end(timers, cmd, timer);
 
     timer = gpu_timer_begin(timers, cmd, "fog filter");

@@ -178,6 +178,7 @@ void signs()
     tube_lamp(on_wall(-1, -9.75f, 5.42f, 0.02f), 0.9f, "tube cold");
     tube_lamp(on_wall(1, -13.9f, 3.05f), 1.2f, "tube cold");
     wall_lamp(at(-3.3f, 3.05f, kMouth) * turn_y(180), "dish", 0.21f);   // round the corner: for the cart and the cross street
+    wall_lamp(on_wall(-1, -9.95f, 2.84f, 0.02f), "dish", 0.18f);   // under the landing, over the painted wall
     across_the_street();
 }
 

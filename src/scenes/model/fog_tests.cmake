@@ -4,28 +4,39 @@
 set(fog_on --set fog=0.15 --set fog_height=3 --set fog_forward=0.5)
 set(fog_room ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf)
 
-# The same frames of a moving camera, on the CPU and on the GPU. Without fog,
-# or with a camera whose past is not followed (132), it is another picture.
-set(fog_view --size 320x192 --frames 12 --path move:0.02,0,0 --set sun_size=0.53)
-foreach(way fog clear break_132)
-    set(settings ${fog_view} ${fog_on})
-    if(way STREQUAL "clear")
-        set(settings ${fog_view})
-    elseif(way STREQUAL "break_132")
-        list(APPEND settings --set break=132)
-    endif()
-    add_test(NAME fog_cpu_room_${way} COMMAND realtime_on_cpu ${fog_room} ${realtime_room_pose} ${settings} --out ${TEST_OUT}/fog_cpu_room_${way}.pfm)
-    set_tests_properties(fog_cpu_room_${way} PROPERTIES PROCESSORS 8 TIMEOUT 240 FIXTURES_SETUP fog_cpu_room)
+# The same frames of a moving camera, on the CPU and on the GPU: a room in the
+# sun, and by the light of its lamp alone (panel). Without fog (clear), without
+# the lamp in it (unlit), with a camera whose past is not followed (132) or
+# places in the fog that are not paid for (136) it must be another picture.
+set(fog_view --size 320x192 --frames 12 --path move:0.02,0,0)
+set(fog_light_room --set sun_size=0.53)
+set(fog_light_panel --set sun_strength=0 --set sky=0)
+set(fog_wrong_room clear break_132)
+set(fog_wrong_panel unlit break_136)
+foreach(light room panel)
+    foreach(way fog ${fog_wrong_${light}})
+        set(settings ${fog_view} ${fog_light_${light}} ${fog_on})
+        if(way STREQUAL "clear")
+            list(APPEND settings --set fog=0)
+        elseif(way STREQUAL "unlit")
+            list(APPEND settings --set fog_lamps=0)
+        elseif(way MATCHES "break_([0-9]+)")
+            list(APPEND settings --set break=${CMAKE_MATCH_1})
+        endif()
+        add_test(NAME fog_cpu_${light}_${way} COMMAND realtime_on_cpu ${fog_room} ${realtime_room_pose} ${settings} --out ${TEST_OUT}/fog_cpu_${light}_${way}.pfm)
+        set_tests_properties(fog_cpu_${light}_${way} PROPERTIES PROCESSORS 8 TIMEOUT 400 FIXTURES_SETUP fog_cpu_${light})
+    endforeach()
+    foreach(way ${fog_wrong_${light}})
+        add_test(NAME fog_cpu_${light}_is_not_${way} COMMAND compare_light ${TEST_OUT}/fog_cpu_${light}_${way}.pfm ${TEST_OUT}/fog_cpu_${light}_fog.pfm
+            --at-most 1.5 --mean-within 0.01)
+        set_tests_properties(fog_cpu_${light}_is_not_${way} PROPERTIES FIXTURES_REQUIRED fog_cpu_${light} PASS_REGULAR_EXPRESSION "light WRONG")
+    endforeach()
+    vkplay_run_test(fog_gpu_${light} CODE 0 ARGS --model ${fog_room} --camera ${realtime_room_pose} --validate --set renderer=2 ${fog_view}
+        ${fog_light_${light}} ${fog_on} --screenshot ${TEST_OUT}/fog_gpu_${light}.pfm)
+    set_tests_properties(fog_gpu_${light} PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fog_gpu_${light})
+    add_test(NAME fog_gpu_${light}_as_on_cpu COMMAND compare_light ${TEST_OUT}/fog_gpu_${light}.pfm ${TEST_OUT}/fog_cpu_${light}_fog.pfm --at-most 1.5 --mean-within 0.01)
+    set_tests_properties(fog_gpu_${light}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fog_gpu_${light};fog_cpu_${light}")
 endforeach()
-foreach(way clear break_132)
-    add_test(NAME fog_cpu_room_is_not_${way} COMMAND compare_light ${TEST_OUT}/fog_cpu_room_${way}.pfm ${TEST_OUT}/fog_cpu_room_fog.pfm --at-most 1.5 --mean-within 0.01)
-    set_tests_properties(fog_cpu_room_is_not_${way} PROPERTIES FIXTURES_REQUIRED fog_cpu_room PASS_REGULAR_EXPRESSION "light WRONG")
-endforeach()
-vkplay_run_test(fog_gpu_room CODE 0 ARGS --model ${fog_room} --camera ${realtime_room_pose} --validate --set renderer=2 ${fog_view} ${fog_on}
-    --screenshot ${TEST_OUT}/fog_gpu_room.pfm)
-set_tests_properties(fog_gpu_room PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fog_gpu_room)
-add_test(NAME fog_gpu_room_as_on_cpu COMMAND compare_light ${TEST_OUT}/fog_gpu_room.pfm ${TEST_OUT}/fog_cpu_room_fog.pfm --at-most 1.5 --mean-within 0.01)
-set_tests_properties(fog_gpu_room_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fog_gpu_room;fog_cpu_room")
 
 set(fog_scene --scene model --validate --size 641x359)
 # Switched on and off again it leaves no trace.
