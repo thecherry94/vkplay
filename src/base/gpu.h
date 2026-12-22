@@ -20,6 +20,9 @@ struct Gpu {
     VkQueue queue = VK_NULL_HANDLE;   // one queue for graphics and present
     VmaAllocator allocator = VK_NULL_HANDLE;
     std::string name;
+    // How long gpu_run_commands waits before it ends the program; 0 = for
+    // ever. For tests: see there.
+    uint32_t wait_limit_seconds = 0;
 };
 
 struct GpuDesc {
@@ -35,7 +38,8 @@ bool gpu_create(const GpuDesc& desc, Gpu& out);
 void gpu_destroy(Gpu& gpu);
 
 // Records commands with `record`, submits them and blocks until the GPU has
-// finished them. For setup and read-back, not for per-frame work.
+// finished them. For setup and read-back, not for per-frame work. Commands
+// that validation objects to while they are recorded are not submitted.
 bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& record);
 
 // Testing the safety net itself (--inject-error). "validation" reports a

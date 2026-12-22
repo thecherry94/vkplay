@@ -2,13 +2,17 @@
 // compares every answer with a search through all triangles on the CPU, in
 // double precision, written without looking at how the GPU side does it.
 //   test_accel [GPU name or number]
+// One GPU per run. Anything suspicious ends it before the next piece of work
+// is submitted: a GPU sent to the wrong memory can take the desktop down.
 #include "base/accel.h"
 #include "base/compute.h"
 #include "base/gpu.h"
+#include "base/tests/test_accel_scenes.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -18,15 +22,6 @@
 #include <vector>
 
 namespace {
-
-int g_failures = 0;
-#define CHECK(cond)                                                              \
-    do {                                                                         \
-        if (!(cond)) {                                                           \
-            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);          \
-            ++g_failures;                                                        \
-        }                                                                        \
-    } while (0)
 
 // Must match Ray, Result and Push in test_accel_probe.slang.
 struct Ray {
@@ -225,6 +220,15 @@ void on_all_cores(size_t count, const F& work)
 
 // ---- The GPU side ----------------------------------------------------------
 
+constexpr size_t kPortion = 1024;       // rays per submission
+constexpr uint32_t kWaitSeconds = 3;    // for one submission
+constexpr double kSlowMs = 250;         // GPU time of one portion that makes us stop
+
+double seconds_since(std::chrono::steady_clock::time_point start)
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 struct Loaded {
     TextureTable table;
     GpuImage white;
@@ -239,7 +243,8 @@ bool load(Gpu& gpu, const ModelData& data, Loaded& out)
     return texture_table_create(gpu, out.table) && sampler_create(gpu, out.sampler) &&
            texture_create(gpu, white, 1, 1, out.white) &&
            texture_table_add(gpu, out.table, out.white.view, out.sampler) == 0 &&
-           model_upload(gpu, data, out.table, out.model) && accel_build(gpu, data, out.model, out.accel);
+           model_upload(gpu, data, out.table, out.model) && validation_error_count() == 0 &&
+           accel_build(gpu, data, out.model, out.accel) && validation_error_count() == 0;
 }
 
 void unload(Gpu& gpu, Loaded& l)
@@ -266,13 +271,23 @@ bool shoot(Gpu& gpu, const Loaded& l, const std::vector<Ray>& rays, std::vector<
         .bindingCount = 1,
         .pBindings = &binding,
     };
+    const VkQueryPoolCreateInfo query_info = {
+        .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+        .queryType = VK_QUERY_TYPE_TIMESTAMP,
+        .queryCount = 2,
+    };
+    VkPhysicalDeviceProperties props = {};
+    vkGetPhysicalDeviceProperties(gpu.physical, &props);
     VkDescriptorSetLayout scene_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
+    VkQueryPool queries = VK_NULL_HANDLE;
     GpuBuffer in, out;
     results.resize(rays.size());
     const VkDeviceSize bytes = results.size() * sizeof(Result);
-    bool ok = vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &scene_layout) == VK_SUCCESS;
+    const auto start = std::chrono::steady_clock::now();
+    bool ok = vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &scene_layout) == VK_SUCCESS &&
+              vkCreateQueryPool(gpu.device, &query_info, nullptr, &queries) == VK_SUCCESS;
     if (ok) {
         const VkDescriptorSetLayout sets[] = {l.table.layout, scene_layout};
         const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push)};
@@ -286,37 +301,66 @@ bool shoot(Gpu& gpu, const Loaded& l, const std::vector<Ray>& rays, std::vector<
         ok = vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &layout) == VK_SUCCESS &&
              compute_pipeline_create(gpu, "test_accel_probe.spv", "shoot", layout, pipeline) &&
              buffer_create_with_data(gpu, usage, rays.data(), rays.size() * sizeof(Ray), in) &&
-             buffer_create(gpu, bytes, usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, out) &&
-             gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &l.table.set, 0, nullptr);
-                 const VkWriteDescriptorSetAccelerationStructureKHR scene = {
-                     .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-                     .accelerationStructureCount = 1,
-                     .pAccelerationStructures = &l.accel.tlas,
-                 };
-                 const VkWriteDescriptorSet write = {
-                     .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-                     .pNext = &scene,
-                     .dstBinding = 0,
-                     .descriptorCount = 1,
-                     .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-                 };
-                 vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, &write);
-                 const Push push = {
-                     .vertices = buffer_address(gpu, l.model.vertices),
-                     .indices = buffer_address(gpu, l.model.indices),
-                     .instances = buffer_address(gpu, l.model.instances),
-                     .materials = buffer_address(gpu, l.model.materials),
-                     .rays = buffer_address(gpu, in),
-                     .results = buffer_address(gpu, out),
-                     .count = static_cast<uint32_t>(rays.size()),
-                 };
-                 vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-                 vkCmdDispatch(cmd, (push.count + 63) / 64, 1, 1);
-             }) &&
-             buffer_read(gpu, out, results.data(), bytes);
+             buffer_create(gpu, bytes, usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, out);
     }
+    const double setup = seconds_since(start);
+    std::vector<double> times;
+    // book-begin: portions
+    for (size_t first = 0; ok && first < rays.size(); first += kPortion) {
+        if (validation_error_count() > 0) {
+            std::printf("FAIL validation errors; nothing more is submitted\n");
+            ok = false;
+            break;
+        }
+        const size_t count = std::min(kPortion, rays.size() - first);
+        ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+            vkCmdResetQueryPool(cmd, queries, 0, 2);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &l.table.set, 0, nullptr);
+            const VkWriteDescriptorSetAccelerationStructureKHR scene = {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+                .accelerationStructureCount = 1,
+                .pAccelerationStructures = &l.accel.tlas,
+            };
+            const VkWriteDescriptorSet write = {
+                .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .pNext = &scene,
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+            };
+            vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, &write);
+            const Push push = {
+                .vertices = buffer_address(gpu, l.model.vertices),
+                .indices = buffer_address(gpu, l.model.indices),
+                .instances = buffer_address(gpu, l.model.instances),
+                .materials = buffer_address(gpu, l.model.materials),
+                .rays = buffer_address(gpu, in) + first * sizeof(Ray),
+                .results = buffer_address(gpu, out) + first * sizeof(Result),
+                .count = static_cast<uint32_t>(count),
+            };
+            vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+            vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, queries, 0);
+            vkCmdDispatch(cmd, (push.count + 63) / 64, 1, 1);
+            vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, queries, 1);
+        });
+        uint64_t ticks[2] = {};
+        ok = ok && vkGetQueryPoolResults(gpu.device, queries, 0, 2, sizeof(ticks), ticks, sizeof(ticks[0]),
+                                         VK_QUERY_RESULT_64_BIT) == VK_SUCCESS;
+        if (!ok) break;
+        times.push_back(static_cast<double>(ticks[1] - ticks[0]) * props.limits.timestampPeriod * 1e-6);
+        if (times.back() > kSlowMs) {
+            std::printf("FAIL %zu rays kept the GPU busy for %.0f ms; nothing more is submitted\n", count, times.back());
+            ok = false;
+        }
+    }
+    // book-end: portions
+    ok = ok && buffer_read(gpu, out, results.data(), bytes);
+    std::printf("  %.2f s of preparation; GPU ms for each %zu rays:", setup, kPortion);
+    for (double ms : times) std::printf(" %.2f", ms);
+    std::printf("\n");
+    std::fflush(stdout);
+    vkDestroyQueryPool(gpu.device, queries, nullptr);
     vkDestroyPipeline(gpu.device, pipeline, nullptr);
     vkDestroyPipelineLayout(gpu.device, layout, nullptr);
     vkDestroyDescriptorSetLayout(gpu.device, scene_layout, nullptr);
@@ -393,7 +437,7 @@ std::vector<Ray> shortened(const std::vector<Ray>& rays, const std::vector<Expec
 // ---- Comparing -------------------------------------------------------------
 
 struct Tally {
-    size_t rays = 0, skipped = 0, wrong = 0, holes = 0, ties = 0, misses = 0;
+    size_t rays = 0, skipped = 0, wrong = 0, holes = 0, ties = 0, misses = 0, gave_up = 0;
     std::vector<std::array<size_t, 2>> seen;   // per instance: from the back, from the front
 };
 
@@ -415,12 +459,13 @@ void compare(const std::vector<Ray>& rays, const std::vector<Expected>& expected
         const std::vector<RefHit>& hits = expected[i].hits;
         const Result& got = results[i];
         ++tally.rays;
+        if (got.blocked >> 1) ++tally.gave_up;
         const auto sure = std::find_if(hits.begin(), hits.end(), [](const RefHit& h) { return h.sure; });
 
         // Blocked: one sure hit settles it, wherever the unsure ones are.
         bool skipped = false;
         if (sure != hits.end() || hits.empty()) {
-            if ((got.blocked != 0) != (sure != hits.end())) {
+            if (((got.blocked & 1) != 0) != (sure != hits.end())) {
                 complain(tally, "ray_blocked", rays[i], got, hits.empty() ? nullptr : &*sure);
             }
         } else {
@@ -478,7 +523,9 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
     std::vector<Ray> rays = make_rays(objects, aimed, random);
     for (int round = 0; round < 2; ++round) {
         std::vector<Expected> expected(rays.size());
+        const auto start = std::chrono::steady_clock::now();
         on_all_cores(rays.size(), [&](size_t i) { expected[i] = search(data, objects, rays[i]); });
+        std::printf("%s: %zu rays searched on the CPU in %.1f s\n", name, rays.size(), seconds_since(start));
         std::vector<Result> results;
         if (!shoot(gpu, loaded, rays, results)) {
             std::printf("FAIL %s: cannot trace\n", name);
@@ -486,6 +533,7 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
             break;
         }
         compare(rays, expected, results, objects, tally);
+        if (tally.wrong > 0) break;
         rays = shortened(rays, expected);
     }
     unload(gpu, loaded);
@@ -494,6 +542,7 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
                 name, tally.rays, tally.wrong, tally.skipped, 100.0 * tally.skipped / tally.rays, tally.misses, tally.holes,
                 tally.ties);
     if (tally.wrong > 0) ++g_failures;
+    CHECK(tally.gave_up == 0);
     CHECK(tally.rays >= 20000);
     CHECK(static_cast<double>(tally.skipped) < kMaxSkipped * static_cast<double>(tally.rays));
     CHECK(tally.holes >= 100);
@@ -511,115 +560,24 @@ void check_model(Gpu& gpu, const char* name, const ModelData& data, size_t aimed
     }
 }
 
-// ---- A harder scene --------------------------------------------------------
-
-// The test scene has one part per mesh and one masked material. This has a
-// mesh of five parts, two of them masked with different pictures, placed in
-// every awkward way. The parts do not overlap seen along z, so that all of
-// them can be seen when flattened.
-ModelData awkward_scene(const ModelData& from)
-{
-    ModelData m;
-    m.vertices = from.vertices;
-    m.indices = from.indices;
-    m.materials = from.materials;
-    m.textures = from.textures;
-
-    MaterialData stripes;
-    stripes.alpha_mask = true;
-    stripes.alpha_cutoff = 0.3f;
-    stripes.base_color.a = 0.6f;
-    stripes.tex_base_color = static_cast<int>(m.textures.size());
-    TextureData picture = {.width = 16, .height = 8};
-    picture.sampler.v = SamplerDesc::Wrap::Mirror;
-    for (int i = 0; i < 16 * 8; ++i) {
-        for (int c = 0; c < 3; ++c) picture.rgba.push_back(200);
-        picture.rgba.push_back((i % 16 < 6 || i / 16 < 2) ? 255 : 0);
-    }
-    m.textures.push_back(picture);
-    m.materials.push_back(stripes);
-    const uint32_t stripes_material = static_cast<uint32_t>(m.materials.size() - 1);
-
-    const auto add = [&](uint32_t source, glm::vec3 offset, float uv_scale, uint32_t material) {
-        Primitive p = from.primitives[source];
-        const uint32_t first = p.first_vertex;
-        p.first_vertex = static_cast<uint32_t>(m.vertices.size());
-        p.material = material;
-        for (uint32_t i = 0; i < p.vertex_count; ++i) {
-            ModelVertex v = from.vertices[first + i];
-            v.position += offset;
-            v.u *= uv_scale;
-            v.v *= uv_scale;
-            m.vertices.push_back(v);
-        }
-        const uint32_t first_index = static_cast<uint32_t>(m.indices.size());
-        for (uint32_t i = 0; i < p.index_count; ++i) m.indices.push_back(from.indices[p.first_index + i]);
-        p.first_index = first_index;
-        p.min += offset;
-        p.max += offset;
-        m.primitives.push_back(p);
-    };
-    add(6, {0, 0, 0.3f}, 1.0f, 5);                          // holes
-    add(4, {0.2f, 1.1f, 0}, 1.0f, 2);                       // sphere
-    add(7, {-1.1f, 0, -0.3f}, 1.0f, 6);                     // square
-    add(6, {1.1f, 0.1f, 0.1f}, 3.0f, stripes_material);
-    add(5, {1.3f, 1.2f, -0.2f}, 1.0f, 4);
-    m.meshes = {{0, 0}, {0, 5}, {1, 2}, {2, 2}};            // one empty, one never placed
-
-    const auto place = [&](uint32_t mesh, const glm::mat4& world) {
-        m.nodes.push_back({mesh, static_cast<uint32_t>(m.instances.size()), world});
-        for (uint32_t i = 0; i < m.meshes[mesh].primitive_count; ++i) {
-            m.instances.push_back({m.meshes[mesh].first_primitive + i, world});
-        }
-    };
-    // Columns: where the object's x, y and z go, and its position.
-    const auto matrix = [](glm::vec3 x, glm::vec3 y, glm::vec3 z, glm::vec3 at) {
-        return glm::mat4(glm::vec4(x, 0), glm::vec4(y, 0), glm::vec4(z, 0), glm::vec4(at, 1));
-    };
-    const glm::vec3 a = {0.36f, 0.48f, -0.8f}, b = {-0.8f, 0.6f, 0.0f}, c = {0.48f, 0.64f, 0.6f};   // a rotation
-    place(1, matrix(a, b, c, {-4, 1, 0}));
-    place(1, matrix(a * -1.0f, b, c, {-1, 1, 0}));                       // mirrored
-    place(1, matrix(a * 1.5f, b * 0.3f, c * -0.7f, {2, 1, 0}));          // mirrored and squashed
-    place(1, matrix(a, b + a * 0.8f, c, {-4, 1, -4}));                   // sheared
-    place(1, matrix(a, b, glm::vec3(0), {-1, 1, -4}));                   // flattened along its own z
-    place(1, matrix({0.36f, 0, -0.8f}, {-0.8f, 0, 0}, {0.48f, 0, 0.6f}, {2, 2, -4}));   // flattened onto the ground
-    place(1, matrix(a, b * -1.0f, c * 1e-6f, {-4, 1, 4}));               // nearly flat, mirrored
-    place(1, matrix(a, b, c * 1e-3f, {-1, 1, 4}));                       // thin, but not baked; its sphere is object 36
-    place(1, matrix(a * 1e-13f, b * 1e-13f, c * 1e-13f, {5, 3, 5}));     // vanishing
-    place(3, matrix({0, 0, -1}, {0, 1, 0}, {1, 0, 0}, {3, 1, 4}));       // another mesh, sharing parts
-    return m;
-}
-
-// Meshes and nodes must describe the same instances as the flat list.
-void check_nodes(const ModelData& m)
-{
-    size_t instance = 0;
-    CHECK(m.meshes.size() == 16 && m.nodes.size() == 17);
-    for (const NodeData& node : m.nodes) {
-        CHECK(node.mesh < m.meshes.size() && node.first_instance == instance);
-        if (node.mesh >= m.meshes.size()) return;
-        const MeshRange& mesh = m.meshes[node.mesh];
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i, ++instance) {
-            CHECK(instance < m.instances.size() && m.instances[instance].primitive == mesh.first_primitive + i &&
-                  m.instances[instance].world == node.world);
-        }
-    }
-    CHECK(instance == m.instances.size());
-}
-
 }   // namespace
 
 int main(int argc, char** argv)
 {
     ModelData data;
     if (!model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "test_scene.gltf", data)) return 1;
+    const ModelData awkward = awkward_scene(data);
     check_nodes(data);
+    check_plan("test scene", data);
+    check_plan("awkward scene", awkward);
+    if (g_failures > 0) return 1;          // not fit to be shown to a GPU
 
     Gpu gpu;
     const GpuDesc desc = {.validate = true, .validate_required = true, .present = false, .selector = argc > 1 ? argv[1] : ""};
     if (!gpu_create(desc, gpu)) return 1;
+    gpu.wait_limit_seconds = kWaitSeconds;
     check_model(gpu, "test scene", data, 20000, 10000);
-    check_model(gpu, "awkward scene", awkward_scene(data), 30000, 10000, 36);
+    if (g_failures == 0 && validation_error_count() == 0) check_model(gpu, "awkward scene", awkward, 30000, 10000, 36);
     gpu_destroy(gpu);
     CHECK(validation_error_count() == 0);
     if (g_failures == 0) std::printf("all acceleration structure tests passed\n");

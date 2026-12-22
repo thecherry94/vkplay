@@ -53,15 +53,29 @@ RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
     return ray;
 }
 
+// How often one ray may stop at masked parts. Far more than a real scene
+// needs; it keeps a mistake from occupying the GPU until the system resets
+// the driver. It cannot bound the search among opaque triangles, which
+// happens inside the hardware.
+static const uint MAX_CANDIDATES = 4096;
+
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
-public bool ray_blocked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                        float t_min, float t_max)
+// gave_up: MAX_CANDIDATES was reached, and the answer is "blocked".
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up)
 {
+    gave_up = false;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
+    uint candidates = 0;
     while (q.Proceed()) {
+        if (++candidates > MAX_CANDIDATES) {
+            gave_up = true;
+            q.Abort();
+            return true;
+        }
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             solid_at(data, q.CandidateInstanceID() + q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex(),
                      q.CandidateTriangleBarycentrics())) {
@@ -71,20 +85,29 @@ public bool ray_blocked(RaytracingAccelerationStructure scene, SceneRef data, fl
     return q.CommittedStatus() != COMMITTED_NOTHING;
 }
 
-// The nearest hit between t_min and t_max.
-public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                         float t_min, float t_max)
+// The nearest hit between t_min and t_max. gave_up: MAX_CANDIDATES was
+// reached, and the answer is "nothing found".
+public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                 float t_min, float t_max, out bool gave_up)
 {
+    gave_up = false;
+    Hit hit = {};
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    // Only masked parts stop here to ask; opaque ones are settled by the hardware.
+    uint candidates = 0;
     while (q.Proceed()) {
+        if (++candidates > MAX_CANDIDATES) {
+            gave_up = true;
+            q.Abort();
+            return hit;
+        }
         if (q.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             solid_at(data, q.CandidateInstanceID() + q.CandidateGeometryIndex(), q.CandidatePrimitiveIndex(),
                      q.CandidateTriangleBarycentrics())) {
             q.CommitNonOpaqueTriangleHit();
         }
     }
-    Hit hit = {};
     if (q.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
         hit.found = true;
         hit.instance = q.CommittedInstanceID() + q.CommittedGeometryIndex();
@@ -96,3 +119,17 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
     return hit;
 }
 // book-end: trace
+
+public bool ray_blocked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                        float t_min, float t_max)
+{
+    bool gave_up;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up);
+}
+
+public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                         float t_min, float t_max)
+{
+    bool gave_up;
+    return trace_closest_checked(scene, data, origin, direction, t_min, t_max, gave_up);
+}

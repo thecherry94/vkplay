@@ -1,6 +1,7 @@
 # The foundation. Knows nothing about any particular scene.
 add_library(vkplay_base STATIC
     accel.cpp
+    accel_plan.cpp
     app.cpp
     assets.cpp
     benchmark.cpp
@@ -69,6 +70,10 @@ add_executable(test_model_data tests/test_model_data.cpp)
 target_link_libraries(test_model_data PRIVATE vkplay_base)
 add_test(NAME model_loader COMMAND test_model_data ${TEST_OUT}/runs/model_loader)
 
+add_executable(test_accel_plan tests/test_accel_plan.cpp)
+target_link_libraries(test_accel_plan PRIVATE vkplay_base)
+add_test(NAME accel_plan COMMAND test_accel_plan)
+
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
 add_dependencies(vkplay_base base_shaders)
@@ -83,4 +88,7 @@ foreach(test accel pbr tonemap)
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
-set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240)   # billions of steps on the CPU, unoptimised in debug
+# Much work on the CPU, unoptimised in debug. Never started when the plan
+# is wrong: a GPU sent to the wrong memory can take the desktop down.
+set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
+set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_plan)

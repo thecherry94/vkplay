@@ -30,3 +30,7 @@
 6. [One table for all textures](02-real-scenes/06-one-table-for-all-textures.md)
 7. [Drawing only what is in view](02-real-scenes/07-view-culling.md)
 8. [Real scenes, measured](02-real-scenes/08-a-real-scene.md)
+
+## Part 3 — First rays
+
+1. [Acceleration structures](03-first-rays/01-acceleration-structures.md)

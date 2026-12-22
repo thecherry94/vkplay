@@ -1,5 +1,6 @@
 #include "base/accel.h"
 
+#include "base/accel_plan.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -13,30 +14,21 @@ using Clock = std::chrono::steady_clock;
 constexpr VkDeviceSize kStructureAlignment = 256;            // demanded of a structure's place in its buffer
 constexpr VkDeviceSize kInstanceAlignment = 16;
 constexpr VkDeviceSize kScratchBudget = 64ull << 20;         // working memory for builds that run side by side
-constexpr size_t kMaxBakedVertices = 1u << 25;               // as the loader's limit for a whole model
 
 VkDeviceSize align_up(VkDeviceSize value, VkDeviceSize alignment)
 {
     return (value + alignment - 1) / alignment * alignment;
 }
 
-// One bottom-level structure to build.
-struct Blas {
-    std::vector<VkAccelerationStructureGeometryKHR> geometries;
-    std::vector<VkAccelerationStructureBuildRangeInfoKHR> ranges;
-    VkDeviceSize size = 0, scratch = 0;
-};
-
 struct Builder {
     Gpu& gpu;
     const ModelData& data;
     const Model& model;
+    AccelPlan& plan;
     SceneAccel& out;
 
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits = {};
-    std::vector<Blas> blas;
-    std::vector<uint32_t> blas_of_node;
-    std::vector<uint8_t> node_is_baked;
+    std::vector<AccelBlas> blas;
     uint64_t triangles = 0;
     VkDeviceSize size_built = 0, size_compacted = 0;
 
@@ -45,7 +37,7 @@ struct Builder {
     std::vector<VkAccelerationStructureKHR> loose;   // before compaction
     VkQueryPool queries = VK_NULL_HANDLE;
 
-    bool collect();
+    bool describe();
     bool build_loose();
     bool compact();
     bool build_tlas();
@@ -56,6 +48,14 @@ bool ok(VkResult result, const char* what)
 {
     if (result != VK_SUCCESS) log_error("acceleration structures: {} failed (VkResult {})", what, static_cast<int>(result));
     return result == VK_SUCCESS;
+}
+
+// A wrong address in a build can hang the GPU, and then the system resets
+// the driver under every other program. So everything is checked first.
+bool safe(const std::string& problem)
+{
+    if (!problem.empty()) log_error("acceleration structures: not built, {}", problem);
+    return problem.empty();
 }
 
 // A buffer whose address is a multiple of `alignment`.
@@ -131,7 +131,7 @@ bool create_structures(Gpu& gpu, const std::vector<VkDeviceSize>& sizes, VkAccel
     return true;
 }
 
-VkAccelerationStructureBuildGeometryInfoKHR build_info(const Blas& blas)
+VkAccelerationStructureBuildGeometryInfoKHR build_info(const AccelBlas& blas)
 {
     return {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
@@ -144,126 +144,36 @@ VkAccelerationStructureBuildGeometryInfoKHR build_info(const Blas& blas)
     };
 }
 
-// book-begin: needs-baking
-// The hardware turns the ray into the object's own space, so it needs the
-// inverse of the transform. An object scaled to nothing along one axis has
-// none, and one scaled to nearly nothing has a useless one. The product of
-// the lengths of a matrix and its inverse says how unevenly it stretches:
-// 3 for a pure rotation, without limit towards a plane.
-bool needs_baking(const glm::mat4& world)
+// Copies the baked vertices over, describes every build to Vulkan and
+// checks the description against the buffers it points into.
+bool Builder::describe()
 {
-    const glm::dmat3 m(world);
-    const double determinant = glm::determinant(m);
-    if (!(std::abs(determinant) > 1e-30)) return true;   // the driver computes in single precision
-    const glm::dmat3 inverse = glm::inverse(m);
-    double length = 0, inverse_length = 0;
-    for (int i = 0; i < 3; ++i) {
-        length += glm::dot(m[i], m[i]);
-        inverse_length += glm::dot(inverse[i], inverse[i]);
-    }
-    return !(length * inverse_length < 1e4 * 1e4);
-}
-// book-end: needs-baking
-
-// Decides which bottom-level structures there are and describes them.
-bool Builder::collect()
-{
-    std::vector<glm::vec3> positions;                                // baked ones, in the world
-    struct Part { size_t blas, geometry; };
-    std::vector<Part> baked_parts;                                   // still without the buffer's address
-    std::vector<uint32_t> blas_of_mesh(data.meshes.size(), UINT32_MAX);
-    const VkDeviceAddress vertices = buffer_address(gpu, model.vertices), indices = buffer_address(gpu, model.indices);
-
-    // book-begin: geometry
-    const auto add = [&](const NodeData& node, bool bake) {
-        const MeshRange& mesh = data.meshes[node.mesh];
-        Blas b;
-        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-            const Primitive& p = data.primitives[mesh.first_primitive + i];
-            uint32_t first_vertex = p.first_vertex;
-            if (bake) {
-                first_vertex = static_cast<uint32_t>(positions.size());
-                for (uint32_t v = 0; v < p.vertex_count; ++v) {
-                    positions.push_back(node.world * glm::vec4(data.vertices[p.first_vertex + v].position, 1.0f));
-                }
-                baked_parts.push_back({blas.size(), i});
-            }
-            b.geometries.push_back({
-                .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
-                .geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR,
-                .geometry = {.triangles =
-                                 {
-                                     .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR,
-                                     .vertexFormat = VK_FORMAT_R32G32B32_SFLOAT,
-                                     .vertexData = {.deviceAddress = vertices},
-                                     .vertexStride = bake ? sizeof(glm::vec3) : sizeof(ModelVertex),
-                                     .maxVertex = first_vertex + p.vertex_count - 1,
-                                     .indexType = VK_INDEX_TYPE_UINT32,
-                                     .indexData = {.deviceAddress = indices},
-                                 }},
-                // Opaque: a hit counts without asking the shader. Masked
-                // parts have holes, so the shader must look.
-                .flags = data.materials[p.material].alpha_mask ? VkGeometryFlagsKHR(0) : VK_GEOMETRY_OPAQUE_BIT_KHR,
-            });
-            b.ranges.push_back({
-                .primitiveCount = p.index_count / 3,
-                .primitiveOffset = p.first_index * static_cast<uint32_t>(sizeof(uint32_t)),
-                .firstVertex = first_vertex,
-            });
-            triangles += p.index_count / 3;
-        }
-        blas.push_back(std::move(b));
-        return static_cast<uint32_t>(blas.size() - 1);
-    };
-    // book-end: geometry
-
-    for (const NodeData& node : data.nodes) {
-        const bool bake = needs_baking(node.world);
-        node_is_baked.push_back(bake);
-        if (bake) {
-            size_t count = positions.size();
-            const MeshRange& mesh = data.meshes[node.mesh];
-            for (uint32_t i = 0; i < mesh.primitive_count; ++i) count += data.primitives[mesh.first_primitive + i].vertex_count;
-            if (count > kMaxBakedVertices) {
-                log_error("acceleration structures: flattened objects with more than {} vertices", kMaxBakedVertices);
-                return false;
-            }
-            blas_of_node.push_back(add(node, true));
-        } else {
-            uint32_t& shared = blas_of_mesh[node.mesh];
-            if (shared == UINT32_MAX) shared = add(node, false);
-            blas_of_node.push_back(shared);
-        }
-    }
-    if (blas.empty()) {
-        log_error("acceleration structures: the model has no objects");
+    if (!plan.baked.empty() &&
+        !buffer_create_with_data(gpu,
+                                 VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+                                     VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
+                                 plan.baked.data(), plan.baked.size() * sizeof(glm::vec3), baked)) {
         return false;
     }
-    if (!positions.empty()) {
-        if (!buffer_create_with_data(gpu,
-                                     VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
-                                         VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
-                                     positions.data(), positions.size() * sizeof(glm::vec3), baked)) {
-            return false;
-        }
-        const VkDeviceAddress address = buffer_address(gpu, baked);
-        for (const Part& part : baked_parts) {
-            blas[part.blas].geometries[part.geometry].geometry.triangles.vertexData.deviceAddress = address;
-        }
-    }
-    return true;
+    const auto memory = [&](const GpuBuffer& buffer) {
+        return buffer.buffer ? AccelMemory{buffer_address(gpu, buffer), buffer.size} : AccelMemory{};
+    };
+    const AccelInputs inputs = {memory(model.vertices), memory(model.indices), memory(baked)};
+    blas = accel_describe(plan, inputs);
+    return safe(accel_inputs_problem(data, blas, inputs));
 }
 
 bool Builder::build_loose()
 {
     std::vector<VkDeviceSize> sizes;
-    for (Blas& b : blas) {
+    for (AccelBlas& b : blas) {
         std::vector<uint32_t> counts;
         uint64_t total = 0;
         for (const auto& range : b.ranges) {
             counts.push_back(range.primitiveCount);
             total += range.primitiveCount;
         }
+        triangles += total;
         if (total > limits.maxPrimitiveCount || counts.size() > limits.maxGeometryCount) {
             log_error("acceleration structures: a mesh with {} triangles in {} parts is too large for this GPU", total,
                       counts.size());
@@ -274,32 +184,17 @@ bool Builder::build_loose()
         vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info,
                                                 counts.data(), &size);
         b.size = size.accelerationStructureSize;
-        b.scratch = align_up(size.buildScratchSize, limits.minAccelerationStructureScratchOffsetAlignment);
+        b.scratch = size.buildScratchSize;
         sizes.push_back(b.size);
         size_built += b.size;
     }
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, loose_memory, loose)) return false;
 
-    // book-begin: batches
-    // Builds in one batch may run side by side, so each needs its own piece
-    // of scratch memory; the next batch uses the same memory again.
-    struct Batch { size_t first, end; };
-    std::vector<Batch> batches;
-    VkDeviceSize used = 0, needed = 0;
-    for (size_t i = 0; i < blas.size(); ++i) {
-        if (batches.empty() || used + blas[i].scratch > kScratchBudget) {
-            batches.push_back({i, i});
-            used = 0;
-        }
-        batches.back().end = i + 1;
-        used += blas[i].scratch;
-        needed = std::max(needed, used);
-    }
-    // book-end: batches
-    if (!create_aligned(gpu, std::max<VkDeviceSize>(needed, 4), limits.minAccelerationStructureScratchOffsetAlignment,
-                        VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, scratch)) {
-        return false;
-    }
+    const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
+    const AccelScratch places = accel_place_scratch(blas, alignment, kScratchBudget);
+    if (!create_aligned(gpu, places.size, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, scratch)) return false;
+    const VkDeviceAddress scratch_address = buffer_address(gpu, scratch);
+    if (!safe(accel_scratch_problem(blas, places, {scratch_address, scratch.size}, alignment))) return false;
     const uint32_t count = static_cast<uint32_t>(blas.size());
     const VkQueryPoolCreateInfo query_info = {
         .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
@@ -311,16 +206,14 @@ bool Builder::build_loose()
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         // The vertices and indices were copied here just before.
         barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
-        for (const Batch& batch : batches) {
+        for (const AccelBatch& batch : places.batches) {
             std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
             std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
-            VkDeviceAddress place = buffer_address(gpu, scratch);
             for (size_t i = batch.first; i < batch.end; ++i) {
                 infos.push_back(build_info(blas[i]));
                 infos.back().dstAccelerationStructure = loose[i];
-                infos.back().scratchData.deviceAddress = place;
+                infos.back().scratchData.deviceAddress = scratch_address + places.offsets[i];
                 ranges.push_back(blas[i].ranges.data());
-                place += blas[i].scratch;
             }
             vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
             // For the next batch's scratch, and for the question below.
@@ -360,27 +253,15 @@ bool Builder::compact()
 
 bool Builder::build_tlas()
 {
-    // book-begin: instances
-    std::vector<VkAccelerationStructureInstanceKHR> placed;
-    for (size_t i = 0; i < data.nodes.size(); ++i) {
-        const NodeData& node = data.nodes[i];
-        const glm::mat4 world = node_is_baked[i] ? glm::mat4(1.0f) : node.world;
-        VkAccelerationStructureInstanceKHR instance = {};
-        // Vulkan wants three rows of four; GLM stores four columns.
-        for (int row = 0; row < 3; ++row) {
-            for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
-        }
-        instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-        instance.mask = 0xff;
-        instance.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-        // Front and back are told apart in the object's own space, where a
-        // mirroring transform has no effect. A baked object has been
-        // mirrored before it got here.
-        if (node_is_baked[i] && is_mirrored(node.world)) instance.flags |= VK_GEOMETRY_INSTANCE_TRIANGLE_FLIP_FACING_BIT_KHR;
-        instance.accelerationStructureReference = structure_address(gpu, out.blas[blas_of_node[i]]);
-        placed.push_back(instance);
+    // The plan names each object's bottom-level structure by its number.
+    // The compacted copies count, not the originals, which are about to go.
+    std::vector<VkDeviceAddress> addresses;
+    for (VkAccelerationStructureKHR structure : out.blas) addresses.push_back(structure_address(gpu, structure));
+    std::vector<VkAccelerationStructureInstanceKHR>& placed = plan.instances;
+    for (VkAccelerationStructureInstanceKHR& instance : placed) {
+        instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
-    // book-end: instances
+    if (!safe(accel_instances_problem(plan, data.instances.size(), addresses))) return false;
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
@@ -388,6 +269,7 @@ bool Builder::build_tlas()
         !buffer_write(gpu, instances, placed.data(), bytes)) {
         return false;
     }
+    if (buffer_address(gpu, instances) % kInstanceAlignment != 0) return safe("the list of objects is misaligned");
 
     const VkAccelerationStructureGeometryKHR geometry = {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR,
@@ -418,6 +300,9 @@ bool Builder::build_tlas()
     }
     info.dstAccelerationStructure = out.tlas;
     info.scratchData.deviceAddress = buffer_address(gpu, tlas_scratch);
+    if (info.scratchData.deviceAddress % limits.minAccelerationStructureScratchOffsetAlignment != 0) {
+        return safe("the working memory is misaligned");
+    }
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = count};
     const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
@@ -439,17 +324,18 @@ void Builder::clean_up()
 bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out)
 {
     const Clock::time_point start = Clock::now();
-    Builder builder = {.gpu = gpu, .data = data, .model = model, .out = out};
+    AccelPlan plan;
+    if (!accel_plan(data, plan)) return false;
+    Builder builder = {.gpu = gpu, .data = data, .model = model, .plan = plan, .out = out};
     builder.limits.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
     VkPhysicalDeviceProperties2 props = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &builder.limits};
     vkGetPhysicalDeviceProperties2(gpu.physical, &props);
 
-    // An instance's number has 24 bits to travel in.
-    if (data.instances.size() > (1u << 24) || data.nodes.size() > builder.limits.maxInstanceCount) {
-        log_error("acceleration structures: {} objects are more than this GPU can tell apart", data.instances.size());
+    if (plan.instances.size() > builder.limits.maxInstanceCount) {
+        log_error("acceleration structures: {} objects are more than this GPU can place", plan.instances.size());
         return false;
     }
-    const bool built = builder.collect() && builder.build_loose() && builder.compact() && builder.build_tlas();
+    const bool built = builder.describe() && builder.build_loose() && builder.compact() && builder.build_tlas();
     builder.clean_up();
     if (!built) {
         accel_destroy(gpu, out);
