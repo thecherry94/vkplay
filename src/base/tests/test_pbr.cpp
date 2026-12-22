@@ -263,9 +263,10 @@ void never_returns_more_light_than_it_receives(Gpu* gpu)
     }
 }
 
-// seen_normal: what a bump mirrors to rises at least a quarter as steeply as
-// the viewer; bumps that do so already stay as they are; and it never jumps:
-// two normals that differ by rounding must not become different ones.
+// seen_normal: what a bump mirrors to rises a little from its triangle (by
+// h (1 - h) / 4, with h the height of the viewer); bumps that do so already
+// stay as they are; and it never jumps: two normals that differ by rounding
+// must not become different ones.
 void bumps_are_turned_evenly(Gpu* gpu)
 {
     std::mt19937 random(5);
@@ -294,16 +295,17 @@ void bumps_are_turned_evenly(Gpu* gpu)
     // A cosine near 1 is rounded by 6e-8, which moves its angle by up to 2.4e-4
     // and what is mirrored by twice as much.
     constexpr double kRounding = 5e-4;
+    const auto least = [](double viewer) { return viewer * (1 - viewer) / 4; };
     int turned = 0, too_low = 0, touched = 0;
     double widest = 0;
     for (size_t i = 0; i < queries.size(); ++i) {
         const glm::dvec3 v = glm::vec3(queries[i].v_roughness), plane = glm::vec3(queries[i].l_metallic), n = glm::vec3(queries[i].n), m = glm::vec3(results[i]);
         const double viewer = glm::dot(plane, v);
         const auto height = [&](glm::dvec3 of) { return 2 * glm::dot(of, v) * glm::dot(plane, of) - viewer; };
-        const bool fine = glm::dot(plane, n) > 0 && height(n) >= 0.25 * viewer;
+        const bool fine = glm::dot(plane, n) > 0 && height(n) >= least(viewer);
         turned += !fine;
-        if (!(std::abs(glm::length(m) - 1) < 1e-4 && glm::dot(plane, m) > 0 && height(m) > 0.25 * viewer - kRounding)) ++too_low;
-        if (fine && height(n) > 0.25 * viewer + kRounding && !(glm::length(m - n) < 1e-5)) ++touched;
+        if (!(std::abs(glm::length(m) - 1) < 1e-4 && glm::dot(plane, m) > 0 && height(m) > least(viewer) - kRounding)) ++too_low;
+        if (fine && height(n) > least(viewer) + kRounding && !(glm::length(m - n) < 1e-5)) ++touched;
         // Seen so flat that the viewer hardly has a side, any rule turns quickly.
         if (i % 2 == 0 && viewer > 0.1) {
             const double apart = glm::length(glm::dvec3(glm::vec3(results[i + 1])) - m);
@@ -318,6 +320,43 @@ void bumps_are_turned_evenly(Gpu* gpu)
     }
 }
 
+// Steep bumps that are seen nearly from above stay as they were painted, to
+// whichever side they lean: light on them does not depend on where one stands.
+// First the panels of assets/models/test_scene.gltf as check_model.cpp sees
+// them, one of them a mirrored copy, whose quarters lean by 37 degrees.
+void steep_bumps_seen_from_above_stay(Gpu* gpu)
+{
+    std::vector<Query> queries;
+    const glm::vec3 camera = {0, 1.5f, 7}, towards = {0, 0, 1};
+    for (float x : {-1.8f, 1.8f}) {
+        const std::pair<glm::vec2, glm::vec2> quarters[4] = {{{-0.25f, 0.25f}, {0.6f, 0}}, {{0.25f, 0.25f}, {-0.6f, 0}},
+                                                             {{x < 0 ? -0.25f : 0.25f, -0.25f}, {0, 0.6f}}, {{x < 0 ? 0.25f : -0.25f, -0.25f}, {0, -0.6f}}};
+        for (const auto& [at, lean] : quarters) {
+            queries.push_back({{glm::normalize(camera - glm::vec3(x + at.x, 2 + at.y, 0)), 0}, {towards, 0}, {}, {lean, 0.8f, 0}});
+        }
+    }
+    std::mt19937 random(6);
+    std::uniform_real_distribution<double> unit;
+    for (int i = 0; i < 2000; ++i) {    // up to 40 degrees steep, seen from up to 9 beside
+        const glm::vec3 v = direction(std::cos(glm::radians(9.0) * unit(random)), 2 * kPi * unit(random));
+        queries.push_back({{v, 0}, {towards, 0}, {}, {direction(std::cos(glm::radians(40.0) * unit(random)), 2 * kPi * unit(random)), 0}});
+    }
+    std::vector<glm::vec4> results;
+    const auto count = static_cast<uint32_t>(queries.size());
+    if (!probe_run(gpu, PROBE(bent), queries, (count + 63) / 64, count, count, results)) {
+        std::printf("FAIL cannot run the probe\n");
+        ++g_failures;
+        return;
+    }
+    double most = 0;
+    for (size_t i = 0; i < queries.size(); ++i) most = std::max(most, double(glm::length(glm::vec3(results[i]) - glm::vec3(queries[i].n))));
+    std::printf("steep bumps seen from above: moved by at most %.2g\n", most);
+    if (!(most < 1e-5)) {
+        std::printf("FAIL steep bumps seen from above are flattened\n");
+        ++g_failures;
+    }
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -327,5 +366,6 @@ int main(int argc, char** argv)
         matches_reference_and_is_reciprocal(gpu);
         never_returns_more_light_than_it_receives(gpu);
         bumps_are_turned_evenly(gpu);
+        steep_bumps_seen_from_above_stay(gpu);
     });
 }

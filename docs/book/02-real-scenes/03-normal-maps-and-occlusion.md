@@ -95,10 +95,15 @@ where it still faces us a little, it mirrors to a place below the road, and that
 is lost too. Seen from 4 to 15 degrees above the ground, a white, smooth metal with
 bumps leaning up to 25 degrees returns 50 to 63 % of the light. It should return all of it.
 
-So a normal is only believed as far as it makes sense. The direction it mirrors to
-must rise from the triangle at least a quarter as steeply as the viewer stands above it. If it
-does not, the normal is turned towards the triangle's own, just far enough. How far
-can be calculated. Let a be the angle between the two normals, h the height of the
+So a normal is only believed as far as it makes sense: what it mirrors to must not lie below the
+triangle. Exactly along it would not do. No surface is a perfect mirror, and half of
+what scatters around that direction would still go into the ground. So the direction must
+rise a little, and a normal that does not manage that is turned towards the triangle's own, just far
+enough. How much is a little? For a viewer who is low, a quarter of the viewer's height h. For one who
+looks straight down, nothing: a bump that mirrors no light into the ground from there
+is to stay as it was painted. One formula says both, h (1 − h) / 4.
+
+How far to turn can be calculated. Let a be the angle between the two normals, h the height of the
 viewer over the triangle (the cosine between v and the triangle's normal), and s
 the cosine between v and the direction in which the bump leans. Then the mirrored
 direction has the height
@@ -107,14 +112,21 @@ $$
 h \cos 2a + s \sin 2a
 $$
 
-and setting this to h/4 gives 2a. A normal that points into the triangle is folded out of
+and setting this to h (1 − h) / 4 gives 2a. A normal that points into the triangle is folded out of
 it first, like a page.
 
-Now the same road returns 95 to 100 %. The price is some relief: seen that flat,
-half of its normals are turned, all those that lean away, by 14 to 18 degrees on
-average. From 30 degrees above it is 38 % by 10 degrees, from 70 none. A smooth normal at
+Now the same road returns 92 to 98 %. The price is some relief: from 4 degrees above it,
+half of its normals are turned, all those that lean away, by 18 degrees on
+average. From 30 degrees above it is 38 % by 8 degrees, from 60 none. A smooth normal at
 the edge of a ball built from few triangles can turn away as well, and is caught in
 the same way.
+
+One flaw stays. Matt surfaces mirror nothing, and light on them should not depend on where the
+viewer stands. With turned normals it does a little, where bumps are steep and the viewer
+is low. Calculated for a sun 44 degrees high and bumps that lean up to 14 degrees: walking around
+them at 30 degrees or more, the light changes by 0.1 % at most, at 10 degrees by up to 5 %. With bumps up to
+25 degrees it is 1.4 % from 45 degrees and up to 14 % from 10. The path tracer in Blender, Cycles, keeps two normals for this reason, the turned one for
+what is mirrored and the painted one for what is scattered. We keep one.
 
 **Occlusion** is a number r from 0, sees nothing of its surroundings, to 1,
 sees all of them. With a strength s it becomes
@@ -177,8 +189,8 @@ change places.
 
 The scene `bumps` is a floor of three white metals in white light, seen from 18
 degrees above it and less, and before it a small sheet whose normals point into it. The reference picture, from a tracer with its own version of the rule, must be
-white: it loses 0.5 % as a whole and 1.9 % in the worst of 64 regions. Without the
-rule it was 8.8 and 35 %.
+white: it loses 0.6 % as a whole and 4.3 % in the worst of 64 regions. Without the
+rule it was 8.8 and 41 %.
 
 ## What went wrong
 
@@ -239,10 +251,21 @@ When the renderer was broken once more in step 3, one breakage passed them
 all: leaving occlusion out of the *mirrored* surroundings (see [The
 G-buffer](../03-first-rays/02-g-buffer.md#what-went-wrong)).
 
+**A rule that did too much.** At first the mirrored direction had to rise by a quarter of
+the viewer's height wherever the viewer stood. Straight above a surface that cuts every normal
+off at 38 degrees, although nothing mirrors into the ground there below 45. All tests on the CPU passed:
+they asked whether enough light comes back, and it did. The panels of the test scene
+lean by 37 degrees. On the GPU, `model_lit_content` found that one of them and its mirrored copy,
+which stands on the other side of the camera, were no longer lit alike: 140, 144, 149 and
+132, 136, 143. A repair needs two questions, whether it repairs, and whether it leaves alone
+what was not broken. `pbr_on_cpu` now asks the second one as well, with these very panels.
+
 ## Further reading
 
 - James Blinn, "Simulation of Wrinkled Surfaces", SIGGRAPH 1978, the
   origin of bending normals
 - Zhukov, Iones and Kronin, "An Ambient Light Illumination Model", 1998,
   an origin of occlusion
+- The source of Blender's path tracer Cycles, `ensure_valid_specular_reflection`: the same idea
+  with another threshold
 - glTF 2.0 specification, "Materials", for what each channel holds
