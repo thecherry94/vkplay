@@ -46,12 +46,9 @@ bool alias_table(std::span<const double> weights, std::span<glm::vec2> table)
             small.push_back(l);
         }
     }
-    // What is left has a share of 1 up to rounding and keeps its slot. But an
-    // item of weight 0 must never be chosen, not even through rounding.
-    const size_t heaviest = static_cast<size_t>(std::max_element(weights.begin(), weights.end()) - weights.begin());
-    for (const size_t s : small) {
-        if (weights[s] == 0) table[s] = {0.0f, static_cast<float>(heaviest)};
-    }
+    // What is left has a share of 1 up to rounding and keeps its slot. It
+    // cannot be an item of weight 0: as long as one waits, the large items
+    // together have a whole slot to give away.
     return true;
 }
 // book-end: alias

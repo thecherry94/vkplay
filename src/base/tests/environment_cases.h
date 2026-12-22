@@ -3,6 +3,7 @@
 
 #include "base/environment.h"
 
+#include <cmath>
 #include <random>
 
 // Noise over five orders of magnitude, with black rows and texels among it.

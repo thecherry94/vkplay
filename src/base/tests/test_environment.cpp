@@ -121,6 +121,31 @@ void tables_agree_with_pdf(const char* name, const EnvironmentData& e)
     expect(worst < 1e-6, std::string(name) + ": the tables follow the pdf");
 }
 
+// Building an alias table ends with leftovers that keep their slot because
+// of rounding. A cell without light must not be among them. Many small
+// pictures, each with black cells that are considered last.
+void black_cells_are_never_chosen()
+{
+    std::mt19937 random(5);
+    for (int n = 0; n < 5000; ++n) {
+        std::vector<vec3> light(16 * 8);
+        for (uint32_t i = 0; i < light.size(); ++i) {
+            const uint32_t x = i % 16, y = i / 16;
+            if (x > 6 && y > 2) light[i] = vec3(float(random() % 1000 + 1));
+        }
+        EnvironmentData e;
+        if (!environment_build("black corner", 16, 8, light, e)) return expect(false, "a black corner is accepted");
+        const auto check = [&](const vec2* table, size_t count, const auto& black) {
+            const std::vector<double> p = chances(table, count);
+            for (size_t i = 0; i < count; ++i) {
+                if (black(i) && p[i] > 0) ++g_failures, std::printf("FAIL a black cell is chosen (picture %d)\n", n);
+            }
+        };
+        check(e.rows.data(), 8, [](size_t y) { return y < 2; });
+        for (size_t y = 2; y < 8; ++y) check(&e.columns[y * 16], 16, [](size_t x) { return x > 0 && x < 6; });
+    }
+}
+
 // The estimate of all light, sum of light / pdf, against the known total and
 // against a sum over the sphere that knows nothing of the tables.
 void total_light(const char* name, const EnvironmentData& e, int count)
@@ -340,6 +365,17 @@ bool reads(const std::string& name, const std::string& bytes)
     return environment_read(write_file(name, bytes), e);
 }
 
+// Without a file, for the tests that read thousands.
+bool reads_memory(const std::string& bytes, EnvironmentData& e)
+{
+    uint32_t w = 0, h = 0;
+    std::vector<vec3> light;
+    // A copy of exactly this size, so that reading past the end is noticed.
+    const std::vector<uint8_t> copy(bytes.begin(), bytes.end());
+    return read_hdr_memory(copy.data(), copy.size(), "damaged.hdr", kMaxEnvironmentWidth, w, h, light) &&
+           environment_build("damaged.hdr", w, h, light, e);
+}
+
 void hdr_files()
 {
     constexpr uint32_t w = 32, h = 16;
@@ -356,7 +392,7 @@ void hdr_files()
     // middle of a pixel, a run and the header.)
     for (const std::string* whole : {&packed, &plain}) {
         size_t accepted = 0;
-        for (size_t n = 0; n < whole->size(); ++n) accepted += reads("cut.hdr", whole->substr(0, n));
+        for (size_t n = 0; n < whole->size(); ++n) accepted += reads_memory(whole->substr(0, n), a);
         expect(accepted == 0, std::to_string(accepted) + " of the files cut off were accepted");
     }
     // Damaged anywhere, it is refused or read as something valid.
@@ -366,7 +402,7 @@ void hdr_files()
         std::string bytes = i % 2 ? packed : plain;
         for (int k = 0; k <= i % 3; ++k) bytes[random() % (i % 5 ? bytes.size() : 60)] = char(random());
         EnvironmentData e;
-        if (!environment_read(write_file("damaged.hdr", bytes), e)) continue;
+        if (!reads_memory(bytes, e)) continue;
         ++survived;
         const size_t before = mirror::g_outside;
         Random u;
@@ -489,6 +525,7 @@ int main(int argc, char** argv)
     sky_is_the_shaders_sky();
     hdr_files();
     impossible_images();
+    black_cells_are_never_chosen();
 
     EnvironmentData sky;
     environment_build_sky(sky);
