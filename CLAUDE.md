@@ -27,6 +27,7 @@ dispatch in shaders.
 - **Performance: "60 FPS is the minimum we aim for. More is better."**
   This replaces the older target of 30 path-traced, measured at 1920x1080
   output on the RTX 2000 Ada with upscaling allowed.
+  It counts for the NVIDIA GPU only; the Intel GPU must be correct, not fast.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the
