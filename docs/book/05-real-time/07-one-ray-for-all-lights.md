@@ -4,17 +4,20 @@
 
 Choosing lamps on purpose made the picture much calmer
 ([Choosing lamps](06-choosing-lamps.md)), and it cost us our frame rate. In the
-dyer's court the paths of one frame took 6.2 ms without it and 11.1 ms with it. A frame at 60 per second has 16.7 ms for
-everything, and Ray Reconstruction alone needs 6.2 of them.
+covered passage of the dyer's court the paths of one frame took 6.2 ms without it and 11.1 ms with it.
+A frame at 60 per second has 16.7 ms for
+everything, and [Ray Reconstruction](05-ray-reconstruction.md) alone needs 6.2 of them.
 
 Most of that time goes into rays. So the question is not how to make a ray
 faster, but which rays we can do without.
 
 ## The idea
 
-At every surface a path touches, we asked each kind of light on its own: a ray
-to the sun, one to the sky, one to a lamp. Most of these answers hardly
-matter. By night the sky is nearly black, and still every surface sent a ray
+Three savings, the first of which gave this chapter its name.
+
+**Share a ray.** At every surface a path touches, we asked each kind of light on its own: a ray
+to the sun, one to a lamp, and from the surface in the pixel one to the sky as well. Most of these
+answers hardly matter. By night the sky is nearly black, and still every pixel sent a ray
 to it.
 
 Before any ray is sent we already know what each light *would* bring if
@@ -22,6 +25,12 @@ nothing were in the way. So let them compete for one ray. The sun promises 8,
 the lamp promises 2: in eight of ten cases the ray goes to the sun, in two to the
 lamp. Whoever gets it speaks for both, and its light is multiplied by 10/8 or
 10/2. On average that is exactly the same light, for one ray instead of two.
+
+**Look at the right lamps.** Of eight lamps looked at, most are far away. If the close ones are
+offered first, fewer looks are enough.
+
+**End what is not worth following.** A path that has touched dark surfaces carries little
+light, and chance may end it before it costs more rays.
 
 ## The details
 
@@ -37,7 +46,7 @@ the passage the sun promises much and is always hidden, and the lamp waits for i
 turn. Two surfaces side by side then get very different answers.
 
 **The sun at the visible surface keeps its ray.** Its shadow has a picture of its
-own, which the filter treats apart ([From noise to a picture](05-denoising.md)).
+own, which the filter treats apart ([From noise to a picture](04-denoising.md)).
 The same holds for what a mirror shows.
 
 **The weights stay.** A lamp can be found in two ways, by the ray to it and by the
@@ -53,8 +62,8 @@ path that goes on, and each way has a weight. Those weights belong to the choice
 
 **Close lamps first.** Looking at candidates costs time too, about 0.2 ms for each
 one a pixel looks at. Eight were needed because the list knows nothing of where one
-stands: in our night lane it offers the lamps at the far end as readily as the one
-overhead. So the scene is divided into boxes, up to 4096 of them, and each **region** has a
+stands: in our [night lane](10-a-street-at-night.md) it offers the lamps at the far end as readily
+as the one overhead. So the scene is divided into boxes, up to 4096 of them, and each **region** has a
 table of its own.
 
 A table of all lamps for each region would be 300 MB. So the regions choose among at most 128
@@ -70,13 +79,21 @@ that chose*. It is the old chance per square metre times one factor, stored in t
 table for each group. Whoever weighs a lamp that a bounce has hit asks the region where the
 bounce *began*.
 
+**Ending early, but not too early.** Chance ends weak paths here from the second surface
+on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on with a chance
+equal to its share of the light, so a path that carries a fifth survives in one of five
+cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
+Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
+that [swims](04-denoising.md#checking-it). So a path lives on with *twice* its share, at most with
+certainty.
+
 ## In our code
 
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
 
 Each part has a switch, like the other [faster paths](02-faster-paths.md):
-`fast_later_ray` and `fast_visible_ray`. With
-both off the picture is the old one, bit for bit.
+`fast_later_ray`, `fast_visible_ray` and `fast_roulette`. In real time all three are on. With the
+first two off the picture is the old one, bit for bit.
 
 Regions and groups are made when the model is loaded:
 
@@ -86,6 +103,10 @@ Regions and groups are made when the model is loaded:
 
 The real-time paths use them unless `--set light_regions=0` says otherwise; the path tracer that adds up
 samples only with `light_regions=1`, because the reference shall stay simple.
+
+Who lives on:
+
+{{code: src/base/shaders/realtime_paths.slang#longer-life}}
 
 ## Checking it
 
@@ -106,12 +127,11 @@ and lamps at once, and in `lamps_day2` the surface after the first bounce is the
 
 A mistake made on purpose (140), in which the light that is kept speaks for itself
 alone, loses 5 to 6 % there. Without the factor of the region (141) the lamps in `lamps` are
-13 to 27 % too bright.
+13 to 27 % too bright. A third (142)
+does not pay the paths that live on for those that ended.
 
-**Fewer rays, more noise.** On the CPU the noise can be measured without a
-reference: the same film is calculated twice with different random numbers, and
-what differs is noise (`realtime_on_cpu --noise`). Swim is what changes from frame
-to frame in blocks of 8×8 pixels, after our own filter, in steps of 255. Three
+**Fewer rays, more noise.** The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
+their [swim](04-denoising.md#checking-it) is that of noise alone, after our own filter. Three
 views from the passage:
 
 | | rays per pixel | swim |
@@ -137,8 +157,8 @@ numbers gave 1.12 instead of 1.05, so differences below a tenth say little. The 
 19 ms and 5.8 MB for the lane with 9090 glowing triangles, 45 ms and 6.0 MB for the
 court with 12 260.
 
-**Together with early roulette**, which real time uses by default
-([One path per pixel](04-real-time-paths.md)), two candidates from the region, in the passage:
+**Together with early roulette**, two candidates from the region, in the passage. Here a path still
+lived on with a chance *equal* to its share of light:
 
 | | rays per pixel | swim |
 |---|---|---|
@@ -149,13 +169,26 @@ court with 12 260.
 | all on, later surfaces look at 2 lamps | 4.00 | 2.68, 1.40, 2.45 |
 
 Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
-nothing that could be measured here. (Here and in the next table a path lives on with
-a chance equal to its share of light. Because of this result it is
-[twice that](04-real-time-paths.md) today.)
+nothing that could be measured here.
+
+**How long should a path live?** So other factors were tried, with everything else on:
+
+| lives on with | passage: rays | swim | night lane: rays | swim | copper jug: rays | swim |
+|---|---|---|---|---|---|---|
+| certainty | 5.19 | 2.23 | 5.46 | 1.03 | 6.09 | 1.30 |
+| its share | 3.69 | 2.51 | 3.61 | 1.10 | 4.58 | 1.52 |
+| 1.5 times | 4.11 | 2.37 | 3.84 | 1.06 | 4.99 | 1.40 |
+| **twice** | 4.39 | 2.30 | 4.04 | 1.05 | 5.24 | 1.35 |
+| 3 times | 4.70 | 2.28 | 4.36 | 1.04 | 5.53 | 1.31 |
+
+(One view each, 40 frames of 160x90 pixels at 11 degrees, two pairs of films, which differ by 0.1 in
+the passage and by 0.02 elsewhere.) Twice the share takes back three quarters of what
+early ending costs, and keeps between half and three quarters of the rays it saves.
 
 **On the GPU.** The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
 the pass "paths" and of the whole frame, in the passage and in the lane. Swim is that of whole pictures
-against the reference (`tools/films`), in the passage, at the puddle and before the shop:
+against the correct ones (`tools/films`), in the passage, at the puddle and before the shop. From the
+fourth line on, paths live on with a chance equal to their share:
 
 | | passage | lane | swim |
 |---|---|---|---|
@@ -169,8 +202,24 @@ against the reference (`tools/films`), in the passage, at the puddle and before 
 | **4 from the region** | 7.35, 15.12 | 5.81, 13.51 | 1.92, 1.08, 1.98 |
 
 We took the last line: as calm as eight from one table or calmer, and half a millisecond
-faster. The line with shared rays was filmed together with the switch described first under
-*What went wrong*, which saved another 0.2 to 0.4 ms.
+faster. (The line with
+shared rays was filmed together with the switch described first under
+*What went wrong*, which saved another 0.2 to 0.4 ms.)
+
+Then the same films with paths that live on with twice their share. Swim is now the mean of four
+flights through the court and of two through the lane; "ours" is our denoiser with DLSS behind it:
+
+| lives on with | network: court | lane | ours: court | lane | passage: paths, frame | lane: paths, frame |
+|---|---|---|---|---|---|---|
+| certainty | 1.55 | 1.51 | 2.40 | 2.42 | | |
+| its share | 1.63 | 1.56 | 2.47 | 2.49 | 7.35, 15.12 ms | 5.81, 13.51 ms |
+| **twice** | 1.57 | 1.53 | 2.42 | 2.44 | 8.10, 15.85 ms | 6.13, 13.76 ms |
+
+Twice the share takes back 60 to 75 % of what early ending costs in calm, for 0.3 to 0.7 ms, and the
+frame still fits into the 16.7 ms of 60 per second. (The last line was judged by pictures with the final
+rule for [bumps](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), the others by older
+ones: a small difference, but not none.) From 960×540 the frame takes 9.56 ms in the passage, 4.59 of
+them for paths, and 8.40 and 3.47 in the lane.
 
 ## What went wrong
 
@@ -183,24 +232,33 @@ very close to a lamp that way brings rare, extremely bright dots. The two ways w
 exist to prevent just this. It saved 0.4 ms of 11.1. It is gone, and so is the habit of measuring
 noise in one scene.
 
+**An idea that had lost twice.** One ray for the sun and the sky was slower than two in the
+reference path tracer ([Faster paths](02-faster-paths.md#what-went-wrong)), and gained nothing at the later
+surfaces of [real-time paths](03-real-time-paths.md#what-went-wrong). Had we taken that for a verdict, this chapter
+would not exist. Since then a third light had joined, with a ray of its own at every surface. A
+measurement holds for the program it was made with.
+
 **Lamps in reach of the cache.** Each look at a candidate waits for memory, since the lamps lie anywhere
 in a list of 780 kB. So for a while the 64 pixels of a block drew from the same 128 slots of the
-table, drawn anew for each frame: what one had read was there for the others. It cost no noise
-and saved 0.2 ms with four candidates from one table. With two from the region it saved 0.04 in the
+table: what one had read was there for the others. It cost no noise and saved 0.2 ms with four candidates from one table. With two from the region it saved 0.04 in the
 passage and lost 0.03 in the lane. No gain, no code.
+
+**Cleverer rules for ending** were no better than one factor: another factor at each surface, a
+shorter life for paths that had found light already, a certain one for paths that leave a *smooth*
+surface, where the filter can do little. The last took away all of the loss at the jug, but with 5.74
+rays, where three times the share needs 5.53 for 1.31.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
-to frame, as for the places in fog ([Light in the air](09-light-in-the-air.md)).
+to frame, as later for the places in [fog](11-light-in-the-air.md).
 Swim was 2.61, 1.40 and 2.32 instead of 2.50, 1.45 and 2.33. And as the sun is mostly hidden
 in the passage, its promise could count for less there. With a factor of 0.3 it was
 2.61, 1.54 and 2.22. Both only moved the noise to another place, and both are gone. (The three views, with the last
 look left out in all of them.)
 
-The third was the most promising. If a promise does not know what is in the way, a region could
-remember it: count there how often the ray to the sun, to the sky and to each group of lamps
-got through, and multiply the promise by that share. With the switches that are on now, swim in the passage
-fell from 2.67, 1.48 and 2.46 to 2.52, 1.47 and 2.26. In the lane it stayed at 2.74, 1.54 and 1.82, to the
+The third was the most promising: a region remembers how often the ray to the sun, to the sky and to
+each group of lamps got through, and the promise is multiplied by that share. Against the line "all on" in the table with early roulette, swim in the
+passage fell from 2.67, 1.48 and 2.46 to 2.52, 1.47 and 2.26. In the lane it stayed at 2.74, 1.54 and 1.82, to the
 last digit but one. For that every ray would have to write to a buffer that thousands of others
 write to as well. It did not get that far.
 

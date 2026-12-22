@@ -963,6 +963,49 @@ def lamp_angles():
     return d
 
 
+def path_rays():
+    """The rays of one pixel in real time, each light asked on its own: what
+    cs_paths and arriving_light in realtime_paths.slang send for three
+    surfaces. Rays to the sun are parallel, rays to the lamp end at it."""
+    d = Drawing(216)
+    ground, wall = 184, 408
+    eye, lamp = (16, 84), (226, 40)
+    surfaces = [((138, ground), 0, ("sun", "sky", "lamp")), ((wall, 112), -90, ("sun", "lamp")), ((330, ground), 0, ("sun", "lamp"))]
+    sun, sky, last = polar(-17, 70), polar(9, 74), polar(24, 100)
+    d.line(0, ground, wall, ground)
+    d.line(wall, ground, wall, 20)
+    d.box(lamp[0] - 15, lamp[1] - 5, 30, 10, "solid light")
+    d.text(lamp[0], lamp[1] - 12, "lamp", "small light middle")
+    d.line(*eye, *surfaces[0][0], "line dash quiet")
+    d.dot(*eye, 5)
+    d.text(eye[0] - 6, eye[1] - 12, "camera", "small")
+    rays = 0
+    for i, ((x, y), _, lights) in enumerate(surfaces):
+        for light in lights:
+            if light == "lamp":
+                length = math.hypot(lamp[0] - x, lamp[1] - y)
+                share = 1 - 13 / length                             # up to just before the lamp
+                d.arrow(x, y, x + (lamp[0] - x) * share, y + (lamp[1] - y) * share, "light", "line thin", 7)
+            else:
+                dx, dy = sun if light == "sun" else sky
+                d.arrow(x, y, x + dx, y + dy, "light", "line thin", 7)
+                if i == 0:
+                    d.text(x + dx, y + dy - 6, light, "small light middle")
+            rays += 1
+        # Onwards: to the next surface, or a last look for what glows there.
+        if i + 1 < len(surfaces):
+            d.arrow(x, y, *surfaces[i + 1][0], "view")
+        else:
+            d.arrow(x, y, x + last[0], y + last[1], "view", "line dash")
+        rays += 1
+    for number, (x, y) in (("1", (138, ground + 22)), ("2", (wall + 16, 117)), ("3", (330, ground + 22))):
+        d.text(x, y, number, "strong middle")
+    for (x, y), _, _ in surfaces:
+        d.dot(x, y, 4.5)
+    FACTS["path-rays: at most, for one pixel"] = rays
+    return d
+
+
 def fog_ray():
     """One line of sight through the fog, from the side: where cs_scatter in
     fog.slang puts its points, and which of them the sun reaches."""
@@ -1257,6 +1300,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 

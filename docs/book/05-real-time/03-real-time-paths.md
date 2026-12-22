@@ -6,8 +6,8 @@ The reference path tracer needs hundreds of paths per pixel for a calm
 picture. A frame at 60 frames per second has time for about one. So the
 question changes. It is no longer "how do we get the right light?" but "what
 is the most useful thing one path can find out, and in which form do we hand
-it on?" The answer has to please a filter, which will make the picture out
-of it ([next chapter](05-denoising.md)).
+it on?" The answer has to please a filter, which makes the picture out
+of it ([next chapter](04-denoising.md)).
 
 {{figure: figures/05-paths-raw.png}}
 
@@ -37,7 +37,7 @@ material is called **demodulation**.
 
 **What is divided out.** The diffuse light is divided by the share of
 uniform light that the surface scatters back, the specular light by the share
-it mirrors, for which the usual fit by Karis serves. How good the fit is does
+it mirrors. For that share a short formula by Karis stands in. How good it is does
 not matter for the mean: the same number is multiplied in again afterwards.
 It must only never be 0.
 
@@ -57,10 +57,17 @@ to three pieces of path, and from each of the two surfaces it finds a ray to the
 sun and one to a lamp. That is at most ten. The third piece only asks whether it
 sees the sky, or something that glows.
 
+{{diagram: diagrams/path-rays.svg}}
+
+These ten are the plain version. Today the lights of a surface share a ray, which
+leaves seven, and paths that carry little light may end before the third surface. Both need
+some way to judge a filtered picture first; [One ray for all
+lights](07-one-ray-for-all-lights.md) tells how it is done.
+
 **Where to stop.** Each further surface adds less. Mean light in the dyer's
 court, against paths of up to twelve surfaces:
 
-| surfaces | from the court | in the gallery |
+| surfaces | in the yard | in the covered passage |
 |---|---|---|
 | 2 | -8.3 % | -5.6 % |
 | 3 | -2.8 % | -1.8 % |
@@ -69,41 +76,6 @@ court, against paths of up to twelve surfaces:
 
 We take three. The missing light is a real error, not noise, and the
 reference shows it only if it is told to stop there as well.
-
-**Ending early, but not too early.** Chance ends weak paths here from the second surface
-on, as in [Faster paths](02-faster-paths.md). The usual rule lets a path live on with a chance
-equal to its share of the light, so a path that carries a fifth survives in one of five
-cases and is then worth five times as much. For a sum of thousands of samples that is a good trade.
-Here one sample per pixel goes into a filter, and what is rare and strong becomes a patch
-that swims. So a path lives on with *twice* its share, at most with certainty. What
-that brings, with one ray for all lights and close lamps first ([One ray for all
-lights](11-one-ray-for-all-lights.md)):
-
-| lives on with | passage: rays | swim | night lane: rays | swim | copper jug: rays | swim |
-|---|---|---|---|---|---|---|
-| certainty | 5.19 | 2.23 | 5.46 | 1.03 | 6.09 | 1.30 |
-| its share | 3.69 | 2.51 | 3.61 | 1.10 | 4.58 | 1.52 |
-| 1.5 times | 4.11 | 2.37 | 3.84 | 1.06 | 4.99 | 1.40 |
-| **twice** | 4.39 | 2.30 | 4.04 | 1.05 | 5.24 | 1.35 |
-| 3 times | 4.70 | 2.28 | 4.36 | 1.04 | 5.53 | 1.31 |
-
-Rays per pixel, and swim over blocks of 8×8 pixels in steps of 255: the noise alone, from
-two films with different random numbers (`realtime_on_cpu --noise 24`, 40 frames of 160x90
-pixels at 11 degrees, two pairs of films each, which differ by 0.1 in the passage and by 0.02
-elsewhere). Twice the share takes back three quarters of what
-early ending costs, and keeps between half and three quarters of the rays it saves.
-
-{{code: src/base/shaders/realtime_paths.slang#longer-life}}
-
-GAP: time and films on the GPU with twice the share.
-
-Cleverer rules were no better. With twice the share at the second surface and once at the third,
-or the other way round, the swim was what one factor for both reaches with as many rays, or
-more. In another rule, paths that had found light already ended sooner, and those that had found
-none lived longer: more swim for the same rays. And paths that leave a *smooth* surface could always
-live on, because the filter can do little there. At the jug that took away all of the loss, but
-with 5.74 rays, where three times the share needs 5.53 for 1.31. In the lane it cost 0.32 rays
-per pixel for 1.4 % less swim.
 
 **Limits.** One frame traces at most 100 million rays, one dispatch at most
 a million pieces of path, whatever the settings say. Large pictures are cut
@@ -149,10 +121,11 @@ forgotten (60), the same random numbers in every frame (61), sunlight counted
 twice (62), light of the sky counted twice (63).
 
 On the GPU the same tests are called `realtime_gpu_converges_*`. Cost at
-960x540 on the RTX 2000 Ada: 3.3 ms, in the court as in the gallery. Two surfaces
+960x540 on the RTX 2000 Ada: 3.3 ms, in the yard as in the passage. Two surfaces
 cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
-(`cmake -P scripts/measure-realtime.cmake`) These times are from before lamps
-were chosen on purpose.
+(`cmake -P scripts/measure-realtime.cmake`) These times are from before [lamps
+were chosen on purpose](06-choosing-lamps.md), when a path sent no rays to them; later ones
+are in [One ray for all lights](07-one-ray-for-all-lights.md#checking-it).
 
 To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 10 (specular) and 11 (sun).
@@ -200,7 +173,7 @@ to the sun *or* the sky, whichever promised more. In nine views the mean
 error was 16.7; with both rays 16.4; with the sun's ray alone 16.5. The
 simplest won: the path finds a sky as even as ours by itself. For a
 photograph with a small bright window it may not. For that there is
-`rt_later_sky=1`.
+`rt_later_sky=1`. (One ray for *several* lights came back when lamps joined them.)
 
 **Test limits stricter than the format.** Three scenes failed at first by
 0.02 %. The light was right. The images store 11 significant bits, and a

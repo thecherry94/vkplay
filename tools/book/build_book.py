@@ -36,11 +36,13 @@ STAMP = ".vkplay-book"   # marks a folder this script may empty
 
 # Emphasised words that are not terms. The glossary is made from the bold and
 # italic words of "Why", "The idea" and "The details"; these would be noise.
-NOT_TERMS = set("""acquired after and and its neighbours before checker clips drawing enters error format greater id later
-materials meshes metal none number present-ready opaque recording reflect reflected required records renderer resources scene smooth
-squared sponza damaged helmet top validation view why""".split()) | {
-    "and its neighbours", "damaged helmet", "metal-rough spheres", "khronos pbr neutral", "per frame", "per object",
-    "exposure in stops", "roughness and metalness", "writes down"}
+NOT_TERMS = set("""acquired after and and its neighbours before began both checker choice clips directions drawing enters error format
+greater id interpolated largest later left light materials meshes metal mirrored near none number output present-ready opaque picture
+point points recording reflect reflected required records renderer resources rotations sample scene seen smaller smooth
+squared sponza damaged helmet top twice validation view which why without would""".split()) | {
+    "and its neighbours", "ask the shader", "between two keys", "damaged helmet", "earlier frames", "metal-rough spheres",
+    "khronos pbr neutral", "in a mirror", "mirrored things", "neighbouring pixels", "per frame", "per object", "random numbers",
+    "exposure in stops", "roughness and metalness", "sampling point", "towards the camera", "writes down"}
 NOT_TERM_STARTS = {"a", "an", "the", "one", "not", "what", "two", "nothing", "state", "per", "every", "front", "our"}
 
 
