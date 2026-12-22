@@ -114,16 +114,16 @@ public SteamPart steam_part(Plume p, float3 origin, float3 way, float2 crossing,
 
 // The cells in which its light is kept fill the same cone: narrow below, where
 // the steam is dense, wide above. From 0 to 1 along each side, and back.
-float widest(Plume p, float up) { return p.base.w * (1 + (WIDENS + SWAYS * p.shape.w) * up); }
+public float steam_widest(Plume p, float up) { return p.base.w * (1 + (WIDENS + SWAYS * p.shape.w) * up); }
 public float3 steam_place(Plume p, float3 share)
 {
-    const float2 side = (2 * share.xz - 1) * widest(p, share.y);
+    const float2 side = (2 * share.xz - 1) * steam_widest(p, share.y);
     return p.base.xyz + float3(side.x, share.y * p.shape.x, side.y);
 }
 public float3 steam_share(Plume p, float3 at)
 {
     const float3 d = at - p.base.xyz;
     const float up = saturate(d.y / p.shape.x);
-    const float2 side = 0.5 + 0.5 * d.xz / widest(p, up);
+    const float2 side = 0.5 + 0.5 * d.xz / steam_widest(p, up);
     return float3(side.x, up, side.y);
 }

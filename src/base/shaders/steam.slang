@@ -22,7 +22,7 @@ import steam_column;
 static const uint MAX_PLUMES = 8;           // kMaxPlumes in base/steam.h
 static const uint3 CELLS = uint3(4, 16, 4); // of one plume, kSteamCells
 static const uint CELLS_PER_PLUME = 256;
-static const uint TRIES = 4;                // places per cell and frame, kSteamTries
+static const uint TRIES = 16;               // places per cell and frame, kSteamTries
 
 // Must match SteamFrame in base/steam.h.
 struct SteamFrame {
@@ -66,10 +66,11 @@ void cs_steam_light(uint3 id : SV_DispatchThreadID)
     float3 light = 0;
     for (uint i = 0; i < TRIES; ++i) {
         const float x = random_next(random), y = random_next(random);
-        const float3 at = steam_place(p, (float3(cell) + float3(x, y, random_next(random))) / float3(CELLS));
+        const float3 share = (float3(cell) + float3(x, y, random_next(random))) / float3(CELLS), at = steam_place(p, share);
+        const float half_cell = steam_widest(p, share.y) / float(CELLS.x);
         const float3 way = normalize(at - f->view.camera.xyz);
         float3 one = sun_and_sky(world, air, at, way, random);
-        one += lamp_at(world, air, f->lights, at, way, f->options.w, random);
+        one += lamp_at(world, air, f->lights, at, way, half_cell, f->options.w, random);
         light += select(one > 0, min(one, 65000), float3(0));      // not a number: a comparison with it is false
     }
     light /= float(TRIES);

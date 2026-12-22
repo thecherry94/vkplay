@@ -23,6 +23,8 @@ public struct AirLight {
     public bool turned_back;    // the same
 };
 
+float pow2(float x) { return x * x; }
+
 bool blocked(RaytracingAccelerationStructure world, AirLight a, float3 origin, float3 ray, float end)
 {
     if (!a.shadows) return false;
@@ -59,8 +61,11 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
 // book-end: sun-and-sky
 
 // A lamp for one place: some are looked at, one is kept as in choose_light
-// (lights.slang), with the phase function instead of a surface.
-public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, uint mistake, inout Random random)
+// (lights.slang), with the phase function instead of a surface. No lamp counts
+// as closer than `closest`: right beside one its light grows without end, and
+// whoever wants the mean of a space with a lamp in it would wait forever.
+public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, float closest, uint mistake,
+                      inout Random random)
 {
     if (list.count == 0 || list.candidates == 0) return 0;
     LampPoint kept = {};
@@ -71,10 +76,10 @@ public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightLi
         const LampPoint p = lamp_point_near(list, at, mistake, random);
         const float keep = random_next(random);
         const float3 to_lamp = p.position - at;
-        const float distance2 = max(dot(to_lamp, to_lamp), 1e-8);
-        const float3 l = to_lamp / sqrt(distance2);
+        const float metres = max(length(to_lamp), 1e-4);
+        const float3 l = to_lamp / metres;
         const float facing = dot(p.normal, l);
-        const float share = phase(a.forward, dot(way, l)) * abs(facing) / distance2;
+        const float share = phase(a.forward, dot(way, l)) * abs(facing) / pow2(max(metres, closest));
         const float target = share * dot(p.lamp.light, float3(0.2126, 0.7152, 0.0722)) * lamp_side(p.lamp, facing < 0);
         const float weight = target / p.density;
         if (!(weight > 0 && weight < 1e30)) continue;

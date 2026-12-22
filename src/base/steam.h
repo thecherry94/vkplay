@@ -22,7 +22,7 @@ struct Plume {
 };
 constexpr uint32_t kMaxPlumes = 8;          // MAX_PLUMES in steam.slang
 constexpr uint32_t kSteamCells = 256;       // CELLS_PER_PLUME
-constexpr uint32_t kSteamTries = 4;         // TRIES; up to three rays each
+constexpr uint32_t kSteamTries = 16;        // TRIES; up to three rays each
 constexpr uint32_t kBreakSteamStands = 153; // a deliberate mistake: it does not rise. 151 and 152: steam.slang
 
 // Lines `x y z radius height density speed`; # starts a comment. On false,
