@@ -124,7 +124,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   with; list with `-N` before running "CPU" tests beside GPU work. `path_on_cpu`
   runs the path tracer's own shader, translated to C++ by slangc.
 - `--set renderer=2`: path-traced light in real time, one path per pixel from
-  the G-buffer, our denoiser, then any upscaler. `rt_bounces` (surfaces per
+  the G-buffer, our denoiser, then any upscaler; with `upscaler=3` Ray
+  Reconstruction gets the noisy light and ours rests. `rt_bounces` (surfaces per
   path, 3), `rt_sky_ray` (1), `rt_later_sky` (0), `rt_clamp` (0 = no limit),
   `rt_sum=1` (mean of `samples` frames without a filter, for tests);
   `denoise`, `denoise_steps` (sum of `DenoiseStage`), `denoise_frames`,

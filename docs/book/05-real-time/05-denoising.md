@@ -114,16 +114,16 @@ frames, five with a moving camera), in steps of 255; the truth itself still has 
 
 | | error |
 |---|---|
-| no denoiser | 69.1 |
-| everything | 15.4 |
-| without the filter over neighbours | 26.1 |
-| three passes instead of four | 15.8 |
-| without borrowing for short histories | 16.0 |
-| without looking for changed light | 15.4 |
-| without following mirrored things | 15.3 |
+| no denoiser | 66.3 |
+| everything | 14.6 |
+| without the filter over neighbours | 24.3 |
+| three passes instead of four | 14.9 |
+| without borrowing for short histories | 15.1 |
+| without looking for changed light | 14.6 |
+| without following mirrored things | 14.5 |
 
-Borrowing matters where nothing else is there: in a first frame it is 25.5
-instead of 30.7. The last two steps gain nothing here, because in these views
+Borrowing matters where nothing else is there: in a first frame it is 24.5
+instead of 29.7. The last two steps gain nothing here, because in these views
 the light does not change and there is no large flat mirror. The small world
 above shows what they are for.
 

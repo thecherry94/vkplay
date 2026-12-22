@@ -70,10 +70,9 @@ reference shows it only if it is told to stop there as well.
 
 **Not ending early.** Chance could end a path at its second surface, as
 early roulette does in [Faster paths](02-faster-paths.md). Without it the
-filtered pictures of six views have 3 % less error, 15.3 instead of 15.9, for
-the price of the rays it would save. With so few surfaces that seems worth it; `fast_roulette=1` switches it on: GAP ms
-instead of GAP. The triangles in one piece and the coarser textures of that
-chapter are used.
+filtered pictures of six views have 3 % less error: 15.3 instead of 15.9.
+The price is time: GAP ms instead of GAP with `fast_roulette=1`. The
+triangles in one piece and the coarser textures of that chapter are used.
 
 **Limits.** One frame traces at most 100 million rays, one dispatch at most
 a million pieces of path, whatever the settings say. Large pictures are cut

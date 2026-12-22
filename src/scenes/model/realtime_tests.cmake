@@ -4,8 +4,8 @@
 #
 #   realtime_cpu_*    the same shaders on the CPU (cpu/realtime_on_cpu.cpp)
 #   realtime_gpu_*    the renderer
-# From harmless to demanding: realtime_gpu_small, _signals_*, _is_*,
-# _converges_*, _showcase_*.
+# From harmless to demanding: realtime_gpu_small, _signals_*, _view_*, _cut_*, _taa,
+# _dlss, _reconstruction, _selftest, _converges_*, _frozen_*, _showcase_*.
 add_executable(compare_light compare_light.cpp)
 target_link_libraries(compare_light PRIVATE vkplay_base)
 
@@ -108,12 +108,16 @@ function(realtime_cpu_view name pose error)
         --fov 11 ${REALTIME_SUN} --set exposure=1.5 --truth 256 --at-most ${error} --mean-within 0.04 ${ARGN})
     set_tests_properties(realtime_cpu_${name} PROPERTIES PROCESSORS 8 TIMEOUT 240)
 endfunction()
-realtime_cpu_view(first 4.2,1.65,3.75,50,-3 30 --frames 1)
-realtime_cpu_view(still 4.2,1.65,3.75,50,-3 20.5 --frames 32)
-# Walking sideways to the same place, 2 cm per frame; through the lens of
-# --fov that is three pixels per frame.
-realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
-realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
+# Half a minute each, but two minutes in a debug build: there the small world
+# of denoiser_on_cpu has to do.
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    realtime_cpu_view(first 4.2,1.65,3.75,50,-3 30 --frames 1)
+    realtime_cpu_view(still 4.2,1.65,3.75,50,-3 20.5 --frames 32)
+    # Walking sideways to the same place, 2 cm per frame; through the lens of
+    # --fov that is three pixels per frame.
+    realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
+    realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
+endif()
 
 # ---- The renderer ------------------------------------------------------------
 set(realtime_room --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --set renderer=2)

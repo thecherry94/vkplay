@@ -8,7 +8,7 @@
 #   cmake -DUPSCALER=2 -P ...                         DLSS instead of our own
 #
 # <which>: `one` is a single frame without a filter; `still` the 64th frame of
-# a camera at rest; `moving` the 64th of one that walks sideways from there, 2 cm
+# a camera at rest; `moving` the 64th of one that walks sideways from there, 1 cm
 # per frame; `reference` SAMPLES paths per pixel, which takes most of the time.
 cmake_minimum_required(VERSION 3.25)
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
@@ -53,7 +53,7 @@ foreach(line ${lines})
     endif()
     picture(${view}-one ${options} --set renderer=2 --set denoise=0 --frames 1)
     picture(${view}-still ${options} --set renderer=2 ${shrink} --frames 64)
-    picture(${view}-moving ${options} --set renderer=2 ${shrink} --frames 64 --path move:0.02,0,0)
+    picture(${view}-moving ${options} --set renderer=2 ${shrink} --frames 64 --path move:0.01,0,0)
     picture(${view}-reference ${options} --set renderer=1 --set samples=${SAMPLES})
 endforeach()
 message(STATUS "in ${OUT}")
