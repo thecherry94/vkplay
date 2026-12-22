@@ -2,6 +2,8 @@
 
 #include "base/accel.h"
 #include "base/assets.h"
+#include "base/auto_exposure.h"
+#include "base/bloom.h"
 #include "base/compute.h"
 #include "base/denoiser.h"
 #include "base/dlss.h"
@@ -14,6 +16,7 @@
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
+#include "base/night_sky.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/presenter.h"   // kFramesInFlight
@@ -32,6 +35,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,7 +51,12 @@ struct FrameData {
     glm::uvec4 options;
     MotionCamera motion;
     glm::vec4 jitter;   // xy: pixels, z: added to the texture level
+    glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
 };
+
+// Deliberate mistakes of this file, for tests: the sun shines at night; a
+// changed sky goes unnoticed.
+constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
 
 // Must match Push in model.slang.
 struct Push {
@@ -59,7 +68,9 @@ struct LightingPush {
     VkDeviceAddress frame;
     VkDeviceAddress vertices, indices, instances, materials;   // SceneRef in raytrace.slang
     uint32_t first_row, row_count;
+    EnvironmentRef night;   // empty by day
 };
+static_assert(sizeof(LightingPush) == 112);
 
 constexpr int kLastSurfaceView = 8, kLastView = 17;
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
@@ -143,6 +154,7 @@ private:
         float scale = 1.0f;
         bool paths = false;   // Ray Reconstruction of path-traced light: without it there is no upscaling at all
         bool realtime = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
+        bool glow = false;    // and those of the bloom
         bool operator==(const Upscaling&) const = default;
     };
     Upscaling wanted_upscaling() const;
@@ -156,6 +168,9 @@ private:
     void add_motion(const SceneFrame& frame, FrameData& data);
     const GpuImage& upscale(const SceneFrame& frame);
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
+    LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
+    std::optional<NightSky> wanted_night() const;
+    bool make_surroundings(Gpu& gpu);
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -165,7 +180,10 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
-    Environment environment_;   // for the path tracer: the computed sky or a photograph
+    Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
+    std::filesystem::path photograph_;
+    std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
+    SkyColours night_colours_ = {};
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lighting_set_layout_ = VK_NULL_HANDLE;
@@ -175,6 +193,8 @@ private:
     GBuffer gbuffer_;
     GpuImage hdr_;
     Tonemap tonemap_;
+    Bloom bloom_;                 // its images exist while it is used
+    AutoExposure metered_;
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
@@ -197,7 +217,10 @@ private:
     glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
 
     // Settings, by panel or --set.
-    float exposure_ = 0.0f;
+    float exposure_ = 0.0f;       // stops; on top of the automatic ones, if they are on
+    bool auto_exposure_ = false;
+    ExposureSettings exposure_settings_;
+    BloomSettings bloom_settings_;
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
@@ -209,6 +232,9 @@ private:
     float sun_size_ = 0.0f;     // apparent diameter in degrees; the real one is 0.53
     int shadow_rays_ = 1;       // per pixel; more only matter for a sun with a size
     float sky_ = 1.0f;          // strength of the light from the surroundings
+    bool night_ = false;
+    NightSky night_sky_;
+    float moon_ = 0.0f;         // strength of the moon, which takes the sun's place at night
     int break_ = 0;             // a deliberate mistake, see lighting.slang and pathtrace.slang
     int renderer_ = 0;          // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
     RealtimeSettings realtime_settings_;       // of renderer 2, as is what follows
@@ -224,6 +250,8 @@ private:
     uint32_t fast_ = 0;         // FastFeature: what is on
     bool sweep_ = false;
     void fast_ui();
+    void lens_ui();
+    void night_ui();
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
     int upscaler_ = 0;          // UpscalerKind
@@ -280,6 +308,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         const std::string relative = file.empty() ? kDefaultModel : file.string();
         if (!asset_path(init.assets, relative.c_str(), file)) return false;
     }
+    photograph_ = init.environment;
+    if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE})) return false;
@@ -289,8 +319,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!texture_table_create(gpu, table_) || !sampler_create(gpu, sampler_) ||
         !texture_create(gpu, white, 1, 1, white_, false) ||
         texture_table_add(gpu, table_, white_.view, sampler_) != 0 || !model_upload(gpu, data, table_, model_) ||
-        !(init.environment.empty() ? environment_from_sky(gpu, environment_)
-                                   : environment_from_file(gpu, init.environment, environment_))) {
+        !make_surroundings(gpu)) {
         return false;
     }
     start_ = pose_for(file, model_.min, model_.max);
@@ -301,11 +330,36 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return tonemap_create(gpu, init.target_format, tonemap_) && sky_motion_create(gpu, sky_motion_) &&
+    return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) && sky_motion_create(gpu, sky_motion_) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
 }
+
+// book-begin: surroundings
+std::optional<NightSky> ModelScene::wanted_night() const
+{
+    return night_ && photograph_.empty() ? std::optional(night_sky_checked(night_sky_)) : std::nullopt;
+}
+
+// The old surroundings stay until the new ones are complete.
+bool ModelScene::make_surroundings(Gpu& gpu)
+{
+    const std::optional<NightSky> night = wanted_night();
+    EnvironmentData data;
+    Environment made;
+    const bool ok = !photograph_.empty() ? environment_read(photograph_, data)
+                    : night              ? environment_build_night(*night, data)
+                                         : environment_build_sky(data);
+    if (!ok || !environment_upload(gpu, data, made)) return false;
+    environment_destroy(gpu, environment_);
+    environment_ = made;
+    made_night_ = night;
+    night_colours_ = night ? sky_colours(data) : SkyColours{};
+    paths_.used = false;   // the path tracer's sum starts again
+    return true;
+}
+// book-end: surroundings
 
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
@@ -421,6 +475,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
+           bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) &&
            gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
@@ -499,7 +554,7 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
-    Upscaling wanted = {.realtime = realtime(), .sum = adding_up()};
+    Upscaling wanted = {.realtime = realtime(), .sum = adding_up(), .glow = bloom_settings_.share > 0.0f};
     if (upscaler_ == 0 || adding_up()) return wanted;
     if (upscaler_ == 3 && !reconstruction_failed_) {
         wanted.kind = UpscalerKind::RayReconstruction;
@@ -593,18 +648,21 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
     depth_terms_ = previous_depth_terms(data.motion, data.view);
 }
 
+// Who reads the finished light: exposure and bloom, then tone mapping.
+constexpr VkPipelineStageFlags2 kLightReaders = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+
 // From the lit picture at render size to one at output size, both HDR.
 const GpuImage& ModelScene::upscale(const SceneFrame& frame)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    // Last read by the previous frame's tone mapping. Written by a shader, or
-    // cleared when an upscaler refuses.
+    // Last read by the previous frame's tone mapping, bloom and exposure.
+    // Written by a shader, or cleared when an upscaler refuses.
     const VkPipelineStageFlags2 writes = compute | VK_PIPELINE_STAGE_2_CLEAR_BIT;
     const VkAccessFlags2 written = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, writes, written);
+                  kLightReaders, 0, writes, written);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "upscale");
     const UpscalerInputs inputs = {
         .cmd = frame.cmd,
@@ -613,7 +671,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         .motion = &gbuffer_.motion,
         .output = &upscaled_,
         .jitter = jitter_,
-        .exposure = exposure_,
+        .exposure = exposure_ + (auto_exposure_ ? metered_.stops : 0.0f),   // of a few frames ago; about right is enough
         .reset = since_cut_ == 0 && break_ != kBreakIgnoreCut,
         .dt = frame.dt,
     };
@@ -633,7 +691,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
-                  written, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                  written, kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     return upscaled_;
 }
 
@@ -654,9 +712,36 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 }
 // book-end: reconstruct
 
+// book-begin: lens
+// Between the finished light and the film. The debug views are no photographs.
+LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage& lit)
+{
+    LensLight lens;
+    if (auto_exposure_ && view_ == 0) {
+        const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
+        exposure_settings_.mistake = static_cast<uint32_t>(break_);
+        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, exposure_settings_, output.dt, since_cut_ == 0);
+        gpu_timer_end(output.timers, output.cmd, timer);
+    } else {
+        metered_.fresh = true;
+    }
+    if (asked_.glow && view_ == 0) {
+        bloom_settings_.mistake = static_cast<uint32_t>(break_);
+        lens.glow = &bloom_draw(bloom_, output.cmd, lit, bloom_settings_, output.timers);
+        lens.glow_share = bloom_settings_.share;
+        lens.glow_added = break_ == static_cast<int>(kBreakBloomAdds);
+    }
+    return lens;
+}
+// book-end: lens
+
 bool ModelScene::draw(const SceneFrame& output)
 {
     if (!prepare_upscaling(output)) return false;
+    if (wanted_night() != made_night_ && break_ != kBreakOldSky) {
+        vkDeviceWaitIdle(gpu_->device);
+        if (!make_surroundings(*gpu_)) return false;
+    }
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
@@ -664,7 +749,8 @@ bool ModelScene::draw(const SceneFrame& output)
     const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
     const PathLight light = {
         .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
-        .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
+        // At night the moon stands where the sun would.
+        .sun_light = glm::vec4(wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
     };
 
     // book-begin: renderers
@@ -674,13 +760,14 @@ bool ModelScene::draw(const SceneFrame& output)
     if (upscaler() == UpscalerKind::None) {
         image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                      kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     } else {
         lit = &upscale(frame);
     }
+    const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
-                 static_cast<ToneMapper>(tonemapper_));
+                 static_cast<ToneMapper>(tonemapper_), lens);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
     ++since_cut_;
@@ -729,6 +816,9 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
                     static_cast<uint32_t>(break_),
                     // Ray Reconstruction averages over frames; the others would show noise that changes.
                     kind_ == UpscalerKind::RayReconstruction ? static_cast<uint32_t>(since_cut_) : 0},
+        .night_zenith = glm::vec4(night_colours_.zenith, 0),
+        .night_horizon = glm::vec4(night_colours_.horizon, 0),
+        .night_ground = glm::vec4(night_colours_.ground, 0),
     };
     add_motion(frame, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
@@ -890,6 +980,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
             .materials = buffer_address(*gpu_, model_.materials),
             .first_row = first,
             .row_count = std::min(rows, frame.extent.height - first),
+            .night = made_night_ ? environment_ref(*gpu_, environment_) : EnvironmentRef{},
         };
         vkCmdPushConstants(frame.cmd, lighting_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(frame.cmd, (frame.extent.width + 7) / 8, (push.row_count + 7) / 8, 1);
@@ -936,6 +1027,7 @@ void ModelScene::ui()
         }
     }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
+    lens_ui();
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
                  "paths: diffuse\0paths: specular\0paths: sun\0filtered: diffuse\0filtered: specular\0filtered: sun\0"
@@ -950,12 +1042,36 @@ void ModelScene::ui()
         if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
+    if (photograph_.empty()) ImGui::Checkbox("night", &night_);
+    if (made_night_) night_ui();
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+    if (!made_night_) ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sky strength", &sky_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     if (!path_tracing()) ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
+}
+
+// Each change makes the picture of the sky anew.
+void ModelScene::night_ui()
+{
+    ImGui::SliderFloat("clouds", &night_sky_.clouds, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("city glow", &night_sky_.city, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("city azimuth", &night_sky_.city_azimuth, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("stars", &night_sky_.stars, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("moon (where the sun is)", &moon_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+}
+
+void ModelScene::lens_ui()
+{
+    ImGui::Checkbox("automatic exposure", &auto_exposure_);
+    if (auto_exposure_) {
+        ImGui::SameLine();
+        ImGui::Text("%+.1f stops", metered_.stops);
+        ImGui::SliderFloat("lightens the dark", &exposure_settings_.strength, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    }
+    ImGui::SliderFloat("bloom", &bloom_settings_.share, 0.0f, 0.3f, bloom_settings_.share > 0.0f ? "%.3f of all light" : "off", ImGuiSliderFlags_AlwaysClamp);
+    if (bloom_settings_.share > 0.0f) ImGui::SliderFloat("bloom width", &bloom_settings_.width, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 }
 
 // book-begin: fast-panel
@@ -982,6 +1098,10 @@ void ModelScene::fast_ui()
 bool ModelScene::set(std::string_view name, float value)
 {
     if (name == "exposure") exposure_ = value;
+    else if (name == "auto_exposure") auto_exposure_ = value != 0.0f;
+    else if (name == "exposure_strength") exposure_settings_.strength = value;
+    else if (name == "bloom") bloom_settings_.share = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
+    else if (name == "bloom_width") bloom_settings_.width = value;
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
@@ -993,6 +1113,12 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "sun_size") sun_size_ = std::clamp(value, 0.0f, 90.0f);
     else if (name == "shadow_rays") shadow_rays_ = std::clamp(static_cast<int>(value), 1, kMaxShadowRays);
     else if (name == "sky") sky_ = value > 0.0f ? value : 0.0f;
+    else if (name == "night") night_ = value != 0.0f;
+    else if (name == "clouds") night_sky_.clouds = value;
+    else if (name == "city") night_sky_.city = value;
+    else if (name == "city_azimuth") night_sky_.city_azimuth = value;
+    else if (name == "stars") night_sky_.stars = value;
+    else if (name == "moon") moon_ = value;
     else if (name == "break") break_ = whole(value, 0, 1000);
     else if (name == "renderer") renderer_ = whole(value, 0, 2);
     else if (name == "bounces") bounces_ = whole(value, 1, static_cast<int>(kMaxBounces));
@@ -1052,6 +1178,8 @@ void ModelScene::destroy(Gpu& gpu)
     realtime_paths_destroy(gpu, realtime_);
     denoiser_destroy(gpu, denoiser_);
     tonemap_destroy(gpu, tonemap_);
+    bloom_destroy(gpu, bloom_);
+    auto_exposure_destroy(gpu, metered_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
     image_destroy(gpu, upscaled_);

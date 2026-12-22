@@ -77,7 +77,5 @@ struct alignas(16) EnvironmentRef {
 static_assert(sizeof(EnvironmentRef) == 64);
 
 bool environment_upload(Gpu& gpu, const EnvironmentData& data, Environment& out);
-bool environment_from_file(Gpu& gpu, const std::filesystem::path& hdr, Environment& out);
-bool environment_from_sky(Gpu& gpu, Environment& out);
 EnvironmentRef environment_ref(Gpu& gpu, const Environment& environment);
 void environment_destroy(Gpu& gpu, Environment& environment);

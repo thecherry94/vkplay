@@ -3,6 +3,7 @@
 //   test_environment <folder for files>
 #include "base/environment.h"
 #include "base/image_io.h"
+#include "base/night_sky.h"
 #include "base/platform.h"
 #include "base/tests/environment_cases.h"
 #include "base/tests/environment_mirror.h"
@@ -529,7 +530,10 @@ int main(int argc, char** argv)
 
     EnvironmentData sky;
     environment_build_sky(sky);
-    const EnvironmentData noisy = build(32, 16, noisy_light(32, 16));
+    EnvironmentData night, clouds;
+    environment_build_night({.stars = 1}, night);
+    environment_build_night({.clouds = 0.5f}, clouds);
+    const EnvironmentData noisy = build(32, 16, noisy_light(32, 16)), small_night = build(64, 32, night_sky_image({.clouds = 0.5f}, 64));
     const EnvironmentData constant = build(64, 32, std::vector<vec3>(64 * 32, vec3(0.25f, 0.5f, 2.0f)));
     const EnvironmentData black = build(64, 32, std::vector<vec3>(64 * 32, vec3(0)));
     const EnvironmentData middle = build(64, 32, single_texel(64, 32, 40, 12)), corner = build(64, 32, single_texel(64, 32, 0, 0)),
@@ -538,7 +542,8 @@ int main(int argc, char** argv)
         const char* name;
         const EnvironmentData* e;
     } cases[] = {{"sky", &sky},       {"noise", &noisy},           {"constant", &constant},   {"black", &black},
-                 {"one texel", &middle}, {"one texel, top pole", &corner}, {"one texel, bottom", &bottom}, {"4 x 2", &smallest}};
+                 {"one texel", &middle}, {"one texel, top pole", &corner}, {"one texel, bottom", &bottom}, {"4 x 2", &smallest},
+                 {"starry night", &night}, {"night with clouds", &clouds}};
     for (const auto& c : cases) {
         tables_agree_with_pdf(c.name, *c.e);
         total_light(c.name, *c.e, 300000);
@@ -556,9 +561,11 @@ int main(int argc, char** argv)
 
     samples_follow_brightness("noise", noisy, 1000000);
     samples_follow_brightness("4 x 2", smallest, 1000000);
+    samples_follow_brightness("night", small_night, 1000000);
     samples_follow_brightness("one texel, top pole", corner, 1000000);
 
     noise_on_a_floor("sky", sky);
+    noise_on_a_floor("starry night", night);
     for (const char* name : {"kloofendal_43d_clear_puresky_1k.hdr", "lebombo_1k.hdr"}) {
         photograph(name);
         EnvironmentData e;

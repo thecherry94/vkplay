@@ -13,4 +13,5 @@ public struct FrameData {
     public uint4 options;            // x: debug view, y: shadow rays per pixel, z: deliberate mistake, w: another number, other random numbers
     public MotionCamera motion;
     public float4 jitter;            // xy: of view_proj and view, in pixels; z: added to the texture level
+    public float4 night_zenith, night_horizon, night_ground;   // rgb: SkyColours in night_sky.h, by night
 };

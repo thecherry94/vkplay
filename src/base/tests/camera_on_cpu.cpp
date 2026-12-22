@@ -1,0 +1,93 @@
+// What the camera makes of a picture of light, without a GPU: automatic
+// exposure, bloom and tone mapping, by the renderer's own shaders translated
+// to C++ and curves written independently.
+//   camera_on_cpu <light.pfm> [option value]...
+//     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..2>
+//     --auto <strength>        automatic exposure, first frame
+//     --out <picture.png>
+//     --compare <picture.png>  the renderer's own: at most --at-most of 255 off, --rms on average
+// The light is what the renderer writes with --screenshot <file>.pfm.
+#include "base/image_io.h"
+#include "base/pfm.h"
+#include "base/tests/auto_exposure_on_cpu.h"
+#include "base/tests/bloom_on_cpu.h"
+#include "base/tests/tone_curves.h"
+#include "base/tonemap.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace {
+
+int usage(const char* why)
+{
+    std::printf("%s\nusage: camera_on_cpu <light.pfm> [option value]... (see the top of camera_on_cpu.cpp)\n", why);
+    return 2;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc < 2 || argc % 2 != 0) return usage("no picture of light");
+    BloomSettings bloom;
+    ExposureSettings automatic = {.strength = 0};
+    float stops = 0;
+    int mapper = 0;
+    double at_most = 3, rms_limit = 0.5;
+    std::string out, compare;
+    for (int i = 2; i < argc; i += 2) {
+        const std::string option = argv[i], value = argv[i + 1];
+        const float number = static_cast<float>(std::atof(value.c_str()));
+        if (option == "--bloom") bloom.share = number;
+        else if (option == "--width") bloom.width = number;
+        else if (option == "--exposure") stops = number;
+        else if (option == "--tonemapper") mapper = static_cast<int>(number);
+        else if (option == "--auto") automatic.strength = number;
+        else if (option == "--out") out = value;
+        else if (option == "--compare") compare = value;
+        else if (option == "--at-most") at_most = number;
+        else if (option == "--rms") rms_limit = number;
+        else return usage("unknown option");
+    }
+    FloatImage light;
+    if (!read_pfm(argv[1], light)) return 1;
+    CpuImage picture({light.width, light.height});
+    for (size_t i = 0; i < picture.pixels.size(); ++i) picture.pixels[i] = {light.rgb[3 * i], light.rgb[3 * i + 1], light.rgb[3 * i + 2], 1};
+
+    if (automatic.strength > 0) {
+        const CpuExposure::Answer found = CpuExposure().frame(picture, automatic, 0, true);
+        std::printf("brightness 2^%.2f, automatic exposure %+.2f stops\n", static_cast<double>(found.brightness), static_cast<double>(found.stops));
+        stops += found.stops;
+    }
+    bloom = bloom_settings_checked(bloom);
+    CpuImage glow({1, 1});
+    if (bloom.share > 0) glow = bloom_on_cpu(picture, bloom);
+    std::vector<uint8_t> pixels(picture.pixels.size() * 4, 255);
+    for (uint32_t y = 0; y < light.height; ++y) {
+        for (uint32_t x = 0; x < light.width; ++x) {
+            const glm::dvec3 c = glm::dvec3(with_glow(picture, glow, bloom.share, x, y)) * std::exp2(static_cast<double>(stops));
+            const glm::dvec3 shown = mapper == 0 ? neutral(c) : mapper == 1 ? aces(c) : c;
+            for (int k = 0; k < 3; ++k) pixels[(size_t{y} * light.width + x) * 4 + static_cast<size_t>(k)] = static_cast<uint8_t>(encode(shown[k]));
+        }
+    }
+    if (!out.empty() && !write_png(out, light.width, light.height, pixels.data())) return 1;
+    if (compare.empty()) return 0;
+
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> other;
+    if (!read_image(compare, width, height, other)) return 1;
+    if (width != light.width || height != light.height) return usage("the pictures have different sizes");
+    int worst = 0;
+    double squares = 0;
+    for (size_t i = 0; i < pixels.size(); ++i) {
+        const int off = std::abs(int{pixels[i]} - int{other[i]});
+        worst = std::max(worst, off);
+        squares += off * off;
+    }
+    const double rms = std::sqrt(squares / (0.75 * static_cast<double>(pixels.size())));
+    const bool same = worst <= at_most && rms <= rms_limit;
+    std::printf("worst %d, rms %.3f of 255: picture %s\n", worst, rms, same ? "ok" : "WRONG");
+    return same ? 0 : 1;
+}
