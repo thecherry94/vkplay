@@ -1,7 +1,7 @@
 # Step 3 — first rays: G-buffer, acceleration structures, sun shadows
 
 Date: 2026-12-22
-Status: awaiting approval
+Status: approved 2026-12-22
 Builds on: step 2 (tag `step-2-real-scenes`)
 
 ## Intent
