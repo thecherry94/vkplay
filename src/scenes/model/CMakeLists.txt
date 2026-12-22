@@ -149,3 +149,6 @@ include(reference_tests.cmake)
 
 # ---- Path-traced light in real time -------------------------------------------
 include(realtime_tests.cmake)
+
+# ---- Things that move ----------------------------------------------------------
+include(moving_tests.cmake)

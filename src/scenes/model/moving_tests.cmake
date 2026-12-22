@@ -1,0 +1,179 @@
+# Things that move by themselves (assets/models/moving_scene.gltf), in every
+# renderer. Included from CMakeLists.txt after the other tests, whose checkers
+# it uses. The parts are tested without a GPU: animation, moving_things,
+# moving_hits, taa_on_cpu, denoiser_on_cpu. Here the question is whether the
+# whole does the same.
+#
+#   moving_cpu_*, path_cpu_moving*    the same shaders on the CPU
+#   gpu_accel_moving                  rays alone, see base/tests/test_accel.cpp
+#   moving_gpu_*, path_gpu_moving*    the renderer
+# From harmless to demanding: gpu_accel_moving, moving_gpu_small,
+# moving_gpu_rays_*, moving_gpu_clock*, moving_gpu_culling*, path_gpu_moving*,
+# moving_gpu_sum*, moving_gpu_light, moving_gpu_frames*, taa_things*,
+# moving_gpu_dlss, moving_gpu_reconstruction, moving_gpu_selftest.
+set(moving_model ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf)
+set(moving_pose 0.3,1.3,0.6,0,-6)
+set(moving_scene --model ${moving_model} --validate --camera ${moving_pose})
+
+# moving_same(<name> <right picture> <mistake or 0>): the pictures
+# <right picture>.png and <name>.png must be the same to the last bit, or not
+# if there is a mistake in the second.
+function(moving_same name right mistake)
+    add_test(NAME ${name}_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/${right}.png)
+    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+    set_tests_properties(${right} PROPERTIES FIXTURES_SETUP ${right})
+    set_tests_properties(${name}_same_picture PROPERTIES FIXTURES_REQUIRED "${name};${right}")
+    if(mistake)
+        set_tests_properties(${name}_same_picture PROPERTIES WILL_FAIL ON)
+    endif()
+endfunction()
+
+# The first to run: 64x64 pixels, three frames.
+vkplay_run_test(moving_gpu_small CODE 0 ARGS ${moving_scene} --size 64x64 --screenshot ${TEST_OUT}/moving_gpu_small.png)
+
+# ---- Rays find what the rasterizer draws -------------------------------------
+# While everything moves, and at a moment at which one object is its own mirror
+# image. 100: rays look where things were a frame ago.
+foreach(case "running;0;--frames;40" "mirrored;0;--set;time=2.2" "break_100;100;--frames;40")
+    list(POP_FRONT case name mistake)
+    set(file ${TEST_OUT}/moving_gpu_rays_${name}.png)
+    vkplay_run_test(moving_gpu_rays_${name} CODE 0 ARGS ${moving_scene} ${case} --set view=8 --set tonemapper=2
+        --set break=${mistake} --screenshot ${file})
+    add_test(NAME moving_gpu_rays_${name}_content COMMAND check_model ${file} ${moving_pose} rays)
+    set_tests_properties(moving_gpu_rays_${name} PROPERTIES FIXTURES_SETUP moving_gpu_rays_${name})
+    set_tests_properties(moving_gpu_rays_${name}_content PROPERTIES FIXTURES_REQUIRED moving_gpu_rays_${name})
+endforeach()
+set_tests_properties(moving_gpu_rays_break_100_content PROPERTIES PASS_REGULAR_EXPRESSION "FAIL no area where rays and rasterizer disagree")
+
+# ---- The clock ------------------------------------------------------------------
+# A moment looks the same however one gets there.
+vkplay_run_test(moving_gpu_clock CODE 0 ARGS ${moving_scene} --size 640x360 --frames 6 --set time=1.3
+    --screenshot ${TEST_OUT}/moving_gpu_clock.png)
+vkplay_run_test(moving_gpu_clock_jumps CODE 0 ARGS ${moving_scene} --size 640x360 --frames 6 --set time=0.4 --set time=2.9@2
+    --set time=1.3@4 --screenshot ${TEST_OUT}/moving_gpu_clock_jumps.png)
+moving_same(moving_gpu_clock_jumps moving_gpu_clock 0)
+vkplay_run_test(moving_gpu_clock_start CODE 0 ARGS ${moving_scene} --size 640x360 --frames 6 --set time=0
+    --screenshot ${TEST_OUT}/moving_gpu_clock_start.png)
+vkplay_run_test(moving_gpu_clock_stopped CODE 0 ARGS ${moving_scene} --size 640x360 --frames 6 --set animate=0
+    --screenshot ${TEST_OUT}/moving_gpu_clock_stopped.png)
+moving_same(moving_gpu_clock_stopped moving_gpu_clock_start 0)
+
+# ---- What is out of view ----------------------------------------------------------
+# At 2 s the slider is right in front of this camera; where it began is out of
+# view. 103: the boxes stay where they were, and it is skipped.
+foreach(case all:0:0 seen:1:0 break_103:1:103)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 culling)
+    list(GET case 2 mistake)
+    vkplay_run_test(moving_gpu_culling_${name} CODE 0 ARGS --model ${moving_model} --validate --camera 1.8,0.5,-1,0,0
+        --size 640x360 --set time=2 --set culling=${culling} --set break=${mistake} --screenshot ${TEST_OUT}/moving_gpu_culling_${name}.png)
+    if(NOT name STREQUAL "all")
+        moving_same(moving_gpu_culling_${name} moving_gpu_culling_all ${mistake})
+    endif()
+endforeach()
+
+# ---- The reference path tracer ----------------------------------------------------
+# With the clock held: the renderer against the CPU, and triangles in one
+# piece, which moving things have to be placed at the hit (104: they are not),
+# against triangles looked up in the ordinary way.
+set(PATH_MOVING "moving_scene;${moving_pose}")
+set(moment time=1.3 exposure=-1 samples=64)
+path_picture(moving PATH_MOVING "cpu;gpu" 160x96 ${moment} seed=1)
+path_picture(moving_fast PATH_MOVING "cpu;gpu" 160x96 ${moment} seed=2 fast=1)
+path_picture(moving_break_104 PATH_MOVING "cpu;gpu" 160x96 ${moment} seed=2 fast=1 break=104)
+path_judge(path_cpu_moving_fast_as_reference ok same cpu:moving cpu:moving_fast)
+path_judge(path_cpu_moving_break_104_is_caught WRONG same cpu:moving cpu:moving_break_104)
+path_judge(path_gpu_moving_fast_as_reference ok same gpu:moving gpu:moving_fast)
+path_judge(path_gpu_moving_break_104_is_caught WRONG same gpu:moving gpu:moving_break_104)
+path_judge(path_gpu_moving_as_on_cpu ok same cpu:moving gpu:moving_fast)
+
+# Whenever something moves, the sum starts again; 107: it goes on.
+set(moving_sum ${moving_scene} --size 320x180 --frames 12 --set renderer=1 --set samples=16 --set samples_per_frame=4)
+vkplay_run_test(moving_gpu_sum CODE 0 ARGS ${moving_sum} --set time=1.3 --screenshot ${TEST_OUT}/moving_gpu_sum.png)
+foreach(mistake 0 107)
+    vkplay_run_test(moving_gpu_sum_${mistake} CODE 0 ARGS ${moving_sum} --set time=0.4 --set time=1.3@3 --set break=${mistake}
+        --screenshot ${TEST_OUT}/moving_gpu_sum_${mistake}.png)
+    moving_same(moving_gpu_sum_${mistake} moving_gpu_sum ${mistake})
+endforeach()
+
+# ---- Real-time paths and their denoiser -------------------------------------------
+# book-begin: frames
+# How many frames are in each pixel's mean (view 15), four times as fast as
+# usual: whoever forgets that things move starts again there, or takes the past
+# from somewhere else. Two runs with other random numbers differ by 0.5 on the
+# CPU, the mistakes by 5.4 (106, the least) to 27 (108). The rasterizer's
+# outlines are not quite those of the rays on the CPU, hence the larger limit.
+set(moving_frames ${moving_pose} --size 160x96 --frames 24 --set animate=4 --set view=15 --set sun_size=0.53)
+set(moving_limit_cpu 1)
+set(moving_limit_gpu 3)
+add_test(NAME moving_cpu_frames COMMAND realtime_on_cpu ${moving_model} ${moving_frames} --out ${TEST_OUT}/moving_cpu_frames.pfm)
+set_tests_properties(moving_cpu_frames PROPERTIES FIXTURES_SETUP moving_cpu_frames)
+foreach(mistake 0 101 102 106 108)
+    foreach(device cpu gpu)
+        set(name moving_${device}_frames_${mistake})
+        if(device STREQUAL "cpu")
+            add_test(NAME ${name} COMMAND realtime_on_cpu ${moving_model} ${moving_frames} --set seed=5 --set break=${mistake}
+                --out ${TEST_OUT}/${name}.pfm)
+        else()
+            vkplay_run_test(${name} CODE 0 ARGS --model ${moving_model} --validate --camera ${moving_frames}
+                --set renderer=2 --set seed=5 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.pfm)
+        endif()
+        add_test(NAME ${name}_content COMMAND compare_light ${TEST_OUT}/${name}.pfm ${TEST_OUT}/moving_cpu_frames.pfm
+            --at-most ${moving_limit_${device}})
+        set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+        set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};moving_cpu_frames")
+        if(mistake)
+            set_tests_properties(${name}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+        endif()
+    endforeach()
+endforeach()
+# book-end: frames
+
+# The light itself, noise included: closer to the CPU's than with other random
+# numbers.
+set(moving_light ${moving_pose} --size 160x96 --frames 12 --set animate=4 --set sun_size=0.53)
+add_test(NAME moving_cpu_light COMMAND realtime_on_cpu ${moving_model} ${moving_light} --out ${TEST_OUT}/moving_cpu_light.pfm)
+add_test(NAME moving_cpu_light_other COMMAND realtime_on_cpu ${moving_model} ${moving_light} --set seed=5
+    --out ${TEST_OUT}/moving_cpu_light_other.pfm)
+vkplay_run_test(moving_gpu_light CODE 0 ARGS --model ${moving_model} --validate --camera ${moving_light} --set renderer=2
+    --screenshot ${TEST_OUT}/moving_gpu_light.pfm)
+add_test(NAME moving_gpu_light_as_on_cpu COMMAND compare_light ${TEST_OUT}/moving_gpu_light.pfm ${TEST_OUT}/moving_cpu_light.pfm
+    --better-than ${TEST_OUT}/moving_cpu_light_other.pfm 0.8 --mean-within 0.02)
+set_tests_properties(moving_cpu_light moving_cpu_light_other moving_gpu_light PROPERTIES FIXTURES_SETUP moving_light)
+set_tests_properties(moving_gpu_light_as_on_cpu PROPERTIES FIXTURES_REQUIRED moving_light)
+
+# ---- Upscalers ------------------------------------------------------------------------
+# As in taa_tests.cmake, with a camera that stands still and things that do
+# not. 101: motion vectors know nothing of it; 108: they point the wrong way.
+# (105 needs a closer look than a whole picture: test_taa.) The limits are
+# guesses until the first run.
+set(taa_scene --model ${moving_model} --set tonemapper=2)
+taa_view(things 40 --camera ${moving_pose})
+taa_test(things 1 0 0.8 8)
+taa_test(things 1 101 0.8 8)
+taa_test(things 1 108 0.8 8)
+
+set(moving_upscaled ${moving_scene} --size 640x360 --frames 16)
+if(VKPLAY_DLSS)
+    vkplay_run_test(moving_gpu_dlss CODE 0 ARGS ${moving_upscaled} --set renderer=2 --set upscaler=2 --set quality=3
+        --screenshot ${TEST_OUT}/moving_gpu_dlss.png)
+    set_tests_properties(moving_gpu_dlss PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    if(VKPLAY_DLSS_RR)
+        vkplay_run_test(moving_gpu_reconstruction CODE 0 ARGS ${moving_upscaled} --set renderer=2 --set upscaler=3 --set quality=3
+            --screenshot ${TEST_OUT}/moving_gpu_reconstruction.png)
+        set_tests_properties(moving_gpu_reconstruction PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    endif()
+endif()
+vkplay_run_test(moving_gpu_selftest CODE 0 ARGS --scene model --model ${moving_model} --validate --selftest --set renderer=2
+    --set upscaler=1 --set scale=0.6)
+set_tests_properties(moving_gpu_selftest PROPERTIES RUN_SERIAL ON)
+
+# Never before the plan of the structures and the list of moving things have
+# been found right without a GPU.
+get_property(tests DIRECTORY PROPERTY TESTS)
+foreach(test ${tests})
+    if(test MATCHES "^(moving_gpu_|path_gpu_moving|taa_things_|taa_break_[0-9]+_things)" AND NOT test MATCHES "(_content|_same_picture|_as_on_cpu|_as_reference|_is_caught)$")
+        set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
+    endif()
+endforeach()
