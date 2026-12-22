@@ -19,13 +19,18 @@ struct Plume {
     float height = 1.0f;
     float density = 5.0f;       // share of light lost per metre in the middle of the lower end
     float speed = 0.5f;         // metres per second upwards
+    glm::vec2 lean = {};        // how far the wind has carried it at the top: metres along x and z
 };
 constexpr uint32_t kMaxPlumes = 8;          // MAX_PLUMES in steam.slang
 constexpr uint32_t kSteamCells = 256;       // CELLS_PER_PLUME
-constexpr uint32_t kSteamTries = 16;        // TRIES; up to three rays each
-constexpr uint32_t kBreakSteamStands = 153; // a deliberate mistake: it does not rise. 151 and 152: steam.slang
+constexpr uint32_t kSteamShares = 4;        // SHARES: threads for each cell
+constexpr uint32_t kSteamTries = 4;         // TRIES of each; up to three rays for each of them
+// Deliberate mistakes: it does not rise; its light is remembered however the
+// camera moves. 151 and 152: steam.slang.
+constexpr uint32_t kBreakSteamStands = 153, kBreakSteamOldSide = 154;
 
-// Lines `x y z radius height density speed`; # starts a comment. On false,
+// Lines `x y z radius height density speed`, and if wanted `lean_x lean_z`;
+// # starts a comment. On false,
 // `line` is the one that is wrong, and `plumes` stays as it was.
 bool parse_plumes(std::string_view text, std::vector<Plume>& plumes, uint32_t& line);
 // Those of a model: from steam.txt in its folder. None if there is no such
@@ -42,30 +47,39 @@ struct SteamSettings {
 struct PlumeData {
     glm::vec4 base;             // w: radius
     glm::vec4 shape;            // height, density, how far the billows have risen, billows
+    glm::vec4 more;             // lean, most frames in the mean of its light
 };
 // Must match SteamFrame in shaders/steam.slang.
 struct SteamFrame {
     ViewRays view;
     PathLight light;
     glm::vec4 fog = {};         // density at height 0, 1 / height, forward, 1 = there is a past
-    glm::uvec4 options = {};    // number of the frame, most frames in the mean, plumes, mistake
+    glm::uvec4 options = {};    // number of the frame, unused, plumes, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress cells = 0;
     PathEnvironment environment;
     LightListRef lights;
     PlumeData plumes[kMaxPlumes] = {};
 };
-// clock: seconds. With the same clock the steam is the same.
+// The light in a plume was turned towards where the camera was. It counts only
+// as long as the camera sees the plume from about the same side; turning on the
+// spot changes nothing. before, now: where the camera was a frame ago, and is.
+uint32_t steam_memory(const Plume& plume, glm::vec3 before, glm::vec3 now, uint32_t most);
+// clock: seconds. With the same clock the steam is the same. before: null if
+// there was no frame before this one that counts.
 SteamFrame steam_frame(const SteamSettings& settings, const std::vector<Plume>& plumes, const FogSettings& fog, const ViewRays& view,
-                       const PathLight& light, const PathScene& scene, uint32_t frame, bool has_past, double clock);
+                       const PathLight& light, const PathScene& scene, uint32_t frame, const glm::vec3* before, double clock);
+
+constexpr uint32_t kSteamStored = kMaxPlumes * kSteamCells * (1 + kSteamShares);
 
 struct Steam {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline shine = VK_NULL_HANDLE, mix = VK_NULL_HANDLE;
+    VkPipeline shine = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, mix = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];      // SteamFrame
-    GpuBuffer cells;                        // light, kMaxPlumes * kSteamCells times vec4
+    GpuBuffer cells;                        // light, kSteamStored times vec4
     bool fresh = true;                      // nothing in the cells yet
+    glm::vec3 camera = {};                  // in the previous frame
 };
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out);
 void steam_destroy(Gpu& gpu, Steam& steam);

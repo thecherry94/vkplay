@@ -22,16 +22,17 @@ import steam_column;
 static const uint MAX_PLUMES = 8;           // kMaxPlumes in base/steam.h
 static const uint3 CELLS = uint3(4, 16, 4); // of one plume, kSteamCells
 static const uint CELLS_PER_PLUME = 256;
-static const uint TRIES = 16;               // places per cell and frame, kSteamTries
+static const uint SHARES = 4, TRIES = 4;    // kSteamShares, kSteamTries: threads per cell, places for each
 
 // Must match SteamFrame in base/steam.h.
 struct SteamFrame {
     ViewRays view;
     float4 to_sun, sun_light;   // as in PathLight
     float4 fog;                 // x: density at height 0, y: 1 / height, z: forward, for fog and steam, w: 1 = there is a past
-    uint4 options;              // x: number of the frame, y: most frames in the mean, z: plumes, w: deliberate mistake
+    uint4 options;              // x: number of the frame, y: unused, z: plumes, w: deliberate mistake
     SceneRef scene;
-    float4* light;              // per cell; rgb: light turned towards the camera, w: frames in the mean
+    float4* light;              // per cell; rgb: light turned towards the camera, w: frames in the mean.
+                                // Behind that, this frame's: SHARES for each cell
     EnvironmentRef environment;
     LightListRef lights;
     Plume plumes[MAX_PLUMES];
@@ -50,19 +51,21 @@ struct Push {
 static const uint kThroughWalls = 151, kFogForgotten = 152, kSteamStands = 153;     // the last is made in steam.cpp
 
 // book-begin: steam-light
-// One cell. Any place in it will do, a new one each time.
+// A share of one cell. Any place in the cell will do, new ones each time.
+// Four threads for each cell, because a GPU has far more of them than there are
+// cells: a few threads with many rays each would keep the rest waiting.
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_steam_light(uint3 id : SV_DispatchThreadID)
 {
     SteamFrame* f = push.frame;
-    const uint number = id.x, plume = number / CELLS_PER_PLUME, rest = number % CELLS_PER_PLUME;
+    const uint number = id.x / SHARES, plume = number / CELLS_PER_PLUME, rest = number % CELLS_PER_PLUME;
     if (plume >= min(f->options.z, MAX_PLUMES)) return;
     const uint3 cell = uint3(rest % CELLS.x, rest / (CELLS.x * CELLS.z), rest / CELLS.x % CELLS.z);
     const Plume p = f->plumes[plume];
     const AirLight air = {f->scene, f->environment, f->to_sun, f->sun_light, f->fog.z, true, false};
 
-    Random random = random_start(uint2(number, 77), f->options.x);
+    Random random = random_start(uint2(id.x, 77), f->options.x);
     float3 light = 0;
     for (uint i = 0; i < TRIES; ++i) {
         const float x = random_next(random), y = random_next(random);
@@ -73,10 +76,22 @@ void cs_steam_light(uint3 id : SV_DispatchThreadID)
         one += lamp_at(world, air, f->lights, at, way, half_cell, f->options.w, random);
         light += select(one > 0, min(one, 65000), float3(0));      // not a number: a comparison with it is false
     }
-    light /= float(TRIES);
+    f->light[MAX_PLUMES * CELLS_PER_PLUME + id.x] = float4(light / float(TRIES), 0);
+}
+
+// The mean with earlier frames.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void cs_steam_remember(uint3 id : SV_DispatchThreadID)
+{
+    SteamFrame* f = push.frame;
+    const uint number = id.x, plume = number / CELLS_PER_PLUME;
+    if (plume >= min(f->options.z, MAX_PLUMES)) return;
+    float3 now = 0;
+    for (uint i = 0; i < SHARES; ++i) now += f->light[MAX_PLUMES * CELLS_PER_PLUME + number * SHARES + i].rgb / float(SHARES);
     const float4 past = f->fog.w > 0 ? f->light[number] : float4(0);
-    const float frames = min(past.w, float(f->options.y) - 1) + 1;
-    f->light[number] = float4(lerp(past.rgb, light, 1 / frames), frames);
+    const float frames = min(past.w, f->plumes[plume].more.z - 1) + 1;
+    f->light[number] = float4(lerp(past.rgb, now, 1 / frames), frames);
 }
 
 // The light at a place, between the middles of the cells around it.
@@ -97,9 +112,10 @@ float3 light_in(SteamFrame* f, uint plume, float3 at)
 // book-end: steam-light
 
 // book-begin: steam-mix
-// Into the finished picture, the farthest plume first. In front of a plume
-// lies fog, and it keeps its light; what the plume hides are the fog behind it
-// and the surface. What it adds is dimmed by the fog in front.
+// Into the finished picture, the nearest plume first, until nothing behind can
+// be seen any more. In front of a plume lies fog, and it keeps its light; what the
+// plume hides are the fog behind it and the surface. What it adds is dimmed by
+// the fog in front.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_steam(uint3 id : SV_DispatchThreadID)
@@ -124,29 +140,33 @@ void cs_steam(uint3 id : SV_DispatchThreadID)
     const Medium fog = {f->fog.x, f->fog.y};
     const int2 last = int2((f->view.size.xy + 1) / 2) - 1;
     const float3 in_fog = f->fog.x > 0 ? fog_light.Load(int3(min(int2(pixel / 2), last), 0)).rgb : float3(0);
-    const float4 lit = hdr[pixel];
-    float3 light = lit.rgb;
-    for (uint n = 0; n < count && left != 0; ++n) {
+    float3 light = 0;
+    float through = 1;                  // share of what lies behind that can be seen
+    for (uint n = 0; n < count && left != 0 && through > 0.004; ++n) {
         uint next = 0;
-        float farthest = -1;
+        float nearest = 1e30;
         for (uint i = 0; i < count; ++i) {
-            if ((left >> i & 1) != 0 && crossings[i].y > farthest) {
-                farthest = crossings[i].y;
+            if ((left >> i & 1) != 0 && crossings[i].x < nearest) {
+                nearest = crossings[i].x;
                 next = i;
             }
         }
         left &= ~(1u << next);
         const Plume p = f->plumes[next];
-        for (int part = int(STEAM_PARTS) - 1; part >= 0; --part) {
-            const SteamPart s = steam_part(p, origin, way, crossings[next], uint(part));
+        for (uint part = 0; part < STEAM_PARTS && through > 0.004; ++part) {
+            const SteamPart s = steam_part(p, origin, way, crossings[next], part);
             if (!(s.depth > 0)) continue;
             const float hides = opacity(s.depth);
             const float before = f->fog.x > 0 && f->options.w != kFogForgotten
                                      ? opacity(optical_depth(fog, origin.y, way.y, s.distance)) : 0;     // what the fog in front hides
             const float3 shines = light_in(f, next, origin + s.distance * way);
-            light = light * (1 - hides) + (in_fog * before + shines * (1 - before)) * hides;
+            light += through * hides * (in_fog * before + shines * (1 - before));
+            through *= 1 - hides;
         }
     }
+    if (through == 1) return;
+    const float4 lit = hdr[pixel];
+    light += lit.rgb * through;
     hdr[pixel] = round_to_half(float4(select(light > 0, min(light, 65000), float3(0)), lit.a));
 }
 // book-end: steam-mix

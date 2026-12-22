@@ -192,6 +192,7 @@ private:
     MovingBuffers moving_buffers_;
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
+    bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
     bool told_about_clock_ = false;
     LightList lights_;          // everything that glows, for renderers 1 and 2; may be empty
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
@@ -766,8 +767,6 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 // is not safe to hand to the GPU, and this frame must not be drawn.
 bool ModelScene::move_things(const SceneFrame& frame)
 {
-    if (hold_ >= 0.0f) clock_ = hold_;
-    else if (moving_.started || steams()) clock_ += static_cast<double>(frame.dt) * static_cast<double>(speed_);
     const uint32_t version = moving_.version;
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
     moving_step(moving_, clock_, since_cut_ == 0, break_);
@@ -835,6 +834,10 @@ bool ModelScene::draw(const SceneFrame& output)
         if (!make_surroundings(*gpu_)) return false;
     }
     tlas_ = accel_.tlas;
+    // The first frame with something to see on it shows the clock's start.
+    if (hold_ >= 0.0f) clock_ = hold_;
+    else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
+    clock_runs_ = moves() || steams();
     if (moves() && !move_things(output)) return false;
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);

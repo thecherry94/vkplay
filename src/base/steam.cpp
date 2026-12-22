@@ -14,12 +14,12 @@ namespace {
 
 // Offsets as slangc lays SteamFrame out behind an address.
 static_assert(offsetof(SteamFrame, options) == 144 && offsetof(SteamFrame, cells) == 192 && offsetof(SteamFrame, environment) == 200 &&
-              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 304 && sizeof(SteamFrame) == 304 + 32 * kMaxPlumes);
+              offsetof(SteamFrame, lights) == 256 && offsetof(SteamFrame, plumes) == 304 && sizeof(SteamFrame) == 304 + 48 * kMaxPlumes);
 // One dispatch, at most three rays for each place.
-static_assert(kMaxPlumes * kSteamCells * kSteamTries * 3 <= kMaxPathSegmentsPerDispatch);
+static_assert(kMaxPlumes * kSteamCells * kSteamShares * kSteamTries * 3 <= kMaxPathSegmentsPerDispatch);
 
 constexpr uint32_t kWorld = 6, kFogLight = 7;       // bindings in shaders/steam.slang
-constexpr float kBillow = 1.1f;                     // BILLOW in steam_column.slang
+constexpr float kBillow = 0.85f, kStretch = 1.7f;    // BILLOW and STRETCH in steam_column.slang
 
 }   // namespace
 
@@ -32,22 +32,22 @@ bool parse_plumes(std::string_view text, std::vector<Plume>& plumes, uint32_t& l
         std::string_view rest = text.substr(0, end);
         text.remove_prefix(std::min(end + 1, text.size()));
         rest = rest.substr(0, rest.find('#'));
-        float v[7] = {};
+        float v[9] = {};
         size_t count = 0;
         for (size_t at; (at = rest.find_first_not_of(" \t\r,")) != std::string_view::npos;) {
             rest.remove_prefix(at);
             const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
             float value = 0;
             const auto [ptr, ec] = std::from_chars(word.data(), word.data() + word.size(), value);
-            if (count == 7 || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e5f)) return false;
+            if (count == 9 || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e5f)) return false;
             v[count++] = value;
             rest.remove_prefix(word.size());
         }
         if (count == 0) continue;
-        const Plume p = {{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6]};
+        const Plume p = {{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], {v[7], v[8]}};
         const auto within = [](float x, float least, float most) { return x >= least && x <= most; };
-        if (count != 7 || out.size() == kMaxPlumes || !within(p.radius, 0.01f, 10) || !within(p.height, 0.05f, 100) || !within(p.density, 0, 1000) ||
-            !within(p.speed, 0, 20)) {
+        if ((count != 7 && count != 9) || out.size() == kMaxPlumes || !within(p.radius, 0.01f, 10) || !within(p.height, 0.05f, 100) || !within(p.density, 0, 1000) ||
+            !within(p.speed, 0, 20) || !(glm::length(p.lean) <= 4 * p.height)) {
             return false;
         }
         out.push_back(p);
@@ -67,15 +67,26 @@ std::vector<Plume> plumes_of_model(const std::filesystem::path& model)
     std::vector<Plume> plumes;
     uint32_t line = 0;
     if (!read_file(file, bytes) || !parse_plumes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, plumes, line)) {
-        log_warn("no steam: line {} of '{}' is not `x y z radius height density speed`, or there are more than {}", line, path_text(file), kMaxPlumes);
+        log_warn("no steam: line {} of '{}' is not `x y z radius height density speed [lean_x lean_z]`, or there are more than {}", line, path_text(file), kMaxPlumes);
         return {};
     }
     log_info("{} plumes of steam, switched on with --set steam=1", plumes.size());
     return plumes;
 }
 
+// book-begin: steam-memory
+uint32_t steam_memory(const Plume& p, glm::vec3 before, glm::vec3 now, uint32_t most)
+{
+    constexpr float kSameSide = 0.12f;      // radians, about 7 degrees
+    const glm::vec3 middle = p.base + 0.4f * glm::vec3(p.lean.x, p.height, p.lean.y), a = middle - before, b = middle - now;
+    const float turned = std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b));     // per frame
+    if (!(turned * static_cast<float>(most) > kSameSide)) return most;
+    return static_cast<uint32_t>(std::max(kSameSide / turned, 4.0f));
+}
+// book-end: steam-memory
+
 SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes, const FogSettings& fog_settings, const ViewRays& view, const PathLight& light,
-                       const PathScene& scene, uint32_t frame, bool has_past, double clock)
+                       const PathScene& scene, uint32_t frame, const glm::vec3* before, double clock)
 {
     const FogSettings fog = fog_settings_checked(fog_settings);
     const auto within = [](float x, float least, float most) { return std::isfinite(x) ? std::clamp(x, least, most) : least; };
@@ -83,8 +94,8 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
     SteamFrame out = {
         .view = view,
         .light = light,
-        .fog = {fog.density, 1.0f / fog.height, fog.forward, has_past ? 1.0f : 0.0f},
-        .options = {frame, std::clamp(s.frames, 1u, 1024u), count, fog.mistake},
+        .fog = {fog.density, 1.0f / fog.height, fog.forward, before ? 1.0f : 0.0f},
+        .options = {frame, 0, count, fog.mistake},
         .vertices = scene.vertices,
         .indices = scene.indices,
         .instances = scene.instances,
@@ -92,14 +103,16 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
         .environment = scene.environment,
         .lights = scene.lights,
     };
+    const uint32_t most = std::clamp(s.frames, 1u, 1024u);
     out.lights.candidates = scene.lights.count > 0 ? fog.lamps : 0;
     for (uint32_t i = 0; i < count; ++i) {
         const Plume& p = plumes[i];
         // In double, and turned over where the noise repeats: days on the
         // clock are as good as seconds.
-        const double risen = fog.mistake == kBreakSteamStands ? 0 : std::fmod(p.speed * clock / (kBillow * p.radius), 256.0);
+        const double risen = fog.mistake == kBreakSteamStands ? 0 : std::fmod(p.speed * clock / (double{kStretch} * (kBillow * p.radius)), 256.0);
         out.plumes[i] = {glm::vec4(p.base, p.radius),
-                         {p.height, p.density * within(s.amount, 0.0f, 10.0f), static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)}};
+                         {p.height, p.density * within(s.amount, 0.0f, 10.0f), static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)},
+                         {p.lean, static_cast<float>(before && fog.mistake != kBreakSteamOldSide ? steam_memory(p, *before, glm::vec3(view.camera), most) : most), 0.0f}};
     }
     return out;
 }
@@ -118,8 +131,9 @@ bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out)
     for (GpuBuffer& frame : out.frames) {
         if (!buffer_create(gpu, sizeof(SteamFrame), usage, true, frame)) return false;
     }
-    return buffer_create(gpu, sizeof(glm::vec4) * kMaxPlumes * kSteamCells, usage, false, out.cells) &&
+    return buffer_create(gpu, sizeof(glm::vec4) * kSteamStored, usage, false, out.cells) &&
            compute_pipeline_create(gpu, "steam.spv", "cs_steam_light", out.layout, out.shine) &&
+           compute_pipeline_create(gpu, "steam.spv", "cs_steam_remember", out.layout, out.remember) &&
            compute_pipeline_create(gpu, "steam.spv", "cs_steam", out.layout, out.mix);
 }
 
@@ -127,7 +141,7 @@ void steam_destroy(Gpu& gpu, Steam& steam)
 {
     for (GpuBuffer& frame : steam.frames) buffer_destroy(gpu, frame);
     buffer_destroy(gpu, steam.cells);
-    for (VkPipeline pipeline : {steam.shine, steam.mix}) {
+    for (VkPipeline pipeline : {steam.shine, steam.remember, steam.mix}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (steam.layout) vkDestroyPipelineLayout(gpu.device, steam.layout, nullptr);
@@ -143,7 +157,7 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     if (plumes.empty() || !(settings.amount > 0.0f) || !steam.cells.buffer) return;
     FogSettings air = fog;
     if (!fog_light) air.density = 0.0f;         // a picture without fog, whatever the settings say
-    SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0, clock);
+    SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.camera : nullptr, clock);
     data.cells = buffer_address(gpu, steam.cells);
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
 
@@ -170,6 +184,9 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     compute_barrier(cmd);
     uint32_t timer = gpu_timer_begin(timers, cmd, "steam light");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.shine);
+    vkCmdDispatch(cmd, data.options.z * kSteamCells * kSteamShares / 64, 1, 1);
+    compute_barrier(cmd);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.remember);
     vkCmdDispatch(cmd, data.options.z * kSteamCells / 64, 1, 1);
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
@@ -180,5 +197,6 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
     steam.fresh = false;
+    steam.camera = glm::vec3(view.camera);
 }
 // book-end: draw-steam

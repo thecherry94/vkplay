@@ -1149,13 +1149,53 @@ def moved_depth():
     return d
 
 
+def steam_cells():
+    """A plume from the side: its density without billows (steam_density in
+    steam_column.slang), the cells of its light, the steps of a line of sight."""
+    d = Drawing(250)
+    scale, ground, middle = 150.0, 236, 330
+    radius, height = 0.17, 1.45                             # metres
+    widens, sways = 2.0, 1.2                                # WIDENS and SWAYS
+    x, y = lambda m: middle + m * scale, lambda m: ground - m * scale
+    outer = lambda up: radius * (1 + (widens + sways) * up)
+    column = lambda up: radius * (1 + widens * up)
+    # The denser, the more layers of wash.
+    fade = lambda up: min(up / 0.1, 1) * (1 - up) / (1 + widens * up)
+    for level in (0.12, 0.3, 0.5, 0.7):
+        ups = [i / 200 for i in range(201) if fade(i / 200) > level]
+        side = [column(u) * math.sqrt(1 - math.sqrt(level / fade(u))) for u in ups]
+        d.path([(x(-s), y(u * height)) for s, u in zip(side, ups)] + [(x(s), y(u * height)) for s, u in reversed(list(zip(side, ups)))], "wash light", True)
+    rows, columns = 16, 4
+    for i in range(rows + 1):
+        up = i / rows
+        d.line(x(-outer(up)), y(up * height), x(outer(up)), y(up * height), "line thin quiet")
+    for k in range(columns + 1):
+        side = 2 * k / columns - 1
+        d.line(x(side * outer(0)), y(0), x(side * outer(1)), y(height), "line thin quiet")
+    # A line of sight, and where it enters and leaves the cone.
+    eye, climb = (-1.95, 0.42), 0.10
+    at = lambda t: (eye[0] + t, eye[1] + climb * t)
+    opens = radius * (widens + sways) / height
+    ends = [(-eye[0] + s * (radius + opens * eye[1])) / (1 - s * opens * climb) for s in (-1, 1)]
+    d.line(x(eye[0]), y(eye[1]), x(at(3.6)[0]), y(at(3.6)[1]), "line view")
+    steps, parts = 16, 4
+    for i in range(steps):
+        t = ends[0] + (ends[1] - ends[0]) * (i + 0.5) / steps
+        d.dot(x(at(t)[0]), y(at(t)[1]), 3.4, "solid view" if (i // (steps // parts)) % 2 == 0 else "solid")
+    FACTS["steam-cells: the line is inside the cone for, metres"] = round((ends[1] - ends[0]) * math.hypot(1, climb), 2)
+    d.dot(x(eye[0]), y(eye[1]), 5)
+    d.text(x(eye[0]) - 6, y(eye[1]) + 20, "camera", "small")
+    d.text(x(-outer(0.86)) - 14, y(0.86 * height), "cells of light", "small quiet end")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "fog-ray": fog_ray,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth}
 
 

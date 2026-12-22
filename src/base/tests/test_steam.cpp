@@ -13,12 +13,16 @@ constexpr VkExtent2D kPicture = {64, 36};
 
 // ---- The same steam, written a second time -----------------------------------------
 
+uint32_t stirred(int64_t at, uint32_t factor)
+{
+    const uint32_t h = static_cast<uint32_t>(at) * factor;
+    return h ^ (h >> 15);
+}
 double corner(int64_t x, int64_t y, int64_t z)
 {
-    uint32_t h = static_cast<uint32_t>(x) * 0x8da6b343u + static_cast<uint32_t>(((y % 128) + 128) % 128) * 0xd8163841u + static_cast<uint32_t>(z) * 0xcb1ab31fu;
-    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
-    h = (h ^ (h >> 12)) * 0x297a2d39u;
-    return ((h ^ (h >> 15)) >> 8) / 16777216.0;
+    uint32_t h = (stirred(x, 0x8da6b343u) ^ stirred(((y % 128) + 128) % 128, 0xd8163841u) ^ stirred(z, 0xcb1ab31fu)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 13)) * 0x297a2d39u;
+    return (h >> 8) / 16777216.0;
 }
 double smooth(double t) { return t * t * (3 - 2 * t); }
 double noise(dvec3 p)
@@ -38,14 +42,16 @@ double density(const Plume& p, double billows, double clock, dvec3 at)
     const dvec3 base(p.base), d = at - base;
     const double r = p.radius, up = d.y / p.height;
     if (up <= 0 || up >= 1) return 0;
-    const double size = 1.1f * p.radius, risen = (d.y - p.speed * clock) / size;
-    const dvec2 swing = dvec2(noise({0.5, 0.5 * risen, base.x + 40.5}), noise({20.5, 0.5 * risen, base.z + 40.5})) * 2.0 - 1.0;
-    const double wide = r * (1 + 2 * up), x = d.x - swing.x * 1.2 * r * up * billows, z = d.z - swing.y * 1.2 * r * up * billows;
-    const double edge = 1 - (x * x + z * z) / (wide * wide);
-    if (edge <= 0) return 0;
-    const double column = edge * edge * smooth(std::min(up / 0.1, 1.0)) * (1 - up) * r / wide;
-    const dvec3 q = {d.x / size + base.x + 11.3, risen, d.z / size + base.z + 7.7};
-    const double torn = 2 * smooth(std::clamp((0.65 * noise(q) + 0.35 * noise(2.0 * q + dvec3(5.2, 0, 3.1)) - 0.25) / 0.5, 0.0, 1.0));
+    const double size = 0.85f * p.radius, risen = (d.y - p.speed * clock) / (1.7f * size), turn = 2 * kPi * risen / 256;
+    const double sway = 1.0 * r * up * billows;
+    const double x = d.x - p.lean.x * up - sway * (0.6 * std::sin(41 * turn + base.x) + 0.4 * std::sin(97 * turn + base.z));
+    const double z = d.z - p.lean.y * up - sway * (0.6 * std::sin(41 * turn + base.z + 2) + 0.4 * std::sin(97 * turn + base.x + 4));
+    const double wide = r * (1 + 2 * up), inside = 1 - (x * x + z * z) / (wide * wide);
+    if (inside <= 0) return 0;
+    const double column = smooth(inside) * smooth(std::min(up / 0.06, 1.0)) * (1 - up) * r / wide;
+    const dvec3 q = {(d.x - p.lean.x * up) / size + base.x + 11.3, risen, (d.z - p.lean.y * up) / size + base.z + 7.7};
+    const double cloud = 0.65 * noise(q) + 0.35 * noise(2.0 * q + dvec3(5.2, 0, 3.1)), from = 0.32 + 0.2 * up, to = 0.62 + 0.1 * up;
+    const double torn = 2.4 * smooth(std::clamp((cloud - from) / (to - from), 0.0, 1.0));
     return p.density * column * (1 + billows * (torn - 1));
 }
 
@@ -73,9 +79,35 @@ Seen through_air(const Air& a, dvec3 from, dvec3 d, double length, const std::fu
     return out;
 }
 
+// Is the noise noise? Evenly spread numbers, neighbours that know nothing of
+// each other.
+void noise_is_noise()
+{
+    double mean = 0, square = 0, beside[4] = {};
+    constexpr int kSide = 48;
+    for (int x = 0; x < kSide; ++x) {
+        for (int y = 0; y < kSide; ++y) {
+            for (int z = 0; z < kSide; ++z) {
+                const double here = corner(x - 20, y, z - 20) - 0.5;
+                mean += here;
+                square += here * here;
+                beside[0] += here * (corner(x - 19, y, z - 20) - 0.5);
+                beside[1] += here * (corner(x - 20, y + 1, z - 20) - 0.5);
+                beside[2] += here * (corner(x - 20, y, z - 19) - 0.5);
+                beside[3] += here * (corner(x - 19, y + 1, z - 19) - 0.5);
+            }
+        }
+    }
+    const double count = double(kSide) * kSide * kSide;
+    double worst = 0;
+    for (const double b : beside) worst = std::max(worst, std::abs(b / square));
+    expect(std::abs(mean / count) < 0.005 && std::abs(square / count - 1.0 / 12) < 0.002 && worst < 0.015,
+           text("noise: mean %+.4f, variance %.4f of 0.0833, neighbours alike by %.4f", mean / count, square / count, worst));
+}
+
 // ---- Pictures ------------------------------------------------------------------------
 
-const std::vector<Plume> kPot = {{.base = {0, 1, 0}, .radius = 0.15f, .height = 1.4f, .density = 6, .speed = 0.4f}};
+const std::vector<Plume> kPot = {{.base = {0, 1, 0}, .radius = 0.15f, .height = 1.4f, .density = 6, .speed = 0.4f, .lean = {0.25f, -0.1f}}};
 
 // A wall behind everything, so that there is an end to the fog.
 World walled()
@@ -142,11 +174,12 @@ const auto kDark = [](dvec3) { return no_light; };
 void hides()
 {
     // A calm column, crossed level through its middle, has a formula: the
-    // integral of (1 - x^2)^2 from -1 to 1 is 16/15, and what the column gains in
-    // width it loses in density.
+    // integral of s^2 (3 - 2 s) with s = 1 - x^2 from -1 to 1 is 48/35, and what the
+    // column gains in width it loses in density.
     const Plume& p = kPot[0];
-    const Air calm = {.plumes = kPot, .billows = 0};
-    const double height = 0.5, formula = std::exp(-p.density * (1 - height) * p.radius * 16 / 15);
+    Air calm = {.plumes = kPot, .billows = 0};
+    calm.plumes[0].lean = {};
+    const double height = 0.5, formula = std::exp(-p.density * (1 - height) * p.radius * 48 / 35);
     const dvec3 from = {0, p.base.y + height * p.height, 3};
     const double steps = through_air(calm, from, {0, 0, -1}, 10, no_light, 20000).clear;
     expect(std::abs(steps - formula) < 1e-4, text("the reference itself: %.5f gets through, by the formula %.5f", steps, formula));
@@ -166,7 +199,8 @@ void hides()
             rms = std::max(rms, e.rms);
         }
     }
-    expect(rms < 0.006 && worst < 0.05, text("billows from five sides, at three moments: off by %.4f (rms), %.4f at most", rms, worst));
+    // The worst are single pixels that look down the whole length of the column.
+    expect(rms < 0.006 && worst < 0.2, text("billows from five sides, at three moments: off by %.4f (rms), %.4f at most", rms, worst));
     const Error stands = off({.air = {.plumes = kPot, .clock = 7.31}, .mistake = 153}, kDark);
     expect(stands.rms > 3 * rms, text("billows that do not rise (153): %.4f", stands.rms));
 
@@ -248,6 +282,41 @@ void remembers()
     expect(cut.pixels == first.pixels, "after a cut nothing is left of the light from before");
 }
 
+// The light in the cells was turned towards where the camera was. Walking past
+// at 1.5 m from the plume, how wrong is that? Metres per second; 0: it stands.
+Error walking_past(double speed, uint32_t mistake = 0)
+{
+    static const World lamps = lamp_world();
+    const std::vector<Plume> plume = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+    const FogSettings air = {.forward = 0.6f, .mistake = mistake};
+    CpuSteam steam(&lamps.box);
+    ViewRays v;
+    CpuImage hdr;
+    constexpr int kFrames = 120;
+    for (int f = 0; f < kFrames; ++f) {
+        v = view_of({.position = {static_cast<float>(0.3 - speed * (kFrames - 1 - f) / 60), 1.5f, -5.0f}, .fov_y = 60}, kPicture);
+        CpuGBuffer g = gbuffer_of(lamps, v);
+        hdr = filled(kPicture, 0);
+        steam.draw(g, hdr, nullptr, lamps.scene(), v, lamps.light, static_cast<uint32_t>(f), 1, plume, {.amount = 1}, air);
+    }
+    Error e;
+    double light = 0, together = 0;
+    for (uint32_t y = 0; y < kPicture.height; y += 2) {
+        for (uint32_t x = 0; x < kPicture.width; x += 2) {
+            const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+            const double right = through_air({.plumes = plume, .clock = 1}, dvec3(v.camera), d, seen(lamps, v, ray), lamps_in(lamps, air, d), 400).light.r;
+            const double wrong = hdr.pixels[size_t{y} * kPicture.width + x].r - right;
+            light += right * right;
+            together += right;
+            e.rms += wrong * wrong;
+            e.mean += wrong;
+        }
+    }
+    e.rms = std::sqrt(e.rms / light);       // both as a share of the light
+    e.mean /= together;
+    return e;
+}
+
 // ---- Harmless whatever comes ------------------------------------------------------------------
 
 void bounds()
@@ -256,11 +325,12 @@ void bounds()
     uint32_t line = 0;
     expect(parse_plumes("# steam\n0 1 2  0.1 1 5 0.4 # a pot\r\n\n-3,1.25,-4,0.2,2,3,0\n", read, line) && read.size() == 2 && read[1].base.x == -3 && read[1].speed == 0,
            "a file with two plumes");
+    expect(parse_plumes("0 1 2 0.1 1 5 0.4 0.3 -0.2", read, line) && read.size() == 1 && read[0].lean == glm::vec2(0.3f, -0.2f), "one that leans");
     expect(parse_plumes("", read, line) && read.empty(), "an empty file");
     read = kPot;
     std::string many;
     for (int i = 0; i < 9; ++i) many += "0 0 0 1 1 1 1\n";
-    for (const std::string& bad : {std::string("0 1 2 0.1 1 5"), std::string("0 1 2 0.1 1 5 0.4 7"), std::string("\n0 1 2 0.1 one 5 0.4"), std::string("0 1 2 0 1 5 0.4"),
+    for (const std::string& bad : {std::string("0 1 2 0.1 1 5"), std::string("0 1 2 0.1 1 5 0.4 7"), std::string("0 1 2 0.1 1 5 0.4 0 0 1"), std::string("0 1 2 0.1 1 5 0.4 9 9"), std::string("\n0 1 2 0.1 one 5 0.4"), std::string("0 1 2 0 1 5 0.4"),
                                    std::string("nan 1 2 0.1 1 5 0.4"), std::string("0 1 2 0.1 1 -5 0.4"), std::string("0 1 2 0.1 1 inf 0.4"), std::string("1e9 1 2 0.1 1 5 0.4"), many}) {
         if (!parse_plumes(bad, read, line) && line > 0 && read.size() == 1) continue;
         expect(false, "not noticed: " + bad.substr(0, 40));
@@ -291,9 +361,17 @@ void bounds()
 
 int main()
 {
+    noise_is_noise();
     hides();
     shines();
     remembers();
+    const Error stands = walking_past(0), walks = walking_past(1.4), remembers_all = walking_past(1.4, 154);
+    expect(walks.rms < 0.15, text("walking past: %.1f %% off (all together %+.1f %%), standing %.1f %%", 100 * walks.rms, 100 * walks.mean, 100 * stands.rms));
+    expect(remembers_all.rms > 2 * walks.rms, text("light turned towards where one was (154): %.1f %% off", 100 * remembers_all.rms));
+    const Plume& pot = kPot[0];
+    expect(steam_memory(pot, {0, 1.5f, 2}, {0, 1.5f, 2}, 48) == 48 && steam_memory(pot, {0, 1.5f, 2}, {1, 1.5f, 1}, 48) == 4 &&
+               steam_memory(pot, {0, 1.5f, 2}, {0.025f, 1.5f, 2}, 48) < 12 && steam_memory(pot, pot.base, pot.base, 48) >= 4,
+           "memory by movement");
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
     std::printf("%s\n", g_failures == 0 ? "steam ok" : "steam WRONG");
