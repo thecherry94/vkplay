@@ -7,6 +7,7 @@ add_library(vkplay_base STATIC
     benchmark.cpp
     buffer.cpp
     camera.cpp
+    camera_path.cpp
     compute.cpp
     display_image.cpp
     frustum.cpp
@@ -21,6 +22,7 @@ add_library(vkplay_base STATIC
     mesh_gpu.cpp
     model.cpp
     model_data.cpp
+    motion.cpp
     options.cpp
     pipeline.cpp
     platform.cpp
@@ -28,6 +30,7 @@ add_library(vkplay_base STATIC
     selftest.cpp
     shader.cpp
     swapchain.cpp
+    taa.cpp
     texture_table.cpp
     tonemap.cpp
     ui.cpp
@@ -55,6 +58,10 @@ add_executable(test_camera tests/test_camera.cpp)
 target_link_libraries(test_camera PRIVATE vkplay_base)
 add_test(NAME camera COMMAND test_camera)
 
+add_executable(test_camera_path tests/test_camera_path.cpp)
+target_link_libraries(test_camera_path PRIVATE vkplay_base)
+add_test(NAME camera_path COMMAND test_camera_path)
+
 add_executable(test_benchmark tests/test_benchmark.cpp)
 target_link_libraries(test_benchmark PRIVATE vkplay_base)
 add_test(NAME benchmark_statistics COMMAND test_benchmark)
@@ -76,7 +83,7 @@ target_link_libraries(test_accel_plan PRIVATE vkplay_base)
 add_test(NAME accel_plan COMMAND test_accel_plan)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/sky_motion.slang shaders/taa.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -90,6 +97,19 @@ foreach(test accel pbr tonemap gbuffer)
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
+
+# ---- Motion vectors and temporal anti-aliasing ---------------------------------
+# Each runs on the GPU and, its shader translated to C++, on the CPU.
+vkplay_compile_shaders(motion_test_shaders tests/test_motion_probe.slang tests/test_motion_draw.slang)
+add_executable(test_motion tests/test_motion.cpp)
+target_link_libraries(test_motion PRIVATE vkplay_base)
+add_dependencies(test_motion motion_test_shaders)
+vkplay_shader_on_cpu(test_motion tests/test_motion_probe.slang motion_of_points)
+add_test(NAME motion_on_cpu COMMAND test_motion --cpu)
+add_test(NAME gpu_motion COMMAND test_motion)
+set_tests_properties(gpu_motion PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+
 # Much work on the CPU, unoptimised in debug. Never started when the plan
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)

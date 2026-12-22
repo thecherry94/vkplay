@@ -41,6 +41,12 @@ struct SceneFrame {
     glm::mat4 proj = glm::mat4(1.0f);
     glm::mat4 view_proj = glm::mat4(1.0f);
     glm::vec3 camera_position = {};
+
+    // The same camera in the previous frame. In the first frame, and when
+    // the camera jumped, `cut` is set and this is the current camera: nothing
+    // from earlier frames may show.
+    CameraState previous;
+    bool cut = true;
 };
 
 class Scene {

@@ -23,6 +23,7 @@ struct Options {
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose
+    std::string path;               // --path: how the camera moves in a screenshot or benchmark, already checked
     std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
     std::vector<Setting> settings;  // for the scene, in order
     std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
