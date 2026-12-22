@@ -36,7 +36,8 @@ ways is loaded twice.
 image, and occlusion often in red of the same one.
 
 **Tangents.** A normal map gives directions relative to the surface:
-along the texture's u, along its v, straight out. Each vertex therefore
+along the texture's u, against its v (v runs down the image, the normal
+map's green points up), and straight out. Each vertex therefore
 needs to know which way u runs. Some files say so; otherwise it is
 computed from how position and texture coordinates change across each
 triangle. The fourth number, +1 or −1, records whether the texture is

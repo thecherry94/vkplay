@@ -3,7 +3,8 @@
 ## Why
 
 Sunlit ground is thousands of times brighter than a dark corner of the
-same scene. A display shows a range of a few hundred to one. If a
+same scene. A typical LCD shows a
+range of about a thousand to one. If a
 renderer computes directly in display values, everything brighter than
 white is cut off: a lamp, the sun's reflection and a sheet of paper all
 become the same flat 1.0, and every light has to be tuned so that
@@ -20,7 +21,7 @@ curve. That squeeze is **tone mapping**.
 ## The details
 
 **The image.** 16-bit floating point per channel: up to 65504, with
-steps of about 0.1 % at any brightness. Eight bytes per pixel, 16.6 MB
+steps of about 0.1 % at any brightness above 0.00006. Eight bytes per pixel, 16.6 MB
 at 1920×1080.
 
 **Exposure in stops**, as photographers count it: each stop doubles the
@@ -28,23 +29,24 @@ light. It is applied before the curve.
 
 **Which curve.** There is no correct one; it is a choice of look.
 
-- *Khronos PBR Neutral* (our default) leaves colours as they are up to
-  0.76 and only compresses above. A material then looks on screen like
+- *Khronos PBR Neutral* (our default) keeps colours up to about 0.8
+  apart from a small shift, and compresses above. A material then looks on screen like
   the colour its author chose. It subtracts up to 0.04 first, which is
   the reflection that white surroundings add to every non-metal.
-- *ACES* (a common fit by Narkowicz) imitates film: more contrast,
-  darker shadows. It shifts colours.
+- *ACES* (a common fit by Narkowicz) imitates film: more
+  contrast, and it shifts colours. Middle greys come out brighter than
+  with Neutral (0.18 becomes 0.27).
 - *None* cuts off at 1, for looking at raw values.
 
-**Very bright colours fade to white.** Compressing only the brightest
-channel would keep a strong red light pure red at any brightness, which
+**Very bright colours fade to white.** Scaling all three channels down by
+the same factor would keep a strong red light pure red at any brightness, which
 looks like a flat sticker. Neutral blends towards white as it
 compresses.
 
-**Broken values stop here.** Dividing by zero in some material yields
-NaN, and one NaN pixel spreads to its neighbours in every later filter.
-The pass turns NaN and negative values into black and infinity into the
-largest finite number.
+**Broken values stop here.** Dividing zero by zero in some material yields
+NaN ("not a number"), and one NaN pixel spreads to its neighbours in every later filter.
+The pass treats each channel by itself: NaN and negative values become 0,
+infinity the largest finite number.
 
 **Encoding.** The pass writes linear values into an sRGB image; the GPU
 encodes them, as in the first chapter on the triangle.
@@ -73,5 +75,5 @@ was written around the wrong belief.
 ## Further reading
 
 - Khronos PBR Neutral tone mapper: <https://github.com/KhronosGroup/ToneMapping>
-- Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2015
+- Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016
 - Reinhard et al., "Photographic Tone Reproduction for Digital Images", 2002

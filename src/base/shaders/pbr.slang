@@ -75,8 +75,8 @@ public float3 brdf_specular(Surface s, float3 v, float3 l)
 
 // Light that entered, scattered inside and came out again; never in metals,
 // which absorb it. It has to pass the boundary twice, on the way in and on
-// the way out, and each time only 1 - F gets through (Ashikhmin and Shirley,
-// 2000). The factor 21/20 makes a white, perfectly smooth surface return
+// the way out, and each time only 1 - F gets through. (The idea is that of
+// Ashikhmin and Shirley, 2000; their formula differs in form.) The factor 21/20 makes a white, perfectly smooth surface return
 // exactly what it receives. The simpler 1 - F(v.h) of the glTF specification
 // returns up to half as much again at grazing angles.
 public float3 brdf_diffuse(Surface s, float3 v, float3 l)

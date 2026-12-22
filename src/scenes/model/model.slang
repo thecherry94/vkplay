@@ -127,8 +127,8 @@ float4 fs_main(VsOut i, bool front : SV_IsFrontFace) : SV_Target
     return shade(i, front, false);
 }
 
-// Separate, because a shader that may discard keeps the GPU from skipping
-// hidden pixels early.
+// Separate, because a shader that may discard keeps the GPU from writing
+// depth early, which weakens the skipping of hidden pixels.
 [shader("fragment")]
 float4 fs_masked(VsOut i, bool front : SV_IsFrontFace) : SV_Target
 {

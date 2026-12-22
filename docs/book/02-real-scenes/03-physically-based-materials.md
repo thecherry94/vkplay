@@ -2,7 +2,7 @@
 
 ## Why
 
-Step 1 multiplied a colour by the angle to the sun. Every surface looked
+Step 1 multiplied a colour by the cosine of the angle to the sun. Every surface looked
 like matte paint. Real ones differ in how they *reflect*: polished
 steel, rough concrete and wet wood can have the same colour and look
 nothing alike. A material model describes that with a few numbers which
@@ -35,7 +35,9 @@ other.
   peak with long tails, which gives highlights their glow. Its width is
   roughness squared, so that equal steps in roughness look equal.
 - **V**, how many of those are neither hidden from the viewer nor in
-  shadow (Smith's function).
+  shadow (Smith's function), divided by 4 (n·l)(n·v). That factor comes
+  from converting facet directions to light directions; it is folded in
+  because it cancels against terms of Smith's function.
 - **F**, how much each reflects: Fresnel's law in Schlick's
   approximation. About 4 % straight on for non-metals, everything at a
   grazing angle. Metals reflect their base colour.
@@ -61,10 +63,11 @@ Roughness is also held at 0.045 or above.
 
 ## Checking it
 
-The test `gpu_pbr` runs the module on the GPU. 1922 combinations
-of directions, roughness and metalness are compared with formulas
+The test `gpu_pbr` runs the module on the GPU. 3844 combinations
+of directions, roughness and metalness, half of them on a tilted
+surface, are compared with formulas
 written separately in C++ in double precision: the largest relative
-difference is 7·10⁻⁷. Swapping light and viewer changes at most 5·10⁻⁶.
+difference is 10⁻⁵. Swapping light and viewer changes at most 5·10⁻⁶.
 
 The furnace, for a white surface; 1.000 is "returns exactly what it
 receives". Columns are the cosine of the viewing angle, from grazing to
@@ -79,10 +82,12 @@ straight on:
 | metal, roughness 0.50 | 0.894 | 0.837 | 0.872 | 0.916 |
 | metal, roughness 1.00 | 0.760 | 0.560 | 0.412 | 0.307 |
 
-Values below 1 for rough metal are a known limit of this model: it
-follows light for one bounce between facets and forgets the rest, so
-rough metal comes out too dark. There are corrections; the place for one
-is the reference path tracer, where it can be judged.
+Two kinds of loss show here. Rough metal is too dark because the model
+follows light for one bounce between facets and forgets the rest. Rough
+non-metal is too dark at grazing angles because the diffuse part always
+gives up as much light as a *smooth* surface would reflect there, and
+the rough reflection returns less than that. There are corrections; the
+place for them is the reference path tracer, where they can be judged.
 
 ## What went wrong
 
@@ -91,14 +96,18 @@ diffuse part from the glTF specification: (1 − F(v·h)) · colour / π. It
 matched the reference formulas to seven digits, and the furnace test
 failed: a smooth white non-metal seen at a grazing angle returned
 **1.535** times the light it received, at cosine 0.3 still 1.150. The
-formula was transcribed correctly; the formula is the problem. Light
+formula was transcribed correctly; the formula is the problem, and the
+specification says so itself: appendix B notes that this simple mix does
+not conserve energy. It was read for its formulas, not for its remarks. Light
 that has scattered inside must cross the boundary twice, and F(v·h)
 accounts for neither crossing. In a single picture the error is a
 slightly bright edge. In a path tracer it is multiplied at every bounce.
 
-The replacement, from Ashikhmin and Shirley, charges for both crossings,
-(1 − F(n·l)) and (1 − F(n·v)), and is scaled so that a smooth white
-surface comes out at exactly 1. The largest value is now 1.001.
+The replacement charges for both crossings, (1 − F(n·l)) and
+(1 − F(n·v)), an idea used by Ashikhmin and Shirley in a formula of
+slightly different form. Averaged over all directions, weighted by the
+cosine, (1 − cos)⁵ is 1/21, so a factor of 21/20 makes a smooth white
+surface come out at exactly 1. The largest value is now 1.001.
 
 A test that compares code with its own source formula cannot find this.
 The one that asked a question about physics did.

@@ -32,7 +32,8 @@ glm::vec3 direction(double cos_theta, double phi)
 }
 
 // The specular part as in the glTF 2.0 specification, appendix B; the diffuse
-// part from Ashikhmin and Shirley 2000, which writes it with (1 - cos)^5.
+// part derived by hand: (1 - (1 - cos)^5) for each crossing, normalised by
+// 1 / (1 - 2 / 42) = 21 / 20.
 glm::dvec3 reference(const Query& q)
 {
     const glm::dvec3 v = q.v_roughness, l = q.l_metallic, base = q.base_color;

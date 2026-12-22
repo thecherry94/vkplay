@@ -48,8 +48,9 @@ directions, which happens by itself if the bitangent is built *before*
 the transform and then transformed.
 
 **Holes.** Leaves and fences are flat sheets with a mask. The shader
-throws away masked pixels. A shader that may do so prevents the GPU from
-skipping hidden pixels early, so it is a separate pipeline and its
+throws away masked pixels. A shader that may do so keeps the GPU from
+writing depth before the shader has run, which weakens the skipping of
+hidden pixels, so it is a separate pipeline and its
 objects are drawn after the solid ones.
 
 **The surroundings.** Until real environment images arrive in step 4, a
@@ -92,10 +93,10 @@ nothing along its normal. The top row: half in the sky's shadow
 (occlusion), a glowing strip, a normal map of strength zero, one on a
 mirrored tangent, a squashed sphere, and a texture repeated twice.
 
-`model_lit_content` asserts all of this by colour. `model_roughness` and
-`model_metallic` render the material values themselves (`--set view=3`)
-and check 0.15 and 0.8 exactly, which would catch swapped texture
-channels. `model_selftest` resizes and minimises the window under
+`model_lit_content` asserts all of this by colour. `model_roughness`
+(`--set view=3`) and `model_metallic` (`view=4`) render the material values
+themselves and check them to within 3 of 255: roughness 0.15 and, from a
+texture, 0.8; metalness 1, 1 and 0. Swapped channels would show. `model_selftest` resizes and minimises the window under
 validation.
 
 ## What went wrong
@@ -103,8 +104,8 @@ validation.
 **The same trap as the first triangle.** The first run failed
 validation: `SPIR-V Capability DemoteToHelperInvocation was declared`,
 but the feature was not enabled. Slang compiles `discard` to the newer
-"demote" instruction, which keeps neighbouring pixels alive so that
-texture filtering still works. As with the vertex index in step 0, the
+"demote" instruction, which keeps the discarded pixel running as a helper,
+so that its neighbours can still work out how coarse a texture to read. As with the vertex index in step 0, the
 shader compiler decides which device features are needed, and only
 validation says so.
 
@@ -119,7 +120,9 @@ view from behind and the exposure comparison were added for that.
 **A flattened object was black.** Exported scenes contain planes scaled
 to zero along their normal. The usual matrix for transforming normals is
 the inverse transpose, and such an object has no inverse. The *cofactor
-matrix* gives the same directions and always exists.
+matrix* always exists and is the inverse transpose times the determinant.
+Lengths do not matter, but the sign does: for a mirrored object the
+determinant is negative and the result must be turned around.
 
 ## Further reading
 
