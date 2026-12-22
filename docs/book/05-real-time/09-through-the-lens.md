@@ -185,6 +185,12 @@ is also a way to try settings on a picture that took long to make:
 
 ## What went wrong
 
+**A slider that made everybody begin again.** The images of the bloom exist only while it is on. Their
+making was written where all images are made: whenever anything about them changes, throw all away and make all anew. So
+moving the bloom slider across zero emptied the memory of the denoiser and of the upscaler and the sum of the reference path
+tracer, none of which has anything to do with bloom. Fog did the same. Now these two
+make their own images, and `change_sum_goes_on` asks that the reference does not notice.
+
 **A test of the wrong thing.** The first test for pulsing measured the
 brightest pixel of the glow, right under the lamp, and found 57 %. That is not
 the glow but the finest image, which follows the lamp from pixel to pixel as

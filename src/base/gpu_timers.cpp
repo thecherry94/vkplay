@@ -76,7 +76,14 @@ bool gpu_timers_begin_frame(GpuTimers& timers, VkCommandBuffer cmd, uint32_t slo
 // book-begin: timestamps
 uint32_t gpu_timer_begin(GpuTimers* timers, VkCommandBuffer cmd, const char* name)
 {
-    if (!timers || timers->names[timers->slot].size() >= GpuTimers::kMaxPasses) return GpuTimers::kMaxPasses;
+    if (!timers) return GpuTimers::kMaxPasses;
+    if (timers->names[timers->slot].size() >= GpuTimers::kMaxPasses) {
+        if (timers->left_out.empty()) {
+            timers->left_out = name;
+            log_warn("not timed: '{}' and what follows it. There is room for {} passes per frame", name, GpuTimers::kMaxPasses);
+        }
+        return GpuTimers::kMaxPasses;
+    }
     std::vector<std::string>& names = timers->names[timers->slot];
     const uint32_t pass = static_cast<uint32_t>(names.size());
     names.push_back(name);

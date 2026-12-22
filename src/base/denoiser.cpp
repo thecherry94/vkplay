@@ -90,7 +90,7 @@ bool denoiser_resize(Gpu& gpu, VkExtent2D extent, Denoiser& denoiser)
         if (extent.width > 0) ok = ok && image_create(gpu, {.extent = extent, .format = format, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, image);
     });
     denoiser.newest = 0;
-    denoiser.fresh = true;
+    denoiser.past = {};
     return ok;
 }
 
@@ -108,6 +108,24 @@ void denoiser_destroy(Gpu& gpu, Denoiser& denoiser)
     denoiser = {};
 }
 
+bool denoiser_remembers(const DenoiserPast& past, const DenoiserNow& now)
+{
+    return past.exists && !now.reset && now.frame == past.frame + 1 && now.mirrors == past.mirrors;
+}
+
+DenoiseFrame denoise_frame(const DenoiserSettings& s, const DenoiserPast& past, const DenoiserNow& now, bool things_move)
+{
+    const ViewRays& before = past.exists ? past.view : now.view;
+    return {
+        .view = now.view,
+        .previous = before,
+        .moved = glm::vec4(glm::vec3(now.view.camera) - glm::vec3(before.camera), things_move ? 1.0f : 0.0f),
+        .jitter = {now.jitter, past.jitter},
+        .options = {denoiser_remembers(past, now) ? 1u : 0u, s.most_frames, s.mistake, s.stages},
+        .strength = {s.difference, s.old_light, now.sun_radius, now.mirrors ? 1.0f : 0.0f},
+    };
+}
+
 // book-begin: denoise
 FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers,
                       const DenoiserInputs& in, const DenoiserSettings& settings)
@@ -115,17 +133,10 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
     const DenoiserSettings s = denoiser_settings_checked(settings);
     const VkExtent2D extent = d.sun_visibility.extent;
     const Denoiser::Memory &past = d.memory[d.newest], &now = d.memory[1 - d.newest];
-    const DenoiseFrame data = {
-        .view = in.view,
-        .previous = d.fresh ? in.view : d.view,
-        .moved = glm::vec4(d.fresh ? glm::vec3(0) : glm::vec3(in.view.camera) - glm::vec3(d.view.camera), in.gbuffer->moved.image ? 1.0f : 0.0f),
-        .jitter = {in.jitter, d.jitter},
-        .options = {!d.fresh && !in.reset ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-        .strength = {s.difference, s.old_light, in.sun_radius, in.mirrors ? 1.0f : 0.0f},
-    };
+    const DenoiseFrame data = denoise_frame(s, d.past, in.now, in.gbuffer->moved.image != VK_NULL_HANDLE);
     buffer_write(gpu, d.frames[slot], &data, sizeof(data));
 
-    if (d.fresh) for_each_image(d, [&](const GpuImage& image) { image_to_general(cmd, image); });
+    if (!d.past.exists) for_each_image(d, [&](const GpuImage& image) { image_to_general(cmd, image); });
     // The previous frame's passes must be done with the images written now.
     compute_barrier(cmd);
 
@@ -173,12 +184,10 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
         }
         gpu_timer_end(timers, cmd, timer);
     }
-    if (in.sun_radius > 0) pass("sun filter", d.sun, 0, {{kOutSun, &d.sun_visibility, true}});
+    if (in.now.sun_radius > 0) pass("sun filter", d.sun, 0, {{kOutSun, &d.sun_visibility, true}});
 
     d.newest = 1 - d.newest;
-    d.fresh = false;
-    d.view = in.view;
-    d.jitter = in.jitter;
-    return {&d.diffuse[newest], &d.specular[newest], in.sun_radius > 0 ? &d.sun_visibility : &in.signals->sun_visibility, &now.diffuse};
+    d.past = {true, in.now.frame, in.now.view, in.now.jitter, in.now.mirrors};
+    return {&d.diffuse[newest], &d.specular[newest], in.now.sun_radius > 0 ? &d.sun_visibility : &in.signals->sun_visibility, &now.diffuse};
 }
 // book-end: denoise

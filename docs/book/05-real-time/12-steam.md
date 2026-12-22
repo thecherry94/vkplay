@@ -115,6 +115,7 @@ of the threads.
 | 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
 | 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
 | 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
+| 171 | light that has changed is remembered, as in the [fog](11-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
 
 ## What went wrong
 

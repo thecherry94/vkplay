@@ -65,10 +65,14 @@ struct SteamFrame {
 // as long as the camera sees the plume from about the same side; turning on the
 // spot changes nothing. before, now: where the camera was a frame ago, and is.
 uint32_t steam_memory(const Plume& plume, glm::vec3 before, glm::vec3 now, uint32_t most);
+struct SteamPast {
+    glm::vec3 camera = {};                  // in the previous frame
+    AirLit lit;
+};
 // clock: seconds. With the same clock the steam is the same. before: null if
 // there was no frame before this one that counts.
 SteamFrame steam_frame(const SteamSettings& settings, const std::vector<Plume>& plumes, const FogSettings& fog, const ViewRays& view,
-                       const PathLight& light, const PathScene& scene, uint32_t frame, const glm::vec3* before, double clock);
+                       const PathLight& light, const PathScene& scene, uint32_t frame, const SteamPast* before, double clock);
 
 constexpr uint32_t kSteamStored = kMaxPlumes * kSteamCells * (1 + kSteamShares);
 
@@ -79,7 +83,7 @@ struct Steam {
     GpuBuffer frames[kFramesInFlight];      // SteamFrame
     GpuBuffer cells;                        // light, kSteamStored times vec4
     bool fresh = true;                      // nothing in the cells yet
-    glm::vec3 camera = {};                  // in the previous frame
+    SteamPast past;
 };
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out);
 void steam_destroy(Gpu& gpu, Steam& steam);

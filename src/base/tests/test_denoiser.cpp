@@ -216,8 +216,9 @@ void play(Film& film, const Path& path, uint32_t frames, const DenoiserSettings&
         CpuImage past_place = std::move(film.last.mirror_place), past_normals = std::move(film.last.mirror_normals);
         film.last = render(path(n), path(n > 0 ? n - 1 : 0), n, noisy, change(n), jittered, now, then);
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
-                                             .sun = &film.last.sun, .view = film.last.view, .jitter = film.last.jitter,
-                                             .sun_radius = kSunRadius, .reset = n == 0, .things_move = places != nullptr,
+                                             .sun = &film.last.sun,
+                                             .now = {.frame = n, .view = film.last.view, .jitter = film.last.jitter, .mirrors = now.water, .sun_radius = kSunRadius, .reset = n == 0},
+                                             .things_move = places != nullptr,
                                              .mirror_place = now.water ? &film.last.mirror_place : nullptr, .mirror_normals = &film.last.mirror_normals,
                                              .past_mirror_place = &past_place, .past_mirror_normals = &past_normals}, settings);
     }
@@ -398,16 +399,21 @@ void test_change()
     expect(with < 0.7 * without, text("8 frames after the light fell to a quarter: error %.3f, without anti-lag %.3f", with, without));
 }
 
-// After a cut the picture is that of a denoiser which has seen nothing.
-bool cut_is_clean(bool reset)
+// After a cut the picture is that of a denoiser which has seen nothing. The
+// same if it did not see the frame before (it was switched off for a while), or
+// if that frame's light was split in another way. gap: frames it has missed.
+bool cut_is_clean(bool reset, uint32_t gap = 0, bool other_mirrors = false)
 {
     const CameraPose elsewhere = {.position = {0.6f, 1.5f, 2.5f}, .yaw = 14, .pitch = -12};
+    CpuImage no_mirrors(kSize);     // none in sight, all zero
     Film film, fresh;
     play(film, kStill, 6, {});
     const auto once = [&](Film& f, bool with_reset) {
         f.last = render(elsewhere, elsewhere, 0, true);
         f.result = f.denoiser.denoise({.gbuffer = &f.last.gbuffer, .diffuse = &f.last.diffuse, .specular = &f.last.specular, .sun = &f.last.sun,
-                                       .view = f.last.view, .sun_radius = kSunRadius, .reset = with_reset}, {});
+                                       .now = {.frame = 6 + gap, .view = f.last.view, .mirrors = other_mirrors, .sun_radius = kSunRadius, .reset = with_reset},
+                                       .mirror_place = other_mirrors ? &no_mirrors : nullptr, .mirror_normals = &no_mirrors,
+                                       .past_mirror_place = &no_mirrors, .past_mirror_normals = &no_mirrors}, {});
     };
     once(film, reset);
     once(fresh, true);
@@ -430,7 +436,7 @@ void test_hostile()
             film.last.gbuffer.motion.pixels[i] = glm::vec4(bad[(i + n + 2) % 6]);
         }
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
-                                             .sun = &film.last.sun, .view = film.last.view, .sun_radius = kSunRadius, .reset = n == 0}, {});
+                                             .sun = &film.last.sun, .now = {.frame = n, .view = film.last.view, .sun_radius = kSunRadius, .reset = n == 0}}, {});
         if (!plain(*film.result.diffuse) || !plain(*film.result.specular) || !plain(*film.result.sun, 1)) return expect(false, "NaN, infinity or negative light");
     }
     expect(true, "NaN, infinite, negative and huge input: only plain numbers come out");
@@ -446,9 +452,9 @@ void test_hostile()
             sun.pixels[i].x = 1;
         }
         const CameraState c = {camera_view(kStart), camera_projection(60, 1), kStart.position};
-        for (int n = 0; n < 3; ++n) {
+        for (uint32_t n = 0; n < 3; ++n) {
             const CpuDenoiser::Result r = small.denoise({.gbuffer = &g, .diffuse = &light, .specular = &light, .sun = &sun,
-                                                         .view = view_rays(c.view, c.proj, c.position, size), .sun_radius = kSunRadius}, {});
+                                                         .now = {.frame = n, .view = view_rays(c.view, c.proj, c.position, size), .sun_radius = kSunRadius}}, {});
             if (!plain(*r.diffuse) || !plain(*r.specular) || !plain(*r.sun, 1.001f)) return expect(false, text("extremes at %ux%u", size.width, size.height));
         }
     }
@@ -499,6 +505,8 @@ int main(int argc, char** argv)
     test_hostile();
     expect(uncovered_error(0) < 0.1, text("uncovered: error %.4f", uncovered_error(0)));
     expect(cut_is_clean(true), "nothing survives a cut");
+    expect(cut_is_clean(false, 10), "nor being switched off for ten frames");
+    expect(cut_is_clean(false, 0, true), "nor looking through mirrors from one frame to the next");
 
     // Deliberate mistakes.
     const double right = moving_error({}, &Seen::diffuse), backwards = moving_error({.mistake = 64}, &Seen::diffuse);

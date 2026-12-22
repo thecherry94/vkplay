@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <format>
 
 namespace {
 
@@ -79,9 +80,29 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
     s.light_candidates = std::min(s.light_candidates, kMaxLightCandidates);
     s.later_candidates = std::min(s.later_candidates, kMaxLightCandidates);
-    while (s.bounces > 1 && pixels * realtime_rays(s) > kMaxPathRaysPerFrame) --s.bounces;
+    const auto too_much = [&] { return pixels * realtime_rays(s) > kMaxPictureRays; };
+    if (too_much()) s.later_sky_rays = false;
+    if (too_much()) s.mirrors = false;
+    for (uint32_t* candidates : {&s.later_candidates, &s.light_candidates}) {
+        if (too_much()) *candidates = 0;
+    }
+    while (s.bounces > 1 && too_much()) --s.bounces;
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
     return s;
+}
+
+std::string realtime_settings_less(const RealtimeSettings& wanted, const RealtimeSettings& traced)
+{
+    std::string less;
+    const auto add = [&](bool left_out, const std::string& what) {
+        if (left_out) less += (less.empty() ? "" : ", ") + what;
+    };
+    add(wanted.later_sky_rays && !traced.later_sky_rays, "no sky rays from later surfaces");
+    add(wanted.mirrors && !traced.mirrors, "mirrors are not looked through");
+    add(traced.light_candidates < wanted.light_candidates, "lamps are found by chance");
+    add(traced.light_candidates == wanted.light_candidates && traced.later_candidates < wanted.later_candidates, "later surfaces find lamps by chance");
+    add(traced.bounces < wanted.bounces, std::format("paths touch {} surfaces instead of {}", traced.bounces, wanted.bounces));
+    return less;
 }
 
 std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& settings)
@@ -173,8 +194,9 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     std::swap(out.mirror_place, out.past_mirror_place);
     std::swap(out.mirror_normals, out.past_mirror_normals);
     const VkExtent2D extent = out.diffuse_light.extent;
-    RealtimeSettings s = realtime_settings_checked(settings, extent);
-    if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;
+    RealtimeSettings s = settings;
+    if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;   // before they are counted
+    s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
                                       scene.moves && s.mistake != kBreakNotPlaced) & kFastInRealtime;

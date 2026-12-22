@@ -1,7 +1,7 @@
 {
   "asset": {"version": "2.0", "generator": "vkplay tools/make_motion_scene"},
   "scene": 0,
-  "scenes": [{"nodes": [0, 1, 2, 4, 5, 6]}],
+  "scenes": [{"nodes": [0, 1, 2, 4, 5, 6, 7]}],
   "nodes": [
     {"name": "ground", "mesh": 0},
     {"name": "wall", "mesh": 1, "translation": [0, 1.25, -6.05]},
@@ -9,24 +9,26 @@
     {"name": "lamp", "mesh": 3, "translation": [0.675, 0.2, 0]},
     {"name": "slider", "mesh": 4, "translation": [-0.2, 0.5, -2]},
     {"name": "grower", "mesh": 5, "translation": [1.9, 1.2, -4]},
-    {"name": "flipper", "mesh": 6, "translation": [0.4, 2, -4]}
+    {"name": "flipper", "mesh": 6, "translation": [0.4, 2, -4]},
+    {"name": "slat", "mesh": 7, "translation": [0.8, 0.55, -1.6]}
   ],
   "materials": [
     {"name": "ground", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "squares", "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "lamp", "emissiveFactor": [1, 0.7, 0.3], "pbrMetallicRoughness": {"baseColorFactor": [0, 0, 0, 1], "metallicFactor": 0, "roughnessFactor": 1}},
     {"name": "slider", "pbrMetallicRoughness": {"baseColorFactor": [0.9, 0.35, 0.05, 1], "metallicFactor": 0, "roughnessFactor": 1}},
-    {"name": "grower", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}}
+    {"name": "grower", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.2, 0.8, 1], "metallicFactor": 0, "roughnessFactor": 1}},
+    {"name": "slat", "alphaMode": "MASK", "pbrMetallicRoughness": {"baseColorFactor": [0.6, 0.6, 0.6, 1], "metallicFactor": 0, "roughnessFactor": 1}}
   ],
   "textures": [{"source": 0}, {"source": 1}],
-  "images": [{"bufferView": 28, "mimeType": "image/png"}, {"bufferView": 29, "mimeType": "image/png"}],
+  "images": [{"bufferView": 32, "mimeType": "image/png"}, {"bufferView": 33, "mimeType": "image/png"}],
   "animations": [{
     "name": "all",
     "samplers": [
-      {"input": 28, "output": 30},
-      {"input": 29, "output": 31},
-      {"input": 29, "output": 32, "interpolation": "CUBICSPLINE"},
-      {"input": 29, "output": 33}
+      {"input": 32, "output": 34},
+      {"input": 33, "output": 35},
+      {"input": 33, "output": 36, "interpolation": "CUBICSPLINE"},
+      {"input": 33, "output": 37}
     ],
     "channels": [
       {"sampler": 0, "target": {"node": 2, "path": "rotation"}},
@@ -42,7 +44,8 @@
     {"primitives": [{"attributes": {"POSITION": 12, "NORMAL": 13, "TEXCOORD_0": 14}, "indices": 15, "material": 2}]},
     {"primitives": [{"attributes": {"POSITION": 16, "NORMAL": 17, "TEXCOORD_0": 18}, "indices": 19, "material": 3}]},
     {"primitives": [{"attributes": {"POSITION": 20, "NORMAL": 21, "TEXCOORD_0": 22}, "indices": 23, "material": 4}]},
-    {"primitives": [{"attributes": {"POSITION": 24, "NORMAL": 25, "TEXCOORD_0": 26}, "indices": 27, "material": 1}]}
+    {"primitives": [{"attributes": {"POSITION": 24, "NORMAL": 25, "TEXCOORD_0": 26}, "indices": 27, "material": 1}]},
+    {"primitives": [{"attributes": {"POSITION": 28, "NORMAL": 29, "TEXCOORD_0": 30}, "indices": 31, "material": 5}]}
   ],
   "accessors": [
     {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-6, 0, -6], "max": [6, 0, 6]},
@@ -73,12 +76,16 @@
     {"bufferView": 25, "componentType": 5126, "count": 24, "type": "VEC3"},
     {"bufferView": 26, "componentType": 5126, "count": 24, "type": "VEC2"},
     {"bufferView": 27, "componentType": 5123, "count": 36, "type": "SCALAR"},
-    {"bufferView": 30, "componentType": 5126, "count": 5, "type": "SCALAR", "min": [0], "max": [4]},
-    {"bufferView": 31, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [4]},
-    {"bufferView": 32, "componentType": 5126, "count": 5, "type": "VEC4"},
-    {"bufferView": 33, "componentType": 5126, "count": 3, "type": "VEC3"},
-    {"bufferView": 34, "componentType": 5126, "count": 9, "type": "VEC3"},
-    {"bufferView": 35, "componentType": 5126, "count": 3, "type": "VEC3"}
+    {"bufferView": 28, "componentType": 5126, "count": 24, "type": "VEC3", "min": [-0.06, -0.35, -0.01], "max": [0.06, 0.35, 0.01]},
+    {"bufferView": 29, "componentType": 5126, "count": 24, "type": "VEC3"},
+    {"bufferView": 30, "componentType": 5126, "count": 24, "type": "VEC2"},
+    {"bufferView": 31, "componentType": 5123, "count": 36, "type": "SCALAR"},
+    {"bufferView": 34, "componentType": 5126, "count": 5, "type": "SCALAR", "min": [0], "max": [4]},
+    {"bufferView": 35, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [4]},
+    {"bufferView": 36, "componentType": 5126, "count": 5, "type": "VEC4"},
+    {"bufferView": 37, "componentType": 5126, "count": 3, "type": "VEC3"},
+    {"bufferView": 38, "componentType": 5126, "count": 9, "type": "VEC3"},
+    {"bufferView": 39, "componentType": 5126, "count": 3, "type": "VEC3"}
   ],
   "bufferViews": [
     {"buffer": 0, "byteOffset": 0, "byteLength": 48},
@@ -109,14 +116,18 @@
     {"buffer": 0, "byteOffset": 4628, "byteLength": 288},
     {"buffer": 0, "byteOffset": 4916, "byteLength": 192},
     {"buffer": 0, "byteOffset": 5108, "byteLength": 72},
-    {"buffer": 0, "byteOffset": 5180, "byteLength": 177251},
-    {"buffer": 0, "byteOffset": 182432, "byteLength": 272},
-    {"buffer": 0, "byteOffset": 182704, "byteLength": 20},
-    {"buffer": 0, "byteOffset": 182724, "byteLength": 12},
-    {"buffer": 0, "byteOffset": 182736, "byteLength": 80},
-    {"buffer": 0, "byteOffset": 182816, "byteLength": 36},
-    {"buffer": 0, "byteOffset": 182852, "byteLength": 108},
-    {"buffer": 0, "byteOffset": 182960, "byteLength": 36}
+    {"buffer": 0, "byteOffset": 5180, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 5468, "byteLength": 288},
+    {"buffer": 0, "byteOffset": 5756, "byteLength": 192},
+    {"buffer": 0, "byteOffset": 5948, "byteLength": 72},
+    {"buffer": 0, "byteOffset": 6020, "byteLength": 177251},
+    {"buffer": 0, "byteOffset": 183272, "byteLength": 272},
+    {"buffer": 0, "byteOffset": 183544, "byteLength": 20},
+    {"buffer": 0, "byteOffset": 183564, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 183576, "byteLength": 80},
+    {"buffer": 0, "byteOffset": 183656, "byteLength": 36},
+    {"buffer": 0, "byteOffset": 183692, "byteLength": 108},
+    {"buffer": 0, "byteOffset": 183800, "byteLength": 36}
   ],
-  "buffers": [{"uri": "moving_scene.bin", "byteLength": 182996}]
+  "buffers": [{"uri": "moving_scene.bin", "byteLength": 183836}]
 }

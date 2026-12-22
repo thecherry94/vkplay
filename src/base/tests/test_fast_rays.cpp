@@ -296,6 +296,23 @@ void check_switches()
     CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == kFast);
     CHECK(fast_set(choice, "fast_roulette", 0) && fast_features(choice, true, kFastRealtime) == (kFastRealtime & ~kEarlyRoulette));
 
+    // Whoever changes the renderer in the panel gets what `fast` stands for in the
+    // new one, and keeps the exceptions made before.
+    const FastBuilt built = {.triangles = true, .micromaps = false};
+    FastChoice nothing_said, without_roulette;
+    CHECK(fast_set(without_roulette, "fast_roulette", 0));
+    CHECK(fast_now(nothing_said, true, false, built) == (kFast & ~kMicromaps) && fast_now(nothing_said, true, true, built) == (kFastRealtime & ~kMicromaps));
+    CHECK(fast_now(without_roulette, true, true, built) == (kFastRealtime & ~(kMicromaps | kEarlyRoulette)));
+    CHECK(fast_now(nothing_said, false, false, built) == 0 && !(fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)));
+    // A switch is shown where it does something: everything in `fast` does, and
+    // what a shader is asked about.
+    for (const bool realtime : {false, true}) {
+        const uint32_t shown = fast_switches(realtime, built), all = realtime ? kFastRealtime : kFast, asked = realtime ? kFastInRealtime : kFastInShader;
+        CHECK((all & ~shown & ~(kMicromaps | (realtime ? kBandsTogether : 0u))) == 0 && (asked & kAllFast & ~shown) == 0);
+        CHECK(!(shown & (kMicromaps | kMovingHits)) && (shown & kBandsTogether) == (realtime ? 0u : kBandsTogether));
+        CHECK(!(fast_switches(realtime, {}) & (kCompactHits | kTextureCones)));
+    }
+
     for (uint32_t f = 0; f <= 2 * kAllFast; ++f) {
         for (const bool triangles : {false, true}) {
             for (const bool micromaps : {false, true}) {

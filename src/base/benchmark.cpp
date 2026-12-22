@@ -1,6 +1,7 @@
 #include "base/benchmark.h"
 
 #include "base/log.h"
+#include "base/platform.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,6 +34,18 @@ void benchmark_add(Benchmark& benchmark, std::span<const PassTime> times)
         if (it == benchmark.passes.end()) it = benchmark.passes.insert(it, {time.name, {}});
         it->samples.push_back(time.ms);
     }
+}
+
+std::string benchmark_settings(const Options& options)
+{
+    std::string settings;
+    const auto add = [&](const std::string& name, const std::string& value) { settings += (settings.empty() ? "" : " ") + name + "=" + value; };
+    const auto file_name = [](const std::string& file) { return path_text(path_from_text(file).filename()); };   // folders differ between machines
+    if (!options.path.empty()) add("path", options.path);
+    if (!options.flight.empty()) add("flight", file_name(options.flight));
+    if (!options.environment.empty()) add("environment", file_name(options.environment));
+    for (const Setting& s : options.settings) add(s.name, std::format("{}{}", s.value, s.frame > 0 ? std::format("@{}", s.frame) : ""));
+    return settings;
 }
 
 static std::string json_string(const std::string& text)

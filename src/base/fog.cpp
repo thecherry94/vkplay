@@ -55,10 +55,36 @@ std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps)
     return bands;
 }
 
-FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const ViewRays* previous, const PathLight& light, const PathScene& scene,
+AirLit air_lit(const FogSettings& s, const PathLight& light, const PathScene& scene)
+{
+    return {light, s.forward, scene.lights.count > 0 && s.lamps > 0, scene.environment.texels};
+}
+
+// book-begin: air-memory
+uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most)
+{
+    if (before.lamps != now.lamps || before.surroundings != now.surroundings) return 1;
+    // By which share the light has changed since the last frame, roughly.
+    float changed = 5.0f * std::abs(now.forward - before.forward);
+    const auto compare = [&](float a, float b) {
+        if (a != b) changed = std::max(changed, std::abs(a - b) / std::max(a, b));
+    };
+    const PathLight &a = before.light, &b = now.light;
+    for (int i = 0; i < 4; ++i) compare(a.sun_light[i], b.sun_light[i]);    // the sun's colours, the sky's strength
+    const glm::vec3 from = a.to_sun, to = b.to_sun;
+    if (from != to) changed = std::max(changed, 3.0f * std::atan2(glm::length(glm::cross(from, to)), glm::dot(from, to)));
+    // A mean of n frames is about n - 1 frames old. That much change is allowed.
+    constexpr float kAllowed = 0.05f;
+    if (!(changed * static_cast<float>(most - 1) > kAllowed)) return most;
+    return 1 + static_cast<uint32_t>(kAllowed / changed);
+}
+// book-end: air-memory
+
+FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const FogPast* previous, const PathLight& light, const PathScene& scene,
                    uint32_t frame)
 {
-    const ViewRays& before = previous ? *previous : view;
+    const ViewRays& before = previous ? previous->view : view;
+    const uint32_t memory = !previous ? 1 : s.mistake == kBreakOldLight ? s.frames : air_memory(previous->lit, air_lit(s, light, scene), s.frames);
     LightListRef lights = scene.lights;
     lights.candidates = lights.count > 0 ? s.lamps : 0;
     return {
@@ -67,7 +93,7 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const ViewRays* p
         .moved = glm::vec4(glm::vec3(view.camera) - glm::vec3(before.camera), 0.0f),
         .light = light,
         .medium = {s.density, 1.0f / s.height, s.forward, 0.0f},
-        .options = {frame, previous ? 1u : 0u, s.frames, s.mistake},
+        .options = {frame, memory > 1 ? 1u : 0u, memory, s.mistake},
         .vertices = scene.vertices,
         .indices = scene.indices,
         .instances = scene.instances,
@@ -138,7 +164,7 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     if (!fog.mean[0].image || s.density == 0.0f) return;
     const uint32_t past = fog.newest, now = 1 - fog.newest;
     const bool remembers = !fog.fresh && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
-    const FogFrame data = fog_frame(s, view, remembers ? &fog.view : nullptr, light, scene, frame);
+    const FogFrame data = fog_frame(s, view, remembers ? &fog.past : nullptr, light, scene, frame);
     buffer_write(gpu, fog.frames[slot], &data, sizeof(data));
 
     if (fog.fresh) for_each_image(fog, [&](const GpuImage& image) { image_to_general(cmd, image); });
@@ -195,6 +221,6 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     fog.newest = now;
     fog.light = found;
     fog.fresh = false;
-    fog.view = view;
+    fog.past = {view, air_lit(s, light, scene)};
 }
 // book-end: draw

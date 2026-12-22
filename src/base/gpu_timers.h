@@ -16,7 +16,9 @@ struct PassTime {
 };
 
 struct GpuTimers {
-    static constexpr uint32_t kMaxPasses = 24;
+    // With everything on, the model scene times 28 (six filter passes, fog,
+    // steam, bloom, automatic exposure, things that move, the panel).
+    static constexpr uint32_t kMaxPasses = 48;
 
     VkDevice device = VK_NULL_HANDLE;
     VkQueryPool pools[kFramesInFlight] = {};         // two timestamps per pass
@@ -25,6 +27,7 @@ struct GpuTimers {
     double ms_per_tick = 0.0;
     uint64_t valid_mask = 0;                         // timestamps may have fewer than 64 meaningful bits
     std::vector<PassTime> results;                   // of the newest finished frame
+    std::string left_out;                            // the first pass there was no room for; empty: none
 };
 
 bool gpu_timers_create(Gpu& gpu, GpuTimers& out);
@@ -39,6 +42,6 @@ bool gpu_timers_collect(GpuTimers& timers, uint32_t slot);
 bool gpu_timers_begin_frame(GpuTimers& timers, VkCommandBuffer cmd, uint32_t slot);
 
 // Around the commands to be timed. Passes may be nested. `timers` may be
-// null, and more than kMaxPasses are ignored.
+// null. More than kMaxPasses are not timed, and the log says so once.
 uint32_t gpu_timer_begin(GpuTimers* timers, VkCommandBuffer cmd, const char* name);
 void gpu_timer_end(GpuTimers* timers, VkCommandBuffer cmd, uint32_t pass);

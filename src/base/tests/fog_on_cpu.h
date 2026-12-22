@@ -28,7 +28,7 @@ public:
         const FogSettings s = fog_settings_checked(settings);
         const uint32_t past = newest_, now = 1 - newest_;
         const bool remembers = !fresh_ && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
-        const FogFrame data = fog_frame(s, view, remembers ? &view_ : nullptr, light, scene, frame);
+        const FogFrame data = fog_frame(s, view, remembers ? &past_ : nullptr, light, scene, frame);
         const auto pass = [&](CpuEntry entry, VkExtent2D extent, int32_t spacing, CpuImage* from, CpuImage* to) {
             const struct {
                 const FogFrame* frame;
@@ -58,7 +58,7 @@ public:
         light_ = light_found;
         newest_ = now;
         fresh_ = false;
-        view_ = view;
+        past_ = {view, air_lit(s, light, scene)};
     }
 
     const CpuImage& mean() const { return mean_[newest_]; }
@@ -71,5 +71,5 @@ private:
     CpuImage* light_ = nullptr;
     uint32_t newest_ = 0;
     bool fresh_ = true;
-    ViewRays view_;
+    FogPast past_;
 };

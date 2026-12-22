@@ -213,6 +213,12 @@ set(realtime_room_pose 0,1.5,3.5,0,0)
 vkplay_run_test(realtime_gpu_small CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 64x64
     --screenshot ${TEST_OUT}/realtime_gpu_small.png)
 
+# A large picture loses nothing in silence (test_path_plan asks the same without
+# a GPU). The heaviest of these tests: 8.3 million pixels, in up to 2 x 68 portions.
+vkplay_run_test(realtime_gpu_large CODE 0 WITHOUT "too many for these settings" ARGS ${realtime_room} --camera ${realtime_room_pose}
+    --size 3840x2160 --screenshot ${TEST_OUT}/realtime_gpu_large.png)
+set_tests_properties(realtime_gpu_large PROPERTIES RUN_SERIAL ON TIMEOUT 120)
+
 # The same picture as on the CPU, noise included, before and after the filter:
 # rays, arithmetic, barriers and bindings are right. No textures in this room.
 # `mirror` looks at a sheet that cs_mirrors looks through.

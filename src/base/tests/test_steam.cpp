@@ -282,6 +282,36 @@ void remembers()
     expect(cut.pixels == first.pixels, "after a cut nothing is left of the light from before");
 }
 
+World open_sun()
+{
+    World w;
+    w.light.to_sun = glm::vec4(glm::normalize(glm::vec3(1, 0.5f, 0.3f)), 0);
+    w.light.sun_light = {3, 2, 1, 1};
+    return w;
+}
+
+// As old_light_left in test_fog.cpp, for the light kept in the cells.
+double old_light_left(const Change& c, uint32_t mistake)
+{
+    const std::vector<Plume> plume = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+    FogSettings before = c.air_before, after = c.air_after;
+    before.mistake = after.mistake = mistake;
+    const ViewRays v = view_of({.position = {0, 1.7f, -2}, .fov_y = 40}, kPicture);
+    CpuGBuffer g = gbuffer_of(c.before, v);
+    CpuSteam steam(&c.before.box), fresh(&c.before.box);
+    CpuImage scrap = filled(kPicture, 0);
+    for (uint32_t f = 0; f < 20; ++f) steam.draw(g, scrap, nullptr, c.before.scene(), v, c.before.light, f, 1, plume, {.amount = 1}, before);
+    const std::vector<glm::vec4> was = steam.cells();
+    steam.draw(g, scrap, nullptr, c.after.scene(), v, c.after.light, 20, 1, plume, {.amount = 1}, after);
+    fresh.draw(g, scrap, nullptr, c.after.scene(), v, c.after.light, 20, 1, plume, {.amount = 1}, after);
+    double left = 0, all = 0;
+    for (size_t i = 0; i < kSteamCells; ++i) {
+        left += std::abs(double(steam.cells()[i].r) - double(fresh.cells()[i].r));
+        all += std::abs(double(was[i].r) - double(fresh.cells()[i].r));
+    }
+    return left / all;
+}
+
 // The light in the cells was turned towards where the camera was. Walking past
 // at 1.5 m from the plume, how wrong is that? Metres per second; 0: it stands.
 Error walking_past(double speed, uint32_t mistake = 0)
@@ -368,6 +398,10 @@ int main()
     const Error stands = walking_past(0), walks = walking_past(1.4), remembers_all = walking_past(1.4, 154);
     expect(walks.rms < 0.15, text("walking past: %.1f %% off (all together %+.1f %%), standing %.1f %%", 100 * walks.rms, 100 * walks.mean, 100 * stands.rms));
     expect(remembers_all.rms > 2 * walks.rms, text("light turned towards where one was (154): %.1f %% off", 100 * remembers_all.rms));
+    for (const Change& c : changes(open_sun(), {.forward = 0.3f})) {
+        const double left = old_light_left(c, 0), left_171 = old_light_left(c, kBreakOldLight);
+        expect(left == 0 && left_171 > 0.5, text("%s: %.0f %% of the old light left, %.0f %% if nobody notices (171)", c.what, 100 * left, 100 * left_171));
+    }
     const Plume& pot = kPot[0];
     expect(steam_memory(pot, {0, 1.5f, 2}, {0, 1.5f, 2}, 48) == 48 && steam_memory(pot, {0, 1.5f, 2}, {1, 1.5f, 1}, 48) == 4 &&
                steam_memory(pot, {0, 1.5f, 2}, {0.025f, 1.5f, 2}, 48) < 12 && steam_memory(pot, pot.base, pot.base, 48) >= 4,

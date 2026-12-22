@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 // EnvironmentRef of shaders/environment.slang as it lies behind an address:
@@ -38,6 +39,7 @@ struct PathSettings {
     uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
     bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
+    bool one_frame = false;          // a whole picture in every frame; set by path_settings_one_frame
 };
 
 // book-begin: plan
@@ -48,7 +50,12 @@ struct PathSettings {
 constexpr uint32_t kMaxBounces = 16;                     // MAX_BOUNCES in pathtrace.slang
 constexpr uint32_t kMaxSamplesPerFrame = 64;
 constexpr uint32_t kMaxPathSamples = 1u << 20;           // the sum is a 32-bit float
-constexpr uint64_t kMaxPathRaysPerFrame = 100'000'000;
+constexpr uint64_t kMaxPathRaysPerFrame = 100'000'000;   // while a picture grows over many frames
+// Where every frame is a picture of its own it cannot wait for the next one,
+// so what is too much would be missing. 28 rays for each pixel of 3840x2160:
+// the usual settings fit in, and only the unusual ones are cut. The driver is
+// protected by the limit for one dispatch, not by this one.
+constexpr uint64_t kMaxPictureRays = 240'000'000;
 constexpr uint64_t kMaxPathSegmentsPerDispatch = 1'000'000;
 
 // One path is at most `bounces` + 1 segments, and from each surface two more
@@ -78,9 +85,11 @@ struct PathBand {
 PathSettings path_settings_checked(PathSettings settings);
 
 // For a picture that is begun and finished in one frame: samples_per_frame
-// samples, but fewer of them, and then fewer bounces, where the limits
-// demand it.
+// samples, but where kMaxPictureRays demands it fewer of them, then lamps
+// found by chance, and fewer bounces only at last: those lose light.
 PathSettings path_settings_one_frame(PathSettings settings, VkExtent2D extent);
+// What was left out of that, in words for the log and the panel. Empty: nothing.
+std::string path_settings_less(const PathSettings& wanted, const PathSettings& traced);
 
 // The dispatches of the next frame; moves `progress` on.
 std::vector<PathBand> path_bands(PathProgress& progress, VkExtent2D extent, const PathSettings& settings);

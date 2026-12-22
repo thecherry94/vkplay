@@ -77,9 +77,13 @@ court, against paths of up to twelve surfaces:
 We take three. The missing light is a real error, not noise, and the
 reference shows it only if it is told to stop there as well.
 
-**Limits.** One frame traces at most 100 million rays, one dispatch at most
-a million pieces of path, whatever the settings say. Large pictures are cut
-into bands.
+**Limits.** One dispatch traces at most a million pieces of path, whatever the settings say; large
+pictures are cut into bands. That protects the driver, which Windows resets when one
+piece of work takes too long. A whole frame has a limit too, 240 million rays, against settings that
+nobody wants. The usual ones need up to 26 rays per pixel, if the whole picture is a mirror, and fit in up
+to 3840 × 2160. Beyond that something must give, and the order matters. First goes what only
+costs calm: mirrors are filtered like other surfaces, and lamps are found by chance. Only then
+paths get shorter, which loses light. Whatever is left out stands in the log and in the panel.
 
 ## In our code
 
@@ -131,6 +135,14 @@ To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 10 (specular) and 11 (sun).
 
 ## What went wrong
+
+**Large pictures were darker, and nobody said so.** The limit for a frame was once 100 million rays, and what did
+not fit was made up for by shorter paths. That was harmless with 7 rays per pixel. Choosing lamps
+and looking through mirrors made them 26, and from then on a picture of 2560 × 1600 had paths of two surfaces
+instead of three, one of 3840 × 2160 of a single one. The dyer's court lost 22 % of its light, the
+night lane 6 %. The panel went on saying 3. The test had asked only for 1920 × 1080, and we
+always looked at pictures of that size. A review by somebody who did the multiplication found it. A
+safety limit that changes the picture must say that it does.
 
 **One percent too dark, on the GPU only.** The CPU agreed with the references, the
 GPU did not: five of thirteen scenes were off, one tile by 1.25 %. The CPU

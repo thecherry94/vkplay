@@ -44,7 +44,7 @@ has come: all corners agree about it, and for what stands still it is exactly
 
 **One more image.** Beside the six colour images the rasterizer writes there
 is a seventh, `moved`, with four 16-bit floats per pixel. It is cleared to zero, and only
-things that can move write it. A scene in which nothing can move does not
+things that can move write it, after everything that stands still has been drawn. A scene in which nothing can move does not
 have the image, and its shaders do not ask.
 
 **Tolerance hides mistakes.** The denoiser forgives a deviation of 1 % of
@@ -84,8 +84,8 @@ light that wavers by 2.3 % still changes by 1.3 % from frame to frame, instead
 of 0.8 % without the comparison. Our denoiser does not need this: in the
 same shadow its light is within 7 % of the truth.
 
-**Fog.** Its memory of up to 32 frames asks only whether there was as much
-fog. Where a moving thing cuts a beam of light, the dark part of the beam follows
+**Fog.** Its memory of up to 32 frames asks whether there was as much
+fog and whether sun, sky and lamps are still the same, but not what stands in their way. Where a moving thing cuts a beam of light, the dark part of the beam follows
 late.
 
 **Light that glides.** When a lantern sways, the light on the wall changes by very little
@@ -251,6 +251,7 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 | 107 | the reference goes on adding up | `moving_gpu_sum_107` |
 | 108 | motion vectors with the wrong sign | `taa_on_cpu`, `moving_cpu_frames_108` |
 | 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
+| 170 | still parts with holes are drawn after what moves | `moving_gpu_slat_170`; the order itself: `moving_things` |
 
 On the RTX 2000 Ada, 90 of the 92 tests of the first run passed. The two others
 are the first two stories below, and pass since their repair. With DLSS the same
@@ -279,6 +280,14 @@ before and with this one, in turns: 9.746 and 9.731, 9.744 and 9.771 ms. In a th
 9.972, every pass was slower, also those that nobody had touched: something else was using the machine.
 
 ## What went wrong
+
+**A leaf that ran along.** What stands still does not write `moved`: it is zero there anyway. That is only
+true as long as nothing has written it before. Parts with holes were drawn last, all of them, the
+still ones too. So a still leaf in front of a moving thing covered its colour and its depth, but not its
+movement, and the filters looked for the leaf's past where the thing had come from. No test had a still thing with holes in front of a moving
+one, and we found it neither in the pictures nor in the films: a review did, by asking which pass leaves which image alone. Now everything still is
+drawn before anything that moves. In `moving_scene` a slat stands in front of the slider's way,
+`moving_things` asks for the order, and 170 brings back the old one.
 
 **A shadow that came too late.** The first run on a GPU found what this chapter had
 only mentioned: in the shadow of the sliding box the picture was 21 to 30 % too

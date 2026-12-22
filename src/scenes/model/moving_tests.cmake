@@ -9,7 +9,7 @@
 #   moving_gpu_*, path_gpu_moving*    the renderer
 # From harmless to demanding: gpu_accel_moving, moving_gpu_small,
 # moving_gpu_rays_*, moving_gpu_clock*, moving_gpu_culling*, path_gpu_moving*,
-# moving_gpu_sum*, moving_gpu_light, moving_gpu_lamps*, moving_gpu_frames*, taa_things*,
+# moving_gpu_sum*, moving_gpu_light, moving_gpu_lamps*, moving_gpu_frames*, moving_gpu_slat*, taa_things*,
 # moving_gpu_dlss*, moving_gpu_reconstruction, moving_gpu_lane, moving_gpu_selftest,
 # trails_gpu_* (9 to 12 runs each).
 set(moving_model ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf)
@@ -164,6 +164,23 @@ foreach(mistake 0 101 102 106 108)
 endforeach()
 # book-end: frames
 
+# The same, looking closely at a slat that stands still while the slider passes
+# behind it. The slat's material may have holes, and such parts were once drawn
+# last (170): then the slat took over the movement of what it covers. The CPU has
+# no order to get wrong: it looks along rays. (For the order: moving_things.)
+set(moving_slat 0.8,0.55,-1.25,0,0 --size 160x96 --frames 17 --set animate=4 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
+add_test(NAME moving_cpu_slat COMMAND realtime_on_cpu ${moving_model} ${moving_slat} --out ${TEST_OUT}/moving_cpu_slat.pfm)
+set_tests_properties(moving_cpu_slat PROPERTIES FIXTURES_SETUP moving_cpu_slat)
+foreach(mistake 0 170)
+    set(name moving_gpu_slat_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS --model ${moving_model} --validate --camera ${moving_slat} --set renderer=2 --set seed=5
+        --set break=${mistake} --screenshot ${TEST_OUT}/${name}.pfm)
+    add_test(NAME ${name}_content COMMAND compare_light ${TEST_OUT}/${name}.pfm ${TEST_OUT}/moving_cpu_slat.pfm --at-most ${moving_limit_gpu})
+    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};moving_cpu_slat")
+endforeach()
+set_tests_properties(moving_gpu_slat_170_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
 # The light itself, noise included: closer to the CPU's than with other random
 # numbers. Before the material (view 12): the rasterizer reads textures
 # filtered, the rays on the CPU do not, and that would be all one sees.
@@ -306,6 +323,13 @@ vkplay_run_test(moving_gpu_lane CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/m
     --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 640x360 --frames 16
     --set sun_strength=0 --set exposure=1.3 --set renderer=2 --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/moving_gpu_lane.png)
 set_tests_properties(moving_gpu_lane PROPERTIES RUN_SERIAL ON TIMEOUT 300)
+# Everything at once that can be timed, down to the last pass.
+vkplay_run_test(moving_gpu_lane_times CODE 0 REGEX "tonemap +median" WITHOUT "not timed" ARGS
+    --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_moving.gltf --validate
+    --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 320x180 --frames 5 --ui
+    --set exposure=1.3 --set renderer=2 --set upscaler=1 --set denoise_passes=6 --set sun_size=0.5 --set fog=0.02 --set steam=1 --set bloom=0.05
+    --set auto_exposure=1 --benchmark ${TEST_OUT}/moving_gpu_lane_times.json)
+set_tests_properties(moving_gpu_lane_times PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 vkplay_run_test(moving_gpu_selftest CODE 0 ARGS --scene model --model ${moving_model} --validate --selftest --set renderer=2
     --set upscaler=1 --set scale=0.6)
 set_tests_properties(moving_gpu_selftest PROPERTIES RUN_SERIAL ON)

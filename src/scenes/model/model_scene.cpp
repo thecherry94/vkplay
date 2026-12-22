@@ -162,7 +162,15 @@ private:
         bool realtime = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
         bool glow = false, fog = false;    // and those of the bloom and the fog
         bool operator==(const Upscaling&) const = default;
+        // The images of these two stand alone: nobody else has to begin again.
+        bool only_effects_differ(Upscaling other) const
+        {
+            other.glow = glow;
+            other.fog = fog;
+            return *this == other;
+        }
     };
+    bool make_effect_images(Gpu& gpu);
     Upscaling wanted_upscaling() const;
     UpscalerKind upscaler() const { return kind_; }
     VkExtent2D render_size() const { return hdr_.extent; }
@@ -274,8 +282,10 @@ private:
     std::optional<bool> light_regions_;        // --set light_regions: from a table of the region one stands in
     bool by_region() const { return light_regions_.value_or(renderer_ == 2); }   // the reference stays simple
     int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
-    FastChoice fast_choice_;    // --set fast=..., before create
-    uint32_t fast_ = 0;         // FastFeature: what is on
+    FastChoice fast_choice_;    // --set fast=... or the panel
+    bool fast_by_itself_ = false;   // if nobody has said anything
+    FastBuilt fast_built_;      // what was made for it: decided before create
+    uint32_t fast() const { return fast_now(fast_choice_, fast_by_itself_ || (renderer_ == 2 && !add_up_), renderer_ == 2, fast_built_); }
     bool sweep_ = false;
     void fast_ui();
     void lens_ui();
@@ -283,6 +293,9 @@ private:
     void night_ui();
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
+    RealtimeSettings wanted_realtime() const;
+    void tell_less(const std::string& less);
+    std::string less_;          // what is left out because the picture is so large; empty: nothing
     int upscaler_ = 0;          // UpscalerKind
     int quality_ = 1;           // UpscalerQuality, for DLSS and Ray Reconstruction
     float scale_ = 1.0f;        // render size / output size, for our own upscaler
@@ -328,7 +341,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Who looks at it wants it fast; what is compared or measured is the
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
-    fast_ = fast_features(fast_choice_, init.interactive || (renderer_ == 2 && !add_up_), renderer_ == 2 ? kFastRealtime : kFast);
+    fast_by_itself_ = init.interactive;
+    fast_built_ = {true, true};   // all of it can still be made
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
@@ -398,12 +412,12 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
-    if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
+    if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
-    if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
-    fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
-    log_info("path tracer: fast paths {}", fast_text(fast_));
+    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
+    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps};
+    log_info("path tracer: fast paths {}", fast_text(fast()));
     data_.reset();
     return true;
 }
@@ -520,10 +534,14 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? extent : VkExtent2D{}, fog_) &&
-           gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_effect_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
+}
+
+bool ModelScene::make_effect_images(Gpu& gpu)
+{
+    return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, fog_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -536,7 +554,7 @@ PathSettings ModelScene::path_settings() const
         .seed = count(seed_),
         .most_light = most_light_,
         .mistake = count(break_),
-        .features = fast_,
+        .features = fast(),
         .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
     };
@@ -550,6 +568,28 @@ PathSettings ModelScene::fresh_path_settings() const
     settings.seed = settings.seed * 0x10000u + static_cast<uint32_t>(since_cut_);
     settings.centred = true;
     return settings;
+}
+
+RealtimeSettings ModelScene::wanted_realtime() const
+{
+    RealtimeSettings settings = realtime_settings_;
+    settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
+    settings.mistake = static_cast<uint32_t>(break_);
+    settings.features = fast();
+    if (!choose_lights_ || lights_.count == 0) settings.light_candidates = settings.later_candidates = 0;
+    // The mean of many frames is to be exact. And Ray Reconstruction is told of
+    // the mirror, not of what stands in it; with less noise than it expects its
+    // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
+    settings.mirrors = settings.mirrors && !add_up_ && kind_ != UpscalerKind::RayReconstruction;
+    return settings;
+}
+
+// Nobody shall wonder why a large picture looks different.
+void ModelScene::tell_less(const std::string& less)
+{
+    if (less == less_) return;
+    less_ = less;
+    if (!less.empty()) log_warn("{}x{} pixels are too many for these settings: {}", render_size().width, render_size().height, less);
 }
 
 uint32_t ModelScene::least_frames() const
@@ -598,6 +638,7 @@ constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NV
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47,
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
+constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
@@ -647,9 +688,14 @@ bool ModelScene::start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create
 // Settings change while frames are being drawn; the images follow here.
 bool ModelScene::prepare_upscaling(const SceneFrame& output)
 {
-    if (wanted_upscaling() != asked_) {
+    if (const Upscaling wanted = wanted_upscaling(); wanted != asked_) {
         vkDeviceWaitIdle(gpu_->device);
-        resize(*gpu_, output.extent);
+        if (images_ready_ && wanted.only_effects_differ(asked_)) {
+            asked_ = wanted;
+            images_ready_ = make_effect_images(*gpu_);
+        } else {
+            resize(*gpu_, output.extent);
+        }
     }
     if (output.cut) since_cut_ = 0;
     return images_ready_;
@@ -898,6 +944,7 @@ PathScene ModelScene::path_scene()
 void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
     PathSettings settings = fresh_paths() ? fresh_path_settings() : path_settings();
+    tell_less(path_settings_less(path_settings(), settings));
     const char* name = "paths";
     if (sweep_) {
         const auto& step = kSweep[frame.index % std::size(kSweep)];
@@ -961,15 +1008,8 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
 // picture put together. The upscaler follows as always.
 void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
-    RealtimeSettings settings = realtime_settings_;
-    settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
-    settings.mistake = static_cast<uint32_t>(break_);
-    settings.features = fast_;
-    if (!choose_lights_) settings.light_candidates = settings.later_candidates = 0;
-    // The mean of many frames is to be exact. And Ray Reconstruction is told of
-    // the mirror, not of what stands in it; with less noise than it expects its
-    // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
-    settings.mirrors = settings.mirrors && !add_up_ && kind_ != UpscalerKind::RayReconstruction;
+    const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
+    tell_less(realtime_settings_less(wanted_realtime(), settings));
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
@@ -981,11 +1021,12 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
             .signals = &realtime_.signals,
             .gbuffer = &gbuffer_,
             .hdr = &hdr_,
-            .view = view,
-            .jitter = jitter_,
-            .mirrors = settings.mirrors,
-            .sun_radius = light.to_sun.w,
-            .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut,
+            .now = {.frame = frame.index,
+                    .view = view,
+                    .jitter = jitter_,
+                    .mirrors = settings.mirrors,
+                    .sun_radius = light.to_sun.w,
+                    .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut},
         };
         denoiser_settings_.mistake = settings.mistake;
         timer = gpu_timer_begin(frame.timers, frame.cmd, "denoise");
@@ -1038,6 +1079,7 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
+    if (break_ == kBreakDrawOrder) std::ranges::stable_partition(visible, [](const ModelDraw* d) { return !d->masked; });
 
     // Depth first: cheap, without any material. The second time round only
     // the nearest surface of each pixel passes the depth test, and textures
@@ -1104,6 +1146,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 void ModelScene::ui()
 {
     ImGui::Combo("renderer", &renderer_, "G-buffer\0path tracer (reference)\0real-time paths\0");
+    if (renderer_ != 0 && !less_.empty()) ImGui::TextWrapped("too large a picture: %s", less_.c_str());
     if (path_tracing()) {
         ImGui::Text("%u samples per pixel, %llu dropped", paths_.progress.sample, static_cast<unsigned long long>(paths_.dropped));
         ImGui::SliderInt("bounces", &bounces_, 1, static_cast<int>(kMaxBounces), "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -1143,6 +1186,7 @@ void ModelScene::ui()
             if (bool on = by_region(); lights_.regions.buffer && ImGui::Checkbox("close lamps first", &on)) light_regions_ = on;
             ImGui::EndDisabled();
         }
+        fast_ui();
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
             slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
@@ -1227,17 +1271,17 @@ void ModelScene::fog_ui()
 // book-begin: fast-panel
 void ModelScene::fast_ui()
 {
-    // What works without building anything new.
-    uint32_t available = kBandsTogether | kEarlyRoulette;
-    if (triangles_.triangles.buffer) available |= kCompactHits | kTextureCones;
-    ImGui::Text("shown: %s", (fast_ & ~uint32_t{kMicromaps}) == 0 ? "the reference" : "a faster way to the same light");
-    ImGui::CheckboxFlags("fast", &fast_, available & kFast);
+    const uint32_t here = fast_switches(renderer_ == 2, fast_built_), on = fast() & here;
+    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast);
+    if (renderer_ == 1) ImGui::Text("shown: %s", on == 0 ? "the reference" : "a faster way to the same light");
+    uint32_t box = on;
+    if (ImGui::CheckboxFlags("fast", &box, all)) fast_choice_ = {.all = (box & all) != 0};   // and no exceptions
     ImGui::Indent();
     for (const FastSwitch& s : kFastSwitches) {
-        if (!(available & s.feature)) continue;
-        const bool useless = s.feature == kTextureCones && !(fast_ & kCompactHits);
-        ImGui::BeginDisabled(useless);
-        ImGui::CheckboxFlags(s.label, &fast_, s.feature);
+        if (!(here & s.feature)) continue;
+        bool checked = (on & s.feature) != 0;
+        ImGui::BeginDisabled(s.feature == kTextureCones && !(on & kCompactHits));
+        if (ImGui::Checkbox(s.label, &checked)) fast_set(fast_choice_, s.setting, checked ? 1.0f : 0.0f);
         ImGui::EndDisabled();
     }
     ImGui::TextDisabled("opacity micromaps: %s", accel_.micromap ? "built" : "none");

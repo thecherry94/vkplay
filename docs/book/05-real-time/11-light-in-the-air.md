@@ -147,9 +147,11 @@ A lamp and a place for it:
 
 {{code: src/base/shaders/fog_lamps.slang#lamp-in-fog}}
 
-Then the memory and the way into the picture:
+Then the memory, how long it may be, and the way into the picture:
 
 {{code: src/base/shaders/fog.slang#remember}}
+
+{{code: src/base/fog.cpp#air-memory}}
 
 {{code: src/base/shaders/fog.slang#apply}}
 
@@ -260,6 +262,7 @@ All 24 tests of the fog pass on the RTX 2000 Ada.
 | 134 | nothing throws a shadow | no beams |
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
+| 171 | light that has changed is remembered | 94 % of the old light in the first frame, instead of none |
 
 ## What went wrong
 
@@ -299,6 +302,15 @@ its light in the fog is 28 % of all light.
 all of that went into starting threads: eight for every pass over a picture of
 a few hundred pixels, tens of thousands of times. Without threads for small
 pictures it takes nine seconds.
+
+**Night fell, and the fog stayed bright.** Fog and steam compared places, never light. A mean of 32
+or 48 frames forgets slowly: half a second after the sun had been switched off, more than a third
+of its light still hung in the air. All tests had light that stays. A review asked what happens when somebody uses the panel. Now both compare what lights
+the air with the frame before. After a switch they start again. A sun that travels must not
+restart them in every frame, or the air would never be calm. So the memory gets shorter just as far as the light changes: a mean of n
+frames is about n − 1 frames old, and in that time the light may change by 5 %. A sun that takes a
+day around the sky, sixty times faster than ours, leaves all of the memory. One that is dragged
+about in the panel leaves none.
 
 ## Further reading
 

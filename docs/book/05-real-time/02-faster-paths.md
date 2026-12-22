@@ -91,7 +91,9 @@ table belong to real time and to [One ray for all lights](07-one-ray-for-all-lig
 {{code: src/base/fast_paths.h#features}}
 
 In a window the fast version is the default. A screenshot, a benchmark or a
-test shows the reference unless it asks. The panel says which one it is:
+test shows the reference unless it asks. For [real-time paths](03-real-time-paths.md) `fast` stands for more
+switches, and so what is on is asked anew in every frame. The panel shows the switches that do
+something in the present renderer, and says which version it is:
 
 {{code: src/scenes/model/model_scene.cpp#fast-panel}}
 
@@ -206,6 +208,13 @@ same clock rate and temperature:
 {{code: src/scenes/model/model_scene.cpp#sweep}}
 
 ## What went wrong
+
+**The right switches for the wrong renderer.** What `fast` stands for was looked up once, when the
+program started, for the renderer it started with. A window opens with the G-buffer. Who then
+chose real-time paths in the panel got them without early roulette and without shared rays: 52 % more
+rays in the night lane. The panel could not tell, because it showed these switches only for the
+path tracer. All our measurements had named the renderer on the command line. A review followed what the
+panel does instead. Now the choice is kept, and what follows from it is worked out in every frame.
 
 **A test that could not fail.** Cones were tested like the other switches, on
 scenes without large textures. There even a cone twenty times too wide passed,

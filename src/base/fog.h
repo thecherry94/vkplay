@@ -32,7 +32,9 @@ struct FogSettings {
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
-constexpr uint32_t kBreakFogIgnoresCut = 135;       // the only mistake made on this side
+// Mistakes made on this side: what was seen before a cut stays; light that has
+// changed is remembered (steam does the same).
+constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
 FogSettings fog_settings_checked(FogSettings settings);
 
 // The light in the fog is found for one pixel in four.
@@ -40,6 +42,20 @@ VkExtent2D fog_size(VkExtent2D picture);
 // Rows traced per dispatch: two rays per pixel, with lamps three, limited as
 // for paths.
 std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps);
+
+// Everything that lights the air, to be compared from frame to frame. Not in it:
+// lamps that move or things that throw another shadow.
+struct AirLit {
+    PathLight light;
+    float forward = 0.0f;
+    bool lamps = false;
+    VkDeviceAddress surroundings = 0;   // another picture has another place
+};
+AirLit air_lit(const FogSettings& checked, const PathLight& light, const PathScene& scene);
+// How many frames may be in a mean of light in the air, `now` included, if it
+// was lit like `before` a frame ago: `most` while nothing changes, 1 after a
+// switch, and something in between while the light changes slowly.
+uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most);
 
 // Must match FogFrame in shaders/fog.slang.
 struct FogFrame {
@@ -53,7 +69,12 @@ struct FogFrame {
     PathEnvironment environment;
     LightListRef lights;
 };
-FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const ViewRays* previous, const PathLight& light,
+struct FogPast {
+    ViewRays view;                      // of the previous frame
+    AirLit lit;
+};
+// previous: null if there was no frame before this one that counts.
+FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const FogPast* previous, const PathLight& light,
                    const PathScene& scene, uint32_t frame);
 
 struct Fog {
@@ -69,7 +90,7 @@ struct Fog {
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
-    ViewRays view;                      // of the previous frame
+    FogPast past;
 };
 
 bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out);

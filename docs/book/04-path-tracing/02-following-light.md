@@ -112,7 +112,8 @@ busy for about two seconds without a pause. One place in the code limits the wor
 settings say: at most 1 million path segments per dispatch and 100 million
 rays per frame. At 1920 × 1080 with 8 bounces a frame takes one sample per
 pixel, at most 52 million rays in 20 bands. At 3840 × 2160 a sample is
-spread over more than two frames.
+spread over more than two frames. (Where every frame has to be a picture of its own, as for [Ray
+Reconstruction](../05-real-time/05-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
 
 ## In our code
 

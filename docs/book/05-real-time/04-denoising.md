@@ -180,6 +180,15 @@ To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 
 ## What went wrong
 
+**A past that was not the last frame.** Motion vectors say where a point was *one* frame ago. Who
+switched the denoiser off in the panel, walked on and switched it on again gave it a past from
+seconds ago, and it was read at places that belong to the frame before. Much of it is refused as
+unlike, but not what is alike by accident. Looking through mirrors, switched on or off, had the same
+effect: suddenly the light in the images meant something else. No film had shown it, because none uses the
+panel; a review found it. Every image of the past needs an answer to two questions: which frame is it from, and what was it a picture of? The denoiser now
+counts frames and remembers how the light was split, and begins again if one of the two does not
+fit.
+
 **Shadows of leaves, washed out.** The mean of the sun's visibility ran over 24
 frames everywhere. With a moving camera that smeared what was sharp: the
 pattern of leaves on the court's wall became a grey cloud. With the width of the

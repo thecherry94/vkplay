@@ -86,9 +86,12 @@ uint32_t steam_memory(const Plume& p, glm::vec3 before, glm::vec3 now, uint32_t 
 // book-end: steam-memory
 
 SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes, const FogSettings& fog_settings, const ViewRays& view, const PathLight& light,
-                       const PathScene& scene, uint32_t frame, const glm::vec3* before, double clock)
+                       const PathScene& scene, uint32_t frame, const SteamPast* before, double clock)
 {
     const FogSettings fog = fog_settings_checked(fog_settings);
+    uint32_t most = std::clamp(s.frames, 1u, 1024u);
+    if (before && fog.mistake != kBreakOldLight) most = air_memory(before->lit, air_lit(fog, light, scene), most);
+    if (most == 1) before = nullptr;
     const auto within = [](float x, float least, float most) { return std::isfinite(x) ? std::clamp(x, least, most) : least; };
     const uint32_t count = static_cast<uint32_t>(std::min<size_t>(plumes.size(), kMaxPlumes));
     SteamFrame out = {
@@ -103,7 +106,6 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
         .environment = scene.environment,
         .lights = scene.lights,
     };
-    const uint32_t most = std::clamp(s.frames, 1u, 1024u);
     out.lights.candidates = scene.lights.count > 0 ? fog.lamps : 0;
     for (uint32_t i = 0; i < count; ++i) {
         const Plume& p = plumes[i];
@@ -112,7 +114,7 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
         const double risen = fog.mistake == kBreakSteamStands ? 0 : std::fmod(p.speed * clock / (double{kStretch} * (kBillow * p.radius)), 256.0);
         out.plumes[i] = {glm::vec4(p.base, p.radius),
                          {p.height, p.density * within(s.amount, 0.0f, 10.0f), static_cast<float>(risen), within(s.billows, 0.0f, 1.0f)},
-                         {p.lean, static_cast<float>(before && fog.mistake != kBreakSteamOldSide ? steam_memory(p, *before, glm::vec3(view.camera), most) : most), 0.0f}};
+                         {p.lean, static_cast<float>(before && fog.mistake != kBreakSteamOldSide ? steam_memory(p, before->camera, glm::vec3(view.camera), most) : most), 0.0f}};
     }
     return out;
 }
@@ -157,7 +159,7 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     if (plumes.empty() || !(settings.amount > 0.0f) || !steam.cells.buffer) return;
     FogSettings air = fog;
     if (!fog_light) air.density = 0.0f;         // a picture without fog, whatever the settings say
-    SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.camera : nullptr, clock);
+    SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.past : nullptr, clock);
     data.cells = buffer_address(gpu, steam.cells);
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
 
@@ -197,6 +199,6 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
     steam.fresh = false;
-    steam.camera = glm::vec3(view.camera);
+    steam.past = {glm::vec3(view.camera), air_lit(fog_settings_checked(fog), light, scene)};
 }
 // book-end: draw-steam
