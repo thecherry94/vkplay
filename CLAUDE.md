@@ -85,6 +85,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   models: `cmake -P scripts/fetch-models.cmake` downloads them into the
   git-ignored `assets/downloaded`. Never commit them or pictures of
   Damaged Helmet and Sponza (licences).
+- `--set renderer=1` switches the `model` scene to the reference path
+  tracer (`samples`, `bounces`, `seed`); `--environment <file.hdr>` lights
+  it with a photograph. Mistakes 20-26 belong to it. About 24 ms per
+  sample for Sponza at 1080p on the RTX 2000 Ada.
 - `--set name=value` changes a scene setting (repeatable): for `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
   sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
@@ -278,6 +282,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
+| `src/base/pathtracer.*` | The reference path tracer and its work limits |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `sun_ray`), `pathtrace` and `tonemap` |
