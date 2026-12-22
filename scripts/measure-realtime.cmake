@@ -46,6 +46,7 @@ set(cases
     "court:no denoiser:denoise=0"
     "court:three filter passes:denoise_passes=3"
     "court:triangles in seven pieces:fast=0"
+    "court:early roulette:fast_roulette=1"
     "court:shadow rays only:renderer=0")
 file(MAKE_DIRECTORY ${OUT})
 set(number 0)

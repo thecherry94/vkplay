@@ -56,7 +56,7 @@ struct RealtimeSettings {
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
-    uint32_t features = 0;          // FastFeature; what concerns hits is used here, see fast_paths.h
+    uint32_t features = 0;          // FastFeature; of these kFastInShader, see fast_paths.h
 };
 
 // book-begin: plan

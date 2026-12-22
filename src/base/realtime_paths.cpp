@@ -154,7 +154,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     const VkExtent2D extent = out.diffuse_light.extent;
     const RealtimeSettings s = realtime_settings_checked(settings, extent);
     collect_counters(gpu, paths, slot);
-    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false) & (kCompactHits | kTextureCones);
+    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false) & kFastInShader;
     const VkPipeline trace = trace_pipeline(gpu, paths, features);
 
     RealtimeFrame data = {

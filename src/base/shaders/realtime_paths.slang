@@ -30,12 +30,12 @@ struct PathsPush {
 [[vk::binding(9, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> sun_visibility;
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
-static const uint SHORTEN_FROM = 2;             // paths may be ended by chance from this surface on
+static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
 
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
-static const uint kCompactHits = 2, kTextureCones = 4;
+static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8;
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
 bool has(RealtimeFrame* f, uint feature)
@@ -135,7 +135,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         found = b.pdf;
         direction = b.direction;
         cone.spread += cone_from(b.pdf);
-        if (i + 1 >= SHORTEN_FROM) {
+        if (i + 1 >= (has(f, kEarlyRoulette) ? 2 : LATE_ROULETTE)) {
             const float survive = min(max(through.x, max(through.y, through.z)), 0.95);
             if (!(random_next(random) < survive)) break;
             through /= survive;
