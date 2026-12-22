@@ -33,13 +33,13 @@ vkplay_run_test(change_unknown CODE 1 REGEX "no setting 'nonsense'" ARGS ${chang
 # NVIDIA's upscalers: from one to the other, to another quality, and what
 # happens when they refuse (break=49): one black frame, then our own.
 if(VKPLAY_DLSS)
-    vkplay_run_test(change_dlss CODE 0 ARGS ${change_scene} --frames 20 --set upscaler=2 --set quality=3@4 --set quality=0@7
-        --set upscaler=1@10 --set upscaler=2@13 --set upscaler=0@16 --screenshot ${TEST_OUT}/change_dlss.png)
+    vkplay_run_test(change_dlss CODE 0 WITHOUT "${DLSS_IS_OUT}" ARGS ${change_scene} --frames 20
+        --set upscaler=2 --set quality=3@4 --set quality=0@7 --set upscaler=1@10 --set upscaler=2@13 --set upscaler=0@16 --screenshot ${TEST_OUT}/change_dlss.png)
     vkplay_run_test(change_dlss_refuses CODE 0 REGEX "DLSS gave up" ARGS ${change_scene} --frames 20 --set upscaler=2
         --set break=49@5 --screenshot ${TEST_OUT}/change_dlss_refuses.png)
     set(names change_dlss change_dlss_refuses)
     if(VKPLAY_DLSS_RR)
-        vkplay_run_test(change_dlss_rr CODE 0 ARGS ${change_scene} --frames 20 --set renderer=1 --set upscaler=3
+        vkplay_run_test(change_dlss_rr CODE 0 WITHOUT "${DLSS_IS_OUT}" ARGS ${change_scene} --frames 20 --set renderer=1 --set upscaler=3
             --set quality=3@4 --set upscaler=2@7 --set upscaler=3@9 --set renderer=2@11 --set upscaler=2@13 --set renderer=0@15 --set upscaler=0@16
             --screenshot ${TEST_OUT}/change_dlss_rr.png)
         vkplay_run_test(change_dlss_rr_refuses CODE 0 REGEX "Ray Reconstruction gave up" ARGS ${change_scene} --frames 20

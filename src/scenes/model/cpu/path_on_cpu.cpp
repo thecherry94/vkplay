@@ -9,17 +9,19 @@
 // for finding mistakes in the shader before a GPU runs it, and afterwards for
 // telling mistakes of the shader from those of its surroundings. Only here is
 // `centred` (PathSettings) a setting.
-// Also says how noisy one sample is: a faster variant is only better if its
-// time times this number is smaller.
+// Also says how noisy one sample is, and how many rays and how much time it
+// took: a variant is only better if its cost times its noise is smaller.
 #include "base/camera.h"
 #include "base/fast_paths.h"
 #include "base/image_io.h"
+#include "base/light_list.h"
 #include "base/pathtracer.h"
 #include "base/pfm.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -27,6 +29,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 extern "C" void cs_trace(CpuGroups* groups, void* entry_parameters, void* globals);
@@ -62,7 +65,7 @@ struct FastGlobals {
 
 int usage()
 {
-    std::printf("usage: path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...\n");
+    std::printf("usage: path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png|.pfm> [--size WxH] [--set name=value]...\n");
     return 2;
 }
 
@@ -75,7 +78,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"time", 0.0f}};
+        {"lights", 1.0f},        {"light_candidates", 8.0f}, {"time", 0.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -106,8 +109,17 @@ int main(int argc, char** argv)
     const glm::mat4 view = camera_view(pose);
     const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
+    const LightListData lights = light_list_build(scene.data, set["break"] == kBreakMovingLamps);
+    const std::string problem = light_list_problem(scene.data, lights);
+    if (!problem.empty()) {
+        std::printf("the list of lights is wrong: %s\n", problem.c_str());
+        return 1;
+    }
+    const PathSettings checked = path_settings_checked(
+        {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
-                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced);
+                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced) |
+                              (checked.light_candidates > 0 ? kLampsInShader : 0);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
         .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
@@ -121,27 +133,33 @@ int main(int argc, char** argv)
         .materials = address(scene.materials),
         .triangles = address(scene.compact.triangles),
         .first_triangles = address(scene.compact.first),
+        .lights = {address(lights.lights), address(lights.table), address(lights.first), static_cast<uint32_t>(lights.lights.size()),
+                   checked.light_candidates},
     };
-    const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data()};
+    const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data(), nullptr};
     CpuImage sum(extent);
 
     // Rows of 8 pixels to whichever thread is free.
     const uint32_t samples = std::max(count("samples"), 1u);
-    std::atomic<uint32_t> next = 0, dropped = 0;
+    std::atomic<uint32_t> next = 0, dropped = 0, gave_up = 0;
+    std::atomic<uint64_t> rays = 0;
     std::vector<glm::dvec2> spread(sum.pixels.size());       // sum of each sample's luminance, and of its square
     const auto luminance = [](const glm::vec4& p) { return static_cast<double>(glm::dot(glm::vec3(p), glm::vec3(0.2126f, 0.7152f, 0.0722f))); };
     const auto work = [&] {
         PathFrame mine = frame;
-        uint32_t counters[2] = {};
+        uint32_t counters[2] = {}, my_rays = 0;
+        CpuScene my_scene = cpu_scene;
+        my_scene.rays = &my_rays;
         mine.counters = reinterpret_cast<VkDeviceAddress>(counters);
         for (uint32_t row = next++; row * 8 < extent.height; row = next++) {
             for (uint32_t sample = 0; sample < samples; ++sample) {
                 const Push push = {&mine, row * 8, std::min(8u, extent.height - row * 8), sample};
-                Globals globals = {&push, nullptr, &sum, nullptr, {}, &cpu_scene};
-                FastGlobals fast_globals = {0, &push, nullptr, &sum, nullptr, &cpu_scene, {}};
+                Globals globals = {&push, nullptr, &sum, nullptr, {}, &my_scene};
+                FastGlobals fast_globals = {0, &push, nullptr, &sum, nullptr, &my_scene, {}};
                 CpuGroups groups = {{0, 0, 0}, {(extent.width + 7) / 8, 1, 1}};
                 if ((features & kFastInShader) == 0) cs_trace(&groups, nullptr, &globals);
                 else cs_fast(&groups, nullptr, &fast_globals);
+                rays += std::exchange(my_rays, 0u);
                 for (size_t i = size_t{row} * 8 * extent.width; i < size_t{push.first_row + push.row_count} * extent.width; ++i) {
                     const double total = luminance(sum.pixels[i]), one = total - spread[i].x;
                     spread[i] = {total, spread[i].y + one * one};
@@ -149,10 +167,14 @@ int main(int argc, char** argv)
             }
         }
         dropped += counters[0];
+        gave_up += counters[1];
     };
+    const auto start = std::chrono::steady_clock::now();
     std::vector<std::thread> threads;
     for (uint32_t i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 6u); ++i) threads.emplace_back(work);
     for (std::thread& t : threads) t.join();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    const double paths = static_cast<double>(sum.pixels.size()) * samples;
 
     std::vector<uint8_t> rgba;
     FloatImage light = {.width = extent.width, .height = extent.height};
@@ -169,8 +191,8 @@ int main(int argc, char** argv)
         rgba.push_back(255);
     }
     total /= static_cast<double>(sum.pixels.size());
-    std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, mean light %.5f %.5f %.5f\n", samples,
-                dropped.load(), total.x, total.y, total.z);
+    std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, %u rays cut off, mean light %.5f %.5f %.5f\n", samples,
+                dropped.load(), gave_up.load(), total.x, total.y, total.z);
     // Each pixel's variance relative to its brightness, so that dark places
     // count too; the brightest hundredth is left out, it is chance.
     std::vector<double> noise;
@@ -183,6 +205,8 @@ int main(int argc, char** argv)
     const size_t counted = noise.size() - noise.size() / 100;
     for (size_t i = 0; i < counted; ++i) noisy += noise[i];
     if (counted > 0) std::printf("fast paths %s: relative variance of one sample %.4f\n", fast_text(features).c_str(), noisy / static_cast<double>(counted));
+    std::printf("%.3f rays and %.3f microseconds per path; %zu lights, %u candidates\n", static_cast<double>(rays) / paths,
+                seconds * 1e6 / paths, lights.lights.size(), checked.light_candidates);
     const bool written = std::string_view(argv[3]).ends_with(".pfm") ? write_pfm(argv[3], light)
                                                                      : write_png(argv[3], extent.width, extent.height, rgba.data());
     if (!written) return 1;

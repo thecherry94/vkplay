@@ -20,7 +20,9 @@ enum DenoiseStage : uint32_t {
     kRepairShort = 2,       // places that have just come into view borrow from around them
     kAntiLag = 4,           // light that has changed replaces the old light sooner
     kMirrorMotion = 8,      // mirrored things are followed as what they are, not with their mirror
-    kAllDenoiseStages = 15,
+    kByPixel = 16,          // history belongs to a pixel, not to the place in it that the jitter chose
+    kSharpPast = 32,        // earlier frames are read with curves instead of straight lines
+    kAllDenoiseStages = 63,
 };
 
 struct DenoiserSettings {
@@ -72,7 +74,8 @@ struct DenoiserInputs {
     const GpuImage* hdr = nullptr;         // bound with the G-buffer, not used
     ViewRays view = {};
     glm::vec2 jitter = {};                 // of the projection, in pixels
-    bool sun_has_size = false;             // otherwise its shadows are exact and stay as they are
+    bool mirrors = false;                  // the signals hold what smooth surfaces show
+    float sun_radius = 0;                  // tangent of the angle; 0: its shadows are exact and stay as they are
     bool reset = false;                    // nothing of the frames before may be used
 };
 

@@ -9,7 +9,7 @@
 #   moving_gpu_*, path_gpu_moving*    the renderer
 # From harmless to demanding: gpu_accel_moving, moving_gpu_small,
 # moving_gpu_rays_*, moving_gpu_clock*, moving_gpu_culling*, path_gpu_moving*,
-# moving_gpu_sum*, moving_gpu_light, moving_gpu_frames*, taa_things*,
+# moving_gpu_sum*, moving_gpu_light, moving_gpu_lamps*, moving_gpu_frames*, taa_things*,
 # moving_gpu_dlss, moving_gpu_reconstruction, moving_gpu_selftest.
 set(moving_model ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf)
 set(moving_pose 0.3,1.3,0.6,0,-6)
@@ -88,6 +88,22 @@ path_judge(path_gpu_moving_fast_as_reference ok same gpu:moving gpu:moving_fast)
 path_judge(path_gpu_moving_break_104_is_caught WRONG same gpu:moving gpu:moving_break_104)
 path_judge(path_gpu_moving_as_on_cpu ok same cpu:moving gpu:moving_fast)
 
+# Two lamps, one of which has slid away from where the file has it. Whether
+# paths choose lamps or find them by chance, the light is the same. Lamps that
+# move are not in the list of base/light_list.h; 109: they are, at their first
+# place, so light comes from where there is nothing.
+set(PATH_LAMPS "moving_lamps;0,1.1,1,0,-10")
+set(two_lamps time=1.3 sky=0 sun_strength=0 bounces=3 samples=256 exposure=1)
+path_picture(moving_lamps_chance PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=1 lights=0)
+path_picture(moving_lamps PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=2)
+path_picture(moving_lamps_fast PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=3 fast=1)
+path_picture(moving_lamps_break_109 PATH_LAMPS "cpu;gpu" 160x96 ${two_lamps} seed=2 break=109)
+foreach(device cpu gpu)
+    path_judge(path_${device}_moving_lamps_as_by_chance ok same ${device}:moving_lamps_chance ${device}:moving_lamps)
+    path_judge(path_${device}_moving_lamps_fast_as_by_chance ok same ${device}:moving_lamps_chance ${device}:moving_lamps_fast)
+    path_judge(path_${device}_moving_lamps_break_109_is_caught WRONG same ${device}:moving_lamps_chance ${device}:moving_lamps_break_109)
+endforeach()
+
 # Whenever something moves, the sum starts again; 107: it goes on.
 set(moving_sum ${moving_scene} --size 320x180 --frames 12 --set renderer=1 --set samples=16 --set samples_per_frame=4)
 vkplay_run_test(moving_gpu_sum CODE 0 ARGS ${moving_sum} --set time=1.3 --screenshot ${TEST_OUT}/moving_gpu_sum.png)
@@ -142,6 +158,34 @@ add_test(NAME moving_gpu_light_as_on_cpu COMMAND compare_light ${TEST_OUT}/movin
     --better-than ${TEST_OUT}/moving_cpu_light_other.pfm 0.8 --mean-within 0.02)
 set_tests_properties(moving_cpu_light moving_cpu_light_other moving_gpu_light PROPERTIES FIXTURES_SETUP moving_light)
 set_tests_properties(moving_gpu_light_as_on_cpu PROPERTIES FIXTURES_REQUIRED moving_light)
+
+# Two lamps again, one of which has moved: chosen on purpose or found by
+# chance, the mean of many frames without a filter has the same light. 109: the
+# list has the lamp where it no longer is.
+set(moving_lamps_light 0,1.1,1,0,-10 --size 96x56 --set time=1.3 --set sky=0 --set sun_strength=0 --set rt_sum=1)
+set(moving_lamps_model ${CMAKE_SOURCE_DIR}/assets/models/moving_lamps.gltf)
+foreach(case chance:0:0 chosen:1:0 109:1:109)
+    string(REPLACE ":" ";" case ${case})
+    list(POP_FRONT case name lights mistake)
+    foreach(device cpu gpu)
+        set(test moving_${device}_lamps_${name})
+        set(settings ${moving_lamps_light} --set lights=${lights} --set break=${mistake} --set seed=${lights})
+        if(device STREQUAL "cpu")
+            add_test(NAME ${test} COMMAND realtime_on_cpu ${moving_lamps_model} ${settings} --frames 512 --out ${TEST_OUT}/${test}.pfm)
+        else()
+            vkplay_run_test(${test} CODE 0 ARGS --model ${moving_lamps_model} --validate --camera ${settings} --set renderer=2
+                --set samples=512 --screenshot ${TEST_OUT}/${test}.pfm)
+        endif()
+        set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} TIMEOUT 120)
+        if(NOT name STREQUAL "chance")
+            add_test(NAME ${test}_content COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/moving_${device}_lamps_chance.pfm --mean-within 0.02)
+            set_tests_properties(${test}_content PROPERTIES FIXTURES_REQUIRED "${test};moving_${device}_lamps_chance")
+        endif()
+        if(mistake)
+            set_tests_properties(${test}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+        endif()
+    endforeach()
+endforeach()
 
 # ---- Upscalers ------------------------------------------------------------------------
 # As in taa_tests.cmake, with a camera that stands still and things that do

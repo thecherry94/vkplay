@@ -84,7 +84,7 @@ Point describe(const RayScene& scene, const RayHit& hit, glm::vec3 origin, glm::
         const glm::vec3 s = glm::vec3(value(material.tex_normal)) * 2.0f - 1.0f;
         glm::vec3 along = world * glm::vec3(tangent);
         along = glm::normalize(along - n * glm::dot(n, along));
-        const glm::vec3 across = glm::cross(n, along) * (v[0].tangent.w < 0 ? -1.0f : 1.0f);
+        const glm::vec3 across = glm::cross(n, along) * (v[0].tangent.w * glm::determinant(world) < 0 ? -1.0f : 1.0f);   // mirrored too
         const float k = material.normal_scale;
         n = glm::normalize(along * (s.x * k) + across * (s.y * k) + n * s.z);
     }

@@ -4,11 +4,11 @@ include(${CMAKE_SOURCE_DIR}/cmake/OptimisedDebug.cmake)
 # a module next to the importing file first and must find the stand-ins there.
 set(cpu_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_SOURCE_DIR}/src/base/shaders/pathfast.slang
-    ${CMAKE_SOURCE_DIR}/src/base/shaders/path_surface.slang
+    ${CMAKE_SOURCE_DIR}/src/base/shaders/path_surface.slang ${CMAKE_SOURCE_DIR}/src/base/shaders/lights.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/environment.slang
     ${CMAKE_CURRENT_SOURCE_DIR}/moving_hits.slang)
-add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang ${cpu_dir}/path_surface.slang
+add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/pathfast.slang ${cpu_dir}/path_surface.slang ${cpu_dir}/lights.slang
         ${cpu_dir}/raytrace.slang ${cpu_dir}/environment.slang ${cpu_dir}/moving_hits.slang
     COMMAND ${CMAKE_COMMAND} -E make_directory ${cpu_dir}
     COMMAND ${CMAKE_COMMAND} -E copy ${cpu_sources} ${cpu_dir}
@@ -33,7 +33,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 # its own: it uses the renderer's own environment.slang.
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
-foreach(name pathtrace path_surface realtime_frame realtime_paths realtime_compose denoise)
+foreach(name pathtrace path_surface lights realtime_frame realtime_paths realtime_compose denoise)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")
@@ -48,7 +48,7 @@ add_custom_command(OUTPUT ${realtime_copies}
 add_executable(realtime_on_cpu realtime_on_cpu.cpp)
 target_link_libraries(realtime_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuffer)
-vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_compose)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 foreach(name draw_gbuffer realtime_paths realtime_compose)

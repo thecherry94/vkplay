@@ -5,7 +5,7 @@
 #include "base/image.h"
 #include "base/pfm.h"
 
-// The image must be R16G16B16A16_SFLOAT or R32G32B32A32_SFLOAT, created with
+// The image must be R16G16B16A16_SFLOAT, R32G32B32A32_SFLOAT or B10G11R11_UFLOAT, created with
 // VK_IMAGE_USAGE_TRANSFER_SRC_BIT, and must not be in use by the GPU. `layout`
 // is the one it is in; it is put back. Blocks until done.
 bool hdr_read_back(Gpu& gpu, const GpuImage& image, VkImageLayout layout, FloatImage& out,

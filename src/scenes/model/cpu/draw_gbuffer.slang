@@ -45,7 +45,9 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= f->view.size.xy)) return;
     const float3 ahead = view_ray(id.xy, f->view), ray = normalize(ahead);
     moved_out[id.xy] = 0;
-    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9);
+    bool gave_up;
+    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9, gave_up);
+    if (gave_up) add_to(&f->counters->gave_up, 1);
     if (!hit.found) {
         light_out[id.xy] = 0;
         depth_out[id.xy] = 0;
@@ -63,6 +65,6 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     base_metal_out[id.xy] = o.base_metal;
     normal_out[id.xy] = o.normal;
     geometric_normal_out[id.xy] = o.geometric_normal;
-    rough_occlusion_out[id.xy] = round(o.rough_occlusion * 255) / 255;    // as the image stores it
+    rough_occlusion_out[id.xy] = o.rough_occlusion;
     motion_out[id.xy] = o.motion;
 }

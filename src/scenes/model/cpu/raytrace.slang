@@ -2,7 +2,7 @@
 // path tracer to C++: rays are followed here, through a tree that
 // path_on_cpu.cpp builds, instead of by the hardware. Same names, same rules:
 // camera rays pass the backs of one-sided parts, others do not; holes are
-// where the texture says.
+// where the texture says; and a ray that meets too many of them gives up.
 module raytrace;
 
 import scene_data;
@@ -34,6 +34,7 @@ struct CpuScene {
     CpuNode* nodes;
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
+    uint* rays;                 // counts them, unless it is 0
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -90,8 +91,13 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
     return m.base_color.a * sample_finest(m.textures.x, uv).a >= m.params.w;
 }
 
-Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any)
+static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
+
+Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up)
 {
+    if (cpu_scene.rays != nullptr) *cpu_scene.rays += 1;
+    gave_up = false;
+    uint candidates = 0;
     Hit hit = {};
     hit.t = t_max;
     const float3 inverse = 1 / direction;
@@ -117,12 +123,17 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             if (determinant == 0) continue;
             // Facing is that of the mesh, before any mirroring by its transform.
             const bool front = (determinant > 0) != ((triangle.ids.z & 4) != 0);
-            if (as_camera && !front && (triangle.ids.z & 2) == 0) continue;
             const float3 s = origin - triangle.corner.xyz;
             const float u = dot(s, p) / determinant;
             const float3 q = cross(s, triangle.edge1.xyz);
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
+            // The hardware asks about masked parts, and for the camera about every one.
+            if ((as_camera || (triangle.ids.z & 1) != 0) && ++candidates > MAX_CANDIDATES) {
+                gave_up = true;
+                return {};
+            }
+            if (as_camera && !front && (triangle.ids.z & 2) == 0) continue;
             if ((triangle.ids.z & 1) != 0 && !solid_at(data, triangle.ids.x, triangle.ids.y, float2(u, v))) continue;
             hit.found = true;
             hit.instance = triangle.ids.x;
@@ -139,19 +150,25 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                                 float t_min, float t_max, out bool gave_up)
 {
-    gave_up = false;
-    return search(data, origin, direction, t_min, t_max, false, true).found;
+    return search(data, origin, direction, t_min, t_max, false, true, gave_up).found || gave_up;
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up, out float found_at)
+{
+    const Hit hit = search(data, origin, direction, t_min, t_max, false, true, gave_up);
+    found_at = gave_up ? t_max : hit.t;
+    return hit.found || gave_up;
 }
 
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                                  float t_min, float t_max, out bool gave_up)
 {
-    gave_up = false;
-    return search(data, origin, direction, t_min, t_max, false, false);
+    return search(data, origin, direction, t_min, t_max, false, false, gave_up);
 }
 
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                       float t_min, float t_max)
+                       float t_min, float t_max, out bool gave_up)
 {
-    return search(data, origin, direction, t_min, t_max, true, false);
+    return search(data, origin, direction, t_min, t_max, true, false, gave_up);
 }

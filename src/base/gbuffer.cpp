@@ -173,6 +173,10 @@ bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
         });
     }
     bindings.insert(bindings.end(), more.begin(), more.end());
+    if (bindings.size() > kMostPushDescriptors) {
+        log_error("{} images and buffers for one pass, but only {} can be relied on", bindings.size(), kMostPushDescriptors);
+        return false;
+    }
     const VkDescriptorSetLayoutCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,

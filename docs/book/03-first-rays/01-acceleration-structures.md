@@ -180,7 +180,8 @@ can take every other program's picture with it. What changed:
 
 - The test sends 1024 rays at a time, waits at most 3 seconds, prints
   the GPU time of each portion, and stops at the first sign of trouble.
-- A ray may stop at masked parts at most 4096 times. That does not limit
+- A ray may stop at masked parts at most 4096 times, and whoever sent it is
+  told: such a ray has found nothing, but that is not the sky. That does not limit
   the search among solid triangles, which happens inside the hardware.
 - Breakages that lead to wrong addresses are tried on the CPU only.
 

@@ -60,7 +60,9 @@ itself moves, only the part of its movement along its normal counts: a mirror
 that slides within its own plane shows the same picture, one that comes
 nearer by 1 cm brings the image nearer by 2. The movement of the things *seen* in a
 mirror is not known to us. Their history is found where a still thing's
-would be, and refused if it does not fit.
+would be, and refused if it does not fit. In water and other smooth surfaces
+that costs little: colour, glow and sun of what they show are new in every
+frame, and only the rest of its light comes from the past.
 
 **The reference starts again.** Its sum is only right if every sample shows
 the same scene. As soon as one matrix has changed, the sum is thrown away.
@@ -70,8 +72,14 @@ That is why a finished picture of a moving scene needs the clock held:
 **What still has no motion.** The shadow of a moving thing glides over a floor
 that stands still. The floor's own past is found, and in the upscaler's
 history it says "lit". Only the comparison with the neighbours' new colours
-corrects that. The light of a moving lamp has the same problem, and such
-lamps are still found by chance only.
+corrects that. The light of a moving lamp has the same problem.
+
+**Lamps that move** are not chosen on purpose. The [list of
+lamps](../05-real-time/06-choosing-lamps.md) holds their corners as places in the world and is made once, so
+a lamp that has moved on would still be aimed at where it was. We leave out
+everything that can move. Nothing else is needed: whoever hits a lamp that is
+not in the list counts all of its light. Such lamps are found by chance, and
+are as noisy as all lamps were before there was a list.
 
 ## In our code
 
@@ -91,6 +99,8 @@ The upscaler asks whether something stood in front:
 The denoiser does the same with planes, and follows mirror images:
 
 {{code: src/base/shaders/denoise.slang#same-surface}}
+
+{{code: src/base/shaders/denoise.slang#mirror-history}}
 
 {{code: src/base/shaders/denoise.slang#mirror-motion}}
 
@@ -124,7 +134,8 @@ exactly, with a post and a floor that move:
 | `taa_on_cpu`: noise left inside a post that goes away | 4.6 % | 11.9 % (105) |
 | `taa_on_cpu`: whole picture, a post slides past, in steps of 255 | 5.4 | 8.5 (108) |
 | `denoiser_on_cpu`: noise left on a post that goes away, in units of light | 0.12 | 1.73 (106) |
-| `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.21 | 0.42 (106) |
+| `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
+| `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
 
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the
@@ -138,6 +149,7 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 | 106 | the denoiser ignores it | `denoiser_on_cpu`, `moving_cpu_frames_106` |
 | 107 | the reference goes on adding up | `moving_gpu_sum_107` |
 | 108 | motion vectors with the wrong sign | `taa_on_cpu`, `moving_cpu_frames_108` |
+| 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
 
 GAP: our upscaler, DLSS and Ray Reconstruction on the moving scene (`taa_things_*`,
 `moving_gpu_dlss`, `moving_gpu_reconstruction`), and what the seventh image
@@ -160,7 +172,31 @@ moving four times as fast.
 
 **Half a mirror.** The first draft moved the mirrored image with the mirror's
 own movement, as if it were painted on. In the floor that sinks, that
-leaves an error of 0.24; doubling the part along the normal gives 0.21.
+left an error of 0.24; doubling the part along the normal gave 0.21. (With
+the denoiser as it was then.)
+
+**One image too many.** The denoiser gets its images as push descriptors, and
+Vulkan promises only 32 of those. It had 26 of its own beside the 6 of the
+G-buffer: exactly 32. `moved` was the thirty-third. The compiler does not count, and no
+test without a GPU can notice. It was found by reading, before the first run.
+Now `moved` shares its number with an image that only later passes read, and
+the program counts.
+
+**Light from an empty place.** The list of lamps and the things that move were
+built at the same time, each without the other. Put together without a further
+thought, they gave a picture of two lamps, one of which had slid away, with
+35 % too much light. Rays were aimed at the place where that lamp had been,
+found nothing in the way, and brought its light. Others met the lamp by chance
+where it was now, and brought it again, a little weaker, because somebody
+seemed to be aiming at it already.
+
+**Stripes in the wrong direction.** Water that sinks takes its picture along,
+twice as far. The test for that said that the correction made things worse:
+an error of 0.112 with it, 0.076 without. The world of that test has upright
+stripes on the wall, and the picture moves up and down, along them. A wrong
+place costs nothing there, and the right one lies between two pixels, where
+reading blurs a little. With stripes that lie, across the movement, it is 0.18
+with the correction and 0.46 without.
 
 ## Further reading
 

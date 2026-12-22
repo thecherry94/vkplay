@@ -46,8 +46,8 @@ void cs_hits(uint3 id : SV_DispatchThreadID)
     Answer second = answer(compact_surface(hits.scene, hits.triangles, hits.first_triangles, hit, 0, a.direction.xyz,
                                            hits.cones != 0, hits.moves != 0, cone));
     // How fine the texture lies: once worked out from the corners in the world, once as the renderer does it.
-    CompactPoint c = compact_point(hits.triangles[hits.first_triangles[a.instance] + a.triangle], a.bary);
-    if (hits.moves != 0) place(c, hits.scene.instances + a.instance);
+    const CompactPoint c = compact_point(hits.triangles[hits.first_triangles[a.instance] + a.triangle], a.bary, hits.moves != 0,
+                                         hits.scene.instances + a.instance);
     second.emission.w = c.density;
     const Instance i = load_instance(hits.scene.instances + a.instance);
     const Vertex v0 = load_corner(hits.scene, i, 3 * a.triangle), v1 = load_corner(hits.scene, i, 3 * a.triangle + 1),

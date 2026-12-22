@@ -73,6 +73,8 @@ void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hd
 // recording time (push descriptors): bindings 0 to 4 the G-buffer, 5 the HDR
 // image as a storage image. `more` adds the pass's own, from 6 on.
 constexpr uint32_t kGBufferHdrBinding = 5, kGBufferFirstFreeBinding = 6;
+// So many of them a set may have on every device (maxPushDescriptors).
+constexpr uint32_t kMostPushDescriptors = 32;
 bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
                                std::span<const VkDescriptorSetLayoutBinding> more = {});
 void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer,

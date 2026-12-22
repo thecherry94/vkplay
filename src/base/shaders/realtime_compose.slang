@@ -4,7 +4,9 @@
 import environment;
 import gbuffer;
 import material_split;
+import mirrors;
 import pbr;
+import random;
 import realtime_frame;
 
 struct ComposePush {
@@ -18,6 +20,68 @@ struct ComposePush {
 [[vk::binding(12, 1)]] Texture2D<float> sun_image;
 [[vk::binding(13, 1)]] Texture2D<float4> history_image;     // base/denoiser.h: number of frames in alpha
 [[vk::binding(14, 1)]] [[vk::image_format("rgba32f")]] RWTexture2D<float4> sum_image;
+
+// What smooth mirrors show, from realtime_paths.slang.
+[[vk::binding(15, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_place;
+[[vk::binding(17, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_color;
+[[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
+
+float3 seen_in_mirror(uint2 pixel)
+{
+    return mirror_direct[pixel].rgb + specular_image.Load(int3(int2(pixel), 0)).rgb * mirror_color[pixel].rgb;
+}
+
+// book-begin: mirror-blur
+// The exact mirror picture is too sharp: a surface mirrors through tiny
+// facets that lean a little to all sides, a few of them a lot, and a neon sign
+// is bright enough to be seen by way of those. Where each facet looks,
+// a neighbouring pixel has looked already. So the light is collected there
+// instead of by more rays: the mirrored thing's image lies behind the mirror,
+// and the leaning facet sees it shifted.
+// How much the surface bulges here, per metre: 1 / radius for a ball.
+float bulge(int2 pixel, ViewRays view)
+{
+    float sum = 0;
+    for (int i = 0; i < 2; ++i) {
+        const int2 step = i == 0 ? int2(3, 0) : int2(0, 3), a = pixel - step, b = pixel + step;
+        if (any(a < 0) || any(b >= int2(view.size.xy))) continue;
+        const GSurface from = load_surface(uint2(a), view), to = load_surface(uint2(b), view);
+        if (!from.exists || !to.exists) continue;
+        const float3 along = to.position - from.position;
+        sum += dot(to.surface.n - from.surface.n, along) / max(dot(along, along), 1e-8);
+    }
+    return max(sum * 0.5, 0);
+}
+
+float3 blurred_in_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
+{
+    const ViewRays view = f->paths.view;
+    const uint count = uint(f->paths.limits.z);
+    if (count == 0) return seen_in_mirror(pixel);
+    Random random = random_start(pixel, f->options.x ^ 0x2f6b1d3u);
+    const float2 start = float2(random_next(random), random_next(random));
+    // A bulging mirror shows things smaller, as if they stood closer behind it.
+    const float way = mirror_place[pixel].w, thing = way / (1 + 2 * bulge(int2(pixel), view) * way);
+    float3 sum = 0;
+    float total = 0;
+    for (uint i = 0; i < min(count, 64); ++i) {
+        const float2 u = float2(frac(start.x + i * 0.618034), (i + start.y) / count);
+        const float3 h = facet_normal(g.surface, v, u);
+        const float3 towards = reflect(reflect(-v, h), g.surface.n);        // the facet's view, folded back through the mirror
+        const float3 image = g.position - view.camera.xyz + towards * thing;
+        const float ahead = dot(image, view.ahead.xyz);
+        if (!(ahead > 0)) continue;
+        const float3 off = image / ahead - view.forward.xyz;
+        const float2 at = float2(dot(off, view.right.xyz) / dot(view.right.xyz, view.right.xyz), dot(off, view.down.xyz) / dot(view.down.xyz, view.down.xyz));
+        const float2 place = (at + 1) * 0.5 * float2(view.size.xy);
+        if (!all(place >= 0) || !all(place < float2(view.size.xy))) continue;
+        if (!(mirror_place[uint2(place)].w > 0)) continue;
+        sum += seen_in_mirror(uint2(place));
+        total += 1;
+    }
+    return total > 0 ? sum / total : seen_in_mirror(pixel);
+}
+// book-end: mirror-blur
 
 // The numbers are those of "view" in model_scene.cpp. Views 9 to 11 show the
 // parts before the filter: base/realtime_paths.cpp then hands over those.
@@ -49,11 +113,14 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     } else {
         const int3 at = int3(int2(pixel), 0);
         const float4 diffuse = diffuse_image.Load(at), specular = specular_image.Load(at);
-        const float visible = sun_image.Load(at);
+        const float visible = saturate(sun_image.Load(at));     // negative: how far away the thing in front of it is
         const float3 v = normalize(f->paths.view.camera.xyz - g.position), l = f->paths.to_sun.xyz;
         const MaterialShares shares = material_shares(g.surface, v);
+        // In a mirror stands a surface with a colour and a light of its own.
+        float3 mirrored = specular.rgb;
+        if (mirror_place[pixel].w > 0) mirrored = blurred_in_mirror(pixel, g, v, f);
         light = lit[pixel].rgb;
-        light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + specular.rgb * shares.specular;
+        light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored * shares.specular;
         light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1));
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }

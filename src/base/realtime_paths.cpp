@@ -7,6 +7,7 @@
 #include "base/vk_util.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -29,7 +30,13 @@ struct Counters {
 
 // Bindings after the G-buffer's, in both shaders.
 constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, kDiffuseIn = 10, kSpecularIn = 11, kSunIn = 12,
-                   kHistoryIn = 13, kSum = 14;
+                   kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18;
+
+std::array<GpuImage*, 9> signal_images(LightSignals& s)
+{
+    return {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &s.mirror_place, &s.mirror_normals, &s.mirror_color,
+            &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals};
+}
 
 void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
 {
@@ -47,16 +54,20 @@ void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
 }
 
 // The pipeline for these features, or the plain one if it cannot be had.
-VkPipeline trace_pipeline(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
+struct TracePipelines {
+    VkPipeline paths, mirrors;
+};
+TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
 {
-    const auto [entry, added] = paths.trace.try_emplace(features, VkPipeline{VK_NULL_HANDLE});
-    if (added && !compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", paths.layout, entry->second, features)) {
-        log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
-        entry->second = VK_NULL_HANDLE;
+    if (!paths.trace.contains(features)) {
+        VkPipeline &trace = paths.trace[features], &mirrors = paths.mirrors[features];
+        if (!compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", paths.layout, trace, features) ||
+            !compute_pipeline_create(gpu, "realtime_paths.spv", "cs_mirrors", paths.layout, mirrors, features)) {
+            log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
+        }
     }
-    if (entry->second) return entry->second;
-    features = 0;
-    return paths.trace[0];
+    if (!paths.trace[features] || !paths.mirrors[features]) features = 0;
+    return {paths.trace[features], paths.mirrors[features]};
 }
 
 }   // namespace
@@ -66,7 +77,9 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 {
     const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
-    while (s.bounces > 1 && pixels * realtime_rays(s.bounces, s.later_sky_rays) > kMaxPathRaysPerFrame) --s.bounces;
+    s.light_candidates = std::min(s.light_candidates, kMaxLightCandidates);
+    s.later_candidates = std::min(s.later_candidates, kMaxLightCandidates);
+    while (s.bounces > 1 && pixels * realtime_rays(s) > kMaxPathRaysPerFrame) --s.bounces;
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
     return s;
 }
@@ -74,7 +87,7 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& settings)
 {
     const RealtimeSettings s = realtime_settings_checked(settings, extent);
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces));
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * realtime_segments(s));
     const uint32_t most = static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : 8);   // whole groups of 8x8
     std::vector<PathBand> bands;
     for (uint32_t row = 0; row < extent.height; row += most) bands.push_back({row, std::min(most, extent.height - row), 0});
@@ -85,8 +98,8 @@ std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& 
 bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePaths& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = kWorld; i <= kSum; ++i) {
-        const bool written = (i >= kDiffuseOut && i <= kSunOut) || i == kSum;
+    for (uint32_t i = kWorld; i <= kMirrorDirect; ++i) {
+        const bool written = (i >= kDiffuseOut && i <= kSunOut) || i >= kSum;
         bindings.push_back({
             .binding = i,
             .descriptorType = i == kWorld ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
@@ -110,20 +123,24 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
         }
     }
     return compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", out.layout, out.trace[0]) &&
+           compute_pipeline_create(gpu, "realtime_paths.spv", "cs_mirrors", out.layout, out.mirrors[0]) &&
            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_compose", out.layout, out.compose);
 }
 
 bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths)
 {
-    LightSignals& s = paths.signals;
-    for (GpuImage* image : {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &paths.sum}) image_destroy(gpu, *image);
+    for (GpuImage* image : signal_images(paths.signals)) image_destroy(gpu, *image);
+    image_destroy(gpu, paths.sum);
     paths.fresh = true;
     paths.in_sum = 0;
     if (extent.width == 0) return true;
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    return image_create(gpu, {.extent = extent, .format = kHdrFormat, .usage = usage}, s.diffuse_light) &&
-           image_create(gpu, {.extent = extent, .format = kHdrFormat, .usage = usage}, s.specular_light) &&
-           image_create(gpu, {.extent = extent, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, s.sun_visibility);
+    bool ok = true;
+    for (GpuImage* image : signal_images(paths.signals)) {
+        const VkFormat format = image == &paths.signals.sun_visibility ? VK_FORMAT_R32_SFLOAT : kHdrFormat;
+        ok = ok && image_create(gpu, {.extent = extent, .format = format, .usage = usage}, *image);
+    }
+    return ok;
 }
 
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
@@ -134,14 +151,16 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
         buffer_destroy(gpu, paths.counters[i]);
     }
     if (paths.dropped + paths.gave_up > 0) log_info("real-time paths: {} paths dropped, {} rays cut off", paths.dropped, paths.gave_up);
-    for (const auto& [features, pipeline] : paths.trace) {
-        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    for (const auto* pipelines : {&paths.trace, &paths.mirrors}) {
+        for (const auto& [features, pipeline] : *pipelines) {
+            if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+        }
     }
     if (paths.compose) vkDestroyPipeline(gpu.device, paths.compose, nullptr);
     if (paths.layout) vkDestroyPipelineLayout(gpu.device, paths.layout, nullptr);
     if (paths.set_layout) vkDestroyDescriptorSetLayout(gpu.device, paths.set_layout, nullptr);
-    LightSignals& s = paths.signals;
-    for (GpuImage* image : {&s.diffuse_light, &s.specular_light, &s.sun_visibility, &paths.sum}) image_destroy(gpu, *image);
+    for (GpuImage* image : signal_images(paths.signals)) image_destroy(gpu, *image);
+    image_destroy(gpu, paths.sum);
     paths = {};
 }
 
@@ -150,13 +169,17 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
                          uint32_t frame, const RealtimeSettings& settings)
 {
-    const LightSignals& out = paths.signals;
+    LightSignals& out = paths.signals;
+    std::swap(out.mirror_place, out.past_mirror_place);
+    std::swap(out.mirror_normals, out.past_mirror_normals);
     const VkExtent2D extent = out.diffuse_light.extent;
-    const RealtimeSettings s = realtime_settings_checked(settings, extent);
+    RealtimeSettings s = realtime_settings_checked(settings, extent);
+    if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;
     collect_counters(gpu, paths, slot);
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
                                       scene.moves && s.mistake != kBreakNotPlaced) & kFastInShader;
-    const VkPipeline trace = trace_pipeline(gpu, paths, features);
+    if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
+    const TracePipelines trace = trace_pipelines(gpu, paths, features);
 
     RealtimeFrame data = {
         .paths =
@@ -164,7 +187,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .view = view,
                 .light = light,
                 .options = {s.bounces, s.seed, s.mistake, 0},
-                .limits = {s.most_light, static_cast<float>(features), 0.0f, 0.0f},
+                .limits = {s.most_light, static_cast<float>(features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                 .vertices = scene.vertices,
                 .indices = scene.indices,
                 .instances = scene.instances,
@@ -173,14 +196,16 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .environment = scene.environment,
                 .triangles = scene.triangles,
                 .first_triangles = scene.first_triangles,
+                .lights = scene.lights,
             },
-        .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, 0},
+        .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
     };
+    data.paths.lights.candidates = s.light_candidates;
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
 
     // The previous frame's passes must have finished with the images.
     if (paths.fresh) {
-        for (const GpuImage* image : {&out.diffuse_light, &out.specular_light, &out.sun_visibility}) image_to_general(cmd, *image);
+        for (const GpuImage* image : signal_images(out)) image_to_general(cmd, *image);
         paths.fresh = false;
     }
     compute_barrier(cmd);
@@ -199,15 +224,19 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr, {&world, 1});
-    const PassImage images[] = {{kDiffuseOut, &out.diffuse_light, true}, {kSpecularOut, &out.specular_light, true}, {kSunOut, &out.sun_visibility, true}};
+    const PassImage images[] = {{kDiffuseOut, &out.diffuse_light, true}, {kSpecularOut, &out.specular_light, true}, {kSunOut, &out.sun_visibility, true},
+                                {kMirrorPlace, &out.mirror_place, true}, {kMirrorNormals, &out.mirror_normals, true},
+                                {kMirrorColor, &out.mirror_color, true}, {kMirrorDirect, &out.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, trace);
     // In portions, so that the GPU can be interrupted. They write different
-    // rows and need not wait for each other.
-    for (const PathBand& band : realtime_bands(extent, s)) {
-        const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};
-        vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-        vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+    // rows, and the two shaders different pixels: none has to wait.
+    for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        for (const PathBand& band : realtime_bands(extent, s)) {
+            const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};
+            vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+        }
     }
     compute_barrier(cmd);
 
@@ -256,7 +285,9 @@ bool realtime_compose(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint3
     const FilteredLight shown = raw ? unfiltered(paths) : light;
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr);
     const PassImage images[] = {{kDiffuseIn, shown.diffuse}, {kSpecularIn, view == 17 ? &paths.signals.specular_light : shown.specular},
-                                {kSunIn, shown.sun}, {kHistoryIn, light.history}, {kSum, &paths.sum, true}};
+                                {kSunIn, shown.sun}, {kHistoryIn, light.history}, {kSum, &paths.sum, true},
+                                {kMirrorPlace, &paths.signals.mirror_place, true}, {kMirrorColor, &paths.signals.mirror_color, true},
+                                {kMirrorDirect, &paths.signals.mirror_direct, true}};
     pass_images_push(cmd, paths.layout, images);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.compose);
     const VkDeviceAddress push = buffer_address(gpu, paths.frames[slot]);

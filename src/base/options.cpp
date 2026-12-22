@@ -70,6 +70,12 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--screenshot") {
             if (!value(v)) return result;
             o.screenshot_path = v;
+        } else if (arg == "--record") {
+            if (!value(v)) return result;
+            if (!parse_uint(v, o.record) || o.record == 0) {
+                result.error = "invalid --record value '" + std::string(v) + "' (expected a number of frames)";
+                return result;
+            }
         } else if (arg == "--benchmark") {
             if (!value(v)) return result;
             o.benchmark_path = v;
@@ -134,6 +140,9 @@ ParseResult parse_options(std::span<const char* const> args)
                 return result;
             }
             o.path = v;
+        } else if (arg == "--flight") {
+            if (!value(v)) return result;
+            o.flight = v;
         } else if (arg == "--gpu") {
             if (!value(v)) return result;
             o.gpu = v;
@@ -169,6 +178,10 @@ ParseResult parse_options(std::span<const char* const> args)
         result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
     } else if (!o.path.empty() && o.screenshot_path.empty() && o.benchmark_path.empty()) {
         result.error = "--path needs --screenshot or --benchmark";
+    } else if (!o.flight.empty() && (!o.path.empty() || o.selftest || o.pace_frames > 0)) {
+        result.error = "--flight cannot be combined with --path, --selftest or --pace";
+    } else if (o.record > 0 && o.screenshot_path.empty()) {
+        result.error = "--record needs --screenshot";
     }
     return result;
 }
@@ -186,8 +199,10 @@ const char* usage_text()
            "  --environment <file> photograph of the surroundings (.hdr, 2:1) that lights the scene in\n"
            "                       the path tracer (--set renderer=1); without it, a computed sky\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"
+           "                       auto_exposure (0/1), bloom (share of light a lens scatters, 0.05),\n"
            "                       tonemapper (0-2), view (0-8), culling, depth_first (0/1), sun_azimuth,\n"
-           "                       sun_elevation, sun_strength, sun_size, shadow_rays, upscaler\n"
+           "                       sun_elevation, sun_strength, sun_size, shadow_rays, night (0/1) with\n"
+           "                       clouds (0-1), city, city_azimuth, stars and moon; upscaler\n"
            "                       (0 none, 1 our own anti-aliasing, 2 DLSS), scale (0.25-1: size of\n"
            "                       the picture before upscaling), mip_bias; how it is loaded:\n"
            "                       compress_textures (0/1); renderer=1, the\n"
@@ -198,6 +213,8 @@ const char* usage_text()
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
            "                       (<file>.pfm: the light itself, in linear floating point)\n"
+           "  --record <n>         a picture of each of the last n frames of a screenshot run:\n"
+           "                       shot.png becomes shot_0057.png and so on (frames count from 0)\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
            "                       measured by the benchmark (default 300)\n"
            "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"
@@ -205,6 +222,9 @@ const char* usage_text()
            "  --camera <x,y,z,yaw,pitch>\n"
            "                       start the camera here instead of the scene's own pose: position\n"
            "                       in metres, angles in degrees (yaw turns left, pitch looks up)\n"
+           "  --flight <file>      fly the camera along the places in this file, one per line: seconds\n"
+           "                       x y z yaw pitch. In a window it repeats until a key or the right\n"
+           "                       mouse button takes over; F2 starts it again\n"
            "  --path <rule>        move the camera by the same amount in every frame of a screenshot\n"
            "                       or benchmark: move:x,y,z (metres), turn:degrees,\n"
            "                       orbit:degrees[,distance] around a point that far ahead (default 5);\n"

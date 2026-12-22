@@ -82,6 +82,36 @@ reference may not do it. Only values above a billion are refused, as damage.
 The scene's own sun has to be switched off with such a photograph, or there
 are two.
 
+**A night that is calculated.** With `night=1` the picture is not a
+photograph and not the formula of the day, but a night over a city: deep blue
+above, a warm glow of street lamps along the horizon, brightest where the
+centre lies, and on request clouds and stars. Real nights are about a million
+times darker than days. Ours is only a hundred times darker, so that it goes
+together with signs and lamps whose light is about 1.
+
+Clouds are smooth noise laid on a flat layer above us, finer and weaker noise
+on top of it, and the city lights them from below. So a cloudy sky over a city
+is brighter than a clear one: ours by a factor of 4.5, more than 45 degrees up. Towards the
+horizon the noise becomes finer than a texel. There it is replaced by its
+mean, or it would glitter.
+
+Stars are points, and a point does not fit into a table of texels. Each is
+drawn as a soft spot two texels wide, measured in angles, so that it is round
+straight above as well, where texels are narrow slivers. With stars the picture
+has 2048 texels in a row instead of 1024.
+
+It all goes through the same tables as a photograph. The path tracer does not
+know that it is night, and nothing about choosing directions had to be proven
+again.
+
+{{figure: figures/04-night-sky.png}}
+
+The figure needs no renderer: `test_night_sky <folder>` calculates it.
+
+**The moon is the sun.** The scene has one strong light far away, with a
+direction, a size and a colour. By night the moon takes its place: cooler and
+some fifty times weaker.
+
 **Files are not trusted.** `stb_image` reads the file, but carries on with
 zeros when it ends early: a file cut in half would load with a black lower
 half. We hand it the bytes through a function that notices when more is
@@ -114,6 +144,19 @@ The lookup and the choice of a direction, in the shader:
 The computed sky, so that both renderers show the same one:
 
 {{code: src/base/environment.cpp#sky}}
+
+The night: the clear sky, and the clouds before it.
+
+{{code: src/base/night_sky.cpp#night}}
+
+{{code: src/base/night_sky.cpp#stars}}
+
+The simple renderer does not follow paths and cannot sum up a picture for
+every pixel. Mirrors read the picture; for the wide view of a matt surface
+three colours stand in, chosen so that a floor, a ceiling and a wall get
+exactly the light the picture gives them:
+
+{{code: src/base/night_sky.cpp#colours}}
 
 ## Checking it
 
@@ -162,6 +205,14 @@ a rough number, since it depends on how often the sun happened to be hit.
 formula, at the lower edge of the soft horizon, and holds the same light to
 about 1 part in 100 000. The formula exists in the shader and in C++; the test
 compares the two texts character by character.
+
+**The night.** `night_sky` checks what makes it one: at most 3 % of the day's
+light above, blue above, warm and at least three times as bright at the
+horizon, brightest where the city is, brighter with every cloud, no stars
+through closed clouds or below the horizon, no seam behind us. The starry sky
+and the cloudy one also go through all tests of the tables: 0.106639 ± 0.000007
+estimated for 0.106639. The three colours are within 0.1 % of a sum over
+320 000 directions.
 
 **Files.** Two small files, cut off at every possible length: all refused. Of
 3000 damaged ones, 1650 could still be read, and lookups in them stayed
@@ -220,6 +271,14 @@ zero left over by rounding. Removing it broke no test, so we wrote one with
 an item of weight zero waits, the large items together have a whole slot to
 give, and rounding errors are a million times smaller than that. The special
 case is gone, the test stayed. It fails when the table is built wrongly.
+
+**Noise blamed on the stars.** A test compared two calculations of metal balls
+under the night sky, with different random numbers, and they disagreed by five
+times what was expected. The stars were the first suspect: small, bright, and
+new. Measured one by one, clouds gave an error of 1.2, stars 1.0, the moon 8.8.
+Moonlight thrown onto the floor by rough metal is found by chance only, and
+sunlight would be just the same. The metal is now tested without a moon, and
+the moon in a scene without metal.
 
 ## Further reading
 

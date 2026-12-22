@@ -8,6 +8,7 @@
 #include "base/model.h"
 #include "base/moving.h"
 #include "base/tests/cpu_shader.h"
+#include "base/texture_bake.h"
 
 #include <glm/glm.hpp>
 
@@ -34,6 +35,7 @@ struct CpuScene {
     const CpuNode* nodes;
     const CpuTriangle* triangles;
     const CpuTexture* textures;
+    uint32_t* rays = nullptr;       // counts them, if it is there
 };
 
 struct Scene {
@@ -84,27 +86,6 @@ inline float linear(uint8_t stored, bool srgb)
     const float s = static_cast<float>(stored) / 255.0f;
     if (!srgb) return s;
     return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
-}
-
-// Each mip level behind the one before, every texel the mean of four.
-inline void add_mip_levels(std::vector<glm::vec4>& texels, uint32_t width, uint32_t height)
-{
-    size_t from = 0;
-    while (width > 1 || height > 1) {
-        const uint32_t w = std::max(width / 2, 1u), h = std::max(height / 2, 1u);
-        const size_t to = texels.size();
-        for (uint32_t y = 0; y < h; ++y) {
-            for (uint32_t x = 0; x < w; ++x) {
-                const auto at = [&](uint32_t i, uint32_t k) {
-                    return texels[from + size_t{std::min(2 * y + k, height - 1)} * width + std::min(2 * x + i, width - 1)];
-                };
-                texels.push_back((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) * 0.25f);
-            }
-        }
-        from = to;
-        width = w;
-        height = h;
-    }
 }
 
 // All light of the sky, as luminance: what Environment::params.x is.
@@ -158,21 +139,25 @@ inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
 
 inline bool load(const char* file, Scene& scene)
 {
-    if (!model_load(file, scene.data)) return false;
+    // What the GPU gets: compressed, and with mip levels that keep more than the mean.
+    if (!model_load(file, scene.data, {.bake = true, .cache = VKPLAY_TEXTURE_CACHE})) return false;
     const ModelData& data = scene.data;
     std::vector<uint32_t> numbers;
     scene.texels.push_back({glm::vec4(1)});
     std::vector<glm::uvec4> sizes = {{1, 1, 1, 0}};
     for (const TextureData& t : data.textures) {
-        std::vector<glm::vec4> texels(static_cast<size_t>(t.width) * t.height);
-        for (size_t i = 0; i < texels.size(); ++i) {
-            const uint8_t* p = &t.rgba[4 * i];
-            texels[i] = {linear(p[0], t.srgb), linear(p[1], t.srgb), linear(p[2], t.srgb), linear(p[3], false)};
+        std::vector<glm::vec4> texels;             // one mip level behind the other
+        for (size_t level = 0; level < t.baked.levels.size(); ++level) {
+            const std::vector<uint8_t> rgba = texture_decode(t.baked, level);
+            for (size_t i = 0; i < rgba.size(); i += 4) {
+                const uint8_t* p = &rgba[i];
+                texels.push_back({linear(p[0], t.srgb), linear(p[1], t.srgb), linear(p[2], t.srgb), linear(p[3], false)});
+            }
         }
         const auto mode = [](SamplerDesc::Wrap wrap) { return static_cast<uint32_t>(wrap); };
         numbers.push_back(static_cast<uint32_t>(sizes.size()));
-        sizes.push_back({t.width, t.height, t.sampler.nearest ? 1 : 0, mode(t.sampler.u) + 4 * mode(t.sampler.v)});
-        add_mip_levels(texels, t.width, t.height);
+        const TextureLevel& first = t.baked.levels[0];
+        sizes.push_back({first.width, first.height, t.sampler.nearest ? 1 : 0, mode(t.sampler.u) + 4 * mode(t.sampler.v)});
         scene.texels.push_back(std::move(texels));
     }
     for (size_t i = 0; i < sizes.size(); ++i) scene.textures.push_back({scene.texels[i].data(), sizes[i]});

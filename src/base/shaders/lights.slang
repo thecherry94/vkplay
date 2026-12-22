@@ -1,0 +1,153 @@
+// Choosing a point on something that glows, for a surface that wants to know
+// how much light comes from there. base/light_list.h makes the list and checks
+// it. Tracing the ray to the point is up to the caller; for the path tracers
+// see lamp_light in pathtrace.slang.
+module lights;
+
+import path_surface;
+import pbr;
+import random;
+import raytrace;
+import scene_data;
+import sun_ray;         // leaving_offset
+
+// Must match base/light_list.h.
+public struct LightTriangle {
+    public float3 corner;
+    public float density;       // chance of being chosen, per square metre
+    public float3 edge1;
+    public uint instance;
+    public float3 edge2;
+    public uint triangle;
+    public float3 light;        // what it sends out, averaged over it
+    public uint flags;
+};
+public struct LightSlot {
+    public float own;
+    public uint other;
+};
+public struct LightListRef {
+    public LightTriangle* lights;
+    public LightSlot* table;
+    public uint* first;         // per instance: its first triangle in `lights`
+    public uint count;
+    public uint candidates;     // 0: nobody chooses, lamps are found by chance
+};
+static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4;
+static const uint kNoLight = 0xffffffff;
+static const uint MAX_LIGHT_CANDIDATES = 32;   // kMaxLightCandidates
+// Both sides of a surface glow, as a bounce finds it. But the back of a
+// material that is not made to be seen from behind is mostly the inside of a
+// closed lamp, and hidden. So it is kept more rarely, but it is kept.
+static const float BEHIND = 0.05;
+
+// Deliberate mistakes (--set break=N) of this file and of those who use it.
+// Wrong arithmetic only, as in pathtrace.slang.
+public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83;
+
+// book-begin: solid-angle
+// From "per square metre of the lamp" to "per solid angle seen from here", in
+// which directions are counted: a square metre far away or seen from the side
+// covers fewer directions, so each of them is the likelier.
+float per_solid_angle(float density, float3 to_light, float3 light_normal, uint mistake)
+{
+    const float distance2 = dot(to_light, to_light);
+    const float cosine = abs(dot(light_normal, to_light)) / sqrt(distance2);
+    if (!(cosine > 1e-6)) return 0;
+    return density * distance2 / (mistake == kLampAngleIgnored ? 1 : cosine);
+}
+// book-end: solid-angle
+
+float claimed_density(LightListRef list, LightTriangle t, uint mistake)
+{
+    if (mistake != kLampsAllAlike) return t.density;
+    return t.density > 0 ? 2 / (float(list.count) * length(cross(t.edge1, t.edge2))) : 0;
+}
+
+uint tries(LightListRef list) { return min(list.candidates, MAX_LIGHT_CANDIDATES); }
+
+// How well choose_light finds what a ray from `origin` hit at `p`, for
+// weighing it against that ray: the chance per solid angle that it looks at
+// this point, times the number of points it looks at. 0 if it never does.
+// Weights may be any numbers, as long as both sides use the same ones.
+public float light_claim(LightListRef list, Hit hit, PathSurface p, float3 origin, uint mistake)
+{
+    const uint first = list.first[hit.instance];
+    if (first == kNoLight) return 0;
+    const LightTriangle t = list.lights[first + hit.triangle];
+    return tries(list) * per_solid_angle(claimed_density(list, t, mistake), p.position - origin, p.geometric_normal, mistake);
+}
+
+public struct ChosenLight {
+    public float3 direction;    // of length 1
+    public float3 ray;          // from the surface to just before the lamp: nothing may be between 0 and 1 times this
+    public float3 light;        // what arrives if nothing is, times the cosine, divided by the chance. Still to be scattered: brdf()
+    public float claim;         // light_claim for this point
+};
+
+// What glows at this point. Holes do not.
+float3 light_at(SceneRef scene, LightTriangle t, float2 bary)
+{
+    if ((t.flags & kVaries) == 0) return t.light;
+    const float3 weights = float3(1 - bary.x - bary.y, bary);
+    float2 uv = 0;
+    for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(scene, t.instance, 3 * t.triangle + i);
+    const Material m = load_material(scene.materials + (scene.instances[t.instance].material_flags & 0xffffff));
+    if (m.params.w > 0 && m.base_color.a * sample_finest(m.textures.x, uv).a < m.params.w) return 0;
+    return m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
+}
+
+// book-begin: choose
+// Looks at `candidates` points on lamps, drawn from the table, and keeps one:
+// each as likely as the light it would bring if nothing were in the way. What
+// is kept stands for all, so it is weighted by their mean. `target` may be any
+// number that is above 0 wherever light can come from; the better it foretells
+// the light, the less noise. (Talbot et al., "Importance Resampling for Global
+// Illumination", 2005.) p.surface as seen from v, which it reflects towards.
+public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p, float3 v, float3 origin, uint mistake,
+                                inout Random random)
+{
+    ChosenLight chosen = {};
+    LightTriangle lamp = {};
+    float2 where = 0;
+    float sum = 0, chosen_target = 1;
+    const uint candidates = tries(list);
+    for (uint i = 0; i < candidates; ++i) {
+        // One slot of the table, then its own light or the other one.
+        uint number = min(uint(random_next(random) * float(list.count)), list.count - 1);
+        const LightSlot slot = list.table[number];
+        if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
+        const LightTriangle t = list.lights[number];
+        // Anywhere on it: a point of the parallelogram, folded over the diagonal.
+        float2 bary = float2(random_next(random), random_next(random));
+        if (bary.x + bary.y > 1) bary = 1 - bary;
+        const float keep = random_next(random);
+
+        const float3 normal = normalize(cross(t.edge1, t.edge2));
+        const float3 point = t.corner + bary.x * t.edge1 + bary.y * t.edge2, to_light = point - origin;
+        const float3 l = normalize(to_light);
+        const float cosine = dot(p.surface.n, l);
+        const float pdf = per_solid_angle(claimed_density(list, t, mistake), to_light, normal, mistake);
+        if (!(pdf > 0 && cosine > 0 && dot(p.geometric_normal, l) > 0)) continue;
+        const bool ahead = dot(normal, to_light) < 0;      // it faces us, going by the order of its corners
+        const bool front = ahead != ((t.flags & kLightMirrored) != 0);
+        const float target = dot(brdf(p.surface, v, l) * t.light, float3(0.2126, 0.7152, 0.0722)) * cosine *
+                             (!front && (t.flags & kOneSided) != 0 ? BEHIND : 1);
+        if (!(target > 0)) continue;
+
+        const float weight = target / pdf;
+        sum += weight;
+        if (keep * sum >= weight) continue;
+        lamp = t;
+        where = bary;
+        chosen_target = target;
+        chosen.direction = l;
+        chosen.claim = candidates * pdf;
+        chosen.ray = to_light + normal * ((ahead ? 1 : -1) * leaving_offset(point, origin));
+    }
+    if (!(sum > 0)) return chosen;
+    const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
+    chosen.light = light_at(scene, lamp, where) * (dot(p.surface.n, chosen.direction) * sum / (share * chosen_target));
+    return chosen;
+}
+// book-end: choose

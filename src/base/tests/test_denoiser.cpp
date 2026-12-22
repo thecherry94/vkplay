@@ -44,10 +44,12 @@ struct Seen {
     float ahead = 0, roughness = 0;
     glm::vec3 diffuse = {}, specular = {};      // the right light
     float mirrored = 0;                         // distance to what is mirrored
-    float sun = 0;
+    float sun = 0, shade_from = 1;     // share of it that is seen; metres to what hides the rest
+    glm::vec3 there = {};              // the place that is mirrored
 };
 
 constexpr float kWall = -6, kPost = -1.5f;
+constexpr float kSunRadius = 0.0046f, kHalfShadow = 0.8f;       // of the sun, a tangent; of the shadow on the floor, metres
 
 glm::vec3 wall_light(float x, float y)          // stripes, a metre wide, brighter upwards
 {
@@ -57,6 +59,8 @@ glm::vec3 wall_light(float x, float y)          // stripes, a metre wide, bright
 // Two of them can move by themselves.
 struct Places {
     float post = kPost, floor = 0;              // z, y
+    bool water = false;                         // the floor is so smooth that the denoiser looks through it,
+                                                //   and shows stripes that lie: it moves across them
     bool operator==(const Places&) const = default;
 };
 
@@ -70,19 +74,22 @@ Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances 
         if (p.z > kWall && std::abs(p.x) < 8) {
             nearest = t;
             // A soft gradient, and what stands behind, mirrored.
-            s = {Thing::Floor, p, {0, 1, 0}, t, 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
+            s = {Thing::Floor, p, {0, 1, 0}, t, places.water ? 0.05f : 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
             const float to_wall = (kWall - p.z) / ray.z;
             const glm::vec3 there = p + glm::vec3(ray.x, -ray.y, ray.z) * to_wall;      // the post is left out
-            s.specular = there.y < 3 ? wall_light(there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
+            s.specular = there.y < 3 ? wall_light(places.water ? there.y : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
             s.mirrored = to_wall * glm::length(ray);
-            s.sun = std::clamp((p.x + 1) / 0.8f, 0.0f, 1.0f);       // a wide half-shadow
+            s.there = there;
+            s.sun = std::clamp((p.x + 1) / kHalfShadow, 0.0f, 1.0f);
+            s.shade_from = kHalfShadow / (2 * kSunRadius);
         }
     }
     if (const float t = (kWall - eye.z) / ray.z; nearer(t)) {
         const glm::vec3 p = eye + ray * t;
         if (p.y < 3 && p.y > 0 && std::abs(p.x) < 8) {
             nearest = t;
-            s = {Thing::Wall, p, {0, 0, 1}, t, 0.9f, wall_light(p.x, p.y), glm::vec3(0.3f), 4.0f, 1.0f};
+            s = {Thing::Wall, p, {0, 0, 1}, t, 0.9f, wall_light(p.x, p.y), glm::vec3(0.3f), 4.0f, 0.0f, 0.1f};
+            s.sun = std::fmod(p.x + 100, 0.5f) < 0.25f ? 1.0f : 0.0f;       // bars close in front of it
         }
     }
     if (const float t = (places.post - eye.z) / ray.z; nearer(t)) {
@@ -95,7 +102,8 @@ Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances 
 struct Frame {
     ViewRays view;
     CpuGBuffer gbuffer{kSize};
-    CpuImage diffuse{kSize, true}, specular{kSize, true}, sun{kSize};
+    CpuImage diffuse{kSize, CpuFormat::Half}, specular{kSize, CpuFormat::Half}, sun{kSize};
+    CpuImage mirror_place{kSize, CpuFormat::Half}, mirror_normals{kSize, CpuFormat::Half};  // as cs_mirrors leaves them; only for water
     std::vector<Seen> seen;
     glm::vec2 jitter = {};
 };
@@ -145,13 +153,18 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
             f.gbuffer.motion.pixels[i] = glm::vec4((glm::vec2(b) / b.w - glm::vec2(a) / a.w) * 0.5f * glm::vec2(kSize.width, kSize.height), 0, 0);
             f.diffuse.pixels[i] = glm::vec4(s.diffuse * diffuse_noise, 2);
             f.specular.pixels[i] = glm::vec4(s.specular * specular_noise, s.mirrored);
-            f.sun.pixels[i].x = noisy ? (sun_number < s.sun ? 1.0f : 0.0f) : s.sun;
+            if (places.water && s.thing == Thing::Floor) {
+                // The wall, which faces +z: (0, 0) in both octahedral normals. Or the sky.
+                f.mirror_place.pixels[i] = s.there.y < 3 ? glm::vec4(s.there - pose.position, s.mirrored) : glm::vec4(0, 60000, 0, 60000);
+            }
+            f.sun.pixels[i].x = noisy ? (sun_number < s.sun ? 1.0f : -s.shade_from) : s.sun > 0 ? s.sun : -s.shade_from;
         }
     }
     f.gbuffer.motion.store();
     f.gbuffer.moved.store();
     f.diffuse.store();
     f.specular.store();
+    f.mirror_place.store();
     return f;
 }
 
@@ -160,6 +173,7 @@ using Region = std::function<bool(const Seen&, uint32_t x, uint32_t y)>;
 const Region kEverywhere = [](const Seen&, uint32_t, uint32_t) { return true; };
 const Region kPostItself = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Post; };
 const Region kFloor = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Floor; };
+const Region kWallInFloor = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Floor && s.there.y < 3; };
 
 struct Error {
     double rms = 0;     // of the brightness, relative to its mean
@@ -199,10 +213,13 @@ void play(Film& film, const Path& path, uint32_t frames, const DenoiserSettings&
 {
     for (uint32_t n = 0; n < frames; ++n) {
         const Places now = places ? places(n) : Places{}, then = places ? places(n > 0 ? n - 1 : 0) : Places{};
+        CpuImage past_place = std::move(film.last.mirror_place), past_normals = std::move(film.last.mirror_normals);
         film.last = render(path(n), path(n > 0 ? n - 1 : 0), n, noisy, change(n), jittered, now, then);
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
                                              .sun = &film.last.sun, .view = film.last.view, .jitter = film.last.jitter,
-                                             .sun_has_size = true, .reset = n == 0, .things_move = places != nullptr}, settings);
+                                             .sun_radius = kSunRadius, .reset = n == 0, .things_move = places != nullptr,
+                                             .mirror_place = now.water ? &film.last.mirror_place : nullptr, .mirror_normals = &film.last.mirror_normals,
+                                             .past_mirror_place = &past_place, .past_mirror_normals = &past_normals}, settings);
     }
 }
 
@@ -252,6 +269,28 @@ void test_energy()
 }
 // book-end: energy
 
+// Shadows of bars right in front of the wall, seen by a moving camera, must
+// not be smeared by the filter that the wide half-shadow on the floor needs.
+double bars_error(uint32_t mistake)
+{
+    Film film;
+    play(film, kSideways, 25, {.mistake = mistake}, true);
+    double sum = 0, count = 0;
+    for (size_t i = 0; i < film.last.seen.size(); ++i) {
+        if (film.last.seen[i].thing != Thing::Wall) continue;
+        sum += std::pow(film.result.sun->pixels[i].x - film.last.seen[i].sun, 2);
+        ++count;
+    }
+    return std::sqrt(sum / count);
+}
+
+void test_sharp_shadows()
+{
+    const double error = bars_error(0), smeared = bars_error(70);
+    expect(error < 0.1, text("moving: sharp shadows, error %.3f", error));
+    expect(smeared > 0.3, text("mistake 70, the width of the edge unknown: %.3f", smeared));
+}
+
 double moving_error(DenoiserSettings settings, glm::vec3 Seen::*right, bool jittered = false)
 {
     Film film;
@@ -264,7 +303,9 @@ void test_moving()
 {
     const double diffuse = moving_error({}, &Seen::diffuse), jittered = moving_error({}, &Seen::diffuse, true);
     const double followed = moving_error({}, &Seen::specular), stuck = moving_error({.stages = kAllDenoiseStages & ~kMirrorMotion}, &Seen::specular);
-    expect(diffuse < 0.17, text("moving: diffuse error %.3f", diffuse));
+    // 0.15 if history is read with straight lines (without kSharpPast): the
+    // blur that costs the picture its edges also takes some noise away.
+    expect(diffuse < 0.21, text("moving: diffuse error %.3f", diffuse));
     expect(jittered < 0.18, text("moving with jitter: diffuse error %.3f", jittered));
     expect(followed < 0.8 * stuck, text("moving: mirrored stripes %.3f, followed with the floor %.3f", followed, stuck));
 }
@@ -282,21 +323,26 @@ double receding_error(uint32_t mistake)
     return error_of(*film.result.diffuse, film.last, &Seen::diffuse, kPostItself).rms;
 }
 
-// The floor sinks by 2 cm per frame, and what it mirrors by twice that.
-double sinking_mirror_error(uint32_t mistake)
+// The floor sinks by 2 cm per frame, and what it mirrors by twice that. In
+// water, the denoiser follows the wall, not the floor. There the filter hides
+// most of the difference, so: no noise, and no help from neighbours.
+double sinking_mirror_error(uint32_t mistake, bool water)
 {
     Film film;
-    play(film, kStill, 24, {.mistake = mistake}, true, [](uint32_t) { return 1.0f; }, false,
-         [](uint32_t n) { return Places{.floor = -0.02f * float(n)}; });
-    return error_of(*film.result.specular, film.last, &Seen::specular, kFloor).rms;
+    const DenoiserSettings all = {.mistake = mistake}, alone = {.stages = kMirrorMotion | kSharpPast, .mistake = mistake};
+    play(film, kStill, 24, water ? alone : all, !water, [](uint32_t) { return 1.0f; }, false,
+         [&](uint32_t n) { return Places{.floor = -0.02f * float(n), .water = water}; });
+    return error_of(*film.result.specular, film.last, &Seen::specular, water ? kWallInFloor : kFloor).rms;
 }
 
 void test_moving_things()
 {
     const double post = receding_error(0), new_every_time = receding_error(106);
     expect(new_every_time > 1.5 * post, text("mistake 106, movement ignored: receding post %.3f instead of %.3f", new_every_time, post));
-    const double floor = sinking_mirror_error(0), left_behind = sinking_mirror_error(106);
-    expect(left_behind > 1.15 * floor, text("mistake 106, movement ignored: in the sinking mirror %.3f instead of %.3f", left_behind, floor));
+    for (const bool water : {false, true}) {
+        const double floor = sinking_mirror_error(0, water), left_behind = sinking_mirror_error(106, water);
+        expect(left_behind > 1.15 * floor, text("mistake 106, movement ignored: in the sinking %s %.3f instead of %.3f", water ? "water" : "mirror", left_behind, floor));
+    }
     // Nothing has moved, but it could have: exactly the same picture.
     Film with, without;
     play(with, kSideways, 6, {}, true, [](uint32_t) { return 1.0f; }, false, [](uint32_t) { return Places{}; });
@@ -348,7 +394,7 @@ bool cut_is_clean(bool reset)
     const auto once = [&](Film& f, bool with_reset) {
         f.last = render(elsewhere, elsewhere, 0, true);
         f.result = f.denoiser.denoise({.gbuffer = &f.last.gbuffer, .diffuse = &f.last.diffuse, .specular = &f.last.specular, .sun = &f.last.sun,
-                                       .view = f.last.view, .sun_has_size = true, .reset = with_reset}, {});
+                                       .view = f.last.view, .sun_radius = kSunRadius, .reset = with_reset}, {});
     };
     once(film, reset);
     once(fresh, true);
@@ -371,7 +417,7 @@ void test_hostile()
             film.last.gbuffer.motion.pixels[i] = glm::vec4(bad[(i + n + 2) % 6]);
         }
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
-                                             .sun = &film.last.sun, .view = film.last.view, .sun_has_size = true, .reset = n == 0}, {});
+                                             .sun = &film.last.sun, .view = film.last.view, .sun_radius = kSunRadius, .reset = n == 0}, {});
         if (!plain(*film.result.diffuse) || !plain(*film.result.specular) || !plain(*film.result.sun, 1)) return expect(false, "NaN, infinity or negative light");
     }
     expect(true, "NaN, infinite, negative and huge input: only plain numbers come out");
@@ -379,7 +425,7 @@ void test_hostile()
     for (const VkExtent2D size : {VkExtent2D{1, 1}, VkExtent2D{7, 5}, VkExtent2D{9, 17}}) {
         CpuDenoiser small(size);
         CpuGBuffer g(size);
-        CpuImage light(size, true), sun(size);
+        CpuImage light(size, CpuFormat::Half), sun(size);
         for (size_t i = 0; i < light.pixels.size(); ++i) {
             g.depth.pixels[i].x = i % 3 == 0 ? 0.0f : i % 3 == 1 ? 1.0f : 1e-6f;    // sky, right at the camera, 100 km away
             g.rough_occlusion.pixels[i] = glm::vec4(i % 2 == 0 ? 0.0f : 1.0f);
@@ -389,7 +435,7 @@ void test_hostile()
         const CameraState c = {camera_view(kStart), camera_projection(60, 1), kStart.position};
         for (int n = 0; n < 3; ++n) {
             const CpuDenoiser::Result r = small.denoise({.gbuffer = &g, .diffuse = &light, .specular = &light, .sun = &sun,
-                                                         .view = view_rays(c.view, c.proj, c.position, size), .sun_has_size = true}, {});
+                                                         .view = view_rays(c.view, c.proj, c.position, size), .sun_radius = kSunRadius}, {});
             if (!plain(*r.diffuse) || !plain(*r.specular) || !plain(*r.sun, 1.001f)) return expect(false, text("extremes at %ux%u", size.width, size.height));
         }
     }
@@ -433,6 +479,7 @@ int main(int argc, char** argv)
     }
     test_still();
     test_energy();
+    test_sharp_shadows();
     test_moving();
     test_moving_things();
     test_change();

@@ -43,7 +43,7 @@ function(realtime_converges name)
     set(model ${REFERENCE_MODELS}/${scene_file}.gltf)
     set(cpu ${TEST_OUT}/realtime_cpu_${suffix}.pfm)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
-    add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --frames 512 --out ${cpu})
+    add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames 512 --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 120)
     vkplay_run_test(realtime_gpu_converges_${suffix} CODE 0 ARGS --model ${model} --camera ${scene_pose} --validate
         --set renderer=2 ${settings} --set samples=2048 --screenshot ${gpu})
@@ -51,13 +51,18 @@ function(realtime_converges name)
     foreach(test realtime_cpu_${suffix} realtime_gpu_converges_${suffix})
         set(file ${cpu})
         set(allowance 0.004)
+        set(must_find 0.006)    # what is allowed, and 0.2 % for the noise
         if(test MATCHES "gpu")
             set(file ${gpu})
             if(name MATCHES "^(floor|mirror|sheet|metals|rough)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
+                set(must_find 0.017)
             endif()
         endif()
-        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance})
+        if(name MATCHES "^(squares|squares2|panel|lamps|lamps1)$")
+            set(must_find 0.014)        # small lamps, found by chance only
+        endif()
+        add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance} --must-find ${must_find})
         set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test})
         set_tests_properties(${test}_${end} PROPERTIES FIXTURES_REQUIRED ${test})
         if(ARGN)
@@ -122,6 +127,9 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     # --fov that is three pixels per frame.
     realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
     realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
+    # The pool, walking past it: 8.9, but 13.0 with the light filtered on the
+    # water instead of on what is seen in it (rt_mirrors=0).
+    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 10 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
 endif()
 
 # ---- The renderer ------------------------------------------------------------
@@ -134,24 +142,36 @@ vkplay_run_test(realtime_gpu_small CODE 0 ARGS ${realtime_room} --camera ${realt
 
 # The same picture as on the CPU, noise included, before and after the filter:
 # rays, arithmetic, barriers and bindings are right. No textures in this room.
-foreach(case one:0:1 filtered:1:12)
+# `mirror` looks at a sheet that cs_mirrors looks through.
+reference_scene(scene mirror)
+foreach(case one:0:1 filtered:1:12 mirror:1:12)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 denoise)
     list(GET case 2 frames)
     set(arguments --size 160x96 --frames ${frames} --path move:0.02,0,0 --set denoise=${denoise} --set sun_size=0.53)
     set(file ${TEST_OUT}/realtime_signals_${name})
-    add_test(NAME realtime_cpu_signals_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
-        ${realtime_room_pose} ${arguments} --out ${file}_cpu.pfm)
-    add_test(NAME realtime_cpu_signals_other_${name} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf
-        ${realtime_room_pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
-    vkplay_run_test(realtime_gpu_signals_${name} CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} ${arguments}
+    set(model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf)
+    set(pose ${realtime_room_pose})
+    if(name STREQUAL mirror)
+        set(model ${REFERENCE_MODELS}/${scene_file}.gltf)
+        set(pose ${scene_pose})
+    endif()
+    add_test(NAME realtime_cpu_signals_${name} COMMAND realtime_on_cpu ${model} ${pose} ${arguments} --out ${file}_cpu.pfm)
+    add_test(NAME realtime_cpu_signals_other_${name} COMMAND realtime_on_cpu ${model} ${pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
+    vkplay_run_test(realtime_gpu_signals_${name} CODE 0 ARGS --model ${model} --validate --set renderer=2 --camera ${pose} ${arguments}
         --screenshot ${file}_gpu.pfm)
     set_tests_properties(realtime_cpu_signals_${name} realtime_cpu_signals_other_${name} realtime_gpu_signals_${name}
         PROPERTIES FIXTURES_SETUP realtime_signals_${name})
-    # Much closer than with other random numbers.
+    # Much closer than with other random numbers. In the scene with the mirror
+    # these change nothing: nobody blocks the sky, and what is mirrored is exact.
+    # There it is 0.2 of 255, from colours stored in 8 bits.
+    set(limit --better-than ${file}_other.pfm 0.4)
+    if(name STREQUAL mirror)
+        set(limit --at-most 0.5)
+    endif()
     add_test(NAME realtime_gpu_signals_${name}_as_on_cpu COMMAND compare_light ${file}_gpu.pfm ${file}_cpu.pfm
-        --better-than ${file}_other.pfm 0.4 --mean-within 0.01)
+        ${limit} --mean-within 0.01)
     set_tests_properties(realtime_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED realtime_signals_${name})
 endforeach()
 

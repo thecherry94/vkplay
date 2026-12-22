@@ -24,7 +24,6 @@ public struct PathSurface {
 public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 {
     const Instance instance = load_instance(scene.instances + hit.instance);
-    const float3x3 linear = (float3x3)instance.world;
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     float3 corners[3];
     float3 normal = 0, tangent = 0, bitangent = 0;
@@ -35,9 +34,10 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
         const Vertex v = load_corner(scene, instance, 3 * hit.triangle + i);
         corners[i] = mul(instance.world, float4(v.position_u.xyz, 1)).xyz;
         p.position += weights[i] * corners[i];
-        normal += weights[i] * mul((float3x3)instance.normal, v.normal_v.xyz);
-        tangent += weights[i] * mul(linear, v.tangent.xyz);
-        bitangent += weights[i] * mul(linear, cross(v.normal_v.xyz, v.tangent.xyz) * v.tangent.w);
+        const TangentFrame f = tangent_frame(instance, v);
+        normal += weights[i] * f.normal;
+        tangent += weights[i] * f.tangent;
+        bitangent += weights[i] * f.bitangent;
         uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
     }
     const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
@@ -101,8 +101,7 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
                                    float3 direction, bool cones, bool moves, inout Cone cone)
 {
     const CompactTriangle triangle = triangles[first_triangles[hit.instance] + hit.triangle];
-    CompactPoint c = compact_point(triangle, hit.bary);
-    if (moves && triangle.tangents.w != 0) place(c, scene.instances + hit.instance);
+    const CompactPoint c = compact_point(triangle, hit.bary, moves && triangle.tangents.w != 0, scene.instances + hit.instance);
     PathSurface p;
     p.position = c.position;
     const float length2 = dot(c.across, c.across);

@@ -167,6 +167,34 @@ public Instance load_instance(StoredInstance* stored)
     return i;
 }
 
+// book-begin: tangent-frame
+// The axes along which a normal map is meant, in the world, at one corner of a
+// triangle. Normal and tangent are turned with the object; the bitangent is
+// not, but built from the two, at a right angle to both. That is glTF's rule
+// (and MikkTSpace's), and where an object is stretched unevenly it is not the
+// same as turning the bitangent too. A mirror turns a cross product around.
+// Every way to a surface uses this rule: here, compact.slang with
+// compact_triangles.cpp, reference/scene.cpp and tools/preview_model.cpp.
+public struct TangentFrame {
+    public float3 normal, tangent, bitangent;     // of length 1, but for a leaning tangent; blend, then normalise
+};
+
+public float3 unit(float3 v)
+{
+    return v / sqrt(max(dot(v, v), 1e-36));       // an object flattened to a plane has normals of no length: they stay 0
+}
+
+public TangentFrame tangent_frame(Instance instance, Vertex v)
+{
+    TangentFrame f;
+    f.normal = unit(mul((float3x3)instance.normal, v.normal_v.xyz));
+    f.tangent = unit(mul((float3x3)instance.world, v.tangent.xyz));
+    const float side = (instance.geometry.w & kMirrored) != 0 ? -v.tangent.w : v.tangent.w;
+    f.bitangent = side * cross(f.normal, f.tangent);
+    return f;
+}
+// book-end: tangent-frame
+
 // book-begin: material
 public Material load_material(StoredMaterial* stored)
 {

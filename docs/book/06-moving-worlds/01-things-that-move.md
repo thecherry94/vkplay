@@ -125,7 +125,9 @@ For rays, the memory for each slot, the build, and the checks:
 
 {{code: src/base/accel_plan.cpp#moving-problems}}
 
-A hit on a moving triangle:
+A hit on a moving triangle. Its point is placed as a whole; the directions for
+normal maps are turned at each corner, before they are blended, as everywhere
+else:
 
 {{code: src/base/shaders/compact.slang#place}}
 
@@ -191,6 +193,14 @@ equally long, and rounding decides which one is taken. The code was right and
 the question was wrong. It matters to whoever writes a file, too. The door in
 the test scene has a key at every quarter turn, so that its direction is
 never in doubt.
+
+**Two right changes, one wrong picture.** While this chapter was written, the
+rule for normal maps on unevenly stretched objects was corrected elsewhere:
+the third direction is no longer turned with the object but built anew from the
+other two, at each corner. Here, triangles were still placed by the old rule. The two
+changes touched different files, so putting them together raised no conflict.
+`moving_hits` compares both ways to a surface, and found normals that were up
+to 47 degrees apart.
 
 ## Further reading
 

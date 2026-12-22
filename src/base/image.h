@@ -46,3 +46,6 @@ bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out);
 // `nearest` keeps hard pixels when magnified.
 bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u = VK_SAMPLER_ADDRESS_MODE_REPEAT,
                     VkSamplerAddressMode wrap_v = VK_SAMPLER_ADDRESS_MODE_REPEAT, bool nearest = false);
+
+// For pictures read between their pixels: linear, the edge goes on outside.
+bool picture_sampler_create(Gpu& gpu, VkSampler& out);

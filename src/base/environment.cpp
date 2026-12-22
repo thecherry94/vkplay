@@ -223,18 +223,6 @@ bool environment_upload(Gpu& gpu, const EnvironmentData& data, Environment& out)
                                    bytes.data(), bytes.size(), out.buffer);
 }
 
-bool environment_from_file(Gpu& gpu, const std::filesystem::path& hdr, Environment& out)
-{
-    EnvironmentData data;
-    return environment_read(hdr, data) && environment_upload(gpu, data, out);
-}
-
-bool environment_from_sky(Gpu& gpu, Environment& out)
-{
-    EnvironmentData data;
-    return environment_build_sky(data) && environment_upload(gpu, data, out);
-}
-
 EnvironmentRef environment_ref(Gpu& gpu, const Environment& environment)
 {
     if (!environment.buffer.buffer) return {};   // size 0: the shader reads nothing and sees black

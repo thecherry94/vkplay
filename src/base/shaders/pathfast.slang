@@ -17,6 +17,11 @@ import sun_ray;         // leaving_offset
 
 // Must match FastFeature in fast_paths.h. The others concern the C++ side.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 32;
+static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
+
+// A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
+// cone takes the whole angle a direction stands for, twenty times too much.
+static const uint kConeTooWide = 90;
 
 // book-begin: features
 // Fixed when the pipeline is created, so the compiler removes what is
@@ -60,17 +65,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
 
     for (uint i = 0; i <= bounces; ++i) {
         Hit hit = {};
-        bool missed;
-        if (i == 0) {
-            hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9);
-            missed = !hit.found;
-        } else {
-            bool too_many;
-            hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
-            gave_up += too_many ? 1 : 0;
-            missed = !hit.found && !too_many;
-        }
-        if (missed && f->sun_light.w > 0) {
+        bool too_many;
+        if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, too_many);
+        else hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
+        gave_up += too_many ? 1 : 0;
+        if (!hit.found && !too_many && f->sun_light.w > 0) {
             float weight = 1;
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
             light += through * surroundings(*f, direction) * weight;
@@ -89,6 +88,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
+        if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
         light += through * p.emission;
         if (i == bounces) break;
 
@@ -97,6 +97,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         origin = p.position + p.geometric_normal * offset;
 
         light += through * direct_light(*f, p, v, origin, random, gave_up);
+        if (has(f, kLampsInShader)) light += through * lamp_light(*f, p, v, origin, random, gave_up);
 
         Surface s = p.surface;
         if (mistake == kColorlessBounce) s.base_color = 1;
@@ -109,7 +110,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         through *= b.weight;
         found_by_bounce = b.pdf;
         direction = b.direction;
-        cone.spread += cone_from(b.pdf);
+        cone.spread += cone_from(b.pdf) * (mistake == kConeTooWide ? 20 : 1);
 
         if (i + 1 >= roulette_from) {
             const float survive = min(max(through.x, max(through.y, through.z)), 0.95);
