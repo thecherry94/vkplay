@@ -28,6 +28,14 @@ dispatch in shaders.
   This replaces the older target of 30 path-traced, measured at 1920x1080
   output on the RTX 2000 Ada with upscaling allowed.
   It counts for the NVIDIA GPU only; the Intel GPU must be correct, not fast.
+- **Maximum performance in everything**, with code and book still "clear,
+  crisp, and readable for human learning". Ideally this becomes "the
+  starting point for our own optimized gaming engine for photorealistic
+  bleeding edge graphics". How we do it: every optimisation is measured
+  before and after on the NVIDIA GPU, keeps the picture (or states the
+  difference), stays switchable while it is judged, and is explained in
+  the book with its gain. No gain, no code. The slow and simple path
+  tracer stays as the reference; fast versions are checked against it.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the
