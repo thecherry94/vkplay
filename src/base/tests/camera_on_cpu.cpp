@@ -5,6 +5,8 @@
 //     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..2>
 //     --auto <strength>        automatic exposure, first frame
 //     --out <picture.png>
+//     --strips <0..1>          for the book: the third of the picture around this place, three
+//                              times: without bloom, with a quarter of the share, with all of it
 //     --compare <picture.png>  the renderer's own: at most --at-most of 255 off, --rms on average
 // The light is what the renderer writes with --screenshot <file>.pfm.
 #include "base/image_io.h"
@@ -35,7 +37,7 @@ int main(int argc, char** argv)
     ExposureSettings automatic = {.strength = 0};
     float stops = 0;
     int mapper = 0;
-    double at_most = 3, rms_limit = 0.5;
+    double at_most = 3, rms_limit = 0.5, strips = -1;
     std::string out, compare;
     for (int i = 2; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
@@ -46,6 +48,7 @@ int main(int argc, char** argv)
         else if (option == "--tonemapper") mapper = static_cast<int>(number);
         else if (option == "--auto") automatic.strength = number;
         else if (option == "--out") out = value;
+        else if (option == "--strips") strips = number;
         else if (option == "--compare") compare = value;
         else if (option == "--at-most") at_most = number;
         else if (option == "--rms") rms_limit = number;
@@ -67,7 +70,16 @@ int main(int argc, char** argv)
     std::vector<uint8_t> pixels(picture.pixels.size() * 4, 255);
     for (uint32_t y = 0; y < light.height; ++y) {
         for (uint32_t x = 0; x < light.width; ++x) {
-            const glm::dvec3 c = glm::dvec3(with_glow(picture, glow, bloom.share, x, y)) * std::exp2(static_cast<double>(stops));
+            uint32_t from = x;
+            float share = bloom.share;
+            if (strips >= 0) {
+                const uint32_t third = std::max(light.width / 3, 1u), strip = std::min(x / third, 2u);
+                const double left = std::clamp(strips * light.width - 0.5 * third, 0.0, double(light.width - third));
+                if (x % third < 3 && strip > 0) continue;      // a white line between them
+                from = std::min(static_cast<uint32_t>(left) + x - strip * third, light.width - 1);
+                share *= strip == 0 ? 0.0f : strip == 1 ? 0.25f : 1.0f;
+            }
+            const glm::dvec3 c = glm::dvec3(with_glow(picture, glow, share, from, y)) * std::exp2(static_cast<double>(stops));
             const glm::dvec3 shown = mapper == 0 ? neutral(c) : mapper == 1 ? aces(c) : c;
             for (int k = 0; k < 3; ++k) pixels[(size_t{y} * light.width + x) * 4 + static_cast<size_t>(k)] = static_cast<uint8_t>(encode(shown[k]));
         }

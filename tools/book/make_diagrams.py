@@ -864,12 +864,88 @@ def path_times():
     return d
 
 
+def bloom_chain():
+    """The sizes of bloom_sizes and the shares that `lerp(own, blurrier, width)`
+    leaves for each image, for 1920x1080."""
+    d = Drawing(330)
+    width, size, sizes = 0.8, (1920, 1080), []
+    for _ in range(round(math.log2(min(size))) - 3):
+        size = ((size[0] + 1) // 2, (size[1] + 1) // 2)
+        sizes.append(size)
+    shares = [(1 - width) * width ** i for i in range(len(sizes))]
+    shares[-1] = width ** (len(sizes) - 1)
+    FACTS["bloom-chain: share of each image"] = [round(share, 3) for share in shares]
+    d.text(0, 14, "halve", "strong view")
+    d.text(136, 14, "double and mix", "strong light")
+    d.text(440, 14, "share of the glow", "small quiet end")
+    y, scale, rows = 26, 100 / 960, []
+    for w, h in sizes:
+        rows.append((y, w * scale, h * scale))
+        y += max(h * scale, 18) + 16
+    for i, ((top, w, h), (sw, sh), share) in enumerate(zip(rows, sizes, shares)):
+        h, w = max(h, 1.5), max(w, 1.5)
+        d.box(52 - w / 2, top, w, h, "line view")
+        d.box(186 - w / 2, top, w, h, "line light")
+        d.text(248, top + 13, f"{sw} × {sh}", "small")
+        d.box(340, top + 3, share * 220, 11, "solid light")
+        d.text(346 + share * 220, top + 13, f"{100 * share:.0f} %", "small quiet")
+        if i + 1 < len(rows):
+            below = rows[i + 1][0]
+            d.arrow(52, top + h + 2, 52, below - 2, "view", "line thin", 6)
+            d.arrow(186, below - 2, 186, top + h + 2, "light", "line thin", 6)
+    top, w, h = rows[-1]
+    d.arrow(60, top + 1, 178, top + 1, "quiet", "line thin", 6)
+    return d
+
+
+def exposure_histogram():
+    """The counting of auto_exposure.slang for an invented street at night:
+    shadow, walls near lamps, the sky, lamps; and black corners."""
+    d = Drawing(262)
+    bins, per_stop, lowest = 128, 4, -16
+    parts = ((0.07, -15.6, 0.3), (0.40, -9.2, 1.1), (0.34, -6.4, 1.0), (0.15, -7.9, 0.35), (0.04, 0.6, 1.2))
+    counts = [sum(share / (spread * math.sqrt(2 * math.pi)) * math.exp(-((lowest + i / per_stop - middle) / spread) ** 2 / 2)
+                  for share, middle, spread in parts) for i in range(bins)]
+    total = sum(counts)
+    start, end = 0.3 * total, 0.95 * total
+    before = taken = mean = 0
+    used = []
+    for i, n in enumerate(counts):
+        part = max(min(before + n, end) - max(before, start), 0)
+        used.append(part)
+        taken += part
+        mean += part * (lowest + i / per_stop)
+        before += n
+    mean /= taken
+    plain = math.log2(sum(n * 2 ** (lowest + i / per_stop) for i, n in enumerate(counts)) / total)
+    FACTS["exposure-histogram: mean, plain average, all pixels' mean, as powers of two"] = (
+        round(mean, 2), round(plain, 2), round(sum(n * (lowest + i / per_stop) for i, n in enumerate(counts)) / total, 2))
+    highest = max(counts)
+    c = Chart(d, 6, 44, 428, 168, (-16.5, 4.5), (0, highest))
+    c.axes((-16, -12, -8, -4, 0, 4), (), lambda v: f"{v}".replace("-", "−"), lambda v: "")
+    step = c.x(1 / per_stop) - c.x(0)
+    for i, n in enumerate(counts):
+        x = lowest + i / per_stop
+        if x > 4.4 or n < highest * 0.002:
+            continue
+        d.box(c.x(x) - step / 2 + 0.4, c.y(n), step - 0.8, c.y(0) - c.y(n), "wash")
+        if used[i] > 0:
+            d.box(c.x(x) - step / 2 + 0.4, c.y(used[i]), step - 0.8, c.y(0) - c.y(used[i]), "solid view")
+    for value, words, kind, place, row in ((mean, "mean of what counts", "view", "end", 14), (plain, "plain average", "light", "", 32)):
+        d.line(c.x(value), row - 10, c.x(value), c.y(0), f"line dash {kind}")
+        d.text(c.x(value) + (-7 if place else 7), row, words, f"small {kind} {place}".strip())
+    d.text(c.x(-15.6), c.y(highest * 0.31) - 6, "black", "small quiet middle")
+    d.text(c.x(0.6), c.y(highest * 0.09) - 4, "lamps", "small quiet middle")
+    d.text(434, 254, "brightness of a pixel, in stops above or below 1", "small quiet end")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
-    "path-times": path_times}
+    "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram}
 
 
 def all_diagrams():

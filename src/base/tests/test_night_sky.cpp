@@ -1,6 +1,6 @@
 // Tests base/night_sky.h without a GPU: what a night has to look like, and
 // that nothing in it breaks the tables (those themselves: test_environment).
-//   test_night_sky [folder]     the folder gets pictures to look at
+//   test_night_sky [folder]     the folder gets a picture to look at
 #include "base/image_io.h"
 #include "base/night_sky.h"
 #include "base/platform.h"
@@ -192,38 +192,28 @@ void takes_how_long()
     }
 }
 
-// The whole sphere, and a window of 90 degrees towards the city.
-void pictures(const std::filesystem::path& folder)
+// Three nights side by side, looking towards the city through a window of 45
+// degrees each; the figure in the book.
+void picture(const std::filesystem::path& folder)
 {
-    const struct {
-        const char* name;
-        NightSky sky;
-    } skies[] = {{"clear", {.stars = 1}}, {"broken", {.clouds = 0.5f, .stars = 1}}, {"covered", {.clouds = 1}}};
+    constexpr uint32_t kStrip = 420, kRows = 560;
+    std::vector<uint8_t> pixels(size_t{3 * kStrip} * kRows * 4, 255);
+    const NightSky skies[] = {{.stars = 1}, {.clouds = 0.5f, .stars = 1}, {.clouds = 1}};
+    for (uint32_t i = 0; i < 3; ++i) {
+        EnvironmentData e;
+        environment_build_night(skies[i], e);
+        for (uint32_t row = 0; row < kRows; ++row) {
+            for (uint32_t column = 0; column < kStrip - 4; ++column) {
+                const double x = 0.41 * (2 * (column + 0.5) / kStrip - 1), y = 0.41 * kRows / kStrip * (1 - 2 * (row + 0.5) / kRows), tilt = 0.45;
+                const vec3 d(x, y * std::cos(tilt) + std::sin(tilt), y * std::sin(tilt) - std::cos(tilt));
+                const dvec3 shown = neutral(8.0 * dvec3(mirror::environment_light(e, d)));
+                for (int k = 0; k < 3; ++k) pixels[(size_t{row} * 3 * kStrip + i * kStrip + column) * 4 + size_t(k)] = uint8_t(encode(shown[k]));
+            }
+        }
+    }
     std::error_code error;
     std::filesystem::create_directories(folder, error);
-    for (const auto& [name, sky] : skies) {
-        EnvironmentData e;
-        environment_build_night(sky, e);
-        const auto write = [&](const std::string& file, uint32_t width, uint32_t height, const std::function<vec3(double, double)>& direction) {
-            std::vector<uint8_t> pixels;
-            for (uint32_t y = 0; y < height; ++y) {
-                for (uint32_t x = 0; x < width; ++x) {
-                    const dvec3 shown = neutral(8.0 * dvec3(mirror::environment_light(e, direction((x + 0.5) / width, (y + 0.5) / height))));
-                    for (int k = 0; k < 3; ++k) pixels.push_back(uint8_t(encode(shown[k])));
-                    pixels.push_back(255);
-                }
-            }
-            write_png(folder / file, width, height, pixels.data());
-        };
-        write(std::string("night_") + name + "_all.png", 1024, 512, [](double u, double v) {
-            const double b = 2 * kPi * (u - 0.5), a = kPi * v;
-            return vec3(std::sin(a) * std::sin(b), std::cos(a), -std::sin(a) * std::cos(b));
-        });
-        write(std::string("night_") + name + ".png", 1280, 720, [](double u, double v) {
-            const double x = (2 * u - 1), y = (1 - 2 * v) * 9 / 16, tilt = 0.42;
-            return vec3(x, y * std::cos(tilt) + std::sin(tilt), y * std::sin(tilt) - std::cos(tilt));
-        });
-    }
+    write_png(folder / "night_sky.png", 3 * kStrip, kRows, pixels.data());
 }
 
 }   // namespace
@@ -236,7 +226,7 @@ int main(int argc, char** argv)
     odd_settings();
     three_colours();
     takes_how_long();
-    if (argc == 2) pictures(path_from_text(argv[1]));
+    if (argc == 2) picture(path_from_text(argv[1]));
     std::printf(g_failures == 0 ? "night sky ok\n" : "night sky WRONG\n");
     return g_failures == 0 ? 0 : 1;
 }
