@@ -169,6 +169,7 @@ void signs()
     wall_lamp(on_wall(1, 0.95f, 2.95f), "dish", 0.21f);
     for (float z : {-7.6f, -5.2f}) wall_lamp(on_wall(1, z, 3.42f, 0.10f), "dish", 0.12f);   // over the mender's board
     wall_lamp(at(-0.9f, 3.05f, kNearEnd) * turn_y(180), "dish", 0.21f);                      // over the gate
+    wall_lamp(on_wall(-1, 3.30f, 2.85f), "dish", 0.21f);   // outside the first picture: light for its lower left corner
     wall_lamp(on_wall(-1, 1.30f, 2.80f), "dish", 0.21f);
     tube_lamp(on_wall(1, 2.85f, 2.500f) * at(0, 0, 0.10f), 1.5f, "tube shutter");   // under the shutter's box
     wall_lamp(on_wall(1, -9.25f, 3.32f, 0.10f), "dish", 0.19f);

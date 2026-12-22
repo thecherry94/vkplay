@@ -27,7 +27,7 @@ Material photo(const char* name, const char* base, const char* normal, const cha
 void plain(const char* name, vec3 color, float roughness, float metallic = 0) { file.material({.name = name, .color = color, .roughness = roughness, .metallic = metallic}); }
 // Plain, but used: dust and scratches from one picture.
 void used(const char* name, vec3 color, float roughness) { file.material({.name = name, .color = color, .roughness = roughness, .base = "grime_base.jpg", .orm = "grime_orm.jpg"}); }
-void lamp(const char* name, vec3 light, const char* picture = nullptr) { file.material({.name = name, .color = vec3(0.35f), .roughness = 0.4f, .emissive = light, .light = picture}); }
+void lamp(const char* name, vec3 light, const char* picture = nullptr, vec3 color = vec3(0.35f)) { file.material({.name = name, .color = color, .roughness = 0.4f, .emissive = light, .light = picture}); }
 
 }   // namespace
 
@@ -69,6 +69,7 @@ void materials()
     file.material({.name = "signs", .roughness = 0.45f, .base = "signs_base.jpg"});
     file.material({.name = "cloth signs", .roughness = 0.9f, .base = "signs_base.jpg", .both_sides = true});
     file.material({.name = "vending side", .roughness = 0.22f, .base = "vending_side.jpg"});
+    file.material({.name = "carton", .roughness = 0.8f, .base = "carton_base.jpg"});
     file.material({.name = "posters", .roughness = 0.38f, .base = "posters_base.jpg", .both_sides = true});
 
     plain("steel", vec3(0.56f, 0.57f, 0.58f), 0.28f, 1);
@@ -109,7 +110,7 @@ void materials()
 
     // The board behind the neon shines a little by itself: with no glare in the camera,
     // that is what makes the letters look lit.
-    lamp("sign back", vec3(0.55f, 0.055f, 0.030f));
+    lamp("sign back", vec3(0.62f, 0.040f, 0.022f), nullptr, vec3(0.30f, 0.022f, 0.016f));
     lamp("glow coral", vec3(10.0f, 1.25f, 0.62f));
     lamp("festoon", vec3(15.0f, 8.2f, 3.2f));
     lamp("dish", vec3(17.0f, 10.8f, 5.7f));
@@ -117,9 +118,10 @@ void materials()
     lamp("glow gold", vec3(8.0f, 4.2f, 1.05f));
     lamp("glow ice", vec3(6.0f, 9.0f, 10.0f));
     lamp("glow teal", vec3(0.80f, 9.0f, 7.5f));
-    lamp("lantern", vec3(2.6f, 1.45f, 0.75f), "lantern_light.jpg");
+    lamp("lantern", vec3(1.8f, 0.95f, 0.45f), "lantern_light.jpg");
     lamp("lamp warm", vec3(8.0f, 4.8f, 2.25f));
     lamp("canopy lamp", vec3(4.6f, 2.6f, 1.15f));
+    lamp("cart lamp", vec3(6.0f, 3.4f, 1.5f));
     lamp("bulb", vec3(13.0f, 7.4f, 3.2f));
     lamp("tube cold", vec3(2.6f, 3.6f, 3.2f));
     lamp("tube shutter", vec3(3.2f, 5.0f, 5.4f));

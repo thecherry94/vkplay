@@ -248,6 +248,28 @@ void grime()
     });
 }
 
+// One side of a cardboard box: print, a strip of tape, corners gone soft in the rain.
+void carton()
+{
+    constexpr int w = 512, h = 512;
+    save_color("carton_base.jpg", w, h, [](int x, int y) {
+        const vec2 p((static_cast<float>(x) + 0.5f) / w - 0.5f, (0.5f - (static_cast<float>(y) + 0.5f) / h) * 0.75f);   // the box is 1 wide
+        const float stain = fbm2(p * 5.0f, 0, 0, 5, 461);
+        vec3 c = vec3(0.37f, 0.245f, 0.135f) * (1 + 0.25f * stain + 0.04f * std::sin(p.y * 420.0f));
+        const vec3 print(0.055f, 0.030f, 0.026f);
+        const float worn = ramp(-0.35f, 0.05f, fbm2(p * 24.0f, 0, 0, 4, 462) + 0.15f);
+        float mark = ink(umbrella_picture(), (p - vec2(-0.27f, -0.02f)) / 0.27f, 0.055f);
+        for (int i = 0; i < 4; ++i) mark = std::max(mark, ink(glyph(i * 5 + 1), (p - vec2(0.09f + 0.105f * static_cast<float>(i), 0.06f)) / 0.115f, 0.13f));
+        mark = std::max(mark, 1 - ramp(0.003f, 0.006f, std::abs(std::max(std::abs(p.x - 0.25f) / 0.21f, std::abs(p.y + 0.10f) / 0.055f) - 1) * 0.055f));
+        for (int i = 0; i < 5; ++i) mark = std::max(mark, ink(glyph(i * 3 + 2), (p - vec2(0.105f + 0.07f * static_cast<float>(i), -0.10f)) / 0.062f, 0.13f, 0.03f));
+        c = glm::mix(c, print, 0.85f * mark * worn);
+        const float tape = ramp(0.0f, 0.004f, 0.052f - std::abs(p.x + 0.005f * std::sin(p.y * 9))) * ramp(0.20f, 0.21f, p.y + 0.012f * noise2(vec2(p.x * 60.0f, 0.5f), 0, 0, 463));
+        c = glm::mix(c, vec3(0.44f, 0.33f, 0.20f), 0.8f * tape);
+        const float edge = std::min(0.5f - std::abs(p.x), 0.375f - std::abs(p.y)), soaked = ramp(0.12f, -0.02f, p.y + 0.375f + 0.10f * noise2(p * 6.0f, 0, 0, 464));
+        return c * (1 - 0.45f * soaked) * (0.78f + 0.22f * ramp(0.0f, 0.03f, edge));
+    }, 86);
+}
+
 // The vending machine's side: waves, a moon, a can that never existed.
 void vending_side()
 {
@@ -506,6 +528,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
     drops();
     grime();
     vending_side();
+    carton();
     sign_sheet();
     light_sheet();
     posters();

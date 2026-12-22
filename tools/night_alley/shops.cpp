@@ -280,6 +280,23 @@ void mender(const mat4& place)
     }
     // Finished work hangs open under the ceiling and in the window.
     file.node("hung umbrella", umbrella_mesh("canopy mustard", "canopy cream"), place * at(-5.35f, 2.52f, -1.15f) * turn(8, {0, 0, 1}));
+    // Waiting: rolled ones on a rail behind the glass, bare ribs, a lamp's worth of plates.
+    parts.clear();
+    put(parts, "brass", rod({-7.62f, 2.262f, -0.32f}, {-4.98f, 2.262f, -0.32f}, 0.009f, 8));
+    put(parts, "signs", picture(0.21f, 0.21f, {0.002f, 0.752f}, {0.248f, 0.998f}), at(-6.72f, 1.004f, -0.47f) * turn(-14, {1, 0, 0}));
+    put(parts, "wood dark", box({0.23f, 0.23f, 0.012f}, 0.003f), at(-6.72f, 1.004f, -0.478f) * turn(-14, {1, 0, 0}));
+    // A sewing machine: a base, an arm, a wheel.
+    put(parts, "enamel green", box({0.36f, 0.05f, 0.17f}, 0.010f, 0.6f), at(-6.32f, 0.913f, -0.80f));
+    put(parts, "enamel green", box({0.075f, 0.21f, 0.085f}, 0.022f, 0.6f), at(-6.20f, 1.03f, -0.80f));
+    put(parts, "enamel green", box({0.30f, 0.070f, 0.075f}, 0.026f, 0.6f), at(-6.315f, 1.125f, -0.80f));
+    put(parts, "enamel green", box({0.060f, 0.105f, 0.066f}, 0.018f, 0.6f), at(-6.435f, 1.085f, -0.80f));
+    put(parts, "chrome", rod({-6.435f, 1.05f, -0.80f}, {-6.435f, 0.945f, -0.80f}, 0.004f, 6));
+    put(parts, "chrome", moved(ring(0.052f, 0.008f, 24, 7), turn(90, {0, 0, 1})), at(-6.143f, 1.11f, -0.80f));
+    put(parts, "chrome", rod({-6.17f, 1.11f, -0.80f}, {-6.135f, 1.11f, -0.80f}, 0.012f, 9));
+    put(parts, "cloth teal", box({0.26f, 0.012f, 0.20f}, 0.005f, 0.3f), at(-6.52f, 0.9455f, -0.78f) * turn_y(9));
+    file.object("mender's work", parts, place);
+    for (int i = 0; i < 4; ++i) file.node("rolled umbrella", rolled[static_cast<size_t>((i * 2 + 2) % 5)], place * at(-7.46f + 0.135f * static_cast<float>(i), 1.341f, -0.32f + 0.0f) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}) * turn_y(90 + rng.in(-10, 10)));
+    file.node("bare ribs", umbrella_mesh(nullptr, nullptr), place * at(-6.95f, 2.18f, -0.80f) * turn(16, {1, 0, 0}));
     file.node("umbrella in the window", umbrella_mesh("canopy red", "canopy cream"), place * at(-5.58f, 1.56f, -0.24f) * turn(74, {1, 0, 0}) * turn_y(10));
     file.node("hung umbrella", umbrella_mesh("canopy teal", "canopy teal"), place * at(-7.35f, 2.50f, -1.45f) * turn(-10, {1, 0, 0}));
 }

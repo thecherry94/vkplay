@@ -108,7 +108,7 @@ enum class Pane { Dark, Curtain, Paper, Blind, Lamp };
 void window(const glm::mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill = true);
 
 // Things that others place too.
-int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin
+int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
 int lantern_mesh(const char* glow);
 
 }   // namespace alley
