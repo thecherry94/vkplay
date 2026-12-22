@@ -95,6 +95,13 @@ uint32_t mip_level_count(uint32_t width, uint32_t height)
 
 bool texture_create(Gpu& gpu, const uint8_t* rgba, uint32_t width, uint32_t height, GpuImage& out, bool srgb)
 {
+    VkPhysicalDeviceProperties properties = {};
+    vkGetPhysicalDeviceProperties(gpu.physical, &properties);
+    const uint32_t limit = properties.limits.maxImageDimension2D;
+    if (width == 0 || height == 0 || width > limit || height > limit) {
+        log_error("a texture of {}x{} is not possible on this GPU (at most {} each way)", width, height, limit);
+        return false;
+    }
     const uint32_t levels = mip_level_count(width, height);
     const VkDeviceSize bytes = static_cast<VkDeviceSize>(width) * height * 4;
 

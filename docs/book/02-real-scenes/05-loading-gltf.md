@@ -104,6 +104,17 @@ zero except these few" (*sparse*). The function used to read single
 values returns failure for that, the failure was ignored, and the object
 vanished without a word.
 
+**The repair needed repairing.** After these fixes about 2700 more
+damaged files were thrown at the loader. One still crashed it: the
+library steps through sparse replacements with the wrong stride, past
+the end of the data. Others did not crash but were as useless: 857 bytes
+that asked for gigabytes of zeros, brackets nested a hundred thousand
+deep that kept the parser busy for minutes, one infinite coordinate that
+blanked the whole picture, and a texture name that would have made us
+contact another computer. The lesson is to ask of every number in a file
+not only "is it inside the data?" but also "how much work or memory does
+it cause?".
+
 A limit to know: our tangents are a simple
 average. Modelling tools bake normal maps against a specific algorithm
 (MikkTSpace), and where a file omits its tangents, ours can differ

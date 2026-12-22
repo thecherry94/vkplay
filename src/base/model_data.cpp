@@ -84,7 +84,7 @@ bool fits(size_t offset, size_t stride, size_t count, size_t size, size_t availa
 // much memory we ask for.
 const char* find_range_error(const cgltf_data& data)
 {
-    constexpr size_t kMaxCount = 1u << 26;   // 67 million
+    constexpr size_t kMaxZeros = 1u << 20;
     for (size_t i = 0; i < data.buffer_views_count; ++i) {
         const cgltf_buffer_view& view = data.buffer_views[i];
         if (!view.buffer || !view.buffer->data) return "a buffer has no data";
@@ -94,7 +94,7 @@ const char* find_range_error(const cgltf_data& data)
         const cgltf_accessor& a = data.accessors[i];
         const size_t size = cgltf_calc_size(a.type, a.component_type);
         if (size == 0) return "an accessor has an unknown type";
-        if (a.count > kMaxCount) return "an accessor is unreasonably large";
+        if (!a.buffer_view && a.count > kMaxZeros) return "an accessor without data is unreasonably large";
         if (a.buffer_view && !fits(a.offset, a.stride, a.count, size, a.buffer_view->size)) {
             return "an accessor reaches past its buffer view";
         }
@@ -111,6 +111,49 @@ const char* find_range_error(const cgltf_data& data)
     return nullptr;
 }
 // book-end: ranges
+
+// How deep brackets are nested. The parser needs quadratic time for deep
+// nesting, so a small hostile file could keep it busy for minutes.
+bool nested_too_deeply(const std::vector<uint8_t>& bytes)
+{
+    size_t begin = 0, end = bytes.size();
+    if (end >= 20 && std::memcmp(bytes.data(), "glTF", 4) == 0) {   // GLB: the JSON follows two headers
+        uint32_t length = 0;
+        std::memcpy(&length, bytes.data() + 12, 4);
+        begin = 20;
+        end = begin + std::min<size_t>(length, end - begin);
+    }
+    int depth = 0;
+    bool in_string = false;
+    for (size_t i = begin; i < end; ++i) {
+        const uint8_t c = bytes[i];
+        if (in_string) {
+            if (c == '\\') ++i;
+            else if (c == '"') in_string = false;
+        } else if (c == '"') {
+            in_string = true;
+        } else if (c == '[' || c == '{') {
+            if (++depth > 256) return true;
+        } else if (c == ']' || c == '}') {
+            --depth;
+        }
+    }
+    return false;
+}
+
+// A file name as a model may use it: next to the model, not somewhere on
+// the machine or the network.
+bool is_local(const char* uri)
+{
+    if (std::strncmp(uri, "data:", 5) == 0) return true;
+    std::string name = uri;
+    name.resize(cgltf_decode_uri(name.data()));
+    return !path_from_text(name).has_root_path();
+}
+
+constexpr float kMaxNumber = 1e9f;                 // larger coordinates leave no precision for anything
+constexpr size_t kMaxVertices = 1u << 25;          // 33 million, 1.6 GB
+constexpr size_t kMaxInstances = 1u << 20;
 
 struct Loader {
     fs::path file;
@@ -302,9 +345,45 @@ bool Loader::attribute(const cgltf_accessor* accessor, cgltf_type type, std::vec
         log_error("cannot load '{}': a vertex attribute has the wrong type", name);
         return false;
     }
-    values.resize(accessor->count * cgltf_num_components(type));
-    if (cgltf_accessor_unpack_floats(accessor, values.data(), values.size()) != values.size()) {
+    const size_t components = cgltf_num_components(type);
+    const auto unpack = [&](cgltf_accessor part, std::vector<float>& to) {
+        part.is_sparse = 0;
+        to.resize(part.count * components);
+        return cgltf_accessor_unpack_floats(&part, to.data(), to.size()) == to.size();
+    };
+    bool ok = unpack(*accessor, values);
+    if (ok && accessor->is_sparse) {
+        // "All as above except these". Done here because cgltf steps through
+        // the replacements with the stride of the base data, although they
+        // are packed: wrong values, and reads past the end.
+        const cgltf_accessor_sparse& sparse = accessor->sparse;
+        cgltf_accessor part = *accessor;
+        part.buffer_view = sparse.values_buffer_view;
+        part.offset = sparse.values_byte_offset;
+        part.count = sparse.count;
+        part.stride = cgltf_calc_size(accessor->type, accessor->component_type);
+        cgltf_accessor index = {};
+        index.buffer_view = sparse.indices_buffer_view;
+        index.offset = sparse.indices_byte_offset;
+        index.count = sparse.count;
+        index.type = cgltf_type_scalar;
+        index.component_type = sparse.indices_component_type;
+        index.stride = cgltf_component_size(sparse.indices_component_type);
+        std::vector<float> replacements;
+        ok = unpack(part, replacements);
+        for (size_t i = 0; ok && i < sparse.count; ++i) {
+            const size_t target = cgltf_accessor_read_index(&index, i);
+            ok = target < accessor->count;
+            if (ok) std::copy_n(&replacements[i * components], components, &values[target * components]);
+        }
+    }
+    if (!ok) {
         log_error("cannot load '{}': a vertex attribute cannot be read", name);
+        return false;
+    }
+    // Written so that NaN fails too.
+    if (!std::all_of(values.begin(), values.end(), [](float v) { return std::abs(v) <= kMaxNumber; })) {
+        log_error("cannot load '{}': a vertex has an impossible value (infinite, undefined or huge)", name);
         return false;
     }
     return true;
@@ -383,6 +462,10 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name)
         }
     }
 
+    if (out.vertices.size() + vertices.size() > kMaxVertices || out.indices.size() + indices.size() > kMaxVertices * 3) {
+        log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
+        return false;
+    }
     Primitive p = {
         .first_index = static_cast<uint32_t>(out.indices.size()),
         .index_count = static_cast<uint32_t>(indices.size()),
@@ -422,24 +505,38 @@ bool Loader::scene()
     }
 
     // Walk the node tree of the scene; every node with a mesh places it.
-    std::vector<const cgltf_node*> stack;
+    // Each with its parent's place, so no node has to look upwards.
+    std::vector<std::pair<const cgltf_node*, glm::mat4>> stack;
+    const glm::mat4 origin(1.0f);
     if (const cgltf_scene* s = data->scene ? data->scene : data->scenes_count ? &data->scenes[0] : nullptr) {
-        for (size_t i = s->nodes_count; i-- > 0;) stack.push_back(s->nodes[i]);
+        for (size_t i = s->nodes_count; i-- > 0;) stack.push_back({s->nodes[i], origin});
     } else {
         for (size_t i = data->nodes_count; i-- > 0;) {
-            if (!data->nodes[i].parent) stack.push_back(&data->nodes[i]);
+            if (!data->nodes[i].parent) stack.push_back({&data->nodes[i], origin});
         }
     }
     while (!stack.empty()) {
-        const cgltf_node* node = stack.back();
+        const auto [node, parent] = stack.back();
         stack.pop_back();
+        glm::mat4 local;
+        cgltf_node_transform_local(node, &local[0][0]);
+        const glm::mat4 world = parent * local;
         if (node->mesh) {
-            Instance instance;
-            cgltf_node_transform_world(node, &instance.world[0][0]);
+            for (int i = 0; i < 16; ++i) {
+                if (!(std::abs(world[i / 4][i % 4]) <= kMaxNumber)) {
+                    log_error("cannot load '{}': an object has an impossible position or size", name);
+                    return false;
+                }
+            }
             const auto [first, last] = ranges[node->mesh];
+            if (out.instances.size() + (last - first) > kMaxInstances) {
+                log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
+                return false;
+            }
+            Instance instance = {.world = world};
             for (instance.primitive = first; instance.primitive < last; ++instance.primitive) out.instances.push_back(instance);
         }
-        for (size_t i = node->children_count; i-- > 0;) stack.push_back(node->children[i]);
+        for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world});
     }
     if (out.instances.empty()) {
         log_error("cannot load '{}': there is nothing to show in it", name);
@@ -456,8 +553,17 @@ static bool load(const fs::path& file, ModelData& out)
     cgltf_options options = {};
     options.file.read = open_file;
     options.file.release = close_file;
+    std::vector<uint8_t> bytes;   // the parsed data points into it
+    if (!read_file(file, bytes)) {
+        log_error("cannot load '{}': the file cannot be opened", name);
+        return false;
+    }
+    if (nested_too_deeply(bytes)) {
+        log_error("cannot load '{}': brackets nested more than 256 deep", name);
+        return false;
+    }
     cgltf_data* parsed = nullptr;
-    cgltf_result result = cgltf_parse_file(&options, name.c_str(), &parsed);
+    cgltf_result result = cgltf_parse(&options, bytes.data(), bytes.size(), &parsed);
     const std::unique_ptr<cgltf_data, decltype(&cgltf_free)> data(parsed, cgltf_free);
 
     if (result == cgltf_result_success) {
@@ -475,6 +581,13 @@ static bool load(const fs::path& file, ModelData& out)
         }
         for (size_t i = 0; i < data->images_count; ++i) {
             if (data->images[i].uri) cgltf_decode_string(data->images[i].uri);
+        }
+        bool local = true;
+        for (size_t i = 0; i < data->buffers_count; ++i) local = local && (!data->buffers[i].uri || is_local(data->buffers[i].uri));
+        for (size_t i = 0; i < data->images_count; ++i) local = local && (!data->images[i].uri || is_local(data->images[i].uri));
+        if (!local) {
+            log_error("cannot load '{}': it refers to a file by an absolute or network path", name);
+            return false;
         }
         result = cgltf_load_buffers(&options, data.get(), name.c_str());
     }

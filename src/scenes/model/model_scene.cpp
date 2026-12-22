@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <vector>
 
 namespace {
@@ -44,6 +45,7 @@ public:
     void destroy(Gpu& gpu) override;
 
 private:
+    bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_pipelines(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
 
@@ -82,6 +84,17 @@ CameraPose pose_for(const std::filesystem::path& file, glm::vec3 min, glm::vec3 
 }
 
 bool ModelScene::create(Gpu& gpu, const SceneInit& init)
+{
+    // A model can need more memory than there is.
+    try {
+        return create_all(gpu, init);
+    } catch (const std::exception& e) {
+        log_error("cannot show the model: {}", e.what());
+        return false;
+    }
+}
+
+bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
 {
     gpu_ = &gpu;
 

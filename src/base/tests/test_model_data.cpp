@@ -181,6 +181,46 @@ int main(int argc, char** argv)
     CHECK(!model_load(write_file("sparse_indices.gltf", replaced(ok, R"({"bufferView":1,"componentType":5123)",
           R"({"sparse":{"count":1,"indices":{"bufferView":1,"byteOffset":2,"componentType":5123},"values":{"bufferView":1}},"bufferView":1,"componentType":5123)")), m));
 
+    // Sparse values are packed even when the base data is not. The base
+    // reads the 36 bytes as two positions 24 apart; vertex 1 is replaced.
+    const std::string wide = R"({"buffer":0,"byteLength":36,"byteStride":24})";
+    const std::string sparse_wide = R"({"bufferView":0,"componentType":5126,"count":3,"type":"VEC3")";
+    const std::string packed = R"({"bufferView":2,"sparse":{"count":2,"indices":{"bufferView":1,"byteOffset":2,"componentType":5123},"values":{"bufferView":0,"byteOffset":12}},"componentType":5126,"count":3,"type":"VEC3")";
+    std::string interleaved = replaced(ok, sparse_wide, packed);
+    interleaved = replaced(interleaved, R"({"buffer":1,"byteLength":6}])", R"({"buffer":1,"byteLength":6},{"buffer":2,"byteLength":72,"byteStride":24}])");
+    interleaved = replaced(interleaved, R"("bufferViews")", R"("_":0,"bufferViews")");
+    interleaved = replaced(interleaved, R"(AAABAAIA"}])", R"(AAABAAIA"},{"byteLength":72,"uri":"data:application/octet-stream;base64,)" + std::string(96, 'A') + R"("}])");
+    CHECK(model_load(write_file("sparse_interleaved.gltf", interleaved), m));
+    if (m.vertices.size() == 3) {
+        CHECK(close_to(m.vertices[1].position, {1, 0, 0}) && close_to(m.vertices[2].position, {0, 1, 0}));
+    }
+
+    // Too much of everything: refused quickly.
+    CHECK(!model_load(write_file("zeros.gltf", replaced(ok, position, R"({"componentType":5126,"count":67108864)")), m));
+    CHECK(!model_load(write_file("brackets.gltf", replaced(ok, R"("scene":0)", R"("extras":)" + std::string(200000, '[') + std::string(200000, ']') + R"(,"scene":0)")), m));
+    {
+        // 30 000 nodes inside each other, and 3 million objects.
+        std::string chain = "[";
+        for (int i = 0; i < 30000; ++i) chain += "{\"mesh\":0" + (i + 1 < 30000 ? ",\"children\":[" + std::to_string(i + 1) + "]}," : std::string("}]"));
+        CHECK(model_load(write_file("chain.gltf", replaced(ok, R"("nodes":[{"mesh":0}])", "\"nodes\":" + chain)), m));
+        std::string nodes = "[", roots, prims;
+        for (int i = 0; i < 3000; ++i) {
+            nodes += (i ? "," : "") + std::string("{\"mesh\":0}");
+            roots += (i ? "," : "") + std::to_string(i);
+        }
+        const std::string prim = R"({"attributes":{"POSITION":0},"indices":1})";
+        for (int i = 0; i < 1000; ++i) prims += (i ? "," : "") + prim;
+        std::string many = replaced(ok, R"([{"mesh":0}])", nodes + "]");
+        many = replaced(many, R"("nodes":[0])", "\"nodes\":[" + roots + "]");
+        CHECK(!model_load(write_file("many.gltf", replaced(many, prim, prims)), m));
+    }
+
+    // Numbers no scene can have: infinity in a vertex (the third one's y),
+    // in a transform, and a distance of 1e30.
+    CHECK(!model_load(write_file("inf_vertex.gltf", replaced(ok, "gD8AAAAA", "gH8AAAAA")), m));
+    CHECK(!model_load(write_file("inf_node.gltf", replaced(ok, R"("nodes":[{)", R"("nodes":[{"translation":[1e999,0,0],)")), m));
+    CHECK(!model_load(write_file("far_node.gltf", replaced(ok, R"("nodes":[{)", R"("nodes":[{"translation":[1e30,0,0],)")), m));
+
     // Image names: any language, written as they are, percent-encoded, or as
     // JSON escapes; and one that is not a name at all.
     const auto with_image = [&](const std::string& uri) {
@@ -193,6 +233,10 @@ int main(int argc, char** argv)
     CHECK(model_load(write_file("name_utf8.gltf", with_image("\xE6\x97\xA5\xE6\x9C\xAC.png")), m));
     CHECK(model_load(write_file("name_percent.gltf", with_image("%E6%97%A5%E6%9C%AC.png")), m));
     CHECK(model_load(write_file("name_json.gltf", with_image("\\u65e5\\u672c.png")), m));
+    // A model must not make us open files elsewhere, least of all over the
+    // network.
+    CHECK(!model_load(write_file("name_absolute.gltf", with_image("//127.0.0.1/share/x.png")), m));
+    CHECK(!model_load(write_file("name_drive.gltf", with_image("C:/x.png")), m));
     CHECK(!model_load(write_file("name_invalid.gltf", with_image("%FF%FE.png")), m));
     CHECK(model_load(write_file(fs::path(u8"\u65e5\u672c.gltf"), ok), m));
 

@@ -1,15 +1,18 @@
 {
   "gpu": "NVIDIA RTX 2000 Ada Generation Laptop GPU",
+  "build": "release",
   "scene": "model",
+  "model": "Sponza.gltf",
+  "settings": "",
   "camera": "-8.00,1.70,0.30,-90.00,5.00",
   "width": 1920,
   "height": 1080,
   "frames": 300,
-  "wall_ms_per_frame": 0.945297,
+  "wall_ms_per_frame": 0.968398,
   "passes": [
-    { "name": "frame", "median_ms": 0.934544, "p95_ms": 0.939776, "min_ms": 0.851584, "max_ms": 1.233088 },
-    { "name": "scene", "median_ms": 0.933616, "p95_ms": 0.938624, "min_ms": 0.850464, "max_ms": 1.231968 },
-    { "name": "geometry", "median_ms": 0.876544, "p95_ms": 0.880640, "min_ms": 0.794624, "max_ms": 1.175552 },
-    { "name": "tonemap", "median_ms": 0.051200, "p95_ms": 0.052224, "min_ms": 0.050176, "max_ms": 0.052224 }
+    { "name": "frame", "median_ms": 0.938864, "p95_ms": 1.186272, "min_ms": 0.851424, "max_ms": 1.434944 },
+    { "name": "scene", "median_ms": 0.937936, "p95_ms": 1.144672, "min_ms": 0.850240, "max_ms": 1.433792 },
+    { "name": "geometry", "median_ms": 0.879616, "p95_ms": 1.086464, "min_ms": 0.793600, "max_ms": 1.375232 },
+    { "name": "tonemap", "median_ms": 0.052224, "p95_ms": 0.052224, "min_ms": 0.051200, "max_ms": 0.054272 }
   ]
 }
