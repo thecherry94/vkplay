@@ -97,6 +97,40 @@ float3 light_at(SceneRef scene, LightTriangle t, float2 bary)
     return m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
 }
 
+// ---- For those who choose in another way (fog_lamps.slang) ----------------------
+
+// A point on a lamp, drawn from the table: brighter and larger lamps more often.
+public struct LampPoint {
+    public LightTriangle lamp;
+    public float2 bary;
+    public float3 position;
+    public float3 normal;       // by the order of the corners
+    public float density;       // the chance to be drawn, per square metre
+};
+public uint light_tries(LightListRef list) { return tries(list); }
+// which: 0 to 1, a random slot of the table.
+public LampPoint lamp_point(LightListRef list, float which, uint mistake, inout Random random)
+{
+    LampPoint p;
+    uint number = min(uint(which * float(list.count)), list.count - 1);
+    const LightSlot slot = list.table[number];
+    if (random_next(random) >= slot.own) number = min(slot.other, list.count - 1);
+    p.lamp = list.lights[number];
+    p.bary = float2(random_next(random), random_next(random));
+    if (p.bary.x + p.bary.y > 1) p.bary = 1 - p.bary;
+    p.position = p.lamp.corner + p.bary.x * p.lamp.edge1 + p.bary.y * p.lamp.edge2;
+    p.normal = normalize(cross(p.lamp.edge1, p.lamp.edge2));
+    p.density = claimed_density(list, p.lamp, mistake);
+    return p;
+}
+public float3 light_from(SceneRef scene, LampPoint p) { return light_at(scene, p.lamp, p.bary); }
+// How readily light from this side of a lamp is looked for; ahead: `normal` points at us.
+public float lamp_side(LightTriangle t, bool ahead)
+{
+    const bool front = ahead != ((t.flags & kLightMirrored) != 0);
+    return !front && (t.flags & kOneSided) != 0 ? BEHIND : 1;
+}
+
 // book-begin: choose
 // Looks at `candidates` points on lamps, drawn from the table, and keeps one:
 // each as likely as the light it would bring if nothing were in the way. What

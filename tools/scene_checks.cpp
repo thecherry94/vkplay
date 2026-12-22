@@ -1,0 +1,251 @@
+#include "scene_checks.h"
+
+#include "base/camera.h"
+#include "base/platform.h"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <sstream>
+#include <utility>
+
+using glm::vec2, glm::vec3;
+
+namespace {
+
+int g_problems = 0;
+
+}   // namespace
+
+void problem(const std::string& text)
+{
+    if (++g_problems <= 40) log_error("{}", text);
+}
+int problems() { return g_problems; }
+
+vec3 random_direction(Rng& rng)
+{
+    const float y = rng.in(-1, 1), a = rng.in(0, 6.2831853f), r = std::sqrt(std::max(1 - y * y, 0.0f));
+    return {r * std::cos(a), y, r * std::sin(a)};
+}
+
+namespace {
+
+std::string node_of(const ModelData& m, const RayTriangle& t)
+{
+    const Primitive& p = m.primitives[m.instances[t.instance].primitive];
+    return std::format("instance {} (material {})", t.instance, p.material);
+}
+
+}   // namespace
+
+void check_ray(const RayScene& scene, const WayOut& out, vec3 o, vec3 d, RayCount& count)
+{
+    ++count.rays;
+    const RayHit hit = ray_nearest(scene, o, d, 0.0f, 1e9f);
+    if (!hit.found) {
+        if (!out(o, d) && ++count.leaks <= 5) {
+            problem("light leaks in: nothing from ({:.3f}, {:.3f}, {:.3f}) towards ({:.3f}, {:.3f}, {:.3f})", o.x, o.y, o.z, d.x, d.y, d.z);
+        }
+        return;
+    }
+    const ModelData& m = *scene.model;
+    const RayTriangle& t = scene.triangles[hit.triangle];
+    const auto is_back = [&](const RayHit& h) { return h.found && !h.front && !m.materials[m.primitives[m.instances[scene.triangles[h.triangle].instance].primitive].material].double_sided; };
+    if (!is_back(hit)) return;
+    // Once in 100 000 a ray slips exactly between two triangles; its neighbours do not.
+    int again = 0;
+    for (const vec3& aside : {vec3(1e-4f, 0, -1e-4f), vec3(-1e-4f, 1e-4f, 0), vec3(0, -1e-4f, 1e-4f)}) again += is_back(ray_nearest(scene, o, glm::normalize(d + aside), 0.0f, 1e9f));
+    if (again > 0 && ++count.backs <= 5) {
+        const vec3 p = o + d * hit.t;
+        problem("the back of a one-sided surface is visible at ({:.3f}, {:.3f}, {:.3f}), {}", p.x, p.y, p.z, node_of(m, t));
+    }
+}
+
+// book-begin: overlaps
+void check_overlaps(const RayScene& scene)
+{
+    Rng rng(4);
+    size_t found = 0;
+    std::set<std::pair<uint32_t, uint32_t>> pairs;
+    std::vector<RayHit> hits;
+    for (uint32_t i = 0; i < scene.triangles.size(); ++i) {
+        const RayTriangle& t = scene.triangles[i];
+        const vec3 cross = glm::cross(t.e1, t.e2);
+        if (glm::length(cross) < 1e-9f) continue;
+        const vec3 n = glm::normalize(cross);
+        for (int k = 0; k < 2; ++k) {
+            // The middle, and a random point that keeps away from the edges.
+            float u = rng.unit(), v = rng.unit();
+            if (u + v > 1) u = 1 - u, v = 1 - v;
+            u = 1.0f / 3 + (u - 1.0f / 3) * 0.9f * static_cast<float>(k), v = 1.0f / 3 + (v - 1.0f / 3) * 0.9f * static_cast<float>(k);
+            const vec3 p = t.a + t.e1 * u + t.e2 * v;
+            ray_all(scene, p - n * 1e-3f, n, 0.9e-3f, 1.1e-3f, hits);   // within 0.1 mm
+            for (const RayHit& hit : hits) {
+                if (hit.triangle == i) continue;
+                const RayTriangle& other = scene.triangles[hit.triangle];
+                const vec3 m = glm::cross(other.e1, other.e2);
+                if (std::abs(glm::dot(glm::normalize(m), n)) < 0.9999f) continue;
+                ++found;
+                // Each pair of parts once.
+                if (pairs.insert({std::min(t.instance, other.instance), std::max(t.instance, other.instance)}).second) problem("two surfaces in the same place at ({:.4f}, {:.4f}, {:.4f}): {} and {}", p.x, p.y, p.z, node_of(*scene.model, t), node_of(*scene.model, other));
+            }
+        }
+    }
+    log_info("{} places where surfaces coincide", found);
+}
+// book-end: overlaps
+
+namespace {
+
+float to_linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+
+}   // namespace
+
+void check_materials(const ModelData& model, float glow_limit)
+{
+    for (size_t i = 0; i < model.textures.size(); ++i) {
+        const TextureData& t = model.textures[i];
+        if ((t.width & (t.width - 1)) != 0 || (t.height & (t.height - 1)) != 0) problem("texture {} is {} x {}", i, t.width, t.height);
+    }
+    for (size_t i = 0; i + 1 < model.materials.size(); ++i) {   // the last one is the loader's own
+        const MaterialData& m = model.materials[i];
+        vec3 mean = m.base_color, brightest = mean;
+        if (m.tex_base_color >= 0) {
+            const TextureData& t = model.textures[m.tex_base_color];
+            vec3 sum(0), most(0);
+            size_t count = 0;
+            for (size_t p = 0; p < t.rgba.size(); p += 4 * 7) {
+                if (m.alpha_mask && t.rgba[p + 3] < 128) continue;
+                const vec3 c(to_linear(t.rgba[p] / 255.0f), to_linear(t.rgba[p + 1] / 255.0f), to_linear(t.rgba[p + 2] / 255.0f));
+                sum += c, most = glm::max(most, c), ++count;
+            }
+            brightest *= most;
+            mean *= sum / static_cast<float>(count);
+        }
+        const float low = std::max({mean.x, mean.y, mean.z}), high = std::max({brightest.x, brightest.y, brightest.z});
+        if (low < 0.02f) problem("material {} reflects only {:.3f} of the light", i, low);
+        if (high > (m.metallic > 0.5f ? 1.0f : 0.90f)) problem("material {} reflects {:.3f} of the light", i, high);
+        const float glow = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
+        if (glow > glow_limit) problem("material {} glows with {:.1f}, more than {:.1f}", i, glow, glow_limit);
+    }
+}
+
+void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_file(file, bytes)) {
+        problem("cannot read {}", path_text(file));
+        return;
+    }
+    std::istringstream text(std::string(bytes.begin(), bytes.end()));
+    int count = 0;
+    for (std::string line; std::getline(text, line);) {
+        const size_t at = line.find("--camera ");
+        if (line.starts_with("#") || at == std::string::npos) continue;
+        std::string pose_text;
+        std::istringstream(line.substr(at + 9)) >> pose_text;
+        CameraPose pose;
+        if (!parse_camera_pose(pose_text, pose)) {
+            problem("not a camera pose: {}", line);
+            continue;
+        }
+        ++count;
+        const vec3 p = pose.position;
+        if (glm::any(glm::lessThan(p, limits.lowest)) || glm::any(glm::greaterThan(p, limits.highest))) problem("camera outside: {}", pose_text);
+        float nearest = 1e9f;
+        Rng rng(5);
+        for (int i = 0; i < 3000; ++i) {
+            const RayHit hit = ray_nearest(scene, p, random_direction(rng), 0, 1e9f);
+            if (hit.found) nearest = std::min(nearest, hit.t);
+        }
+        if (nearest < 0.15f) problem("camera {} is only {:.2f} m from something", pose_text, nearest);   // the near plane is at 0.1 m
+    }
+    if (count < 4) problem("only {} camera poses", count);
+    log_info("{} camera poses", count);
+}
+
+// Cubic between two keys, with the slope at each key taken from its two
+// neighbours; at both ends the camera rests.
+FlightKey flight_at(const std::vector<FlightKey>& keys, float time)
+{
+    size_t i = 0;
+    while (i + 2 < keys.size() && keys[i + 1].time <= time) ++i;
+    using Values = glm::mat2x3;   // position; yaw and pitch
+    const auto values = [&](size_t k) { return Values(keys[k].position, vec3(keys[k].yaw, keys[k].pitch, 0)); };
+    const auto slope = [&](size_t k) { return k == 0 || k + 1 == keys.size() ? Values(0.0f) : (values(k + 1) - values(k - 1)) / (keys[k + 1].time - keys[k - 1].time); };
+    const float length = keys[i + 1].time - keys[i].time, t = std::clamp((time - keys[i].time) / length, 0.0f, 1.0f), t2 = t * t, t3 = t2 * t;
+    const Values v = values(i) * (2 * t3 - 3 * t2 + 1) + slope(i) * ((t3 - 2 * t2 + t) * length) + values(i + 1) * (3 * t2 - 2 * t3) + slope(i + 1) * ((t3 - t2) * length);
+    return {time, v[0], v[1].x, v[1].y};
+}
+
+void check_flight(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits)
+{
+    std::vector<uint8_t> bytes;
+    if (!read_file(file, bytes)) {
+        problem("cannot read {}", path_text(file));
+        return;
+    }
+    std::vector<FlightKey> keys;
+    std::istringstream lines(std::string(bytes.begin(), bytes.end()));
+    for (std::string line; std::getline(lines, line);) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream words(line);
+        FlightKey k{};
+        if (!(words >> k.time >> k.position.x >> k.position.y >> k.position.z >> k.yaw >> k.pitch) || (!keys.empty() && k.time <= keys.back().time)) {
+            problem("not a key of a flight: {}", line);
+            return;
+        }
+        keys.push_back(k);
+    }
+    if (keys.size() < 2) {
+        problem("only {} keys in the flight", keys.size());
+        return;
+    }
+    const float from = keys.front().time, length = keys.back().time - from;
+    constexpr int kFrames = 300;
+    float closest = 1e9f, fastest = 0, turning = 0;
+    Rng rng(6);
+    FlightKey last = keys.front();
+    for (int f = 0; f <= kFrames; ++f) {
+        const FlightKey now = flight_at(keys, from + length * static_cast<float>(f) / kFrames);
+        if (glm::any(glm::lessThan(now.position, limits.lowest)) || glm::any(glm::greaterThan(now.position, limits.highest))) problem("the flight leaves the scene after {:.1f} s", now.time);
+        for (int i = 0; i < 300; ++i) {
+            const RayHit hit = ray_nearest(scene, now.position, random_direction(rng), 0, 1e9f);
+            if (hit.found) closest = std::min(closest, hit.t);
+        }
+        if (f > 0) {
+            const float step = length / kFrames;
+            fastest = std::max(fastest, glm::distance(now.position, last.position) / step);
+            turning = std::max(turning, std::hypot(now.yaw - last.yaw, now.pitch - last.pitch) / step);
+        }
+        last = now;
+    }
+    log_info("a flight of {:.0f} s with {} keys: nothing closer than {:.2f} m, at most {:.2f} m/s and {:.0f} degrees/s", length, keys.size(), closest, fastest, turning);
+    if (closest < 0.15f) problem("the flight comes within {:.2f} m of something", closest);
+    if (fastest > 2.0f) problem("the flight reaches {:.2f} m/s", fastest);
+    if (turning > 45.0f) problem("the flight turns by {:.0f} degrees/s", turning);
+}
+
+void check_size(const RayScene& scene, const SceneLimits& limits)
+{
+    log_info("{} triangles in the scene, {} stored", scene.triangles.size(), scene.model->indices.size() / 3);
+    if (scene.triangles.size() > limits.triangles) problem("more than {} triangles", limits.triangles);
+    size_t lamps = 0;
+    for (const RayTriangle& t : scene.triangles) {
+        const vec3 glow = scene.model->materials[scene.model->primitives[scene.model->instances[t.instance].primitive].material].emissive;
+        lamps += std::max({glow.x, glow.y, glow.z}) > 0;
+    }
+    log_info("{} of them glow", lamps);
+    if (lamps > limits.lamps) problem("{} glowing triangles, more than {}", lamps, limits.lamps);
+}
+
+bool load_quietly(const std::filesystem::path& gltf, const std::filesystem::path& log_file, ModelData& model)
+{
+    log_open(log_file);
+    if (!model_load(gltf, model)) return false;
+    std::vector<uint8_t> bytes;
+    if (!read_file(log_file, bytes) || bytes.empty()) problem("the log cannot be read");
+    if (std::string(bytes.begin(), bytes.end()).find("[warn]") != std::string::npos) problem("loading gave warnings");
+    return true;
+}

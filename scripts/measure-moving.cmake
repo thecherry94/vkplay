@@ -5,10 +5,15 @@
 #   cmake -DGPU=1 -DFRAMES=30 -P ...                   another GPU, fewer frames
 #   cmake -DPRETEND=1 -P ...                           makes the scenes and says what would run; no GPU
 #
-# Crowds of 100, 400 and 1600 turning things, lit by real-time paths at 960x540,
-# shown at 1920x1080. "moving" is the pass this is about: the top acceleration
+#   cmake -DBEFORE=<build folder> -P ...               also the night lane, where nothing moves, with
+#                                                      an older program and this one, in turns
+#
+# Crowds of 20 to 1600 turning things, lit by real-time paths at 960x540, shown
+# at 1920x1080. "moving" is the pass this is about: the top acceleration
 # structure built anew, and the new places copied; the aim is 0.3 ms for a few
-# hundred. One program at a time; stops at the first that fails. Close other
+# hundred. What movement costs in all other passes shows beside "standing
+# still": the same things in the middle of their way, in a file without
+# animation. One program at a time; stops at the first that fails. Close other
 # programs that draw. Prints the median of each pass in milliseconds.
 cmake_minimum_required(VERSION 3.25)
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
@@ -34,34 +39,16 @@ if(DEFINED GPU)
     set(more --gpu ${GPU})
 endif()
 
-# <count>:<name>:<settings that differ>
-set(cases "100:100 things:" "400:400 things:" "1600:1600 things:" "400:400 things, triangles in seven pieces:fast_triangles=0"
-    "400:400 things, shadow rays only:renderer=0")
-foreach(case ${cases})
-    string(REGEX MATCH "^([0-9]+):([^:]*):(.*)$" matched "${case}")
-    set(count ${CMAKE_MATCH_1})
-    set(title ${CMAKE_MATCH_2})
-    set(setting "")
-    if(CMAKE_MATCH_3)
-        set(setting --set ${CMAKE_MATCH_3})
-    endif()
-    set(dir ${OUT}/${count})
-    if(NOT EXISTS ${dir}/crowd.gltf)
-        file(MAKE_DIRECTORY ${dir})
-        execute_process(COMMAND ${BUILD}/make_motion_scene${ending} ${dir} --crowd ${count} RESULT_VARIABLE code)
-        if(NOT code EQUAL 0)
-            message(FATAL_ERROR "no scene of ${count} things")
-        endif()
-    endif()
+# Runs one case and prints it: measure(<title> <folder of the program> <arguments...>).
+function(measure title build)
     string(MAKE_C_IDENTIFIER "${title}" file)
     set(file ${OUT}/${file}.json)
     file(REMOVE ${file})
-    set(command ${BUILD}/vkplay${ending} --model ${dir}/crowd.gltf --camera 0,2.5,6.5,0,-25 --size 1920x1080 --frames ${FRAMES}
-        --set renderer=2 --set upscaler=1 --set scale=0.5 ${setting} ${more} --benchmark ${file})
+    set(command ${build}/vkplay${ending} ${ARGN} --size 1920x1080 --frames ${FRAMES} --set renderer=2 ${more} --benchmark ${file})
     if(PRETEND)
         string(JOIN " " command ${command})
         message(STATUS "${title}\n     ${command}")
-        continue()
+        return()
     endif()
     execute_process(COMMAND ${command} WORKING_DIRECTORY ${OUT} RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE output
         TIMEOUT 120)
@@ -79,4 +66,41 @@ foreach(case ${cases})
         string(APPEND line "  ${pass} ${ms}")
     endforeach()
     message(STATUS "${title}\n     ${line}")
+endfunction()
+
+file(MAKE_DIRECTORY ${OUT})
+set(ours --set upscaler=1 --set scale=0.5)
+set(reconstruction --set upscaler=3 --set quality=3)
+
+# <count>[-still]:<name>:<which upscaler>
+set(cases "20-still:20 things standing still:ours" "20:20 things:ours" "20-still:20 things standing still, again:ours"
+    "20:20 things, again:ours" "20-still:20 things standing still, Ray Reconstruction:reconstruction"
+    "20:20 things, Ray Reconstruction:reconstruction" "100:100 things:ours" "400-still:400 things standing still:ours"
+    "400:400 things:ours" "1600:1600 things:ours")
+foreach(case IN LISTS cases)
+    string(REGEX MATCH "^([0-9]+)([-a-z]*):([^:]*):(.*)$" matched "${case}")
+    set(count ${CMAKE_MATCH_1})
+    set(dir ${OUT}/${count}${CMAKE_MATCH_2})
+    set(title ${CMAKE_MATCH_3})
+    set(settings ${${CMAKE_MATCH_4}})
+    set(still "")
+    if(dir MATCHES "-still$")
+        set(still --still)
+    endif()
+    file(MAKE_DIRECTORY ${dir})
+    execute_process(COMMAND ${BUILD}/make_motion_scene${ending} ${dir} --crowd ${count} ${still} RESULT_VARIABLE code)
+    if(NOT code EQUAL 0)
+        message(FATAL_ERROR "no scene of ${count} things")
+    endif()
+    measure("${title}" ${BUILD} --model ${dir}/crowd.gltf --camera 0,2.5,6.5,0,-25 ${settings})
 endforeach()
+
+if(BEFORE)
+    set(lane ${root}/assets/models/night_alley)
+    set(scene --model ${lane}/night_alley.gltf --environment ${lane}/night_sky.hdr --camera 0.1,1.15,4.9,0,-4 --set sun_strength=0
+        --set exposure=1.3 ${reconstruction})
+    foreach(turn 1 2 3)
+        measure("the lane, before, ${turn}" ${BEFORE} ${scene})
+        measure("the lane, now, ${turn}" ${BUILD} ${scene})
+    endforeach()
+endif()

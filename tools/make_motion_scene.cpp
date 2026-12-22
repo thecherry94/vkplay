@@ -1,8 +1,9 @@
 // Writes the test scenes for moving pictures, <dir>/motion_scene.gltf,
 // <dir>/moving_scene.gltf and <dir>/moving_lamps.gltf, each with its .bin.
 //   make_motion_scene <dir>
-//   make_motion_scene <dir> --crowd <count>   only crowd.*: so many turning things in rows that
-//                                             rise and sink; for measuring, not committed
+//   make_motion_scene <dir> --crowd <count> [--still]
+//                                  only crowd.*: so many turning things in rows that rise and
+//                                  sink, or the same without animation; for measuring, not committed
 // In metres; the camera of the tests stands at about (0, 1.2, 1.5) and looks
 // along -Z. In motion_scene only the camera moves:
 //   ground  12 x 12 at y = 0, a texture with detail at every scale
@@ -289,7 +290,7 @@ bool write_moving_lamps(const std::filesystem::path& dir)
 
 // Boxes and balls in a square, 10 x 10. Each row is a node that rises and
 // sinks; each thing in it turns by itself.
-bool write_crowd(const std::filesystem::path& dir, int count)
+bool write_crowd(const std::filesystem::path& dir, int count, bool still)
 {
     begin_scene();
     const int side = static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count))));
@@ -308,7 +309,8 @@ bool write_crowd(const std::filesystem::path& dir, int count)
             channels += std::format("      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}},\n", i % 2, 1 + side + i);
         }
         roots += std::format(", {}", 1 + row);
-        rows += std::format(",\n    {{\"name\": \"row\"{}}}", children.empty() ? "" : ", \"children\": [" + children + "]");
+        rows += std::format(",\n    {{\"name\": \"row\", \"translation\": [0, {}, 0]{}}}", space,      // their mean height
+                            children.empty() ? "" : ", \"children\": [" + children + "]");
         channels += std::format("      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"translation\"}}}}{}\n", 2 + row % 3, 1 + row,
                                 row + 1 < side ? "," : "");
     }
@@ -328,6 +330,7 @@ bool write_crowd(const std::filesystem::path& dir, int count)
   ],
   "textures": [{"source": 0}, {"source": 1}],
 )" + add_pictures();
+    if (still) return finish_scene(dir, "crowd", json);
 
     const float half = 0.70710678f, low = space * 0.5f, high = space * 1.5f, mean = space;
     const int seconds = add_floats({0, 1, 2, 3, 4}, 1);
@@ -347,14 +350,15 @@ bool write_crowd(const std::filesystem::path& dir, int count)
 
 int main(int argc, char** argv)
 {
-    const bool crowd = argc == 4 && std::strcmp(argv[2], "--crowd") == 0;
+    const bool still = argc == 5 && std::strcmp(argv[4], "--still") == 0;
+    const bool crowd = (argc == 4 || still) && std::strcmp(argv[2], "--crowd") == 0;
     const int count = crowd ? std::atoi(argv[3]) : 0;
     if (argc != 2 && (count < 1 || count > 100000)) {
-        std::printf("usage: make_motion_scene <dir> [--crowd <count, up to 100000>]\n");
+        std::printf("usage: make_motion_scene <dir> [--crowd <count, up to 100000> [--still]]\n");
         return 2;
     }
     const std::filesystem::path dir = argv[1];
-    if (crowd) return write_crowd(dir, count) ? 0 : 1;
+    if (crowd) return write_crowd(dir, count, still) ? 0 : 1;
     if (!write_moving_scene(dir) || !write_moving_lamps(dir)) return 1;
 
     begin_scene();

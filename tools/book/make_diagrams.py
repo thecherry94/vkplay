@@ -963,6 +963,85 @@ def lamp_angles():
     return d
 
 
+def fog_ray():
+    """One line of sight through the fog, from the side: where cs_scatter in
+    fog.slang puts its points, and which of them the sun reaches."""
+    d = Drawing(148)
+    scale, left, ground = 13.0, 18, 140
+    density, thinning = 0.05, 1 / 8.0                       # per metre at the ground; 1 / height
+    eye, target = (0.0, 1.6), (31.0, 4.0)                   # metres: along the ground, up
+    roof, thick, gap = 7.6, 0.45, (8.0, 17.0)
+    sun = polar(-28)                                        # towards it, in the picture
+    lean = sun[0] / -sun[1]                                 # metres sideways per metre up
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+
+    # The beam: from the gap's edges down to the ground.
+    d.path([(x(gap[0]), y(roof)), (x(gap[1]), y(roof)), (x(gap[1] - lean * roof), y(0)), (x(gap[0] - lean * roof), y(0))], "wash light", True)
+    d.line(x(-1), y(0), x(32), y(0))
+    d.box(x(31), y(roof + thick), 0.8 * scale, (roof + thick) * scale, "solid quiet")
+    for a, b in ((-1.0, gap[0]), (gap[1], 31.8)):
+        d.box(x(a), y(roof + thick), (b - a) * scale, thick * scale, "solid quiet")
+
+    way = math.hypot(target[0] - eye[0], target[1] - eye[1])
+    climb = (target[1] - eye[1]) / way
+    dense = density * math.exp(-eye[1] * thinning)
+    k = climb * thinning
+    whole = dense * (1 - math.exp(-k * way)) / k            # optical depth
+    hidden = 1 - math.exp(-whole)
+    d.line(x(eye[0]), y(eye[1]), x(target[0]), y(target[1]), "line view")
+    count, lit = 9, 0
+    for i in range(count):
+        depth = -math.log(1 - hidden * (i + 0.5) / count)
+        t = -math.log(1 - k * depth / dense) / k
+        px, py = eye[0] + (target[0] - eye[0]) * t / way, eye[1] + climb * t
+        at_roof = px + lean * (roof - py)
+        sees = gap[0] < at_roof < gap[1]
+        lit += sees
+        top = roof + 2.4 if sees else roof
+        d.line(x(px), y(py), x(px + lean * (top - py)), y(top), "line thin light" if sees else "line thin dash quiet")
+        d.dot(x(px), y(py), 4, "solid light" if sees else "solid view")
+    FACTS["fog-ray: opacity, points the sun reaches, of"] = (round(hidden, 2), lit, count)
+    d.dot(x(eye[0]), y(eye[1]), 5)
+    d.text(x(-0.9), y(eye[1]) + 18, "camera", "small")
+    d.text(x(gap[0] - 0.6), y(roof + 2.0), "to the sun", "small light end")
+    d.text(x(26), y(4.0) + 28, "line of sight", "small view middle")
+    return d
+
+
+def fog_lamp():
+    """The same line of sight past a lamp, twice: nine places in the fog chosen
+    by opacity, and nine chosen by the angle seen from the lamp (fog_lamps.slang)."""
+    d = Drawing(236)
+    scale, left = 25.0, 24
+    way, density = 16.0, 0.05                               # metres; share per metre
+    along, beside = 9.0, 1.6                                # the lamp: metres along the line, and off it
+    x = lambda m: left + m * scale
+    count = 9
+    hidden = 1 - math.exp(-density * way)
+    first, last = math.atan(-along / beside), math.atan((way - along) / beside)
+    by_opacity = [-math.log(1 - hidden * (i + 0.5) / count) / density for i in range(count)]
+    by_angle = [along + beside * math.tan(first + (last - first) * (i + 0.5) / count) for i in range(count)]
+    for title, places, line in (("by opacity", by_opacity, 90), ("by angle", by_angle, 208)):
+        lamp = line - beside * scale
+        # What the lamp gives per metre of the line, times what gets through.
+        bright = lambda t: math.exp(-density * t) * beside ** 2 / (beside ** 2 + (t - along) ** 2)
+        steps = 120
+        d.path([(x(0), line)] + [(x(way * i / steps), line - 34 * bright(way * i / steps)) for i in range(steps + 1)] + [(x(way), line)], "wash light", True)
+        for t in places:
+            d.line(x(along), lamp, x(t), line, "line thin light")
+        d.line(x(0), line, x(way), line, "line view")
+        for t in places:
+            d.dot(x(t), line, 4, "solid view")
+        d.dot(x(along), lamp, 6, "solid light")
+        d.dot(x(0), line, 5)
+        d.text(x(0) - 6, line - 46, title, "small")
+        near = sum(1 for t in places if abs(t - along) < 2 * beside)
+        FACTS[f"fog-lamp: {title}, places within {2 * beside} m of the lamp's foot, of {count}"] = near
+    d.text(x(0) - 6, 90 + 18, "camera", "small")
+    d.text(x(along) + 12, 90 - beside * scale + 4, "lamp", "small light")
+    return d
+
+
 # ---- Part 6 ----------------------------------------------------------------------
 
 def keys_between():
@@ -1076,6 +1155,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "fog-ray": fog_ray,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth}
 
 

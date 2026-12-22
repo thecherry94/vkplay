@@ -1,8 +1,9 @@
 # Step 6, part 1: rigid things that move
 
 Date: 2026-12-22
-Status: built on branch `moving-things` and tested on the CPU, not yet run on
-a GPU; the design is Claude's call and open to change
+Status: built on branch `moving-things`, tested on the CPU; on the RTX 2000 Ada
+90 of the first 92 tests passed, the causes of the other two are repaired but
+not run there again. The design is Claude's call and open to change
 
 ## Intent
 
@@ -79,4 +80,4 @@ picture to the bit.
 Skins, morph targets, choosing or blending clips, animated cameras, motion of
 what is seen in a mirror. Lamps that can move are found by chance only: the
 list of lamps is made once and holds places in the world, so they are left out
-of it (mistake 109 leaves them in).
+of it (mistake 109 leaves them in), and do not make fog glow.

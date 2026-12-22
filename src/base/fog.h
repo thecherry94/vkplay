@@ -1,0 +1,84 @@
+// Fog that light falls through: beams under a skylight, the glow of a city
+// over a wet street. One kind of fog fills the whole world and gets thinner
+// with height; light is scattered in it once, on its way to the camera, from
+// the sun (or moon) and from the surroundings, both blocked by what stands in
+// between. Its shader is shaders/fog.slang, the maths of the medium
+// shaders/fog_medium.slang.
+//
+// It is added to the lit picture at render size, before any upscaler. What it
+// leaves out: surfaces are lit as if the air were clear, light is not
+// scattered a second time, mirrors and light paths do not see the fog, and
+// lamps light it only as far as they are in the scene's light list.
+#pragma once
+
+#include "base/gbuffer.h"
+#include "base/gpu.h"
+#include "base/gpu_timers.h"
+#include "base/image.h"
+#include "base/pathtracer.h"   // PathScene, PathLight, PathBand
+#include "base/presenter.h"    // kFramesInFlight
+
+#include <glm/glm.hpp>
+
+#include <vector>
+
+struct FogSettings {
+    float density = 0.0f;       // share of light lost per metre at height 0; 0: no fog
+    float height = 10.0f;       // metres of height over which it thins to 37 %
+    float forward = 0.6f;       // -0.9 to 0.9: how much light keeps its direction; 0: scattered evenly
+    uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
+    uint32_t frames = 16;       // in the mean; 1: no memory
+    uint32_t passes = 2;        // of the blur, each twice as wide as the one before
+    uint32_t mistake = 0;       // a deliberate one, see fog.slang
+};
+constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
+constexpr uint32_t kBreakFogIgnoresCut = 135;       // the only mistake made on this side
+FogSettings fog_settings_checked(FogSettings settings);
+
+// The light in the fog is found for one pixel in four.
+VkExtent2D fog_size(VkExtent2D picture);
+// Rows traced per dispatch: two rays per pixel, with lamps three, limited as
+// for paths.
+std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps);
+
+// Must match FogFrame in shaders/fog.slang.
+struct FogFrame {
+    ViewRays view, previous;
+    glm::vec4 moved = {};               // xyz: camera position now minus before
+    PathLight light;
+    glm::vec4 medium = {};              // density at height 0, 1 / height, forward
+    glm::uvec4 options = {};            // number of the frame, 1 = there is a past, most frames in the mean, mistake
+    VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
+    VkDeviceAddress unused = 0;         // puts the four-component members of `environment` at multiples of 16 bytes
+    PathEnvironment environment;
+    LightListRef lights;
+};
+FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const ViewRays* previous, const PathLight& light,
+                   const PathScene& scene, uint32_t frame);
+
+struct Fog {
+    VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipeline scatter = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
+    GpuBuffer frames[kFramesInFlight];  // FogFrame
+    // At fog_size. rgb: light arriving in the fog, turned towards the camera;
+    // a: of `found` the opacity of the fog up to the visible surface, of
+    // `mean` the number of frames.
+    GpuImage found[2], mean[2];         // this frame's and the previous one's, taking turns
+    GpuImage blurred[2];
+    uint32_t newest = 0;
+    bool fresh = true;                  // the images have no layout and no contents
+    ViewRays view;                      // of the previous frame
+};
+
+bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out);
+// For a picture of this size; also forgets everything. The GPU must be idle.
+// 0x0: only frees the images.
+bool fog_resize(Gpu& gpu, VkExtent2D picture, Fog& fog);
+void fog_destroy(Gpu& gpu, Fog& fog);
+
+// Adds the fog to `hdr`, in GENERAL and written by compute shaders, before
+// and after. The G-buffer is readable by compute shaders. frame: number since
+// the last cut; 0: nothing of the frames before may be used.
+void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+              const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);

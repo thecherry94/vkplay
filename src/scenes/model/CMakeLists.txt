@@ -159,5 +159,8 @@ include(realtime_tests.cmake)
 # ---- Night --------------------------------------------------------------------
 include(night_tests.cmake)
 
+# ---- Fog ----------------------------------------------------------------------
+include(fog_tests.cmake)
+
 # ---- Things that move ----------------------------------------------------------
 include(moving_tests.cmake)

@@ -36,6 +36,11 @@ A filter of this kind is called a *denoiser*. Ours follows the plan of SVGF
 **The running mean.** Frame n counts 1/n, so the first frames give an exact
 mean instead of a slow start. From 32 frames on, old ones fade.
 
+**Reading between pixels.** A moving camera makes the place in the previous
+picture fall between pixels. The mean of the four around it is a small blur,
+and a mean that is read again in every frame is blurred again in every frame.
+A curve through four by four pixels (Catmull-Rom) keeps edges.
+
 **Is it the same surface?** The place in the previous picture lies between
 four pixels. Each is asked: were you in the same plane, to within 1 % of the
 distance, and did you face the same way? Those that fail count nothing. If
@@ -68,7 +73,12 @@ nothing is blurred.
 coarse grid of neighbours stands in.
 
 **The sun's shadow** has a filter of its own, much smaller, because a point
-in full light or full shade has no noise at all.
+in full light or full shade has no noise at all. How wide the edge between
+them is can be calculated. The sun is a disc, so past the edge of a thing at
+the distance d it disappears bit by bit over 2 * d * tan(0.265 degrees): a
+leaf 3 metres away has an edge of 3 centimetres, a twig close to the wall has
+none. The ray to the sun reports d. A wide edge gets 24 frames and all its
+neighbours, a sharp one gets a single frame and none.
 
 ## In our code
 
@@ -86,6 +96,8 @@ in full light or full shade has no noise at all.
 
 {{code: src/base/shaders/denoise.slang#a-trous}}
 
+{{code: src/base/shaders/denoise.slang#half-shadow}}
+
 Every step can be switched off with `denoise_steps`:
 
 {{file: src/base/denoiser.h}}
@@ -102,8 +114,8 @@ is infinite, negative or no number at all. Six deliberate mistakes (64 to
 |---|---|---|
 | diffuse light, camera still, after 32 frames | 2.27 | 0.10 |
 | the same in the first frame | 2.27 | 0.32 |
-| camera moving | 2.27 | 0.15 |
-| stripes in a moving mirror, without and with following them | 0.38 | 0.25 |
+| camera moving | 2.27 | 0.19 |
+| stripes in a moving mirror, without and with following them | 0.43 | 0.28 |
 | 8 frames after the light fell to a quarter, without and with looking for it | 2.98 | 1.71 |
 | input without noise | 0 | 0.0003 |
 
@@ -133,15 +145,22 @@ shadows.
 
 **Beside NVIDIA's network.** From 960x540 to 1920x1080, the whole frame takes
 6.0 ms with our denoiser and our upscaler, and 9.2 ms with [Ray
-Reconstruction](03-ray-reconstruction.md). The network's picture is better. The
-sun through a lattice draws sharp lines there and in the reference; ours washes
-them out, and dark floors lose the joints between their bricks. That is the
-next thing to improve.
+Reconstruction](03-ray-reconstruction.md). The network's picture is better:
+with ours, dark floors lose the joints between their bricks, and light that
+comes from small lamps stays blotchy.
 
 To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 (remaining noise), 17 (distance to what is mirrored).
 
 ## What went wrong
+
+**Shadows of leaves, washed out.** The mean of the sun's visibility ran over 24
+frames everywhere. With a moving camera that smeared what was sharp: the
+pattern of leaves on the court's wall became a grey cloud. With the width of the
+edge known, the error of that view (4x4 pixels averaged, camera moving) fell
+from 8.30 to 6.94, and with the curves for reading between pixels to 6.43. In
+the small world of the test, bars close to a wall are now off by 0.07 instead
+of 0.48.
 
 **Blur that never left.** Places without a past borrow from their
 neighbours. The borrowed light first went into the history, where it stayed
@@ -171,13 +190,37 @@ from 18.6 to 17.7. Dimming such pixels instead, the usual cure, lost up to
 mirror were flat. Walking past a brass jug smeared its reflections: error
 23.4, against 15.6 with that step switched off. The mirror equation brought
 it to 16.1. In the court the step gains nothing in total. We keep it for
-flat mirrors, where the small world shows the gain: 0.25 instead of 0.38 for
+flat mirrors, where the small world shows the gain: 0.28 instead of 0.43 for
 stripes seen in a moving mirror.
+
+**Light lost in the last digit.** The filtered court was about 4 % darker than
+the reference. A 16-bit float keeps ten binary digits behind the point, and
+NVIDIA's GPUs cut the others off when they store one. A single time that costs
+0.03 %. But a running mean is read, changed by a thirty-second part and stored
+again in every frame, and it loses that much each time, until it is so far below
+the truth that the new light makes up for it. Our test on the CPU did not see it,
+because it rounded. When it cut off as well, 0.8 % of the diffuse and 1.4 % of the
+specular light were missing. The same happened once more in our upscaler, which
+remembers 48 frames: 1.2 %. The cure is to round before storing, one line. Now it
+is 0.15, 0.7 and 0.04 %.
+
+{{code: src/base/shaders/half_float.slang#round-to-half}}
 
 **Tuning on the wrong picture.** The first settings were chosen on pictures
 of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through
 a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
+
+**The wrong culprit.** A person flying through the court said it looked
+"like when you are mildly hallucinating". We had only looked at single
+pictures, where all was well. We found the water full of crawling specks,
+repaired it (*Looking through mirrors*) and thought that was it. It was not:
+the walls of the covered passage swam as well, and more visibly. Films
+compared with the reference put a number on it: 4.52 before the repair of the
+water, 4.66 after it. The filter was not at fault there. The light itself was
+found by chance, and aiming at lamps brought the number to 2.90 (*Choosing
+lamps*). So: ask where exactly somebody saw it, and film that place before
+and after.
 
 ## Further reading
 

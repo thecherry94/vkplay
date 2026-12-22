@@ -48,6 +48,10 @@ struct CompareRules {
     // Relative differences that are put down to 32-bit arithmetic and not
     // held against the picture: of the whole, and of a region.
     double allowance = 1e-4, region_allowance = 1e-4;
+    // The same for regions that are almost black, as a share of the light of
+    // the whole picture. There a single rare path is many standard errors, and
+    // still far less than the smallest step a screen shows.
+    double faint = 1e-4;
     // A picture so noisy that not even a bias of this size would show proves
     // nothing. It does not count as the same: a mistake that makes paths
     // explode must not pass because it is wrong everywhere.

@@ -137,7 +137,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `denoise_passes`, `denoise_difference`, `denoise_old_light`. The faster paths are on unless
   `rt_sum=1` or `fast=0`. Views 9-11 the raw light (diffuse, specular, sun),
   12-14 filtered, 15 frames in the mean, 16 noise left, 17 mirrored distance.
-  Mistakes 60-63 (paths), 64-69 (denoiser).
+  Mistakes 60-63 (paths), 64-70 (denoiser).
+- `rt_mirrors` (1): smooth surfaces (roughness up to 0.1, `mirrors.slang`) are looked
+  through, so the filter works on the light of what is seen in them; `rt_mirror_blur`
+  (16) is the number of looks aside for their softness. Off with `rt_sum=1` and with Ray
+  Reconstruction, whose picture they made worse.
 - Its shaders also run without a GPU: `realtime_on_cpu` (options at the top of
   its source; `ctest -R "^realtime_cpu_|^denoiser_on_cpu$"`). Judge the filter
   with `--fov 11`: small pictures of a wide view have unrelated normals from
@@ -167,6 +171,13 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--path <rule>` moves the camera by the same amount every frame of a
   screenshot or benchmark (`orbit:0.3,4`, `move:x,y,z`, `turn:1`, or a jump:
   `cut:7,x,y,z,yaw,pitch`); see `src/base/camera_path.h`.
+- `--flight <file>` flies the camera through poses: lines `seconds x y z yaw pitch`, `#`
+  comments, the first at 0. In a window it repeats until keys or the mouse take over; F2
+  starts it again. `--record` saves the last frames of a run: judge anything that
+  moves by such films, not by one picture.
+- `tools/films/films.py` films four clips of the dyer's court and compares them with the
+  reference frame by frame. Its `swim` is what a person notices first: patches crawling
+  over walls. Measure it before and after any change to sampling or denoising.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -297,8 +308,10 @@ small module (plain structs, free functions); no structure ahead of need.
 - Nothing may wait for keyboard input; every run Claude starts must end by
   itself.
 - Commit locally as each step works. The remote is
-  `origin` = https://github.com/thecherry94/vkplay (public). Push only
-  when Philipp asks, until he gives standing permission.
+  `origin` = https://github.com/thecherry94/vkplay (public). Philipp gave standing
+  permission on 2026-12-22 to push "when it warrants it. Like when finishing
+  a larger task or module": tested work, never half-finished states, and
+  nothing the rules on models, pictures and licences keep out.
 
 ## The book
 
@@ -452,10 +465,11 @@ From the real-time paths (step 5):
   small (reservoirs come next). Lost light: 2-3 % with three surfaces per path.
 - The mirror image of the sun is calculated for its centre; a sun of a size
   is not blurred by it. Hollow mirrors are followed as if they were flat.
+- What a mirror shows in a second mirror, and rough metal, still get the old way: filtered
+  on the surface itself.
 - Like the motion vectors, the denoiser knows only a moving camera.
-- Our denoiser washes out fine sun shadows (the lattice in the dyer's court) and
-  dark joints. Ray Reconstruction (9.2 ms, ours 6.0 ms, both 960x540 to
-  1920x1080) and the reference keep them.
+- Our denoiser washes out dark joints between bricks. Ray Reconstruction (9.2 ms,
+  ours 6.0 ms, both 960x540 to 1920x1080) and the reference keep them.
 - The court is 4 % too dark on average with `renderer=2` (tests allow 5 %); how
   much of it is the three surfaces per path has not been taken apart.
 - The G-buffer's 8 bits change the light of a surface by up to 1.25 %.

@@ -67,7 +67,10 @@
 4. [One path per pixel](05-real-time/04-real-time-paths.md)
 5. [From noise to a picture](05-real-time/05-denoising.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
+7. [Looking through mirrors](05-real-time/07-mirrors.md)
 8. [Through the lens](05-real-time/08-through-the-lens.md)
+9. [Light in the air](05-real-time/09-light-in-the-air.md)
+10. [A street at night](05-real-time/10-a-street-at-night.md)
 
 ## Part 6 — Moving worlds
 

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 148">
+<path class="wash light" d="M122 41.2L239 41.2L291.5 140L174.5 140Z"/>
+<path class="line" d="M5 140L434 140"/>
+<rect class="solid quiet" x="421" y="35.4" width="10.4" height="104.6"/>
+<rect class="solid quiet" x="5" y="35.4" width="117" height="5.9"/>
+<rect class="solid quiet" x="239" y="35.4" width="192.4" height="5.9"/>
+<path class="line view" d="M18 119.2L421 88"/>
+<path class="line thin dash quiet" d="M30 118.3L-11 41.2"/>
+<circle class="solid view" cx="30" cy="118.3" r="4"/>
+<path class="line thin dash quiet" d="M55.8 116.3L15.9 41.2"/>
+<circle class="solid view" cx="55.8" cy="116.3" r="4"/>
+<path class="line thin dash quiet" d="M84.5 114.1L45.8 41.2"/>
+<circle class="solid view" cx="84.5" cy="114.1" r="4"/>
+<path class="line thin dash quiet" d="M116.6 111.6L79.2 41.2"/>
+<circle class="solid view" cx="116.6" cy="111.6" r="4"/>
+<path class="line thin dash quiet" d="M153 108.7L117.1 41.2"/>
+<circle class="solid view" cx="153" cy="108.7" r="4"/>
+<path class="line thin light" d="M194.9 105.5L144.2 10"/>
+<circle class="solid light" cx="194.9" cy="105.5" r="4"/>
+<path class="line thin light" d="M244.1 101.7L195.3 10"/>
+<circle class="solid light" cx="244.1" cy="101.7" r="4"/>
+<path class="line thin dash quiet" d="M303.2 97.1L273.5 41.2"/>
+<circle class="solid view" cx="303.2" cy="97.1" r="4"/>
+<path class="line thin dash quiet" d="M376.6 91.4L349.9 41.2"/>
+<circle class="solid view" cx="376.6" cy="91.4" r="4"/>
+<circle class="solid" cx="18" cy="119.2" r="5"/>
+<text class="small" x="6.3" y="137.2">camera</text>
+<text class="small light end" x="114.2" y="15.2">to the sun</text>
+<text class="small view middle" x="356" y="116">line of sight</text>
+</svg>

@@ -22,12 +22,14 @@
 //     --at-most E           fail if the last picture is further than E from it
 //     --mean-within S       fail if its mean light is off by more than this share
 //     --out <f.pfm|f.png>   writes the last picture
-// With --set rt_sum=1 the picture is the mean of all frames, unfiltered.
+// With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
+// without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
 // (base/tests/picture_error.h).
 #include "base/camera.h"
 #include "base/camera_path.h"
 #include "base/fast_paths.h"
+#include "base/fog.h"
 #include "base/image_io.h"
 #include "base/light_list.h"
 #include "base/motion.h"
@@ -36,6 +38,7 @@
 #include "base/platform.h"
 #include "base/realtime_paths.h"
 #include "base/tests/denoiser_on_cpu.h"
+#include "base/tests/fog_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
@@ -66,6 +69,7 @@ struct ImportedGlobals {
 struct Settings {
     RealtimeSettings paths;
     DenoiserSettings denoiser;
+    FogSettings fog;
     bool denoise = true, add_up = false, jitter = false;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
@@ -74,7 +78,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -117,6 +121,7 @@ public:
         } else {
             compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
         }
+        if (s.fog.density > 0 && !s.add_up && s.view == 0) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -259,7 +264,8 @@ private:
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     Scene& objects_;
-    CpuScene cpu_scene_ = {};
+    CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
+    CpuFog fog_;
     PathScene scene_;
     CpuImage emission_;
     ViewRays view_;
@@ -315,12 +321,15 @@ int main(int argc, char** argv)
         {"time", -1.0f}, {"animate", 1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
+    const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
                 {"lights", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
-                {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light}});
+                {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
+                {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
@@ -377,6 +386,8 @@ int main(int argc, char** argv)
                                             !scene.moving.objects.empty() && count("break") != kBreakNotPlaced)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
+        .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
+                .passes = count("fog_passes"), .mistake = count("break")},
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,

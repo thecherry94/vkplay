@@ -10,6 +10,7 @@
 #include "base/camera.h"
 #include "base/motion.h"
 #include "base/taa.h"
+#include "base/tests/cpu_shader.h"
 #include "base/tests/picture_error.h"
 #include "base/tonemap.h"
 #include "base/vk_util.h"
@@ -27,9 +28,6 @@
 #include <thread>
 #include <vector>
 
-struct CpuGroups {   // what slangc generates for an entry point
-    uint32_t first[3], end[3];
-};
 extern "C" void resolve_arrays(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
@@ -80,6 +78,17 @@ Camera camera_of(const CameraPose& pose, VkExtent2D extent)
     return c;
 }
 
+// A shadow on the ground, half a metre wide: where its right edge is. What
+// throws it is out of view, and no motion vector tells of it.
+constexpr double kNoShadow = 1e9;
+double g_shadow = kNoShadow;
+
+double shadow_on(glm::dvec3 ground)
+{
+    const double inside = std::min({g_shadow - ground.x, ground.x - g_shadow + 0.5, ground.z + 2.5, 0.2 - ground.z});   // metres
+    return 1 - 0.4 * std::clamp(inside / 0.02 + 0.5, 0.0, 1.0);
+}
+
 // Waves that fade out where they are finer than a pixel, as a texture's mip
 // levels do. `footprint`: size of a pixel on the surface.
 double waves(double u, double v, double period, double footprint)
@@ -101,7 +110,7 @@ Seen look(const Camera& c, double x, double y, double pixel_size, glm::dvec3 pos
         const double footprint = t * pixel_size / std::max(std::abs(glm::normalize(ray).y), 0.02);
         nearest = t;
         const double v = 0.3 + 0.2 * waves(p.x, p.z, 0.8, footprint) + 0.09 * waves(p.x, p.z, 0.11, footprint);
-        seen = {glm::dvec3(v, v * 0.95, v * 0.8), t};
+        seen = {glm::dvec3(v, v * 0.95, v * 0.8) * shadow_on(p), t};
     }
     // A wall at z = -6, 2.5 m high, hard-edged squares.
     if (const double t = (-6 - c.position.z) / ray.z; nearer(t)) {
@@ -276,7 +285,7 @@ public:
             CpuGroups groups = {{0, rows * part / kThreads, 0}, {(output_.width + 7) / 8, rows * (part + 1) / kThreads, 1}};
             if (groups.first[1] < groups.end[1]) resolve_arrays(&groups, nullptr, globals);
         });
-        for (glm::vec4& v : out) v = as_half(v);
+        for (glm::vec4& v : out) v = {cut_to_half(v.x), cut_to_half(v.y), cut_to_half(v.z), cut_to_half(v.w)};
         history_ = out;
         depth_ = in.depth;
         jitter_ = in.jitter;
@@ -505,6 +514,80 @@ void a_moving_thing_keeps_its_past(const CameraPose& pose, uint32_t frames, cons
     }
 }
 
+// A shadow comes and goes at 1 m/s over ground that stands still. Its light
+// must be right soon after: compared where it has been for 3 to 15 frames,
+// and where it has been gone for as long.
+void a_shadow_keeps_up(const CameraPose& pose, float scale)
+{
+    constexpr uint32_t kFrames = 48;
+    const auto edge = [](uint32_t i) { return -0.45 + i / 60.0; };
+    const Camera c = camera_of(pose, kOutput);
+    for (const uint32_t mistake : {0u, 105u}) {
+        const VkExtent2D size = scaled(scale);
+        const std::unique_ptr<Filter> filter = make_filter(size, kOutput, mistake);
+        std::vector<glm::vec4> out;
+        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};      // but something does move
+        for (uint32_t i = 0; i < kFrames; ++i) {
+            g_shadow = edge(i);
+            expect(filter->frame(render(pose, pose, size, i, true, &stays), out), "the filter runs");
+        }
+        const Picture wanted = reference(pose);
+        g_shadow = kNoShadow;
+        for (const bool comes : {true, false}) {
+            double sum = 0, right = 0;
+            int count = 0;
+            for (uint32_t y = 0; y < kOutput.height; ++y) {
+                for (uint32_t x = 0; x < kOutput.width; ++x) {
+                    const glm::dvec3 ray = c.forward + c.right * (((x + 0.5) / kOutput.width * 2 - 1) * c.tan_x) - c.up * (((y + 0.5) / kOutput.height * 2 - 1) * c.tan_y);
+                    const glm::dvec3 p = c.position - ray * (c.position.y / ray.y);
+                    const double frames = (edge(kFrames - 1) - (comes ? 0 : 0.5) - p.x) * 60;      // since the edge went by
+                    if (ray.y >= 0 || p.z < -2.4 || p.z > 0.1 || frames < 3 || frames > 15) continue;
+                    sum += double(out[size_t{y} * kOutput.width + x].g);
+                    right += wanted.at(x, y).g;
+                    ++count;
+                }
+            }
+            const double off = sum / right - 1;
+            std::printf("  a shadow %s, scale %.2f, mistake %3u: %d pixels, light off by %+.1f %%\n", comes ? "comes" : "goes ", scale, mistake, count, 100 * off);
+            expect(count > 100, "there is enough to judge");
+            if (mistake == 0) expect(std::abs(off) < (scale == 1 ? 0.05 : 0.1), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
+            else expect(std::abs(off) > 0.15, "without a word about movement it lags behind");
+        }
+    }
+}
+
+// Filtered path-traced light still wavers a little, in patches. That is no
+// shadow: the old picture must go on calming it.
+void wavering_light_is_calmed()
+{
+    double left[2] = {};
+    for (const bool others_move : {false, true}) {
+        const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, 0);
+        std::vector<glm::vec4> out, last;
+        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};
+        double sum = 0, pixels = 0;
+        for (uint32_t i = 0; i < 48; ++i) {
+            Frame f = render(kStart, kStart, kOutput, i);
+            if (others_move) f.came.assign(f.color.size(), glm::vec4(0));
+            for (uint32_t y = 0; y < kOutput.height; ++y) {
+                for (uint32_t x = 0; x < kOutput.width; ++x) {
+                    const float wave = 1 + 0.08f * float(noise(x / 6, y / 6, i) - 0.5);      // +-4 %
+                    glm::vec4& c = f.color[size_t{y} * kOutput.width + x];
+                    c = as_half(glm::vec4(glm::vec3(c) * wave, 1));
+                }
+            }
+            expect(filter->frame(f, out), "the filter runs");
+            if (i >= 32) {
+                for (size_t k = 0; k < out.size(); ++k) sum += std::pow(double(out[k].g / last[k].g) - 1, 2), pixels += 1;
+            }
+            last = out;
+        }
+        left[others_move] = 100 * std::sqrt(sum / pixels);
+    }
+    std::printf("  light that wavers by 4 %% either way: %.2f %% from frame to frame, %.2f %% if something moves elsewhere\n", left[0], left[1]);
+    expect(left[1] < 1.7 * left[0], "wavering light is calmed when something moves, too");      // 2.3 % come in
+}
+
 void a_cut_is_a_fresh_start()
 {
     CameraPose other = kStart;
@@ -545,6 +628,31 @@ void even_light_stays_even()
         // A few steps of a 16-bit float (0.1 %), for the brightest in blue.
         expect(worst < 0.004, "even light stays even");
     }
+}
+
+// The mean of many slightly different pictures is their mean, and not a
+// little less: a GPU that cuts off what a 16-bit float cannot hold does so
+// in every frame.
+void a_long_mean_keeps_the_light()
+{
+    const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, 0);
+    std::vector<glm::vec4> out;
+    const glm::vec3 light = {0.7f, 0.2f, 3.0f};
+    Frame f = render(kStart, kStart, kOutput, 1);       // where things are; what they look like comes from chance
+    uint32_t random = 1;
+    for (uint32_t i = 0; i < 200; ++i) {
+        f.reset = i == 0;
+        for (glm::vec4& c : f.color) {
+            random = random * 1664525u + 1013904223u;
+            c = as_half(glm::vec4(light * (0.95f + 0.1f * float(random >> 16) / 65535.0f), 1));
+        }
+        expect(filter->frame(f, out), "the filter runs");
+    }
+    glm::dvec3 mean(0);
+    for (const glm::vec4& c : out) mean += glm::dvec3(c) / double(out.size());
+    const glm::dvec3 off = (mean / glm::dvec3(light) - 1.0) * 100.0;
+    std::printf("  200 frames of light that flickers by 5 %%: %+.2f %+.2f %+.2f %% off\n", off.r, off.g, off.b);
+    for (int k = 0; k < 3; ++k) expect(std::abs(off[k]) < 0.2, "a long mean keeps the light");
 }
 
 void broken_numbers_do_not_spread()
@@ -623,6 +731,7 @@ void odd_sizes_work()
 
 void run_all()
 {
+    a_long_mean_keeps_the_light();
     // A camera that stands still sees more with every frame.
     const auto still = [](uint32_t) { return kStart; };
     check("still", 1.0f, 64, still, {0.3, 1}, {41, 44});   // 45 needs an enlarged picture
@@ -655,11 +764,21 @@ void run_all()
     const auto near_post = [&](uint32_t) { return close; };
     const auto aside = [](uint32_t i) { return glm::dvec3(0.03 * i - 0.5, 0, 0.001); };
     const auto away = [](uint32_t i) { return glm::dvec3(0.001, 0, 3 - 2 * std::pow(1.03, double(i))); };
-    check("the post slides", 1.0f, 24, near_post, {0.5, 5}, {108}, aside);
-    check("the post recedes", 1.0f, 16, near_post, {0.4, 5}, {108}, away);
+    // At full size light_changed repairs most of what 108 does.
+    check("the post slides", 1.0f, 24, near_post, {0.5, 5}, {}, aside);
+    check("the post slides", 0.5f, 24, near_post, {0.6, 6}, {108}, aside);
+    check("the post recedes", 1.0f, 16, near_post, {0.4, 5}, {}, away);
     check("the post recedes", 0.5f, 16, near_post, {0.6, 9}, {108}, away);
     close.fov_y = 20;
     a_moving_thing_keeps_its_past(close, 16, away);
+
+    // What stands still stays as smooth when something moves elsewhere.
+    const auto stays = [](uint32_t) { return glm::dvec3(0); };
+    check("still, others move", 1.0f, 64, still, {0.3, 1}, {}, stays);
+    check("still, others move", 0.5f, 96, still, {0.35, 3}, {}, stays);
+    a_shadow_keeps_up(kStart, 1.0f);
+    a_shadow_keeps_up(kStart, 0.5f);
+    wavering_light_is_calmed();
 
     a_cut_is_a_fresh_start();
     even_light_stays_even();

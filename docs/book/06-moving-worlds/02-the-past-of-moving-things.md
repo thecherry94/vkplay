@@ -1,7 +1,6 @@
 # The past of moving things
 
-*(GAP marks what only a GPU can tell. This chapter was written before the
-code had run on one.)*
+*(GAP marks what is still to be measured on a GPU.)*
 
 ## Why
 
@@ -69,10 +68,27 @@ the same scene. As soon as one matrix has changed, the sum is thrown away.
 That is why a finished picture of a moving scene needs the clock held:
 `--set time=1.3`.
 
-**What still has no motion.** The shadow of a moving thing glides over a floor
-that stands still. The floor's own past is found, and in the upscaler's
-history it says "lit". Only the comparison with the neighbours' new colours
-corrects that. The light of a moving lamp has the same problem.
+**Shadows have no motion vector.** The shadow of a moving thing glides over a
+floor that stands still. The floor's own past is found, and it says "lit". Our
+upscaler refuses an old colour that is unlike the nine new ones around it. On a
+plain floor that is enough. On a grainy one no single colour is unlike the
+others, and the shadow fades in over dozens of frames. But grain cancels out in a mean, and
+a shadow does not. So the mean of the nine is compared with the mean of
+the same place in the old picture. If the two differ by more than the grain and a
+little flicker explain, the past counts for less, down to nothing. The same
+helps where a moving thing has just uncovered something, and with the light of
+a moving lamp. It costs four more reads per pixel, and only in scenes where
+something can move.
+
+What counts as "a little" is a compromise. Light from few paths wavers even
+after filtering, and the past is there to calm it. With the numbers we chose,
+light that wavers by 2.3 % still changes by 1.3 % from frame to frame, instead
+of 0.8 % without the comparison. Our denoiser does not need this: in the
+same shadow its light is within 7 % of the truth.
+
+**Fog** looks only at the lamps in the list. A lamp that moves is found by
+chance on surfaces, but the fog's rays do not ask what they hit: it does not
+make the fog glow.
 
 **Lamps that move** are not chosen on purpose. The [list of
 lamps](../05-real-time/06-choosing-lamps.md) holds their corners as places in the world and is made once, so
@@ -95,6 +111,10 @@ The motion vector:
 The upscaler asks whether something stood in front:
 
 {{code: src/base/shaders/taa_core.slang#disocclusion}}
+
+And whether the light has changed on something that stood still:
+
+{{code: src/base/shaders/taa_core.slang#light-changed}}
 
 The denoiser does the same with planes, and follows mirror images:
 
@@ -121,8 +141,8 @@ not told of the movement (mistake 106), and surfaces that move in the
 direction they face, like the box's left side, start again in every frame. Below, motion vectors point the
 wrong way (108).
 
-Between two runs with different random numbers these pictures differ by 0.5
-of 255 steps, with a mistake by 5.4 (106) to 27 (108). So one limit
+Between two runs with different random numbers these pictures differ by 0.6
+of 255 steps, with a mistake by 5.5 (106) to 27 (108). So one limit
 separates them without doubt: `moving_cpu_frames_*` on the CPU,
 `moving_gpu_frames_*` in the renderer.
 
@@ -131,8 +151,10 @@ exactly, with a post and a floor that move:
 
 | | right | mistake |
 |---|---|---|
-| `taa_on_cpu`: noise left inside a post that goes away | 4.6 % | 11.9 % (105) |
-| `taa_on_cpu`: whole picture, a post slides past, in steps of 255 | 5.4 | 8.5 (108) |
+| `taa_on_cpu`: noise left inside a post that goes away | 4.8 % | 11.9 % (105) |
+| `taa_on_cpu`: light where a shadow has just come | 2.9 % off | 28.8 % off (105) |
+| `taa_on_cpu`: the same, rendered at half the size | 7.6 % off | 37.6 % off (105) |
+| `taa_on_cpu`: a post slides past, half the size, worst place, in steps of 255 | 3.5 | 9.1 (108) |
 | `denoiser_on_cpu`: noise left on a post that goes away, in units of light | 0.12 | 1.73 (106) |
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
@@ -145,17 +167,36 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 |---|---|---|
 | 101 | nothing has ever moved | `moving_things`, `moving_cpu_frames_101` |
 | 102 | the way of two frames instead of one | `moving_things`, `moving_cpu_frames_102` |
-| 105 | the upscaler ignores it | `taa_on_cpu` |
+| 105 | the upscaler ignores it | `taa_on_cpu`, `taa_break_105_things` |
 | 106 | the denoiser ignores it | `denoiser_on_cpu`, `moving_cpu_frames_106` |
 | 107 | the reference goes on adding up | `moving_gpu_sum_107` |
 | 108 | motion vectors with the wrong sign | `taa_on_cpu`, `moving_cpu_frames_108` |
 | 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
 
-GAP: our upscaler, DLSS and Ray Reconstruction on the moving scene (`taa_things_*`,
-`moving_gpu_dlss`, `moving_gpu_reconstruction`), and what the seventh image
-costs.
+On the RTX 2000 Ada, 90 of the 92 tests of the first run passed. The two others
+are the first two stories below.
+
+GAP: `taa_things_1` and `moving_gpu_light` after their repair; whether shadows lag with DLSS, too
+(`moving_gpu_dlss_things`); what the seventh image and the four reads cost
+(`scripts/measure-moving.cmake`).
 
 ## What went wrong
+
+**A shadow that came too late.** The first run on a GPU found what this chapter had
+only mentioned: in the shadow of the sliding box the picture was 21 to 30 % too
+light, and just beside it right to 2 %. The test said no more than "9.34 worse
+than without anti-aliasing, 8 allowed", and nobody had known what to allow. The
+limit could simply have been raised. Instead the test learned to say *where*: in
+the 32 x 32 pixels behind the box. A test on the CPU then showed the same,
+28.8 %, and the comparison of means brought it to 2.9 %.
+
+**Textures instead of light.** Another test compared the light of the GPU with
+that of the CPU. The error was 19 steps of 255, where other random numbers
+make a difference of 1. Yet on the moving boxes, which are plain, it was 0.2
+and 0.5. All the rest was texture: the rasterizer reads it filtered, the
+stand-in on the CPU does not. For still scenes the same test uses a room
+without textures, and a comment there says so. Now the light is compared before
+it meets the material.
 
 **A mistake that made the picture better.** The first test for 105 compared
 whole pictures of a post that goes away. With the mistake the error was 4.37,

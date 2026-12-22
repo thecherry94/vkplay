@@ -117,8 +117,8 @@ endforeach()
 # book-begin: frames
 # How many frames are in each pixel's mean (view 15), four times as fast as
 # usual: whoever forgets that things move starts again there, or takes the past
-# from somewhere else. Two runs with other random numbers differ by 0.5 on the
-# CPU, the mistakes by 5.4 (106, the least) to 27 (108). The rasterizer's
+# from somewhere else. Two runs with other random numbers differ by 0.6 on the
+# CPU, the mistakes by 5.5 (106, the least) to 27 (108). The rasterizer's
 # outlines are not quite those of the rays on the CPU, hence the larger limit.
 set(moving_frames ${moving_pose} --size 160x96 --frames 24 --set animate=4 --set view=15 --set sun_size=0.53)
 set(moving_limit_cpu 1)
@@ -147,8 +147,9 @@ endforeach()
 # book-end: frames
 
 # The light itself, noise included: closer to the CPU's than with other random
-# numbers.
-set(moving_light ${moving_pose} --size 160x96 --frames 12 --set animate=4 --set sun_size=0.53)
+# numbers. Before the material (view 12): the rasterizer reads textures
+# filtered, the rays on the CPU do not, and that would be all one sees.
+set(moving_light ${moving_pose} --size 160x96 --frames 12 --set animate=4 --set view=12 --set sun_size=0.53)
 add_test(NAME moving_cpu_light COMMAND realtime_on_cpu ${moving_model} ${moving_light} --out ${TEST_OUT}/moving_cpu_light.pfm)
 add_test(NAME moving_cpu_light_other COMMAND realtime_on_cpu ${moving_model} ${moving_light} --set seed=5
     --out ${TEST_OUT}/moving_cpu_light_other.pfm)
@@ -189,17 +190,24 @@ endforeach()
 
 # ---- Upscalers ------------------------------------------------------------------------
 # As in taa_tests.cmake, with a camera that stands still and things that do
-# not. 101: motion vectors know nothing of it; 108: they point the wrong way.
-# (105 needs a closer look than a whole picture: test_taa.) The limits are
-# guesses until the first run.
+# not. The worst place is the shadow of the sliding box: without light_changed
+# in taa_core.slang, as with 105, it lost 9.3 to the picture without
+# anti-aliasing (2026-12-22). Motion vectors: moving_gpu_frames_101 and _108.
 set(taa_scene --model ${moving_model} --set tonemapper=2)
 taa_view(things 40 --camera ${moving_pose})
 taa_test(things 1 0 0.8 8)
-taa_test(things 1 101 0.8 8)
-taa_test(things 1 108 0.8 8)
+taa_test(things 1 105 0.8 8)
 
 set(moving_upscaled ${moving_scene} --size 640x360 --frames 16)
 if(VKPLAY_DLSS)
+    # Do the shadows of moving things lag with DLSS, too? No motion vector tells
+    # of them. The answer says where the picture is worst; the limits are guesses.
+    vkplay_run_test(moving_gpu_dlss_things CODE 0 REGEX "DLSS: [a-zA-Z ]+, [0-9x]+ to 640x360" WITHOUT "${DLSS_IS_OUT}"
+        ARGS ${taa_args_things} --size 640x360 --validate --set upscaler=2 --set quality=0 --screenshot ${TEST_OUT}/moving_gpu_dlss_things.png)
+    add_test(NAME moving_gpu_dlss_things_content COMMAND check_taa ${TEST_OUT}/moving_gpu_dlss_things.png
+        ${TEST_OUT}/taa_things_large.png ${TEST_OUT}/taa_things_plain.png 0.8 8)
+    set_tests_properties(moving_gpu_dlss_things PROPERTIES FIXTURES_SETUP moving_gpu_dlss_things RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    set_tests_properties(moving_gpu_dlss_things_content PROPERTIES FIXTURES_REQUIRED "moving_gpu_dlss_things;taa_things" LABELS dlss)
     vkplay_run_test(moving_gpu_dlss CODE 0 ARGS ${moving_upscaled} --set renderer=2 --set upscaler=2 --set quality=3
         --screenshot ${TEST_OUT}/moving_gpu_dlss.png)
     set_tests_properties(moving_gpu_dlss PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
