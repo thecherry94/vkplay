@@ -60,7 +60,7 @@ function(realtime_converges name)
     set(gpu ${TEST_OUT}/realtime_gpu_${suffix}.pfm)
     set(frames 512)
     if(name MATCHES "^squares2?$")
-        set(frames 640)             # a dark room; just enough to find what must be found
+        set(frames 1024)            # a dark room; just enough to find what must be found
     endif()
     add_test(NAME realtime_cpu_${suffix} COMMAND realtime_on_cpu ${model} ${scene_pose} ${settings} --exact 1 --frames ${frames} --out ${cpu})
     set_tests_properties(realtime_cpu_${suffix} PROPERTIES PROCESSORS 8 TIMEOUT 900)

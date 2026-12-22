@@ -6,15 +6,17 @@ of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
 there from a triangle, one step at a time, in plain Vulkan. Mostly built
 by Claude; Philipp steers.
 
-## Where we are (2026-12-22)
+## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
-`step-2-real-scenes`, `step-3-first-rays`). Branch `step-4` has the reference
-path tracer and much of step 5: DLSS, Ray Reconstruction, and our own
-real-time paths with a denoiser. Three branches (`stricter-tests`,
-`light-list`, `radiance-cache`) are not merged and have never run on a GPU.
-**Read `docs/superpowers/plans/2026-12-22-handoff.md` first**: it says what is
-tested, in which order to go on, and which GPU tests come first.
+`step-2-real-scenes`, `step-3-first-rays`). On top of them: the reference path
+tracer (step 4), path-traced light in real time with lamps, mirrors, fog, bloom
+and a night sky (most of step 5), and things that move (the beginning of step 6).
+**Read `docs/superpowers/plans/2026-12-23-handoff.md` first**: it says what is
+tested, what is open and in which order to go on.
+
+To see it: `scripts/show.ps1` (our night lane, walked through by itself),
+`scripts/show.ps1 court` (the dyer's court).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -138,6 +140,24 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `rt_sum=1` or `fast=0`. Views 9-11 the raw light (diffuse, specular, sun),
   12-14 filtered, 15 frames in the mean, 16 noise left, 17 mirrored distance.
   Mistakes 60-63 (paths), 64-70 (denoiser).
+- `lights` (1): every surface aims at a lamp on purpose (`light_list.h`), weighed against finding
+  it by chance; `rt_light_candidates` (4) points are looked at first at the visible surface,
+  `rt_later_candidates` (1) at later ones; `light_candidates` for `renderer=1`. `light_regions`
+  (on with `renderer=2`): close lamps first, from a table per region. Lamps on things that move are
+  not in the list and are found by chance: let nothing that glows move. Mistakes 80-83, 109, 140, 141.
+- What `fast` means in real time is `kFastRealtime`: it adds `fast_roulette`, `fast_later_ray` (sun and
+  lamp share a ray after a bounce) and `fast_visible_ray` (sky and lamp do at the visible surface).
+- `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
+  `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
+  Mistakes 110-119.
+- `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
+  (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3). Not in the
+  reference. Mistakes 130-136.
+- Animated glTF files move by themselves; `animate` is the speed, `time` holds the clock for a
+  picture. `night_alley_moving.gltf` is the lane with a little wind.
+- `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
+  `--paths N` tells what perfect light would bring. Look at the court **and** the lane: a saving
+  that was harmless in one doubled the swimming in the other.
 - `rt_mirrors` (1): smooth surfaces (roughness up to 0.1, `mirrors.slang`) are looked
   through, so the filter works on the light of what is seen in them; `rt_mirror_blur`
   (16) is the number of looks aside for their softness. Off with `rt_sum=1` and with Ray
@@ -175,8 +195,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   comments, the first at 0. In a window it repeats until keys or the mouse take over; F2
   starts it again. `--record` saves the last frames of a run: judge anything that
   moves by such films, not by one picture.
-- `tools/films/films.py` films four clips of the dyer's court and compares them with the
-  reference frame by frame. Its `swim` is what a person notices first: patches crawling
+- `tools/films/films.py` films clips of the dyer's court (or `--scene lane`) and compares them with
+  the reference frame by frame; `truth` makes that anew whenever materials or a scene change. Its `swim` is what a person notices first: patches crawling
   over walls. Measure it before and after any change to sampling or denoising.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
@@ -382,6 +402,10 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors; program `reference` |
 | `src/base/pfm.*`, `hdr_readback.*` | Pictures in linear light: files, and out of the GPU |
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
+| `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
+| `src/base/bloom.*`, `auto_exposure.*`, `night_sky.*` | The glow of a lens, an eye that adapts, a calculated night |
+| `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
+| `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
@@ -396,6 +420,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
+| `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
+| `tools/films/` | Films against the reference, see above |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
@@ -455,19 +481,20 @@ From step 2:
 
 From motion and TAA (step 5):
 
-- Only the camera moves so far. Objects need their previous world matrix
-  (`where_it_was` in `motion.slang`) and their own previous depth.
+- Things move as rigid pieces; skins and morph targets are ignored.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From the real-time paths (step 5):
 
-- Glowing surfaces and lamps are found by chance only: noisy where they are
-  small (reservoirs come next). Lost light: 2-3 % with three surfaces per path.
+- Lamps that move are found by chance and light no fog. Reservoirs were measured and not built: even
+  perfect lamp light would hardly calm the picture (`docs/superpowers/research/restir-plan.md`).
+  Lost light: 2-3 % with three surfaces per path.
+- Fog: surfaces are lit as if the air were clear, light is scattered once, mirrors show none.
+- Early roulette is the largest source of noise that is left.
 - The mirror image of the sun is calculated for its centre; a sun of a size
   is not blurred by it. Hollow mirrors are followed as if they were flat.
 - What a mirror shows in a second mirror, and rough metal, still get the old way: filtered
   on the surface itself.
-- Like the motion vectors, the denoiser knows only a moving camera.
 - Our denoiser washes out dark joints between bricks. Ray Reconstruction (9.2 ms,
   ours 6.0 ms, both 960x540 to 1920x1080) and the reference keep them.
 - The court is 4 % too dark on average with `renderer=2` (tests allow 5 %); how
@@ -505,11 +532,11 @@ RenderDoc is installed for frame inspection.
 | 1 | Interactive core: meshes, depth, fly camera, textures, Dear ImGui | done (tag `step-1-interactive-core`) |
 | 2 | Real scenes, rasterized: glTF, physically based materials, one table of all textures, HDR rendering with tone mapping; GPU timers and a benchmark mode; screenshots without a window | done (tag `step-2-real-scenes`) |
 | 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
-| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | in progress |
-| 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | begun: motion vectors, upscaling, DLSS, denoising |
-| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | |
+| 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
+| 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things move, the lights stay |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
-| 8 | Environment: sky and time of day, volumetric fog and clouds, water | |
+| 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | on the home PC | Linux port, containerized Nobara (see "Later: the Linux port") | postponed |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
