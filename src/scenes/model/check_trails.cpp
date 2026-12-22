@@ -42,7 +42,7 @@ bool load(const std::string& file, Shown& out)
     return true;
 }
 
-// book-begin: share
+// book-begin: trail-share
 // How much of the old picture is left in the film. Were the film a mixture,
 // still + share * (old - still), this would find `share`. Noise is no mixture:
 // it points towards the old picture as often as away from it. That needs two
@@ -61,7 +61,7 @@ struct Share {
     double percent() const { return square > 0 ? 100 * product / square : 0; }
     double contrast() const { return pixels > 0 ? std::sqrt(square / (3.0 * static_cast<double>(pixels))) : 0; }
 };
-// book-end: share
+// book-end: trail-share
 
 struct Set {
     Shown film, still, old;
