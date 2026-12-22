@@ -1155,15 +1155,22 @@ def steam_cells():
     d = Drawing(250)
     scale, ground, middle = 150.0, 236, 330
     radius, height = 0.17, 1.45                             # metres
-    widens, sways = 2.0, 1.2                                # WIDENS and SWAYS
+    widens, sways = 2.0, 1.0                                # WIDENS and SWAYS
     x, y = lambda m: middle + m * scale, lambda m: ground - m * scale
     outer = lambda up: radius * (1 + (widens + sways) * up)
     column = lambda up: radius * (1 + widens * up)
     # The denser, the more layers of wash.
-    fade = lambda up: min(up / 0.1, 1) * (1 - up) / (1 + widens * up)
+    soft = lambda v: v * v * (3 - 2 * v)
+    fade = lambda up: soft(min(up / 0.06, 1)) * (1 - up) / (1 + widens * up)
     for level in (0.12, 0.3, 0.5, 0.7):
         ups = [i / 200 for i in range(201) if fade(i / 200) > level]
-        side = [column(u) * math.sqrt(1 - math.sqrt(level / fade(u))) for u in ups]
+        # From the middle to where only `level` is left: soft(1 - x^2) = level / fade.
+        def reach(share):
+            low, high = 0.0, 1.0
+            for _ in range(40):
+                low, high = ((low + high) / 2, high) if soft((low + high) / 2) < share else (low, (low + high) / 2)
+            return math.sqrt(1 - low)
+        side = [column(u) * reach(level / fade(u)) for u in ups]
         d.path([(x(-s), y(u * height)) for s, u in zip(side, ups)] + [(x(s), y(u * height)) for s, u in reversed(list(zip(side, ups)))], "wash light", True)
     rows, columns = 16, 4
     for i in range(rows + 1):

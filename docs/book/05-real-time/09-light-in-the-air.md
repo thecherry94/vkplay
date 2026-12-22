@@ -139,16 +139,17 @@ one sees the plume from about the same side, within 7 degrees.
 
 {{diagram: diagrams/steam-cells.svg}}
 
-The column is a cone with its tip cut off, three times as wide at the top as below, and
-swaying a little. Where a line of sight enters and leaves such a cone is a
+The column is a cone with its tip cut off, three times as wide at the top as below. The wind
+leans it over, and it sways a little. Where a line of sight enters and leaves such a cone is a
 quadratic equation, so all 16 steps fall where there can be steam. The billows are **value
 noise**: random numbers on the corners of a grid with a smooth passage between
-them. The grid rises with the clock. The random numbers come from whole numbers
+them. The grid rises with the clock, and the higher, the more of the noise counts as a hole:
+the column tears into single wisps. The random numbers come from whole numbers
 only, which no GPU rounds, and they repeat after 128 cells, so that after days the
 position in the grid is still exact.
 
-A plume is mixed into the finished picture, the farthest first. What lies behind it,
-fog included, is dimmed. Fog in front of it stays, and dims what the plume adds:
+The plumes are mixed into the finished picture, the nearest first, until nothing behind
+can be seen any more. What lies behind a plume, fog included, is dimmed. Fog in front of it stays, and dims what the plume adds:
 
     picture = T · picture + (1 − T) · (fog in front + clear air in front · light in the steam)
 
@@ -201,7 +202,8 @@ The steam: what each pixel does, and the light in the cells.
 {{code: src/base/shaders/steam.slang#steam-mix}}
 
 A model brings its plumes along in a file `steam.txt` in its folder, one line for
-each: place, radius, height, density and speed. At most eight.
+each: place, radius, height, density, speed, and if wanted how far the wind carries
+it. At most eight.
 
 ## Checking it
 
@@ -300,10 +302,10 @@ All 24 tests of the fog pass on the RTX 2000 Ada.
 **Steam.** `--set steam=1` switches on what `steam.txt` describes; other numbers make
 it thinner or denser. `--set time=5` holds it still.
 
-    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.75,1.45,0.2,48,-4
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.45,1.5,-0.2,24,-12
         --environment assets/models/night_alley/night_sky.hdr --set renderer=2
         --set sun_strength=0 --set exposure=1.5 --set bloom=0.05
-        --set steam=1 --set time=5
+        --set fog=0.04 --set steam=1 --set time=5
 
 {{figure: figures/05-steam.png}}
 
@@ -312,15 +314,15 @@ takes 3000 steps:
 
 | What | Result |
 |------|--------|
-| a calm column through its middle, for which there is a formula | 0.6187 gets through, 0.6188 is right |
-| billows from five sides, from above and from inside, at three moments, one after eleven days | 0.0008 off on average, 0.033 at most |
-| white steam in white light | invisible within 0.0002 |
+| a calm column through its middle, for which there is a formula | 0.5391 gets through, 0.5395 is right |
+| billows from five sides, from above and from inside, at three moments, one after eleven days | at most 0.004 off on average; 0.16 in single pixels that look down the whole column |
+| white steam in white light | invisible within 0.0003 |
 | the same in white fog | within 0.0034 |
 | half in the shade of a box | 0.0012 off |
-| thick fog in the shade in front of steam in the sun | 0.0017 off |
+| thick fog in the shade in front of steam in the sun | 0.0023 off |
 | two lamps | all pixels together within 1 % |
-| walking past two lamps' light at 1.4 m/s, 1.5 m away | 10 % off, 3 % when standing |
-| the lane, clock held, change per frame in blocks of 8×8 pixels | 0.24 of 255 over the cart, 0.06 over the manhole cover |
+| walking past two lamps' light at 1.4 m/s, 1.5 m away | 12 % off, 4 % when standing |
+| the lane, clock held, change per frame in blocks of 8×8 pixels | 0.22 of 255 over the cart, 0.08 over the manhole cover |
 
 GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", and films.
 
@@ -335,10 +337,10 @@ GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", 
 | 134 | nothing throws a shadow | no beams |
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
-| 151 | steam is seen through walls | up to 0.19 off |
-| 152 | the fog in front of steam is forgotten | 0.0064 instead of 0.0017 off |
-| 153 | billows do not rise with the clock | 0.046 instead of 0.0008 off |
-| 154 | light is remembered however the camera moves | 45 % instead of 10 % off when walking past |
+| 151 | steam is seen through walls | up to 0.17 off |
+| 152 | the fog in front of steam is forgotten | 0.0093 instead of 0.0023 off |
+| 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
+| 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
 
 ## What went wrong
 
@@ -382,6 +384,19 @@ its light in the fog is 28 % of all light.
 all of that went into starting threads: eight for every pass over a picture of
 a few hundred pixels, tens of thousands of times. Without threads for small
 pictures it takes nine seconds.
+
+**Steam that stood still.** On the GPU two pictures differed from the CPU's by up to 53 steps of
+255, all of it inside the steam. Noise, rounding, the filter on the ground were all suspected.
+Compared with other moments the GPU's picture fitted perfectly, to the moment 0: the renderer let its clock run only if
+something in the scene could move, and in the test's room nothing can. In the lane without wind the
+steam would have stood like cotton wool. All tests on the CPU had passed, since there the clock is
+another one. The comparison of the two is what found it.
+
+**Two milliseconds for a step into the steam.** Seen from the cart the density cost
+0.16 ms. With the camera inside a plume, where every pixel takes all its steps, it was
+1.96 ms. Each step looked up four noises, two of them only for the slow swaying of the
+column, and every noise stirred its eight corners one by one. Now sines sway the column, and
+the corners share what they have in common: about a fifth of the work.
 
 **A lamp inside the steam.** The tube below the canopy of the food cart hangs in the top of
 the plume. Light grows with one over the square of the distance, and in a cell with a lamp in
