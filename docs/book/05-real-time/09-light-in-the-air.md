@@ -96,7 +96,7 @@ it is coarse.
 **Memory.** Light in fog belongs to no surface that could be followed from
 frame to frame. We take the point in the middle of the light, with as much of
 it coming from before as from behind, and look where it was in the previous
-picture. From there the mean of up to 16 frames is taken over.
+picture. From there the mean of up to 32 frames is taken over.
 
 **Who may help whom?** The usual question is whether two pixels are equally far
 away. Here it is better to ask whether they look through equally much fog. Two
@@ -111,8 +111,14 @@ from frame to frame each moves on by the golden ratio. A few pixels and frames
 together then cover the whole way evenly.
 
 **The price.** Half a ray per pixel of the render size, three quarters with
-lamps, and 12 bytes of memory.
-GAP: the time on the GPU.
+lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
+
+| Render size | rays, no lamps | rays, 8 candidates | rays, 32 candidates | filter | into the picture |
+|---|---|---|---|---|---|
+| 1920×1080 | 0.29 ms | 1.41 ms | 3.06 ms | 0.21 ms | 0.13 ms |
+| 960×540 | 0.09 ms | 0.37 ms | 0.78 ms | 0.06 ms | 0.03 ms |
+
+The filter was measured with two steps of the blur; now it takes three.
 
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog
@@ -191,6 +197,29 @@ The beams in this test have a brightness of up to 0.62. Its picture has only
 64×36 pixels, so the blur is 15 to 30 times as wide there as in a real one;
 most of the 0.015 is beams that are blurred, not noise.
 
+**Is it calm?** Noise that a blur spreads out becomes large, faint clouds, and
+when the camera moves they crawl. One picture hardly shows it, a film does. In
+the lane, five frames of a slow walk towards the bar and four of a turn below
+the umbrellas were compared with the mean of 100 frames of a camera at rest at
+the same place. The numbers are changes from frame to frame that should not be
+there, in steps of 255, over blocks of 8×8 pixels (*swim*), and how far blocks
+of 32×32 have drifted in the whole film:
+
+| Memory, steps of the blur, candidates | walk: swim, drift | turn: swim, drift |
+|---|---|---|
+| 16 frames, 2 steps, 8 | 1.33, 1.05 | 1.39, 0.84 |
+| 16, 3, 8 | 1.16, 0.88 | 1.23, 0.69 |
+| 16, 4, 8 | 1.14, 0.80 | 1.21, 0.65 |
+| **32, 3, 8** | 1.14, 0.86 | 1.21, 0.66 |
+| 32, 4, 8 | 1.14, 0.83 | 1.21, 0.64 |
+| 64, 4, 8 | 1.14, 0.88 | 1.21, 0.64 |
+| 32, 3, 32 | 1.14, 0.85 | 1.23, 0.61 |
+
+Below 1.14 and 1.21 it does not go: that is what the edges of things
+contribute. We took the settings in bold. A fourth step of the blur gains
+almost nothing more and widens the soft edges of beams, and four times the candidates cost
+twice the time.
+
 **What candidates and places are worth.** The noise of a single frame, as the
 error of a pixel (rms) in shares of the mean light that lamps bring to the fog.
 One ray goes to a lamp in every case, only the number of candidates differs:
@@ -217,7 +246,7 @@ the picture through thin fog, and 64 % through thick fog.
 
 The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
-GAP: they have not been run yet.
+All 24 tests of the fog pass on the RTX 2000 Ada.
 
 **Mistakes made on purpose**, each caught:
 
@@ -254,6 +283,13 @@ see it, because their pictures rounded. With pictures that cut off as the GPU
 does, a mean of 64 frames kept 99.47 % of the light. Rounded before it is
 stored, it keeps all of it. The denoiser had the same mistake
 ([Denoising](05-denoising.md)).
+
+**Clouds nobody ordered.** The first pictures from the GPU looked like a foggy
+lane, with a little smoke below the lamps. There is no smoke in this scene.
+It was noise: too few samples, which the blur had turned into soft patches,
+and they would have crawled as soon as somebody moved. All tests had passed,
+since the light was right on average. A longer memory and a third step of the
+blur removed them; the table above is what we measured then.
 
 **A lamp nobody would have missed.** The test that compares GPU and CPU shows a
 room in the sun, with a glowing panel on the wall, so it seemed to cover lamps

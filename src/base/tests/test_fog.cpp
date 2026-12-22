@@ -290,7 +290,8 @@ World beam_world()
     };
     return w;
 }
-constexpr FogSettings kBeamFog = {.density = 0.04f, .height = 12, .forward = 0.3f};
+// Less blur than usual: in so small a picture each step is 15 to 30 times as wide.
+constexpr FogSettings kBeamFog = {.density = 0.04f, .height = 12, .forward = 0.3f, .frames = 16, .passes = 2};
 const CameraPose kBeamPose = {.position = {1, 1.7f, 4}, .pitch = 4};
 
 Error beams(FogSettings s, uint32_t frames, uint32_t averaged)
