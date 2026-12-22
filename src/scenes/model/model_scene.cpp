@@ -9,6 +9,7 @@
 #include "base/dlss.h"
 #include "base/dlss_rr.h"
 #include "base/fast_paths.h"
+#include "base/fog.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/guides.h"
@@ -155,7 +156,7 @@ private:
         float scale = 1.0f;
         bool paths = false;   // Ray Reconstruction of path-traced light: without it there is no upscaling at all
         bool realtime = false, sum = false;   // the images of renderer 2 are needed; the exact sum too
-        bool glow = false;    // and those of the bloom
+        bool glow = false, fog = false;    // and those of the bloom and the fog
         bool operator==(const Upscaling&) const = default;
     };
     Upscaling wanted_upscaling() const;
@@ -169,6 +170,7 @@ private:
     void add_motion(const SceneFrame& frame, FrameData& data);
     const GpuImage& upscale(const SceneFrame& frame);
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
+    void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
     bool make_surroundings(Gpu& gpu);
@@ -197,6 +199,7 @@ private:
     Tonemap tonemap_;
     Bloom bloom_;                 // its images exist while it is used
     AutoExposure metered_;
+    Fog fog_;                     // the same
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
@@ -223,6 +226,7 @@ private:
     bool auto_exposure_ = false;
     ExposureSettings exposure_settings_;
     BloomSettings bloom_settings_;
+    FogSettings fog_settings_;
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
@@ -255,6 +259,7 @@ private:
     bool sweep_ = false;
     void fast_ui();
     void lens_ui();
+    void fog_ui();
     void night_ui();
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
@@ -334,7 +339,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
             return false;
         }
     }
-    return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) && sky_motion_create(gpu, sky_motion_) &&
+    return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
+           fog_create(gpu, table_.layout, fog_) && sky_motion_create(gpu, sky_motion_) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
@@ -480,7 +486,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) &&
+           bloom_resize(gpu, asked_.glow ? output : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? extent : VkExtent2D{}, fog_) &&
            gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
@@ -560,7 +566,8 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
 {
-    Upscaling wanted = {.realtime = realtime(), .sum = adding_up(), .glow = bloom_settings_.share > 0.0f};
+    Upscaling wanted = {.realtime = realtime(), .sum = adding_up(), .glow = bloom_settings_.share > 0.0f,
+                        .fog = fog_settings_.density > 0.0f && !adding_up()};
     if (upscaler_ == 0 || adding_up()) return wanted;
     if (upscaler_ == 3 && !reconstruction_failed_) {
         wanted.kind = UpscalerKind::RayReconstruction;
@@ -718,6 +725,17 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 }
 // book-end: reconstruct
 
+// book-begin: fog
+// Into the picture at render size, so that an upscaler smooths it too. The
+// debug views show surfaces, and the exact mean of paths knows no fog.
+void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
+    if (!asked_.fog || view_ != 0) return;
+    fog_settings_.mistake = static_cast<uint32_t>(break_);
+    fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), fog_settings_);
+}
+// book-end: fog
+
 // book-begin: lens
 // Between the finished light and the film. The debug views are no photographs.
 LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage& lit)
@@ -760,8 +778,12 @@ bool ModelScene::draw(const SceneFrame& output)
     };
 
     // book-begin: renderers
-    if (path_tracing() && !fresh_paths()) trace_paths(frame, view, light);
-    else rasterize(frame, view, light);
+    if (path_tracing() && !fresh_paths()) {
+        trace_paths(frame, view, light);   // without fog: there is no G-buffer to see how far it reaches
+    } else {
+        rasterize(frame, view, light);
+        add_fog(frame, view, light);
+    }
     const GpuImage* lit = &hdr_;
     if (upscaler() == UpscalerKind::None) {
         image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -1068,6 +1090,7 @@ void ModelScene::ui()
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     if (!made_night_) ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+    fog_ui();
     ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sky strength", &sky_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     if (!path_tracing()) ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
@@ -1093,6 +1116,14 @@ void ModelScene::lens_ui()
     }
     ImGui::SliderFloat("bloom", &bloom_settings_.share, 0.0f, 0.3f, bloom_settings_.share > 0.0f ? "%.3f of all light" : "off", ImGuiSliderFlags_AlwaysClamp);
     if (bloom_settings_.share > 0.0f) ImGui::SliderFloat("bloom width", &bloom_settings_.width, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+}
+
+void ModelScene::fog_ui()
+{
+    ImGui::SliderFloat("fog", &fog_settings_.density, 0.0f, 0.2f, fog_settings_.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    if (fog_settings_.density <= 0.0f) return;
+    ImGui::SliderFloat("fog height", &fog_settings_.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    ImGui::SliderFloat("fog glows towards light", &fog_settings_.forward, -0.9f, 0.9f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 }
 
 // book-begin: fast-panel
@@ -1123,6 +1154,11 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "exposure_strength") exposure_settings_.strength = value;
     else if (name == "bloom") bloom_settings_.share = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
     else if (name == "bloom_width") bloom_settings_.width = value;
+    else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
+    else if (name == "fog_height") fog_settings_.height = value;
+    else if (name == "fog_forward") fog_settings_.forward = value;
+    else if (name == "fog_frames") fog_settings_.frames = static_cast<uint32_t>(whole(value, 1, static_cast<int>(kMaxFogFrames)));
+    else if (name == "fog_passes") fog_settings_.passes = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxFogPasses)));
     else if (name == "tonemapper") tonemapper_ = std::clamp(static_cast<int>(value), 0, 2);
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
@@ -1205,6 +1241,7 @@ void ModelScene::destroy(Gpu& gpu)
     tonemap_destroy(gpu, tonemap_);
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
+    fog_destroy(gpu, fog_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
     image_destroy(gpu, upscaled_);

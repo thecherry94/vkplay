@@ -69,3 +69,4 @@
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
 7. [Looking through mirrors](05-real-time/07-mirrors.md)
 8. [Through the lens](05-real-time/08-through-the-lens.md)
+9. [Light in the air](05-real-time/09-light-in-the-air.md)

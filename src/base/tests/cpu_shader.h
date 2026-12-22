@@ -127,7 +127,12 @@ inline void cpu_dispatch(CpuEntry entry, VkExtent2D extent, const std::function<
             }
         });
     };
+    // Starting a thread takes longer than a small picture, and much longer
+    // while other programs are busy.
+    const bool small = uint64_t{extent.width} * extent.height <= 4096;
+    const uint32_t most = small ? 1 : std::clamp(std::thread::hardware_concurrency(), 1u, 8u);
     std::vector<std::thread> threads;
-    for (uint32_t i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) threads.emplace_back(work);
+    for (uint32_t i = 1; i < most; ++i) threads.emplace_back(work);
+    work();
     for (std::thread& t : threads) t.join();
 }

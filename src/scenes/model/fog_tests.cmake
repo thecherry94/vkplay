@@ -1,0 +1,57 @@
+# Fog in the renderer. Included from CMakeLists.txt after the real-time paths.
+# fog_on_cpu tests the shader without a GPU, against sums in small steps. Here:
+# does the GPU draw the same fog, and is it connected correctly?
+set(fog_on --set fog=0.15 --set fog_height=3 --set fog_forward=0.5)
+set(fog_room ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf)
+
+# The same frames of a moving camera, on the CPU and on the GPU. Without fog,
+# or with a camera whose past is not followed (132), it is another picture.
+set(fog_view --size 320x192 --frames 12 --path move:0.02,0,0 --set sun_size=0.53)
+foreach(way fog clear break_132)
+    set(settings ${fog_view} ${fog_on})
+    if(way STREQUAL "clear")
+        set(settings ${fog_view})
+    elseif(way STREQUAL "break_132")
+        list(APPEND settings --set break=132)
+    endif()
+    add_test(NAME fog_cpu_room_${way} COMMAND realtime_on_cpu ${fog_room} ${realtime_room_pose} ${settings} --out ${TEST_OUT}/fog_cpu_room_${way}.pfm)
+    set_tests_properties(fog_cpu_room_${way} PROPERTIES PROCESSORS 8 TIMEOUT 240 FIXTURES_SETUP fog_cpu_room)
+endforeach()
+foreach(way clear break_132)
+    add_test(NAME fog_cpu_room_is_not_${way} COMMAND compare_light ${TEST_OUT}/fog_cpu_room_${way}.pfm ${TEST_OUT}/fog_cpu_room_fog.pfm --at-most 1.5 --mean-within 0.01)
+    set_tests_properties(fog_cpu_room_is_not_${way} PROPERTIES FIXTURES_REQUIRED fog_cpu_room PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+vkplay_run_test(fog_gpu_room CODE 0 ARGS --model ${fog_room} --camera ${realtime_room_pose} --validate --set renderer=2 ${fog_view} ${fog_on}
+    --screenshot ${TEST_OUT}/fog_gpu_room.pfm)
+set_tests_properties(fog_gpu_room PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fog_gpu_room)
+add_test(NAME fog_gpu_room_as_on_cpu COMMAND compare_light ${TEST_OUT}/fog_gpu_room.pfm ${TEST_OUT}/fog_cpu_room_fog.pfm --at-most 1.5 --mean-within 0.01)
+set_tests_properties(fog_gpu_room_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fog_gpu_room;fog_cpu_room")
+
+set(fog_scene --scene model --validate --size 641x359)
+# Switched on and off again it leaves no trace.
+vkplay_run_test(fog_gpu_never CODE 0 ARGS ${fog_scene} --camera ${MODEL_POSE} --frames 8 --screenshot ${TEST_OUT}/fog_gpu_never.png)
+vkplay_run_test(fog_gpu_was_on CODE 0 ARGS ${fog_scene} --camera ${MODEL_POSE} --frames 8 --set fog=0.1@2 --set fog=0@6
+    --screenshot ${TEST_OUT}/fog_gpu_was_on.png)
+add_test(NAME fog_gpu_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fog_gpu_was_on.png ${TEST_OUT}/fog_gpu_never.png)
+set_tests_properties(fog_gpu_never fog_gpu_was_on PROPERTIES FIXTURES_SETUP fog_gpu_trace)
+set_tests_properties(fog_gpu_leaves_no_trace PROPERTIES FIXTURES_REQUIRED fog_gpu_trace)
+
+# After a cut the fog is that of a fresh start, bit for bit; not if it is not
+# told (135).
+vkplay_run_test(fog_gpu_cut_fresh CODE 0 ARGS ${fog_scene} --camera 0,1.5,7,0,0 --frames 1 ${fog_on} --screenshot ${TEST_OUT}/fog_gpu_cut_fresh.png)
+foreach(mistake 0 135)
+    set(name fog_gpu_cut_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS ${fog_scene} --camera 0,1.5,7,10,0 --path cut:7,0,1.5,7,0,0 --frames 8 ${fog_on}
+        --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+    add_test(NAME ${name}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/fog_gpu_cut_fresh.png)
+    set_tests_properties(${name} fog_gpu_cut_fresh PROPERTIES FIXTURES_SETUP fog_gpu_cut)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED fog_gpu_cut)
+endforeach()
+set_tests_properties(fog_gpu_cut_135_content PROPERTIES WILL_FAIL ON)
+
+# Before an upscaler, by night, and through every resize.
+foreach(renderer 0 2)
+    vkplay_run_test(fog_gpu_selftest_${renderer} CODE 0 ARGS --scene model --validate --selftest --set renderer=${renderer} --set upscaler=1 --set scale=0.6
+        --set night=1 --set moon=1 ${fog_on})
+    set_tests_properties(fog_gpu_selftest_${renderer} PROPERTIES RUN_SERIAL ON)
+endforeach()
