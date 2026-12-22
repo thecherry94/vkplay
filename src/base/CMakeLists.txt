@@ -13,6 +13,7 @@ add_library(vkplay_base STATIC
     gbuffer.cpp
     gpu.cpp
     gpu_timers.cpp
+    hdr_readback.cpp
     headless.cpp
     image.cpp
     image_io.cpp
@@ -22,6 +23,7 @@ add_library(vkplay_base STATIC
     model.cpp
     model_data.cpp
     options.cpp
+    pfm.cpp
     pipeline.cpp
     platform.cpp
     presenter.cpp
@@ -94,3 +96,5 @@ endforeach()
 # is wrong: a GPU sent to the wrong memory can take the desktop down.
 set_tests_properties(accel_plan PROPERTIES FIXTURES_SETUP accel_plan)
 set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_plan)
+
+add_subdirectory(reference)
