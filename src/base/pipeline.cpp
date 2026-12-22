@@ -3,6 +3,8 @@
 #include "base/log.h"
 #include "base/shader.h"
 
+#include <vector>
+
 bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
 {
     VkShaderModule module = VK_NULL_HANDLE;
@@ -71,14 +73,19 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
         .depthWriteEnable = has_depth ? VK_TRUE : VK_FALSE,
         .depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL,
     };
-    const VkPipelineColorBlendAttachmentState blend_attachment = {
+    // The colour images drawn into: one, or a list.
+    const std::span<const VkFormat> color_formats =
+        desc.color_formats.empty() ? std::span(&desc.color_format, 1) : desc.color_formats;
+    const uint32_t color_count = static_cast<uint32_t>(color_formats.size());
+    const VkPipelineColorBlendAttachmentState no_blending = {
         .colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
                           VK_COLOR_COMPONENT_A_BIT,
     };
+    const std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, no_blending);
     const VkPipelineColorBlendStateCreateInfo blend = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-        .attachmentCount = 1,
-        .pAttachments = &blend_attachment,
+        .attachmentCount = color_count,
+        .pAttachments = blend_attachments.data(),
     };
     const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
                                              VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE};
@@ -90,8 +97,8 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
     // Dynamic rendering: the pipeline only needs the attachment formats.
     const VkPipelineRenderingCreateInfo rendering = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO,
-        .colorAttachmentCount = 1,
-        .pColorAttachmentFormats = &desc.color_format,
+        .colorAttachmentCount = color_count,
+        .pColorAttachmentFormats = color_formats.data(),
         .depthAttachmentFormat = desc.depth_format,
     };
     const VkGraphicsPipelineCreateInfo pipeline_info = {

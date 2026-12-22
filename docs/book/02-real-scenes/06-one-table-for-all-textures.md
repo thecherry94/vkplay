@@ -67,9 +67,14 @@ Fetching vertices:
 
 {{code: src/scenes/model/model.slang#vertex-pulling}}
 
-Light at a point:
+What the fragment shader makes of the material's textures:
 
-{{code: src/scenes/model/model.slang#lighting}}
+{{code: src/scenes/model/model.slang#surface}}
+
+Light at a point (in step 2 this was part of the same shader; since step
+3 a pass of its own, see "The G-buffer"):
+
+{{code: src/scenes/model/lighting.slang#lighting}}
 
 The draw loop, and the passes of a frame:
 

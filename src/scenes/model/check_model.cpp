@@ -1,7 +1,7 @@
 // Test tool: check a screenshot of assets/models/test_scene.gltf.
 //   check_model <file.png> <x,y,z,yaw,pitch> <mode> [other.png]
-// Modes: lit, back, roughness, metallic, color, normals; exposure compares with
-// a second picture taken two stops brighter.
+// Modes: lit, back, roughness, metallic, color, normals, geometric,
+// geometric_back, edges; exposure compares with a second picture taken two stops brighter.
 // Assertions are about points in the world; the renderer's camera maths
 // finds their pixels. What stands where: tools/make_test_model.cpp.
 #include "base/camera.h"
@@ -185,6 +185,36 @@ int main(int argc, char** argv)
         // like a position it would be (0.918, 0, 0.397), stored as 250.
         const Color c = at("squashed sphere", {1.8f + 0.25f, 3.3f, 0.433f * 0.25f});
         expect(std::abs(c.r - 199) <= 6, "normals survive uneven scaling");
+    } else if (mode == "geometric") {
+        // A direction towards the camera, (0, 0, 1), is shown as 0.5, 0.5, 1
+        // and stored as 188, 188, 255. The triangles' own normals know
+        // nothing of normal maps, mirroring or flattening.
+        for (float x : {-1.8f, 1.8f}) {
+            for (float dx : {-0.25f, 0.25f}) {
+                expect(is(at("quarter of a normal map", {x + dx, 2.25f, 0}), 188, 188, 255, 2), "a flat panel faces the camera");
+            }
+        }
+        expect(is(at("two-sided sheet", {-0.375f, 2.375f, 0}), 188, 188, 255, 2), "so does the sheet with holes");
+        expect(is(at("flattened square", {3.0f, 2.0f, 0}), 188, 188, 255, 2), "so does the flattened square");
+        expect(is(at("ground", {0, 0, 2.5f}), 188, 255, 188, 2), "the ground's normal points up");
+        // The squashed sphere of mode "normals": one facet is a few degrees
+        // off the smooth normal, 199 there.
+        const Color sphere = at("squashed sphere", {1.8f + 0.25f, 3.3f, 0.433f * 0.25f});
+        expect(std::abs(sphere.r - 199) <= 9 && sphere.b > 250, "a curved surface's facets lean with it");
+    } else if (mode == "geometric_back") {
+        expect(is(at("two-sided sheet", {-0.375f, 2.375f, 0}), 188, 188, 0, 2), "the back's normal points to this side");
+    } else if (mode == "edges") {
+        // Sky, ground and horizon are all brighter than this; pixels the
+        // lighting pass left out hold no emission and stay black.
+        uint32_t dark = 0;
+        const auto look = [&](uint32_t x, uint32_t y) {
+            const uint8_t* p = &g_pixels[(static_cast<size_t>(y) * g_width + x) * 4];
+            if (p[0] + p[1] + p[2] < 200) ++dark;
+        };
+        for (uint32_t y = 0; y < g_height; ++y) look(g_width - 1, y);
+        for (uint32_t x = 0; x < g_width; ++x) look(x, g_height - 1);
+        std::printf("  %u dark pixels in the last column and row\n", dark);
+        expect(g_width % 8 != 0 && g_height % 8 != 0 && dark == 0, "the picture is lit to its edges");
     } else if (mode == "exposure") {
         const Color dim = at("ground, two stops down", {0, 0, 2.5f});
         if (argc != 5 || !read_image(argv[4], g_width, g_height, g_pixels)) return 1;

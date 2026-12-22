@@ -1,6 +1,6 @@
 target_sources(vkplay_scenes PRIVATE model_scene.cpp)
 
-vkplay_compile_shaders(model_shaders model.slang)
+vkplay_compile_shaders(model_shaders model.slang lighting.slang)
 add_dependencies(vkplay_scenes model_shaders)
 
 add_executable(check_model check_model.cpp)
@@ -24,7 +24,17 @@ model_test(model_roughness roughness --set view=3 --set tonemapper=2)
 model_test(model_metallic metallic --set view=4 --set tonemapper=2)
 model_test(model_color color --set view=1 --set tonemapper=2)
 model_test(model_normals normals --set view=2 --set tonemapper=2)
+model_test(model_geometric geometric --set view=6 --set tonemapper=2)
 model_test(model_exposure exposure --set exposure=-3 --set tonemapper=2)
+
+# Lit in groups of 8x8 pixels: a size that is no multiple must be lit to its edge.
+model_test(model_edges edges --size 1283x717)
+# The triangles' own normals from behind: turned to this side.
+vkplay_run_test(model_geometric_back CODE 0 ARGS --scene model --validate --camera 0,1.5,-7,180,0
+    --set view=6 --set tonemapper=2 --screenshot ${TEST_OUT}/model_geometric_back.png)
+add_test(NAME model_geometric_back_content COMMAND check_model ${TEST_OUT}/model_geometric_back.png 0,1.5,-7,180,0 geometric_back)
+set_tests_properties(model_geometric_back PROPERTIES FIXTURES_SETUP model_geometric_back_png)
+set_tests_properties(model_geometric_back_content PROPERTIES FIXTURES_REQUIRED model_geometric_back_png)
 
 # The same place two stops brighter, for model_exposure.
 vkplay_run_test(model_exposure_bright CODE 0 ARGS --scene model --camera ${MODEL_POSE} --set exposure=-1 --set tonemapper=2

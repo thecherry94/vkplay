@@ -1,0 +1,206 @@
+#include "base/gbuffer.h"
+
+#include "base/log.h"
+#include "base/vk_util.h"
+
+#include <array>
+#include <vector>
+
+namespace {
+
+constexpr VkPipelineStageFlags2 kDepthStages =
+    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+
+// Everything but depth, in the order of kGBufferColorFormats after the HDR image.
+std::array<const GpuImage*, 4> color_images(const GBuffer& g)
+{
+    return {&g.base_metal, &g.normal, &g.geometric_normal, &g.rough_occlusion};
+}
+
+bool target_create(Gpu& gpu, VkExtent2D extent, VkFormat format, bool depth, GpuImage& out)
+{
+    // Not every format we use must be drawable by the letter of the
+    // specification; on desktop GPUs all of them are.
+    const VkFormatFeatureFlags needed =
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        (depth ? VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT);
+    VkFormatProperties properties = {};
+    vkGetPhysicalDeviceFormatProperties(gpu.physical, format, &properties);
+    if ((properties.optimalTilingFeatures & needed) != needed) {
+        log_error("this GPU cannot draw into the G-buffer format {}", static_cast<int>(format));
+        return false;
+    }
+    ImageDesc desc = {
+        .extent = extent,
+        .format = format,
+        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+    };
+    if (depth) {
+        desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+        desc.aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
+    }
+    return image_create(gpu, desc, out);
+}
+
+}   // namespace
+
+// book-begin: view-rays
+ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camera_position, VkExtent2D extent)
+{
+    // The camera's axes are the rows of the view matrix; the projection says
+    // how far the image reaches along them, and where the near plane is.
+    const glm::mat4 axes = glm::transpose(view);
+    return {
+        .camera = glm::vec4(camera_position, proj[3][2]),
+        .right = glm::vec4(glm::vec3(axes[0]) / proj[0][0], 0.0f),
+        .down = glm::vec4(glm::vec3(axes[1]) / proj[1][1], 0.0f),   // proj[1][1] is negative: the Y flip
+        .forward = glm::vec4(-glm::vec3(axes[2]), 0.0f),
+        .size = {extent.width, extent.height, 0, 0},
+    };
+}
+// book-end: view-rays
+
+bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out)
+{
+    return target_create(gpu, extent, kGBufferDepthFormat, true, out.depth) &&
+           target_create(gpu, extent, kGBufferColorFormats[1], false, out.base_metal) &&
+           target_create(gpu, extent, kGBufferColorFormats[2], false, out.normal) &&
+           target_create(gpu, extent, kGBufferColorFormats[3], false, out.geometric_normal) &&
+           target_create(gpu, extent, kGBufferColorFormats[4], false, out.rough_occlusion);
+}
+
+void gbuffer_destroy(Gpu& gpu, GBuffer& gbuffer)
+{
+    for (GpuImage* image : {&gbuffer.depth, &gbuffer.base_metal, &gbuffer.normal, &gbuffer.geometric_normal,
+                            &gbuffer.rough_occlusion}) {
+        image_destroy(gpu, *image);
+    }
+}
+
+// book-begin: begin
+void gbuffer_begin(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr)
+{
+    const VkPipelineStageFlags2 output = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    // The previous frame's compute passes must have finished reading.
+    image_barrier(cmd, gbuffer.depth.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, kDepthStages,
+                  VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                  VK_IMAGE_ASPECT_DEPTH_BIT);
+    for (const GpuImage* image : color_images(gbuffer)) {
+        image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    }
+    // And its tone mapping.
+    image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+
+    // Only depth is cleared. The rest is undefined where nothing was drawn,
+    // and nothing reads it there.
+    const auto color = [](const GpuImage& image) {
+        return VkRenderingAttachmentInfo{
+            .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+            .imageView = image.view,
+            .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        };
+    };
+    const VkRenderingAttachmentInfo colors[] = {
+        color(hdr), color(gbuffer.base_metal), color(gbuffer.normal), color(gbuffer.geometric_normal),
+        color(gbuffer.rough_occlusion),
+    };
+    const VkRenderingAttachmentInfo depth = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
+        .imageView = gbuffer.depth.view,
+        .imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+        .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
+        .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
+        .clearValue = {.depthStencil = {.depth = 0.0f}},
+    };
+    const VkRenderingInfo rendering = {
+        .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
+        .renderArea = {{0, 0}, gbuffer.depth.extent},
+        .layerCount = 1,
+        .colorAttachmentCount = static_cast<uint32_t>(std::size(colors)),
+        .pColorAttachments = colors,
+        .pDepthAttachment = &depth,
+    };
+    vkCmdBeginRendering(cmd, &rendering);
+    set_viewport_scissor(cmd, gbuffer.depth.extent);
+}
+// book-end: begin
+
+// book-begin: end
+void gbuffer_end(VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr)
+{
+    vkCmdEndRendering(cmd);
+    const VkPipelineStageFlags2 output = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    image_barrier(cmd, gbuffer.depth.image, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kDepthStages,
+                  VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                  VK_IMAGE_ASPECT_DEPTH_BIT);
+    for (const GpuImage* image : color_images(gbuffer)) {
+        image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, output, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                      compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+    // Storage images are read and written in the layout GENERAL.
+    image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, output,
+                  VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, compute,
+                  VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+}
+// book-end: end
+
+bool gbuffer_set_layout_create(Gpu& gpu, VkDescriptorSetLayout& out,
+                               std::span<const VkDescriptorSetLayoutBinding> more)
+{
+    std::vector<VkDescriptorSetLayoutBinding> bindings;
+    for (uint32_t i = 0; i <= kGBufferHdrBinding; ++i) {
+        bindings.push_back({
+            .binding = i,
+            .descriptorType = i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorCount = 1,
+            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        });
+    }
+    bindings.insert(bindings.end(), more.begin(), more.end());
+    const VkDescriptorSetLayoutCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
+        .bindingCount = static_cast<uint32_t>(bindings.size()),
+        .pBindings = bindings.data(),
+    };
+    if (vkCreateDescriptorSetLayout(gpu.device, &info, nullptr, &out) != VK_SUCCESS) {
+        log_error("cannot create the G-buffer descriptor layout");
+        return false;
+    }
+    return true;
+}
+
+void gbuffer_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t set, const GBuffer& gbuffer,
+                  const GpuImage& hdr, std::span<const VkWriteDescriptorSet> more)
+{
+    const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    const VkDescriptorImageInfo images[] = {
+        {.imageView = gbuffer.depth.view, .imageLayout = readable},
+        {.imageView = gbuffer.base_metal.view, .imageLayout = readable},
+        {.imageView = gbuffer.normal.view, .imageLayout = readable},
+        {.imageView = gbuffer.geometric_normal.view, .imageLayout = readable},
+        {.imageView = gbuffer.rough_occlusion.view, .imageLayout = readable},
+        {.imageView = hdr.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL},
+    };
+    std::vector<VkWriteDescriptorSet> writes;
+    for (uint32_t i = 0; i <= kGBufferHdrBinding; ++i) {
+        writes.push_back({
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstBinding = i,
+            .descriptorCount = 1,
+            .descriptorType = i == kGBufferHdrBinding ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .pImageInfo = &images[i],
+        });
+    }
+    writes.insert(writes.end(), more.begin(), more.end());
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, set, static_cast<uint32_t>(writes.size()),
+                           writes.data());
+}

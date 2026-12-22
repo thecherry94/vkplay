@@ -49,7 +49,7 @@ poses: 2132 contained a visible point, and none of those may be dropped.
 with and without culling and requires identical files.
 
 What it saves depends on the view. Sponza at 1920×1080 on the RTX 2000
-Ada, geometry pass:
+Ada, geometry pass as it was in step 2, lighting included:
 
 | View | without | with |
 |------|---------|------|
