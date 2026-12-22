@@ -24,16 +24,18 @@ public struct Surface {
 // A bump in a normal map is only painted on. Seen flat, the far side of a real
 // bump would be hidden behind it; the painted one is seen, and mirrors into
 // the ground, where the light is lost: black specks, and half of the light of
-// a bumpy road. So the direction that n mirrors to must rise from the
-// triangle at least a quarter as steeply as the viewer stands above it. If it
-// does not, n is turned towards the triangle's own normal, just far enough.
+// a bumpy road. So the direction that n mirrors to must rise a little from the
+// triangle. If it does not, n is turned towards the triangle's own normal, just
+// far enough. A little is a quarter of the viewer's height for a viewer who is
+// low, and nothing for one who looks straight down: what is seen from there and
+// does not mirror into the ground stays as it was painted.
 // A normal that points into the triangle is first folded out of it. Turned
 // back straight away it would jump: close to -plane, only rounding says to
 // which side it leans.
 // plane: that normal, on the side of v, the direction to the viewer.
 public float3 seen_normal(float3 n, float3 v, float3 plane)
 {
-    const float viewer = dot(plane, v), least = 0.25 * viewer;
+    const float viewer = dot(plane, v), least = 0.25 * viewer * (1 - viewer);
     float upright = dot(plane, n);
     if (upright < 0) {
         n -= 2 * upright * plane;

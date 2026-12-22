@@ -358,16 +358,17 @@ std::vector<Tile> floor_tiles()
 }
 
 // The normal a viewer at v sees on a flat piece at y = 0 whose normal map says
-// n: what it mirrors to rises at least a quarter as steeply as v (the rule is
-// explained at seen_normal in pbr.slang). Leaning by an angle a, a normal
+// n: what it mirrors to rises by at least h (1 - h) / 4, h being the height of
+// v (the rule is explained at seen_normal in pbr.slang). Leaning by an angle a, a normal
 // mirrors to the height r * cos(2a - turn), solved here for a.
 dvec3 seen_from(dvec3 v, dvec3 n)
 {
     n.y = std::abs(n.y);
-    if (2.0 * glm::dot(n, v) * n.y - v.y >= 0.25 * v.y) return n;
+    const double least = v.y * (1.0 - v.y) / 4.0;
+    if (2.0 * glm::dot(n, v) * n.y - v.y >= least) return n;
     const dvec3 lean = glm::normalize(dvec3(n.x, 0.0, n.z));
     const double s = glm::dot(lean, v), r = std::hypot(v.y, s), turn = std::atan2(s, v.y);
-    const double a = 0.5 * (turn + std::acos(0.25 * v.y / r));
+    const double a = 0.5 * (turn + std::acos(least / r));
     return dvec3(0.0, std::cos(a), 0.0) + std::sin(a) * lean;
 }
 
