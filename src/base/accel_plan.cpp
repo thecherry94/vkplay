@@ -52,9 +52,8 @@ bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, A
 }
 
 // book-begin: instances
-// Structure `number`, placed once. Its parts are the objects from
-// `first_object` on.
-VkAccelerationStructureInstanceKHR place(uint32_t number, uint32_t first_object, const NodeData& node, bool baked)
+// Structure `number`, placed once.
+VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, bool baked)
 {
     const glm::mat4 world = baked ? glm::mat4(1.0f) : node.world;
     VkAccelerationStructureInstanceKHR instance = {};
@@ -62,7 +61,7 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, uint32_t first_object,
     for (int row = 0; row < 3; ++row) {
         for (int column = 0; column < 4; ++column) instance.transform.matrix[row][column] = world[column][row];
     }
-    instance.instanceCustomIndex = first_object & 0xffffffu;
+    instance.instanceCustomIndex = node.first_instance & 0xffffffu;
     instance.mask = 0xff;
     // Front and back are told apart in the object's own space, where a
     // mirroring transform has no effect. A baked object has been
@@ -75,33 +74,9 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, uint32_t first_object,
 }
 // book-end: instances
 
-// book-begin: merged
-// Neighbours in the list of nodes share one structure, so that the number of
-// an object is still the first one's plus the part's. Mirrored objects have
-// front and back swapped, which is said for a whole structure at a time.
-bool plan_merged(const ModelData& data, AccelPlan& out)
-{
-    bool last_mirrored = false;
-    for (const NodeData& node : data.nodes) {
-        if (data.meshes[node.mesh].primitive_count == 0) continue;
-        const bool mirrored = is_mirrored(node.world);
-        if (out.meshes.empty() || mirrored != last_mirrored) {
-            out.instances.push_back(place(static_cast<uint32_t>(out.meshes.size()), node.first_instance, node, true));
-            out.meshes.push_back({.baked = true});
-        }
-        last_mirrored = mirrored;
-        const MeshRange& range = data.meshes[node.mesh];
-        for (uint32_t i = 0; i < range.primitive_count; ++i) {
-            if (!add_part(data, range.first_primitive + i, &node, out, out.meshes.back())) return false;
-        }
-    }
-    return true;
-}
-// book-end: merged
-
 }   // namespace
 
-bool accel_plan(const ModelData& data, AccelPlan& out, AccelLayout layout)
+bool accel_plan(const ModelData& data, AccelPlan& out)
 {
     out = {};
     // An instance's number has 24 bits to travel in.
@@ -109,29 +84,22 @@ bool accel_plan(const ModelData& data, AccelPlan& out, AccelLayout layout)
         log_error("acceleration structures: cannot handle {} objects", data.instances.size());
         return false;
     }
-    if (layout == AccelLayout::Merged) return plan_merged(data, out);
-
-    // The structure of each mesh, or of each of its parts, once there is one.
-    const bool alone = layout == AccelLayout::PerPart;
-    std::vector<uint32_t> shared(alone ? data.primitives.size() : data.meshes.size(), UINT32_MAX);
+    std::vector<uint32_t> shared(data.meshes.size(), UINT32_MAX);   // the structure of each mesh, once there is one
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
+        if (range.primitive_count == 0) continue;
         const bool baked = needs_baking(node.world);
-        const uint32_t step = alone ? 1 : std::max(range.primitive_count, 1u);
-        for (uint32_t first = 0; first < range.primitive_count; first += step) {
-            uint32_t& known = shared[alone ? range.first_primitive + first : node.mesh];
-            uint32_t number = baked ? UINT32_MAX : known;
-            if (number == UINT32_MAX) {
-                number = static_cast<uint32_t>(out.meshes.size());
-                if (!baked) known = number;
-                AccelMesh mesh = {.baked = baked};
-                for (uint32_t i = first; i < first + step; ++i) {
-                    if (!add_part(data, range.first_primitive + i, baked ? &node : nullptr, out, mesh)) return false;
-                }
-                out.meshes.push_back(std::move(mesh));
+        uint32_t number = baked ? UINT32_MAX : shared[node.mesh];
+        if (number == UINT32_MAX) {
+            number = static_cast<uint32_t>(out.meshes.size());
+            if (!baked) shared[node.mesh] = number;
+            AccelMesh mesh = {.baked = baked};
+            for (uint32_t i = 0; i < range.primitive_count; ++i) {
+                if (!add_part(data, range.first_primitive + i, baked ? &node : nullptr, out, mesh)) return false;
             }
-            out.instances.push_back(place(number, node.first_instance + first, node, baked));
+            out.meshes.push_back(std::move(mesh));
         }
+        out.instances.push_back(place(number, node, baked));
     }
     return true;
 }

@@ -379,8 +379,7 @@ bool Builder::build_tlas()
     return gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         barrier(cmd, kBuild, kWrite, kBuild, kRead);
         vkCmdBuildAccelerationStructuresKHR(cmd, 1, &info, &ranges);
-        const VkPipelineStageFlags2 sorted = gpu.reorder != Reorder::None ? VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR : 0;
-        barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | sorted, kRead);
+        barrier(cmd, kBuild, kWrite, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kRead);
     });
 }
 
@@ -394,11 +393,11 @@ void Builder::clean_up()
 
 }   // namespace
 
-bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, AccelOptions options)
+bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, bool micromaps)
 {
     const Clock::time_point start = Clock::now();
     AccelPlan plan;
-    if (!accel_plan(data, plan, options.layout)) return false;
+    if (!accel_plan(data, plan)) return false;
     Builder builder = {.gpu = gpu, .data = data, .model = model, .plan = plan, .out = out};
     builder.limits.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
     VkPhysicalDeviceProperties2 props = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &builder.limits};
@@ -408,7 +407,7 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
         log_error("acceleration structures: {} objects are more than this GPU can place", plan.instances.size());
         return false;
     }
-    const bool built = builder.describe() && (!options.micromaps || !gpu.micromaps || builder.build_micromap()) &&
+    const bool built = builder.describe() && (!micromaps || !gpu.micromaps || builder.build_micromap()) &&
                        builder.build_loose() && builder.compact() && builder.build_tlas();
     builder.clean_up();
     if (!built) {

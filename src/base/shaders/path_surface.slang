@@ -1,0 +1,134 @@
+// What a path has to know about the place where it hit something, worked out
+// in two ways: surface_at as the reference does it, compact_surface from
+// triangles in one piece and with coarser textures (base/fast_paths.h). Both
+// must agree. Whoever imports this binds the texture table as set 0.
+module path_surface;
+
+import compact;
+import pbr;
+import raytrace;
+import scene_data;
+
+public struct PathSurface {
+    public Surface surface;
+    public float3 position;
+    public float3 geometric_normal;    // the triangle's own, on the side the ray came from
+    public float3 emission;
+};
+
+// book-begin: hit-surface
+// The material where a ray hit: the same as surface_of in model.slang, which
+// draws the G-buffer, but the corners are blended here and textures are read
+// at full resolution. Many jittered samples per pixel do the filtering, and
+// filter the light rather than the texture.
+public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
+{
+    const Instance instance = load_instance(scene.instances + hit.instance);
+    const float3x3 linear = (float3x3)instance.world;
+    const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
+    float3 corners[3];
+    float3 normal = 0, tangent = 0, bitangent = 0;
+    float2 uv = 0;
+    PathSurface p;
+    p.position = 0;
+    for (uint i = 0; i < 3; ++i) {
+        const Vertex v = load_corner(scene, instance, 3 * hit.triangle + i);
+        corners[i] = mul(instance.world, float4(v.position_u.xyz, 1)).xyz;
+        p.position += weights[i] * corners[i];
+        normal += weights[i] * mul((float3x3)instance.normal, v.normal_v.xyz);
+        tangent += weights[i] * mul(linear, v.tangent.xyz);
+        bitangent += weights[i] * mul(linear, cross(v.normal_v.xyz, v.tangent.xyz) * v.tangent.w);
+        uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
+    }
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float length2 = dot(across, across);
+    p.geometric_normal = length2 > 0 ? across * ((dot(across, direction) > 0 ? -1 : 1) / sqrt(length2)) : -direction;
+
+    const Material m = load_material(scene.materials + instance.geometry.z);
+    float3 n = normalize(normal);
+    if (m.textures.z != 0) {
+        float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
+        t.xy *= m.params.y;
+        n = normalize(normalize(tangent) * t.x + normalize(bitangent) * t.y + n * t.z);
+    }
+    if (!hit.front) n = -n;     // every surface has two sides for light; only the camera looks through some
+    const float4 metal_rough = sample_finest(m.textures.y, uv);
+    p.surface.base_color = m.base_color.rgb * sample_finest(m.textures.x, uv).rgb;
+    p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
+    p.surface.roughness = saturate(m.params.x * metal_rough.g);
+    p.surface.n = n;
+    p.emission = m.emissive_metallic.rgb * sample_finest(m.more.x, uv).rgb;
+    return p;
+}
+// book-end: hit-surface
+
+// book-begin: cones
+// A path stands for its neighbours too: a cone, not a line. Where the cone is
+// wide, a coarse mip level holds the mean of what they would all read.
+// (Akenine-Moeller et al., "Improved Shader and Texture Level of Detail Using
+// Ray Cones", 2021.)
+public struct Cone {
+    public float width;         // where the ray starts, in metres; compact_surface moves it on to the hit
+    public float spread;        // how much it grows per metre; add cone_from at each bounce
+};
+
+// A direction chosen with density `pdf` stands for a solid angle of about
+// 1 / pdf. Claiming all of it would blur away what light depends on; a
+// twentieth of its diameter is a cautious guess.
+static const float CONE_SHARE = 0.05;
+
+public float cone_from(float pdf)
+{
+    return CONE_SHARE * 2 / sqrt(kPi * max(pdf, 1e-6));
+}
+
+// `log_size`: log2 of the texture's side in sixteenths, 8 bits per texture.
+// At least 16 texels a side remain: coarser ones mix unrelated parts of
+// textures that hold several pictures.
+float cone_level(float level_at_size_1, uint log_sizes, uint which)
+{
+    const float log_size = ((log_sizes >> (8 * which)) & 0xff) / 16.0;
+    return clamp(level_at_size_1 + log_size, 0, max(log_size - 4, 0));
+}
+// book-end: cones
+
+// book-begin: compact-hit
+// The same as surface_at from one read of 96 bytes, instead of an object,
+// three indices and three vertices one after the other. Without `cones`,
+// textures are read at full resolution and `cone` is left alone.
+public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, uint* first_triangles, Hit hit, float3 origin,
+                                   float3 direction, bool cones, inout Cone cone)
+{
+    const CompactPoint c = compact_point(triangles[first_triangles[hit.instance] + hit.triangle], hit.bary);
+    PathSurface p;
+    p.position = c.position;
+    const float length2 = dot(c.across, c.across);
+    p.geometric_normal = length2 > 0 ? c.across * ((dot(c.across, direction) > 0 ? -1 : 1) / sqrt(length2)) : -direction;
+
+    const Material m = load_material(scene.materials + c.material);
+    float level = -100;
+    if (cones) {
+        cone.width += cone.spread * distance(c.position, origin);
+        level = c.density + log2(max(cone.width, 1e-9) / max(abs(dot(p.geometric_normal, direction)), 0.1));
+    }
+    const uint sizes = m.more.y;
+
+    float3 n = normalize(c.normal);
+    if (m.textures.z != 0) {
+        float3 t = normal_from_map(sample_level(m.textures.z, c.uv, cone_level(level, sizes, 2)).xy);
+        t.xy *= m.params.y;
+        n = normalize(normalize(c.tangent) * t.x + normalize(c.bitangent) * t.y + n * t.z);
+    }
+    if (!hit.front) n = -n;
+    const float4 metal_rough = sample_level(m.textures.y, c.uv, cone_level(level, sizes, 1));
+    p.surface.base_color = m.base_color.rgb * sample_level(m.textures.x, c.uv, cone_level(level, sizes, 0)).rgb;
+    p.surface.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
+    p.surface.roughness = saturate(m.params.x * metal_rough.g);
+    p.surface.n = n;
+    p.emission = 0;
+    if (any(m.emissive_metallic.rgb > 0)) {
+        p.emission = m.emissive_metallic.rgb * sample_level(m.more.x, c.uv, cone_level(level, sizes, 3)).rgb;
+    }
+    return p;
+}
+// book-end: compact-hit

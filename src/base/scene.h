@@ -18,6 +18,9 @@ struct SceneInit {
     std::filesystem::path assets;                   // assets folder; empty if none was found (see base/assets.h)
     std::filesystem::path model;                    // --model; empty if not given
     std::filesystem::path environment;              // --environment: photograph (.hdr) that lights the scene; or empty
+    // Somebody sits in front of it. Otherwise it is a screenshot, a benchmark
+    // or a script, whose results must not depend on what is comfortable.
+    bool interactive = false;
 };
 
 // Handed to a scene once per frame.

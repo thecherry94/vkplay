@@ -25,17 +25,6 @@ constexpr uint32_t kSwitchedOn[] = {
     5379,   // DemoteToHelperInvocation: shaderDemoteToHelperInvocation
 };
 
-// Switched on only where the GPU has them (ray-extras in gpu.cpp), and these
-// two files are loaded only then.
-constexpr uint32_t kRayPipeline = 4479;   // RayTracingKHR: rayTracingPipeline
-constexpr struct {
-    const char* file;
-    uint32_t capability;
-} kOptional[] = {
-    {"pathfast_ext.spv", kRayPipeline}, {"pathfast_ext.spv", 5388},   // ShaderInvocationReorderEXT
-    {"pathfast_nv.spv", kRayPipeline},  {"pathfast_nv.spv", 5383},    // ShaderInvocationReorderNV
-};
-
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
@@ -53,7 +42,6 @@ int main(int argc, char** argv)
             if ((words[i] & 0xffff) != 17) continue;
             if (std::find(std::begin(kSwitchedOn), std::end(kSwitchedOn), words[i + 1]) != std::end(kSwitchedOn)) continue;
             const std::string name = path_text(entry.path().filename());
-            if (std::any_of(std::begin(kOptional), std::end(kOptional), [&](const auto& o) { return name == o.file && words[i + 1] == o.capability; })) continue;
             std::printf("FAIL %s needs capability %u, which the device does not switch on\n",
                         name.c_str(), words[i + 1]);
             ++failures;

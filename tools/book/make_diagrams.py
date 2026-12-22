@@ -835,11 +835,44 @@ def ray_offset():
     return d
 
 
+def path_times():
+    # Measured on the RTX 2000 Ada, 1280x720, one sample per pixel; lowest and highest of several runs, in ms.
+    rows = (("the reference", (10.1, 11.3), (13.3, 14.4)),
+            ("bands, triangles, micromaps", (7.1, 7.1), (8.6, 9.3)),
+            ("and coarser textures", (6.3, 6.3), (7.7, 7.7)),
+            ("and early roulette: what we kept", (3.4, 3.4), (5.2, 5.5)),
+            None,
+            ("with all the rest that is a compute shader", (3.5, 3.5), (5.2, 5.2)),
+            ("what we kept, as a ray tracing pipeline", (5.6, 5.6), (8.4, 8.4)),
+            ("the same, sorted after each hit", (5.5, 5.5), (7.2, 7.2)))
+    d = Drawing(396)
+    scale, y = 23.0, 12
+    for row in rows:
+        if row is None:
+            d.line(0, y + 2, WIDTH, y + 2, "line thin dash quiet")
+            y += 20
+            continue
+        name, sponza, court = row
+        d.text(0, y, name, "small")
+        for i, ((low, high), color) in enumerate(((sponza, "view"), (court, "light"))):
+            top = y + 7 + i * 15
+            middle = (low + high) / 2
+            d.box(0, top, middle * scale, 11, f"solid {color}")
+            if high > low:
+                d.line(low * scale, top + 5.5, high * scale, top + 5.5, "line thin")
+            d.text(high * scale + 6, top + 10, f"{low:.1f}" if low == high else f"{low:.1f} to {high:.1f}", "small quiet")
+        y += 52
+    d.box(300, 330, 12, 11, "solid view"), d.text(318, 340, "Sponza", "small")
+    d.box(300, 350, 12, 11, "solid light"), d.text(318, 360, "the dyer's court", "small")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
-    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset}
+    "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
+    "path-times": path_times}
 
 
 def all_diagrams():

@@ -1,6 +1,7 @@
 // Test tool: the path tracer's own shaders (shaders/pathtrace.slang, and
-// shaders/pathfast.slang with --set rays=N), translated to C++ by slangc and run on the CPU. Only following a ray and
-// reading a texture are done another way (cpu/raytrace.slang).
+// shaders/pathfast.slang with --set fast=1 or one of its parts), translated to
+// C++ by slangc and run on the CPU. Only following a ray and reading a texture
+// are done another way (cpu/raytrace.slang).
 //   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
 // Takes the model scene's settings that concern the path tracer and writes
 // what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
@@ -10,7 +11,7 @@
 // time times this number is smaller.
 #include "base/camera.h"
 #include "base/compact_triangles.h"
-#include "base/environment.h"
+#include "base/fast_paths.h"
 #include "base/image_io.h"
 #include "base/model.h"
 #include "base/pathtracer.h"
@@ -161,18 +162,6 @@ void add_mip_levels(std::vector<glm::vec4>& texels, uint32_t width, uint32_t hei
     }
 }
 
-// All light of the sky, as luminance: what Environment::params.x is.
-float all_sky_light()
-{
-    constexpr int kDirections = 20000;
-    double sum = 0;
-    for (int i = 0; i < kDirections; ++i) {
-        const float y = 1 - (static_cast<float>(i) + 0.5f) * 2 / kDirections, r = std::sqrt(1 - y * y), phi = 2.3999632f * static_cast<float>(i);
-        sum += glm::dot(environment_sky({r * std::cos(phi), y, r * std::sin(phi)}), glm::vec3(0.2126f, 0.7152f, 0.0722f));
-    }
-    return static_cast<float>(sum / kDirections * 4 * 3.14159265358979);
-}
-
 bool load(const char* file, Scene& scene)
 {
     if (!model_load(file, scene.data)) return false;
@@ -237,7 +226,8 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
-        {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"rays", 0.0f}};
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f}};
+    FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
     VkExtent2D extent = {320, 180};
@@ -251,10 +241,11 @@ int main(int argc, char** argv)
                 extent.height - 1 > 8191) {
                 return usage();
             }
-        } else if (option != "--set" || std::sscanf(argv[i + 1], "%31[a-z_]=%f%c", name, &value, &end) != 2 || !set.contains(name) ||
+        } else if (option != "--set" || std::sscanf(argv[i + 1], "%31[a-z_]=%f%c", name, &value, &end) != 2 ||
                    !(value >= -1e6f && value <= 1e6f)) {
             return usage();
-        } else {
+        } else if (!fast_set(fast, name, value)) {
+            if (!set.contains(name)) return usage();
             set[name] = value;
         }
     }
@@ -265,7 +256,7 @@ int main(int argc, char** argv)
     const glm::mat4 view = camera_view(pose);
     const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
-    const uint32_t features = path_features_checked(count("rays"), false, true);
+    const uint32_t features = fast_possible(fast_features(fast, false), true, false);
     PathFrame frame = {
         .view = view_rays(view, proj, pose.position, extent),
         .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
@@ -277,7 +268,6 @@ int main(int argc, char** argv)
         .indices = address(scene.data.indices),
         .instances = address(scene.instances),
         .materials = address(scene.materials),
-        .environment = {.params = {all_sky_light(), 0, 0, 0}},
         .triangles = address(scene.compact.triangles),
         .first_triangles = address(scene.compact.first),
     };
@@ -301,7 +291,7 @@ int main(int argc, char** argv)
                 Globals globals = {&push, nullptr, &sum, nullptr, {}, &cpu_scene};
                 FastGlobals fast_globals = {0, &push, nullptr, &sum, nullptr, &cpu_scene, {}};
                 CpuGroups groups = {{0, 0, 0}, {(extent.width + 7) / 8, 1, 1}};
-                if (features == 0) cs_trace(&groups, nullptr, &globals);
+                if ((features & kFastInShader) == 0) cs_trace(&groups, nullptr, &globals);
                 else cs_fast(&groups, nullptr, &fast_globals);
                 for (size_t i = size_t{row} * 8 * extent.width; i < size_t{push.first_row + push.row_count} * extent.width; ++i) {
                     const double total = luminance(sum.pixels[i]), one = total - spread[i].x;
@@ -341,7 +331,7 @@ int main(int argc, char** argv)
     double noisy = 0;
     const size_t counted = noise.size() - noise.size() / 100;
     for (size_t i = 0; i < counted; ++i) noisy += noise[i];
-    if (counted > 0) std::printf("rays=%u: relative variance of one sample %.4f\n", features, noisy / static_cast<double>(counted));
+    if (counted > 0) std::printf("fast paths %s: relative variance of one sample %.4f\n", fast_text(features).c_str(), noisy / static_cast<double>(counted));
     if (!write_png(argv[3], extent.width, extent.height, rgba.data())) return 1;
     std::printf("wrote %s\n", argv[3]);
     return 0;
