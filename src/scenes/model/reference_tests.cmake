@@ -50,7 +50,8 @@ endforeach()
 # The same without a GPU (cpu/path_on_cpu.cpp), with fewer samples: the shader
 # is the renderer's own, only rays and textures are done another way. Where
 # things glow it takes more samples, since lamps are met by chance. Where they
-# are small, even those cannot show a bias of 0.5 %, but 1 % (compare.h).
+# are small, even those cannot show a bias of 0.5 %, but 1 % (compare.h). They
+# are chosen on purpose in light_tests.cmake.
 set(PATH_CPU_LIGHT_sun+sky "")
 set(PATH_CPU_LIGHT_sky --set sun_strength=0)
 set(PATH_CPU_LIGHT_dark --set sun_strength=0 --set sky=0)
@@ -84,7 +85,7 @@ foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 me
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     foreach(fast 0 1)
-        path_cpu_reference(${name}_fast_${fast} ${case} fast=${fast})
+        path_cpu_reference(${name}_fast_${fast} ${case} fast=${fast} lights=0)
     endforeach()
 endforeach()
 

@@ -20,7 +20,7 @@ void follow(VkExtent2D extent, PathSettings settings, uint32_t samples)
 {
     const uint32_t before = static_cast<uint32_t>(g_failures);
     settings.samples = samples;
-    const uint32_t bounces = path_settings_checked(settings).bounces;
+    const uint32_t bounces = path_settings_checked(settings).bounces, candidates = path_settings_checked(settings).light_candidates;
     PathProgress progress;
     uint32_t next_row = 0, sample = 0, frames = 0;
     uint64_t most_rays = 0, most_segments = 0;
@@ -37,8 +37,8 @@ void follow(VkExtent2D extent, PathSettings settings, uint32_t samples)
                 ++sample;
             }
             const uint64_t pixels = uint64_t{extent.width} * band.row_count;
-            rays += pixels * path_rays(bounces);
-            most_segments = std::max(most_segments, pixels * path_segments(bounces));
+            rays += pixels * path_rays(bounces, candidates);
+            most_segments = std::max(most_segments, pixels * path_segments(bounces, candidates));
         }
         most_rays = std::max(most_rays, rays);
         expect(!bands.empty(), "every frame adds something until all samples are there");
@@ -89,6 +89,8 @@ int main()
         follow(extent, {.bounces = 0, .samples_per_frame = 0}, 3);
         follow(extent, {.bounces = 4'000'000'000u, .samples_per_frame = 4'000'000'000u}, 5);
         follow(extent, {.bounces = 1, .samples_per_frame = 7}, 20);
+        follow(extent, {.light_candidates = 8}, 3);
+        follow(extent, {.bounces = 16, .light_candidates = 4'000'000'000u}, 3);
     }
     // One frame shows every pixel at least once at the working size.
     PathProgress progress;
@@ -107,6 +109,11 @@ int main()
         }
     }
     expect(path_settings_one_frame({}, {1920, 1080}).bounces == 8, "nothing is taken away where there is no need");
+    // Choosing lamps costs extra, not choosing any changes nothing.
+    expect(path_rays(8) == 25 && path_segments(8) == 9, "without lamps the plan is what it was");
+    expect(path_rays(8, 1) == 41 && path_rays(8, 32) == 65 && path_segments(8, 1) == 15, "lamps count");
+    expect(path_settings_checked({.light_candidates = 99}).light_candidates == kMaxLightCandidates, "candidates have a limit");
+    expect(path_settings_checked({.light_candidates = 8, .furnace = true}).light_candidates == 0, "nothing glows in the furnace");
     if (g_failures == 0) std::printf("all path plan tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

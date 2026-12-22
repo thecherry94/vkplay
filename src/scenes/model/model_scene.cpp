@@ -11,6 +11,7 @@
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
+#include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
@@ -165,6 +166,7 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
+    LightList lights_;                        // everything that glows, for the path tracer; may be empty
     Environment environment_;   // for the path tracer: the computed sky or a photograph
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
@@ -220,6 +222,8 @@ private:
     int seed_ = 0;
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
+    bool choose_lights_ = true;                // --set lights: choose lamps on purpose, not only find them by chance
+    int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
     FastChoice fast_choice_;    // --set fast=..., before create
     uint32_t fast_ = 0;         // FastFeature: what is on
     bool sweep_ = false;
@@ -311,6 +315,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
+    light_list_create(gpu, *data_, lights_);
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -437,6 +442,7 @@ PathSettings ModelScene::path_settings() const
         .most_light = most_light_,
         .mistake = count(break_),
         .features = fast_,
+        .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
     };
 }
@@ -699,6 +705,7 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .lights = light_list_ref(*gpu_, lights_),
     };
 }
 
@@ -904,6 +911,12 @@ void ModelScene::ui()
                          ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
         ImGui::SliderFloat("limit of a path's light", &most_light_, 0.0f, 100.0f, most_light_ > 0.0f ? "%.1f (darkens)" : "none",
                            ImGuiSliderFlags_AlwaysClamp);
+        if (lights_.count > 0) {
+            ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
+            ImGui::BeginDisabled(!choose_lights_);
+            ImGui::SliderInt("candidates", &light_candidates_, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::EndDisabled();
+        }
         fast_ui();
     } else {
         ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
@@ -994,6 +1007,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "samples_per_frame") samples_per_frame_ = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
+    else if (name == "lights") choose_lights_ = value != 0.0f;
+    else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
@@ -1052,6 +1067,7 @@ void ModelScene::destroy(Gpu& gpu)
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);
+    light_list_destroy(gpu, lights_);
     data_.reset();
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);

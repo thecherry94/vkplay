@@ -33,6 +33,7 @@ struct CpuScene {
     const CpuNode* nodes;
     const CpuTriangle* triangles;
     const CpuTexture* textures;
+    uint32_t* rays = nullptr;       // counts them, if it is there
 };
 
 struct Scene {

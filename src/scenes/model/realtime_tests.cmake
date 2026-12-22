@@ -59,7 +59,7 @@ function(realtime_converges name)
                 set(must_find 0.017)
             endif()
         endif()
-        if(name MATCHES "^(squares|squares2|panel)$")
+        if(name MATCHES "^(squares|squares2|panel|lamps|lamps1)$")
             set(must_find 0.014)        # small lamps, found by chance only
         endif()
         add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance} --must-find ${must_find})

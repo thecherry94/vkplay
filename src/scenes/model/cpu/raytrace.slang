@@ -34,6 +34,7 @@ struct CpuScene {
     CpuNode* nodes;
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
+    uint* rays;                 // counts them, unless it is 0
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -94,6 +95,7 @@ static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
 
 Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up)
 {
+    if (cpu_scene.rays != nullptr) *cpu_scene.rays += 1;
     gave_up = false;
     uint candidates = 0;
     Hit hit = {};
