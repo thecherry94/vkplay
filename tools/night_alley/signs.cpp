@@ -2,7 +2,7 @@
 // walls, and the shop front across the street.
 //
 // The renderer chooses lamps by their power, area times brightness. So lamps
-// are few and simple: tubes with six sides, straight where the letter is
+// are few and simple: tubes with five sides, straight where the letter is
 // straight, and flat panels.
 #include "alley.h"
 
@@ -47,9 +47,9 @@ void menders_sign()   // the first thing one sees
     blade(parts, size, 0.13f, "sign back", "steel dark");
     for (float s : {0.0f, 180.0f}) {
         const mat4 face = turn_y(s) * at(0, 0, 0.100f);
-        put(parts, "glow coral", neon(umbrella_picture(), 0.60f, 0.0135f), face * at(0, 0.80f, 0));
+        put(parts, "glow coral", neon(umbrella_picture(), 0.60f, 0.0155f), face * at(0, 0.80f, 0));
         const int word[] = {8, 1, 13};
-        for (int i = 0; i < 3; ++i) put(parts, "glow coral", neon(glyph(word[i]), 0.43f, 0.0135f), face * at(0, 0.20f - 0.52f * static_cast<float>(i), 0));
+        for (int i = 0; i < 3; ++i) put(parts, "glow coral", neon(glyph(word[i]), 0.43f, 0.0155f), face * at(0, 0.20f - 0.52f * static_cast<float>(i), 0));
         // A line of another colour around it, open where the wires go in.
         const float x = 0.325f, y = 1.165f, r = 0.07f;
         put(parts, "glow amber", neon({{{-0.05f, -y}, {-x + r, -y}, {-x, -y + r}, {-x, y - r}, {-x + r, y}, {x - r, y}, {x, y - r}, {x, -y + r}, {x - r, -y}, {0.05f, -y}}}, 1, 0.0085f), face * at(0, 0, -0.012f));
@@ -68,7 +68,7 @@ void bars_sign()
     for (float s : {0.0f, 180.0f}) {
         const mat4 face = turn_y(s) * at(0, 0, 0.085f);
         put(parts, "sign back dark", moved(disc(0.41f, 40), turn(90, {1, 0, 0})), face * at(0, 0, -0.026f));
-        put(parts, "glow gold", neon(bowl_picture(), 0.60f, 0.0095f), face * at(-0.01f, 0.01f, 0));
+        put(parts, "glow gold", neon(bowl_picture(), 0.60f, 0.0115f), face * at(-0.01f, 0.01f, 0));
         put(parts, "glow gold", moved(ring(0.385f, 0.008f, 28, 6), turn(90, {1, 0, 0})), face * at(0, 0, -0.008f));
     }
     Parts holders;
@@ -95,8 +95,8 @@ void wall_lamp(const mat4& place, const char* glow, float radius)   // a dish on
     put(parts, "steel dark", turned({{0, -0.012f, true}, {0.055f, -0.012f, true}, {0.05f, 0.018f}, {0, 0.022f}}, 14, 1, 1, 0.3f), turn(90, {1, 0, 0}));
     put(parts, "steel dark", pipe({{0, 0, 0.01f}, {0, 0.06f, 0.12f}, {0, 0.08f, 0.25f}, {0, 0.02f, 0.34f}}, 0.011f, 7, 5));
     const mat4 head = at(0, -0.07f, 0.36f) * turn(14, {1, 0, 0});
-    put(parts, "enamel green", turned({{radius, 0, true}, {radius * 0.98f, 0.012f}, {radius * 0.55f, radius * 0.45f}, {radius * 0.26f, radius * 0.62f, true}, {radius * 0.24f, radius * 0.95f, true}, {0, radius * 0.95f}}, 22, 3, 1, 0.4f), head, 40);
-    put(parts, "enamel white", turned({{0, radius * 0.60f}, {radius * 0.5f, radius * 0.44f}, {radius * 0.95f, 0.010f}, {radius, 0}}, 22, 3, 1, 0.4f), head, 40);
+    put(parts, "enamel green", turned({{radius * 0.95f, 0.004f, true}, {radius, 0, true}, {radius * 0.98f, 0.012f}, {radius * 0.55f, radius * 0.45f}, {radius * 0.26f, radius * 0.62f, true}, {radius * 0.24f, radius * 0.95f, true}, {0, radius * 0.95f}}, 22, 3, 1, 0.4f), head, 40);
+    put(parts, "enamel white", turned({{0, radius * 0.60f}, {radius * 0.5f, radius * 0.44f}, {radius * 0.90f, 0.018f, true}, {radius * 0.95f, 0.003f, true}, {radius * 0.985f, 0.003f}}, 22, 3, 1, 0.4f), head, 40);
     put(parts, glow, turned({{0, -0.008f}, {radius * 0.55f, 0.004f}, {radius * 0.86f, 0.030f, true}, {0, 0.034f}}, 12, 1, 1, 0.2f), head);   // frosted glass
     file.object("wall lamp", parts, place);
 }
@@ -104,9 +104,9 @@ void wall_lamp(const mat4& place, const char* glow, float radius)   // a dish on
 void tube_lamp(const mat4& place, float length, const char* glow)
 {
     Parts parts;
-    put(parts, "enamel white", box({length + 0.10f, 0.05f, 0.07f}, 0.006f), at(0, 0.035f, 0.035f));
-    for (float s : {-1.0f, 1.0f}) put(parts, "enamel white", box({0.03f, 0.06f, 0.05f}, 0.005f), at(s * (length / 2 + 0.02f), -0.008f, 0.04f));
-    put(parts, glow, rod({-length / 2, -0.012f, 0.045f}, {length / 2, -0.012f, 0.045f}, 0.014f, 6));
+    put(parts, "enamel white", box({length + 0.10f, 0.04f, 0.13f}, 0.006f), at(0, 0.030f, 0.070f));
+    for (float s : {-1.0f, 1.0f}) put(parts, "enamel white", box({0.03f, 0.08f, 0.13f}, 0.005f), at(s * (length / 2 + 0.02f), -0.012f, 0.075f));
+    put(parts, glow, block({length + 0.02f, 0.045f, 0.11f}), at(0, -0.008f, 0.075f));   // a frosted cover: a bare tube so near a wall is hard to render
     file.object("tube lamp", parts, place);
 }
 
@@ -166,12 +166,12 @@ void signs()
     bars_sign();
     lit_box({kHalf - 0.24f - 0.25f, 4.05f, -10.0f}, {0.50f, 1.90f}, true, 0.24f);
     lit_box({-(kHalf + 0.16f) + 0.20f + 0.24f, 3.75f, -11.75f}, {0.48f, 1.60f}, false, -0.20f);
-    wall_lamp(on_wall(1, 0.95f, 2.95f), "dish", 0.17f);
-    for (float z : {-7.6f, -5.2f}) wall_lamp(on_wall(1, z, 3.42f, 0.10f), "dish", 0.085f);   // over the mender's board
-    wall_lamp(at(-0.9f, 3.05f, kNearEnd) * turn_y(180), "dish", 0.17f);                      // over the gate
-    wall_lamp(on_wall(-1, 1.30f, 2.78f), "dish", 0.17f);
+    wall_lamp(on_wall(1, 0.95f, 2.95f), "dish", 0.21f);
+    for (float z : {-7.6f, -5.2f}) wall_lamp(on_wall(1, z, 3.42f, 0.10f), "dish", 0.12f);   // over the mender's board
+    wall_lamp(at(-0.9f, 3.05f, kNearEnd) * turn_y(180), "dish", 0.21f);                      // over the gate
+    wall_lamp(on_wall(-1, 1.30f, 2.80f), "dish", 0.21f);
     tube_lamp(on_wall(1, 2.85f, 2.500f) * at(0, 0, 0.10f), 1.5f, "tube shutter");   // under the shutter's box
-    wall_lamp(on_wall(1, -9.25f, 3.32f, 0.10f), "dish", 0.15f);
+    wall_lamp(on_wall(1, -9.25f, 3.32f, 0.10f), "dish", 0.19f);
     tube_lamp(on_wall(-1, -9.75f, 5.42f, 0.02f), 0.9f, "tube cold");
     tube_lamp(on_wall(1, -13.9f, 3.05f), 1.2f, "tube cold");
     across_the_street();

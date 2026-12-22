@@ -40,7 +40,7 @@ void materials()
     file.material(photo("concrete", "concrete_base.jpg", "concrete_normal.jpg", "concrete_orm.jpg", vec3(0.88f), 0.75f));
     file.material(photo("plaster", "plaster_base.jpg", "plaster_normal.jpg", "plaster_orm.jpg", vec3(1), 0.75f));
     file.material(photo("render", "render_base.jpg", "render_normal.jpg", "render_orm.jpg", vec3(0.52f, 0.52f, 0.50f), 0.8f));
-    file.material(photo("warm wall", "render_base.jpg", "render_normal.jpg", "render_orm.jpg", vec3(0.92f, 0.76f, 0.55f), 0.9f));
+    file.material(photo("warm wall", "inside_base.jpg", "render_normal.jpg", "render_orm.jpg", vec3(0.95f, 0.80f, 0.58f), 0.9f));
     file.material(photo("brick dark", "brick_dark_base.jpg", "brick_dark_normal.jpg", "brick_dark_orm.jpg", vec3(1), 0.70f));
     file.material(photo("brick red", "brick_red_base.jpg", "brick_red_normal.jpg", "brick_red_orm.jpg", vec3(1), 0.70f));
     // The lowest 0.8 m: splashed, darker and smoother.
@@ -51,7 +51,7 @@ void materials()
     file.material(photo("cedar", "cedar_base.jpg", "cedar_normal.jpg", "cedar_orm.jpg", vec3(1), 0.8f));
     file.material(photo("wood dark", "paint_base.jpg", "paint_normal.jpg", "paint_orm.jpg", vec3(0.20f, 0.125f, 0.080f), 0.8f));
     file.material(photo("wood light", "paint_base.jpg", "paint_normal.jpg", "paint_orm.jpg", vec3(1.0f, 0.66f, 0.36f), 0.7f));
-    file.material(photo("paint green", "paint_base.jpg", "paint_normal.jpg", "paint_orm.jpg", vec3(0.09f, 0.26f, 0.21f), 0.55f));
+    file.material(photo("paint green", "paint_base.jpg", "paint_normal.jpg", "paint_orm.jpg", vec3(0.12f, 0.36f, 0.29f), 0.55f));
     file.material(photo("iron sheet", "iron_sheet_base.jpg", "iron_sheet_normal.jpg", "iron_sheet_orm.jpg", vec3(1), 0.7f, 0.7f));
     file.material(photo("iron plain", "enamel_base.jpg", "enamel_normal.jpg", "enamel_orm.jpg", vec3(0.55f, 0.57f, 0.58f), 0.75f, 0.8f));
     file.material(photo("shutter", "shutter_base.jpg", "shutter_normal.jpg", "shutter_orm.jpg", vec3(1), 0.7f, 1));
@@ -87,6 +87,8 @@ void materials()
     plain("tape", vec3(0.42f, 0.30f, 0.16f), 0.30f);
     used("clay", vec3(0.30f, 0.13f, 0.075f), 0.65f);
     plain("stem", vec3(0.07f, 0.11f, 0.03f), 0.5f);
+    file.material({.name = "fur", .color = vec3(0.034f, 0.029f, 0.026f), .roughness = 0.55f});
+    plain("cat's eye", vec3(0.55f, 0.46f, 0.05f), 0.05f);
     file.material({.name = "leaf", .color = vec3(0.045f, 0.125f, 0.035f), .roughness = 0.25f, .both_sides = true});
     file.material({.name = "leaf yellow", .color = vec3(0.60f, 0.40f, 0.045f), .roughness = 0.35f, .both_sides = true});
     file.material({.name = "paint bicycle", .color = vec3(0.50f, 0.52f, 0.42f), .roughness = 0.22f, .both_sides = true});
@@ -108,18 +110,19 @@ void materials()
     // The board behind the neon shines a little by itself: with no glare in the camera,
     // that is what makes the letters look lit.
     lamp("sign back", vec3(0.55f, 0.055f, 0.030f));
-    lamp("glow coral", vec3(12.0f, 1.50f, 0.75f));
-    lamp("festoon", vec3(30.0f, 16.0f, 6.0f));
-    lamp("dish", vec3(30.0f, 19.0f, 10.0f));
+    lamp("glow coral", vec3(10.0f, 1.25f, 0.62f));
+    lamp("festoon", vec3(15.0f, 8.2f, 3.2f));
+    lamp("dish", vec3(17.0f, 10.8f, 5.7f));
     lamp("glow amber", vec3(9.0f, 4.0f, 0.80f));
-    lamp("glow gold", vec3(10.0f, 5.2f, 1.30f));
+    lamp("glow gold", vec3(8.0f, 4.2f, 1.05f));
     lamp("glow ice", vec3(6.0f, 9.0f, 10.0f));
     lamp("glow teal", vec3(0.80f, 9.0f, 7.5f));
     lamp("lantern", vec3(2.6f, 1.45f, 0.75f), "lantern_light.jpg");
-    lamp("lamp warm", vec3(14.0f, 8.4f, 3.9f));
-    lamp("bulb", vec3(28.0f, 16.0f, 7.0f));
-    lamp("tube cold", vec3(9.0f, 12.0f, 10.5f));
-    lamp("tube shutter", vec3(5.0f, 8.0f, 8.4f));
+    lamp("lamp warm", vec3(8.0f, 4.8f, 2.25f));
+    lamp("canopy lamp", vec3(4.6f, 2.6f, 1.15f));
+    lamp("bulb", vec3(13.0f, 7.4f, 3.2f));
+    lamp("tube cold", vec3(2.6f, 3.6f, 3.2f));
+    lamp("tube shutter", vec3(3.2f, 5.0f, 5.4f));
     lamp("back bar", vec3(1.9f, 0.95f, 0.36f));
     lamp("box warm", vec3(2.4f), "signs_light.jpg");
     lamp("box cold", vec3(2.0f, 2.4f, 2.6f), "signs_light.jpg");

@@ -36,7 +36,7 @@ void lamp_shade(Parts& parts, vec3 p, float radius, const char* shade, float cor
 {
     put(parts, shade, turned({{radius, 0, true}, {radius * 0.96f, 0.012f}, {radius * 0.45f, radius * 0.55f}, {radius * 0.22f, radius * 0.72f, true}, {radius * 0.22f, radius * 0.95f, true}, {0, radius * 0.95f}}, 20, 3, 1, 0.2f), at(p.x, p.y, p.z), 40);
     put(parts, "enamel white", turned({{0, radius * 0.68f}, {radius * 0.42f, radius * 0.52f}, {radius * 0.92f, 0.010f}, {radius, 0}}, 20, 3, 1, 0.2f), at(p.x, p.y, p.z), 40);
-    put(parts, "bulb", turned({{0, -0.02f}, {0.030f, 0.0f}, {0.034f, 0.025f}, {0.018f, 0.065f}, {0.0f, 0.07f}}, 8, 2, 1, 0.2f), at(p.x, p.y + 0.02f, p.z));
+    put(parts, "bulb", turned({{0, 0.012f, true}, {radius * 0.80f, 0.016f, true}, {0, 0.026f}}, 12, 1, 1, 0.2f), at(p.x, p.y, p.z));
     if (cord > 0) put(parts, "cable", rod({p.x, p.y + radius * 0.9f, p.z}, {p.x, p.y + cord, p.z}, 0.004f, 5));
 }
 
@@ -90,9 +90,9 @@ void bar_inside(const mat4& place)
     room(parts, 1.0f, 6.1f, 2.75f, 1.9f, "warm wall", "wood light", 2.6f);
     const float back = -2.2f;
     // Light: tubes behind the lintel, and two shades over the counter.
-    for (float x : {2.1f, 3.9f}) put(parts, "lamp warm", block({1.3f, 0.03f, 0.10f}), at(x, 2.62f, -0.75f));
-    for (float x : {2.1f, 3.9f}) put(parts, "steel dark", box({1.36f, 0.06f, 0.14f}, 0.004f), at(x, 2.668f, -0.75f));
-    put(parts, "lamp warm", block({0.6f, 0.03f, 0.10f}), at(5.45f, 2.68f, -1.1f));
+    for (float x : {2.1f, 3.9f}) put(parts, "lamp warm", block({1.3f, 0.03f, 0.22f}), at(x, 2.62f, -0.75f));
+    for (float x : {2.1f, 3.9f}) put(parts, "steel dark", box({1.36f, 0.06f, 0.26f}, 0.004f), at(x, 2.668f, -0.75f));
+    put(parts, "lamp warm", block({0.6f, 0.03f, 0.22f}), at(5.45f, 2.68f, -1.1f));
     for (float x : {2.0f, 3.0f, 4.0f}) lamp_shade(parts, {x, 1.96f, -0.42f}, 0.13f, "enamel red", 0.80f);
     // Shelves with bowls and bottles; plaques above them.
     for (float y : {1.28f, 1.66f}) {
@@ -187,8 +187,8 @@ void bar_canopy(const mat4& place)
     put(parts, "wood dark", plank({5.34f, 0.13f, 0.035f}, 0.005f), roof * at(0, -0.02f, 1.12f));
     for (float x : {-2.45f, 0.0f, 2.45f}) put(parts, "wood dark", tube({vec3(3.55f + x, 2.44f, 0.02f), vec3(3.55f + x, 2.76f, 0.80f)}, [](float) { return 0.022f; }, 6, false));
     // A lamp under the roof lights counter, stools and the wet ground before them.
-    put(parts, "steel dark", box({2.7f, 0.05f, 0.10f}, 0.005f), at(3.2f, 2.565f, 0.14f));
-    put(parts, "lamp warm", block({2.6f, 0.03f, 0.06f}), at(3.2f, 2.535f, 0.14f));
+    put(parts, "steel dark", box({2.7f, 0.05f, 0.18f}, 0.005f), at(3.2f, 2.565f, 0.19f));
+    put(parts, "canopy lamp", block({2.6f, 0.03f, 0.14f}), at(3.2f, 2.535f, 0.19f));
     file.object("bar canopy", parts, place);
 
     const int warm = lantern_mesh("lantern");
@@ -234,8 +234,8 @@ void mender(const mat4& place)
     room(parts, -9.35f, -4.55f, 2.80f, 2.2f, "warm wall", "wood light", 2.6f);
     const float back = -2.5f;
     for (float x : {-8.2f, -5.8f}) {
-        put(parts, "lamp warm", block({1.2f, 0.03f, 0.18f}), at(x, 2.68f, -1.0f));
-        put(parts, "steel dark", box({1.26f, 0.05f, 0.22f}, 0.004f), at(x, 2.725f, -1.0f));
+        put(parts, "lamp warm", block({1.4f, 0.03f, 0.40f}), at(x, 2.68f, -1.0f));
+        put(parts, "steel dark", box({1.46f, 0.05f, 0.44f}, 0.004f), at(x, 2.725f, -1.0f));
     }
     lamp_shade(parts, {-6.35f, 1.62f, -0.75f}, 0.15f, "enamel green", 1.15f);
     // The bench behind the window: tools, spools, a box of handles.

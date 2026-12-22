@@ -95,8 +95,9 @@ constexpr Hollow kHollows[] = {
     {{-0.7f, -8.3f}, {0.8f, 1.2f}, 11},    {{0.45f, -10.9f}, {0.9f, 1.3f}, 12},  {{-0.5f, -13.6f}, {1.1f, 1.1f}, 12},
     {{0.5f, 4.6f}, {1.0f, 0.7f}, 10},
     // Narrow ones in the gutters, and in the ruts of delivery vans.
-    {{-1.62f, 3.3f}, {0.26f, 1.1f}, 9},    {{1.66f, 1.55f}, {0.24f, 0.75f}, 9},  {{-1.66f, 0.2f}, {0.24f, 0.8f}, 8},  {{1.60f, -1.0f}, {0.26f, 0.8f}, 8},
-    {{1.25f, 3.9f}, {0.16f, 0.9f}, 7},     {{-1.02f, 4.2f}, {0.18f, 0.7f}, 7},  {{0.95f, 0.45f}, {0.15f, 0.7f}, 6},  {{1.66f, -5.2f}, {0.24f, 1.1f}, 8}};
+    {{-1.60f, 3.0f}, {0.30f, 1.3f}, 13},   {{1.64f, 1.45f}, {0.30f, 0.9f}, 13},  {{-1.62f, 0.1f}, {0.30f, 0.9f}, 12}, {{1.58f, -1.0f}, {0.30f, 0.9f}, 12},
+    {{1.18f, 3.7f}, {0.17f, 0.9f}, 9},     {{-1.02f, 3.6f}, {0.18f, 0.9f}, 9},  {{0.98f, 0.25f}, {0.15f, 0.8f}, 8},  {{1.64f, -5.2f}, {0.28f, 1.2f}, 11},
+    {{-1.60f, -8.4f}, {0.28f, 1.1f}, 11},  {{-1.30f, -12.0f}, {0.30f, 1.0f}, 10}};
 constexpr float kWaterLevel = -5.5f;
 // Drops still fall here, from wires and air conditioners: rings on the water.
 constexpr vec3 kDrips[] = {{0.42f, 1.25f, 0.34f}, {-0.72f, 2.15f, 0.26f}, {-0.40f, -1.05f, 0.30f}, {0.8f, -5.7f, 0.3f}, {0.3f, -11.0f, 0.3f}};
@@ -265,7 +266,20 @@ void vending_side()
         const float worn = fbm2(p * 9.0f, 0, 0, 5, 445);
         c = glm::mix(c, c * 0.45f, ramp(0.05f, 0.5f, worn) * (0.4f + 0.6f * ramp(-0.2f, -0.85f, p.y)));
         const float scratch = ramp(0.60f, 0.66f, noise2(vec2(p.x * 24.0f + p.y * 9.0f, p.y * 5.0f), 0, 0, 446)) * ramp(0.1f, 0.4f, worn);
-        return glm::mix(c, vec3(0.38f, 0.36f, 0.33f), 0.6f * scratch);
+        c = glm::mix(c, vec3(0.38f, 0.36f, 0.33f), 0.6f * scratch);
+        // Two panels with rivets along the gap between them, and one at the edge.
+        const float gap = std::min(std::abs(p.y + 0.66f), std::abs(p.x - 0.235f));
+        c = glm::mix(c, vec3(0.012f), 1 - ramp(0.0018f, 0.0032f, gap));
+        const vec2 rivet((p.x / 0.09f - std::floor(p.x / 0.09f) - 0.5f) * 0.09f, std::abs(p.y + 0.66f) - 0.022f);
+        if (p.x < 0.22f) c = glm::mix(c, vec3(0.30f, 0.27f, 0.25f), 1 - ramp(0.0042f, 0.0052f, glm::length(rivet)));
+        // A notice somebody glued on, half torn off.
+        const vec2 note = (p - vec2(0.115f, -0.34f)) / vec2(0.075f, 0.055f);
+        if (std::max(std::abs(note.x), std::abs(note.y)) < 1 && note.x + note.y + 0.35f * noise2(p * 40.0f, 0, 0, 447) < 0.75f) {
+            c = vec3(0.50f, 0.48f, 0.40f) * (0.8f + 0.3f * worn);
+            if (note.y > 0.25f) c = glm::mix(c, vec3(0.06f, 0.05f, 0.05f), brushed(glyph(2 + 3 * static_cast<int>(std::floor((note.x + 1) * 2))), vec2(((note.x + 1) * 2 - std::floor((note.x + 1) * 2)) - 0.5f, (note.y - 0.62f) * 1.1f) * 1.3f, 0.14f, 448));
+            else if (std::fmod(std::abs(note.y) * 5, 1.0f) < 0.35f) c *= 0.45f;
+        }
+        return c;
     }, 88);
 }
 
@@ -517,6 +531,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
                             Source{"rusty_metal_04", "rust", levels(0.10f, 0.09f, 1.0f, {1.05f, 0.98f, 0.92f}, 1.0f)},
                             Source{"metal_plate", "tread", levels(0.08f, 0.12f, 0.9f, {1.0f, 1.0f, 1.0f}, 0.7f)}}) {
         const std::string from = s.from, to = s.to;
+        if (to == "render") grade(sources / (from + "_diff_1k.jpg"), "inside_base.jpg", levels(0.42f, 0.46f, 0.45f, {1.0f, 0.98f, 0.93f}, 0.8f));   // painted walls indoors: less stained
         grade(sources / (from + "_diff_1k.jpg"), (to + "_base.jpg").c_str(), s.color);
         if (const float tile = to == "brick_dark" ? 1.9f : to == "brick_red" ? 1.25f : to == "plaster" ? 2.6f : 0.0f; tile > 0) wet_foot(sources / from, to, tile, s.color);
         grade(sources / (from + "_nor_gl_1k.jpg"), (to + "_normal.jpg").c_str(), {});

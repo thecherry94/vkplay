@@ -27,6 +27,7 @@
 #include <glm/glm.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,8 @@ MeshData block(glm::vec3 size);                                   // twelve tria
 MeshData plank(glm::vec3 size, float bevel = 0.004f, float uv = 1.1f);   // the texture's planks and fibres run along v
 MeshData rod(glm::vec3 a, glm::vec3 b, float radius, int sides = 8);
 MeshData pipe(const std::vector<glm::vec3>& points, float radius, int sides = 8, int steps = 4);   // smooth bends
+// The surface where `distance` is 0 (negative inside), for grown shapes; it must lie well inside the box.
+MeshData grown(const std::function<float(glm::vec3)>& distance, glm::vec3 low, glm::vec3 high, float step);
 MeshData disc(float radius, int sides);                           // faces +Y
 MeshData ring(float radius, float thick, int around = 32, int sides = 6);   // around the Y axis
 

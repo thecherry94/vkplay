@@ -56,6 +56,58 @@ MeshData pipe(const std::vector<vec3>& points, float radius, int sides, int step
 {
     return tube(steps > 1 ? curve(eased(points), steps) : points, [=](float) { return radius; }, sides, false, 0.5f);
 }
+// Surface nets: every cell the surface passes through gets one point, the mean
+// of where it crosses the cell's edges; cells around a crossed edge are joined.
+MeshData grown(const std::function<float(vec3)>& distance, vec3 low, vec3 high, float step)
+{
+    const glm::ivec3 n = glm::ivec3((high - low) / step) + 1;
+    const auto id = [&](int x, int y, int z) { return static_cast<size_t>((z * n.y + y) * n.x + x); };
+    std::vector<float> d(static_cast<size_t>(n.x) * n.y * n.z);
+    for (int z = 0; z < n.z; ++z)
+        for (int y = 0; y < n.y; ++y)
+            for (int x = 0; x < n.x; ++x) d[id(x, y, z)] = distance(low + vec3(x, y, z) * step);
+    MeshData m;
+    std::vector<uint32_t> point(d.size(), ~0u);
+    for (int z = 0; z + 1 < n.z; ++z) {
+        for (int y = 0; y + 1 < n.y; ++y) {
+            for (int x = 0; x + 1 < n.x; ++x) {
+                vec3 sum(0);
+                int crossed = 0;
+                for (int e = 0; e < 12; ++e) {   // an edge: along one axis, at one of four corners
+                    const int axis = e / 4, a = e % 4 & 1, b = e % 4 >> 1;
+                    glm::ivec3 from(0), to;
+                    from[(axis + 1) % 3] = a, from[(axis + 2) % 3] = b, to = from, to[axis] = 1;
+                    const float da = d[id(x + from.x, y + from.y, z + from.z)], db = d[id(x + to.x, y + to.y, z + to.z)];
+                    if ((da < 0) == (db < 0)) continue;
+                    sum += glm::mix(vec3(from), vec3(to), da / (da - db));
+                    ++crossed;
+                }
+                if (crossed == 0) continue;
+                point[id(x, y, z)] = static_cast<uint32_t>(m.vertices.size());
+                const vec3 p = low + (vec3(x, y, z) + sum / static_cast<float>(crossed)) * step;
+                Vertex v{};
+                v.position = p, v.uv = vec2(p.x + p.z, p.y);
+                m.vertices.push_back(v);
+            }
+        }
+    }
+    for (int z = 1; z + 1 < n.z; ++z) {
+        for (int y = 1; y + 1 < n.y; ++y) {
+            for (int x = 1; x + 1 < n.x; ++x) {
+                for (int axis = 0; axis < 3; ++axis) {
+                    glm::ivec3 u(0), v(0), w(0);
+                    u[axis] = 1, v[(axis + 1) % 3] = 1, w[(axis + 2) % 3] = 1;
+                    const bool in = d[id(x, y, z)] < 0;
+                    if (in == (d[id(x + u.x, y + u.y, z + u.z)] < 0)) continue;
+                    const uint32_t a = point[id(x - v.x - w.x, y - v.y - w.y, z - v.z - w.z)], b = point[id(x - w.x, y - w.y, z - w.z)], c = point[id(x, y, z)], e = point[id(x - v.x, y - v.y, z - v.z)];
+                    if (in) m.indices.insert(m.indices.end(), {a, b, c, a, c, e});
+                    else m.indices.insert(m.indices.end(), {a, c, b, a, e, c});
+                }
+            }
+        }
+    }
+    return m;
+}
 MeshData disc(float radius, int sides) { return turned({{radius, 0, true}, {0, 0}}, sides, 1, 1, 1); }
 MeshData ring(float radius, float thick, int around, int sides)
 {

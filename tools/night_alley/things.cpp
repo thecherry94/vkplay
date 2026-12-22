@@ -88,10 +88,10 @@ void umbrellas()
         std::vector<vec3> low;
         for (int i = 0; i <= 16; ++i) low.push_back(path[static_cast<size_t>(i)] + vec3(0, -0.62f - 0.10f * std::sin(static_cast<float>(i) / 16 * kPi), 0.22f));
         put(bulbs, "cable", tube(low, [](float) { return 0.005f; }, 5, false));
-        for (int i = 0; i < 8; ++i) {
-            const vec3 p = low[static_cast<size_t>(1 + 2 * i)];
+        for (int i = 0; i < 7; ++i) {   // none close to a wall
+            const vec3 p = low[static_cast<size_t>(2 + 2 * i)];
             put(bulbs, "lacquer", rod(p + vec3(0, 0.01f, 0), p + vec3(0, -0.035f, 0), 0.013f, 7));
-            put(bulbs, "festoon", turned({{0, -0.095f}, {0.024f, -0.082f}, {0.030f, -0.060f}, {0.014f, -0.032f, true}}, 6, 1, 1, 0.2f), at(p.x, p.y, p.z));
+            put(bulbs, "festoon", turned({{0, -0.118f}, {0.032f, -0.104f}, {0.043f, -0.075f}, {0.032f, -0.046f}, {0.013f, -0.034f, true}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
         file.object("string of bulbs", bulbs);
         for (int i = 0; i < r.count; ++i) {
@@ -322,16 +322,17 @@ void cardboard(const mat4& place, vec3 size, bool open)
 
 void crates_and_boxes()
 {
-    const int blue = crate("plastic blue", true), yellow = crate("plastic yellow", true), red = crate("plastic red", false);
+    const int blue = crate("plastic blue", true), empty = crate("plastic blue", false), yellow = crate("plastic yellow", true), red = crate("plastic red", false);
     struct Spot {
         int mesh;
         float x, y, z, angle;
     };
-    for (const Spot& s : {Spot{blue, 1.80f, kFoot, 2.92f, 88}, {yellow, 1.79f, kFoot + 0.272f, 2.93f, 92}, {blue, 1.81f, kFoot + 0.544f, 2.90f, 86}, {red, 1.77f, kFoot, 2.44f, 97}, {blue, 1.78f, kFoot + 0.272f, 2.45f, 90},
+    for (const Spot& s : {Spot{blue, 1.80f, kFoot, 2.92f, 88}, {yellow, 1.79f, kFoot + 0.272f, 2.93f, 92}, {empty, 1.80f, kFoot + 0.544f, 2.90f, 84}, {red, 1.77f, kFoot, 2.44f, 97}, {blue, 1.78f, kFoot + 0.272f, 2.45f, 90},
                           {yellow, 1.42f, 0.003f, 2.62f, 20},
                           {red, -1.95f, kFoot, -11.2f, 93}, {red, -1.96f, kFoot + 0.272f, -11.2f, 88}, {yellow, -1.94f, kFoot, -11.65f, 90}}) {
         file.node("crate", s.mesh, at(s.x, s.y, s.z) * turn_y(s.angle));
     }
+    cardboard(at(1.80f, kFoot + 0.8165f, 2.90f) * turn_y(88), {0.40f, 0.022f, 0.29f}, false);
     cardboard(at(1.93f, kFoot, 0.40f) * turn_y(4), {0.46f, 0.36f, 0.40f}, false);
     cardboard(at(1.95f, kFoot + 0.3615f, 0.43f) * turn_y(-9), {0.38f, 0.26f, 0.33f}, true);
     cardboard(at(1.92f, kFoot, -0.12f) * turn_y(-6), {0.40f, 0.30f, 0.44f}, false);
@@ -339,6 +340,52 @@ void crates_and_boxes()
     bin(at(-1.92f, kFoot, -7.05f) * turn_y(90), "plastic green");
     bin(at(-1.90f, kFoot, -7.72f) * turn_y(86), "plastic green");
     bin(at(1.90f, kFoot, -15.3f) * turn_y(-88), "plastic dark");
+}
+
+// ---- The one who lives here ------------------------------------------------------
+
+void cat(const mat4& place)   // sits, looks along +Z, 0.38 m high
+{
+    const auto capsule = [](vec3 p, vec3 a, vec3 b, float ra, float rb) {
+        const vec3 ab = b - a;
+        const float t = std::clamp(glm::dot(p - a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+        return glm::length(p - a - ab * t) - glm::mix(ra, rb, t);
+    };
+    const auto egg = [](vec3 p, vec3 c, vec3 r) {
+        const float k = glm::length((p - c) / r);
+        return (k - 1) * std::min({r.x, r.y, r.z});
+    };
+    const auto both = [](float a, float b, float soft) {   // a union without a crease
+        const float h = std::max(soft - std::abs(a - b), 0.0f) / soft;
+        return std::min(a, b) - h * h * soft * 0.25f;
+    };
+    const vec3 tail[] = {{0.0f, 0.025f, -0.135f}, {0.055f, 0.017f, -0.155f}, {0.110f, 0.016f, -0.115f}, {0.130f, 0.015f, -0.045f}, {0.115f, 0.015f, 0.030f}, {0.080f, 0.016f, 0.085f}};
+    const auto shape = [&](vec3 q) {
+        const vec3 p(std::abs(q.x), q.y, q.z);   // but for head and tail, both sides are alike
+        float d = egg(p, {0, 0.090f, -0.058f}, {0.082f, 0.088f, 0.095f});
+        d = both(d, capsule(p, {0, 0.11f, -0.045f}, {0, 0.240f, 0.028f}, 0.078f, 0.053f), 0.05f);
+        d = both(d, egg(p, {0, 0.195f, 0.042f}, {0.045f, 0.055f, 0.042f}), 0.03f);
+        d = both(d, egg(p, {0.060f, 0.062f, -0.022f}, {0.034f, 0.060f, 0.070f}), 0.02f);              // thighs
+        d = both(d, capsule(p, {0.027f, 0.18f, 0.050f}, {0.024f, 0.018f, 0.082f}, 0.022f, 0.0145f), 0.018f);   // front legs
+        d = both(d, egg(p, {0.024f, 0.0135f, 0.096f}, {0.0165f, 0.0125f, 0.022f}), 0.010f);
+        d = both(d, egg(p, {0.056f, 0.0135f, 0.050f}, {0.0165f, 0.0130f, 0.034f}), 0.010f);
+        // The head, turned a little and tilted.
+        const vec3 c(0, 0.300f, 0.056f), t = vec3(glm::inverse(turn_y(24) * turn(4, {0, 0, 1})) * glm::vec4(q - c, 0)), h(std::abs(t.x), t.y, t.z);
+        float head = egg(h, vec3(0), {0.054f, 0.046f, 0.048f});
+        head = both(head, egg(h, {0.012f, -0.014f, 0.040f}, {0.019f, 0.014f, 0.017f}), 0.012f);
+        head = both(head, egg(h, {0.026f, -0.012f, 0.020f}, {0.024f, 0.020f, 0.024f}), 0.012f);
+        head = both(head, capsule(h, {0.030f, 0.030f, -0.004f}, {0.040f, 0.070f, -0.006f}, 0.018f, 0.0045f), 0.008f);
+        head = std::max(head, -both(1.0f, capsule(h, {0.032f, 0.044f, 0.013f}, {0.040f, 0.066f, 0.004f}, 0.009f, 0.003f), 0.002f));
+        d = both(d, head, 0.022f);
+        for (int i = 0; i < 5; ++i) d = both(d, capsule(q, tail[i], tail[i + 1], 0.0135f - 0.0005f * static_cast<float>(i), 0.0130f - 0.0005f * static_cast<float>(i)), i ? 0.004f : 0.02f);
+        return d;
+    };
+    Parts parts;
+    put(parts, "fur", grown(shape, {-0.12f, -0.012f, -0.19f}, {0.16f, 0.40f, 0.14f}, 0.0058f), mat4(1), 85);
+    const mat4 head = at(0, 0.300f, 0.056f) * turn_y(24) * turn(4, {0, 0, 1});
+    for (float s : {-1.0f, 1.0f}) put(parts, "cat's eye", turned({{0, -0.0075f}, {0.0065f, -0.004f}, {0.0080f, 0}, {0.0065f, 0.004f}, {0, 0.0055f}}, 12, 1, 1, 0.1f), head * at(s * 0.0215f, 0.009f, 0.0395f) * turn_y(s * 22) * turn(82, {1, 0, 0}));
+    put(parts, "cloth red", ring(0.0500f, 0.0035f, 28, 6), at(0, 0.254f, 0.036f) * turn(24, {1, 0, 0}));
+    file.object("cat", parts, place);
 }
 
 // ---- Stairs, pole, pipes, wires -----------------------------------------------
@@ -567,6 +614,7 @@ void things()
     }
     vending_machine(on_wall(1, -2.15f, kFoot) * at(0, 0, 0.03f));
     crates_and_boxes();
+    cat(at(1.76f, kFoot + 0.8395f, 2.88f) * turn_y(-64));   // on top of the crates, watching whoever comes
     stairs(on_wall(-1, 0, 0, 0.02f));
     pole();
     pipes();
