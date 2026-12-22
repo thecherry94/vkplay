@@ -99,6 +99,7 @@ constexpr float kStance = 0.62f;       // of a stride a foot is on the ground
 
 float when_put_down(int side, int count) { return (2 * static_cast<float>(count) + static_cast<float>(side)) * kStepTime; }   // side: 0 left, 1 right
 
+// book-begin: on-the-ground
 // On the ground: first on the heel, then flat, then on the ball. What touches does not slide.
 FootPose standing(int side, int count, float phase)
 {
@@ -111,6 +112,7 @@ FootPose standing(int side, int count, float phase)
     const float lift = strike - off;
     return {ankle + flat * (touches - about(kRight, lift) * touches), heading, lift, std::max(lift, 0.0f)};
 }
+// book-end: on-the-ground
 
 FootPose foot_at(int side, float time)
 {
@@ -139,6 +141,7 @@ quat facing(vec3 along, vec3 towards)
     return glm::quat_cast(mat3(x, glm::cross(z, x), z));
 }
 
+// book-begin: reach
 // Two bones from where the first begins to `goal`; what is between them, knee or elbow, points `towards`.
 void reach(Pose& p, Bone upper, Bone lower, vec3 end, vec3 goal, vec3 towards, vec3 towards_at_rest)
 {
@@ -154,6 +157,7 @@ void reach(Pose& p, Bone upper, Bone lower, vec3 end, vec3 goal, vec3 towards, v
     p.turn[upper] = facing(middle - p.at[upper], towards) * glm::inverse(facing(a, towards_at_rest));
     p.turn[lower] = facing(p.at[upper] + d * span - middle, towards) * glm::inverse(facing(b, towards_at_rest));
 }
+// book-end: reach
 
 // How wide the coat is, to the side and to the front, below the waist.
 vec2 coat_size(float y)
@@ -434,7 +438,7 @@ void wrap(MeshData& m)
 void walker()
 {
     file.next_file("_walker");
-    file.material({.name = "raincoat", .color = vec3(0.60f, 0.33f, 0.040f), .roughness = 0.55f, .normal = "drops_normal.jpg", .orm = "drops_orm.jpg", .normal_scale = 0.6f, .both_sides = true});
+    file.material({.name = "raincoat", .color = vec3(0.60f, 0.33f, 0.040f), .roughness = 0.27f, .normal = "drops_normal.jpg", .normal_scale = 0.30f, .both_sides = true});
     file.material({.name = "boots", .color = vec3(0.050f, 0.095f, 0.080f), .roughness = 0.20f});
     file.material({.name = "face", .color = vec3(0.34f, 0.175f, 0.105f), .roughness = 0.5f});
     file.material({.name = "trousers", .color = vec3(0.030f, 0.032f, 0.042f), .roughness = 0.8f});
@@ -474,6 +478,7 @@ void walker()
 
     std::vector<Joint> joints;
     for (size_t b = 0; b < kBones; ++b) joints.push_back({nodes[b], glm::translate(mat4(1), kRest[b].at)});
+    const int skeleton = file.skin(joints);
     Parts parts;
     MeshData cloth = grown(coat, {-0.42f, 0.33f, -0.42f}, {0.42f, 1.78f, 0.42f}, 0.0262f);
     std::vector<uint32_t> open;   // no lid below
@@ -490,7 +495,7 @@ void walker()
     wrap(cloth);
     put(parts, "raincoat", cloth, mat4(1), 85);
     for (float x : {-0.095f, 0.095f}) put(parts, "boots", turned({{0.013f, 0}, {0.013f, 0.004f, true}, {0.010f, 0.005f}, {0, 0.004f}}, 10, 1, 1, 1), at(x, 1.010f, back(x, 1.010f) + 0.007f) * turn(90, {1, 0, 0}) * turn(x * -350, {0, 0, 1}));
-    file.bent_node("raincoat", file.mesh("raincoat", parts, hold_coat), joints);
+    file.bent_node("raincoat", file.mesh("raincoat", parts, hold_coat), skeleton);
 
     parts.clear();
     for (float s : {-1.0f, 1.0f}) {
@@ -509,7 +514,7 @@ void walker()
             h.joints = {LeftShin + side, LeftFoot + side, LeftToes + side, 0}, h.weights = {1 - foot, foot - toes, toes, 0};
         }
         return h;
-    }), joints);
+    }), skeleton);
 
     // A face in the shadow of the hood, the lower half behind a scarf.
     parts.clear();
@@ -523,7 +528,7 @@ void walker()
         const float around = std::atan2(p.x, -p.z);
         return both(egg(p, {0, 1.510f, -0.052f}, {0.079f, 0.046f, 0.080f}), egg(p, {0.01f, 1.462f, -0.060f}, {0.086f, 0.036f, 0.080f}), 0.012f) + 0.003f * std::sin(p.y * 210 + 2 * std::sin(around * 2));
     }, {-0.12f, 1.40f, -0.17f}, {0.12f, 1.58f, 0.06f}, 0.0200f), mat4(1), 85);
-    file.bent_node("head", file.mesh("head", parts, [](vec3) { Hold h; h.joints[0] = Head; return h; }), joints);
+    file.bent_node("head", file.mesh("head", parts, [](vec3) { Hold h; h.joints[0] = Head; return h; }), skeleton);
 
     // The umbrella stays nearly upright, whatever the arm does.
     const vec3 stick = glm::normalize(vec3(-0.055f, 0.745f, 0.125f));

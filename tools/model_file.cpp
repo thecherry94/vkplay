@@ -200,7 +200,7 @@ int ModelFile::pivot(const std::string& name, const mat4& at, int above)
     return static_cast<int>(nodes.size()) - 1;
 }
 
-void ModelFile::bent_node(const std::string& name, int mesh_number, const std::vector<Joint>& joints)
+int ModelFile::skin(const std::vector<Joint>& joints)
 {
     std::string list;
     std::vector<mat4> inverse_binds;
@@ -210,7 +210,12 @@ void ModelFile::bent_node(const std::string& name, int mesh_number, const std::v
     }
     const int binds = accessor(view(inverse_binds.data(), inverse_binds.size() * sizeof(mat4)), inverse_binds.size(), "MAT4", 5126);
     skins += std::format("{}\n    {{\"joints\": [{}], \"inverseBindMatrices\": {}}}", skin_count ? "," : "", list, binds);
-    nodes.push_back({"", std::format("\"name\": \"{}\", \"mesh\": {}, \"skin\": {}", name, mesh_number, skin_count++), -1, mat4(1), std::max<size_t>(ends.size(), 1)});
+    return skin_count++;
+}
+
+void ModelFile::bent_node(const std::string& name, int mesh_number, int skin_number)
+{
+    nodes.push_back({"", std::format("\"name\": \"{}\", \"mesh\": {}, \"skin\": {}", name, mesh_number, skin_number), -1, mat4(1), std::max<size_t>(ends.size(), 1)});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
     ++node_count;
 }

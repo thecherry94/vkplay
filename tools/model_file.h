@@ -82,8 +82,9 @@ struct ModelFile {
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);
     // Only a point to hang others from, which an animation may turn. The first file does not have it.
     int pivot(const std::string& name, const glm::mat4& at, int above = -1);
-    // A mesh bent by joints; its place is where they are.
-    void bent_node(const std::string& name, int mesh_number, const std::vector<Joint>& joints);
+    // A skeleton, and a mesh bent by it; its place is where the joints are.
+    int skin(const std::vector<Joint>& joints);
+    void bent_node(const std::string& name, int mesh_number, int skin_number);
     // Starts again after the last of `times` (seconds). All animations play at once. Not in the first file.
     void animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things, const std::vector<Shifting>& shifts = {});
     void object(const std::string& name, const std::vector<Part>& parts, const glm::mat4& at = glm::mat4(1));
