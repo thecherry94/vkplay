@@ -252,6 +252,44 @@ GAP: the time of the pass "paths" with `lights=0` and with 1, 8 and 32 candidate
 on the GPU, in the dyer's court and in Sponza, and a pair of pictures with and
 without the list.
 
+**What would perfect light bring?** After this, the next step seemed clear:
+reservoirs (ReSTIR), which pass good samples on from frame to frame and from pixel
+to pixel. They are a lot of work and would cost about a millisecond. Before
+building something that makes light calmer, one can find out what calmer light is
+worth: take it from a computer that has time. The CPU version of the renderer
+follows as many paths per pixel as we like, and hands their mean to the same
+filter:
+
+    realtime_on_cpu showcase.gltf <pose> --fov 11 --frames 24 --path move:0.02,0,0
+        --paths 32 --truth 512
+
+Error and swim over blocks of 8x8 pixels, in steps of 255, with a moving camera, in a
+part of the picture of 160x90 pixels. "8 lamps" means that the surface in the pixel
+chooses 8 times instead of once, "8 bounces" that it sends 8 paths:
+
+| | passage: error | swim | rays | night lane: error | swim | rays |
+|---|---|---|---|---|---|---|
+| lamps by chance | 5.82 | 4.27 | 4.2 | 6.48 | 3.10 | 3.6 |
+| 1 candidate | 3.53 | 2.68 | 6.3 | 5.05 | 2.88 | 5.8 |
+| **8 candidates, as it is** | 3.42 | 2.56 | 6.4 | 4.89 | 2.74 | 6.0 |
+| 32 candidates | 3.40 | 2.54 | 6.4 | 4.91 | 2.73 | 6.0 |
+| 8 lamps | 3.40 | 2.54 | 13 | 5.34 | 2.73 | 13 |
+| 8 bounces | 2.34 | 2.18 | 41 | 4.67 | 2.69 | 32 |
+| 8 lamps and 8 bounces | 2.36 | 2.14 | 47 | 5.02 | 2.67 | 39 |
+| everything 32 times | 2.03 | 1.95 | 205 | | | |
+
+The light of lamps is good enough, even in the lane with its 8992 glowing triangles.
+Better bounces would help the passage a little and the lane hardly at all. And even 32
+times the work leaves three quarters of the swimming. So we did not build
+reservoirs. The rest is made elsewhere: in the passage and the lane, a tenth of the
+blocks holds more than half of the squared swim. In the lane, two faults were found
+there at once ([a wrong share](07-mirrors.md) and [two kinds of
+light](05-denoising.md), both at puddles). They had nothing to do with noise.
+
+What the table does not say: these are two small parts of two views, with our own
+filter and before any upscaler. Ray Reconstruction may make more of calmer light. And
+many small, strong lamps that move are a different case.
+
 ## What went wrong
 
 **A lamp larger than the universe.** The chance per square metre is a 32-bit

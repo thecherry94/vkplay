@@ -65,6 +65,13 @@ each pixel looks aside in sixteen such directions: from the facet follows the
 direction, from the direction the place in the picture, and there the light is
 picked up. No ray is traced for it.
 
+**How much does it return?** Water returns nearly all light at a very flat angle and next
+to none seen from above: 77 % at 3 degrees, 59 at 6, 34 at 12, 11 at 24. Everywhere else in
+this renderer that share is divided out before the filter and multiplied
+again after it, so a rough formula does no harm. Here it is only multiplied, and
+must be right. The sixteen looks give it for free: each stands for a facet, and what
+a facet returns is known exactly. Their mean is what the mirror returns.
+
 **How rough may a mirror be?** Up to 0.1. That is a measured limit, see below.
 
 ## In our code
@@ -101,6 +108,10 @@ flight over the pool:
 Most of what is left is not in the pool but on the walls around it, where
 small lamps are still found by chance.
 
+`realtime_cpu_water_returns` looks at water, rougher water and gold in white light, at a
+flat angle, where nothing is seen but how much they return. The mean is 0.01 % off. In one frame
+sixteen looks scatter by up to 3 %, most where the water is rough.
+
 `realtime_cpu_pool` keeps it that way: error 8.9 in a view of the pool, 13.0
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
@@ -116,6 +127,22 @@ measured to be worse, 7.10 instead of 6.31. A map of the differences showed
 where: at the neon sign and at the bright window, nowhere else. The mirror was
 too perfect, see above. Without the measurement the thin, crisp sign in the
 water would have passed for progress.
+
+**Water that was too dark.** Up to that test, the share came from the fitted formula
+that divides the light for the filter (Karis, 2014). For smooth water it is 7 % too low at 3
+degrees, 14 % at 12, and too high from above. The test lost 12 % of its light. No test before it had noticed. They compared filtered pictures, whose limits were wide, or sums of
+many frames, for which the mirrors are switched off. It came out in the
+night lane, where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
+not. After this repair and [another one](05-denoising.md) it is 0.8 % too bright.
+
+**A puddle too bright, for once.** After the repair one puddle with the image of some
+lanterns was 19 % too bright. We thought of ripples: a lantern stands high, so it is
+mirrored by those that lean towards us, and they return less. That sounded right, was
+built, and changed 19.1 to 18.7. The real answer was duller. From other places
+the same puddle was up to 16 % too dark or 18 % too bright. Each pixel looks in one
+exact direction, only a few of them meet a lantern, and *how many* is chance. Over
+24 places the mean is 0.2 % off, give or take 1.9. A single picture cannot tell
+a wrong mean from bad luck.
 
 **A setting without effect.** Four films with four widths of the random
 directions came out the same to the last digit. The number was written into

@@ -37,7 +37,8 @@ float3 seen_in_mirror(uint2 pixel)
 // is bright enough to be seen by way of those. Where each facet looks,
 // a neighbouring pixel has looked already. So the light is collected there
 // instead of by more rays: the mirrored thing's image lies behind the mirror,
-// and the leaning facet sees it shifted.
+// and the leaning facet sees it shifted. Each look counts as much as its facet
+// returns; what facets return on average is how much the mirror does.
 // How much the surface bulges here, per metre: 1 / radius for a ball.
 float bulge(int2 pixel, ViewRays view)
 {
@@ -53,20 +54,22 @@ float bulge(int2 pixel, ViewRays view)
     return max(sum * 0.5, 0);
 }
 
-float3 blurred_in_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
+float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 {
     const ViewRays view = f->paths.view;
-    const uint count = uint(f->paths.limits.z);
-    if (count == 0) return seen_in_mirror(pixel);
+    const uint count = min(uint(f->paths.limits.z), 64);
+    if (count == 0) return seen_in_mirror(pixel) * f_schlick(surface_f0(g.surface), dot(g.surface.n, v));
     Random random = random_start(pixel, f->options.x ^ 0x2f6b1d3u);
     const float2 start = float2(random_next(random), random_next(random));
     // A bulging mirror shows things smaller, as if they stood closer behind it.
     const float way = mirror_place[pixel].w, thing = way / (1 + 2 * bulge(int2(pixel), view) * way);
-    float3 sum = 0;
-    float total = 0;
-    for (uint i = 0; i < min(count, 64); ++i) {
+    float3 sum = 0, total = 0, returned = 0;
+    for (uint i = 0; i < count; ++i) {
         const float2 u = float2(frac(start.x + i * 0.618034), (i + start.y) / count);
-        const float3 h = facet_normal(g.surface, v, u);
+        const float3 h = facet_normal(g.surface, v, u), l = reflect(-v, h);
+        if (dot(g.geometric_normal, l) <= 0) continue;                      // into the ground
+        const float3 share = facet_returns(g.surface, v, h, l);
+        returned += share / count;
         const float3 towards = reflect(reflect(-v, h), g.surface.n);        // the facet's view, folded back through the mirror
         const float3 image = g.position - view.camera.xyz + towards * thing;
         const float ahead = dot(image, view.ahead.xyz);
@@ -76,10 +79,10 @@ float3 blurred_in_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
         const float2 place = (at + 1) * 0.5 * float2(view.size.xy);
         if (!all(place >= 0) || !all(place < float2(view.size.xy))) continue;
         if (!(mirror_place[uint2(place)].w > 0)) continue;
-        sum += seen_in_mirror(uint2(place));
-        total += 1;
+        sum += share * seen_in_mirror(uint2(place));
+        total += share;
     }
-    return total > 0 ? sum / total : seen_in_mirror(pixel);
+    return returned * (all(total > 0) ? sum / total : seen_in_mirror(pixel));
 }
 // book-end: mirror-blur
 
@@ -117,10 +120,9 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         const float3 v = normalize(f->paths.view.camera.xyz - g.position), l = f->paths.to_sun.xyz;
         const MaterialShares shares = material_shares(g.surface, v);
         // In a mirror stands a surface with a colour and a light of its own.
-        float3 mirrored = specular.rgb;
-        if (mirror_place[pixel].w > 0) mirrored = blurred_in_mirror(pixel, g, v, f);
+        const float3 mirrored = mirror_place[pixel].w > 0 ? mirrored_light(pixel, g, v, f) : specular.rgb * shares.specular;
         light = lit[pixel].rgb;
-        light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored * shares.specular;
+        light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored;
         light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1));
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }
