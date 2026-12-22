@@ -7,6 +7,33 @@
 #include <cstring>
 #include <utility>
 
+namespace {
+
+// Whether any joint is elsewhere than before.
+bool bend(MovingScene& scene, int mistake)
+{
+    bool changed = false;
+    std::vector<JointMatrix> now;
+    for (const MovingScene::Skin& skin : scene.skins) {
+        now.clear();
+        bool usable = true;
+        for (size_t i = 0; i < skin.nodes.size(); ++i) {
+            now.push_back(joint_matrix(scene.nodes[skin.nodes[i]], mistake == kBreakNoInverse ? glm::mat4(1.0f) : skin.inverse_bind[i]));
+            usable = usable && joint_usable(now.back());
+        }
+        // Keeps its last pose, so that no useless number ever reaches the GPU:
+        // a vertex that is nowhere would make a triangle vanish from a
+        // structure that is only refitted, which Vulkan forbids.
+        if (!usable) continue;
+        JointMatrix* to = scene.joints.data() + skin.first_joint;
+        changed = changed || std::memcmp(to, now.data(), now.size() * sizeof(JointMatrix)) != 0;
+        std::copy(now.begin(), now.end(), to);
+    }
+    return changed;
+}
+
+}   // namespace
+
 MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, const std::vector<ModelDraw>& draws)
 {
     MovingScene scene;
@@ -51,32 +78,14 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
         }
         scene.boxes.push_back(std::move(used));
     }
+    // From the start they are matrices, whatever the first keys may be.
+    if (!scene.skins.empty()) {
+        animation_worlds(scene.animation, 0.0, scene.poses, scene.nodes);
+        bend(scene, 0);
+    }
     scene.instances = std::move(instances);
     scene.movement.resize(scene.parts.size());
     return scene;
-}
-
-// Whether any joint is elsewhere than before.
-bool bend(MovingScene& scene, int mistake)
-{
-    bool changed = false;
-    std::vector<JointMatrix> now;
-    for (const MovingScene::Skin& skin : scene.skins) {
-        now.clear();
-        bool usable = true;
-        for (size_t i = 0; i < skin.nodes.size(); ++i) {
-            now.push_back(joint_matrix(scene.nodes[skin.nodes[i]], mistake == kBreakNoInverse ? glm::mat4(1.0f) : skin.inverse_bind[i]));
-            usable = usable && joint_usable(now.back());
-        }
-        // Keeps its last pose, so that no useless number ever reaches the GPU:
-        // a vertex that is nowhere would make a triangle vanish from a
-        // structure that is only refitted, which Vulkan forbids.
-        if (!usable) continue;
-        JointMatrix* to = scene.joints.data() + skin.first_joint;
-        changed = changed || std::memcmp(to, now.data(), now.size() * sizeof(JointMatrix)) != 0;
-        std::copy(now.begin(), now.end(), to);
-    }
-    return changed;
 }
 
 void moving_lamps(MovingScene& scene, const ModelData& data, const LightListData& list)

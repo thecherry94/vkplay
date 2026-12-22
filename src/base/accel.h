@@ -16,12 +16,24 @@ struct AccelTurn {
     GpuBuffer memory, list, scratch;                        // `list`: every object, written by the CPU
 };
 
+// book-begin: accel-bent
+// The structures of meshes that bend, and what every build of them needs. The
+// descriptions never change: the vertices are always at the same addresses.
+struct AccelBent {
+    std::vector<AccelBlas> blas;                            // `scratch`: enough for a build and for a refit
+    std::vector<uint32_t> triangles, ages;                  // ages: frames since it was built, kNeverBuilt at first
+    AccelScratch places;
+    GpuBuffer memory, scratch;
+};
+// book-end: accel-bent
+
 struct SceneAccel {
     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;       // the scene: every node, placed. None if something moves:
     AccelTurn turns[kFramesInFlight];                       //   then one per frame slot, empty until accel_move
     std::vector<VkAccelerationStructureInstanceKHR> moving; // the last entries of the lists, as they were checked
     uint32_t objects = 0;                                   // entries in a list
-    std::vector<VkAccelerationStructureKHR> blas;           // one per mesh, and per node flattened to a plane
+    std::vector<VkAccelerationStructureKHR> blas;           // one per mesh, and per node flattened to a plane; last those that bend
+    AccelBent bent;                                         // empty if nothing bends
     GpuBuffer tlas_memory, blas_memory;
     VkMicromapEXT micromap = VK_NULL_HANDLE;                // holes, worked out beforehand (base/opacity.h); part of `blas`
     GpuBuffer micromap_memory;
@@ -32,6 +44,12 @@ struct SceneAccel {
 // shaders on return. Blocks until done. On failure logs the reason, cleans
 // up and returns false. micromaps: build them too, if the GPU has them.
 bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel& out, bool micromaps = false);
+
+// For scenes in which something bends, after its vertices were written in `cmd`
+// and before accel_move: records a build or a refit of each of its structures.
+// `every`: see accel_choose_builds. False, and the reason in the log, if that
+// would not be safe: then nothing may be traced in this frame.
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits);
 
 // For scenes in which something moves, in every frame before the first ray:
 // records the build of this slot's top level, with the moving objects at these

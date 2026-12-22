@@ -40,6 +40,7 @@ add_library(vkplay_base STATIC
     motion.cpp
     moving.cpp
     skin.cpp
+    skinning.cpp
     night_sky.cpp
     ngx.cpp
     opacity.cpp
@@ -275,6 +276,15 @@ set_tests_properties(gpu_accel PROPERTIES TIMEOUT 240 FIXTURES_REQUIRED accel_pl
 add_test(NAME gpu_accel_moving COMMAND test_accel moving)
 set_tests_properties(moving_things PROPERTIES FIXTURES_SETUP accel_plan)
 set_tests_properties(gpu_accel_moving PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 240
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR} FIXTURES_REQUIRED accel_plan)
+
+# Skins: first the compute pass alone, read back; then vertices, structures and
+# rays together. Neither before their CPU tests have passed.
+add_dependencies(test_skin base_shaders)
+add_test(NAME gpu_skin COMMAND test_skin gpu)
+add_test(NAME gpu_accel_skins COMMAND test_accel skins)
+set_tests_properties(skin PROPERTIES FIXTURES_SETUP accel_plan)
+set_tests_properties(gpu_skin gpu_accel_skins PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 240
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR} FIXTURES_REQUIRED accel_plan)
 
 # Only when the C++ copy of the same lookups is right.

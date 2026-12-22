@@ -285,7 +285,7 @@ void accel_attach_opacity(const AccelPlan& plan, const OpacityMaps& maps, VkDevi
         blas[m].opacity.assign(parts.size(), {});            // never grows afterwards: Vulkan is given pointers to it
         for (size_t g = 0; g < parts.size(); ++g) {
             const OpacityPart& part = maps.parts[parts[g].primitive];
-            if (parts[g].opaque || part.count == 0) continue;
+            if (parts[g].opaque || part.count == 0 || plan.meshes[m].bends) continue;
             blas[m].opacity[g] = {
                 .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_TRIANGLES_OPACITY_MICROMAP_EXT,
                 .indexType = VK_INDEX_TYPE_UINT32,
@@ -310,8 +310,8 @@ std::string accel_opacity_problem(const AccelPlan& plan, const OpacityMaps& maps
             const AccelPart& part = plan.meshes[m].parts[g];
             const void* next = blas[m].geometries[g].geometry.triangles.pNext;
             const auto bad = [&](const char* what) { return std::format("mesh {} part {}: {}", m, g, what); };
-            if (part.opaque) {
-                if (next) return bad("opacity maps on a solid part");
+            if (part.opaque || plan.meshes[m].bends) {
+                if (next) return bad("opacity maps on a solid part, or on one that bends");
                 continue;
             }
             if (next != &blas[m].opacity[g]) return bad("the opacity maps are not attached");

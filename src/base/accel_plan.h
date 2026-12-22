@@ -18,12 +18,14 @@ struct AccelPart {
 struct AccelMesh {
     std::vector<AccelPart> parts;
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
+    bool bends = false;                   // a skin deforms it: refitted or built anew while running
 };
 struct AccelPlan {
     std::vector<AccelMesh> meshes;        // one bottom-level structure each
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects
     std::vector<VkAccelerationStructureInstanceKHR> instances;   // one per node; refers to a number in `meshes`
     size_t moving = 0;                    // so many of them, the last ones, are placed anew every frame
+    size_t bending = 0;                   // so many of `meshes`, the last ones, bend
 };
 // Whether the hardware can work with this transform. If not, an object that
 // stands still is flattened beforehand, and one that moves is left out.
@@ -84,3 +86,19 @@ struct AccelRebuild {
     size_t count = 0;                     // of objects in the list
 };
 std::string accel_rebuilds_problem(std::span<const AccelRebuild> turns, VkDeviceSize scratch_alignment);
+
+// ---- Objects that bend -----------------------------------------------------------
+// A bent mesh has other vertices in every frame, at the same addresses. Its
+// structure can be refitted: the tree stays, its boxes are stretched to hold
+// the triangles where they are now. That is quick, but the further the pose is
+// from the one the tree was made for, the more boxes overlap, and rays get
+// slower. So each is built anew from time to time.
+constexpr uint32_t kNeverBuilt = UINT32_MAX;
+constexpr uint32_t kRefits = 30;                       // between two builds: half a second
+constexpr uint64_t kBuildBudget = 25'000;              // triangles built anew per frame, or one mesh
+// Which are built anew in this frame, 1 or 0 each; the others are refitted.
+// ages: frames since each was built. `every`: refits between two builds, 0 =
+// never again. The oldest come first, so nobody waits for ever.
+std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, uint32_t every, uint64_t budget = kBuildBudget);
+// Every frame, before the GPU is told: only what was built can be refitted.
+std::string accel_bend_problem(std::span<const uint32_t> ages, std::span<const uint8_t> builds, size_t count);

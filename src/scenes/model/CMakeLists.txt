@@ -165,3 +165,4 @@ include(steam_tests.cmake)
 
 # ---- Things that move ----------------------------------------------------------
 include(moving_tests.cmake)
+include(skin_tests.cmake)

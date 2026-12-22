@@ -1,7 +1,10 @@
 // Skins without a GPU: loading them from honest and hostile files, and where
 // every vertex ends up, compared with double precision and with rigid objects.
+#include "base/accel_plan.h"
+#include "base/gpu.h"
 #include "base/moving.h"
 #include "base/skin.h"
+#include "base/skinning.h"
 #include "base/tests/gltf_file.h"
 #include "base/tests/skin_on_cpu.h"
 #include "base/vertex_pack.h"
@@ -375,10 +378,137 @@ static void test_shader()
     differs(kBreakBoxesAtRest, 0, {false, false, false, true});
 }
 
+// The structures around bent meshes: described like all others, and refitted or
+// built anew by a plan that lets nobody wait for ever.
+static void test_structures()
+{
+    ModelData m;
+    SkinFile f;
+    f.nodes += R"(,{"mesh":0,"skin":0},{"mesh":0},{"mesh":0})";
+    f.scene = "3,0,1,4,5";
+    f.bend();
+    f.keys(5, "translation", f.floats({0, 1}, 1), f.floats({0, 0, 0, 1, 0, 0}, 3));
+    f.clip("slide");
+    CHECK(f.finish().load(m));
+    AccelPlan plan;
+    CHECK(accel_plan(m, plan));
+    CHECK(plan.meshes.size() == 3 && plan.bending == 2 && plan.moving == 3 && plan.instances.size() == 4);
+    CHECK(!plan.meshes[0].bends && plan.meshes[1].bends && plan.meshes[2].bends);
+    const AccelInputs inputs = {{0x10000, m.vertices.size() * kPositionBytes}, {0x90000, m.indices.size() * 4}, {}};
+    CHECK(accel_inputs_problem(m, accel_describe(plan, inputs), inputs).empty());
+
+    const std::vector<uint32_t> triangles = {20000, 20000, 9000, 100, 40000, 9000, 9000, 1};
+    std::vector<uint32_t> ages(triangles.size(), kNeverBuilt), waited(triangles.size());
+    CHECK(accel_choose_builds(ages, triangles, 30) == std::vector<uint8_t>(8, 1) && !accel_bend_problem(ages, std::vector<uint8_t>(8, 0), 8).empty());
+    uint64_t most = 0, alone = 0;
+    uint32_t longest = 0, builds_in_all = 0;
+    for (int frame = 0; frame < 5000; ++frame) {
+        const std::vector<uint8_t> builds = accel_choose_builds(ages, triangles, 30);
+        CHECK(accel_bend_problem(ages, builds, triangles.size()).empty());
+        uint64_t used = 0, count = 0;
+        for (size_t i = 0; i < ages.size(); ++i) {
+            CHECK(!builds[i] || ages[i] >= 30);         // never too early
+            used += builds[i] * triangles[i];
+            count += builds[i];
+            waited[i] = builds[i] ? 0 : waited[i] + 1;
+            longest = std::max(longest, waited[i]);
+            ages[i] = builds[i] ? 0 : ages[i] + 1;
+        }
+        builds_in_all += static_cast<uint32_t>(count);
+        if (frame > 0 && count > 1) most = std::max(most, used);
+        if (frame > 0 && count == 1) alone = std::max(alone, used);
+    }
+    std::printf("structures: %u builds in 5000 frames, at most %llu triangles at once, or %llu alone; nobody waits longer than %u frames\n", builds_in_all,
+                static_cast<unsigned long long>(most), static_cast<unsigned long long>(alone), longest);
+    CHECK(most <= kBuildBudget && alone == 40000 && longest <= 30 + 8);
+    CHECK(accel_choose_builds(ages, triangles, 0) == std::vector<uint8_t>(8, 0));       // 0: never again
+    ages.assign(8, 5);
+    CHECK(accel_choose_builds(ages, triangles, 1, 1u << 30) == std::vector<uint8_t>(8, 1));
+    CHECK(!accel_bend_problem(ages, std::vector<uint8_t>(7), 8).empty());
+}
+
+// The same shader on a GPU: nothing else runs, and what it has written is read
+// back and compared with the CPU's.
+static int test_gpu(const std::string& selector)
+{
+    ModelData m;
+    PackedVertices packed;
+    Model model;
+    if (!model_load(fs::path(VKPLAY_SOURCE_ASSETS) / "models" / "skin_scene.gltf", m) || !vertices_pack(m, packed)) return 1;
+    const std::vector<uint32_t> rest = skin_pack(m);
+    model.skins = skin_jobs(m, packed);
+    model.draws = model_draws(m);
+    CHECK(model.skins.size() == 4 && skin_problem(m, packed, rest, model.skins, 9, 65535).empty());
+    MovingScene scene = moving_scene(m, std::vector<GpuInstance>(m.moving_instances), model.draws);
+    CHECK(scene.joints.size() == 9);
+    if (g_failures > 0) return 1;            // not fit to be shown to a GPU
+
+    Gpu gpu;
+    if (!gpu_create({.validate = true, .validate_required = true, .present = false, .selector = selector}, gpu)) return 1;
+    gpu.wait_limit_seconds = 10;
+    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    const auto upload = [&](const std::vector<uint32_t>& words, GpuBuffer& buffer) {
+        return buffer_create(gpu, words.size() * 4, usage, true, buffer) && buffer_write(gpu, buffer, words.data(), words.size() * 4);
+    };
+    Skinning skinning;
+    CHECK(upload(packed.words, model.vertices) && upload(rest, model.rest) && skinning_create(gpu, scene, model, skinning));
+    double worst = 0, worst_normal = 0;
+    uint32_t frame = 0;
+    std::vector<glm::vec3> ways;
+    for (const double time : {0.0, 0.37, 1.3, 1.3, 1.3, 2.9, 3.99}) {
+        if (g_failures > 0 || validation_error_count() > 0) break;      // nothing more is submitted
+        moving_step(scene, time, false);
+        bool changed = false;
+        const uint32_t slot = frame % kFramesInFlight;
+        CHECK(gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+            CHECK(skinning_record(gpu, skinning, cmd, slot, scene, model, frame == 0, 0, changed));
+            const VkMemoryBarrier2 written = {
+                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
+            };
+            const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &written};
+            vkCmdPipelineBarrier2(cmd, &info);
+        }));
+        CHECK(changed == (frame != 3 && frame != 4) && skinning.resting == !changed);
+        ++frame;
+        skin_on_cpu(model.skins, rest, scene.joints, packed.words, ways, false);
+        PackedVertices back = packed;
+        CHECK(buffer_read(gpu, model.vertices, back.words.data(), back.words.size() * 4));
+        for (const SkinnedPart& part : m.skinned) {
+            const Primitive& p = m.primitives[part.primitive];
+            for (uint32_t i = 0; i < p.vertex_count; ++i) {
+                const ModelVertex a = vertex_unpack(back, p, back.parts[part.primitive], i), b = vertex_unpack(packed, p, packed.parts[part.primitive], i);
+                worst = std::max(worst, double(glm::length(a.position - b.position)));
+                worst_normal = std::max({worst_normal, double(glm::length(a.normal - b.normal)), double(glm::length(a.tangent - b.tangent))});
+            }
+        }
+        // Whatever does not bend is as it was, to the last bit.
+        std::vector<bool> bends(m.primitives.size());
+        for (const SkinnedPart& part : m.skinned) bends[part.primitive] = true;
+        for (size_t n = 0; n < m.primitives.size(); ++n) {
+            const Primitive& p = m.primitives[n];
+            if (!bends[n]) CHECK(std::memcmp(&back.words[size_t{p.first_vertex} * 3], &packed.words[size_t{p.first_vertex} * 3], size_t{p.vertex_count} * 12) == 0);
+        }
+    }
+    std::printf("on the GPU: vertices off by at most %.2g m, directions by %.2g\n", worst, worst_normal);
+    CHECK(worst < 5e-6 && worst_normal < 3e-4);
+    vkDeviceWaitIdle(gpu.device);
+    skinning_destroy(gpu, skinning);
+    model_destroy(gpu, model);
+    gpu_destroy(gpu);
+    CHECK(validation_error_count() == 0);
+    std::printf("%s\n", g_failures == 0 ? "the GPU bends as the CPU does" : "skins on the GPU FAILED");
+    return g_failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "gpu") return test_gpu(argc > 2 ? argv[2] : "");
     if (argc != 2) {
-        std::printf("usage: test_skin <folder for temporary files>\n");
+        std::printf("usage: test_skin <folder for temporary files> | gpu [GPU name or number]\n");
         return 2;
     }
     g_out = argv[1];
@@ -391,6 +521,7 @@ int main(int argc, char** argv)
     test_damaged();
     test_jobs();
     test_shader();
+    test_structures();
     std::printf("%s\n", g_failures == 0 ? "tests of skins passed" : "tests of skins FAILED");
     return g_failures == 0 ? 0 : 1;
 }

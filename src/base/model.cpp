@@ -199,6 +199,18 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
         ok = problem.empty();
     }
+    std::vector<uint32_t> rest;
+    if (ok && !data.skinned.empty()) {
+        VkPhysicalDeviceProperties limits;
+        vkGetPhysicalDeviceProperties(gpu.physical, &limits);
+        uint32_t joints = 0;
+        for (const SkinData& skin : data.skins) joints += static_cast<uint32_t>(skin.joints.size());
+        rest = skin_pack(data);
+        out.skins = skin_jobs(data, packed);
+        const std::string problem = skin_problem(data, packed, rest, out.skins, joints, limits.limits.maxComputeWorkGroupCount[0]);
+        if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
+        ok = problem.empty();
+    }
     if (data.moving_instances > 0) {
         out.moving.assign(instances.end() - data.moving_instances, instances.end());
         const size_t room = data.moving_instances * sizeof(GpuMovement);     // behind them, still zero: nothing has moved
@@ -211,7 +223,8 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
     };
     ok = ok && upload(packed.words, geometry, out.vertices) &&
          upload(data.indices, geometry | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, out.indices) &&
-         upload(materials, shader, out.materials) && upload(instances, shader, out.instances);
+         upload(materials, shader, out.materials) && upload(instances, shader, out.instances) &&
+         (rest.empty() || upload(rest, shader, out.rest));
     ok = uploader_finish(uploader) && ok;   // in any case
     // book-end: upload
     if (!ok) return false;
@@ -228,7 +241,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
 
 void model_destroy(Gpu& gpu, Model& model)
 {
-    for (GpuBuffer* buffer : {&model.vertices, &model.indices, &model.materials, &model.instances}) buffer_destroy(gpu, *buffer);
+    for (GpuBuffer* buffer : {&model.vertices, &model.indices, &model.materials, &model.instances, &model.rest}) buffer_destroy(gpu, *buffer);
     for (GpuImage& image : model.textures) image_destroy(gpu, image);
     for (VkSampler sampler : model.samplers) vkDestroySampler(gpu.device, sampler, nullptr);
     model = {};
