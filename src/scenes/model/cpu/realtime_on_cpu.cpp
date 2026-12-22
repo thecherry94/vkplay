@@ -486,11 +486,7 @@ int main(int argc, char** argv)
         .view = count("view"),
     };
 
-    const LightListData lights = light_list_build(scene.data, set["break"] == kBreakMovingLamps);
-    if (const std::string problem = light_list_problem(scene.data, lights); !problem.empty()) {
-        std::printf("the list of lights is wrong: %s\n", problem.c_str());
-        return 1;
-    }
+    const LightListData& lights = scene.lights;
     const LightRegionsData region_data = light_regions_build(lights, scene.data);
     if (const std::string problem = light_regions_problem(lights, region_data); !problem.empty()) {
         std::printf("the regions of the lights are wrong: %s\n", problem.c_str());

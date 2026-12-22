@@ -191,7 +191,7 @@ private:
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool told_about_clock_ = false;
-    LightList lights_;          // everything that glows and stands still, for renderers 1 and 2; may be empty
+    LightList lights_;          // everything that glows, for renderers 1 and 2; may be empty
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
@@ -391,7 +391,8 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
-    light_list_create(gpu, *data_, lights_, break_ == kBreakMovingLamps);
+    moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
+    if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -774,7 +775,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
 
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
     tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
-    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_);
+    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     return ok;
 }

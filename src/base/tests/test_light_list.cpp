@@ -2,6 +2,7 @@
 // follows its numbers blindly, and a chance that is not what it claims to be
 // makes a wrong picture that looks right.
 #include "base/light_list.h"
+#include "base/moving.h"
 
 #include <chrono>
 #include <cmath>
@@ -203,23 +204,111 @@ void check_damage()
     }
 }
 
-// The list stays as it is made, so what can move must not be in it. Then a
-// path that hits such a lamp by chance counts all of its light (light_claim).
+// ---- Lamps that move ---------------------------------------------------------
+
+struct MovingLamps {
+    ModelData data;
+    LightListData list;
+    MovingScene scene;
+    MovingLamps(const char* name, const std::string& file)
+    {
+        CHECK(model_load(file, data));
+        list = checked(name, data);
+        scene = moving_scene(data, std::vector<GpuInstance>(data.moving_instances), {});
+        moving_lamps(scene, data, list);
+    }
+    // The list as shaders see it: its last part is brought up to date.
+    LightListData now() const
+    {
+        LightListData l = list;
+        std::copy(scene.lamps.begin(), scene.lamps.end(), l.lights.begin() + scene.first_lamp);
+        return l;
+    }
+    // Made from nothing, with everything where it is now.
+    LightListData fresh() const
+    {
+        ModelData there = data;
+        for (size_t i = 0; i < scene.objects.size(); ++i) {
+            for (uint32_t k = 0; k < scene.objects[i].count; ++k) there.instances[scene.first_instance + scene.objects[i].first + k].world = scene.worlds[i];
+        }
+        return light_list_build(there);
+    }
+};
+
+double furthest(const LightListData& a, const LightListData& b)
+{
+    double most = 0;
+    CHECK(a.lights.size() == b.lights.size());
+    for (size_t i = 0; i < std::min(a.lights.size(), b.lights.size()); ++i) {
+        const LightTriangle &l = a.lights[i], &m = b.lights[i];
+        CHECK(l.instance == m.instance && l.triangle == m.triangle && l.flags == m.flags && l.light == m.light);
+        CHECK(std::abs(l.density - m.density) <= 1e-5f * m.density);
+        for (const glm::vec3 off : {l.corner - m.corner, l.edge1 - m.edge1, l.edge2 - m.edge2}) most = std::max(most, double(glm::length(off)));
+    }
+    return most;
+}
+
+// What moves changes its place in the list with it, and nothing else. A lamp
+// that keeps its size makes the same list as one built for its new place.
 void check_moving(const std::string& models)
 {
-    ModelData data;
-    CHECK(model_load(models + "/moving_lamps.gltf", data));
-    CHECK(data.moving_instances == 1);
-    const LightListData list = checked("two lamps, one moves", data);
-    CHECK(list.lights.size() == 12);                    // the still one: a box
-    CHECK(list.first.size() == data.instances.size() && list.first.back() == kNoLight);
-    for (const LightTriangle& l : list.lights) CHECK(l.instance + data.moving_instances < data.instances.size());
+    for (const char* file : {"/moving_lamps.gltf", "/moving_scene.gltf"}) {
+        MovingLamps m(file, models + file);
+        CHECK(m.scene.lamps.size() == 12 && m.list.lights.size() == (m.scene.first_lamp + 12));     // boxes
+        CHECK(furthest(m.now(), m.list) == 0);
+        double most = 0, way = 0;
+        for (int i = 0; i < 40; ++i) {
+            moving_step(m.scene, 0.17 * i, false);
+            const LightListData now = m.now();
+            CHECK(light_list_problem(m.data, now).empty());
+            most = std::max(most, furthest(now, m.fresh()));
+            way = std::max(way, double(glm::length(now.lights.back().corner - m.list.lights.back().corner)));
+        }
+        CHECK(most < 1e-5 && way > 0.5);
+        std::printf("%s: lamps up to %.2f m from their first place, off by %.2g m\n", file, way, most);
 
-    CHECK(light_list_build(data, true).lights.size() == 24);    // mistake 109
+        const LightListData there = m.now();
+        moving_step(m.scene, 0.17, false, kBreakMovingLamps);       // 109: they stay where they were
+        CHECK(furthest(m.now(), there) == 0);
+    }
 
-    ModelData only;
-    CHECK(model_load(models + "/moving_scene.gltf", only));
-    CHECK(checked("the only lamp moves", only).lights.empty());
+    // A lamp that grows is chosen as often as before, but on more square
+    // metres. Light that is chosen where a lamp no longer is would be a
+    // mistake, so one that cannot be seen has no chance at all.
+    MovingLamps m("two lamps, one moves", models + "/moving_lamps.gltf");
+    const glm::mat4 place = m.scene.worlds[0];
+    m.scene.worlds[0] = place * scaled(2, 3, 0.7f);
+    moving_lamps_step(m.scene);
+    CHECK(light_list_problem(m.data, m.now()).empty() && std::abs(area(m.now().lights.back()) - area(m.list.lights.back())) > 1e-3);
+    m.scene.worlds[0] = place * scaled(-1, 1, 1);
+    moving_lamps_step(m.scene);
+    CHECK(furthest(m.now(), m.fresh()) < 1e-5 && (m.now().lights.back().flags & kLightMirrored) && !(m.list.lights.back().flags & kLightMirrored));
+    m.scene.shown[0] = 0;
+    moving_lamps_step(m.scene);
+    const LightListData gone = m.now();
+    for (size_t i = 0; i < gone.lights.size(); ++i) CHECK((gone.lights[i].density == 0) == (i >= m.scene.first_lamp));
+    m.scene.shown[0] = 1;
+    m.scene.worlds[0] = place;
+    moving_lamps_step(m.scene);
+    CHECK(furthest(m.now(), m.list) < 1e-5);
+
+    // Nothing that moves glows, or nothing moves: nothing to do.
+    ModelData still;
+    CHECK(model_load(models + "/reference/lamps.gltf", still));
+    MovingScene none = moving_scene(still, {}, {});
+    moving_lamps(none, still, light_list_build(still));
+    CHECK(none.lamps.empty());
+
+    // What it costs a frame, with as many lamps as the whole night lane has.
+    MovingLamps many("many", models + "/moving_lamps.gltf");
+    while (many.scene.lamps.size() < 9090) {
+        many.scene.lamps.push_back(many.scene.lamps[many.scene.lamps.size() % 12]);
+        many.scene.lamp_shapes.push_back(many.scene.lamp_shapes[many.scene.lamp_shapes.size() % 12]);
+    }
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100; ++i) moving_lamps_step(many.scene);
+    std::printf("%zu lamps that move: %.1f microseconds per frame\n", many.scene.lamps.size(),
+                std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / 100);
 }
 
 // ---- Regions -----------------------------------------------------------------

@@ -7,6 +7,7 @@
 
 #include "base/animation.h"
 #include "base/buffer.h"
+#include "base/light_list.h"
 #include "base/model.h"
 #include "base/presenter.h"   // kFramesInFlight
 
@@ -38,6 +39,19 @@ struct MovingScene {
     uint32_t version = 0;                  // another number whenever something has moved
     bool started = false;
 
+    // book-begin: moving-lamps
+    // Those of them that glow: the last part of the list from which paths
+    // choose lamps (light_list.h), with every corner where it is now.
+    struct LampShape {
+        glm::vec3 corner, edge1, edge2;    // before the object's transform
+        float chance = 0;                  // of being chosen, which stays as the table has it
+        uint32_t object = 0;
+    };
+    std::vector<LampShape> lamp_shapes;
+    std::vector<LightTriangle> lamps;
+    uint32_t first_lamp = 0;               // of the list
+    // book-end: moving-lamps
+
     std::vector<NodePose> poses;           // working memory
     std::vector<glm::mat4> nodes;
 };
@@ -47,10 +61,17 @@ struct MovingScene {
 constexpr int kBreakNothingCame = 101;     // nothing ever came from anywhere
 constexpr int kBreakCameTwice = 102;       // counted from the frame before the last: what is kept per frame slot
 constexpr int kBreakOldBoxes = 103;        // the boxes for skipping what is out of view stay where they were
+constexpr int kBreakMovingLamps = 109;     // the list has lamps where the file has them
 
 // `instances`: those that move, as the model was uploaded with them. Takes the
 // animation out of `data`.
 MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, const std::vector<ModelDraw>& draws);
+
+// Tells the scene which part of the list moves with it. `data` as for
+// moving_scene, `list` as made from it.
+void moving_lamps(MovingScene& scene, const ModelData& data, const LightListData& list);
+// Puts them where `worlds` says; moving_step does it.
+void moving_lamps_step(MovingScene& scene);
 
 // Everything to where it is `time` seconds after the start. How far it has
 // come is counted from the last call; `cut`: from here, because there is no
@@ -67,12 +88,16 @@ void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int m
 // start of each frame from a buffer of which there is one per frame slot.
 struct MovingBuffers {
     GpuBuffer upload[kFramesInFlight];
+    GpuBuffer lamps[kFramesInFlight];      // empty if nothing that moves glows
 };
 // Where `movement` lies in Model::instances, in bytes.
 constexpr VkDeviceSize movement_offset(size_t instance_count) { return instance_count * sizeof(GpuInstance); }
 
 bool moving_create(Gpu& gpu, const MovingScene& scene, const Model& model, MovingBuffers& out);
+// Later, when there is a list of lamps (after moving_lamps).
+bool moving_lamps_create(Gpu& gpu, const MovingScene& scene, const LightList& lights, MovingBuffers& out);
 void moving_destroy(Gpu& gpu, MovingBuffers& buffers);
 // Between frames that read the table and those that read it next; not while
 // rendering.
-bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model);
+bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model,
+                   const LightList& lights);
