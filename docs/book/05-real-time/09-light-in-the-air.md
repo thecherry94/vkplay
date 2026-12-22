@@ -120,6 +120,38 @@ lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
 
 The filter was measured with two steps of the blur; now it takes three.
 
+**Steam** is thick fog in a small place, and it moves. Over a pot, over a
+manhole cover it rises, tears into billows and dissolves. With that the formula
+for what is hidden is gone, and the memory seems to be in trouble as well: what
+was here a frame ago is somewhere else now.
+
+Both become simple once two questions are kept apart. *How dense is it here?*
+changes all the time and has fine detail, but needs no rays. Every pixel of the
+picture walks through the plume itself, in 16 steps that depend on nothing
+random. The same moment gives the same picture, so nothing can flicker. *How
+bright is it here?* needs rays, but hardly changes, because the lamps and the
+walls stay where they are. Only the drops move. So the light is not kept in the
+picture, as for the fog, but in the world: around each plume lie 256 cells, and
+each holds the mean light of 48 frames. When the camera turns, nothing
+has to be found again.
+
+{{diagram: diagrams/steam-cells.svg}}
+
+The column is a cone with its tip cut off, three times as wide at the top as below, and
+swaying a little. Where a line of sight enters and leaves such a cone is a
+quadratic equation, so all 16 steps fall where there can be steam. The billows are **value
+noise**: random numbers on the corners of a grid with a smooth passage between
+them. The grid rises with the clock. The random numbers come from whole numbers
+only, which no GPU rounds, and they repeat after 128 cells, so that after days the
+position in the grid is still exact.
+
+A plume is mixed into the finished picture, the farthest first. What lies behind it,
+fog included, is dimmed. Fog in front of it stays, and dims what the plume adds:
+
+    picture = T · picture + (1 − T) · (fog in front + clear air in front · light in the steam)
+
+In front of a white wall in white light all of this must vanish, as with the fog.
+
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog
 undimmed. The reference path tracer
@@ -153,6 +185,19 @@ Then the memory and the way into the picture:
 It is added before the upscaler, which then smooths it like everything else:
 
 {{code: src/scenes/model/model_scene.cpp#fog}}
+
+The steam: what each pixel does, and the light in the cells.
+
+{{code: src/base/shaders/steam_column.slang#steam-density}}
+
+{{code: src/base/shaders/steam_column.slang#steam-crossing}}
+
+{{code: src/base/shaders/steam.slang#steam-light}}
+
+{{code: src/base/shaders/steam.slang#steam-mix}}
+
+A model brings its plumes along in a file `steam.txt` in its folder, one line for
+each: place, radius, height, density and speed. At most eight.
 
 ## Checking it
 
@@ -248,6 +293,32 @@ The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
 All 24 tests of the fog pass on the RTX 2000 Ada.
 
+**Steam.** `--set steam=1` switches on what `steam.txt` describes; other numbers make
+it thinner or denser. `--set time=5` holds it still.
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.75,1.45,0.2,48,-4
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05
+        --set steam=1 --set time=5
+
+{{figure: figures/05-steam.png}}
+
+`steam_on_cpu` has the density written down a second time, in double precision, and
+takes 3000 steps:
+
+| What | Result |
+|------|--------|
+| a calm column through its middle, for which there is a formula | 0.6187 gets through, 0.6188 is right |
+| billows from five sides, from above and from inside, at three moments, one after eleven days | 0.0008 off on average, 0.033 at most |
+| white steam in white light | invisible within 0.0002 |
+| the same in white fog | within 0.0034 |
+| half in the shade of a box | 0.0012 off |
+| thick fog in the shade in front of steam in the sun | 0.0017 off |
+| two lamps | all pixels together within 1 % |
+| the lane, clock held, change per frame in blocks of 8×8 pixels | 0.24 of 255 over the cart, 0.06 over the manhole cover |
+
+GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", and films.
+
 **Mistakes made on purpose**, each caught:
 
 | `break=` | Mistake | How it shows |
@@ -259,6 +330,9 @@ All 24 tests of the fog pass on the RTX 2000 Ada.
 | 134 | nothing throws a shadow | no beams |
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
+| 151 | steam is seen through walls | up to 0.19 off |
+| 152 | the fog in front of steam is forgotten | 0.0064 instead of 0.0017 off |
+| 153 | billows do not rise with the clock | 0.046 instead of 0.0008 off |
 
 ## What went wrong
 
@@ -302,6 +376,22 @@ its light in the fog is 28 % of all light.
 all of that went into starting threads: eight for every pass over a picture of
 a few hundred pixels, tens of thousands of times. Without threads for small
 pictures it takes nine seconds.
+
+**A lamp inside the steam.** The tube below the canopy of the food cart hangs in the top of
+the plume. Light grows with one over the square of the distance, and in a cell with a lamp in
+it the mean of that has no end: now and then a place almost touched the lamp, and the cell
+shone for 48 frames. The steam changed by 8.5 steps of 255 per frame, in whole
+blocks of pixels. No lamp counts as closer than half a cell now, which brought it to 1.0,
+and 16 places per cell and frame instead of 4 to 0.24.
+
+**Boxes that were too wide.** The first cells filled a box as wide as the plume at its top. Near
+the pot, where steam is densest, one cell was wider than the whole column. Light between two
+lamps sags like a rope, and a straight line between two distant points runs above it: lamps
+were 12 % too bright. Now the cells fill the cone, and it is less than 1 %.
+
+**The order that did not matter.** Forgetting the fog in front of the steam (152) changed
+nothing at first. In evenly lit air fog and steam are equally bright, and then it makes no
+difference which is in front. The test now has fog in the shade before steam in the sun.
 
 ## Further reading
 
