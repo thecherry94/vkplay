@@ -1,6 +1,8 @@
 // A 3D scene in ordinary memory, read from a glTF 2.0 file. No GPU involved.
 #pragma once
 
+#include "base/texture_bake.h"
+
 #include <glm/glm.hpp>
 
 #include <cstdint>
@@ -25,10 +27,12 @@ struct SamplerDesc {
 };
 
 struct TextureData {
-    std::vector<uint8_t> rgba;   // top row first
+    std::vector<uint8_t> rgba;   // top row first; empty if `baked` is there
     uint32_t width = 0, height = 0;
     bool srgb = false;           // colours yes; normals, roughness and the like no
     SamplerDesc sampler;
+    TextureRole role;            // what the materials read from it
+    TextureImage baked;          // ready for the GPU, if model_load was asked for that
 };
 
 // The defaults are glTF's for a primitive without a material.
@@ -80,6 +84,13 @@ struct ModelData {
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
 };
 
+// What becomes of the pictures.
+struct PictureSettings {
+    bool bake = false;               // false: TextureData::rgba, as in the file; true: TextureData::baked
+    bool compress = true;            // baked: block-compressed, otherwise 8-bit RGBA
+    std::filesystem::path cache;     // folder that keeps baked textures; empty: none is kept
+};
+
 // Reads a .gltf or .glb file with everything it refers to. Triangles only.
 // What a file leaves out is computed: normals, and tangents (MikkTSpace if
 // there is a normal map, which may add vertices). Texture transforms, the
@@ -87,4 +98,4 @@ struct ModelData {
 // primitive are worked into the vertices and materials. What we cannot show
 // is left out with a warning, one per kind; if the file calls it required,
 // or is missing or damaged, the reason is logged and the result is false.
-bool model_load(const std::filesystem::path& file, ModelData& out);
+bool model_load(const std::filesystem::path& file, ModelData& out, const PictureSettings& pictures = {});

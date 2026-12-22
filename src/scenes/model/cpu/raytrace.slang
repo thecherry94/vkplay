@@ -7,13 +7,6 @@ module raytrace;
 
 import scene_data;
 
-public struct SceneRef {
-    public Vertex* vertices;
-    public uint* indices;
-    public Instance* instances;
-    public Material* materials;
-};
-
 public struct Hit {
     public bool found;
     public uint instance;
@@ -90,14 +83,10 @@ CpuTexture next_level(CpuTexture t)
 
 public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
-    const uint4 geometry = data.instances[instance].geometry;
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
     float2 uv = 0;
-    for (uint i = 0; i < 3; ++i) {
-        const Vertex v = data.vertices[geometry.y + data.indices[geometry.x + 3 * triangle + i]];
-        uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
-    }
-    const Material m = data.materials[geometry.z];
+    for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(data, instance, 3 * triangle + i);
+    const Material m = load_material(data.materials + (data.instances[instance].material_flags & 0xffffff));
     return m.base_color.a * sample_finest(m.textures.x, uv).a >= m.params.w;
 }
 

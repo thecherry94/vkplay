@@ -69,7 +69,7 @@ void ah_solid(inout RayPayload payload, BuiltInTriangleIntersectionAttributes at
     const uint instance = InstanceID() + GeometryIndex();
     if ((RayFlags() & RAY_FLAG_FORCE_NON_OPAQUE) != 0) {
         // A camera ray that has to look through the backs of one-sided parts.
-        const uint flags = scene.instances[instance].geometry.w;   // 1 masked, 2 double-sided
+        const uint flags = instance_flags(scene, instance);   // 1 masked, 2 double-sided
         if (HitKind() != HIT_KIND_TRIANGLE_FRONT_FACE && (flags & 2) == 0) IgnoreHit();
         if ((flags & 1) == 0) return;
     }
@@ -167,7 +167,7 @@ Hit fast_drawn(PathFrame* f, float3 origin, float3 ray)
 {
     if (has(f, kQuickCamera)) {
         const Hit hit = camera_guess(f, origin, ray);
-        if (!hit.found || hit.front || (f->scene.instances[hit.instance].geometry.w & 2) != 0) return hit;
+        if (!hit.found || hit.front || (instance_flags(f->scene, hit.instance) & kDoubleSided) != 0) return hit;
     }
     return camera_exact(f, origin, ray);
 }
@@ -216,7 +216,7 @@ PathSurface compact_surface(PathFrame* f, Hit hit, float3 origin, float3 directi
     const float length2 = dot(c.across, c.across);
     p.geometric_normal = length2 > 0 ? c.across * ((dot(c.across, direction) > 0 ? -1 : 1) / sqrt(length2)) : -direction;
 
-    const Material m = f->scene.materials[c.material];
+    const Material m = load_material(f->scene.materials + c.material);
     float level = -100;
     if (has(f, kTextureCones)) {
         cone.width += cone.spread * distance(c.position, origin);
@@ -226,7 +226,7 @@ PathSurface compact_surface(PathFrame* f, Hit hit, float3 origin, float3 directi
 
     float3 n = normalize(c.normal);
     if (m.textures.z != 0) {
-        float3 t = sample_level(m.textures.z, c.uv, cone_level(level, sizes, 2)).xyz * 2 - 1;
+        float3 t = normal_from_map(sample_level(m.textures.z, c.uv, cone_level(level, sizes, 2)).xy);
         t.xy *= m.params.y;
         n = normalize(normalize(c.tangent) * t.x + normalize(c.bitangent) * t.y + n * t.z);
     }

@@ -9,9 +9,9 @@ import scene_data;
 // Must match Push in model_scene.cpp.
 struct Push {
     FrameData* frame;
-    Vertex* vertices;         // of this primitive
-    Instance* instance;
-    Material* material;
+    uint* vertices;           // of the whole model
+    StoredInstance* instance;
+    StoredMaterial* material;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
@@ -30,20 +30,29 @@ struct VsOut {
 [shader("vertex")]
 VsOut vs_main(uint id : SV_VertexID)
 {
-    const Vertex v = push.vertices[id];
-    const Instance instance = *push.instance;
+    const Instance instance = load_instance(push.instance);
+    const Vertex v = load_vertex(push.vertices, instance, id);
     const float3x3 linear = (float3x3)instance.world;
 
     VsOut o;
-    const float4 world = mul(instance.world, float4(v.position_u.xyz, 1));
-    o.position = mul(push.frame.view_proj, world);
-    o.from_camera = world.xyz - push.frame.view.camera.xyz;
+    const float3 world = to_world(push.instance, v.position_u.xyz);
+    o.position = to_clip(push.frame.view_proj, world);
+    o.from_camera = world - push.frame.view.camera.xyz;
     o.normal = mul((float3x3)instance.normal, v.normal_v.xyz);
     // Built before the transform, so that a mirrored object mirrors it too.
     o.tangent = mul(linear, v.tangent.xyz);
     o.bitangent = mul(linear, cross(v.normal_v.xyz, v.tangent.xyz) * v.tangent.w);
     o.uv = float2(v.position_u.w, v.normal_v.w);
     return o;
+}
+
+// For the depth pass: reads 12 bytes of each vertex, and ends up at exactly
+// the same place.
+[shader("vertex")]
+float4 vs_depth(uint id : SV_VertexID) : SV_Position
+{
+    const float3 position = load_position(push.vertices, push.instance->first_vertex + id);
+    return to_clip(push.frame.view_proj, to_world(push.instance, position));
 }
 // book-end: vertex-pulling
 
@@ -58,14 +67,14 @@ float4 sample(uint number, float2 uv)
 // book-begin: surface
 GBufferTargets surface_of(VsOut i, bool front, bool masked)
 {
-    const Material m = *push.material;
+    const Material m = load_material(push.material);
     const float4 base = m.base_color * sample(m.textures.x, i.uv);
     if (masked && base.a < m.params.w) discard;
 
     const float4 metal_rough = sample(m.textures.y, i.uv);
     float3 n = normalize(i.normal);
     if (m.textures.z != 0) {
-        float3 t = sample(m.textures.z, i.uv).xyz * 2 - 1;
+        float3 t = normal_from_map(sample(m.textures.z, i.uv).xy);
         t.xy *= m.params.y;
         n = normalize(normalize(i.tangent) * t.x + normalize(i.bitangent) * t.y + n * t.z);
     }

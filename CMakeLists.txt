@@ -68,7 +68,22 @@ FetchContent_Declare(mikktspace
     GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace)
+# meshoptimizer: the order of triangles and vertices. MIT.
+set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(meshoptimizer
+    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
+    GIT_TAG v1.3
+    GIT_SHALLOW ON SYSTEM)
+
+# bc7enc_rdo: encoders for block-compressed textures (BC7, BC5, BC4) in plain
+# C++. MIT or public domain. Its own CMake project builds a command-line tool;
+# the library target is in cmake/bc7enc.
+FetchContent_Declare(bc7enc
+    GIT_REPOSITORY https://github.com/richgel999/bc7enc_rdo.git
+    GIT_TAG b9438627eef73a1157e84201b6fa6eb2ffd6d9f0
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace meshoptimizer bc7enc)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
@@ -83,6 +98,8 @@ target_include_directories(cgltf SYSTEM INTERFACE ${cgltf_SOURCE_DIR})
 add_library(mikktspace STATIC ${mikktspace_SOURCE_DIR}/mikktspace.c)
 target_include_directories(mikktspace SYSTEM PUBLIC ${mikktspace_SOURCE_DIR})
 target_compile_definitions(mikktspace PRIVATE NDEBUG)
+
+add_subdirectory(cmake/bc7enc)
 
 # Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
 # functions from volk, like the rest of the program.
@@ -102,6 +119,11 @@ add_library(vkplay_warnings INTERFACE)
 target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
 target_compile_definitions(vkplay_warnings INTERFACE
     _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+
+# Compressed textures are kept here, so that only the first start with a model
+# compresses them. Outside the preset's folder: debug and release share them.
+# Can be deleted at any time.
+set(VKPLAY_TEXTURE_CACHE "${CMAKE_SOURCE_DIR}/build/texture-cache" CACHE PATH "Where compressed textures are kept")
 
 include(cmake/Shaders.cmake)
 include(cmake/Dlss.cmake)

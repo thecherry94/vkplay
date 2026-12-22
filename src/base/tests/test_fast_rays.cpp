@@ -76,7 +76,9 @@ void check_compact(const char* name, const ModelData& data)
     for (size_t n = 0; n < data.instances.size() && g_failures == before; ++n) {
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        const GpuInstance gpu = gpu_instance(data, instance);
+        const glm::mat3 m(instance.world);
+        const bool mirrored = is_mirrored(instance.world);
+        const glm::mat3 turns = glm::mat3(glm::cross(m[1], m[2]), glm::cross(m[2], m[0]), glm::cross(m[0], m[1])) * (mirrored ? -1.0f : 1.0f);
         CHECK(compact.first[n] == next);
         next += p.index_count / 3;
         CHECK(next <= compact.triangles.size());
@@ -98,10 +100,10 @@ void check_compact(const char* name, const ModelData& data)
                 worst_place = std::max(worst_place, double(glm::length(corner + edges[k] - want)));
                 CHECK(uvs[k] == glm::vec2(v.u, v.v));
                 // What surface_at in pathtrace.slang turns them into.
-                const glm::vec3 normal = glm::mat3(gpu.normal) * v.normal, tangent = glm::mat3(instance.world) * glm::vec3(v.tangent);
+                const glm::vec3 normal = turns * v.normal, tangent = glm::mat3(instance.world) * glm::vec3(v.tangent);
                 if (glm::length(normal) > 0) worst_normal = std::max(worst_normal, glm::length(normal_of(normals[k]) - glm::dvec3(glm::normalize(normal))));
                 if (glm::length(tangent) > 0) worst_tangent = std::max(worst_tangent, glm::length(tangent_of(t.tangents[k]) - glm::dvec3(glm::normalize(tangent))));
-                const float side = v.tangent.w * ((gpu.geometry.w & kInstanceMirrored) ? -1.0f : 1.0f);
+                const float side = v.tangent.w * (mirrored ? -1.0f : 1.0f);
                 CHECK((t.tangents[k] >> 31 != 0) == (side < 0));
             }
         }
@@ -315,6 +317,16 @@ void check_features()
     CHECK(path_features_checked(kAllPathFeatures, true, true) == kAllPathFeatures);
 }
 
+// Pictures made ready for the GPU have no plain pixels any more. The maps must
+// come from what the GPU reads instead, and here that is the same.
+void check_baked(const std::filesystem::path& file, const ModelData& raw)
+{
+    ModelData baked;
+    CHECK(model_load(file, baked, {.bake = true}));
+    const OpacityMaps a = opacity_maps(raw, kMaxOpacityLevel), b = opacity_maps(baked, kMaxOpacityLevel);
+    CHECK(!a.data.empty() && a.data == b.data && a.indices == b.indices);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -336,6 +348,7 @@ int main(int argc, char** argv)
     check_opacity_problems(awkward);
     check_ray_table();
     check_features();
+    check_baked(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "test_scene.gltf", data);
     if (g_failures == 0) std::printf("all fast ray tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

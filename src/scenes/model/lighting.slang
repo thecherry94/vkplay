@@ -88,11 +88,11 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
     const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9);
     if (!g.exists || !hit.found) return g.exists == hit.found ? float3(0.2159) : float3(0);
 
-    const Instance instance = push.scene.instances[hit.instance];
+    const Instance instance = load_instance(push.scene.instances + hit.instance);
     float3 p[3];
     for (uint i = 0; i < 3; ++i) {
         const uint index = push.scene.indices[instance.geometry.x + 3 * hit.triangle + i];
-        p[i] = mul(instance.world, float4(push.scene.vertices[instance.geometry.y + index].position_u.xyz, 1)).xyz;
+        p[i] = to_world(push.scene.instances + hit.instance, load_position(push.scene.vertices, instance.geometry.y + index));
     }
     float3 n = normalize(cross(p[1] - p[0], p[2] - p[0]));
     if (dot(n, ray) > 0) n = -n;
