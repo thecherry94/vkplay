@@ -133,7 +133,9 @@ bright is it here?* needs rays, but hardly changes, because the lamps and the
 walls stay where they are. Only the drops move. So the light is not kept in the
 picture, as for the fog, but in the world: around each plume lie 256 cells, and
 each holds the mean light of 48 frames. When the camera turns, nothing
-has to be found again.
+has to be found again. Only when it walks past, the memory gets shorter: the light in a
+cell is what the drops there turn *towards the camera*, so it holds as long as
+one sees the plume from about the same side, within 7 degrees.
 
 {{diagram: diagrams/steam-cells.svg}}
 
@@ -193,6 +195,8 @@ The steam: what each pixel does, and the light in the cells.
 {{code: src/base/shaders/steam_column.slang#steam-crossing}}
 
 {{code: src/base/shaders/steam.slang#steam-light}}
+
+{{code: src/base/steam.cpp#steam-memory}}
 
 {{code: src/base/shaders/steam.slang#steam-mix}}
 
@@ -315,6 +319,7 @@ takes 3000 steps:
 | half in the shade of a box | 0.0012 off |
 | thick fog in the shade in front of steam in the sun | 0.0017 off |
 | two lamps | all pixels together within 1 % |
+| walking past two lamps' light at 1.4 m/s, 1.5 m away | 10 % off, 3 % when standing |
 | the lane, clock held, change per frame in blocks of 8×8 pixels | 0.24 of 255 over the cart, 0.06 over the manhole cover |
 
 GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", and films.
@@ -333,6 +338,7 @@ GAP: the tests `steam_gpu_*`, the time of the passes "steam light" and "steam", 
 | 151 | steam is seen through walls | up to 0.19 off |
 | 152 | the fog in front of steam is forgotten | 0.0064 instead of 0.0017 off |
 | 153 | billows do not rise with the clock | 0.046 instead of 0.0008 off |
+| 154 | light is remembered however the camera moves | 45 % instead of 10 % off when walking past |
 
 ## What went wrong
 
@@ -383,6 +389,13 @@ it the mean of that has no end: now and then a place almost touched the lamp, an
 shone for 48 frames. The steam changed by 8.5 steps of 255 per frame, in whole
 blocks of pixels. No lamp counts as closer than half a cell now, which brought it to 1.0,
 and 16 places per cell and frame instead of 4 to 0.24.
+
+**Light for somebody who has left.** Every test was made standing. The one for walking came
+last, more for completeness, and the steam was 45 % too dark. Steam in front of a lamp shines
+far more than steam beside it, and the cells still had the light for the place where the camera
+had been most of a second ago. On stopping, the steam would have lit up slowly. The
+memory now depends on how fast the direction changes. That costs calm just where nobody
+looks for it, while walking.
 
 **Boxes that were too wide.** The first cells filled a box as wide as the plume at its top. Near
 the pot, where steam is densest, one cell was wider than the whole column. Light between two

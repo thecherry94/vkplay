@@ -29,7 +29,7 @@ struct SteamFrame {
     ViewRays view;
     float4 to_sun, sun_light;   // as in PathLight
     float4 fog;                 // x: density at height 0, y: 1 / height, z: forward, for fog and steam, w: 1 = there is a past
-    uint4 options;              // x: number of the frame, y: most frames in the mean, z: plumes, w: deliberate mistake
+    uint4 options;              // x: number of the frame, y: unused, z: plumes, w: deliberate mistake
     SceneRef scene;
     float4* light;              // per cell; rgb: light turned towards the camera, w: frames in the mean
     EnvironmentRef environment;
@@ -75,7 +75,7 @@ void cs_steam_light(uint3 id : SV_DispatchThreadID)
     }
     light /= float(TRIES);
     const float4 past = f->fog.w > 0 ? f->light[number] : float4(0);
-    const float frames = min(past.w, float(f->options.y) - 1) + 1;
+    const float frames = min(past.w, p.memory.x - 1) + 1;
     f->light[number] = float4(lerp(past.rgb, light, 1 / frames), frames);
 }
 

@@ -248,6 +248,41 @@ void remembers()
     expect(cut.pixels == first.pixels, "after a cut nothing is left of the light from before");
 }
 
+// The light in the cells was turned towards where the camera was. Walking past
+// at 1.5 m from the plume, how wrong is that? Metres per second; 0: it stands.
+Error walking_past(double speed, uint32_t mistake = 0)
+{
+    static const World lamps = lamp_world();
+    const std::vector<Plume> plume = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+    const FogSettings air = {.forward = 0.6f, .mistake = mistake};
+    CpuSteam steam(&lamps.box);
+    ViewRays v;
+    CpuImage hdr;
+    constexpr int kFrames = 120;
+    for (int f = 0; f < kFrames; ++f) {
+        v = view_of({.position = {static_cast<float>(0.3 - speed * (kFrames - 1 - f) / 60), 1.5f, -5.0f}, .fov_y = 60}, kPicture);
+        CpuGBuffer g = gbuffer_of(lamps, v);
+        hdr = filled(kPicture, 0);
+        steam.draw(g, hdr, nullptr, lamps.scene(), v, lamps.light, static_cast<uint32_t>(f), 1, plume, {.amount = 1}, air);
+    }
+    Error e;
+    double light = 0, together = 0;
+    for (uint32_t y = 0; y < kPicture.height; y += 2) {
+        for (uint32_t x = 0; x < kPicture.width; x += 2) {
+            const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+            const double right = through_air({.plumes = plume, .clock = 1}, dvec3(v.camera), d, seen(lamps, v, ray), lamps_in(lamps, air, d), 400).light.r;
+            const double wrong = hdr.pixels[size_t{y} * kPicture.width + x].r - right;
+            light += right * right;
+            together += right;
+            e.rms += wrong * wrong;
+            e.mean += wrong;
+        }
+    }
+    e.rms = std::sqrt(e.rms / light);       // both as a share of the light
+    e.mean /= together;
+    return e;
+}
+
 // ---- Harmless whatever comes ------------------------------------------------------------------
 
 void bounds()
@@ -294,6 +329,13 @@ int main()
     hides();
     shines();
     remembers();
+    const Error stands = walking_past(0), walks = walking_past(1.4), remembers_all = walking_past(1.4, 154);
+    expect(walks.rms < 0.15, text("walking past: %.1f %% off (all together %+.1f %%), standing %.1f %%", 100 * walks.rms, 100 * walks.mean, 100 * stands.rms));
+    expect(remembers_all.rms > 2 * walks.rms, text("light turned towards where one was (154): %.1f %% off", 100 * remembers_all.rms));
+    const Plume& pot = kPot[0];
+    expect(steam_memory(pot, {0, 1.5f, 2}, {0, 1.5f, 2}, 48) == 48 && steam_memory(pot, {0, 1.5f, 2}, {1, 1.5f, 1}, 48) == 4 &&
+               steam_memory(pot, {0, 1.5f, 2}, {0.025f, 1.5f, 2}, 48) < 12 && steam_memory(pot, pot.base, pot.base, 48) >= 4,
+           "memory by movement");
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
     std::printf("%s\n", g_failures == 0 ? "steam ok" : "steam WRONG");

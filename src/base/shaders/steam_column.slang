@@ -7,6 +7,7 @@ public struct Plume {
     public float4 base;         // xyz: where it rises from, w: radius there
     public float4 shape;        // x: height, y: share of light lost per metre in the middle of the base,
                                 // z: how far its billows have risen, in their own size; w: 1 = billows, 0 = a calm column
+    public float4 memory;       // x: most frames in the mean of its light
 };
 
 static const float WIDENS = 2.0;        // the column's radius at the top: 1 + this times that at the base

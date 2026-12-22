@@ -21,7 +21,7 @@ public:
         if (plumes.empty() || !(settings.amount > 0)) return;
         FogSettings air = fog;
         if (!fog_light) air.density = 0;
-        SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !fresh_ && frame > 0, clock);
+        SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !fresh_ && frame > 0 ? &camera_ : nullptr, clock);
         data.cells = reinterpret_cast<VkDeviceAddress>(cells_.data());
         const SteamFrame* push = &data;
         struct {
@@ -37,6 +37,7 @@ public:
         cpu_dispatch(cs_steam, {hdr.width, hdr.height}, [&](const auto& go) { go(&globals); });
         hdr.store();
         fresh_ = false;
+        camera_ = glm::vec3(view.camera);
     }
 
     const std::vector<glm::vec4>& cells() const { return cells_; }
@@ -45,4 +46,5 @@ private:
     const void* world_;
     std::vector<glm::vec4> cells_;
     bool fresh_ = true;
+    glm::vec3 camera_ = {};
 };
