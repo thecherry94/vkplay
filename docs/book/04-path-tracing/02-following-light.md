@@ -61,7 +61,12 @@ and a sun of one single direction never. So from every surface two more
 rays go out:
 
 - one to the sun. No bounce ever meets it, so this ray brings all its light;
-- one to a point of the surroundings, bright points more often.
+- one to a point of the surroundings, [bright points more
+  often](01-light-from-everywhere.md).
+
+Lamps and other things that glow are left to chance here. [Choosing
+lamps](../05-real-time/06-choosing-lamps.md) changes that later, and the listings
+below show the code of today, with lamps.
 
 **Two ways to find the same light.** The sky is now found by aiming at it
 and by bouncing into it. Counting both would double it. Which one is better
@@ -93,7 +98,8 @@ its own point, and the light is averaged, which is the right order.
 **A shading normal is a lie.** A normal map tilts the normal, not the
 surface. Some directions above the tilted normal lead into the triangle.
 Such paths end. Normals tilted by 37 degrees therefore return up to about
-10 % too little light.
+10 % too little light. (One that would send even the exact mirror direction there is [turned
+up](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details) first.)
 
 **Rounding.** The sum is kept in 32-bit floats with the number of samples
 beside it. A single NaN would stay in it for ever, so each sample is
@@ -107,7 +113,7 @@ settings say: at most 1 million path segments per dispatch and 100 million
 rays per frame. At 1920 × 1080 with 8 bounces a frame takes one sample per
 pixel, at most 52 million rays in 20 bands. At 3840 × 2160 a sample is
 spread over more than two frames. (Where every frame has to be a picture of its own, as for [Ray
-Reconstruction](../05-real-time/03-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
+Reconstruction](../05-real-time/05-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
 
 ## In our code
 
@@ -257,7 +263,7 @@ number of terms is right to 0.011.
 the value that belongs to 188.
 
 **Lamps that lit nothing.** For a while the ray beyond the last surface asked
-only whether the sky was there. Lamps are found by bouncing alone, so each one
+only whether the sky was there. Lamps were found by bouncing alone, so each one
 lost the light of the last bounce. Inside a glowing sphere, with one bounce,
 33 % of the red, 23 % of the green and 41 % of the blue were missing. With the
 usual 8 bounces it was 1.36 % of the blue, and with the 16 that the tests took

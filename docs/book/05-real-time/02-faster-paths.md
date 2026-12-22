@@ -84,14 +84,14 @@ maps are enough, 0.6 MB, and 28.5 % of the points still have to ask.
 
 ## In our code
 
-One table names the switches. `--set fast=1` turns on all but early roulette, and
-`fast_bands`, `fast_triangles`, `fast_cones`, `fast_roulette` and
-`fast_micromaps` one at a time:
+One table names the switches, for `--set fast_bands=1` and so on. For the path tracer of this
+chapter `--set fast=1` turns on four of them, all but early roulette. The last two in the
+table belong to real time and to [One ray for all lights](07-one-ray-for-all-lights.md):
 
 {{code: src/base/fast_paths.h#features}}
 
 In a window the fast version is the default. A screenshot, a benchmark or a
-test shows the reference unless it asks. For [real-time paths](04-real-time-paths.md) `fast` stands for more
+test shows the reference unless it asks. For [real-time paths](03-real-time-paths.md) `fast` stands for more
 switches, and so what is on is asked anew in every frame. The panel shows the switches that do
 something in the present renderer, and says which version it is:
 
@@ -154,10 +154,8 @@ the whole angle a direction stands for (mistake 90), takes 5.7 to 5.9 and
 36 % and is refused.
 
 In a scene that was not made for it the bias is far smaller. In the seven views of
-the dyer's court (`poses.txt`; on the CPU, 160x96 pixels, 128 samples, the mean of two
-seeds) the light of the whole changes by -0.02 to +0.38 %, and that of the worst of
-16 regions by 1.5 to 3.0 %. The two seeds differ by up to 0.4 % and
-by nearly 6 % there, so the numbers for the regions are mostly noise.
+the dyer's court (on the CPU, 160x96 pixels, 128 samples, two
+seeds) the light of the whole changes by -0.02 to +0.38 %, no more than the two seeds differ.
 
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
@@ -183,10 +181,6 @@ What each part is worth, as the time of `fast` against `fast` without it:
 | cones | 97 % | 98 % | 98 % |
 | micromaps | 93 % | 92 % | 89 % |
 
-Before the textures were compressed everything was slower, the reference
-most of all (10.1 to 11.3 ms in Sponza), and cones saved more: the court at
-1920x1080 still takes 16.9 ms with them and 18.8 without.
-
 **The noise.** Relative variance of one sample on the GPU, at 480x270 with
 32 samples, against a picture with 4096. The brightest hundredth of the
 errors is left out:
@@ -200,8 +194,9 @@ errors is left out:
 So `fast` is 1.6 times as fast at the same noise. Early roulette takes 0.57
 of the time in Sponza but has 2.1 times the variance, a cost of 1.2. In the
 court it is 0.71 times 1.43, which is 1.02. It loses or gains nothing, so it
-is off. It stays as a switch, because a denoiser may judge noise differently
-from a variance; if that turns out wrong, it goes.
+is off. It stayed as a switch, because a denoiser may judge noise differently
+from a variance. It does: with one path per pixel in real time, early roulette
+is on, [in a gentler form](07-one-ray-for-all-lights.md#the-details).
 
 **To measure it again**, in about a minute on a release build:
 
@@ -247,6 +242,9 @@ material shaders, and rays that meet different ones side by side are what
 sorting repairs. Ours has one shader for everything. With hair, water and
 skin the answer may change.
 
+The single shadow ray came back later, when lamps had become a third light that wants a
+ray of its own, and then it [won](07-one-ray-for-all-lights.md).
+
 **A gain that belonged to something else.** Two of the losers looked like
 winners at first: the camera ray ran at 77 % of the reference and the late
 sky lookup at 86 %, where the bands alone stood at 93 %. But switching on
@@ -266,18 +264,14 @@ are.
 
 **Combinations that were not what they were called.** Some choices needed
 others and turned them on silently: the pipeline and the single shadow ray
-always brought the late sky lookup along. Their rows above are measured
-with it. The late lookup itself was never measured on top of the five we
-kept, and one structure for neighbouring objects never in the dyer's court,
+always brought the late sky lookup along, also in the rows above. And one structure for neighbouring
+objects was never measured in the dyer's court,
 which has many. If somebody wants to try again, the code of all seven is in
 the history, last in commit 3f48609.
 
 **Expectations.** Before measuring we wrote down what we expected. For
 micromaps in Sponza a few per cent: right. For triangles in one piece 5 to
-20 %: too low, it was about a quarter, although part of that may belong to the
-second shader. For the camera ray up to 10 % gain: wrong sign. For early
-roulette only that it would add noise; it turned out to be the largest saving
-of time and not worth its noise.
+20 %: too low, it was about a quarter. For the camera ray up to 10 % gain: wrong sign.
 
 **Noise measured in the wrong place.** That verdict took three attempts. The
 first count of the noise looked at Sponza alone, on the CPU, and found 1.36

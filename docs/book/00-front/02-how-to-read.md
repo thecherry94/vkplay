@@ -58,6 +58,9 @@ This allows three ways of reading:
   find in it.
 - **To look something up:** use the search and the glossary.
 
+A paragraph that begins with GAP names a measurement or a picture that is still
+missing.
+
 If a chapter's *Details* become too much, go on to *Checking it* and come back
 later. Three chapters are clearly harder than those before them: [Frames and
 the swapchain](../00-foundation/04-frames-and-swapchain.md), [Physically based
@@ -104,7 +107,9 @@ Then draw a picture, or fly through a scene:
     build/debug/vkplay.exe --scene shapes
 
 Hold the right mouse button to look around, move with W A S D, leave with
-Esc. The commands beside the screenshots in this book work the same way.
+Esc. The commands beside the screenshots in this book work the same way. Later chapters
+write only the program's name, such as `vkplay`: the programs are in `build/debug` and, much
+faster, in `build/release`. A command that goes on in an indented line is one command.
 
 The best exercise needs no preparation: break something. Turn a sign around,
 leave a line out, and guess what the picture will do before you look. Keep to

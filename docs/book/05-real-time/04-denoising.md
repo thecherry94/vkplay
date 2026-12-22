@@ -7,6 +7,10 @@ divides the noise by the square root of N, so for a tenth of the noise a
 pixel needs a hundred paths. We have one. The other ninety-nine must come
 from somewhere else.
 
+And the picture must not only look right, it must also be calm. Noise that a filter spreads out
+does not vanish, it becomes a faint patch several pixels wide. In the next frame the patch is
+elsewhere, and the wall seems to crawl. That is what we call **swim**. No single picture shows it.
+
 {{figure: figures/05-paths-filtered.png}}
 
     realtime_on_cpu assets/models/path_scene.gltf 0,1.4,1.5,0,-6 --size 640x360
@@ -35,13 +39,12 @@ A filter of this kind is called a *denoiser*. Ours follows the plan of SVGF
 
 **The running mean.** Frame n counts 1/n, so the first frames give an exact
 mean instead of a slow start. From 32 frames on, old ones fade. A longer memory brings
-nothing: with all 60 frames of a film in the mean, the patches on the walls of the
-passage swim by 2.93 steps of 255 instead of 2.90, and the error is the same.
+nothing, as the films below show.
 
 **Reading between pixels.** A moving camera makes the place in the previous
-picture fall between pixels. The mean of the four around it is a small blur,
-and a mean that is read again in every frame is blurred again in every frame.
-A curve through four by four pixels (Catmull-Rom) keeps edges.
+picture fall between pixels, and what is read there in every frame is blurred a
+little in every frame. The [same curve](01-motion-and-history.md#the-details) as in the
+upscaler, through four by four pixels, keeps edges.
 
 **Is it the same surface?** The place in the previous picture lies between
 four pixels. Each is asked: were you in the same plane, to within 1 % of the
@@ -61,11 +64,12 @@ roughness decides between the two places.
 **Old light.** After a lamp goes out, a mean over 32 frames still shows it. A
 second mean over six frames knows better but is noisy. No single pixel can
 tell a change from chance, but 25 together can. Where the two means differ by
-more than three standard errors, the slow one is brought to the level of the
-fast one. (Light that glides, from a lamp in the wind, never changes that quickly:
-[the past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md).)
+more than three [standard errors](../04-path-tracing/03-proving-it-right.md#the-details), the
+slow one is brought to the level of the
+fast one. (Light that glides, from a lamp in the wind, never changes that quickly.
+That case is left to [the past of moving things](../06-moving-worlds/02-the-past-of-moving-things.md).)
 
-**The à-trous filter.** Nine pixels are averaged, then nine with twice the
+**The à-trous filter** ("with holes"). Nine pixels are averaged, then nine with twice the
 distance, and so on. Four passes reach 15 pixels in every direction with 36
 reads; a square of that size would have 961. A neighbour counts less if it
 lies in another plane, faces another way, has another roughness, or differs
@@ -110,8 +114,8 @@ Every step can be switched off with `denoise_steps`:
 The test `denoiser_on_cpu` runs the shaders on a small calculated world whose
 light is known exactly, with noise of known size added. It checks the error,
 the mean, places without a past, a cut, light that changes, and input that
-is infinite, negative or no number at all. Six deliberate mistakes (64 to
-69) must show. The errors, in units of light:
+is infinite, negative or no number at all. Seven deliberate mistakes (64 to
+70) must show. The errors, in units of light:
 
 | | without | with |
 |---|---|---|
@@ -120,12 +124,13 @@ is infinite, negative or no number at all. Six deliberate mistakes (64 to
 | camera moving | 2.27 | 0.19 |
 | stripes in a moving mirror, without and with following them | 0.43 | 0.28 |
 | 8 frames after the light fell to a quarter, without and with looking for it | 2.98 | 1.71 |
-| input without noise | 0 | 0.0003 |
+| input without noise | 0 | 0.0005 |
 
 `realtime_cpu_first`, `_still`, `_moving` and `_jittered` do the same in the
 dyer's court against many paths of the same view. There, what does each step
 bring? Mean error over eleven cases (one first frame, five views after 32
-frames, five with a moving camera), in steps of 255; the truth itself still has a little noise:
+frames, five with a moving camera), in steps of 255; the truth itself still has a little noise.
+(Lamps were still found by chance when this table was made.)
 
 | | error |
 |---|---|
@@ -144,13 +149,31 @@ above shows what they are for.
 
 On the RTX 2000 Ada at 960x540: 1.67 ms in all, of it 0.40 for the history, 0.43
 for the repair, 0.57 for the four passes of the filter and 0.23 for the sun's
-shadows.
+shadows. Later chapters have added to it: at 1280x720 it now takes 4.53 ms in the passage and 3.41 in
+the [night lane](10-a-street-at-night.md).
 
-**Beside NVIDIA's network.** From 960x540 to 1920x1080, the whole frame takes
-6.0 ms with our denoiser and our upscaler, and 9.2 ms with [Ray
-Reconstruction](03-ray-reconstruction.md). The network's picture is better:
-with ours, dark floors lose the joints between their bricks, and light that
-comes from small lamps stays blotchy.
+**Is it calm?** A person who flew through the court said it looked "like when you are
+mildly hallucinating". We had judged single pictures, and there all was well. That is how we
+learned about swim.
+
+{{figure: figures/05-swim.png}}
+
+So from here on films are judged. The picture is averaged over blocks of 8×8 pixels, which
+removes fine grain and keeps patches. Swim, as a number, is how much a block changes from one
+frame to the next beyond what is right, in steps of 255. What is right can be
+known in two ways:
+
+- `tools/films/films.py` films a flight and calculates the correct picture of five
+  consecutive frames with 3000 paths per pixel. The change of the film minus the change of
+  the truth is swim, and `films.py map` draws where it is, as above. That needs the GPU, and
+  shows faults of every kind.
+- `realtime_on_cpu --noise` calculates the same film twice, with different random numbers.
+  What differs is noise. That needs no truth and no GPU, but a fault that both films share
+  stays unseen.
+
+The two give different numbers and are not to be compared with each other. In the film above
+swim is 4.66, with [lamps chosen on purpose](06-choosing-lamps.md) it is 2.90. A longer memory
+did not help: with all 60 frames of that film in the mean it was 2.93, and the error the same.
 
 To look at it: views 12 to 14 (filtered light), 15 (frames in the mean), 16
 (remaining noise), 17 (distance to what is mirrored).
@@ -218,35 +241,10 @@ is 0.15, 0.7 and 0.04 %.
 
 {{code: src/base/shaders/half_float.slang#round-to-half}}
 
-**Two kinds of light in one picture.** Wet ground beside puddles was too dark, up to 29 %
-where it was nearly smooth, and only with [mirrors that are looked
-through](07-mirrors.md). The paths were right, the filter over neighbours too: it
-never mixes a mirror with its surroundings. The fault was in the history. The image "specular light" means something else on a mirror: the
-light that falls on what is *seen in it*, without that thing's own glow. Of a
-bright window there is hardly any. A moving camera reads between four old pixels, and
-at the edge of a puddle some of them had been water. So darkness crept into the
-ground, a little in every frame. Now only pixels of the same kind count, also
-among the eight further out that the curve reads. In a ground full of small puddles
-2.7 % of all light had been missing, now 0.1 % is too much (`realtime_cpu_puddles_0`;
-71 mixes them again).
-
-{{code: src/base/shaders/denoise.slang#own-kind}}
-
 **Tuning on the wrong picture.** The first settings were chosen on pictures
 of 160x90 pixels. That is so coarse that neighbouring pixels of a wall show
 unrelated bumps, and every filter looked useless. Now the test looks through
 a long lens (`--fov 11`): few pixels, but as fine as in the real picture.
-
-**The wrong culprit.** A person flying through the court said it looked
-"like when you are mildly hallucinating". We had only looked at single
-pictures, where all was well. We found the water full of crawling specks,
-repaired it (*Looking through mirrors*) and thought that was it. It was not:
-the walls of the covered passage swam as well, and more visibly. Films
-compared with the reference put a number on it: 4.52 before the repair of the
-water, 4.66 after it. The filter was not at fault there. The light itself was
-found by chance, and aiming at lamps brought the number to 2.90 (*Choosing
-lamps*). So: ask where exactly somebody saw it, and film that place before
-and after.
 
 ## Further reading
 
