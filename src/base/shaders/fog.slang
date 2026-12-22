@@ -15,6 +15,7 @@
 import environment;
 import fog_medium;
 import gbuffer;
+import half_float;
 import random;
 import raytrace;
 import scene_data;
@@ -165,7 +166,7 @@ void cs_scatter(uint3 id : SV_DispatchThreadID)
         if (chance > 0 && !is_blocked(f, at, d)) light += f->sun_light.w * environment_light(f->environment, d) * (turned_here / chance);
     }
     // Whatever is no plain number ends here: a comparison with NaN is false.
-    to[pixel] = float4(select(light > 0, min(light, kMost), float3(0)), way.opacity);
+    to[pixel] = round_to_half(float4(select(light > 0, min(light, kMost), float3(0)), way.opacity));
 }
 // book-end: scatter
 
@@ -217,7 +218,7 @@ void cs_remember(uint3 id : SV_DispatchThreadID)
             mean = float4(lerp(sum.rgb / total, now.rgb, 1 / (frames + 1)), frames + 1);
         }
     }
-    to[pixel] = mean;
+    to[pixel] = round_to_half(mean);     // it is read again every frame: what is cut off would add up
 }
 // book-end: remember
 
@@ -242,7 +243,7 @@ void cs_blur(uint3 id : SV_DispatchThreadID)
             total += weight;
         }
     }
-    to[uint2(pixel)] = sum / total;       // the pixel itself always counts
+    to[uint2(pixel)] = round_to_half(sum / total);       // the pixel itself always counts
 }
 // book-end: blur
 
@@ -272,6 +273,6 @@ void cs_apply(uint3 id : SV_DispatchThreadID)
         total += weight;
     }
     const float4 lit = hdr[pixel];
-    hdr[pixel] = float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a);
+    hdr[pixel] = round_to_half(float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a));
 }
 // book-end: apply

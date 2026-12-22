@@ -326,6 +326,29 @@ double walking(uint32_t mistake, float step, uint32_t frames)
     return std::sqrt(rms / (kPicture.width * kPicture.height));
 }
 
+// What a mean over many frames shows, as a share of what the same rays show
+// without a mean: 1, unless light is lost each time the mean is stored.
+double kept_by_the_mean()
+{
+    const World w = beam_world();
+    const ViewRays v = view_of(kBeamPose, kPicture);
+    CpuGBuffer g = gbuffer_of(w, v);
+    double light[2] = {};
+    for (const bool remembers : {false, true}) {
+        FogSettings s = kBeamFog;
+        s.frames = remembers ? kMaxFogFrames : 1;
+        s.passes = 0;
+        CpuFog fog(kPicture, &w.box);
+        for (uint32_t f = 0; f < 400; ++f) {
+            CpuImage hdr = filled(kPicture, 0);
+            fog.draw(g, hdr, w.scene(), v, w.light, f, s);
+            if (f < 144) continue;                      // until then it still grows
+            for (const glm::vec4& p : hdr.pixels) light[remembers] += p.r;
+        }
+    }
+    return light[1] / light[0];
+}
+
 // How much a picture that stands still changes from one frame to the next, as
 // a share of its light.
 double restless(FogSettings s)
@@ -479,6 +502,8 @@ int main()
     const Error mean = beams(raw, 256, 256), one = beams(raw, 1, 1), calm = beams(kBeamFog, 64, 1);
     expect(mean.rms < 0.005 && mean.mean < 0.001, text("beams of up to %.2f, the mean of many frames: %.4f, all pixels together %.5f", mean.brightest, mean.rms, mean.mean));
     expect(calm.rms < 0.25 * one.rms, text("beams, one frame %.4f, with memory and blur %.4f", one.rms, calm.rms));
+    const double kept = kept_by_the_mean();
+    expect(std::abs(kept - 1) < 0.003, text("a mean of %u frames keeps %.2f %% of the light", kMaxFogFrames, 100 * kept));
     const double calm_change = restless(kBeamFog), raw_change = restless(raw);
     expect(calm_change < 0.02, text("a still picture changes by %.4f of its light per frame, unfiltered by %.4f", calm_change, raw_change));
     raw.mistake = 134;

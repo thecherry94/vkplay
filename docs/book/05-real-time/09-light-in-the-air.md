@@ -140,6 +140,7 @@ that consists of one box, and calculates the same light in another way: with
 | the same with memory and blur, one ray to the sun per frame | 0.015 off |
 | walking at 3 m/s and turning by 60° per second | 0.022 off |
 | a still picture | changes by 0.2 % of its light per frame |
+| a mean of 64 frames | keeps 100.00 % of the light |
 
 The beams in this test have a brightness of up to 0.62. Its picture has only
 64×36 pixels, so the blur is 15 to 30 times as wide there as in a real one;
@@ -175,6 +176,14 @@ cut, the pictures were identical all the same: nothing of the old picture was
 in view any more, so the memory rejected all of it by itself. A turn by 15
 degrees shows the mistake. Every deliberate mistake has to be seen failing
 once, or the test proves nothing.
+
+**Light lost in storage.** The first version kept its mean in 16-bit numbers
+without rounding. NVIDIA's GPUs cut off the digits that do not fit, a little
+each time, and a mean is stored again in every frame. The first tests did not
+see it, because their pictures rounded. With pictures that cut off as the GPU
+does, a mean of 64 frames kept 99.47 % of the light. Rounded before it is
+stored, it keeps all of it. The denoiser had the same mistake
+([Denoising](05-denoising.md)).
 
 **Three minutes for nothing.** The test took almost three minutes, and nearly
 all of that went into starting threads: eight for every pass over a picture of
