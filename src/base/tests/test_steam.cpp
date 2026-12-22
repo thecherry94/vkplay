@@ -1,0 +1,301 @@
+// Tests the steam (base/steam.h) without a GPU, in the world of air_world.h.
+// How dense it is, is written down here a second time, in double precision, and
+// added up in many small steps; the shader takes 16.
+// Every deliberate mistake must be noticed by the test it is listed with.
+#include "base/tests/air_world.h"
+#include "base/tests/steam_on_cpu.h"
+
+#include <limits>
+
+namespace {
+
+constexpr VkExtent2D kPicture = {64, 36};
+
+// ---- The same steam, written a second time -----------------------------------------
+
+double corner(int64_t x, int64_t y, int64_t z)
+{
+    uint32_t h = static_cast<uint32_t>(x) * 0x8da6b343u + static_cast<uint32_t>(((y % 128) + 128) % 128) * 0xd8163841u + static_cast<uint32_t>(z) * 0xcb1ab31fu;
+    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12)) * 0x297a2d39u;
+    return ((h ^ (h >> 15)) >> 8) / 16777216.0;
+}
+double smooth(double t) { return t * t * (3 - 2 * t); }
+double noise(dvec3 p)
+{
+    const dvec3 low = glm::floor(p), part = p - low;
+    double sum = 0;
+    for (int i = 0; i < 8; ++i) {
+        const int o[3] = {i & 1, i >> 1 & 1, i >> 2};
+        double weight = 1;
+        for (int k = 0; k < 3; ++k) weight *= o[k] ? smooth(part[k]) : 1 - smooth(part[k]);
+        sum += weight * corner(int64_t(low.x) + o[0], int64_t(low.y) + o[1], int64_t(low.z) + o[2]);
+    }
+    return sum;
+}
+double density(const Plume& p, double billows, double clock, dvec3 at)
+{
+    const dvec3 base(p.base), d = at - base;
+    const double r = p.radius, up = d.y / p.height;
+    if (up <= 0 || up >= 1) return 0;
+    const double size = 1.1f * p.radius, risen = (d.y - p.speed * clock) / size;
+    const dvec2 swing = dvec2(noise({0.5, 0.5 * risen, base.x + 40.5}), noise({20.5, 0.5 * risen, base.z + 40.5})) * 2.0 - 1.0;
+    const double wide = r * (1 + 2 * up), x = d.x - swing.x * 1.2 * r * up * billows, z = d.z - swing.y * 1.2 * r * up * billows;
+    const double edge = 1 - (x * x + z * z) / (wide * wide);
+    if (edge <= 0) return 0;
+    const double column = edge * edge * smooth(std::min(up / 0.1, 1.0)) * (1 - up) * r / wide;
+    const dvec3 q = {d.x / size + base.x + 11.3, risen, d.z / size + base.z + 7.7};
+    const double torn = 2 * smooth(std::clamp((0.65 * noise(q) + 0.35 * noise(2.0 * q + dvec3(5.2, 0, 3.1)) - 0.25) / 0.5, 0.0, 1.0));
+    return p.density * column * (1 + billows * (torn - 1));
+}
+
+// Fog and steam along a line; the light of both comes from `arriving`.
+struct Air {
+    std::vector<Plume> plumes;
+    double billows = 1, clock = 0;
+    FogSettings fog;            // density 0: none
+};
+Seen through_air(const Air& a, dvec3 from, dvec3 d, double length, const std::function<dvec3(dvec3)>& arriving, int steps = 3000)
+{
+    Seen out;
+    length = std::min(length, 20.0);        // behind that there is nothing in these tests
+    double depth = 0;
+    const double step = length / steps;
+    for (int i = 0; i < steps; ++i) {
+        const dvec3 p = from + d * ((i + 0.5) * step);
+        double here = a.fog.density * std::exp(-p.y / a.fog.height);
+        for (const Plume& plume : a.plumes) here += density(plume, a.billows, a.clock, p);
+        if (here == 0) continue;
+        out.light += arriving(p) * (std::exp(-depth) * (1 - std::exp(-here * step)));
+        depth += here * step;
+    }
+    out.clear = std::exp(-depth);
+    return out;
+}
+
+// ---- Pictures ------------------------------------------------------------------------
+
+const std::vector<Plume> kPot = {{.base = {0, 1, 0}, .radius = 0.15f, .height = 1.4f, .density = 6, .speed = 0.4f}};
+
+// A wall behind everything, so that there is an end to the fog.
+World walled()
+{
+    World w;
+    w.distance = [](dvec3 p, dvec3 d) { return d.z < 0 ? (-3 - p.z) / d.z : 1e9; };
+    return w;
+}
+
+struct Shot {
+    World world;
+    CameraPose pose = {.position = {0, 1.6f, 2.6f}, .fov_y = 40};
+    Air air = {.plumes = kPot};
+    float surface = 1;
+    uint32_t frames = 1;
+    uint32_t mistake = 0;
+};
+CpuImage draw(const Shot& s, CpuSteam& steam, uint32_t first = 0)
+{
+    const ViewRays v = view_of(s.pose, kPicture);
+    CpuGBuffer g = gbuffer_of(s.world, v);
+    CpuFog fog(kPicture, &s.world.box);
+    FogSettings settings = s.air.fog;
+    settings.mistake = s.mistake;
+    CpuImage hdr;
+    for (uint32_t f = 0; f < s.frames; ++f) {
+        hdr = filled(kPicture, s.surface);
+        if (settings.density > 0) fog.draw(g, hdr, s.world.scene(), v, s.world.light, first + f, settings);
+        steam.draw(g, hdr, fog.light(), s.world.scene(), v, s.world.light, first + f, s.air.clock, s.air.plumes,
+                   {.amount = 1, .frames = 1024, .billows = float(s.air.billows)}, settings);
+    }
+    return hdr;
+}
+Error off(const Shot& s, const std::function<std::function<dvec3(dvec3)>(dvec3)>& arriving, uint32_t step = 1)
+{
+    CpuSteam steam(&s.world.box);
+    const CpuImage picture = draw(s, steam);
+    const ViewRays v = view_of(s.pose, kPicture);
+    Error e;
+    dvec3 together(0);
+    double count = 0, light = 0;
+    for (uint32_t y = 0; y < kPicture.height; y += step) {
+        for (uint32_t x = 0; x < kPicture.width; x += step) {
+            const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+            const Seen right = through_air(s.air, dvec3(v.camera), d, seen(s.world, v, ray), arriving(d), step == 1 ? 3000 : 400);
+            const dvec3 wrong = dvec3(picture.pixels[size_t{y} * kPicture.width + x]) - (right.light + right.clear * double(s.surface)), a = glm::abs(wrong);
+            const double most = std::max({a.r, a.g, a.b});
+            if (!(most <= e.worst)) e.worst = most;     // NaN too
+            e.rms += most * most;
+            e.brightest = std::max({e.brightest, right.light.r, right.light.g, right.light.b});
+            together += wrong;
+            light += right.light.r;
+            count += 1;
+        }
+    }
+    e.rms = std::sqrt(e.rms / count);
+    e.mean = std::abs(together.r) / std::max(light, 1e-9);      // here as a share of the light
+    return e;
+}
+const auto kDark = [](dvec3) { return no_light; };
+
+// ---- What hides --------------------------------------------------------------------------
+
+void hides()
+{
+    // A calm column, crossed level through its middle, has a formula: the
+    // integral of (1 - x^2)^2 from -1 to 1 is 16/15, and what the column gains in
+    // width it loses in density.
+    const Plume& p = kPot[0];
+    const Air calm = {.plumes = kPot, .billows = 0};
+    const double height = 0.5, formula = std::exp(-p.density * (1 - height) * p.radius * 16 / 15);
+    const dvec3 from = {0, p.base.y + height * p.height, 3};
+    const double steps = through_air(calm, from, {0, 0, -1}, 10, no_light, 20000).clear;
+    expect(std::abs(steps - formula) < 1e-4, text("the reference itself: %.5f gets through, by the formula %.5f", steps, formula));
+    Shot level = {.pose = {.position = glm::vec3(from), .fov_y = 0.5f}, .air = calm};
+    CpuSteam steam(&level.world.box);
+    const double middle = draw(level, steam).pixels[18 * 64 + 32].r;
+    expect(std::abs(middle - formula) < 0.002, text("a calm column through its middle: %.5f", middle));
+
+    double worst = 0, rms = 0;
+    const CameraPose poses[] = {{.position = {0, 1.6f, 2.6f}, .fov_y = 40}, {.position = {0.05f, 3.2f, 0.1f}, .pitch = -85, .fov_y = 60},
+                                {.position = {0.1f, 0.2f, 0.4f}, .pitch = 70, .fov_y = 80}, {.position = {0, 1.7f, 0.05f}, .yaw = 30, .fov_y = 90},
+                                {.position = {-1, 2.6f, 1}, .yaw = -45, .pitch = -35}};
+    for (const CameraPose& pose : poses) {
+        for (const double clock : {0.0, 7.31, 1e6 + 0.37}) {
+            const Error e = off({.pose = pose, .air = {.plumes = kPot, .clock = clock}}, kDark);
+            worst = std::max(worst, e.worst);
+            rms = std::max(rms, e.rms);
+        }
+    }
+    expect(rms < 0.006 && worst < 0.05, text("billows from five sides, at three moments: off by %.4f (rms), %.4f at most", rms, worst));
+    const Error stands = off({.air = {.plumes = kPot, .clock = 7.31}, .mistake = 153}, kDark);
+    expect(stands.rms > 3 * rms, text("billows that do not rise (153): %.4f", stands.rms));
+
+    // Several, one behind the other, given in the wrong order; and a wall in the last.
+    std::vector<Plume> row;
+    for (const float z : {0.0f, -1.5f, 0.8f}) row.push_back({{0.05f * z, 1, z}, 0.15f, 1.4f, 5, 0.3f});
+    Shot wall = {.air = {.plumes = row, .clock = 3}};
+    wall.world.distance = [](dvec3 p, dvec3 d) { return d.z < 0 ? (-1.5 - p.z) / d.z : 1e9; };
+    const Error behind = off(wall, kDark);
+    wall.mistake = 151;
+    const Error through = off(wall, kDark);
+    expect(behind.rms < 0.01, text("three in a row, a wall in the last: %.4f", behind.rms));
+    expect(through.worst > 5 * behind.rms && through.rms > 2 * behind.rms, text("steam seen through a wall (151): %.4f, at most %.3f", through.rms, through.worst));
+}
+
+// ---- What shines ----------------------------------------------------------------------------
+
+void shines()
+{
+    // White steam, and fog, in white light: nothing may be seen.
+    Shot white = {.world = walled(), .air = {.plumes = kPot, .fog = {.density = 0.08f, .height = 5, .frames = 64, .passes = 0}}, .frames = 200};
+    white.world.sky = uniform_sky();
+    const auto one = [](dvec3) { return [](dvec3) { return dvec3(1); }; };
+    Shot alone = white;
+    alone.air.fog.density = 0;
+    const Error steam_only = off(alone, one, 2);
+    expect(steam_only.rms < 0.005, text("white steam in white light: off by %.4f", steam_only.rms));
+    const Error invisible = off(white, one, 2);
+    expect(invisible.rms < 0.01, text("white steam in white fog and light: off by %.4f", invisible.rms));
+
+    // Sun from the side; a box throws its shadow over half of the plume and of the fog.
+    Shot sun = {.world = walled(), .air = {.plumes = kPot, .clock = 2, .fog = {.density = 0.15f, .height = 20, .forward = 0.4f, .frames = 64, .passes = 0}}, .surface = 0.2f, .frames = 100};
+    sun.world.light.to_sun = glm::vec4(glm::normalize(glm::vec3(1, 0.2f, 0.3f)), 0);
+    sun.world.light.sun_light = {3, 2, 1, 0};
+    const auto lit = [&](dvec3 d) { return sun_in(sun.world, sun.air.fog, d); };
+    const Error open = off(sun, lit, 2);
+    expect(open.rms < 0.01, text("steam and fog in the sun, light up to %.2f: off by %.4f", open.brightest, open.rms));
+    sun.world.box = {glm::vec4(1, 0, -3, 0), glm::vec4(1.5f, 2.0f, 3, 0)};
+    const Error shade = off(sun, lit, 2);
+    expect(shade.rms < 0.005, text("half in the shade: off by %.4f", shade.rms));
+    // Thick fog in the shade in front of steam in the sun: there it matters
+    // what lies before what.
+    sun.world.box = {glm::vec4(1, 0, 0.9f, 0), glm::vec4(1.5f, 4.0f, 3, 0)};
+    sun.air.fog.density = 0.5f;
+    const Error behind = off(sun, lit, 2);
+    sun.mistake = 152;
+    const Error forgotten = off(sun, lit, 2);
+    expect(behind.rms < 0.01, text("behind fog in the shade, light up to %.3f: off by %.4f", behind.brightest, behind.rms));
+    expect(forgotten.rms > 3 * behind.rms, text("the fog in front of it forgotten (152): %.4f", forgotten.rms));
+
+    // Two lamps and a board, as for the fog.
+    static const World lamps = lamp_world();
+    const std::vector<Plume> between = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}};
+    Shot neon = {.world = lamps, .pose = {.position = {0, 1.7f, -2}, .fov_y = 40}, .air = {.plumes = between, .clock = 1, .fog = {.forward = 0.5f}}, .surface = 0, .frames = 300};
+    const Error glow = off(neon, [&](dvec3 d) { return lamps_in(lamps, neon.air.fog, d); }, 2);
+    expect(glow.mean < 0.02 && glow.rms < 0.08 * glow.brightest,
+           text("lit by lamps, up to %.4f: off by %.5f, all pixels together by %.2f %%", glow.brightest, glow.rms, 100 * glow.mean));
+}
+
+// The light is kept in the world: a camera that turns or cuts away finds it
+// as it was; after a cut it starts again.
+void remembers()
+{
+    static const World lamps = lamp_world();
+    Shot neon = {.world = lamps, .pose = {.position = {0, 1.7f, -2}, .fov_y = 40},
+                 .air = {.plumes = {{{0.3f, 0.6f, -6.5f}, 0.15f, 1.8f, 6, 0.5f}}, .clock = 1}, .surface = 0, .frames = 100};
+    CpuSteam steam(&lamps.box);
+    (void)draw(neon, steam);
+    neon.frames = 1;
+    const CpuImage before = draw(neon, steam, 100), after = draw(neon, steam, 101);
+    double change = 0, light = 0;
+    for (size_t i = 0; i < before.pixels.size(); ++i) {
+        change += std::pow(before.pixels[i].r - after.pixels[i].r, 2);
+        light += std::pow(after.pixels[i].r, 2);
+    }
+    expect(std::sqrt(change / light) < 0.02, text("held still, it changes by %.4f of its light per frame", std::sqrt(change / light)));
+    CpuSteam fresh(&lamps.box);
+    const CpuImage cut = draw(neon, steam, 0), first = draw(neon, fresh, 0);
+    expect(cut.pixels == first.pixels, "after a cut nothing is left of the light from before");
+}
+
+// ---- Harmless whatever comes ------------------------------------------------------------------
+
+void bounds()
+{
+    std::vector<Plume> read;
+    uint32_t line = 0;
+    expect(parse_plumes("# steam\n0 1 2  0.1 1 5 0.4 # a pot\r\n\n-3,1.25,-4,0.2,2,3,0\n", read, line) && read.size() == 2 && read[1].base.x == -3 && read[1].speed == 0,
+           "a file with two plumes");
+    expect(parse_plumes("", read, line) && read.empty(), "an empty file");
+    read = kPot;
+    std::string many;
+    for (int i = 0; i < 9; ++i) many += "0 0 0 1 1 1 1\n";
+    for (const std::string& bad : {std::string("0 1 2 0.1 1 5"), std::string("0 1 2 0.1 1 5 0.4 7"), std::string("\n0 1 2 0.1 one 5 0.4"), std::string("0 1 2 0 1 5 0.4"),
+                                   std::string("nan 1 2 0.1 1 5 0.4"), std::string("0 1 2 0.1 1 -5 0.4"), std::string("0 1 2 0.1 1 inf 0.4"), std::string("1e9 1 2 0.1 1 5 0.4"), many}) {
+        if (!parse_plumes(bad, read, line) && line > 0 && read.size() == 1) continue;
+        expect(false, "not noticed: " + bad.substr(0, 40));
+    }
+
+    constexpr float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    bool plain = true;
+    const Plume shapes[] = {{{0, 1, 0}, 0.01f, 100, 1000, 20}, {{0, -50, 0}, 10, 100, 1000, 0}, {{1e5f, 1e5f, 1e5f}, 1, 1, 1, 1}, {{0, 1.6f, 0}, 10, 0.05f, 5, 1}};
+    for (const Plume& shape : shapes) {
+        for (const CameraPose& pose : {CameraPose{.position = {0, 1.6f, 0}}, {.position = {0, 1.6f, 0}, .pitch = 90}, {.position = {0, 0, 0}, .pitch = -90}, {.position = {5, 1.62f, 0}, .yaw = 90}}) {
+            for (const float amount : {1.0f, inf, nan, -1.0f}) {
+                World w;
+                w.sky = uniform_sky();
+                w.light.sun_light = {5, 5, 5, 1};
+                const ViewRays v = view_of(pose, {17, 9});
+                CpuGBuffer g = gbuffer_of(w, v);
+                CpuSteam steam(&w.box);
+                CpuImage hdr = filled({17, 9}, 0.5f);
+                steam.draw(g, hdr, nullptr, w.scene(), v, w.light, 0, 1e9, std::vector<Plume>(8, shape), {.amount = amount}, {.lamps = 1000});
+                for (const glm::vec4& c : hdr.pixels) plain = plain && c.r >= 0 && c.r < 100 && c.g >= 0 && c.b >= 0;
+            }
+        }
+    }
+    expect(plain, "tall, wide, flat, far away, from inside, straight up and down, damaged amounts");
+}
+
+}   // namespace
+
+int main()
+{
+    hides();
+    shines();
+    remembers();
+    bounds();
+    expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
+    std::printf("%s\n", g_failures == 0 ? "steam ok" : "steam WRONG");
+    return g_failures == 0 ? 0 : 1;
+}
