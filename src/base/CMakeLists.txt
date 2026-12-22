@@ -22,6 +22,7 @@ add_library(vkplay_base STATIC
     model.cpp
     model_data.cpp
     options.cpp
+    pathtracer.cpp
     pipeline.cpp
     platform.cpp
     presenter.cpp
@@ -75,8 +76,12 @@ add_executable(test_accel_plan tests/test_accel_plan.cpp)
 target_link_libraries(test_accel_plan PRIVATE vkplay_base)
 add_test(NAME accel_plan COMMAND test_accel_plan)
 
+add_executable(test_path_plan tests/test_path_plan.cpp)
+target_link_libraries(test_path_plan PRIVATE vkplay_base)
+add_test(NAME path_plan COMMAND test_path_plan)
+
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

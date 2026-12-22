@@ -247,9 +247,10 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
 // --screenshot: a fixed number of frames with a fixed time step, no window.
 bool run_headless(App& app)
 {
-    log_info("rendering {} frame(s) without a window", app.options.frames);
+    const uint32_t frames = std::max(app.options.frames, app.scene.least_frames());
+    log_info("rendering {} frame(s) without a window", frames);
     const float dt = static_cast<float>(kFixedTimeStep);
-    const bool ok = headless_run(app.gpu, app.options.frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
+    const bool ok = headless_run(app.gpu, frames, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
         gpu_timers_begin_frame(app.timers, cmd, slot);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);

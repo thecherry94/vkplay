@@ -1,0 +1,269 @@
+// Test tool: the path tracer's own shader (shaders/pathtrace.slang),
+// translated to C++ by slangc and run on the CPU. Only following a ray and
+// reading a texture are done another way (cpu/raytrace.slang).
+//   path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...
+// Takes the model scene's settings that concern the path tracer and writes
+// what --set renderer=1 --set tonemapper=2 --screenshot does. Needs no GPU:
+// for finding mistakes in the shader before a GPU runs it, and afterwards for
+// telling mistakes of the shader from those of its surroundings.
+#include "base/camera.h"
+#include "base/image_io.h"
+#include "base/model.h"
+#include "base/pathtracer.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <thread>
+#include <vector>
+
+// What slangc generates for an entry point, see base/tests/probe.h.
+struct CpuGroups {
+    uint32_t first[3], end[3];
+};
+extern "C" void cs_trace(CpuGroups* groups, void* entry_parameters, void* globals);
+
+namespace {
+
+// Must match cpu/raytrace.slang.
+struct CpuTriangle {
+    glm::vec4 corner, edge1, edge2;
+    glm::uvec4 ids;
+};
+struct CpuNode {
+    glm::vec4 lo, hi;
+    glm::uvec4 content;
+};
+struct CpuTexture {
+    const glm::vec4* texels;
+    glm::uvec4 size;
+};
+struct CpuScene {
+    const CpuNode* nodes;
+    const CpuTriangle* triangles;
+    const CpuTexture* textures;
+};
+
+// Must match Push in pathtrace.slang.
+struct Push {
+    const PathFrame* frame;
+    uint32_t first_row, row_count, sample;
+};
+
+// The interface generated code reaches images through (IRWTexture in
+// slangc's C++ prelude): of its functions, in this order, only the last is
+// called.
+struct CpuImage {
+    virtual void get_dimensions() {}
+    virtual void load() {}
+    virtual void sample() {}
+    virtual void sample_level() {}
+    virtual void* ref_at(const uint32_t* at) { return &pixels[static_cast<size_t>(at[1]) * width + at[0]]; }
+    virtual ~CpuImage() = default;
+    uint32_t width = 0;
+    std::vector<glm::vec4> pixels;
+};
+
+// Everything the shader declares outside its functions, in its order.
+struct Globals {
+    const Push* push;
+    void* world;
+    CpuImage* sum;
+    CpuImage* hdr;
+    void* gbuffer_images[5];
+    const CpuScene* scene;
+};
+
+struct Scene {
+    ModelData data;
+    std::vector<GpuMaterial> materials;
+    std::vector<GpuInstance> instances;
+    std::vector<CpuTriangle> triangles;
+    std::vector<CpuNode> nodes;
+    std::vector<std::vector<glm::vec4>> texels;
+    std::vector<CpuTexture> textures;
+};
+
+// A tree of boxes: triangles sorted along the longest side, halved.
+uint32_t build(Scene& scene, uint32_t first, uint32_t count)
+{
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    const auto corner = [](const CpuTriangle& t, int i) {
+        return glm::vec3(t.corner) + (i == 1 ? glm::vec3(t.edge1) : i == 2 ? glm::vec3(t.edge2) : glm::vec3(0));
+    };
+    for (uint32_t i = first; i < first + count; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            lo = glm::min(lo, corner(scene.triangles[i], c));
+            hi = glm::max(hi, corner(scene.triangles[i], c));
+        }
+    }
+    const glm::vec3 size = hi - lo;
+    const float margin = 1e-5f * std::max({std::abs(lo.x), std::abs(lo.y), std::abs(lo.z), std::abs(hi.x), std::abs(hi.y), std::abs(hi.z), 1.0f});
+    const uint32_t number = static_cast<uint32_t>(scene.nodes.size());
+    scene.nodes.push_back({glm::vec4(lo - margin, 0), glm::vec4(hi + margin, 0), {first, count, 0, 0}});
+    if (count <= 4) return number;
+    const int axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2);
+    const auto begin = scene.triangles.begin() + first;
+    std::nth_element(begin, begin + count / 2, begin + count, [&](const CpuTriangle& a, const CpuTriangle& b) {
+        return 3 * a.corner[axis] + a.edge1[axis] + a.edge2[axis] < 3 * b.corner[axis] + b.edge1[axis] + b.edge2[axis];
+    });
+    const uint32_t left = build(scene, first, count / 2), right = build(scene, first + count / 2, count - count / 2);
+    scene.nodes[number].content = {left, 0, right, 0};
+    return number;
+}
+
+float linear(uint8_t stored, bool srgb)
+{
+    const float s = static_cast<float>(stored) / 255.0f;
+    if (!srgb) return s;
+    return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+}
+
+bool load(const char* file, Scene& scene)
+{
+    if (!model_load(file, scene.data)) return false;
+    const ModelData& data = scene.data;
+    std::vector<uint32_t> numbers;
+    scene.texels.push_back({glm::vec4(1)});
+    std::vector<glm::uvec4> sizes = {{1, 1, 1, 0}};
+    for (const TextureData& t : data.textures) {
+        std::vector<glm::vec4> texels(static_cast<size_t>(t.width) * t.height);
+        for (size_t i = 0; i < texels.size(); ++i) {
+            const uint8_t* p = &t.rgba[4 * i];
+            texels[i] = {linear(p[0], t.srgb), linear(p[1], t.srgb), linear(p[2], t.srgb), linear(p[3], false)};
+        }
+        const auto mode = [](SamplerDesc::Wrap wrap) { return static_cast<uint32_t>(wrap); };
+        numbers.push_back(static_cast<uint32_t>(sizes.size()));
+        sizes.push_back({t.width, t.height, t.sampler.nearest ? 1 : 0, mode(t.sampler.u) + 4 * mode(t.sampler.v)});
+        scene.texels.push_back(std::move(texels));
+    }
+    for (size_t i = 0; i < sizes.size(); ++i) scene.textures.push_back({scene.texels[i].data(), sizes[i]});
+
+    scene.materials = gpu_materials(data, numbers);
+    for (const Instance& instance : data.instances) {
+        const Primitive& p = data.primitives[instance.primitive];
+        const uint32_t number = static_cast<uint32_t>(scene.instances.size());
+        scene.instances.push_back(gpu_instance(data, instance));
+        for (uint32_t i = 0; i < p.index_count / 3; ++i) {
+            glm::vec3 c[3];
+            for (uint32_t k = 0; k < 3; ++k) {
+                c[k] = instance.world * glm::vec4(data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + k]].position, 1.0f);
+            }
+            scene.triangles.push_back({glm::vec4(c[0], 0), glm::vec4(c[1] - c[0], 0), glm::vec4(c[2] - c[0], 0),
+                                       {number, i, scene.instances.back().geometry.w, 0}});
+        }
+    }
+    if (scene.triangles.empty()) return false;
+    build(scene, 0, static_cast<uint32_t>(scene.triangles.size()));
+    return true;
+}
+
+template <typename T>
+VkDeviceAddress address(const std::vector<T>& items)
+{
+    return reinterpret_cast<VkDeviceAddress>(items.data());
+}
+
+int usage()
+{
+    std::printf("usage: path_on_cpu <model.gltf> <x,y,z,yaw,pitch> <out.png> [--size WxH] [--set name=value]...\n");
+    return 2;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    // The model scene's defaults.
+    std::map<std::string, float> set = {
+        {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
+        {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
+        {"sun_elevation", 36.39f}, {"exposure", 0.0f}};
+    CameraPose pose;
+    if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
+    VkExtent2D extent = {320, 180};
+    for (int i = 4; i < argc; i += 2) {
+        const std::string option = argv[i];
+        char name[32] = {}, end = 0;
+        float value = 0;
+        if (i + 1 == argc) return usage();
+        if (option == "--size") {
+            if (std::sscanf(argv[i + 1], "%ux%u%c", &extent.width, &extent.height, &end) != 2 || extent.width - 1 > 8191 ||
+                extent.height - 1 > 8191) {
+                return usage();
+            }
+        } else if (option != "--set" || std::sscanf(argv[i + 1], "%31[a-z_]=%f%c", name, &value, &end) != 2 || !set.contains(name) ||
+                   !(value >= -1e6f && value <= 1e6f)) {
+            return usage();
+        } else {
+            set[name] = value;
+        }
+    }
+    static Scene scene;
+    if (!load(argv[1], scene)) return 1;
+
+    const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
+    const glm::mat4 view = camera_view(pose);
+    const glm::mat4 proj = camera_projection(pose.fov_y, static_cast<float>(extent.width) / static_cast<float>(extent.height));
+    const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
+    PathFrame frame = {
+        .view = view_rays(view, proj, pose.position, extent),
+        .light = {.to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation), std::cos(azimuth) * std::cos(elevation),
+                             std::tan(glm::radians(set["sun_size"]) * 0.5f)},
+                  .sun_light = glm::vec4(glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])},
+        .options = {count("bounces"), count("seed"), count("break"), count("furnace")},
+        .limits = {set["clamp"], 0, 0, 0},
+        .vertices = address(scene.data.vertices),
+        .indices = address(scene.data.indices),
+        .instances = address(scene.instances),
+        .materials = address(scene.materials),
+    };
+    const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data()};
+    CpuImage sum;
+    sum.width = extent.width;
+    sum.pixels.resize(static_cast<size_t>(extent.width) * extent.height);
+
+    // Rows of 8 pixels to whichever thread is free.
+    const uint32_t samples = std::max(count("samples"), 1u);
+    std::atomic<uint32_t> next = 0, dropped = 0;
+    const auto work = [&] {
+        PathFrame mine = frame;
+        uint32_t counters[2] = {};
+        mine.counters = reinterpret_cast<VkDeviceAddress>(counters);
+        for (uint32_t row = next++; row * 8 < extent.height; row = next++) {
+            for (uint32_t sample = 0; sample < samples; ++sample) {
+                const Push push = {&mine, row * 8, std::min(8u, extent.height - row * 8), sample};
+                Globals globals = {&push, nullptr, &sum, nullptr, {}, &cpu_scene};
+                CpuGroups groups = {{0, 0, 0}, {(extent.width + 7) / 8, 1, 1}};
+                cs_trace(&groups, nullptr, &globals);
+            }
+        }
+        dropped += counters[0];
+    };
+    std::vector<std::thread> threads;
+    for (uint32_t i = 0; i < std::clamp(std::thread::hardware_concurrency(), 1u, 6u); ++i) threads.emplace_back(work);
+    for (std::thread& t : threads) t.join();
+
+    std::vector<uint8_t> rgba;
+    glm::dvec3 total(0);
+    for (const glm::vec4& p : sum.pixels) {
+        const glm::vec3 mean = p.a > 0 ? glm::vec3(p) / p.a : glm::vec3(0);
+        total += glm::dvec3(mean);
+        for (int c = 0; c < 3; ++c) {
+            const float x = std::clamp(mean[c] * std::exp2(set["exposure"]), 0.0f, 1.0f);
+            const float s = x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1 / 2.4f) - 0.055f;
+            rgba.push_back(static_cast<uint8_t>(s * 255.0f + 0.5f));
+        }
+        rgba.push_back(255);
+    }
+    total /= static_cast<double>(sum.pixels.size());
+    std::printf("path tracer on the CPU: %u samples per pixel, %u paths dropped, mean light %.5f %.5f %.5f\n", samples,
+                dropped.load(), total.x, total.y, total.z);
+    if (!write_png(argv[3], extent.width, extent.height, rgba.data())) return 1;
+    std::printf("wrote %s\n", argv[3]);
+    return 0;
+}

@@ -46,12 +46,9 @@ bool is_mirrored(const glm::mat4& world)
     return glm::determinant(glm::mat3(world)) < 0.0f;
 }
 
-bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out)
+std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers)
 {
-    std::vector<uint32_t> numbers;
-    if (!upload_textures(gpu, data, table, out, numbers)) return false;
     const auto number = [&](int texture) { return texture < 0 ? 0u : numbers[static_cast<size_t>(texture)]; };
-
     std::vector<GpuMaterial> materials;
     for (const MaterialData& m : data.materials) {
         materials.push_back({
@@ -62,22 +59,38 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
             .more = {number(m.tex_emissive), 0, 0, 0},
         });
     }
+    return materials;
+}
+
+GpuInstance gpu_instance(const ModelData& data, const Instance& instance)
+{
+    const Primitive& p = data.primitives[instance.primitive];
+    const MaterialData& material = data.materials[p.material];
+    const glm::mat3 linear(instance.world);
+    const bool mirrored = is_mirrored(instance.world);
+    // The cofactor matrix: the inverse transpose times the determinant.
+    // The shader normalises, so the factor does not matter, only its
+    // sign; and unlike the inverse it exists for an object flattened to
+    // a plane.
+    const float sign = mirrored ? -1.0f : 1.0f;
+    const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
+                           glm::cross(linear[0], linear[1]) * sign);
+    const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
+                           (mirrored ? kInstanceMirrored : 0u);
+    return {instance.world, glm::mat4(normal), {p.first_index, p.first_vertex, p.material, flags}};
+}
+
+bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& out)
+{
+    std::vector<uint32_t> numbers;
+    if (!upload_textures(gpu, data, table, out, numbers)) return false;
+    const std::vector<GpuMaterial> materials = gpu_materials(data, numbers);
 
     std::vector<GpuInstance> instances;
     out.min = glm::vec3(1e30f);
     out.max = glm::vec3(-1e30f);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
-        const glm::mat3 linear(instance.world);
-        const bool mirrored = is_mirrored(instance.world);
-        // The cofactor matrix: the inverse transpose times the determinant.
-        // The shader normalises, so the factor does not matter, only its
-        // sign; and unlike the inverse it exists for an object flattened to
-        // a plane.
-        const float sign = mirrored ? -1.0f : 1.0f;
-        const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
-                               glm::cross(linear[0], linear[1]) * sign);
-
         ModelDraw draw = {
             .first_index = p.first_index,
             .index_count = p.index_count,
@@ -86,7 +99,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
             .material = p.material,
             .masked = data.materials[p.material].alpha_mask,
             .double_sided = data.materials[p.material].double_sided,
-            .mirrored = mirrored,
+            .mirrored = is_mirrored(instance.world),
             .min = glm::vec3(1e30f),
             .max = glm::vec3(-1e30f),
         };
@@ -100,9 +113,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
         out.draws.push_back(draw);
-        const uint32_t flags = (draw.masked ? kInstanceMasked : 0u) | (draw.double_sided ? kInstanceDoubleSided : 0u) |
-                               (mirrored ? kInstanceMirrored : 0u);
-        instances.push_back({instance.world, glm::mat4(normal), {p.first_index, p.first_vertex, p.material, flags}});
+        instances.push_back(gpu_instance(data, instance));
     }
     std::stable_partition(out.draws.begin(), out.draws.end(), [](const ModelDraw& d) { return !d.masked; });
 

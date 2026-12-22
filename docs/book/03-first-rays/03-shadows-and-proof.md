@@ -109,6 +109,10 @@ are there for the tests:
 
 {{code: src/scenes/model/lighting.slang#sun-direction}}
 
+{{code: src/base/shaders/sun_ray.slang#towards-sun}}
+
+{{code: src/base/shaders/sun_ray.slang#leaving-a-surface}}
+
 {{code: src/scenes/model/lighting.slang#sun-visibility}}
 
 The ray itself is `ray_blocked`, shown in the chapter on acceleration

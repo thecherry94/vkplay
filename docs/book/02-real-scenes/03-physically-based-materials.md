@@ -61,13 +61,18 @@ Roughness is also held at 0.045 or above.
 
 {{code: src/base/shaders/pbr.slang#brdf}}
 
+Both renderers, the one with the G-buffer and the path tracer, use this one
+module.
+
 ## Checking it
 
-The test `gpu_pbr` runs the module on the GPU. 3844 combinations
+The test `gpu_pbr` runs the module on the GPU, and `pbr_on_cpu` runs the
+same file without one: the shader compiler can also write C++. 3844 combinations
 of directions, roughness and metalness, half of them on a tilted
 surface, are compared with formulas
 written separately in C++ in double precision: the largest relative
-difference is 10⁻⁵. Swapping light and viewer changes at most 5·10⁻⁶.
+difference is 1.2·10⁻⁵, beyond what the fitted polynomial is allowed to be
+off. Swapping light and viewer changes at most 5·10⁻⁶.
 
 The furnace, for a white surface; 1.000 is "returns exactly what it
 receives". Columns are the cosine of the viewing angle, from grazing to
@@ -76,18 +81,35 @@ straight on:
 | | 0.1 | 0.3 | 0.6 | 1.0 |
 |---|---|---|---|---|
 | non-metal, roughness 0.10 | 0.988 | 1.000 | 1.000 | 1.000 |
-| non-metal, roughness 0.50 | 0.563 | 0.895 | 0.996 | 0.997 |
-| non-metal, roughness 1.00 | 0.446 | 0.829 | 0.968 | 0.972 |
+| non-metal, roughness 0.50 | 0.564 | 0.896 | 0.996 | 0.997 |
+| non-metal, roughness 1.00 | 0.447 | 0.831 | 0.970 | 0.975 |
 | metal, roughness 0.10 | 0.993 | 0.999 | 1.000 | 1.000 |
+| metal, roughness 0.25 | 0.936 | 0.985 | 0.996 | 0.997 |
+| metal, roughness 0.50 | 0.997 | 0.994 | 0.993 | 0.995 |
+| metal, roughness 1.00 | 0.999 | 0.991 | 0.996 | 0.998 |
+
+One loss shows here. Rough non-metal is too dark at grazing angles because
+the diffuse part always gives up as much light as a *smooth* surface would
+reflect there, and the rough reflection returns less than that.
+
+Until step 4 there was a second one. The reflected part alone follows light
+for one bounce between facets and forgets the rest:
+
+| one bounce only | 0.1 | 0.3 | 0.6 | 1.0 |
+|---|---|---|---|---|
 | metal, roughness 0.50 | 0.894 | 0.837 | 0.872 | 0.916 |
 | metal, roughness 1.00 | 0.760 | 0.560 | 0.412 | 0.307 |
 
-Two kinds of loss show here. Rough metal is too dark because the model
-follows light for one bounce between facets and forgets the rest. Rough
-non-metal is too dark at grazing angles because the diffuse part always
-gives up as much light as a *smooth* surface would reflect there, and
-the rough reflection returns less than that. There are corrections; the
-place for them is the reference path tracer, where they can be judged.
+The missing light is now put back (Kulla and Conty, 2017). If a facet
+mirror loses the share M(v) of the light on its way towards v, then a term
+M(v) M(l) / (π M̄), with M̄ the mean of M, returns exactly that share, and
+swapping light and viewer changes nothing. M has no closed form; a
+polynomial stands in for it, fitted so that it is never too large and at
+most 0.011 too small. Below roughness 0.15 nothing is added, and the full
+amount from 0.35 on: smooth surfaces lose light only at grazing angles, and
+there the second reflection goes on forwards, not in all directions as the
+term assumes. Coloured metals lose some of the extra light at every further
+facet, so rough gold becomes not only brighter but more golden.
 
 ## What went wrong
 
@@ -118,4 +140,5 @@ The one that asked a question about physics did.
 - Ashikhmin and Shirley, "An Anisotropic Phong BRDF Model", 2000
 - Walter et al., "Microfacet Models for Refraction through Rough Surfaces", 2007
 - Heitz, "Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs", 2014
+- Kulla and Conty, "Revisiting Physically Based Shading at Imageworks", 2017
 - Filament documentation, "Physically Based Rendering in Filament"

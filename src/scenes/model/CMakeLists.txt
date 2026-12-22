@@ -125,3 +125,22 @@ set_tests_properties(shadow_simulated_2_content PROPERTIES PASS_REGULAR_EXPRESSI
 
 # Against the real renderer. Needs view 7 (sun visibility), sun_size and shadow_rays:
 include(shadow_tests.cmake)
+
+# ---- Path tracer ------------------------------------------------------------
+# The path tracer's shader on the CPU. It is copied, because slangc looks for
+# a module next to the importing file first and must find the stand-in there.
+set(cpu_dir ${CMAKE_CURRENT_BINARY_DIR}/path_on_cpu)
+set(cpu_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/pathtrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/cpu/raytrace.slang)
+add_custom_command(OUTPUT ${cpu_dir}/pathtrace.slang ${cpu_dir}/raytrace.slang
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${cpu_dir}
+    COMMAND ${CMAKE_COMMAND} -E copy ${cpu_sources} ${cpu_dir}
+    DEPENDS ${cpu_sources} VERBATIM)
+add_executable(path_on_cpu path_on_cpu.cpp)
+target_link_libraries(path_on_cpu PRIVATE vkplay_base)
+vkplay_shader_on_cpu(path_on_cpu ${cpu_dir}/pathtrace.slang cs_trace)
+# The type exists on GPUs only; the stand-in never looks at it.
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp PROPERTIES
+    COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+add_executable(check_path check_path.cpp)
+target_link_libraries(check_path PRIVATE vkplay_base)
+include(path_tests.cmake)

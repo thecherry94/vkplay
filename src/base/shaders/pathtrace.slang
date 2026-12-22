@@ -261,6 +261,16 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
 }
 // book-end: path
 
+// Many invocations at a time, except where a test runs this file on the CPU.
+void add_to(uint* counter, uint amount)
+{
+    __target_switch
+    {
+    case cpp: *counter += amount;
+    default: InterlockedAdd(*counter, amount);
+    }
+}
+
 // book-begin: accumulate
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -273,11 +283,11 @@ void cs_trace(uint3 id : SV_DispatchThreadID)
     Random random = random_start(pixel, push.sample + f.options.y * 0x9E3779B9u);
     uint gave_up = 0;
     float3 light = trace_path(f, pixel, random, gave_up);
-    if (gave_up > 0) InterlockedAdd(f.counters->gave_up, gave_up);
+    if (gave_up > 0) add_to(&f.counters->gave_up, gave_up);
 
     float4 total = push.sample == 0 ? float4(0) : sum[pixel];
     if (broken(light)) {
-        InterlockedAdd(f.counters->dropped, 1);   // one NaN would stay in the sum for ever
+        add_to(&f.counters->dropped, 1);   // one NaN would stay in the sum for ever
     } else {
         const float brightest = max(light.x, max(light.y, light.z));
         if (f.limits.x > 0 && brightest > f.limits.x) light *= f.limits.x / brightest;

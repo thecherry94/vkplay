@@ -77,6 +77,10 @@ public:
     }
 
     // Where the camera starts unless --camera says otherwise. Asked after create().
+    // How many frames a screenshot takes at least; asked after resize(). For
+    // scenes whose picture gets better over several frames.
+    virtual uint32_t least_frames() const { return 1; }
+
     virtual CameraPose start_pose() const { return {}; }
 
     // Release everything create() and resize() made. The GPU is idle when

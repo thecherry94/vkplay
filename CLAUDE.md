@@ -71,7 +71,13 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Damaged Helmet and Sponza (licences).
 - `--set name=value` changes a scene setting (repeatable): for `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
-  break (deliberate mistakes 1-10 in `lighting.slang`, which tests must catch).
+  sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
+  `pathtrace.slang`, which tests must catch).
+- `--set renderer=1` traces paths: samples (default 64 in a screenshot, one
+  per frame), bounces, seed, samples_per_frame, clamp, furnace. Limits on the
+  work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
+- Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$"`. `path_on_cpu`
+  runs the path tracer's own shader, translated to C++ by slangc.
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
@@ -247,9 +253,10 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
+| `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
-| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `sky`, `scene_data`, `gbuffer`, `raytrace`) and `tonemap` |
+| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `sun_ray`), `pathtrace` and `tonemap` |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
@@ -302,9 +309,6 @@ From step 1:
 
 From step 2:
 
-- Rough metals come out too dark (single scattering only; a white metal of
-  roughness 1 returns 0.31 of the light straight on). Correct it in step 4,
-  where the path tracer is the reference.
 - No test notices a wrong barrier on the HDR image between frames, or per-
   frame data shared between slots; validation does not see either.
 - Vertex colours are ignored with a warning; indices stored sparsely are

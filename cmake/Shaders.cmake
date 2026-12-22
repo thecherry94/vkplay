@@ -43,7 +43,7 @@ endfunction()
 # Only for shaders that need nothing but buffers read through addresses.
 function(vkplay_shader_on_cpu target src)
     get_filename_component(name ${src} NAME_WE)
-    set(in ${CMAKE_CURRENT_SOURCE_DIR}/${src})
+    get_filename_component(in ${src} ABSOLUTE)
     set(out ${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp)
     set(entries "")
     foreach(entry ${ARGN})
