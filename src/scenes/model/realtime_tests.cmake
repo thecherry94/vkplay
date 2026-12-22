@@ -89,7 +89,7 @@ function(realtime_converges name)
                 set(regions --region-allowance 0.02)
             endif()
         endif()
-        if(name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays")
+        if((name MATCHES "^(panel|lamps|lamps1|lamps_day|lamps_day2)$" OR suffix MATCHES "few_rays") AND must_find LESS 0.009)
             set(must_find 0.009)        # small lamps; or fewer rays
         endif()
         if(test MATCHES "gpu" AND name MATCHES "^lamps1?$")
