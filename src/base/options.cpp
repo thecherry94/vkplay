@@ -71,6 +71,22 @@ ParseResult parse_options(std::span<const char* const> args)
         } else if (arg == "--benchmark") {
             if (!value(v)) return result;
             o.benchmark_path = v;
+        } else if (arg == "--pace") {
+            if (!value(v)) return result;
+            if (!parse_uint(v, o.pace_frames) || o.pace_frames < 10 || o.pace_frames > 100000) {
+                result.error = "invalid --pace value '" + std::string(v) + "' (expected a number of frames >= 10)";
+                return result;
+            }
+        } else if (arg == "--trace") {
+            if (!value(v)) return result;
+            o.trace_path = v;
+        } else if (arg == "--present") {
+            if (!value(v)) return result;
+            if (v != "fifo" && v != "mailbox" && v != "immediate") {
+                result.error = "invalid --present value '" + std::string(v) + "' (expected fifo, mailbox or immediate)";
+                return result;
+            }
+            o.present = v;
         } else if (arg == "--scene") {
             if (!value(v)) return result;
             o.scene = v;
@@ -131,8 +147,9 @@ ParseResult parse_options(std::span<const char* const> args)
     }
 
     if (!o.benchmark_path.empty() && !frames_given) o.frames = 300;
-    if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) > 1) {
-        result.error = "--screenshot, --benchmark and --selftest cannot be combined";
+    if (int(!o.screenshot_path.empty()) + int(!o.benchmark_path.empty()) + int(o.selftest) +
+            int(o.pace_frames > 0) > 1) {
+        result.error = "--screenshot, --benchmark, --pace and --selftest cannot be combined";
     }
     return result;
 }
@@ -141,6 +158,10 @@ const char* usage_text()
 {
     return "Usage: vkplay [options]\n"
            "\n"
+           "  --pace <n>           open a window, turn the camera for n frames, report how evenly\n"
+           "                       they reached the screen, exit\n"
+           "  --trace <file>       write what mouse and keys delivered in each frame, as CSV\n"
+           "  --present <mode>     fifo, mailbox or immediate: how frames wait for the display\n"
            "  --scene <name>       which scene to show (default: the first one listed below)\n"
            "  --model <file>       show this glTF file (.gltf or .glb); implies --scene model\n"
            "  --set <name>=<value> change a scene's setting; may be repeated. Scene model: exposure,\n"

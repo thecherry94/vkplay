@@ -17,6 +17,9 @@ struct Options {
     uint32_t frames = 3;            // rendered before a screenshot, or measured by a benchmark (then 300)
     std::string screenshot_path;    // empty = not screenshot mode
     std::string benchmark_path;     // JSON file; empty = not benchmark mode
+    uint32_t pace_frames = 0;       // --pace: frames to time in a real window with a moving camera; 0 = no
+    std::string trace_path;         // --trace: CSV of what the controls delivered in each frame
+    std::string present;            // fifo, mailbox or immediate; empty = our choice
     std::string gpu;                // empty = auto; all digits = index; else case-insensitive substring
     std::string scene;              // empty = the default scene; main() resolves the name
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose

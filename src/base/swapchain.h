@@ -8,6 +8,8 @@
 struct Swapchain {
     VkSwapchainKHR handle = VK_NULL_HANDLE;
     VkFormat format = VK_FORMAT_UNDEFINED;
+    VkPresentModeKHR wanted_mode = VK_PRESENT_MODE_FIFO_KHR;   // used if the window offers it
+    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;          // in use
     VkExtent2D extent = {};
     std::vector<VkImage> images;
     std::vector<VkImageView> views;

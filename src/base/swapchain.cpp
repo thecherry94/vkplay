@@ -20,6 +20,16 @@ VkSurfaceFormatKHR choose_format(Gpu& gpu, VkSurfaceKHR surface)
     return formats.empty() ? VkSurfaceFormatKHR{} : formats[0];
 }
 
+// FIFO is the one mode that always exists.
+VkPresentModeKHR choose_mode(Gpu& gpu, VkSurfaceKHR surface, VkPresentModeKHR wanted)
+{
+    uint32_t count = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu.physical, surface, &count, nullptr);
+    std::vector<VkPresentModeKHR> modes(count);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu.physical, surface, &count, modes.data());
+    return std::find(modes.begin(), modes.end(), wanted) != modes.end() ? wanted : VK_PRESENT_MODE_FIFO_KHR;
+}
+
 void destroy_views(Gpu& gpu, Swapchain& sc)
 {
     for (VkImageView view : sc.views) vkDestroyImageView(gpu.device, view, nullptr);
@@ -61,6 +71,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
     if (caps.maxImageCount > 0) image_count = std::min(image_count, caps.maxImageCount);
 
     // book-begin: create-info
+    sc.mode = choose_mode(gpu, surface, sc.wanted_mode);
     const VkSwapchainKHR old = sc.handle;
     const VkSwapchainCreateInfoKHR info = {
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
@@ -75,7 +86,7 @@ bool swapchain_create(Gpu& gpu, VkSurfaceKHR surface, VkExtent2D desired, Swapch
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = caps.currentTransform,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
-        .presentMode = VK_PRESENT_MODE_FIFO_KHR,   // vsync; always available
+        .presentMode = sc.mode,
         .clipped = VK_TRUE,
         .oldSwapchain = old,
     };

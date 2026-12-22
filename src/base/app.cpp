@@ -53,6 +53,8 @@ struct App {
 
     Ui ui;
     float fly_speed = kStartFlySpeed;
+    std::ofstream trace;         // --trace
+    int mouse_events = 0;        // since the last frame
     double wheel = 0.0;          // mouse wheel notches since the last frame
     bool looking = false;        // right mouse button held: the mouse turns the camera
     double look_x = 0.0, look_y = 0.0;
@@ -70,6 +72,11 @@ void on_key(GLFWwindow* window, int key, int, int action, int)
         App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
         app->ui.visible = !app->ui.visible;
     }
+}
+
+void on_mouse_move(GLFWwindow* window, double, double)
+{
+    ++static_cast<App*>(glfwGetWindowUserPointer(window))->mouse_events;
 }
 
 void on_scroll(GLFWwindow* window, double, double y)
@@ -141,6 +148,7 @@ bool create_window(App& app)
     glfwSetWindowUserPointer(app.window, &app);
     glfwSetKeyCallback(app.window, on_key);
     glfwSetScrollCallback(app.window, on_scroll);
+    glfwSetCursorPosCallback(app.window, on_mouse_move);
 
     if (glfwCreateWindowSurface(app.gpu.instance, app.window, nullptr, &app.surface) != VK_SUCCESS) {
         log_error("cannot create the window surface");
@@ -295,17 +303,50 @@ bool run_benchmark(App& app)
 }
 // book-end: benchmark
 
+// --pace: how evenly frames followed each other.
+bool report_pace(App& app, const std::vector<double>& starts)
+{
+    std::vector<double> gaps;
+    for (size_t i = 1; i < starts.size(); ++i) gaps.push_back((starts[i] - starts[i - 1]) * 1000.0);
+    const Summary s = summarize(gaps);
+    size_t late = 0;
+    for (double gap : gaps) late += gap > s.median * 1.5 + 0.5;
+    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+    const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    const Swapchain& sc = app.presenter.swapchain;
+    log_info("pace: {:.1f} frames per second on a {} Hz primary screen, {}x{}, present mode {}, {} images",
+             1000.0 * static_cast<double>(gaps.size()) / ((starts.back() - starts.front()) * 1000.0),
+             mode ? mode->refreshRate : 0, sc.extent.width, sc.extent.height,
+             sc.mode == VK_PRESENT_MODE_MAILBOX_KHR     ? "mailbox"
+             : sc.mode == VK_PRESENT_MODE_IMMEDIATE_KHR ? "immediate"
+                                                        : "fifo",
+             sc.images.size());
+    log_info("pace: between frames median {:.2f} ms, p95 {:.2f}, min {:.2f}, max {:.2f}; {} of {} late", s.median, s.p95,
+             s.min, s.max, late, gaps.size());
+    return true;
+}
+
 bool main_loop(App& app)
 {
     const bool scripted = app.options.selftest;
+    if (!app.options.trace_path.empty()) {
+        app.trace.open(app.options.trace_path);
+        app.trace << "time,dt,mouse_events,looking,look_x,look_y,move_x,move_y,move_z,x,y,z,yaw,pitch\n";
+    }
     Presenter& presenter = app.presenter;
     SelfTest selftest;
     double last_time = glfwGetTime();
     Scene& scene = app.scene;
 
     // book-begin: main-loop
+    std::vector<double> starts;   // --pace: when each frame began
     while (!glfwWindowShouldClose(app.window)) {
         glfwPollEvents();
+        if (app.options.pace_frames > 0) {
+            // The first second is start-up.
+            if (presenter.presented >= 60) starts.push_back(glfwGetTime());
+            if (starts.size() > app.options.pace_frames) return report_pace(app, starts);
+        }
         if (app.options.selftest &&
             !selftest.step(app.window, presenter.presented, presenter.swapchain.extent, &app.ui)) {
             return false;
@@ -336,7 +377,16 @@ bool main_loop(App& app)
         // Only a person at the controls moves the camera; scripted runs keep
         // the pose they were started with.
         if (!scripted) {
-            fly_camera_update(app.camera, read_fly_input(app), app.fly_speed, dt);
+            FlyInput input = read_fly_input(app);
+            if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
+            fly_camera_update(app.camera, input, app.fly_speed, dt);
+            if (app.trace.is_open()) {
+                app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt,
+                                         app.mouse_events, app.looking ? 1 : 0, input.look.x, input.look.y, input.move.x,
+                                         input.move.y, input.move.z, app.camera.position.x, app.camera.position.y,
+                                         app.camera.position.z, app.camera.yaw, app.camera.pitch);
+            }
+            app.mouse_events = 0;
 
             // The frame time shown is the real one, averaged so it is readable.
             ++app.stats_frames;
@@ -397,6 +447,9 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
     // so image tests see the scene alone. Without a window it gets no input
     // and no DPI scaling, so the picture does not depend on the machine.
     const bool want_ui = !headless || options.ui;
+
+    if (options.present == "mailbox") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_MAILBOX_KHR;
+    if (options.present == "immediate") app.presenter.swapchain.wanted_mode = VK_PRESENT_MODE_IMMEDIATE_KHR;
 
     const bool ok = assets_resolve(options.assets, app.assets) &&
                     (headless || (create_window(app) && presenter_create(gpu, app.surface, app.presenter))) &&
