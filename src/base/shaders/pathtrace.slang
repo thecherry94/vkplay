@@ -155,8 +155,8 @@ float lamp_weight(PathFrame f, Hit hit, PathSurface p, float3 origin, float foun
 // book-end: lamps
 
 // book-begin: path
-// The light that one random path brings to a pixel. It touches at most
-// `bounces` surfaces.
+// The light that one random path brings to a pixel. At most `bounces`
+// surfaces scatter it.
 float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave_up)
 {
     const uint mistake = f.options.z;
@@ -183,15 +183,12 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             // the near plane, no backs of one-sided surfaces.
             hit = trace_drawn(world, f.scene, origin, ray, f.view.camera.w, 1e9);
             missed = !hit.found;
-        } else if (i < bounces) {
+        } else {
             // Light is stopped by both sides, as for shadows.
             bool too_many;
             hit = trace_closest_checked(world, f.scene, origin, direction, 0, 1e9, too_many);
             gave_up += too_many ? 1 : 0;
             missed = !hit.found && !too_many;
-        } else {
-            // Beyond the last surface only the surroundings count.
-            missed = !blocked(f.scene, origin, direction, gave_up);
         }
         if (missed) {
             float weight = 1;    // from the camera there was no other way to find it
@@ -208,13 +205,15 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         light += through * p.emission * lamp_weight(f, hit, p, origin, found_by_bounce);
+        // The last surface scattered this ray to where only light counts that
+        // starts there: the surroundings, or something that glows.
+        if (i == bounces) break;
 
         const float3 v = -direction;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
         light += through * direct_light(f, p, v, origin, random, gave_up);
-        // Not from the last surface: no bounce from there finds a lamp.
-        if (f.lights.candidates > 0 && i + 1 < bounces) light += through * lamp_light(f, p, v, origin, random, gave_up);
+        if (f.lights.candidates > 0) light += through * lamp_light(f, p, v, origin, random, gave_up);
 
         // book-begin: bounce
         Surface s = p.surface;

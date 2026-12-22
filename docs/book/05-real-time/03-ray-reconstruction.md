@@ -125,8 +125,9 @@ the number is lowered rather than a part of the picture left out.
 **What it costs.** From NVIDIA's tables, 960x540 to 1920x1080: 1.33 ms on an
 RTX 4070, 154 MB of memory. Our GPU is not in them. Across the GPUs that are,
 Ray Reconstruction takes 1.9 to 2.3 times as long as Super Resolution, for
-which we measured 2.32 ms. That suggests 4.4 to 5.3 ms out of the 16.7 ms of a
-frame. GAP: measured time and memory. The guide images take 28 bytes per render
+which we measured 2.32 ms. That suggested 4.4 to 5.3 ms; measured are 4.05 ms,
+and 6.26 ms from 1280x720. For 640x360 to 1280x720 the library itself reports
+63 MB. The guide images take 28 bytes per render
 pixel, 14.5 MB at 960x540.
 
 ## In our code
@@ -204,8 +205,32 @@ The first test on the RTX 2000 Ada, 640x360 to 1280x720:
 | moving mirror, without the distance | 0.221 |
 | moving mirror, with the distance | 0.108 |
 
-GAP: the results in the scene. GAP: figures: one sample per pixel, the same after Ray
-Reconstruction, the reference; a moving mirror with and without the distance.
+In the dyer's court, 1920x1080 output, median ms with the camera turning, the
+better of two runs, other programs busy on the CPU:
+
+| Paths traced at | Early roulette | paths | Ray Reconstruction | whole frame |
+|--|--|--|--|--|
+| 960x540 (performance) | off, as `fast` has it | 4.34 | 4.16 | 9.23 |
+| 960x540 | on | 3.17 | 4.09 | 7.98 |
+| 1280x720 (quality) | off, as `fast` has it | 7.62 | 6.45 | 15.16 |
+| 1280x720 | on | 5.49 | 6.33 | 12.92 |
+
+A frame at 60 per second may take 16.7 ms, so the quality mode fits with 1.5 ms
+to spare. In a window on a 60 Hz screen, none of 300 frames was late in that mode.
+
+{{figure: figures/05-ray-reconstruction.png}}
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 0.3,1.35,-1.4,28,-10
+           --set renderer=1 --set upscaler=3 --set quality=3 --frames 60 ...
+
+The left third is all the network gets from one frame. The middle is its picture
+after 60 of them, the right one the reference with 1500 paths per pixel. Colour
+and brightness are right (for the whole court within 2 % on average), and the
+grain is gone. What is lost is what the guides do not tell it: the vat is
+hammered, and the small flat dents, which show only in reflections, are
+smoothed away.
+
+GAP: figure: a moving mirror with and without the distance.
 
 ## What went wrong
 
