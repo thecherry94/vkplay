@@ -5,6 +5,8 @@ letters and the file `night_alley.gltf` are written by `tools/night_alley`;
 nothing was modelled after an existing place, brand, game or film. Camera
 poses: `poses.txt`. `night_alley_moving.gltf` is the same scene with a little
 wind; it shares all but the keys (`night_alley_moving.bin`) with the first.
+`night_alley_walker.gltf` adds somebody who walks through it, figure and walk made by
+`tools/night_alley/walker.cpp`, without any recording; it shares the other two .bin files.
 
 Make it again (the photographs are only needed for the textures):
 

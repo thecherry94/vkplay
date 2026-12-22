@@ -1,5 +1,6 @@
 // Writes a glTF file: materials, meshes, objects, one .bin beside it. For the
-// programs that generate our scenes.
+// programs that generate our scenes. Several files may share their beginning:
+// what is added after next_file() is only in the files that follow.
 #pragma once
 
 #include "mesh_builder.h"
@@ -8,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -35,18 +37,36 @@ struct Turning {
     int node;
     std::vector<glm::quat> values, slopes;
 };
+// The same for its place.
+struct Shifting {
+    int node;
+    std::vector<glm::vec3> values, slopes;
+};
+
+// A joint of a skin: a node, and where it was when the mesh was made around it.
+struct Joint {
+    int node;
+    glm::mat4 bind;
+};
+// On which joints of its skin a vertex hangs; the weights add up to 1.
+struct Hold {
+    glm::ivec4 joints = glm::ivec4(0);
+    glm::vec4 weights = {1, 0, 0, 0};
+};
 
 struct ModelFile {
-    // An object in both files, or, without `still`, a point that only the moving one has.
+    // In the first file, where nothing moves, every object stands by itself.
+    // Those that follow say what hangs from what.
     struct Node {
-        std::string still, moving;       // its members in the two files
-        int above = -1;                  // in the moving one: what it hangs from
+        std::string still, moving;       // its members in the first file (empty: not there) and in the others
+        int above = -1;                  // in the others: what it hangs from
         glm::mat4 at = glm::mat4(1);
+        size_t since = 0;                // the first file that has it
     };
     std::vector<Node> nodes;
-    std::vector<uint8_t> bin;
-    std::string views, accessors, meshes, materials, images, textures;
-    int view_count = 0, accessor_count = 0, mesh_count = 0, node_count = 0, material_count = 0, image_count = 0;
+    std::vector<std::vector<uint8_t>> bins = {{}};   // one beside each file
+    std::string views, accessors, meshes, materials, images, textures, skins, animations;
+    int view_count = 0, accessor_count = 0, mesh_count = 0, node_count = 0, material_count = 0, image_count = 0, skin_count = 0, animation_count = 0;
     std::map<std::string, int> material_index, image_index;
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
@@ -54,27 +74,38 @@ struct ModelFile {
 
     void material(const Material& m);
     // Parts of the same material become one. Returns the mesh's number.
-    int mesh(const std::string& name, const std::vector<Part>& parts);
+    // `hold`: for a mesh that joints bend, asked for each corner's place.
+    int mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(glm::vec3)>& hold = nullptr);
     // `at` is its place in the world, also if it hangs from another node, `above`.
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);
-    // Only a point to hang others from, which an animation may turn. The still file does not have it.
-    int pivot(const std::string& name, const glm::mat4& at);
-    // Starts again after the last of `times` (seconds). All animations play at once.
-    void animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things);
+    // Only a point to hang others from, which an animation may turn. The first file does not have it.
+    int pivot(const std::string& name, const glm::mat4& at, int above = -1);
+    // A skeleton, and a mesh bent by it; its place is where the joints are.
+    int skin(const std::vector<Joint>& joints);
+    void bent_node(const std::string& name, int mesh_number, int skin_number);
+    // Starts again after the last of `times` (seconds). All animations play at once. Not in the first file.
+    void animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things, const std::vector<Shifting>& shifts = {});
     void object(const std::string& name, const std::vector<Part>& parts, const glm::mat4& at = glm::mat4(1));
-    // <dir>/<name>.gltf and <name>.bin; `generator`: the program, for the file's header.
-    // If anything moves, also <name>_moving.gltf, the same scene with the keys
-    // in <name>_moving.bin. It shares all else with the first, which stands still.
+    // From here on everything goes into another file, <name><suffix>, which has
+    // all that came before as well and shares the .bin files with it.
+    void next_file(const std::string& suffix);
+    // <dir>/<name>.gltf and <name>.bin and those of next_file; `generator`:
+    // the program, for the files' headers.
     bool write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const;
 
 private:
-    std::vector<uint8_t> keys;          // what <name>_moving.bin holds
-    std::string key_views, key_accessors, animations;
-    int key_view_count = 0;             // each has one accessor
+    // How far each of the lists went when a file was complete.
+    struct End {
+        std::string suffix;
+        size_t views, accessors, meshes, materials, images, textures, skins, animations;
+    };
+    std::vector<End> ends;
+    std::string suffix;                 // of the file being filled
+    End end() const { return {suffix, views.size(), accessors.size(), meshes.size(), materials.size(), images.size(), textures.size(), skins.size(), animations.size()}; }
     int keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra = "");
-    std::string json(const std::string& name, const std::string& generator, bool moving) const;
+    std::string json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all) const;
     glm::mat4 below(int above, const glm::mat4& at) const;   // a place in the world, seen from `above`
     int view(const void* data, size_t size, int stride = 0);
     int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "");

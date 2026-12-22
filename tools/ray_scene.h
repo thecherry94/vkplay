@@ -32,6 +32,9 @@ struct RayScene {
     std::vector<Node> nodes;
 };
 
+// Puts everything that moves or bends where it is `seconds` after the start.
+void pose_model(ModelData& model, double seconds);
+
 // Of all instances, or of those from `first` up to `end`.
 RayScene ray_scene_build(const ModelData& model, uint32_t first = 0, uint32_t end = UINT32_MAX);
 

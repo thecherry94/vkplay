@@ -165,6 +165,25 @@ void walk(const RayScene& scene, glm::vec3 o, glm::vec3 d, float t_min, float t_
 
 }   // namespace
 
+void pose_model(ModelData& model, double seconds)
+{
+    if (model.animation.nodes.empty()) return;
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    animation_worlds(model.animation, seconds, poses, worlds);
+    for (const NodeData& node : model.nodes) {
+        if (node.moving == kNoNode || node.skin != kNoSkin) continue;
+        for (uint32_t i = 0; i < model.meshes[node.mesh].primitive_count; ++i) model.instances[node.first_instance + i].world = worlds[node.moving];
+    }
+    for (const SkinnedPart& part : model.skinned) {
+        const SkinData& skin = model.skins[part.skin];
+        std::vector<JointMatrix> joints;
+        for (size_t j = 0; j < skin.joints.size(); ++j) joints.push_back(joint_matrix(worlds[skin.joints[j]], skin.inverse_bind[j]));
+        const Primitive& p = model.primitives[part.primitive];
+        for (uint32_t v = 0; v < p.vertex_count; ++v) model.vertices[p.first_vertex + v] = skin_vertex(model.rest[part.first_rest + v], model.weights[part.first_rest + v], joints, part.side);
+    }
+}
+
 RayScene ray_scene_build(const ModelData& model, uint32_t first, uint32_t end)
 {
     RayScene scene;

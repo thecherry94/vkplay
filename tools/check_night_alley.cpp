@@ -1,8 +1,10 @@
 // Checks the scene "the umbrella mender's lane" (tools/night_alley) without a GPU:
 //   check_night_alley <night_alley.gltf> <poses.txt> [--catch what]; reads flight.txt beside the poses
 //   check_night_alley <night_alley_moving.gltf> moves [--catch what]
+//   check_night_alley <night_alley_walker.gltf> walks [--catch what]
 //   what: leak, inside_out, coplanar, texture, lamp, water, crowd
 //         and for "moves": lamp_wanders, lamp_grows, jump, hurry, collision, meeting
+//         and for "walks": knees, slide, detour, early
 // As check_showcase: it loads without a warning, is closed below the roofs,
 // nothing is inside out, no two surfaces lie in the same place, the cameras
 // have room. Besides: few lamps, umbrellas that touch their rope and nothing
@@ -14,6 +16,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <functional>
+#include <set>
 #include <string>
 
 using glm::vec2, glm::vec3;
@@ -136,6 +140,25 @@ bool move_a_lamp(ModelData& m, KeyTarget target, float by)
     return true;
 }
 
+// Changes where the hips of the figure are, at every key.
+bool move_the_walk(ModelData& m, const std::function<vec3(vec3)>& change)
+{
+    if (m.skins.empty()) return false;
+    AnimationData& data = m.animation;
+    const uint32_t hips = data.nodes[m.skins[0].joints[0]].pose;
+    for (const AnimationClip& clip : data.clips) {
+        for (const AnimationChannel& c : clip.channels) {
+            if (c.pose != hips || c.target != KeyTarget::Translation) continue;
+            for (uint32_t i = 0; i < c.key_count; ++i) {
+                glm::vec4& value = data.values[c.first_value + 3 * i + 1];
+                value = glm::vec4(change(vec3(value)), value.w);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -160,6 +183,17 @@ bool damage(ModelData& m, const std::string& what)
         if (one == m.nodes.end()) return false;
         one->world[3].x += 0.30f;
         for (uint32_t i = 0; i < m.meshes[one->mesh].primitive_count; ++i) m.instances[one->first_instance + i].world = one->world;
+    } else if (what == "slide") {     // 5 % faster than the feet
+        return move_the_walk(m, [](vec3 p) { return vec3(p.x, p.y, p.z * 1.05f); });
+    } else if (what == "detour") {    // through the red umbrella
+        return move_the_walk(m, [](vec3 p) { return p + vec3(0.9f, 0, 0); });
+    } else if (what == "early") {     // begins before the camera instead of behind it
+        return move_the_walk(m, [](vec3 p) { return p - vec3(0, 0, 3); });
+    } else if (what == "knees") {     // the coat gives no way
+        if (m.skins.empty() || m.skins[0].joints.size() < 9) return false;
+        std::set<uint32_t> coat;      // the last eight joints
+        for (size_t i = m.skins[0].joints.size() - 8; i < m.skins[0].joints.size(); ++i) coat.insert(m.animation.nodes[m.skins[0].joints[i]].pose);
+        for (AnimationClip& clip : m.animation.clips) std::erase_if(clip.channels, [&](const AnimationChannel& c) { return coat.contains(c.pose); });
     } else if (m.moving_instances == 0) {
         return false;
     } else if (what == "lamp_wanders") {   // half a metre to the side and back
@@ -207,17 +241,24 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
         log_error("usage: check_night_alley <night_alley.gltf> <poses.txt> [--catch leak|inside_out|coplanar|texture|lamp|water|crowd]\n"
-                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_wanders|lamp_grows|jump|hurry|collision|meeting]");
+                  "       check_night_alley <night_alley_moving.gltf> moves [--catch lamp_wanders|lamp_grows|jump|hurry|collision|meeting]\n"
+                  "       check_night_alley <night_alley_walker.gltf> walks [--catch knees|slide|detour|early]");
         return 2;
     }
-    const bool moves = std::string(argv[2]) == "moves";   // the same scene; only what is new about it
-    const std::filesystem::path log_file = std::string(moves ? "alley_moves" : "alley_check") + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
+    const std::string mode = argv[2];   // the same scene; only what is new about it
+    const bool moves = mode == "moves", walks = mode == "walks";
+    const std::filesystem::path log_file = std::string(moves ? "alley_moves" : walks ? "alley_walks" : "alley_check") + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
     ModelData model;
     if (!load_quietly(argv[1], log_file, model)) return 1;
     if (!catch_what.empty() && !damage(model, catch_what)) return 2;
 
     if (moves) {
         check_moves(model, {0.5f, 25.0f, 0.3f, 7 + 5});   // lanterns, strings of bulbs
+        return verdict(catch_what);
+    }
+    if (walks) {
+        const std::filesystem::path beside = std::filesystem::path(argv[1]).parent_path();
+        check_walk(model, read_poses(beside / "poses.txt"), read_flight(beside / "flight.txt"), {15'000, {"back"}});
         return verdict(catch_what);
     }
     const RayScene scene = ray_scene_build(model);
