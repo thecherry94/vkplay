@@ -126,6 +126,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set upscaler=N`: 0 none, 1 our own TAA with `scale` (render size,
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
+  3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
+  one fresh path per pixel and frame (`reflections=0` leaves out the mirror
+  distance). Measured 2026-12-22, dyer's court, 1920x1080 output: quality=1
+  13.2 ms, quality=3 7.9 ms, 60 fps without a late frame in a window.
   `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
@@ -153,6 +157,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   to prove the chain still ends in exit code 3; two tests rely on it.
 - Each run writes `vkplay.log` into the working directory. Validation
   messages are prefixed `vulkan:`.
+- One kind of validation error is logged but not counted: synchronisation inside
+  NVIDIA's library, on its own images (`validation_is_vendors_own`).
 - Set `DISABLE_VULKAN_OBS_CAPTURE=1` to silence the OBS layer's loader
   warnings (the tests do this).
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
@@ -329,6 +335,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
 | `src/base/camera_path.*` | The scripted camera (`--path`) |
 | `src/base/frustum.*` | Skipping objects out of view |
+| `src/base/dlss_rr.*`, `ngx.*`, `guides.*` | DLSS Ray Reconstruction (optional, `VKPLAY_DLSS_RR`); what it shares with DLSS; the pictures that guide it |
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `path_surface`, `sun_ray`), `pathtrace` and `tonemap` |
@@ -352,7 +359,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
-| `cmake/Dlss.cmake` | Downloads the DLSS files (63 MB, once, into `build/`) |
+| `cmake/Dlss.cmake` | Downloads the DLSS files (63 MB, and 48 MB for Ray Reconstruction, once, into `build/`) |
 | `docs/book/` | The book's sources |
 | `docs/superpowers/specs`, `plans` | Design and plan per roadmap step |
 
