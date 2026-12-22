@@ -187,7 +187,7 @@ struct Cone {
 
 // A direction chosen with density `pdf` stands for a solid angle of about
 // 1 / pdf. Claiming all of it would blur away what light depends on; a
-// twentieth of its diameter is little, and already saves most of the reading.
+// twentieth of its diameter is a cautious guess.
 static const float CONE_SHARE = 0.05;
 
 float cone_from(float pdf)

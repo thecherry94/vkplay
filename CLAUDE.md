@@ -104,6 +104,12 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set renderer=1` traces paths: samples (default 64 in a screenshot, one
   per frame), bounces, seed, samples_per_frame, clamp, furnace. Limits on the
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
+- `--set rays=N` (a sum of `PathFeature` in `pathtracer.h` and
+  `StructureFeature` in `model_scene.cpp`) picks faster ways to trace the same
+  paths (`pathfast.slang`); 0 is the reference. Not yet measured: reasons,
+  risks and the order for first GPU runs in
+  `docs/superpowers/research/fast-rays.md`, measuring with
+  `cmake -P scripts/measure-rays.cmake`.
 - Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$"`. `path_on_cpu`
   runs the path tracer's own shader, translated to C++ by slangc.
 - `--benchmark <file.json>` renders without a window and reports GPU time
@@ -290,6 +296,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/compact_triangles.*`, `opacity.*`, `ray_table.*`, `ray_pipeline.*` | For faster rays: triangles in one piece, opacity micromaps, shader binding table and ray tracing pipeline |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/pathtracer.*` | The reference path tracer and its work limits |
 | `src/base/frustum.*` | Skipping objects out of view |
