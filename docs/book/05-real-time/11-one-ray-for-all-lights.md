@@ -161,13 +161,20 @@ very close to a lamp that way brings rare, extremely bright dots. The two ways w
 exist to prevent just this. It saved 0.4 ms of 11.1. It is gone, and so is the habit of measuring
 noise in one scene.
 
-**Two improvements that were none.** The kinds of light could take turns evenly
+**Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
 to frame, as for the places in fog ([Light in the air](09-light-in-the-air.md)).
 Swim was 2.61, 1.40 and 2.32 instead of 2.50, 1.45 and 2.33. And as the sun is mostly hidden
 in the passage, its promise could count for less there. With a factor of 0.3 it was
 2.61, 1.54 and 2.22. Both only moved the noise to another place, and both are gone. (The three views, with the last
 look left out in all of them.)
+
+The third was the most promising. If a promise does not know what is in the way, a region could
+remember it: count there how often the ray to the sun, to the sky and to each group of lamps
+got through, and multiply the promise by that share. With the switches that are on now, swim in the passage
+fell from 2.67, 1.48 and 2.46 to 2.52, 1.47 and 2.26. In the lane it stayed at 2.74, 1.54 and 1.82, to the
+last digit but one. For that every ray would have to write to a buffer that thousands of others
+write to as well. It did not get that far.
 
 **Too fond of the closest lamp.** The first weight was power divided by the square of the distance
 alone, with half a region as the least distance. In the lane that worked. In `squares2`, a scene only
