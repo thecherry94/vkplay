@@ -302,10 +302,11 @@ void triangles(Gpu& gpu)
                 for (int w = 0; w < 2; ++w) {
                     std::printf("  %8.0f m  %6.0f m  %4.0f  %-8s %6u  %12.7f m   %9.5f deg\n", from_origin, distance, tilt,
                                 w ? "mirrored" : "front", hits[w], worst_position[w], worst_normal[w]);
-                    // Corners are moved to the nearest 1/256 of a pixel
-                    // before drawing, which at this image size is about
-                    // 1e-5 of the distance; the rest is 32-bit floats
-                    // being coarser far from the origin.
+                    // Limits set at about twice the errors measured. One
+                    // part grows with the distance (GPUs move corners to a
+                    // grid of typically 1/256 pixel before drawing, here
+                    // about 1e-5 of the distance), one with how coarse
+                    // 32-bit floats are that far from the origin.
                     expect(worst_position[w] < distance * 2e-5 + from_origin * 4e-7, "the position is right");
                     expect(worst_normal[w] < 0.006, "the triangle's normal is right and points to the viewer");
                 }

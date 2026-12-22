@@ -51,7 +51,7 @@ Graphics, Inc., licensed CC BY 4.0.
     build/debug/vkplay.exe --model assets/downloaded/Sponza/glTF/Sponza.gltf --screenshot sponza.png
 
 **Speed.** Sponza from its start view at 1920×1080, release build, GPU
-time per frame, median:
+time per frame at the end of step 2, median:
 
 | GPU | frame | of which tone mapping |
 |-----|-------|------|
