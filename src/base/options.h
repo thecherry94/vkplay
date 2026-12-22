@@ -10,6 +10,7 @@
 struct Setting {
     std::string name;
     float value = 0.0f;
+    uint32_t frame = 0;     // from this frame on; 0: before the scene is made
 };
 
 struct Options {
@@ -33,7 +34,7 @@ struct Options {
     bool selftest = false;
     bool list_gpus = false;
     bool help = false;
-    std::string inject_error;       // testing: "validation" or "sync" commits that offence on purpose
+    std::string inject_error;       // testing: which offence or fault to commit on purpose (usage_text)
 };
 
 struct ParseResult {

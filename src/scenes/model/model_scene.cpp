@@ -100,7 +100,7 @@ class ModelScene final : public Scene {
 public:
     bool create(Gpu& gpu, const SceneInit& init) override;
     bool resize(Gpu& gpu, VkExtent2D extent) override;
-    void draw(const SceneFrame& frame) override;
+    bool draw(const SceneFrame& frame) override;
     void ui() override;
     bool set(std::string_view name, float value) override;
     CameraPose start_pose() const override { return start_; }
@@ -111,6 +111,7 @@ public:
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_for_rays(Gpu& gpu);
+    bool make_images(Gpu& gpu, VkExtent2D output);
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
@@ -174,6 +175,7 @@ private:
     Guides guides_;                    // its images exist while Ray Reconstruction is used
     bool reflections_ = true;          // tell it how far away reflected things are
     Upscaling asked_;                  // what the images were made for
+    bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
     GpuImage upscaled_;           // HDR, output size; exists while there is an upscaler
     VkExtent2D output_size_ = {};
@@ -290,7 +292,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
-    if ((sweep_ || (fast_ & kCompactHits)) && !fast_triangles_create(gpu, *data_, triangles_)) return false;
+    if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
     data_.reset();
@@ -352,6 +354,14 @@ bool ModelScene::create_lighting(Gpu& gpu)
 }
 
 bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
+{
+    // When it fails, some images are missing. Nothing is drawn until it has
+    // worked again, for other settings or another size.
+    images_ready_ = make_images(gpu, output);
+    return images_ready_;
+}
+
+bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
 {
     try {
         if (data_ && !create_for_rays(gpu)) return false;
@@ -436,19 +446,23 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
         return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
     }
     // The sum rather than hdr_, whose 16 bits are too coarse to find a small
-    // error. Each pixel has the same number of samples unless some were dropped.
+    // error. The limit on the work per frame may have ended the last frame in
+    // the middle of a sample, so each pixel knows how many it has had.
+    pathtracer_collect(gpu, paths_);
     if (paths_.dropped > 0) {
         log_error("{} samples were dropped: the light cannot be read exactly", paths_.dropped);
         return false;
     }
-    if (paths_.progress.sample == 0 || !hdr_read_back(gpu, paths_.sum, VK_IMAGE_LAYOUT_GENERAL, out)) return false;
-    for (float& value : out.rgb) value /= static_cast<float>(paths_.progress.sample);
+    std::vector<float> samples;
+    if (paths_.progress.sample == 0 || !hdr_read_back(gpu, paths_.sum, VK_IMAGE_LAYOUT_GENERAL, out, &samples)) return false;
+    for (size_t i = 0; i < out.rgb.size(); ++i) out.rgb[i] /= samples[i / 3];
     return true;
 }
 
 // ---- Upscaling ---------------------------------------------------------------
 // Deliberate mistakes (--set break=N) made here; the others are in
 // shaders/taa_core.slang and lighting.slang.
+constexpr int kBreakUpscalerGivesUp = 49;   // a fault rather than a mistake: NVIDIA's library refuses
 constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJittered = 46, kBreakNoMipBias = 47;
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
@@ -488,10 +502,10 @@ bool ModelScene::prepare_upscaling(const SceneFrame& output)
 {
     if (wanted_upscaling() != asked_) {
         vkDeviceWaitIdle(gpu_->device);
-        if (!resize(*gpu_, output.extent)) return false;
+        resize(*gpu_, output.extent);
     }
     if (output.cut) since_cut_ = 0;
-    return true;
+    return images_ready_;
 }
 
 // book-begin: render-size
@@ -537,9 +551,12 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    // Last read by the previous frame's tone mapping.
+    // Last read by the previous frame's tone mapping. Written by a shader, or
+    // cleared when an upscaler refuses.
+    const VkPipelineStageFlags2 writes = compute | VK_PIPELINE_STAGE_2_CLEAR_BIT;
+    const VkAccessFlags2 written = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, writes, written);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "upscale");
     const UpscalerInputs inputs = {
         .cmd = frame.cmd,
@@ -554,7 +571,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
     };
     if (kind_ == UpscalerKind::Dlss || kind_ == UpscalerKind::RayReconstruction) {
         const bool dlss = kind_ == UpscalerKind::Dlss;
-        if (!(dlss ? dlss_->evaluate(inputs) : reconstruct(frame, inputs))) {
+        if (break_ == kBreakUpscalerGivesUp || !(dlss ? dlss_->evaluate(inputs) : reconstruct(frame, inputs))) {
             // One black frame; the next one is made without it.
             log_error("{} gave up; going on without", dlss ? "DLSS" : "DLSS Ray Reconstruction");
             (dlss ? dlss_failed_ : reconstruction_failed_) = true;
@@ -567,9 +584,8 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         taa_evaluate(taa_, inputs, depth_terms_);
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
-                  VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
+                  written, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     ++since_cut_;
     return upscaled_;
 }
@@ -591,9 +607,9 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 }
 // book-end: reconstruct
 
-void ModelScene::draw(const SceneFrame& output)
+bool ModelScene::draw(const SceneFrame& output)
 {
-    if (!prepare_upscaling(output)) return;
+    if (!prepare_upscaling(output)) return false;
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
@@ -620,6 +636,7 @@ void ModelScene::draw(const SceneFrame& output)
                  static_cast<ToneMapper>(tonemapper_));
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
+    return true;
 }
 
 PathScene ModelScene::path_scene()

@@ -56,6 +56,7 @@ struct App {
     CameraState previous;        // the camera of the frame recorded last
     bool cut = true;             // the camera jumps to the next frame's pose
     double scene_time = 0.0;   // seconds
+    bool failed = false;         // something went wrong, but the run goes on; it does not count as a success
 
     Ui ui;
     float fly_speed = kStartFlySpeed;
@@ -224,10 +225,28 @@ bool prepare_ui(App& app, float dt)
     return true;
 }
 
+bool apply_setting(App& app, const Setting& setting)
+{
+    if (app.scene.set(setting.name, setting.value)) return true;
+    log_error("scene '{}' has no setting '{}'", app.options.scene, setting.name);
+    return false;
+}
+
+// What the command line wants to happen in the middle of a run, as if
+// somebody used the panel: --set name=value@frame, --inject-error memory.
+void follow_script(App& app, uint64_t index)
+{
+    for (const Setting& s : app.options.settings) {
+        if (s.frame > 0 && s.frame == index && !apply_setting(app, s)) app.failed = true;
+    }
+    app.gpu.out_of_memory = app.options.inject_error == "memory" && index >= 3 && index < 6;
+}
+
 // Records one frame into the display image. The same for a window and for a
 // screenshot; it does not know which of the two it is drawing for.
 void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, float dt, bool ui_on)
 {
+    follow_script(app, index);
     const VkExtent2D extent = app.display.extent;
     const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
     const glm::mat4 view = camera_view(app.camera);
@@ -239,7 +258,7 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
     const uint32_t frame_timer = gpu_timer_begin(&app.timers, cmd, "frame");
     display_image_begin_frame(app.display, cmd);
     const uint32_t scene_timer = gpu_timer_begin(&app.timers, cmd, "scene");
-    app.scene.draw({
+    const bool drawn = app.scene.draw({
         .cmd = cmd,
         .target = app.display.view,
         .extent = extent,
@@ -255,6 +274,11 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
         .previous = app.previous,
         .cut = cut,
     });
+    if (!drawn) {
+        if (!app.failed) log_error("frame {} could not be drawn and stays black", index);
+        app.failed = true;
+        display_image_clear(app.display, cmd);
+    }
     app.previous = now;
     app.cut = false;
     gpu_timer_end(&app.timers, cmd, scene_timer);
@@ -289,7 +313,7 @@ bool run_headless(App& app)
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
     });
-    return ok && save_screenshot(app);
+    return ok && save_screenshot(app) && !app.failed;
 }
 
 // --benchmark: the same frames, as fast as possible, their GPU times kept.
@@ -319,7 +343,7 @@ bool run_benchmark(App& app)
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
     });
-    if (!ok) return false;
+    if (!ok || app.failed) return false;
     const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;
 
     // The last frames were still in flight when the loop ended.
@@ -486,13 +510,8 @@ bool main_loop(App& app)
 // --set, before the scene is created: some settings decide how it is.
 bool apply_settings(App& app)
 {
-    for (const Setting& setting : app.options.settings) {
-        if (!app.scene.set(setting.name, setting.value)) {
-            log_error("scene '{}' has no setting '{}'", app.options.scene, setting.name);
-            return false;
-        }
-    }
-    return true;
+    return std::all_of(app.options.settings.begin(), app.options.settings.end(),
+                       [&](const Setting& s) { return s.frame > 0 || apply_setting(app, s); });
 }
 
 bool place_camera(App& app)

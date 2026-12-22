@@ -28,6 +28,7 @@ struct Gpu {
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;
+    bool out_of_memory = false;       // testing: no buffer or image can be made
 };
 
 struct GpuDesc {
@@ -51,7 +52,7 @@ bool gpu_run_commands(Gpu& gpu, const std::function<void(VkCommandBuffer)>& reco
 // Testing the safety net itself (--inject-error). "validation" reports a
 // fake validation error through the debug messenger; "sync" records two
 // unsynchronised writes to one buffer, which only synchronisation validation
-// notices. Either must end the run with exit code 3.
+// notices; "many" does that 20 times. Each must end the run with exit code 3.
 void gpu_inject_error(Gpu& gpu, std::string_view kind);
 
 // Number of validation-layer errors reported so far in this process.

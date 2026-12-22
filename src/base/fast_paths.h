@@ -66,7 +66,7 @@ std::string fast_text(uint32_t features);
 struct FastTriangles {
     GpuBuffer triangles, first;
 };
-// Leaves `out` empty if the model has too many triangles for this: that is no
-// failure, fast_possible then does without.
-bool fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out);
+// Leaves `out` empty if the model has too many triangles for this or there is
+// no memory: that is no failure, fast_possible then does without.
+void fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out);
 void fast_triangles_destroy(Gpu& gpu, FastTriangles& triangles);

@@ -33,6 +33,8 @@ void display_image_destroy(Gpu& gpu, DisplayImage& display);
 // TRANSFER_SRC_OPTIMAL, ready to be blitted or read back.
 void display_image_begin_frame(DisplayImage& display, VkCommandBuffer cmd);
 void display_image_end_frame(DisplayImage& display, VkCommandBuffer cmd);
+// Between the two, instead of drawing: all black.
+void display_image_clear(DisplayImage& display, VkCommandBuffer cmd);
 
 // Copies the image to memory: width * height * 4 bytes, RGBA, tightly packed.
 // Call after a frame has been submitted.

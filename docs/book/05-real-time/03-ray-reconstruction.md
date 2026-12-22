@@ -275,6 +275,15 @@ variants of the path tracer were written elsewhere and took the same one.
 Merged carelessly, one option would have switched on the other. It showed
 because the work was merged before it was finished.
 
+**What if it refuses?** The library may say no in any frame. The renderer then
+shows one black frame and goes on without it, or so the code said. Nobody had
+tried. When the refusal was made up (`break=49`), validation stopped the frame:
+the picture was cleared to black without waiting for the change of its layout.
+Neither had anything ever changed the upscaler in the middle of a run, which
+anybody does who uses the panel. `--set upscaler=3@9` now does it in frame 9.
+Another case came to light that way: when there is no memory for the new images,
+the frames after the first would have been drawn into images that do not exist.
+
 ## Further reading
 
 - NVIDIA, "DLSS-RR Integration Guide" and "DLSS Programming Guide", in the

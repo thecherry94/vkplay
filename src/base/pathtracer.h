@@ -120,6 +120,9 @@ struct PathTracer {
 bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out);
 // For a new picture size; starts anew. The GPU must be idle.
 bool pathtracer_resize(Gpu& gpu, VkExtent2D extent, PathTracer& tracer);
+// Brings `dropped` and `gave_up` up to date with the last frames too. The GPU
+// must be idle.
+void pathtracer_collect(Gpu& gpu, PathTracer& tracer);
 void pathtracer_destroy(Gpu& gpu, PathTracer& tracer);
 
 // Adds this frame's samples, or starts anew if anything but the number of
