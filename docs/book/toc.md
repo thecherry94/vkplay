@@ -24,3 +24,5 @@
 
 1. [Rendering without a window](02-real-scenes/01-without-a-window.md)
 2. [Measuring the GPU](02-real-scenes/02-measuring.md)
+3. [Physically based materials](02-real-scenes/03-physically-based-materials.md)
+4. [HDR and tone mapping](02-real-scenes/04-hdr-and-tone-mapping.md)

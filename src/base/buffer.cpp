@@ -58,6 +58,41 @@ bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize si
     return true;
 }
 
+bool buffer_read(Gpu& gpu, const GpuBuffer& buffer, void* out, VkDeviceSize size)
+{
+    const VkBufferCreateInfo buffer_info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+        .size = size,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+    };
+    const VmaAllocationCreateInfo alloc_info = {
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT,   // cached memory: the CPU reads it
+        .usage = VMA_MEMORY_USAGE_AUTO,
+    };
+    GpuBuffer staging;
+    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &staging.buffer, &staging.allocation, nullptr) !=
+        VK_SUCCESS) {
+        log_error("cannot create a buffer of {} bytes to read back", size);
+        return false;
+    }
+    const bool ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+        const VkBufferCopy region = {.size = size};
+        vkCmdCopyBuffer(cmd, buffer.buffer, staging.buffer, 1, &region);
+    }) && vmaCopyAllocationToMemory(gpu.allocator, staging.allocation, 0, out, size) == VK_SUCCESS;
+    buffer_destroy(gpu, staging);
+    if (!ok) log_error("cannot read a buffer back");
+    return ok;
+}
+
+VkDeviceAddress buffer_address(Gpu& gpu, const GpuBuffer& buffer)
+{
+    const VkBufferDeviceAddressInfo info = {
+        .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+        .buffer = buffer.buffer,
+    };
+    return vkGetBufferDeviceAddress(gpu.device, &info);
+}
+
 void buffer_destroy(Gpu& gpu, GpuBuffer& buffer)
 {
     if (buffer.buffer) vmaDestroyBuffer(gpu.allocator, buffer.buffer, buffer.allocation);

@@ -22,4 +22,11 @@ bool buffer_create_with_data(Gpu& gpu, VkBufferUsageFlags usage, const void* dat
 // Writes to the start of a host-visible buffer.
 bool buffer_write(Gpu& gpu, GpuBuffer& buffer, const void* data, VkDeviceSize size);
 
+// Copies a GPU-memory buffer (created with TRANSFER_SRC usage) back to the
+// CPU. Blocks until done.
+bool buffer_read(Gpu& gpu, const GpuBuffer& buffer, void* out, VkDeviceSize size);
+
+// The address shaders read the buffer through (SHADER_DEVICE_ADDRESS usage).
+VkDeviceAddress buffer_address(Gpu& gpu, const GpuBuffer& buffer);
+
 void buffer_destroy(Gpu& gpu, GpuBuffer& buffer);

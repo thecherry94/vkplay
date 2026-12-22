@@ -7,6 +7,7 @@
 # ${CMAKE_BINARY_DIR}/shaders/<name>.spv, which is next to the executable, so
 # shader file names must be unique across the project. One .spv holds all
 # entry points of its file, under their own names (vs_main, fs_main, ...).
+# Modules shared between shaders live in src/base/shaders (import <name>;).
 # Matrices are laid out column by column, as GLM stores them, so a glm::mat4
 # can be copied into a shader variable as it is and used as mul(M, v).
 find_program(SLANGC slangc HINTS "$ENV{VULKAN_SDK}/Bin" REQUIRED)
@@ -22,8 +23,10 @@ function(vkplay_compile_shaders target)
             OUTPUT ${out}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${out_dir}
             COMMAND ${SLANGC} ${in} -target spirv -profile spirv_1_6 -fvk-use-entrypoint-name
-                    -matrix-layout-column-major -o ${out}
+                    -matrix-layout-column-major
+                    -I ${CMAKE_SOURCE_DIR}/src/base/shaders -depfile ${out}.d -o ${out}
             DEPENDS ${in}
+            DEPFILE ${out}.d   # rebuild when an imported module changes
             COMMENT "slangc ${src}"
             VERBATIM)
         list(APPEND outputs ${out})

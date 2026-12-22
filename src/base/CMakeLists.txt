@@ -5,6 +5,7 @@ add_library(vkplay_base STATIC
     benchmark.cpp
     buffer.cpp
     camera.cpp
+    compute.cpp
     display_image.cpp
     gpu.cpp
     gpu_timers.cpp
@@ -21,6 +22,7 @@ add_library(vkplay_base STATIC
     selftest.cpp
     shader.cpp
     swapchain.cpp
+    tonemap.cpp
     ui.cpp
     vk_util.cpp
     vma_impl.cpp
@@ -53,3 +55,18 @@ add_test(NAME benchmark_statistics COMMAND test_benchmark)
 add_executable(test_mesh tests/test_mesh.cpp)
 target_link_libraries(test_mesh PRIVATE vkplay_base)
 add_test(NAME mesh COMMAND test_mesh)
+
+# Shaders the foundation itself draws with.
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang)
+add_dependencies(vkplay_base base_shaders)
+
+# GPU tests: no window, but a GPU and the validation layers.
+vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang)
+foreach(test pbr tonemap)
+    add_executable(test_${test} tests/test_${test}.cpp)
+    target_link_libraries(test_${test} PRIVATE vkplay_base)
+    add_dependencies(test_${test} base_test_shaders)
+    add_test(NAME gpu_${test} COMMAND test_${test})
+    set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endforeach()
