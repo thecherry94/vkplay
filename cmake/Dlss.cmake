@@ -1,4 +1,5 @@
-# NVIDIA DLSS (Super Resolution), optional.
+# NVIDIA DLSS, optional: Super Resolution, and Ray Reconstruction, which
+# denoises as well.
 #
 # Downloads the few files needed from NVIDIA's public repository, at a pinned
 # version and with checksums: five headers, the NGX library to link with, and
@@ -15,14 +16,16 @@ set(DLSS_VERSION 310.9.16)
 # Outside the preset's folder: debug and release share it, and -Clean keeps it.
 set(VKPLAY_DLSS_DIR "${CMAKE_SOURCE_DIR}/build/dlss-sdk-${DLSS_VERSION}" CACHE PATH
     "Where the DLSS files are kept; may be shared between checkouts")
+set(VKPLAY_DLSS_RR_DIR "${VKPLAY_DLSS_DIR}" CACHE PATH
+    "The same for the files of Ray Reconstruction only")
 
 add_library(dlss_sdk INTERFACE)
 
-# Fetches one file unless it is already there and intact. Sets dlss_problem in
-# the caller when that fails.
-function(dlss_fetch remote sha256)
+# Fetches one file into `dir` unless it is already there and intact. Sets
+# dlss_problem in the caller when that fails.
+function(dlss_fetch dir remote sha256)
     get_filename_component(name ${remote} NAME)
-    set(file "${VKPLAY_DLSS_DIR}/${name}")
+    set(file "${dir}/${name}")
     if(EXISTS "${file}")
         file(SHA256 "${file}" found)
         if(found STREQUAL sha256)
@@ -66,12 +69,16 @@ elseif(WIN32 AND MSVC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|x86_64)$")
     # The release library: the one from dev/ writes on the picture.
     set(dlss_runtime lib/Windows_x86_64/rel/nvngx_dlss.dll)
     set(dlss_runtime_hash d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e)
+    set(dlss_rr_runtime lib/Windows_x86_64/rel/nvngx_dlssd.dll)
+    set(dlss_rr_runtime_hash b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee)
     set(dlss_system_libs "")
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|x86_64)$")
     set(dlss_link lib/Linux_x86_64/libnvsdk_ngx.a)
     set(dlss_link_hash d3c50bb0d9624fc35e502a8e929b8fc1e2b505017ebdb84c0d5b627e11a235df)
     set(dlss_runtime lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.${DLSS_VERSION})
     set(dlss_runtime_hash 30982c937afed85c96b8d313323de9a650a2eec6de1bb0f714b21750f4ce98f6)
+    set(dlss_rr_runtime lib/Linux_x86_64/rel/libnvidia-ngx-dlssd.so.${DLSS_VERSION})
+    set(dlss_rr_runtime_hash a5d59de18841f15779039dda567a15dd723ba737915f489271fdb5f109fbfb96)
     set(dlss_system_libs ${CMAKE_DL_LIBS})
 else()
     set(dlss_problem "not offered for this platform")
@@ -88,7 +95,7 @@ if(NOT dlss_problem)
             "${dlss_runtime} ${dlss_runtime_hash}")
         separate_arguments(entry)
         if(NOT dlss_problem)
-            dlss_fetch(${entry})
+            dlss_fetch(${VKPLAY_DLSS_DIR} ${entry})
         endif()
     endforeach()
 endif()
@@ -109,4 +116,33 @@ else()
     target_compile_definitions(dlss_sdk INTERFACE VKPLAY_HAS_DLSS=1 VKPLAY_DLSS_FILE="${dlss_runtime_name}")
     # Next to the executables, unchanged: the driver checks NVIDIA's signature on it.
     file(COPY_FILE ${VKPLAY_DLSS_DIR}/${dlss_runtime_name} ${CMAKE_BINARY_DIR}/${dlss_runtime_name} ONLY_IF_DIFFERENT)
+endif()
+
+# ---- Ray Reconstruction ------------------------------------------------------
+if(NOT VKPLAY_DLSS_RR)
+    set(dlss_rr_problem "switched off (VKPLAY_DLSS_RR)")
+elseif(dlss_problem)
+    set(dlss_rr_problem "it needs DLSS")
+else()
+    foreach(entry
+            "include/nvsdk_ngx_defs_dlssd.h 2e97fe1595b1334f71b51724f2cb67496e8c296a7a2eec5606da53055882e716"
+            "include/nvsdk_ngx_params_dlssd.h d41e3ba8f1d72583b55273092c99bf426dc4a0d46de827229e25d5b1325a370e"
+            "include/nvsdk_ngx_helpers_dlssd_vk.h 11df8fbda532a97fe867c8ef2b40058b49b7898183710f3468e55b1eedb8f40b"
+            "${dlss_rr_runtime} ${dlss_rr_runtime_hash}")
+        separate_arguments(entry)
+        if(NOT dlss_problem)
+            dlss_fetch(${VKPLAY_DLSS_RR_DIR} ${entry})
+        endif()
+    endforeach()
+    set(dlss_rr_problem "${dlss_problem}")
+endif()
+
+if(dlss_rr_problem)
+    message(STATUS "Building without DLSS Ray Reconstruction: ${dlss_rr_problem}")
+    target_compile_definitions(dlss_sdk INTERFACE VKPLAY_HAS_DLSS_RR=0)
+else()
+    get_filename_component(dlss_rr_runtime_name ${dlss_rr_runtime} NAME)
+    target_include_directories(dlss_sdk SYSTEM INTERFACE ${VKPLAY_DLSS_RR_DIR})
+    target_compile_definitions(dlss_sdk INTERFACE VKPLAY_HAS_DLSS_RR=1 VKPLAY_DLSS_RR_FILE="${dlss_rr_runtime_name}")
+    file(COPY_FILE ${VKPLAY_DLSS_RR_DIR}/${dlss_rr_runtime_name} ${CMAKE_BINARY_DIR}/${dlss_rr_runtime_name} ONLY_IF_DIFFERENT)
 endif()

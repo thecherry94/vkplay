@@ -23,8 +23,8 @@ float halton(uint32_t index, uint32_t base);
 uint32_t jitter_count(float scale);
 
 // The shift of frame `frame` after a cut, in render pixels, each way from
-// -0.5 to 0.5, x to the right and y down.
-glm::vec2 jitter_at(uint64_t frame, float scale);
+// -0.5 to 0.5, x to the right and y down. `least`: use at least so many.
+glm::vec2 jitter_at(uint64_t frame, float scale, uint32_t least = 1);
 
 // A projection that shows everything moved by `jitter` pixels.
 glm::mat4 jittered_projection(glm::mat4 proj, glm::vec2 jitter, VkExtent2D render_size);

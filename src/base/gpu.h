@@ -22,6 +22,7 @@ struct Gpu {
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
+    bool dlss_rr_extensions = false;  // the same for its Ray Reconstruction
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;

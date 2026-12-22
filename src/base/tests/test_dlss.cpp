@@ -6,17 +6,10 @@
 //
 // Exit codes: 0 passed, 1 failed, 77 no DLSS here (the reason is printed).
 // Stops at the first error; no wait is longer than 10 seconds.
-#include "base/buffer.h"
 #include "base/dlss.h"
-#include "base/image.h"
 #include "base/log.h"
-#include "base/tests/test_upscaler_pattern.h"
-#include "base/tonemap.h"   // kHdrFormat
-#include "base/vk_util.h"
+#include "base/tests/upscaler_rig.h"
 
-#include <glm/gtc/packing.hpp>
-
-#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -28,124 +21,63 @@ constexpr VkExtent2D kRender = {640, 360}, kOutput = {1280, 720};
 constexpr VkFormat kMotionFormat = VK_FORMAT_R16G16_SFLOAT;
 const glm::vec2 kVelocity = {5.0f, -3.0f};   // output pixels per frame, to the right and up
 
-// The images of one upscaler setting, and the way there and back.
+// The images of one upscaler setting.
 struct Rig {
-    GpuImage color, depth, motion, output;
-    GpuBuffer color_data, depth_data, motion_data, result;
+    InputImage color, depth, motion;
+    OutputImage output;
 
     bool create(Gpu& gpu, VkExtent2D render, VkExtent2D out)
     {
-        const VkImageUsageFlags input = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        const VkDeviceSize pixels = VkDeviceSize{render.width} * render.height;
-        return image_create(gpu, {.extent = render, .format = kHdrFormat, .usage = input}, color) &&
-               image_create(gpu, {.extent = render, .format = kMotionFormat, .usage = input}, motion) &&
-               image_create(gpu, {.extent = render, .format = VK_FORMAT_D32_SFLOAT,
-                                  .usage = input | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                                  .aspect = VK_IMAGE_ASPECT_DEPTH_BIT}, depth) &&
-               image_create(gpu, {.extent = out, .format = kHdrFormat,
-                                  .usage = kUpscalerOutputUsage | VK_IMAGE_USAGE_SAMPLED_BIT |
-                                           VK_IMAGE_USAGE_TRANSFER_SRC_BIT}, output) &&
-               buffer_create(gpu, pixels * 8, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, color_data) &&
-               buffer_create(gpu, pixels * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, depth_data) &&
-               buffer_create(gpu, pixels * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, motion_data) &&
-               buffer_create(gpu, VkDeviceSize{out.width} * out.height * 8,
-                             VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, result);
+        return color.create<uint64_t>(gpu, render, kHdrFormat) && motion.create<uint32_t>(gpu, render, kMotionFormat) &&
+               depth.create<float>(gpu, render, VK_FORMAT_D32_SFLOAT) && output.create(gpu, out);
     }
 
     void destroy(Gpu& gpu)
     {
-        for (GpuImage* image : {&color, &depth, &motion, &output}) image_destroy(gpu, *image);
-        for (GpuBuffer* buffer : {&color_data, &depth_data, &motion_data, &result}) buffer_destroy(gpu, *buffer);
+        for (InputImage* image : {&color, &depth, &motion}) image->destroy(gpu);
+        output.destroy(gpu);
     }
 };
-
-void upload(VkCommandBuffer cmd, const GpuBuffer& from, const GpuImage& to, VkImageAspectFlags aspect)
-{
-    image_barrier(cmd, to.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                  VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COPY_BIT,
-                  VK_ACCESS_2_TRANSFER_WRITE_BIT, aspect);
-    const VkBufferImageCopy region = {.imageSubresource = {aspect, 0, 0, 1},
-                                      .imageExtent = {to.extent.width, to.extent.height, 1}};
-    vkCmdCopyBufferToImage(cmd, from.buffer, to.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-    image_barrier(cmd, to.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                  VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, aspect);
-}
 
 // Shows `frames` frames to the upscaler and reads back the last result.
 // False = give up: something failed or validation complained.
 bool run(Gpu& gpu, Upscaler& upscaler, Rig& rig, int frames, glm::vec2 velocity, glm::vec2 motion_sign,
          glm::vec2 jitter_sign, pattern::Image& out)
 {
-    const VkExtent2D render = rig.color.extent;
+    const VkExtent2D render = rig.color.image.extent;
     const size_t pixels = size_t{render.width} * render.height;
-    const std::vector<uint32_t> motion(pixels, glm::packHalf2x16(pattern::motion(velocity) * motion_sign));
-    const std::vector<float> depth(pixels, 0.1f / 5.0f);   // a wall, 5 m away
-    if (!buffer_write(gpu, rig.motion_data, motion.data(), motion.size() * 4) ||
-        !buffer_write(gpu, rig.depth_data, depth.data(), depth.size() * 4)) {
+    const uint32_t motion = glm::packHalf2x16(pattern::motion(velocity) * motion_sign);
+    if (!rig.motion.write(gpu, std::vector<uint32_t>(pixels, motion)) ||
+        !rig.depth.write(gpu, std::vector<float>(pixels, 0.1f / 5.0f))) {   // a wall, 5 m away
         return false;
     }
     for (int frame = 0; frame < frames; ++frame) {
         const pattern::Image image =
             pattern::render(static_cast<int>(render.width), static_cast<int>(render.height), frame, velocity, pattern::jitter(frame));
-        std::vector<uint64_t> halves(pixels);
-        for (size_t i = 0; i < pixels; ++i) halves[i] = glm::packHalf4x16(glm::vec4(image.pixels[i], 1.0f));
-        if (!buffer_write(gpu, rig.color_data, halves.data(), halves.size() * 8)) return false;
+        if (!rig.color.write(gpu, as_halves(image))) return false;
 
         bool evaluated = false;
         const bool submitted = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-            upload(cmd, rig.color_data, rig.color, VK_IMAGE_ASPECT_COLOR_BIT);
-            upload(cmd, rig.motion_data, rig.motion, VK_IMAGE_ASPECT_COLOR_BIT);
-            upload(cmd, rig.depth_data, rig.depth, VK_IMAGE_ASPECT_DEPTH_BIT);
-            image_barrier(cmd, rig.output.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
-                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                          VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            for (const InputImage* input : {&rig.color, &rig.motion, &rig.depth}) input->upload(cmd);
+            rig.output.begin(cmd);
             evaluated = upscaler.evaluate({
                 .cmd = cmd,
-                .color = &rig.color,
-                .depth = &rig.depth,
-                .motion = &rig.motion,
-                .output = &rig.output,
+                .color = &rig.color.image,
+                .depth = &rig.depth.image,
+                .motion = &rig.motion.image,
+                .output = &rig.output.image,
                 .jitter = pattern::jitter(frame) * jitter_sign,
                 .reset = frame == 0,
                 .dt = 1.0f / 60.0f,
             });
-            if (frame + 1 < frames) return;
-            image_barrier(cmd, rig.output.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
-                          VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            const VkBufferImageCopy region = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                                              .imageExtent = {rig.output.extent.width, rig.output.extent.height, 1}};
-            vkCmdCopyImageToBuffer(cmd, rig.output.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rig.result.buffer, 1, &region);
-            const VkMemoryBarrier2 barrier = {
-                .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-                .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
-            };
-            const VkDependencyInfo dependency = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
-                                                 .memoryBarrierCount = 1,
-                                                 .pMemoryBarriers = &barrier};
-            vkCmdPipelineBarrier2(cmd, &dependency);
+            if (frame + 1 == frames) rig.output.copy(cmd);
         });
         if (!evaluated || !submitted || validation_error_count() > 0) {
             std::printf("FAIL frame %d (see the messages above)\n", frame);
             return false;
         }
     }
-
-    std::vector<uint64_t> halves(out.pixels.size());
-    if (!buffer_read(gpu, rig.result, halves.data(), halves.size() * 8)) return false;
-    for (size_t i = 0; i < halves.size(); ++i) {
-        const glm::vec3 c = glm::vec3(glm::unpackHalf4x16(halves[i]));
-        if (!std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.z)) {
-            std::printf("FAIL pixel %zu is not a finite number\n", i);
-            return false;
-        }
-        out.pixels[i] = c;
-    }
-    return true;
+    return rig.output.read(gpu, out);
 }
 
 bool pictures(Gpu& gpu, Upscaler& upscaler)
