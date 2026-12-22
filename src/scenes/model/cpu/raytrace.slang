@@ -81,7 +81,7 @@ CpuTexture next_level(CpuTexture t)
     return t;
 }
 
-public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
     float2 uv = 0;

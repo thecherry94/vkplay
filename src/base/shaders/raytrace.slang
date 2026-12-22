@@ -18,7 +18,7 @@ public struct Hit {
 // book-begin: alpha-test
 // Whether a masked part is solid at this point of a triangle. There are no
 // neighbouring pixels to derive a mip level from, so it is given: the finest.
-public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
     float2 uv = 0;
@@ -55,7 +55,7 @@ public float4 sample_level(uint number, float2 uv, float level)
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which
 // happens inside the hardware.
-public static const uint MAX_CANDIDATES = 4096;
+static const uint MAX_CANDIDATES = 4096;
 
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
