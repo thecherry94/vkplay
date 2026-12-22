@@ -255,7 +255,7 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 | 107 | the reference goes on adding up | `moving_gpu_sum_107` |
 | 108 | motion vectors with the wrong sign | `taa_on_cpu`, `moving_cpu_frames_108` |
 | 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
-| 170 | still parts with holes are drawn after what moves | `moving_gpu_slat_170`; the order itself: `moving_things` |
+| 170 | still parts with holes are drawn after what moves | `moving_cpu_slat_170`, `moving_gpu_slat_170`; the order itself: `moving_things` |
 
 On the RTX 2000 Ada, 90 of the 92 tests of the first run passed. The two others
 are the first two stories below, and pass since their repair. With DLSS the same
@@ -288,10 +288,20 @@ before and with this one, in turns: 9.746 and 9.731, 9.744 and 9.771 ms. In a th
 **A leaf that ran along.** What stands still does not write `moved`: it is zero there anyway. That is only
 true as long as nothing has written it before. Parts with holes were drawn last, all of them, the
 still ones too. So a still leaf in front of a moving thing covered its colour and its depth, but not its
-movement, and the filters looked for the leaf's past where the thing had come from. No test had a still thing with holes in front of a moving
-one, and we found it neither in the pictures nor in the films: a review did, by asking which pass leaves which image alone. Now everything still is
-drawn before anything that moves. In `moving_scene` a slat stands in front of the slider's way,
-`moving_things` asks for the order, and 170 brings back the old one.
+movement. A review found that by asking which pass leaves which image alone. Now everything still is
+drawn before anything that moves. In `moving_scene` a slat stands still in front of things that move, and 170
+brings the old order back.
+
+**And a test that proved nothing.** The first test for it had the slider pass behind the slat, and we wrote
+here that the filter then looks for the leaf's past in the wrong place. On the GPU the pictures with and without the
+mistake were equal to the last bit. The *place* comes from the motion vector, which was right all
+along. `moved` only says how far away the surface must have been, and that is compared across the surface, with
+1 % of the distance forgiven. The slider moves along the slat, so nothing was refused. The
+box behind it that grows towards the camera does it: the slat loses its past exactly where the
+box is hidden behind it, 28 of 255 off instead of 0. For a leaf two metres from the camera
+something behind it must come nearer by 2 cm per frame, 1.2 m/s. In our own scenes nothing with
+holes stands in front of anything that moves, so nobody can have seen this mistake. A test needs the
+mistake switched on once before it is believed, and an explanation too.
 
 **A shadow that came too late.** The first run on a GPU found what this chapter had
 only mentioned: in the shadow of the sliding box the picture was 21 to 30 % too

@@ -165,22 +165,33 @@ foreach(mistake 0 101 102 106 108)
 endforeach()
 # book-end: frames
 
-# The same, looking closely at a slat that stands still while the slider passes
-# behind it. The slat's material may have holes, and such parts were once drawn
-# last (170): then the slat took over the movement of what it covers. The CPU has
-# no order to get wrong: it looks along rays. (For the order: moving_things.)
-set(moving_slat 0.8,0.55,-1.25,0,0 --size 160x96 --frames 17 --set animate=4 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
+# The same, looking closely past a slat that stands still at the blue box behind
+# it, which grows towards the camera. The slat's material may have holes, and such
+# parts were once drawn last (170): then `moved` has the box's movement where the
+# slat is. The denoiser believes that the slat came nearer, and refuses its past.
+# It asks for movement across the surface only, and forgives 1 % of the distance:
+# with the slider behind the slat, which moves along it, 170 changed nothing.
+# On the CPU, where the order is imitated: 28 of 255 off with 170, 0.0 without.
+set(moving_slat 0.68,0.48,-1.35,-24.6,13 --size 160x96 --frames 17 --set animate=4 --set view=15 --set sun_size=0.53 --set fast_roulette=0)
 add_test(NAME moving_cpu_slat COMMAND realtime_on_cpu ${moving_model} ${moving_slat} --out ${TEST_OUT}/moving_cpu_slat.pfm)
 set_tests_properties(moving_cpu_slat PROPERTIES FIXTURES_SETUP moving_cpu_slat)
 foreach(mistake 0 170)
-    set(name moving_gpu_slat_${mistake})
-    vkplay_run_test(${name} CODE 0 ARGS --model ${moving_model} --validate --camera ${moving_slat} --set renderer=2 --set seed=5
-        --set break=${mistake} --screenshot ${TEST_OUT}/${name}.pfm)
-    add_test(NAME ${name}_content COMMAND compare_light ${TEST_OUT}/${name}.pfm ${TEST_OUT}/moving_cpu_slat.pfm --at-most ${moving_limit_gpu})
-    set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
-    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};moving_cpu_slat")
+    foreach(device cpu gpu)
+        set(name moving_${device}_slat_${mistake})
+        if(device STREQUAL "cpu")
+            add_test(NAME ${name} COMMAND realtime_on_cpu ${moving_model} ${moving_slat} --set seed=5 --set break=${mistake} --out ${TEST_OUT}/${name}.pfm)
+        else()
+            vkplay_run_test(${name} CODE 0 ARGS --model ${moving_model} --validate --camera ${moving_slat} --set renderer=2 --set seed=5
+                --set break=${mistake} --screenshot ${TEST_OUT}/${name}.pfm)
+        endif()
+        add_test(NAME ${name}_content COMMAND compare_light ${TEST_OUT}/${name}.pfm ${TEST_OUT}/moving_cpu_slat.pfm --at-most ${moving_limit_${device}})
+        set_tests_properties(${name} PROPERTIES FIXTURES_SETUP ${name})
+        set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED "${name};moving_cpu_slat")
+        if(mistake)
+            set_tests_properties(${name}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+        endif()
+    endforeach()
 endforeach()
-set_tests_properties(moving_gpu_slat_170_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 
 # The light itself, noise included: closer to the CPU's than with other random
 # numbers. Before the material (view 12): the rasterizer reads textures

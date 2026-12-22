@@ -46,6 +46,21 @@ float3 way_of(Hit hit, SceneRef scene)
 }
 
 static const uint kBreakWrongWay = 108;     // as in model.slang
+static const uint kBreakDrawOrder = 170;    // as in model_scene.cpp
+
+// Rays have no order to get wrong, so it is imitated. Drawn after everything
+// that moves, a still part with holes leaves in `moved` what was there: the
+// movement of the nearest thing without holes behind it.
+float3 way_behind(Hit hit, SceneRef scene, float3 eye, float3 ray)
+{
+    for (int i = 0; i < 8; ++i) {
+        bool gave_up;
+        hit = trace_drawn(no_world, scene, eye, ray, hit.t * 1.0001, 1e9, gave_up);
+        if (!hit.found || gave_up) return 0;
+        if ((instance_flags(scene, hit.instance) & kMasked) == 0) return way_of(hit, scene);
+    }
+    return 0;
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -70,6 +85,9 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
                                           motion_vector(from_camera, where_it_was(from_camera, *drawing.motion, told), *drawing.motion));
     moved_out[id.xy] = float4(came, 1);
+    if (f->options.z == kBreakDrawOrder && hit.instance < drawing.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
+        moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
+    }
     light_out[id.xy] = o.light;
     depth_out[id.xy] = f->view.camera.w / dot(from_camera, f->view.ahead.xyz);
     base_metal_out[id.xy] = o.base_metal;

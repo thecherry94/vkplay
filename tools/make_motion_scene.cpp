@@ -25,7 +25,7 @@
 //   flipper 0.5 x 0.5 x 0.05 at (0.4, 2, -4): its width goes from 1 to -1 and
 //           back, so for a moment it is nothing, and then its own mirror image
 //   slat    0.12 x 0.7 x 0.02 at (0.8, 0.55, -1.6), and it stands still, in front
-//           of the slider's way. Its material may have holes but has none, so its
+//           of the slider's way and, seen from the left, of the grower. Its material may have holes but has none, so its
 //           outline is the same for rays and rasterizer
 // In moving_lamps two lamps are the only light, for paths that choose lamps:
 //   still   0.3 x 0.05 x 0.3 at (-0.8, 1.2, -2), warm
