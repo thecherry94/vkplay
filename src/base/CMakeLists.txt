@@ -82,13 +82,20 @@ add_dependencies(vkplay_base base_shaders)
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang)
-foreach(test accel pbr tonemap gbuffer)
+foreach(test accel pbr pbr_sample tonemap gbuffer)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)
     add_test(NAME gpu_${test} COMMAND test_${test})
     set_tests_properties(gpu_${test} PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+endforeach()
+# The material shaders once more without a GPU, translated to C++.
+foreach(test pbr pbr_sample)
+    vkplay_shader_on_cpu(test_${test} tests/test_pbr_probe.slang evaluate furnace sample_many sample_given add_up_cells
+        numbers)
+    add_test(NAME ${test}_on_cpu COMMAND test_${test} --cpu)
+    set_tests_properties(${test}_on_cpu PROPERTIES TIMEOUT 120)
 endforeach()
 # Much work on the CPU, unoptimised in debug. Never started when the plan
 # is wrong: a GPU sent to the wrong memory can take the desktop down.

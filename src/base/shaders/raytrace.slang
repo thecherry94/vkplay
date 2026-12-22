@@ -53,6 +53,12 @@ RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
     return ray;
 }
 
+// A texture's colour where a ray hit, at full resolution.
+public float4 sample_finest(uint number, float2 uv)
+{
+    return textures[NonUniformResourceIndex(number)].SampleLevel(uv, 0);
+}
+
 // How often one ray may stop at masked parts. Far more than a real scene
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which

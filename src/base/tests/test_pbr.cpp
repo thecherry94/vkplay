@@ -1,14 +1,15 @@
-// Tests the material module (shaders/pbr.slang) by running it on the GPU and
-// comparing with formulas written independently here, in double precision.
-#include "base/buffer.h"
-#include "base/compute.h"
-#include "base/gpu.h"
+// Tests the material module (shaders/pbr.slang) by running it on the GPU, or
+// with --cpu translated to C++, and comparing with formulas written
+// independently here, in double precision.
+#include "base/tests/probe.h"
 
 #include <glm/glm.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -16,26 +17,82 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 int g_failures = 0;
 
-struct Query {
-    glm::vec4 v_roughness, l_metallic, base_color;
-    glm::vec4 n = {0, 0, 1, 0};
-};
-struct Push {
-    VkDeviceAddress queries, results;
-    uint32_t count;
-};
-
 glm::vec3 direction(double cos_theta, double phi)
 {
     const double s = std::sqrt(std::max(0.0, 1.0 - cos_theta * cos_theta));
     return {s * std::cos(phi), s * std::sin(phi), cos_theta};
 }
 
+// The part of the light that a rough, fully reflecting surface loses when only
+// one reflection is counted: 1 minus the integral of D V 4 (n.l) over all l,
+// by the visible normals of Heitz 2018 (his section 3), whose weight is G2 / G1.
+// Slow, and independent of the fitted polynomial in pbr.slang.
+double lost_share(double nv, double roughness)
+{
+    const double a = roughness * roughness, a2 = a * a;
+    const glm::dvec3 v = {std::sqrt(1 - nv * nv), 0, nv};
+    const glm::dvec3 vh = glm::normalize(glm::dvec3(a * v.x, 0, v.z));
+    const glm::dvec3 t1 = vh.x > 0 ? glm::dvec3(0, 1, 0) : glm::dvec3(1, 0, 0), t2 = glm::cross(vh, t1);
+    constexpr int kSteps = 256;
+    double sum = 0;
+    for (int i = 0; i < kSteps; ++i) {
+        for (int j = 0; j < kSteps; ++j) {
+            const double r = std::sqrt((i + 0.5) / kSteps), phi = 2 * kPi * (j + 0.5) / kSteps, s = 0.5 * (1 + vh.z);
+            const double p1 = r * std::cos(phi);
+            const double p2 = (1 - s) * std::sqrt(1 - p1 * p1) + s * r * std::sin(phi);
+            const glm::dvec3 nh = p1 * t1 + p2 * t2 + std::sqrt(std::max(0.0, 1 - p1 * p1 - p2 * p2)) * vh;
+            const glm::dvec3 h = glm::normalize(glm::dvec3(a * nh.x, a * nh.y, std::max(0.0, nh.z)));
+            const double nl = 2 * glm::dot(v, h) * h.z - v.z;
+            if (nl <= 0) continue;
+            const double rv = std::sqrt(a2 + (1 - a2) * nv * nv), rl = std::sqrt(a2 + (1 - a2) * nl * nl);
+            sum += nl * (nv + rv) / (nl * rv + nv * rl);   // G2 / G1
+        }
+    }
+    return 1 - sum / (kSteps * kSteps);
+}
+
+// The same, kept: the integral is needed for few pairs, but many times.
+double lost_share_kept(double nv, double roughness)
+{
+    static std::map<std::pair<long, long>, double> kept;
+    const std::pair<long, long> key = {std::lround(nv * 1e5), std::lround(roughness * 1e5)};
+    const auto [at, is_new] = kept.try_emplace(key, 0.0);
+    if (is_new) at->second = lost_share(std::min(static_cast<double>(key.first) * 1e-5, 1.0), roughness);
+    return at->second;
+}
+
+double mean_lost_share_kept(double roughness)
+{
+    double sum = 0;
+    for (int i = 0; i < 40; ++i) {
+        const double cosine = (i + 0.5) / 40;
+        sum += 2 * cosine * lost_share_kept(cosine, roughness) / 40;
+    }
+    return sum;
+}
+
+// Light returned after several reflections (Kulla and Conty 2017), from the
+// integrals themselves. pbr.slang has a fit of them that is off by up to
+// 0.012 of the light; `allowed` is what that amounts to here.
+glm::dvec3 reference_multiple(glm::dvec3 f0, double nv, double nl, double roughness, double& allowed)
+{
+    allowed = 0;
+    const double x = std::clamp((roughness - 0.15) / 0.2, 0.0, 1.0), strength = x * x * (3 - 2 * x);
+    if (strength <= 0) return glm::dvec3(0);
+    const double lost_v = lost_share_kept(nv, roughness), lost_l = lost_share_kept(nl, roughness);
+    const double mean = mean_lost_share_kept(roughness);
+    const glm::dvec3 f = (20.0 * f0 + 1.0) / 21.0;
+    const glm::dvec3 result = f * f * (1 - mean) / (1.0 - f * mean) * (strength * lost_v * lost_l / (kPi * mean));
+    allowed = strength * 0.012 * (lost_v + lost_l) / (kPi * mean) + 0.1 * std::max({result.x, result.y, result.z});
+    return result;
+}
+
 // The specular part as in the glTF 2.0 specification, appendix B; the diffuse
 // part derived by hand: (1 - (1 - cos)^5) for each crossing, normalised by
 // 1 / (1 - 2 / 42) = 21 / 20.
-glm::dvec3 reference(const Query& q)
+glm::dvec3 reference(const Query& q, double& allowed)
 {
+    allowed = 0;
     const glm::dvec3 v = q.v_roughness, l = q.l_metallic, base = q.base_color;
     const double metallic = q.l_metallic.w, roughness = std::max(0.045, double(q.v_roughness.w));
     const double a2 = std::pow(roughness, 4);
@@ -47,45 +104,10 @@ glm::dvec3 reference(const Query& q)
     const glm::dvec3 f0 = glm::mix(glm::dvec3(0.04), base, metallic);
     const glm::dvec3 f = f0 + (1.0 - f0) * std::pow(1 - vh, 5);
     const double diffuse = 21 / (20 * kPi) * (1 - 0.04) * (1 - std::pow(1 - nl, 5)) * (1 - std::pow(1 - nv, 5));
-    return base * ((1 - metallic) * diffuse) + f * d * vis;
+    return base * ((1 - metallic) * diffuse) + f * d * vis + reference_multiple(f0, nv, nl, roughness, allowed);
 }
 
-bool run(Gpu& gpu, const char* entry, const std::vector<Query>& queries, uint32_t groups, uint32_t count,
-         std::vector<glm::vec4>& results)
-{
-    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    const VkDeviceSize bytes = queries.size() * sizeof(glm::vec4);
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    GpuBuffer in, out;
-    VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline pipeline = VK_NULL_HANDLE;
-    results.resize(queries.size());
-    const bool ok =
-        buffer_create_with_data(gpu, usage, queries.data(), queries.size() * sizeof(Query), in) &&
-        buffer_create(gpu, bytes, usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, out) &&
-        vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &layout) == VK_SUCCESS &&
-        compute_pipeline_create(gpu, "test_pbr_probe.spv", entry, layout, pipeline) &&
-        gpu_run_commands(gpu,
-                         [&](VkCommandBuffer cmd) {
-                             const Push push = {buffer_address(gpu, in), buffer_address(gpu, out), count};
-                             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-                             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-                             vkCmdDispatch(cmd, groups, 1, 1);
-                         }) &&
-        buffer_read(gpu, out, results.data(), bytes);
-    vkDestroyPipeline(gpu.device, pipeline, nullptr);
-    vkDestroyPipelineLayout(gpu.device, layout, nullptr);
-    buffer_destroy(gpu, in);
-    buffer_destroy(gpu, out);
-    return ok;
-}
-
-void matches_reference_and_is_reciprocal(Gpu& gpu)
+void matches_reference_and_is_reciprocal(Gpu* gpu)
 {
     std::vector<Query> queries;
     const glm::vec4 color = {0.9f, 0.5f, 0.1f, 1.0f};
@@ -118,16 +140,17 @@ void matches_reference_and_is_reciprocal(Gpu& gpu)
     }
     std::vector<glm::vec4> results;
     const uint32_t n = static_cast<uint32_t>(queries.size());
-    if (!run(gpu, "evaluate", queries, (n + 63) / 64, n, results)) {
+    if (!probe_run(gpu, PROBE(evaluate), queries, (n + 63) / 64, n, n, results)) {
         std::printf("FAIL cannot run the probe\n");
         ++g_failures;
         return;
     }
     double worst = 0, worst_swap = 0;
     for (size_t i = 0; i < queries.size(); ++i) {
-        const glm::dvec3 want = reference(queries[i]), got = glm::vec3(results[i]);
+        double allowed = 0;
+        const glm::dvec3 want = reference(queries[i], allowed), got = glm::vec3(results[i]);
         for (int c = 0; c < 3; ++c) {
-            const double error = std::abs(got[c] - want[c]) / std::max(want[c], 1e-3);
+            const double error = std::max(std::abs(got[c] - want[c]) - allowed, 0.0) / std::max(want[c], 1e-3);
             if (!(error <= 1e-3)) {
                 if (g_failures++ < 10) {
                     std::printf("FAIL query %zu channel %d (roughness %.2f metallic %.1f): got %g, want %g\n", i, c,
@@ -149,7 +172,7 @@ void matches_reference_and_is_reciprocal(Gpu& gpu)
     }
 }
 
-void never_returns_more_light_than_it_receives(Gpu& gpu)
+void never_returns_more_light_than_it_receives(Gpu* gpu)
 {
     std::vector<Query> queries;
     for (float metallic : {0.0f, 1.0f}) {
@@ -160,7 +183,7 @@ void never_returns_more_light_than_it_receives(Gpu& gpu)
         }
     }
     std::vector<glm::vec4> results;
-    if (!run(gpu, "furnace", queries, static_cast<uint32_t>(queries.size()), 256, results)) {
+    if (!probe_run(gpu, PROBE(furnace), queries, static_cast<uint32_t>(queries.size()), 256, queries.size(), results)) {
         std::printf("FAIL cannot run the furnace\n");
         ++g_failures;
         return;
@@ -175,7 +198,10 @@ void never_returns_more_light_than_it_receives(Gpu& gpu)
         std::printf(" %.3f%s", total, i % 4 == 3 ? "\n" : "");
         // The largest value measured is 1.0012 (roughness 0.25, cosine 0.6): a
         // property of the diffuse approximation, not an integration error.
-        if (!(total <= 1.005f) || !(total > 0.3f)) {
+        // A white metal must return what it receives, and never more: with only
+        // one reflection counted, roughness 1 seen straight on gave 0.307.
+        const bool metal = queries[i].l_metallic.w > 0, rough = queries[i].v_roughness.w >= 0.5f;
+        if (!(total <= (metal ? 1.0005f : 1.005f)) || !(total > (metal ? (rough ? 0.985f : 0.88f) : 0.4f))) {
             std::printf("\nFAIL implausible energy %.4f\n", total);
             ++g_failures;
         }
@@ -189,14 +215,10 @@ void never_returns_more_light_than_it_receives(Gpu& gpu)
 
 }   // namespace
 
-int main()
+int main(int argc, char** argv)
 {
-    Gpu gpu;
-    if (!gpu_create({.validate = true, .validate_required = true, .present = false}, gpu)) return 1;
-    matches_reference_and_is_reciprocal(gpu);
-    never_returns_more_light_than_it_receives(gpu);
-    gpu_destroy(gpu);
-    if (validation_error_count() > 0) ++g_failures;
-    if (g_failures == 0) std::printf("all material tests passed\n");
-    return g_failures == 0 ? 0 : 1;
+    return probe_main(argc, argv, g_failures, "all material tests passed", [](Gpu* gpu) {
+        matches_reference_and_is_reciprocal(gpu);
+        never_returns_more_light_than_it_receives(gpu);
+    });
 }
