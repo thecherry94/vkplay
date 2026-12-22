@@ -35,7 +35,8 @@ What we kept:
    beforehand, so that a ray need not stop and ask.
 
 The first two and the last change nothing but rounding. Cones change the
-picture slightly. Early roulette changes the noise. So the slow version
+picture slightly. Early roulette adds noise, so much that `fast` leaves it
+out; it has a switch of its own. The slow version
 stays, as the reference that the fast one is held against.
 
 ## The details
@@ -82,7 +83,7 @@ maps are enough, 0.6 MB, and 28.5 % of the points still have to ask.
 
 ## In our code
 
-One table names the switches. `--set fast=1` turns all of them on, and
+One table names the switches. `--set fast=1` turns on all but early roulette, and
 `fast_bands`, `fast_triangles`, `fast_cones`, `fast_roulette` and
 `fast_micromaps` one at a time:
 
@@ -133,52 +134,44 @@ What the GPU follows blindly is checked before it gets there (test
 against 70 million points, none of which was decided wrongly.
 
 **The time.** Median of the pass "paths" on the RTX 2000 Ada, one sample per
-pixel, 1280x720, up to 8 bounces. The ranges come from separate runs:
+pixel, 1280x720, up to 8 bounces, textures compressed:
 
 {{diagram: diagrams/path-times.svg}}
 
-| On | Sponza, ms | The dyer's court, ms |
-|----|-----------|----------------------|
-| nothing, the reference | 10.1 to 11.3 | 13.3 to 14.4 |
-| bands, triangles, micromaps | 7.1 | 8.6 to 9.3 |
-| all but roulette | 6.3 | 7.7 |
-| all but cones | 3.8 | 5.6 |
-| all five | 3.4 | 5.2 to 5.5 |
-
-Two parts were too small for this table and were measured in turns, frame by
-frame in one program. The bands alone brought Sponza down to 93 % and 90 %
-of the reference from two places. Micromaps saved another 3 to 7 per cent of
-the reference's time.
-
-These numbers are from before textures were compressed and vertices packed.
-Our guess is that this helps the reference more than the fast version, which
-reads less.
-
-**The noise.** Relative variance of one sample, counted on the CPU at
-160x90 with 64 samples, without the brightest hundredth of the pixels:
-
 | On | Sponza, nave | Sponza, plants | The dyer's court |
 |----|------|------|------|
-| nothing, the reference | 6.04 | 5.32 | 6.68 |
-| triangles and cones | 5.94 | 5.26 | 6.59 |
-| roulette | 8.22 | 7.06 | 10.19 |
-| all five | 8.22 | 7.13 | 10.24 |
+| nothing, the reference | 9.0 ms | 9.1 ms | 11.8 ms |
+| bands, triangles, cones, micromaps: `fast` | 5.7 ms | 5.9 ms | 7.2 ms |
+| the same and early roulette | 3.3 ms | 3.4 ms | 5.2 ms |
 
-The CPU version looks for the sky evenly and not where it is bright, so the
-ratios on the GPU will differ somewhat.
+What each part is worth, as the time of `fast` against `fast` without it:
 
-Early roulette then pays like this, measured on top of the other four:
+| Part | Sponza, nave | Sponza, plants | The dyer's court |
+|------|------|------|------|
+| bands | 93 % | 92 % | 93 % |
+| triangles, and the cones that need them | 70 % | 71 % | 70 % |
+| cones | 97 % | 98 % | 98 % |
+| micromaps | 93 % | 92 % | 89 % |
 
-| | Time | Variance | Cost |
-|--|------|----------|------|
-| Sponza, plants | 6.3 → 3.4 ms, × 0.54 | × 1.36 | × 0.73 |
-| The dyer's court | 7.7 → 5.2 to 5.5 ms, × 0.68 to 0.71 | × 1.55 | × 1.05 to 1.11 |
+Before the textures were compressed everything was slower, the reference
+most of all (10.1 to 11.3 ms in Sponza), and cones saved more: the court at
+1920x1080 still takes 16.9 ms with them and 18.8 without.
 
-So it pays in Sponza, where the walls are dark, and slightly *loses* in the
-brighter court, as far as noise counted on the CPU can tell. We kept it
-because a frame has to be ready in time first, and it is the largest saving
-of time. For a still picture of a bright scene, `fast_roulette=0` is the
-better choice.
+**The noise.** Relative variance of one sample on the GPU, at 480x270 with
+32 samples, against a picture with 4096. The brightest hundredth of the
+errors is left out:
+
+| On | Sponza, nave | The dyer's court |
+|----|------|------|
+| nothing, the reference | 0.339 | 2.753 |
+| `fast` | 0.333 | 2.715 |
+| `fast` and early roulette | 0.685 | 3.886 |
+
+So `fast` is 1.6 times as fast at the same noise. Early roulette takes 0.57
+of the time in Sponza but has 2.1 times the variance, a cost of 1.2. In the
+court it is 0.71 times 1.43, which is 1.02. It loses or gains nothing, so it
+is off. It stays as a switch, because a denoiser may judge noise differently
+from a variance; if that turns out wrong, it goes.
 
 **To measure it again**, in about a minute on a release build:
 
@@ -191,8 +184,9 @@ same clock rate and temperature:
 
 ## What went wrong
 
-**Seven ideas that lost.** All of them passed their tests and gave the right
-light. They were not faster. The explanations are guesses; no profiler has
+**Seven ideas that lost.** They were measured before the textures were
+compressed, on top of all five parts, early roulette included. All of them
+passed their tests and gave the right light. They were not faster. The explanations are guesses; no profiler has
 confirmed them.
 
 | Idea | Measured | Our guess why |
@@ -233,8 +227,16 @@ micromaps in Sponza a few per cent: right. For triangles in one piece 5 to
 20 %: too low, it was about a quarter, although part of that may belong to the
 second shader. For the camera ray up to 10 % gain: wrong sign. For early
 roulette only that it would add noise; it turned out to be the largest saving
-of time, and in the court not worth its noise. We knew that only after
-counting the noise there too: the first count had looked at Sponza alone.
+of time and not worth its noise.
+
+**Noise measured in the wrong place.** That verdict took three attempts. The
+first count of the noise looked at Sponza alone, on the CPU, and found 1.36
+times the variance: worth it. The second added the court, with 1.55: a loss
+there. Both used the CPU version, which looks for the sky evenly. The GPU
+looks for it where it is bright, so its reference has less noise to begin
+with, and the noise that roulette adds weighs more: 2.1 times in Sponza. We
+had written "the ratios on the GPU will differ somewhat" beside the table and
+nearly kept the switch on because of it.
 
 ## Further reading
 

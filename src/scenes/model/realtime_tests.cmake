@@ -154,6 +154,10 @@ endforeach()
 vkplay_run_test(realtime_gpu_taa CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 640x360 --frames 16
     --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/realtime_gpu_taa.png)
 if(VKPLAY_DLSS)
+    # Ray Reconstruction gets the noisy light; our denoiser rests.
+    vkplay_run_test(realtime_gpu_reconstruction CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 640x360 --frames 16
+        --set upscaler=3 --set quality=3 --screenshot ${TEST_OUT}/realtime_gpu_reconstruction.png)
+    set_tests_properties(realtime_gpu_reconstruction PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
     vkplay_run_test(realtime_gpu_dlss CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 640x360 --frames 16
         --set upscaler=2 --set quality=3 --screenshot ${TEST_OUT}/realtime_gpu_dlss.png)
     set_tests_properties(realtime_gpu_dlss PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)

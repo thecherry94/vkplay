@@ -1,6 +1,7 @@
 #include "base/gpu.h"
 
 #include "base/dlss.h"
+#include "base/dlss_rr.h"
 #include "base/log.h"
 
 #include <GLFW/glfw3.h>
@@ -32,6 +33,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
     if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
         // Loader chatter about other software's layers is not our bug; only
         // validation-layer errors count against the run.
+        if (validation_is_vendors_own(t_origin ? t_origin : "", id, text)) {
+            static std::atomic<int> seen = 0;
+            const int before = seen++;
+            if (before < 3) log_warn("vulkan: not ours, not counted: [{}]{} {}", id, during, text);
+            if (before == 3) log_warn("vulkan: more of the same is not shown");
+            return VK_FALSE;
+        }
         if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
         log_error("vulkan: [{}]{} {}", id, during, text);
     } else {
@@ -110,6 +118,7 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         std::vector<VkExtensionProperties> offered(count);
         vkEnumerateInstanceExtensionProperties(nullptr, &count, offered.data());
         dlss_names = dlss_instance_extensions();
+        for (const std::string& name : dlss_rr_instance_extensions()) dlss_names.push_back(name);
         std::erase_if(dlss_names, [&](const std::string& name) {
             return std::none_of(offered.begin(), offered.end(),
                                 [&](const VkExtensionProperties& e) { return name == e.extensionName; });
@@ -452,19 +461,25 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     }
     if (gpu.present_wait) features11.pNext = &present_id;   // the end of the chain
     // book-begin: dlss-extensions
-    // DLSS brings its own list. All of it or nothing: with a part missing it
-    // could not start, and dlss_create says so.
-    const std::vector<std::string> dlss_names =
-        desc.dlss ? dlss_device_extensions(gpu.instance, gpu.physical) : std::vector<std::string>();
-    gpu.dlss_extensions = !dlss_names.empty();
-    for (const std::string& name : dlss_names) {
-        if (has_extension(gpu.physical, name.c_str())) continue;
-        log_warn("DLSS will not be available: the driver does not offer {}", name);
-        gpu.dlss_extensions = false;
+    // DLSS brings its own list, and so does its Ray Reconstruction. Each gets
+    // all of its list or nothing: with a part missing it could not start, and
+    // dlss_create and dlss_rr_create say so.
+    const auto enable_all = [&](const char* who, const std::vector<std::string>& names) {
+        for (const std::string& name : names) {
+            if (has_extension(gpu.physical, name.c_str())) continue;
+            log_warn("{} will not be available: the driver does not offer {}", who, name);
+            return false;
+        }
+        for (const std::string& name : names) add_extension(extensions, name.c_str());
+        return !names.empty();
+    };
+    std::vector<std::string> dlss_names, dlss_rr_names;   // own the names in `extensions`
+    if (desc.dlss) {
+        dlss_names = dlss_device_extensions(gpu.instance, gpu.physical);
+        dlss_rr_names = dlss_rr_device_extensions(gpu.instance, gpu.physical);
     }
-    if (gpu.dlss_extensions) {
-        for (const std::string& name : dlss_names) add_extension(extensions, name.c_str());
-    }
+    gpu.dlss_extensions = enable_all("DLSS", dlss_names);
+    gpu.dlss_rr_extensions = enable_all("DLSS Ray Reconstruction", dlss_rr_names);
     // book-end: dlss-extensions
     const VkDeviceCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
@@ -639,6 +654,18 @@ void gpu_inject_error(Gpu& gpu, std::string_view kind)
 uint32_t validation_error_count()
 {
     return g_validation_errors.load();
+}
+
+bool validation_is_vendors_own(std::string_view origin, std::string_view id, std::string_view text)
+{
+    if (origin != "NGX evaluate" || !id.starts_with("SYNC-HAZARD-")) return false;
+    // Objects are written as "VkImage 0x1150000000115[name]".
+    size_t objects = 0;
+    for (size_t at = text.find(" 0x"); at != text.npos; at = text.find(" 0x", at + 1), ++objects) {
+        const size_t end = text.find_first_not_of("0123456789abcdef", at + 3);
+        if (end == text.npos || !text.substr(end).starts_with("[nv.ngx.")) return false;
+    }
+    return objects > 0;
 }
 
 ValidationOrigin::ValidationOrigin(const char* what) : before_(t_origin)

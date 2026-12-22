@@ -137,6 +137,20 @@ uint32_t path_frames(VkExtent2D extent, const PathSettings& settings, uint32_t s
 }
 // book-end: bands
 
+// book-begin: one-frame
+PathSettings path_settings_one_frame(PathSettings settings, VkExtent2D extent)
+{
+    PathSettings s = path_settings_checked(settings);
+    s.samples = s.samples_per_frame;
+    while (path_frames(extent, s, s.samples) > 1) {
+        if (s.samples > 1) s.samples = --s.samples_per_frame;
+        else if (s.bounces > 1) --s.bounces;
+        else break;
+    }
+    return s;
+}
+// book-end: one-frame
+
 PathEnvironment path_environment(Gpu& gpu, const Environment& environment)
 {
     const EnvironmentRef ref = environment_ref(gpu, environment);
@@ -237,7 +251,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .view = view,
         .light = light,
         .options = {s.bounces, s.seed, s.mistake, s.furnace ? 1u : 0u},
-        .limits = {s.most_light, static_cast<float>(features), 0.0f, 0.0f},
+        .limits = {s.most_light, static_cast<float>(features), s.centred ? 1.0f : 0.0f, 0.0f},
         .vertices = scene.vertices,
         .indices = scene.indices,
         .instances = scene.instances,
@@ -258,9 +272,9 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     image_barrier(cmd, tracer.sum.image, tracer.sum_ready ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
                   VK_IMAGE_LAYOUT_GENERAL, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, read_write);
     tracer.sum_ready = true;
-    // And its tone mapping must have read the HDR image.
-    image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                  0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    // And its tone mapping, or an upscaler, must have read the HDR image.
+    image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
+                  VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | compute, 0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
 
     const VkWriteDescriptorSetAccelerationStructureKHR world = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,

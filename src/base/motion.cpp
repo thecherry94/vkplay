@@ -25,9 +25,9 @@ uint32_t jitter_count(float scale)
     return static_cast<uint32_t>(std::ceil(8.0f / (scale * scale) - 1e-3f));
 }
 
-glm::vec2 jitter_at(uint64_t frame, float scale)
+glm::vec2 jitter_at(uint64_t frame, float scale, uint32_t least)
 {
-    const uint32_t index = static_cast<uint32_t>(frame % jitter_count(scale)) + 1;   // number 0 would be the corner
+    const uint32_t index = static_cast<uint32_t>(frame % std::max(jitter_count(scale), least)) + 1;   // number 0 would be the corner
     return {halton(index, 2) - 0.5f, halton(index, 3) - 0.5f};
 }
 

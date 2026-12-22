@@ -267,15 +267,16 @@ uint32_t chosen(std::initializer_list<std::pair<const char*, float>> settings, b
 
 void check_switches()
 {
-    CHECK(chosen({}) == 0 && chosen({}, true) == kAllFast);
-    CHECK(chosen({{"fast", 0.0f}}, true) == 0 && chosen({{"fast", 1.0f}}) == kAllFast);
+    CHECK(chosen({}) == 0 && chosen({}, true) == kFast && !(kFast & kEarlyRoulette));
+    CHECK(chosen({{"fast", 0.0f}}, true) == 0 && chosen({{"fast", 1.0f}}) == kFast);
+    CHECK(chosen({{"fast", 1.0f}, {"fast_roulette", 1.0f}}) == kAllFast);
     uint32_t together = 0;
     for (const FastSwitch& s : kFastSwitches) {
         CHECK((together & s.feature) == 0);
         together |= s.feature;
         // Alone, and as the only one missing, whichever is said first.
         const uint32_t alone = s.feature == kTextureCones ? kCompactHits | kTextureCones : uint32_t{s.feature};
-        const uint32_t missing = kAllFast & ~(s.feature == kCompactHits ? kCompactHits | kTextureCones : uint32_t{s.feature});
+        const uint32_t missing = kFast & ~(s.feature == kCompactHits ? kCompactHits | kTextureCones : uint32_t{s.feature});
         CHECK(chosen({{s.setting, 1.0f}}) == alone && chosen({{"fast", 0.0f}, {s.setting, 1.0f}}, true) == alone);
         CHECK(chosen({{s.setting, 0.0f}}) == 0 && chosen({{s.setting, 0.0f}}, true) == missing);
         CHECK(chosen({{"fast", 1.0f}, {s.setting, 0.0f}}) == missing && chosen({{s.setting, 0.0f}, {"fast", 1.0f}}) == missing);

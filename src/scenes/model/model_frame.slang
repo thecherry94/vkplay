@@ -10,7 +10,7 @@ public struct FrameData {
     public ViewRays view;
     public float4 to_sun;            // xyz: unit vector, w: the sun's apparent radius, as a tangent
     public float4 sun_light;         // rgb: light arriving from the sun, w: strength of the sky
-    public uint4 options;            // x: debug view, y: shadow rays per pixel, z: deliberate mistake
+    public uint4 options;            // x: debug view, y: shadow rays per pixel, z: deliberate mistake, w: another number, other random numbers
     public MotionCamera motion;
     public float4 jitter;            // xy: of view_proj and view, in pixels; z: added to the texture level
 };

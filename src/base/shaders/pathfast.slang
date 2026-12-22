@@ -45,7 +45,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
     const uint roulette_from = has(f, kEarlyRoulette) ? 2 : ROULETTE_FROM;
     // book-end: early-roulette
 
-    const float2 jitter = float2(random_next(random), random_next(random));
+    float2 jitter = float2(random_next(random), random_next(random));
+    if (f->limits.z != 0) jitter = 0.5;   // the picture as a whole is shifted instead
     const float2 at = (float2(pixel) + jitter) / float2(f->view.size.xy) * 2 - 1;
     const float3 ray = f->view.forward.xyz + at.x * f->view.right.xyz + at.y * f->view.down.xyz;
 

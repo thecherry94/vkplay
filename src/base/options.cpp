@@ -187,7 +187,7 @@ const char* usage_text()
            "                       sun_elevation, sun_strength, sun_size, shadow_rays, upscaler\n"
            "                       (0 none, 1 our own anti-aliasing, 2 DLSS), scale (0.25-1: size of\n"
            "                       the picture before upscaling), mip_bias; how it is loaded:\n"
-           "                       compress_textures, mesh_order, lean_depth (0/1); renderer=1, the\n"
+           "                       compress_textures (0/1); renderer=1, the\n"
            "                       path tracer: samples, bounces, seed, samples_per_frame, clamp, and\n"
            "                       fast (0 the reference, 1 a faster way to the same light; in a\n"
            "                       window 1, else 0) or parts of it: fast_bands, fast_triangles,\n"

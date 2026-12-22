@@ -123,6 +123,24 @@ vkplay_run_test(path_gpu_samples_decide CODE 0 REGEX "rendering 5 frame.*path tr
     ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --size 64x64 --set renderer=1 --set samples=5
          --screenshot ${TEST_OUT}/path_gpu_five.png)
 
+# For Ray Reconstruction each path goes through the centre of its pixel. With
+# nothing but glowing surfaces there is then no chance left in the picture:
+# two seeds, one picture. Not so when paths go anywhere within the pixel.
+set(glow bounces=1 samples=1 sun_strength=0 sky=0)
+foreach(fast 0 1)     # the reference and the faster ways (below)
+    foreach(centred 0 1)
+        set(name centred_${centred}_fast_${fast})
+        foreach(seed 0 1)
+            path_picture(${name}_${seed} PATH_ROOM cpu 160x90 ${glow} centred=${centred} seed=${seed} fast=${fast})
+        endforeach()
+        path_file(first cpu ${name}_0)
+        path_file(second cpu ${name}_1)
+        add_test(NAME path_cpu_${name}_two_seeds COMMAND ${CMAKE_COMMAND} -E compare_files ${first} ${second})
+        set_tests_properties(path_cpu_${name}_two_seeds PROPERTIES FIXTURES_REQUIRED "path_cpu_${name}_0;path_cpu_${name}_1")
+    endforeach()
+    set_tests_properties(path_cpu_centred_0_fast_${fast}_two_seeds PROPERTIES WILL_FAIL ON)
+endforeach()
+
 # ---- The faster ways (base/fast_paths.h) -------------------------------------
 # Other random numbers than the reference, the same light. Nothing here goes
 # to a GPU before the CPU has checked what the GPU will follow blindly.
@@ -158,7 +176,7 @@ fast_variant(triangles "cpu;gpu" fast_1_compute fast_triangles=1)
 fast_variant(cones "cpu;gpu" fast_1_compute fast_cones=1)            # brings the triangles it needs
 fast_variant(roulette "cpu;gpu" fast_1_compute fast_roulette=1)
 fast_variant(micromaps gpu fast_2_structures fast_micromaps=1)
-fast_variant(all "cpu;gpu" fast_2_structures fast=1)
+fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
 
 # Bands that do not wait for each other change nothing, bit for bit. The one
 # larger picture here: it takes several bands (5) to a sample to show it.
@@ -173,13 +191,13 @@ fast_label(fast_1_compute bands_one_by_one bands_together bands_agree)
 
 # The deliberate mistakes must be noticed here too.
 foreach(mistake 20 21 22)
-    path_picture(fast_break_${mistake} PATH_OBJECTS "cpu;gpu" 160x96 furnace=1 sky=0.50289 samples=64 fast=1 break=${mistake})
+    path_picture(fast_break_${mistake} PATH_OBJECTS "cpu;gpu" 160x96 furnace=1 sky=0.50289 samples=64 fast=1 fast_roulette=1 break=${mistake})
     path_judge(path_cpu_fast_break_${mistake}_is_caught WRONG furnace cpu:fast_break_${mistake} 0.50289)
     path_judge(path_gpu_fast_break_${mistake}_is_caught WRONG furnace gpu:fast_break_${mistake} 0.50289)
     fast_label(fast_2_structures fast_break_${mistake} fast_break_${mistake}_is_caught)
 endforeach()
 foreach(mistake 23 24 25)
-    path_picture(fast_break_${mistake} PATH_ROOM "cpu;gpu" 160x96 ${room} samples=64 seed=5 fast=1 break=${mistake})
+    path_picture(fast_break_${mistake} PATH_ROOM "cpu;gpu" 160x96 ${room} samples=64 seed=5 fast=1 fast_roulette=1 break=${mistake})
     path_judge(path_cpu_fast_break_${mistake}_is_caught WRONG same cpu:room_a cpu:fast_break_${mistake})
     path_judge(path_gpu_fast_break_${mistake}_is_caught WRONG same gpu:room_a gpu:fast_break_${mistake})
     fast_label(fast_2_structures fast_break_${mistake} fast_break_${mistake}_is_caught)

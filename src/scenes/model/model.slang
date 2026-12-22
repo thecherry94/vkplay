@@ -45,15 +45,6 @@ VsOut vs_main(uint id : SV_VertexID)
     o.uv = float2(v.position_u.w, v.normal_v.w);
     return o;
 }
-
-// For the depth pass: reads 12 bytes of each vertex, and ends up at exactly
-// the same place.
-[shader("vertex")]
-float4 vs_depth(uint id : SV_VertexID) : SV_Position
-{
-    const float3 position = load_position(push.vertices, push.instance->first_vertex + id);
-    return to_clip(push.frame.view_proj, to_world(push.instance, position));
-}
 // book-end: vertex-pulling
 
 // The bias is for pictures that will be enlarged. Without one, exactly the

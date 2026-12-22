@@ -94,6 +94,19 @@ int main()
     PathProgress progress;
     path_bands(progress, {1920, 1080}, {});
     expect(progress.sample == 1 && progress.row == 0, "1920x1080 gets a whole sample per frame");
+    // One picture per frame, whatever is asked for: whole, and within the limits.
+    for (const VkExtent2D extent : {VkExtent2D{960, 540}, VkExtent2D{1920, 1080}, VkExtent2D{3840, 2160}}) {
+        for (const PathSettings& wanted : {PathSettings{}, PathSettings{.bounces = 16, .samples_per_frame = 64}}) {
+            const PathSettings s = path_settings_one_frame(wanted, extent);
+            PathProgress all;
+            uint64_t rays = 0;
+            for (const PathBand& band : path_bands(all, extent, s)) rays += uint64_t{extent.width} * band.row_count * path_rays(s.bounces);
+            expect(all.sample == s.samples && all.row == 0, "finished in one frame");
+            expect(rays <= kMaxPathRaysPerFrame, "one frame keeps to the limit");
+            std::printf("%5ux%-5u in one frame: %u samples, %u bounces\n", extent.width, extent.height, s.samples, s.bounces);
+        }
+    }
+    expect(path_settings_one_frame({}, {1920, 1080}).bounces == 8, "nothing is taken away where there is no need");
     if (g_failures == 0) std::printf("all path plan tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

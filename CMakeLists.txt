@@ -68,13 +68,6 @@ FetchContent_Declare(mikktspace
     GIT_TAG 3e895b49d05ea07e4c2133156cfa94369e19e409
     SOURCE_SUBDIR does-not-exist)
 
-# meshoptimizer: the order of triangles and vertices. MIT.
-set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(meshoptimizer
-    GIT_REPOSITORY https://github.com/zeux/meshoptimizer.git
-    GIT_TAG v1.3
-    GIT_SHALLOW ON SYSTEM)
-
 # bc7enc_rdo: encoders for block-compressed textures (BC7, BC5, BC4) in plain
 # C++. MIT or public domain. Its own CMake project builds a command-line tool;
 # the library target is in cmake/bc7enc.
@@ -83,7 +76,7 @@ FetchContent_Declare(bc7enc
     GIT_TAG b9438627eef73a1157e84201b6fa6eb2ffd6d9f0
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace meshoptimizer bc7enc)
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace bc7enc)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
