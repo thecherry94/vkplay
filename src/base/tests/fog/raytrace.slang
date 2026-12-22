@@ -10,6 +10,16 @@ struct CpuWorld {
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuWorld> cpu_world;
 
+// What path_surface.slang and lights.slang need to be compiled. The lamps of
+// the test have no textures, so none of it is ever used.
+public struct Hit {
+    public bool found, front;
+    public uint instance, triangle;
+    public float2 bary;
+};
+public float4 sample_finest(uint texture, float2 uv) { return 1; }
+public float4 sample_level(uint texture, float2 uv, float level) { return 1; }
+
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                                 float t_min, float t_max, out bool gave_up)
 {

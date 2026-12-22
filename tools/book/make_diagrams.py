@@ -1008,13 +1008,47 @@ def fog_ray():
     return d
 
 
+def fog_lamp():
+    """The same line of sight past a lamp, twice: nine places in the fog chosen
+    by opacity, and nine chosen by the angle seen from the lamp (fog_lamps.slang)."""
+    d = Drawing(236)
+    scale, left = 25.0, 24
+    way, density = 16.0, 0.05                               # metres; share per metre
+    along, beside = 9.0, 1.6                                # the lamp: metres along the line, and off it
+    x = lambda m: left + m * scale
+    count = 9
+    hidden = 1 - math.exp(-density * way)
+    first, last = math.atan(-along / beside), math.atan((way - along) / beside)
+    by_opacity = [-math.log(1 - hidden * (i + 0.5) / count) / density for i in range(count)]
+    by_angle = [along + beside * math.tan(first + (last - first) * (i + 0.5) / count) for i in range(count)]
+    for title, places, line in (("by opacity", by_opacity, 90), ("by angle", by_angle, 208)):
+        lamp = line - beside * scale
+        # What the lamp gives per metre of the line, times what gets through.
+        bright = lambda t: math.exp(-density * t) * beside ** 2 / (beside ** 2 + (t - along) ** 2)
+        steps = 120
+        d.path([(x(0), line)] + [(x(way * i / steps), line - 34 * bright(way * i / steps)) for i in range(steps + 1)] + [(x(way), line)], "wash light", True)
+        for t in places:
+            d.line(x(along), lamp, x(t), line, "line thin light")
+        d.line(x(0), line, x(way), line, "line view")
+        for t in places:
+            d.dot(x(t), line, 4, "solid view")
+        d.dot(x(along), lamp, 6, "solid light")
+        d.dot(x(0), line, 5)
+        d.text(x(0) - 6, line - 46, title, "small")
+        near = sum(1 for t in places if abs(t - along) < 2 * beside)
+        FACTS[f"fog-lamp: {title}, places within {2 * beside} m of the lamp's foot, of {count}"] = near
+    d.text(x(0) - 6, 90 + 18, "camera", "small")
+    d.text(x(along) + 12, 90 - beside * scale + 4, "lamp", "small light")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
-    "fog-ray": fog_ray}
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp}
 
 
 def all_diagrams():

@@ -314,7 +314,7 @@ int main(int argc, char** argv)
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
-                {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}});
+                {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
     if (argc < 3 || argc % 2 == 0 || !parse_camera_pose(argv[2], start)) return usage("no model or camera");
@@ -370,7 +370,7 @@ int main(int argc, char** argv)
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0), true, false)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},
-        .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .frames = count("fog_frames"),
+        .fog = {.density = set["fog"], .height = set["fog_height"], .forward = set["fog_forward"], .lamps = set["lights"] != 0 ? count("fog_lamps") : 0, .frames = count("fog_frames"),
                 .passes = count("fog_passes"), .mistake = count("break")},
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,

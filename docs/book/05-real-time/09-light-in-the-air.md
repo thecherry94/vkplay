@@ -59,6 +59,32 @@ grey. We let it arrive undimmed: `sun_strength` is what reaches the scene,
 fog or no fog. In light that is the same from all sides the result is then
 exactly right, however thick the fog is.
 
+**Lamps.** By night the light in the fog comes from lamps: signs, lanterns, lit
+paper shades. Each lights mostly the fog close to it, and the point chosen for
+the sun is seldom close to one. So the fog looks at a second point, and here
+the lamp comes first and the place afterwards. From the lamp the line of sight
+is seen under a certain angle. Near the lamp the light is strong, but a metre
+of the line there covers a large part of that angle; far away the light is
+weak, and a metre covers little of it. The two cancel out: every degree brings
+about the same amount of light. So a random degree is chosen, not a random metre.
+This is **equiangular sampling**.
+
+{{diagram: diagrams/fog-lamp.svg}}
+
+The lane has 8992 glowing triangles. As in [Choosing lamps](06-choosing-lamps.md)
+the fog looks at several points on lamps, here each with its own place on the
+line, keeps one by the light it would bring, and sends one ray to it. That
+chapter weighs the chosen lamp against a path that finds the same lamp by
+chance. Here there is nothing to weigh: the ray to the surroundings brings
+only what it finds in the sky, never a lamp. And a lamp that shines straight
+into the camera is drawn as a surface; the fog in front of it hides a part,
+and adds only light that was turned on the way.
+
+The candidates do not choose independently. One looks in the first eighth of
+the list of lamps, the next in the second, and so on, and their places on the
+line move on by the golden ratio. This costs nothing. With two lamps it is
+worth 70 % more candidates, in the lane 20 %.
+
 **A quarter of the pixels.** Two rays for each pixel would be affordable but
 not needed: light in fog changes slowly across the picture. What changes fast
 is how much fog there is, at the edge of a pillar for example. So the two are
@@ -84,11 +110,13 @@ random number. A pattern makes neighbouring pixels choose places far apart, and
 from frame to frame each moves on by the golden ratio. A few pixels and frames
 together then cover the whole way evenly.
 
-**The price.** Half a ray per pixel of the render size, and 12 bytes of memory.
+**The price.** Half a ray per pixel of the render size, three quarters with
+lamps, and 12 bytes of memory.
 GAP: the time on the GPU.
 
-**What it leaves out.** Surfaces are lit as if the air were clear. Mirrors show
-no fog, and lamps and neon signs do not light it. The reference path tracer
+**What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
+show no fog. Light from lamps, like that of the sun, arrives in the fog
+undimmed. The reference path tracer
 does not know it, so there is no exact picture of a whole scene to compare
 with, only the exact answers below.
 
@@ -103,6 +131,12 @@ One point per pixel and frame, and the pattern that spreads the points:
 {{code: src/base/shaders/fog.slang#scatter}}
 
 {{code: src/base/shaders/fog.slang#steps}}
+
+A lamp and a place for it:
+
+{{code: src/base/shaders/fog_lamps.slang#lamp-place}}
+
+{{code: src/base/shaders/fog_lamps.slang#lamp-in-fog}}
 
 Then the memory and the way into the picture:
 
@@ -124,7 +158,17 @@ It is added before the upscaler, which then smooths it like everything else:
 
 `fog` is the density at height 0 as a share per metre, `fog_height` the height
 over which it falls to 37 %, `fog_forward` the number of the phase function.
-Without `fog` nothing is calculated.
+Without `fog` nothing is calculated. `fog_lamps` is the number of candidates,
+0 to 32; with 0, or with `lights=0`, lamps do not light the fog.
+
+By night, in the umbrella mender's lane:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.1,1.15,4.9,0,-4
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --set sun_strength=0 --set exposure=1.6 --set bloom=0.05
+        --set fog=0.05 --set fog_height=6
+
+{{figure: figures/05-fog-lamps.png}}
 
 **Against small steps.** `fog_on_cpu` runs the shaders on the CPU, in a world
 that consists of one box, and calculates the same light in another way: with
@@ -141,10 +185,35 @@ that consists of one box, and calculates the same light in another way: with
 | walking at 3 m/s and turning by 60° per second | 0.022 off |
 | a still picture | changes by 0.2 % of its light per frame |
 | a mean of 64 frames | keeps 100.00 % of the light |
+| two lamps and a board that throws a shadow, mean of 20 000 frames | within 0.2 % |
 
 The beams in this test have a brightness of up to 0.62. Its picture has only
 64×36 pixels, so the blur is 15 to 30 times as wide there as in a real one;
 most of the 0.015 is beams that are blurred, not noise.
+
+**What candidates and places are worth.** The noise of a single frame, as the
+error of a pixel (rms) in shares of the mean light that lamps bring to the fog.
+One ray goes to a lamp in every case, only the number of candidates differs:
+
+| Candidates | 1 | 2 | 4 | 8 | 16 | 32 |
+|---|---|---|---|---|---|---|
+| two lamps (`test_fog --lamps 20000`) | 4.4 | 2.9 | 1.8 | 1.25 | 0.9 | 0.7 |
+
+Three ways to choose the place, with eight independent candidates:
+
+| Place chosen | two lamps | lane, thin fog (0.05) | lane, thick fog (0.3) |
+|---|---|---|---|
+| by opacity | 3.1 | 6.7 | 7.0 |
+| by angle | 1.6 | 3.8 | 3.0 |
+| by either, with equal chance | 1.7 | 5.8 | 2.7 |
+| by angle, candidates spread evenly | 1.25 | 3.0 | 3.4 |
+
+The numbers from the lane come from one frame each, and a few bright dots
+decide them: without the worst 0.1 % of the pixels all four lie between 1.9 and
+2.4. Most of that is the question whether a lamp is hidden, which no choice of
+the place can answer. We kept the angle, the simplest of those that make no
+such dots, and removed the others. In the lane lamps bring 16 % of all light in
+the picture through thin fog, and 64 % through thick fog.
 
 The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
@@ -160,6 +229,7 @@ GAP: they have not been run yet.
 | 133 | neighbours with other fog taken for equal | the pillar's edges are off by 0.11 instead of 0.008 |
 | 134 | nothing throws a shadow | no beams |
 | 135 | a cut is not noticed | the old place shines through |
+| 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
 
 ## What went wrong
 
@@ -185,6 +255,13 @@ does, a mean of 64 frames kept 99.47 % of the light. Rounded before it is
 stored, it keeps all of it. The denoiser had the same mistake
 ([Denoising](05-denoising.md)).
 
+**A lamp nobody would have missed.** The test that compares GPU and CPU shows a
+room in the sun, with a glowing panel on the wall, so it seemed to cover lamps
+in fog as well. Then a second picture was added that must differ from it, one
+without lamps in the fog, and it did not: the panel brings 0.4 % of the light
+in that room. Now there is a second pair of pictures with the panel alone. There
+its light in the fog is 28 % of all light.
+
 **Three minutes for nothing.** The test took almost three minutes, and nearly
 all of that went into starting threads: eight for every pass over a picture of
 a few hundred pixels, tens of thousands of times. Without threads for small
@@ -194,6 +271,8 @@ pictures it takes nine seconds.
 
 - Louis Henyey and Jesse Greenstein, *Diffuse radiation in the Galaxy*, 1941:
   the phase function, first made for dust between the stars
+- Christopher Kulla and Marcos Fajardo, *Importance Sampling Techniques for
+  Path Tracing in Participating Media*, 2012: choosing by the angle
 - Jan Novák and others, *Monte Carlo Methods for Volumetric Light Transport
   Simulation*, 2018: choosing points by the light that gets through, and
   everything we leave out

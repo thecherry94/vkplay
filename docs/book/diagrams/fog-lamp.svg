@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<path class="wash light" d="M24 90L24 89L27.3 88.9L30.7 88.9L34 88.9L37.3 88.9L40.7 88.8L44 88.8L47.3 88.8L50.7 88.7L54 88.7L57.3 88.7L60.7 88.6L64 88.6L67.3 88.6L70.7 88.5L74 88.5L77.3 88.4L80.7 88.4L84 88.3L87.3 88.3L90.7 88.2L94 88.2L97.3 88.1L100.7 88L104 88L107.3 87.9L110.7 87.8L114 87.7L117.3 87.6L120.7 87.5L124 87.4L127.3 87.3L130.7 87.2L134 87.1L137.3 86.9L140.7 86.8L144 86.6L147.3 86.4L150.7 86.3L154 86.1L157.3 85.8L160.7 85.6L164 85.3L167.3 85.1L170.7 84.8L174 84.4L177.3 84.1L180.7 83.7L184 83.2L187.3 82.7L190.7 82.2L194 81.6L197.3 81L200.7 80.3L204 79.5L207.3 78.7L210.7 77.8L214 76.8L217.3 75.8L220.7 74.7L224 73.6L227.3 72.5L230.7 71.4L234 70.4L237.3 69.5L240.7 68.9L244 68.4L247.3 68.3L250.7 68.4L254 68.9L257.3 69.6L260.7 70.5L264 71.6L267.3 72.7L270.7 73.9L274 75.2L277.3 76.4L280.7 77.5L284 78.6L287.3 79.5L290.7 80.4L294 81.3L297.3 82L300.7 82.7L304 83.3L307.3 83.8L310.7 84.3L314 84.8L317.3 85.2L320.7 85.5L324 85.9L327.3 86.2L330.7 86.4L334 86.7L337.3 86.9L340.7 87.1L344 87.3L347.3 87.5L350.7 87.6L354 87.8L357.3 87.9L360.7 88L364 88.1L367.3 88.2L370.7 88.3L374 88.4L377.3 88.5L380.7 88.6L384 88.7L387.3 88.7L390.7 88.8L394 88.9L397.3 88.9L400.7 89L404 89L407.3 89.1L410.7 89.1L414 89.1L417.3 89.2L420.7 89.2L424 89.2L424 90Z"/>
+<path class="line thin light" d="M249 50L39.5 90"/>
+<path class="line thin light" d="M249 50L72.1 90"/>
+<path class="line thin light" d="M249 50L107 90"/>
+<path class="line thin light" d="M249 50L144.5 90"/>
+<path class="line thin light" d="M249 50L185 90"/>
+<path class="line thin light" d="M249 50L229.1 90"/>
+<path class="line thin light" d="M249 50L277.5 90"/>
+<path class="line thin light" d="M249 50L331.1 90"/>
+<path class="line thin light" d="M249 50L391.1 90"/>
+<path class="line view" d="M24 90L424 90"/>
+<circle class="solid view" cx="39.5" cy="90" r="4"/>
+<circle class="solid view" cx="72.1" cy="90" r="4"/>
+<circle class="solid view" cx="107" cy="90" r="4"/>
+<circle class="solid view" cx="144.5" cy="90" r="4"/>
+<circle class="solid view" cx="185" cy="90" r="4"/>
+<circle class="solid view" cx="229.1" cy="90" r="4"/>
+<circle class="solid view" cx="277.5" cy="90" r="4"/>
+<circle class="solid view" cx="331.1" cy="90" r="4"/>
+<circle class="solid view" cx="391.1" cy="90" r="4"/>
+<circle class="solid light" cx="249" cy="50" r="6"/>
+<circle class="solid" cx="24" cy="90" r="5"/>
+<text class="small" x="18" y="44">by opacity</text>
+<path class="wash light" d="M24 208L24 207L27.3 206.9L30.7 206.9L34 206.9L37.3 206.9L40.7 206.8L44 206.8L47.3 206.8L50.7 206.7L54 206.7L57.3 206.7L60.7 206.6L64 206.6L67.3 206.6L70.7 206.5L74 206.5L77.3 206.4L80.7 206.4L84 206.3L87.3 206.3L90.7 206.2L94 206.2L97.3 206.1L100.7 206L104 206L107.3 205.9L110.7 205.8L114 205.7L117.3 205.6L120.7 205.5L124 205.4L127.3 205.3L130.7 205.2L134 205.1L137.3 204.9L140.7 204.8L144 204.6L147.3 204.4L150.7 204.3L154 204.1L157.3 203.8L160.7 203.6L164 203.3L167.3 203.1L170.7 202.8L174 202.4L177.3 202.1L180.7 201.7L184 201.2L187.3 200.7L190.7 200.2L194 199.6L197.3 199L200.7 198.3L204 197.5L207.3 196.7L210.7 195.8L214 194.8L217.3 193.8L220.7 192.7L224 191.6L227.3 190.5L230.7 189.4L234 188.4L237.3 187.5L240.7 186.9L244 186.4L247.3 186.3L250.7 186.4L254 186.9L257.3 187.6L260.7 188.5L264 189.6L267.3 190.7L270.7 191.9L274 193.2L277.3 194.4L280.7 195.5L284 196.6L287.3 197.5L290.7 198.4L294 199.3L297.3 200L300.7 200.7L304 201.3L307.3 201.8L310.7 202.3L314 202.8L317.3 203.2L320.7 203.5L324 203.9L327.3 204.2L330.7 204.4L334 204.7L337.3 204.9L340.7 205.1L344 205.3L347.3 205.5L350.7 205.6L354 205.8L357.3 205.9L360.7 206L364 206.1L367.3 206.2L370.7 206.3L374 206.4L377.3 206.5L380.7 206.6L384 206.7L387.3 206.7L390.7 206.8L394 206.9L397.3 206.9L400.7 207L404 207L407.3 207.1L410.7 207.1L414 207.1L417.3 207.2L420.7 207.2L424 207.2L424 208Z"/>
+<path class="line thin light" d="M249 168L131.5 208"/>
+<path class="line thin light" d="M249 168L194.5 208"/>
+<path class="line thin light" d="M249 168L219.6 208"/>
+<path class="line thin light" d="M249 168L235.3 208"/>
+<path class="line thin light" d="M249 168L248 208"/>
+<path class="line thin light" d="M249 168L260.5 208"/>
+<path class="line thin light" d="M249 168L275.5 208"/>
+<path class="line thin light" d="M249 168L298.3 208"/>
+<path class="line thin light" d="M249 168L350 208"/>
+<path class="line view" d="M24 208L424 208"/>
+<circle class="solid view" cx="131.5" cy="208" r="4"/>
+<circle class="solid view" cx="194.5" cy="208" r="4"/>
+<circle class="solid view" cx="219.6" cy="208" r="4"/>
+<circle class="solid view" cx="235.3" cy="208" r="4"/>
+<circle class="solid view" cx="248" cy="208" r="4"/>
+<circle class="solid view" cx="260.5" cy="208" r="4"/>
+<circle class="solid view" cx="275.5" cy="208" r="4"/>
+<circle class="solid view" cx="298.3" cy="208" r="4"/>
+<circle class="solid view" cx="350" cy="208" r="4"/>
+<circle class="solid light" cx="249" cy="168" r="6"/>
+<circle class="solid" cx="24" cy="208" r="5"/>
+<text class="small" x="18" y="162">by angle</text>
+<text class="small" x="18" y="108">camera</text>
+<text class="small light" x="261" y="54">lamp</text>
+</svg>
