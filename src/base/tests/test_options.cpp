@@ -162,6 +162,10 @@ static void path_is_parsed()
 {
     CHECK(parse({"--path", "turn:0.5", "--screenshot", "x.png"}).options.path == "turn:0.5");
     CHECK(parse({"--path", "orbit:1,3", "--benchmark", "x.json"}).error.empty());
+    CHECK(parse({"--flight", "a.txt"}).options.flight == "a.txt");
+    CHECK(parse({"--flight", "a.txt", "--screenshot", "x.png"}).error.empty());
+    CHECK(!parse({"--flight", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
+    CHECK(!parse({"--flight", "a.txt", "--selftest"}).error.empty());
     CHECK(!parse({"--path", "turn:0.5"}).error.empty());   // the person at the controls moves the camera
     CHECK(parse({"--path", "sideways:1", "--screenshot", "x.png"}).error.find("sideways:1") != std::string::npos);
 }
