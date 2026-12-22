@@ -149,7 +149,9 @@ court with 12 260.
 | all on, later surfaces look at 2 lamps | 4.00 | 2.68, 1.40, 2.45 |
 
 Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
-nothing that could be measured here.
+nothing that could be measured here. (Here and in the next table a path lives on with
+a chance equal to its share of light. Because of this result it is
+[twice that](04-real-time-paths.md) today.)
 
 **On the GPU.** The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
 the pass "paths" and of the whole frame, in the passage and in the lane. Swim is that of whole pictures

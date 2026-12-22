@@ -26,7 +26,7 @@ set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/
 # realtime_converges(<scene> [number of a deliberate mistake | by_chance | <fast> [number]])
 # by_chance: lamps are not chosen on purpose. <fast>: with the settings in
 # realtime_fast_<fast>.
-set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set light_regions=1
+set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_roulette=1 --set light_regions=1
     --set rt_light_candidates=2)
 function(realtime_converges name)
     reference_scene(scene ${name})
@@ -125,12 +125,14 @@ endforeach()
 # Fewer rays for the same light (fast_paths.h): the same mean. lamps_day has
 # sun, sky and lamps to choose from, in lamps_day2 the surface behind the
 # visible one is the last. 140: the one that is kept is not weighted for the
-# others; 141: what a region of the scene prefers is not taken into account.
+# others; 141: what a region of the scene prefers is not taken into account;
+# 142: paths that live on do not carry the light of those that chance has ended.
 foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
     realtime_converges(${name} few_rays)
 endforeach()
 realtime_converges(lamps_day2 few_rays 140)
 realtime_converges(lamps few_rays 141)
+realtime_converges(corner few_rays 142)
 # book-end: converges
 
 # The same noise in every frame (61) does not change what the mean of the

@@ -154,6 +154,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3). Not in the
   reference. Mistakes 130-136.
+- `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
+  (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
 - Animated glTF files move by themselves; `animate` is the speed, `time` holds the clock for a
   picture. `night_alley_moving.gltf` is the lane with a little wind.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,

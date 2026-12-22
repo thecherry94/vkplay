@@ -25,7 +25,7 @@ set_tests_properties(fog_on_cpu PROPERTIES TIMEOUT 120)
 add_executable(test_steam ../test_steam.cpp)
 target_link_libraries(test_steam PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_steam ${fog_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
-vkplay_shader_on_cpu(test_steam ${fog_dir}/steam.slang cs_steam_light cs_steam)
+vkplay_shader_on_cpu(test_steam ${fog_dir}/steam.slang cs_steam_light cs_steam_remember cs_steam)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/steam_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME steam_on_cpu COMMAND test_steam)

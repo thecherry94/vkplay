@@ -9,15 +9,18 @@ foreach(file path_scene.gltf path_scene.bin)
 endforeach()
 file(GENERATE OUTPUT ${steam_room}/steam.txt CONTENT "0 0.4 0.8  0.2 1.6 8 0.5   # in the middle\n0.7 0.2 1.6  0.12 1.2 10 0.4\n0 0.3 -6.5  0.5 2.5 8 0.5   # behind the back wall: nobody may see it\n")
 
-# The same frames of a moving camera, on the CPU and on the GPU: in fog, and by
-# the light of the room's lamp alone, without fog. Without steam (dry), seen
+# The same frames of a moving camera, on the CPU and on the GPU: in fog; by the
+# light of the room's lamp alone, without fog; and with a clock that runs,
+# although nothing else in the room moves (runs). Without steam (dry), seen
 # through walls (151), or not rising (153) it must be another picture.
-set(steam_view --size 320x192 --frames 12 --path move:0.02,0,0 --set steam=1 --set time=3.3)
-set(steam_light_fog --set sun_size=0.53 --set fog=0.1 --set fog_height=3)
-set(steam_light_lamp --set sun_strength=0 --set sky=0)
+set(steam_view --size 320x192 --frames 12 --path move:0.02,0,0 --set steam=1)
+set(steam_light_fog --set sun_size=0.53 --set fog=0.1 --set fog_height=3 --set time=3.3)
+set(steam_light_lamp --set sun_strength=0 --set sky=0 --set time=3.3)
+set(steam_light_runs --set sun_size=0.53 --set animate=20)
 set(steam_wrong_fog dry break_153)
 set(steam_wrong_lamp dry break_151)
-foreach(light fog lamp)
+set(steam_wrong_runs break_153)
+foreach(light fog lamp runs)
     foreach(way steam ${steam_wrong_${light}})
         set(settings ${steam_view} ${steam_light_${light}})
         if(way STREQUAL "dry")

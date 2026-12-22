@@ -14,4 +14,5 @@ public struct RealtimeFrame {
 
 // Deliberate mistakes (--set break=N) of the passes here; 64 to 69 are in
 // denoise.slang. None changes what memory is read or how long a loop runs.
-public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo = 62, kSkyTwice = 63, kKeptAlone = 140;
+public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo = 62, kSkyTwice = 63, kKeptAlone = 140,
+                         kEndedUnpaid = 142;     // 141: lights.slang

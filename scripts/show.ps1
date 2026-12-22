@@ -19,7 +19,8 @@ if ($Scene -ne "court") {
     $folder = Join-Path $root "assets/models/night_alley"
     $file = if ($Scene -eq "still") { "night_alley.gltf" } else { "night_alley_moving.gltf" }
     $options += @("--model", "$folder/$file", "--environment", "$folder/night_sky.hdr", "--flight", "$folder/flight.txt",
-                  "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6")
+                  "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
+                  "--set", "steam=1")
 } else {
     $options += @("--model", (Join-Path $root "assets/models/showcase/showcase.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
                   "--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5")

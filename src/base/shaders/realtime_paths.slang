@@ -38,6 +38,7 @@ struct PathsPush {
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
+static const float LONGER_LIFE = 2;             // how many times as likely as its share of light a path lives on
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
 
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
@@ -252,11 +253,17 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         found = b.pdf;
         direction = b.direction;
         cone.spread += cone_from(b.pdf);
+        // book-begin: longer-life
+        // Chance ends paths that carry little light, and those that live on
+        // carry theirs as well. With a chance equal to its share of light a
+        // path is worth 1 or nothing, which swims behind a filter. Twice the
+        // share takes most of that back and keeps half of the saved rays.
         if (i + 1 >= (has(f, kEarlyRoulette) ? 2 : LATE_ROULETTE)) {
-            const float survive = min(max(through.x, max(through.y, through.z)), 0.95);
+            const float survive = min(LONGER_LIFE * max(through.x, max(through.y, through.z)), 1);
             if (!(random_next(random) < survive)) break;
-            through /= survive;
+            if (f->paths.options.z != kEndedUnpaid) through /= survive;
         }
+        // book-end: longer-life
     }
     return light;
 }
