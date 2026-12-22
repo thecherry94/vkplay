@@ -41,9 +41,11 @@ foreach(name wide sheets holes)
 endforeach()
 
 # Deliberate mistakes in the renderer (lighting.slang), each from the pose
-# where it shows most: the checker must refuse every one. None of them makes
+# where it shows most: the checker must refuse every one. (8, no offset: from
+# close by it is a matter of rounding whether any ray hits its own surface;
+# from 30 m a third of the picture is wrong.) None of them makes
 # the GPU read anything invalid.
-foreach(case "10;wide" "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8;near" "9;soft")
+foreach(case "10;wide" "1;wide" "2;box" "3;shelf" "4;shelf" "5;shelf" "6;room" "7;room" "8;middle" "9;soft")
     list(GET case 0 mistake)
     list(GET case 1 name)
     string(REGEX MATCH "^([a-z]+):(.+)$" ignored ${SHADOW_${name}})

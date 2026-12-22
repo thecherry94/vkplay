@@ -1,0 +1,68 @@
+#include "base/fast_paths.h"
+
+#include "base/compact_triangles.h"
+#include "base/log.h"
+
+bool fast_set(FastChoice& choice, std::string_view name, float value)
+{
+    const bool on = value != 0.0f;
+    if (name == "fast") {
+        choice.all = on;
+        return true;
+    }
+    for (const FastSwitch& s : kFastSwitches) {
+        if (name != s.setting) continue;
+        (on ? choice.on : choice.off) |= s.feature;
+        (on ? choice.off : choice.on) &= ~uint32_t{s.feature};
+        return true;
+    }
+    return false;
+}
+
+uint32_t fast_features(const FastChoice& choice, bool otherwise)
+{
+    uint32_t features = choice.all.value_or(otherwise) ? kAllFast : 0;
+    features |= choice.on;
+    if (choice.on & kTextureCones) features |= kCompactHits;   // who asks for one gets what it needs
+    features &= ~choice.off;
+    return fast_possible(features, true, true);
+}
+
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps)
+{
+    features &= kAllFast;
+    if (!has_triangles) features &= ~uint32_t{kCompactHits};
+    if (!(features & kCompactHits)) features &= ~uint32_t{kTextureCones};
+    if (!has_micromaps) features &= ~uint32_t{kMicromaps};
+    return features;
+}
+
+std::string fast_text(uint32_t features)
+{
+    std::string text;
+    for (const FastSwitch& s : kFastSwitches) {
+        if (features & s.feature) text += (text.empty() ? "" : ", ") + std::string(s.setting);
+    }
+    return text.empty() ? "off" : text;
+}
+
+bool fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out)
+{
+    CompactTriangles compact;
+    if (!compact_triangles(data, compact) || compact.triangles.empty()) return true;
+    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    const VkDeviceSize bytes = compact.triangles.size() * sizeof(CompactTriangle);
+    if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, out.triangles) ||
+        !buffer_create_with_data(gpu, usage, compact.first.data(), compact.first.size() * sizeof(uint32_t), out.first)) {
+        fast_triangles_destroy(gpu, out);
+        return false;
+    }
+    log_info("{} triangles in one piece each, {:.1f} MiB", compact.triangles.size(), static_cast<double>(bytes) / (1024.0 * 1024.0));
+    return true;
+}
+
+void fast_triangles_destroy(Gpu& gpu, FastTriangles& triangles)
+{
+    buffer_destroy(gpu, triangles.triangles);
+    buffer_destroy(gpu, triangles.first);
+}

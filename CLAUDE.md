@@ -104,13 +104,15 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set renderer=1` traces paths: samples (default 64 in a screenshot, one
   per frame), bounces, seed, samples_per_frame, clamp, furnace. Limits on the
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
-- `--set rays=N` (a sum of `PathFeature` in `pathtracer.h` and
-  `StructureFeature` in `model_scene.cpp`) picks faster ways to trace the same
-  paths (`pathfast.slang`); 0 is the reference. Measured 2026-12-22 (1
-  sample at 1280x720): best is 597 (1+4+16+64+512), Sponza 10.1-11.3 -> 3.4 ms, dyer's
-  court 13.3-14.4 -> 5.2-5.5 ms, with about a third more noise. 2, 8, 32, 1024, 2048 and
-  the ray tracing pipeline with sorting (128, 256) gained nothing: to be
-  removed. Measure with `cmake -P scripts/measure-rays.cmake`.
+- `--set fast=1` traces the same paths faster (`base/fast_paths.h`,
+  `pathfast.slang`); 0 is the reference. Parts, each 0/1: `fast_bands`,
+  `fast_triangles`, `fast_cones` (slightly biased), `fast_roulette` (more
+  noise), `fast_micromaps`. A window starts fast; screenshots, benchmarks and
+  tests are the reference unless they ask. Measured 2026-12-22 (1 sample at
+  1280x720): Sponza 10.1-11.3 -> 3.4 ms, dyer's court 13.3-14.4 -> 5.2-5.5 ms,
+  with a third (Sponza) to a half (court) more variance; in the court early
+  roulette does not earn that back. `cmake -P scripts/measure-rays.cmake` measures
+  each part on and off; what was tried and lost is in the book (05-real-time/02).
 - `--set` is applied before `create()`. `compress_textures`, `mesh_order`,
   `lean_depth` (1/0) decide how the model scene is made.
 - Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$" -E "_as_on_cpu$"`.
@@ -318,14 +320,14 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
-| `src/base/compact_triangles.*`, `opacity.*`, `ray_table.*`, `ray_pipeline.*` | For faster rays: triangles in one piece, opacity micromaps, shader binding table and ray tracing pipeline |
+| `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
 | `src/base/camera_path.*` | The scripted camera (`--path`) |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
-| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `sun_ray`), `pathtrace` and `tonemap` |
+| `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `path_surface`, `sun_ray`), `pathtrace` and `tonemap` |
 | `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors; program `reference` |
 | `src/base/pfm.*`, `hdr_readback.*` | Pictures in linear light: files, and out of the GPU |
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |

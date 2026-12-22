@@ -61,27 +61,26 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
     const auto number = [&](int texture) {
         return texture < 0 ? uint16_t{0} : static_cast<uint16_t>(numbers[static_cast<size_t>(texture)]);
     };
-    // The largest 16-bit float is 65504; anything above would become infinite.
-    const auto half = [](float x) { return glm::packHalf1x16(std::clamp(x, -65504.0f, 65504.0f)); };
     std::vector<GpuMaterial> materials;
     for (const MaterialData& m : data.materials) {
         // "alpha factor * texture < cutoff" needs one number, not two. With a
         // factor of 0 everything is a hole.
         float cutoff = 0.0f;
-        if (m.alpha_mask && m.alpha_cutoff > 0.0f) cutoff = m.base_color.a > 0.0f ? m.alpha_cutoff / m.base_color.a : 65504.0f;
+        if (m.alpha_mask && m.alpha_cutoff > 0.0f) cutoff = m.base_color.a > 0.0f ? m.alpha_cutoff / m.base_color.a : 1e30f;
         materials.push_back({
-            .base_color = {half(m.base_color.r), half(m.base_color.g), half(m.base_color.b)},
-            .alpha_cutoff = half(cutoff),
-            .emissive = {half(m.emissive.r), half(m.emissive.g), half(m.emissive.b)},
-            .normal_scale = half(m.normal_scale),
-            .metallic = half(m.metallic),
-            .roughness = half(m.roughness),
-            .occlusion_strength = half(m.occlusion_strength),
+            .base_color = {m.base_color.r, m.base_color.g, m.base_color.b},
+            .alpha_cutoff = cutoff,
+            .emissive = {m.emissive.r, m.emissive.g, m.emissive.b},
+            .normal_scale = m.normal_scale,
+            .metallic = m.metallic,
+            .roughness = m.roughness,
+            .occlusion_strength = m.occlusion_strength,
             .tex_base_color = number(m.tex_base_color),
             .tex_metal_rough = number(m.tex_metal_rough),
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
+            .unused = 0,
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }

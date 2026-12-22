@@ -23,18 +23,8 @@ struct AccelPlan {
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects
     std::vector<VkAccelerationStructureInstanceKHR> instances;   // one per node; refers to a number in `meshes`
 };
-// book-begin: layouts
-// What shares a bottom-level structure. Tracing is fastest when a ray has to
-// enter few structures, so boxes should not overlap; but only a structure of
-// its own can be placed many times or moved.
-enum class AccelLayout {
-    PerMesh,                              // as the model is made
-    Merged,                               // neighbouring objects together, in world space; costs memory
-    PerPart,                              // every part alone: for comparison
-};
-// book-end: layouts
 // Logs the reason and returns false if the scene is more than can be numbered.
-bool accel_plan(const ModelData& data, AccelPlan& out, AccelLayout layout = AccelLayout::PerMesh);
+bool accel_plan(const ModelData& data, AccelPlan& out);
 
 // A buffer as the GPU sees it.
 struct AccelMemory {

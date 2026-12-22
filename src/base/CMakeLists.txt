@@ -14,6 +14,7 @@ add_library(vkplay_base STATIC
     environment.cpp
     dlss.cpp
     dlss_rr.cpp
+    fast_paths.cpp
     frustum.cpp
     gbuffer.cpp
     gpu.cpp
@@ -38,8 +39,6 @@ add_library(vkplay_base STATIC
     pfm.cpp
     pipeline.cpp
     platform.cpp
-    ray_pipeline.cpp
-    ray_table.cpp
     presenter.cpp
     selftest.cpp
     shader.cpp
@@ -148,9 +147,6 @@ add_test(NAME path_plan COMMAND test_path_plan)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang)
-# The same file as a ray tracing pipeline, for either extension that can sort.
-vkplay_compile_shader_as(base_shaders pathfast_ext shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderEXT)
-vkplay_compile_shader_as(base_shaders pathfast_nv shaders/pathfast.slang -DRAY_PIPELINE=1 -capability spvShaderInvocationReorderNV)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

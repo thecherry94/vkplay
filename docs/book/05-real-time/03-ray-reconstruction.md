@@ -12,7 +12,7 @@ pixels. Such a picture is right on average and useless to look at: in the
 test pattern of this chapter a single sample is off by as much as the light
 itself.
 
-The last chapter's trick, collecting samples from old frames, is not enough.
+Collecting samples from old frames, as in [Motion and history](01-motion-and-history.md), is not enough.
 In motion a pixel's history lasts a few frames, not hundreds. What is missing
 has to come from the neighbours, and the hard question is which neighbours
 show the same light and which are the other side of an edge.

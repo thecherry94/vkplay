@@ -253,55 +253,19 @@ std::string missing_for_rays(VkPhysicalDevice device)
 // book-end: ray-support
 
 // book-begin: ray-extras
-// What makes tracing faster where the driver offers it: opacity micromaps,
-// and ray tracing pipelines whose invocations can be sorted. Nothing depends
-// on them. They are switched on only complete.
-struct RayExtras {
-    VkPhysicalDeviceOpacityMicromapFeaturesEXT micromaps = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT};
-    VkPhysicalDeviceRayTracingPipelineFeaturesKHR pipeline = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_FEATURES_KHR};
-    VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT reorder_ext = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_EXT};
-    VkPhysicalDeviceRayTracingInvocationReorderFeaturesNV reorder_nv = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_FEATURES_NV};
-};
-
-// Asks for one feature structure; it must be the last of its chain.
-void ask(VkPhysicalDevice device, void* feature)
+// Opacity micromaps make tracing faster where the driver offers them. Nothing
+// depends on them. Puts them in front of `chain` and returns the new front.
+void* add_micromaps(Gpu& gpu, VkPhysicalDeviceOpacityMicromapFeaturesEXT& micromaps, std::vector<const char*>& extensions, void* chain)
 {
-    VkPhysicalDeviceFeatures2 features = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = feature};
-    vkGetPhysicalDeviceFeatures2(device, &features);
-}
-
-// Puts what the GPU has in front of `chain` and returns the new front.
-void* add_ray_extras(Gpu& gpu, RayExtras& extras, std::vector<const char*>& extensions, void* chain)
-{
-    if (has_extension(gpu.physical, VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME)) ask(gpu.physical, &extras.micromaps);
-    if (extras.micromaps.micromap) {
-        gpu.micromaps = true;
-        extensions.push_back(VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME);
-        extras.micromaps = {.sType = extras.micromaps.sType, .pNext = chain, .micromap = VK_TRUE};
-        chain = &extras.micromaps;
-    }
-    if (has_extension(gpu.physical, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME)) ask(gpu.physical, &extras.pipeline);
-    if (!extras.pipeline.rayTracingPipeline) return chain;
-    if (has_extension(gpu.physical, VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME)) ask(gpu.physical, &extras.reorder_ext);
-    if (has_extension(gpu.physical, VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME)) ask(gpu.physical, &extras.reorder_nv);
-    if (extras.reorder_ext.rayTracingInvocationReorder) {
-        gpu.reorder = Reorder::Ext;
-        extensions.push_back(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME);
-        extras.reorder_ext.pNext = chain;
-        chain = &extras.reorder_ext;
-    } else if (extras.reorder_nv.rayTracingInvocationReorder) {
-        gpu.reorder = Reorder::Nv;
-        extensions.push_back(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME);
-        extras.reorder_nv.pNext = chain;
-        chain = &extras.reorder_nv;
-    } else {
-        return chain;
-    }
-    extensions.push_back(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME);
-    extras.pipeline = {.sType = extras.pipeline.sType, .pNext = chain, .rayTracingPipeline = VK_TRUE};
-    return &extras.pipeline;
+    micromaps = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPACITY_MICROMAP_FEATURES_EXT};
+    if (!has_extension(gpu.physical, VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME)) return chain;
+    VkPhysicalDeviceFeatures2 offered = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &micromaps};
+    vkGetPhysicalDeviceFeatures2(gpu.physical, &offered);
+    if (!micromaps.micromap) return chain;
+    gpu.micromaps = true;
+    extensions.push_back(VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME);
+    micromaps = {.sType = micromaps.sType, .pNext = chain, .micromap = VK_TRUE};
+    return &micromaps;
 }
 // book-end: ray-extras
 
@@ -480,10 +444,9 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     };
     // book-end: device-features
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));
-    RayExtras extras;
-    features.pNext = add_ray_extras(gpu, extras, extensions, &accel);
-    log_info("ray tracing extras: micromaps {}, sorting between rays {}", gpu.micromaps ? "yes" : "no",
-             gpu.reorder == Reorder::Ext ? "yes (EXT)" : gpu.reorder == Reorder::Nv ? "yes (NV)" : "no");
+    VkPhysicalDeviceOpacityMicromapFeaturesEXT micromaps;
+    features.pNext = add_micromaps(gpu, micromaps, extensions, &accel);
+    log_info("opacity micromaps: {}", gpu.micromaps ? "available" : "not available");
     if (desc.present) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (gpu.present_wait) {
         extensions.push_back(VK_KHR_PRESENT_ID_EXTENSION_NAME);

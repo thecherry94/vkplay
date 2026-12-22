@@ -121,11 +121,11 @@ inline AccelInputs pretend_inputs(const ModelData& data, const AccelPlan& plan)
 
 // Follows Vulkan's rules from the description of the builds to every single
 // vertex, on the CPU, and compares with where the model has it.
-inline void check_plan(const char* name, const ModelData& data, AccelLayout layout = AccelLayout::PerMesh)
+inline void check_plan(const char* name, const ModelData& data)
 {
     const int before = g_failures;
     AccelPlan plan;
-    CHECK(accel_plan(data, plan, layout));
+    CHECK(accel_plan(data, plan));
     const AccelInputs inputs = pretend_inputs(data, plan);
     const std::vector<AccelBlas> blas = accel_describe(plan, inputs);
     std::vector<VkDeviceAddress> addresses;

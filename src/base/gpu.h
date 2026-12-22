@@ -11,9 +11,6 @@
 #include <string>
 #include <string_view>
 
-// Sorting shader invocations between two rays: two extensions for the same.
-enum class Reorder { None, Nv, Ext };
-
 struct Gpu {
     VkInstance instance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
@@ -27,7 +24,6 @@ struct Gpu {
     bool bc_textures = false;         // can read block-compressed textures (BC1 to BC7; every desktop GPU)
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
     bool dlss_rr_extensions = false;  // the same for its Ray Reconstruction
-    Reorder reorder = Reorder::None;  // else ray tracing pipelines work too
     bool micromaps = false;           // opacity micromaps: holes decided without a shader
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
