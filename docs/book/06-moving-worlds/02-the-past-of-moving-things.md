@@ -1,7 +1,5 @@
 # The past of moving things
 
-*(GAP marks what is still to be measured on a GPU.)*
-
 ## Why
 
 One path per pixel is mostly noise. The picture is calm only because each
@@ -132,7 +130,7 @@ A picture of the light hardly shows whether history was used: outdoors there
 is little noise. The number of frames in each pixel's mean shows nothing
 else:
 
-    vkplay --model models/moving_scene.gltf --camera 0.3,1.3,0.6,0,-6 --set renderer=2 --set view=15 --set animate=4 --frames 24 --screenshot x.png
+    vkplay --model models/moving_scene.gltf --camera 0.3,1.3,0.6,0,-6 --set renderer=2 --set view=15 --set animate=4 --set fast_roulette=0 --frames 24 --screenshot x.png
 
 {{figure: figures/06-frames-in-the-mean.png}}
 
@@ -176,11 +174,32 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 | 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
 
 On the RTX 2000 Ada, 90 of the 92 tests of the first run passed. The two others
-are the first two stories below.
+are the first two stories below, and pass since their repair. With DLSS the same
+shadow keeps up as well as the test asks (`moving_gpu_dlss_things`).
 
-GAP: `taa_things_1` and `moving_gpu_light` after their repair; whether shadows lag with DLSS, too
-(`moving_gpu_dlss_things`); what the seventh image and the four reads cost
-(`scripts/measure-moving.cmake`).
+**What it costs.** `cmake -P scripts/measure-moving.cmake` lets a crowd of things turn,
+and beside it shows the same things standing still. RTX 2000 Ada, real-time paths at
+960×540, shown at 1920×1080, medians in milliseconds
+(two numbers: two runs):
+
+| Things | copy and build | whole frame, moving | standing still |
+|---|---|---|---|
+| 20 | 0.058, 0.060 | 3.00, 3.09 | 2.75, 2.99 |
+| 20, with Ray Reconstruction | 0.065 | 5.56 | 5.41 |
+| 100 | 0.085 | | |
+| 400 | 0.103 | 2.93 | 2.81 |
+| 1600 | 0.163 | | |
+
+Eighty times as many things take not quite three times as long. The frame as a
+whole grows by 0.10 to 0.25 ms. More than the build is behind that: the seventh
+image, the extra reads, and rays that have to place the triangles they hit. How much
+each of them takes is lost in the noise, as the two runs with the same 20 things at
+rest are 0.24 ms apart.
+
+Where nothing moves, nothing may cost more. The night lane, with the program from
+before and with this one, three times in turns: 9.746 and 9.731, 9.744 and 9.771, 9.746 and
+9.972 ms. In the last run every pass was slower, also those that nobody had touched, so
+something else was using the machine. The others differ by 0.3 % at most, in both directions.
 
 ## What went wrong
 

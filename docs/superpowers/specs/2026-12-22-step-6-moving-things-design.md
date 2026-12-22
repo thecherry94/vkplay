@@ -1,9 +1,9 @@
 # Step 6, part 1: rigid things that move
 
 Date: 2026-12-22
-Status: built on branch `moving-things`, tested on the CPU; on the RTX 2000 Ada
-90 of the first 92 tests passed, the causes of the other two are repaired but
-not run there again. The design is Claude's call and open to change
+Status: built on branch `moving-things`, tested on the CPU and on the RTX 2000
+Ada (90 of the first 92 tests passed, the other two since their repair). The
+design is Claude's call and open to change
 
 ## Intent
 
@@ -71,8 +71,9 @@ picture to the bit.
 - GPU, from harmless to risky: listed at the top of
   `src/scenes/model/moving_tests.cmake`; first of all `gpu_accel_moving`,
   rays alone against a search on the CPU.
-- Cost: `scripts/measure-moving.cmake` (GPU), `model_stats` (CPU: 0.11 ms per
-  frame for 400 objects).
+- Cost: `scripts/measure-moving.cmake` (GPU: 0.10 ms per frame for 400 objects,
+  nothing measurable where nothing moves), `model_stats` (CPU: 0.11 ms per frame
+  for 400 objects).
 - Deliberate mistakes 100 to 109, all of which only make the picture wrong.
 
 ## Non-goals

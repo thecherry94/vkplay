@@ -48,7 +48,7 @@ int umbrella_mesh(const char* cloth, const char* trim)
         put(parts, "steel", tube(rib, [](float) { return 0.0022f; }, 4, false));
         put(parts, "steel", rod(vec3(0.010f * std::sin(a), -0.33f, 0.010f * std::cos(a)), canopy_point(a, 0.52f) + vec3(0, -0.009f, 0), 0.0020f, 4));
     }
-    put(parts, "steel", rod({0, 0.055f, 0}, {0, -0.76f, 0}, 0.0048f, 7));
+    put(parts, "steel", rod({0, 0.061f, 0}, {0, -0.76f, 0}, 0.0048f, 7));
     put(parts, "steel", rod({0, -0.35f, 0}, {0, -0.31f, 0}, 0.0115f, 8));
     put(parts, "steel", turned({{0, -0.012f, true}, {0.016f, -0.012f, true}, {0.015f, 0.004f}, {0.008f, 0.020f, true}, {0, 0.020f}}, 10, 2, 1, 0.2f));
     put(parts, "wood light", pipe({{0, -0.70f, 0}, {0, -0.80f, 0}, {0.012f, -0.848f, 0}, {0.045f, -0.866f, 0}, {0.078f, -0.848f, 0}, {0.088f, -0.80f, 0}}, 0.0105f, 8, 3));
@@ -74,7 +74,7 @@ void umbrellas()
         int count, first;
     };
     int next = 0;
-    for (const Rope& r : {Rope{-6.6f, 5.35f, 0.30f, 3, 0}, Rope{-7.9f, 5.0f, 0.34f, 4, 1}, Rope{-9.3f, 5.45f, 0.30f, 3, 3}, Rope{-10.9f, 5.1f, 0.36f, 4, 2}, Rope{-12.6f, 5.5f, 0.32f, 3, 4}}) {
+    for (const Rope& r : {Rope{-6.6f, 5.35f, 0.30f, 3, 0}, Rope{-7.9f, 5.0f, 0.34f, 4, 1}, Rope{-9.3f, 5.45f, 0.30f, 3, 3}, Rope{-10.9f, 5.1f, 0.36f, 4, 2}, Rope{-12.8f, 5.5f, 0.32f, 3, 4}}) {
         const auto hang = [&](float x) { return r.y - r.sag * (1 - (x / 2.3f) * (x / 2.3f)); };
         std::vector<vec3> path;
         for (int i = 0; i <= 16; ++i) {
@@ -93,9 +93,11 @@ void umbrellas()
             put(bulbs, "festoon", turned({{0, -0.118f}, {0.032f, -0.104f}, {0.043f, -0.075f}, {0.032f, -0.046f}, {0.013f, -0.034f, true}}, 8, 1, 1, 0.2f), at(p.x, p.y, p.z));
         }
         file.object("string of bulbs", bulbs);
+        const bool crowded = r.count > 3;   // umbrellas are 1.05 m wide: neighbours nearly touch, so they swing together and never sideways
+        const float width = crowded ? 4.16f : 3.5f, loose = crowded ? 0.012f : 0.12f;
         for (int i = 0; i < r.count; ++i) {
-            const float x = -1.75f + 3.5f * (static_cast<float>(i) + 0.5f) / static_cast<float>(r.count) + rng.in(-0.12f, 0.12f);
-            file.node("hung umbrella", open[static_cast<size_t>((r.first + next++) % 5)], at(x, hang(x) - 0.06f, r.z) * turn(rng.in(-9, 9), {1, 0, 0}) * turn(rng.in(-9, 9), {0, 0, 1}) * turn_y(rng.in(0, 45)));
+            const float x = width * ((static_cast<float>(i) + 0.5f) / static_cast<float>(r.count) - 0.5f) + rng.in(-loose, loose);
+            sways("hung umbrella", open[static_cast<size_t>((r.first + next++) % 5)], at(x, hang(x) - 0.06f, r.z) * turn(rng.in(-9, 9), {1, 0, 0}) * turn(rng.in(-9, 9), {0, 0, 1}) * turn_y(rng.in(0, 45)), crowded ? Sway{{0, 0, 1}, 2.0f, 2.2f, 0, 7, false, i > 0} : Sway{{0.15f, 0, 1}, 2.0f, 2.2f, 1.5f, 7});
         }
     }
 }
@@ -399,15 +401,16 @@ void cart(const mat4& place)   // 1.6 m wide, open towards +Z
     for (int i = 0; i < 6; ++i) put(parts, i == 3 ? "porcelain blue" : "porcelain", turned({{0, 0.012f, true}, {0.032f, 0, true}, {0.034f, 0.014f, true}, {0.062f, 0.022f}, {0.078f, 0.050f, true}, {0.073f, 0.050f, true}, {0.055f, 0.022f}, {0, 0.018f}}, 16, 1, 1, 0.2f), at(0.42f, 0.9760f + 0.022f * static_cast<float>(i), -0.10f));
     for (int i = 0; i < 4; ++i) put(parts, i % 2 ? "glass brown" : "glass green", turned({{0, 0, true}, {0.030f, 0, true}, {0.030f, 0.13f}, {0.012f, 0.19f}, {0.012f, 0.235f, true}, {0, 0.235f}}, 10, 1, 1, 0.2f), at(0.60f + 0.075f * static_cast<float>(i % 2), 0.9755f, 0.10f - 0.09f * static_cast<float>(i)));
     for (float x : {-0.66f, 0.66f}) put(parts, "cable", rod({x, 1.95f, 0.56f}, {x, 2.03f, 0.56f}, 0.004f, 5));
+    file.object("cart", parts, place);
     // What there is to eat, on a cloth under the counter's edge.
+    parts.clear();
     put(parts, "cloth signs", sheet(16, 4, [](float u, float v) {
         const float loose = 1 - v;   // it swings a little where nothing holds it
-        return vec3((u - 0.5f) * 0.62f, 0.936f - 0.47f * loose, 0.400f + loose * 0.012f * std::sin(u * 17 + 0.6f));
+        return vec3((u - 0.5f) * 0.62f, -0.47f * loose, loose * 0.012f * std::sin(u * 17 + 0.6f));
     }, [](float u, float v) { return vec2(glm::mix(0.256f, 0.494f, u), glm::mix(0.494f, 0.256f, v)); }), mat4(1), 60);
-    file.object("cart", parts, place);
+    sways("cart's cloth", file.mesh("cart's cloth", parts), place * at(0, 0.936f, 0.400f), {vec3(place[2]), 3, 4, 0, 9, true});
     for (vec3 p : {vec3(-0.40f, -0.002f, 0.90f), vec3(0.36f, -0.002f, 0.84f)}) file.node("stool", stool_mesh(), place * at(p.x, p.y, p.z) * turn_y(p.x * 70));
-    const int lantern = lantern_mesh();
-    for (float x : {-0.66f, 0.66f}) file.node("lantern", lantern, place * at(x, 1.945f, 0.56f) * turn_y(x * 40));
+    for (float x : {-0.66f, 0.66f}) lantern(place * at(x, 1.945f, 0.56f) * turn_y(x * 40));
 }
 
 // ---- The one who lives here ------------------------------------------------------
@@ -428,8 +431,11 @@ void cat(const mat4& place)   // sits, looks along +Z, 0.38 m high
         return std::min(a, b) - h * h * soft * 0.25f;
     };
     const vec3 tail[] = {{0.0f, 0.025f, -0.135f}, {0.055f, 0.017f, -0.155f}, {0.110f, 0.016f, -0.115f}, {0.130f, 0.015f, -0.045f}, {0.115f, 0.015f, 0.030f}, {0.080f, 0.016f, 0.085f}};
-    const auto shape = [&](vec3 q) {
-        const vec3 p(std::abs(q.x), q.y, q.z);   // but for head and tail, both sides are alike
+    // Three pieces: the head turns within the collar, the end of the tail about its fourth point.
+    const vec3 collar(0, 0.254f, 0.036f), neck = vec3(turn(24, {1, 0, 0}) * glm::vec4(0, 1, 0, 0)), joint = tail[3];
+    const auto tail_piece = [&](vec3 q, int i, float thinner) { return capsule(q, tail[i], tail[i + 1], 0.0135f - 0.0005f * static_cast<float>(i) - thinner, 0.0130f - 0.0005f * static_cast<float>(i) - thinner); };
+    const auto body = [&](vec3 q) {
+        const vec3 p(std::abs(q.x), q.y, q.z);   // but for the tail, both sides are alike
         float d = egg(p, {0, 0.090f, -0.058f}, {0.082f, 0.088f, 0.095f});
         d = both(d, capsule(p, {0, 0.11f, -0.045f}, {0, 0.240f, 0.028f}, 0.078f, 0.053f), 0.05f);
         d = both(d, egg(p, {0, 0.195f, 0.042f}, {0.045f, 0.055f, 0.042f}), 0.03f);
@@ -437,23 +443,34 @@ void cat(const mat4& place)   // sits, looks along +Z, 0.38 m high
         d = both(d, capsule(p, {0.027f, 0.18f, 0.050f}, {0.024f, 0.018f, 0.082f}, 0.022f, 0.0145f), 0.018f);   // front legs
         d = both(d, egg(p, {0.024f, 0.0135f, 0.096f}, {0.0165f, 0.0125f, 0.022f}), 0.010f);
         d = both(d, egg(p, {0.056f, 0.0135f, 0.050f}, {0.0165f, 0.0130f, 0.034f}), 0.010f);
-        // The head, turned a little and tilted.
-        const vec3 c(0, 0.300f, 0.056f), t = vec3(glm::inverse(turn_y(24) * turn(4, {0, 0, 1})) * glm::vec4(q - c, 0)), h(std::abs(t.x), t.y, t.z);
-        float head = egg(h, vec3(0), {0.054f, 0.046f, 0.048f});
-        head = both(head, egg(h, {0.012f, -0.014f, 0.040f}, {0.019f, 0.014f, 0.017f}), 0.012f);
-        head = both(head, egg(h, {0.026f, -0.012f, 0.020f}, {0.024f, 0.020f, 0.024f}), 0.012f);
-        head = both(head, capsule(h, {0.030f, 0.030f, -0.004f}, {0.040f, 0.070f, -0.006f}, 0.018f, 0.0045f), 0.008f);
-        head = std::max(head, -both(1.0f, capsule(h, {0.032f, 0.044f, 0.013f}, {0.040f, 0.066f, 0.004f}, 0.009f, 0.003f), 0.002f));
-        d = both(d, head, 0.022f);
-        for (int i = 0; i < 5; ++i) d = both(d, capsule(q, tail[i], tail[i + 1], 0.0135f - 0.0005f * static_cast<float>(i), 0.0130f - 0.0005f * static_cast<float>(i)), i ? 0.004f : 0.02f);
-        return d;
+        for (int i = 0; i < 3; ++i) d = both(d, tail_piece(q, i, 0), i ? 0.004f : 0.02f);
+        return std::max(d, glm::dot(q - collar, neck) - 0.004f);
+    };
+    const mat4 facing = turn_y(24) * turn(4, {0, 0, 1});   // the head, turned a little and tilted
+    const auto head = [&](vec3 from_collar) {
+        const vec3 q = from_collar + collar, t = vec3(glm::inverse(facing) * glm::vec4(q - vec3(0, 0.300f, 0.056f), 0)), h(std::abs(t.x), t.y, t.z);
+        float d = egg(h, vec3(0), {0.054f, 0.046f, 0.048f});
+        d = both(d, egg(h, {0.012f, -0.014f, 0.040f}, {0.019f, 0.014f, 0.017f}), 0.012f);
+        d = both(d, egg(h, {0.026f, -0.012f, 0.020f}, {0.024f, 0.020f, 0.024f}), 0.012f);
+        d = both(d, capsule(h, {0.030f, 0.030f, -0.004f}, {0.040f, 0.070f, -0.006f}, 0.018f, 0.0045f), 0.008f);
+        d = std::max(d, -both(1.0f, capsule(h, {0.032f, 0.044f, 0.013f}, {0.040f, 0.066f, 0.004f}, 0.009f, 0.003f), 0.002f));
+        d = both(d, glm::length(q - vec3(0, 0.240f, 0.028f)) - 0.0525f, 0.022f);   // the neck: round, so that it may turn
+        return std::max(d, -glm::dot(from_collar, neck) - 0.004f);
     };
     Parts parts;
-    put(parts, "fur", grown(shape, {-0.12f, -0.012f, -0.19f}, {0.16f, 0.40f, 0.14f}, 0.0058f), mat4(1), 85);
-    const mat4 head = at(0, 0.300f, 0.056f) * turn_y(24) * turn(4, {0, 0, 1});
-    for (float s : {-1.0f, 1.0f}) put(parts, "cat's eye", turned({{0, -0.0075f}, {0.0065f, -0.004f}, {0.0080f, 0}, {0.0065f, 0.004f}, {0, 0.0055f}}, 12, 1, 1, 0.1f), head * at(s * 0.0215f, 0.009f, 0.0395f) * turn_y(s * 22) * turn(82, {1, 0, 0}));
-    put(parts, "cloth red", ring(0.0500f, 0.0035f, 28, 6), at(0, 0.254f, 0.036f) * turn(24, {1, 0, 0}));
+    put(parts, "fur", grown(body, {-0.12f, -0.012f, -0.19f}, {0.16f, 0.31f, 0.14f}, 0.0058f), mat4(1), 85);
+    put(parts, "cloth red", ring(0.0500f, 0.0042f, 28, 7), at(collar.x, collar.y, collar.z) * turn(24, {1, 0, 0}));
     file.object("cat", parts, place);
+    parts.clear();
+    put(parts, "fur", grown(head, {-0.10f, -0.05f, -0.09f}, {0.10f, 0.15f, 0.12f}, 0.0058f), mat4(1), 85);
+    const mat4 face = at(-collar.x, -collar.y, -collar.z) * at(0, 0.300f, 0.056f) * facing;
+    for (float s : {-1.0f, 1.0f}) put(parts, "cat's eye", turned({{0, -0.0075f}, {0.0065f, -0.004f}, {0.0080f, 0}, {0.0065f, 0.004f}, {0, 0.0055f}}, 12, 1, 1, 0.1f), face * at(s * 0.0215f, 0.009f, 0.0395f) * turn_y(s * 22) * turn(82, {1, 0, 0}));
+    turns("cat's head", file.mesh("cat's head", parts), place * at(collar.x, collar.y, collar.z), neck,
+          {{0, 0}, {5, 0}, {6.2f, -15}, {11, -15}, {12.5f, 7}, {17.5f, 7}, {18.5f, 3}, {25, 3}, {26.2f, 13}, {29, 13}, {31, 0}});
+    parts.clear();
+    put(parts, "fur", grown([&](vec3 q) { return both(tail_piece(q + joint, 3, 0.0003f), tail_piece(q + joint, 4, 0.0003f), 0.004f); }, {-0.09f, -0.03f, -0.03f}, {0.03f, 0.03f, 0.16f}, 0.0058f), mat4(1), 85);
+    turns("cat's tail", file.mesh("cat's tail", parts), place * at(joint.x, joint.y, joint.z), {0, 1, 0},
+          {{0, 0}, {3, 0}, {3.6f, 14}, {4.3f, -3}, {5, 0}, {11, 0}, {11.7f, 18}, {12.5f, 3}, {13.1f, 11}, {14, 0}, {23, 0}});
 }
 
 // ---- Stairs, pole, pipes, wires -----------------------------------------------

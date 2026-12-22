@@ -173,10 +173,12 @@ void bar_inside(const mat4& place)
     for (int i = 0; i < 2; ++i) {
         const float u = static_cast<float>(i) * 0.25f + 0.25f * static_cast<float>(i == 1);
         const uint32_t seed = 510 + static_cast<uint32_t>(i);
-        put(parts, "cloth signs", sheet(16, 18, [=](float a, float b) {
+        Parts cloth;
+        put(cloth, "cloth signs", sheet(16, 18, [=](float a, float b) {
             const float down = 1 - b, x = (a - 0.5f) * 0.42f;
             return vec3(x, -down * 0.92f, 0.018f * std::sin(a * 11 + static_cast<float>(i)) * (0.3f + down) + 0.05f * down * noise2({a * 2, down * 2}, 0, 0, seed));
-        }, [=](float a, float b) { return vec2(glm::mix(u + 0.004f, u + 0.246f, a), glm::mix(0.4965f, 0.2535f, b)); }), at(5.245f + 0.43f * static_cast<float>(i), 2.165f, -0.032f), 80);
+        }, [=](float a, float b) { return vec2(glm::mix(u + 0.004f, u + 0.246f, a), glm::mix(0.4965f, 0.2535f, b)); }), mat4(1), 80);
+        sways("door cloth", file.mesh("door cloth", cloth), place * at(5.245f + 0.43f * static_cast<float>(i), 2.165f, -0.032f), {{1, 0, 0}, 5, 3, 0, 8});
     }
     file.object("door cloths", parts, place);
 }
@@ -197,10 +199,9 @@ void bar_canopy(const mat4& place)
     put(parts, "canopy lamp", block({2.6f, 0.03f, 0.14f}), at(3.2f, 2.535f, 0.19f));
     file.object("bar canopy", parts, place);
 
-    const int warm = lantern_mesh();
     for (int i = 0; i < 5; ++i) {
         const float x = 1.32f + 0.88f * static_cast<float>(i);
-        file.node("lantern", warm, place * at(x, 2.665f, 1.03f) * turn_y(rng.in(-25, 25)) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}));
+        lantern(place * at(x, 2.665f, 1.03f) * turn_y(rng.in(-25, 25)) * turn(rng.in(-1.5f, 1.5f), {0, 0, 1}));
     }
 }
 

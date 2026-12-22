@@ -1,8 +1,5 @@
 # Things that move
 
-*(GAP marks what only a GPU can tell. This chapter was written before the
-code had run on one.)*
-
 ## Why
 
 So far the camera walked through a museum. A door that opens changes three
@@ -67,9 +64,9 @@ frame before has traced its last ray. For 400 things the copy is 51 KB.
 boxes grow and shrink. That is faster to do and gets worse to use the
 further things move from where the tree was built. A top level of a few
 hundred boxes is so small that building it anew is the better deal, and it
-is what NVIDIA advises. GAP: the time on the RTX 2000 Ada (pass `moving`,
-`cmake -P scripts/measure-moving.cmake`); the aim is 0.3 ms for a few hundred
-things.
+is what NVIDIA advises. For 400 things, copy and build take 0.10 ms on the RTX
+2000 Ada; the aim was 0.3 ms for a few hundred. All times are in
+[the next chapter](02-the-past-of-moving-things.md).
 
 **Shrunk to nothing.** An object may be scaled to zero for a moment. Its
 matrix then has no inverse, and a ray that should be turned into the

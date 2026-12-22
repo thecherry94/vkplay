@@ -144,19 +144,65 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at)
     ++node_count;
 }
 
+int ModelFile::node_that_moves(const std::string& name, int mesh_number, const mat4& at)
+{
+    const glm::quat q = glm::normalize(glm::quat_cast(glm::mat3(at)));
+    nodes += std::format("{}\n    {{\"name\": \"{}\", \"mesh\": {}, \"translation\": [{:.7g}, {:.7g}, {:.7g}], \"rotation\": [{:.7g}, {:.7g}, {:.7g}, {:.7g}]}}", node_count ? "," : "", name, mesh_number,
+                         at[3].x, at[3].y, at[3].z, q.x, q.y, q.z, q.w);
+    triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
+    return node_count++;
+}
+
+// Views and accessors of the keys are numbered from 0 here; json() puts them behind all others.
+int ModelFile::keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra)
+{
+    const size_t offset = keys.size(), size = numbers.size() * sizeof(float);
+    keys.resize(offset + size);
+    std::memcpy(keys.data() + offset, numbers.data(), size);
+    key_views += std::format(",\n    {{\"buffer\": 1, \"byteOffset\": {}, \"byteLength\": {}}}", offset, size);
+    key_accessors += std::format(",\n    {{\"bufferView\": {}, \"componentType\": 5126, \"count\": {}, \"type\": \"{}\"{}}}", view_count + key_view_count, count, type, extra);
+    return accessor_count + key_view_count++;
+}
+
+void ModelFile::animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things)
+{
+    const int input = keys_accessor(times, "SCALAR", times.size(), std::format(", \"min\": [{}], \"max\": [{}]", times.front(), times.back()));
+    std::string samplers, channels;
+    for (size_t i = 0; i < things.size(); ++i) {
+        std::vector<float> numbers;   // per key: the slope before it, its value, the slope after it
+        for (size_t k = 0; k < times.size(); ++k) {
+            const glm::quat &q = things[i].values[k], &s = things[i].slopes[k];
+            for (const glm::quat& each : {s, q, s}) numbers.insert(numbers.end(), {each.x, each.y, each.z, each.w});
+        }
+        samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}, \"interpolation\": \"CUBICSPLINE\"}}", i ? "," : "", input, keys_accessor(numbers, "VEC4", 3 * times.size()));
+        channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"rotation\"}}}}", i ? "," : "", i, things[i].node);
+    }
+    animations += std::format("{}\n    {{\"name\": \"{}\", \"samplers\": [{}\n    ], \"channels\": [{}\n    ]}}", animations.empty() ? "" : ",", name, samplers, channels);
+}
+
 void ModelFile::object(const std::string& name, const std::vector<Part>& parts, const mat4& at) { node(name, mesh(name, parts), at); }
 
-bool ModelFile::write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const
+std::string ModelFile::json(const std::string& name, const std::string& generator, bool moving) const
 {
     std::string roots;
     for (int i = 0; i < node_count; ++i) roots += std::format("{}{}", i ? ", " : "", i);
-    const std::string json = std::format(
+    const std::string more_buffers = moving ? std::format(", {{\"uri\": \"{}_moving.bin\", \"byteLength\": {}}}", name, keys.size()) : "";
+    return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
         "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
-        "  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
+        "{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
-        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{{\"uri\": \"{}.bin\", \"byteLength\": {}}}]\n}}\n",
-        generator, roots, nodes, materials, images, textures, meshes, accessors, views, name, bin.size());
-    return write_file(dir / (name + ".gltf"), json.data(), json.size()) && write_file(dir / (name + ".bin"), bin.data(), bin.size());
+        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{{\"uri\": \"{}.bin\", \"byteLength\": {}}}{}]\n}}\n",
+        generator, roots, moving ? std::format("  \"animations\": [{}\n  ],\n", animations) : "", nodes, materials, images, textures, meshes, accessors + (moving ? key_accessors : ""),
+        views + (moving ? key_views : ""), name, bin.size(), more_buffers);
+}
+
+bool ModelFile::write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const
+{
+    const std::string still = json(name, generator, false);
+    if (!write_file(dir / (name + ".gltf"), still.data(), still.size()) || !write_file(dir / (name + ".bin"), bin.data(), bin.size())) return false;
+    if (animations.empty()) return true;
+    const std::string moving = json(name, generator, true);
+    return write_file(dir / (name + "_moving.gltf"), moving.data(), moving.size()) && write_file(dir / (name + "_moving.bin"), keys.data(), keys.size());
 }
