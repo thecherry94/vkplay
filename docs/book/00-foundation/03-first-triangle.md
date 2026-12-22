@@ -45,7 +45,9 @@ shader module serves both stages.
 
 **Clip space.** The vertex shader outputs positions in clip space: x from
 −1 (left) to 1 (right), y from −1 (**top**) to 1 (bottom), depth from 0
-to 1. Y pointing down is Vulkan's convention and differs from OpenGL.
+to 1. Y pointing down is Vulkan's convention and differs from OpenGL. (The fourth number the shader writes, 1,
+is a divisor. [Projection and reversed
+depth](../01-interactive-core/02-projection-reversed-z.md) explains it.)
 
 **What stays dynamic.** Viewport and scissor are set while drawing rather
 than baked into the pipeline, so a window resize needs no new pipeline.

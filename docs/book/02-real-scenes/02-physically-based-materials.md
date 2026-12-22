@@ -173,9 +173,10 @@ on the left.
 | 30° right | 4.58 | 0.040 | 0.405 | 0.075 | 0.160 |
 | above | 0.288 | 0.040 | 0.351 | 0.004 | 0.160 |
 
-The first row is the mirror direction. F and V hardly move; D makes the highlight. Of the facets themselves only
-4 % of the light comes back, but where they line up that is more than all
-the light scattered from inside.
+The first row is the mirror direction. F and V change little from row to
+row; D makes the highlight. A single facet returns only 4 % of the light,
+but where so many line up, that is more than all the light scattered from
+inside.
 
 ### Two rules every surface obeys
 
