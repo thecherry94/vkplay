@@ -148,6 +148,20 @@ numbers gave 1.12 instead of 1.05, so differences below a tenth say little. The 
 19 ms and 5.8 MB for the lane with 9090 glowing triangles, 45 ms and 6.0 MB for the
 court with 12 260.
 
+**Together with early roulette**, which real time uses by default
+([One path per pixel](04-real-time-paths.md)), two candidates from the region, in the passage:
+
+| | rays per pixel | swim |
+|---|---|---|
+| all on | 3.97 | 2.67, 1.48, 2.46 |
+| without one ray after a bounce | 4.57 | 2.85, 1.43, 2.38 |
+| without one ray for sky and lamp | 4.45 | 2.71, 1.48, 2.43 |
+| without roulette | 5.56 | 2.41, 1.33, 2.13 |
+| all on, later surfaces look at 2 lamps | 4.00 | 2.68, 1.40, 2.45 |
+
+Paths that end by chance make most of the noise now. Next to that, sharing a ray costs
+nothing that could be measured here.
+
 GAP: times and swim on the GPU with regions, and how many candidates stay.
 
 ## What went wrong
