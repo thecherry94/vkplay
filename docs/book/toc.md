@@ -1,6 +1,13 @@
 # Contents
 
+## Before you start
+
+1. [Foreword](00-front/01-foreword.md)
+2. [How to read this book](00-front/02-how-to-read.md)
+
 ## Part 0 — Foundation
+
+{{figure: figures/00-triangle.png}}
 
 1. [The loop: build, render, look](00-foundation/01-the-loop.md)
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
@@ -9,6 +16,8 @@
 5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
 
 ## Part 1 — Interactive core
+
+{{figure: figures/01-shapes-start.png}}
 
 1. [The camera](01-interactive-core/01-camera.md)
 2. [Projection and reversed depth](01-interactive-core/02-projection-reversed-z.md)
@@ -22,6 +31,8 @@
 
 ## Part 2 — Real scenes
 
+{{figure: figures/02-test-scene.png}}
+
 1. [Rendering without a window](02-real-scenes/01-without-a-window.md)
 2. [Measuring the GPU](02-real-scenes/02-measuring.md)
 3. [Physically based materials](02-real-scenes/03-physically-based-materials.md)
@@ -32,6 +43,8 @@
 8. [Real scenes, measured](02-real-scenes/08-a-real-scene.md)
 
 ## Part 3 — First rays
+
+{{figure: figures/03-shadows.png}}
 
 1. [Acceleration structures](03-first-rays/01-acceleration-structures.md)
 2. [The G-buffer](03-first-rays/02-g-buffer.md)

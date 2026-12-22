@@ -80,9 +80,14 @@ foreach(chapter ${chapters})
     if(at EQUAL -1)
         problem("${chapter}: not listed in toc.md")
     endif()
-    # All sections, each after the one before it.
+    # All sections, each after the one before it. Foreword and introduction
+    # (00-front) teach no technique and have none.
     set(previous_at -1)
-    foreach(section ${sections})
+    set(expected_sections ${sections})
+    if(chapter MATCHES "^00-front/")
+        set(expected_sections "")
+    endif()
+    foreach(section ${expected_sections})
         string(FIND "${text}" "\n${section}\n" at)
         if(at EQUAL -1)
             problem("${chapter}: section '${section}' is missing")
