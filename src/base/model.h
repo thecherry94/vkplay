@@ -15,7 +15,7 @@ struct GpuMaterial {
     glm::vec4 emissive_metallic;       // rgb emissive, a metallic
     glm::vec4 params;                  // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     glm::uvec4 textures;               // base colour, metal-rough, normal, occlusion; 0 = none
-    glm::uvec4 more;                   // emissive texture
+    glm::uvec4 more;                   // emissive texture, sizes of the textures (compact_triangles.h)
 };
 
 // Must match Instance in shaders/scene_data.slang.

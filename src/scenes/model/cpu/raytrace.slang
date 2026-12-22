@@ -34,7 +34,7 @@ struct CpuNode {
     uint4 content;              // x: first triangle or left child, y: number of triangles, 0 = inner; z: right child
 };
 struct CpuTexture {
-    float4* texels;             // linear
+    float4* texels;             // linear; the finest level, then each half as large as the one before
     uint4 size;                 // width, height, 1 = nearest texel; wrapping: u + 4 * v, each 0 repeat, 1 mirror, 2 clamp
 };
 struct CpuScene {
@@ -59,14 +59,36 @@ float4 texel(CpuTexture t, int x, int y)
 
 public float4 sample_finest(uint number, float2 uv)
 {
-    const CpuTexture t = cpu_scene.textures[number];
+    return sample_one(cpu_scene.textures[number], uv);
+}
+
+float4 sample_one(CpuTexture t, float2 uv)
+{
     if (t.size.z != 0) return texel(t, int(floor(uv.x * t.size.x)), int(floor(uv.y * t.size.y)));
     const float2 at = uv * float2(t.size.xy) - 0.5, cell = floor(at), f = at - cell;
     const int x = int(cell.x), y = int(cell.y);
     return lerp(lerp(texel(t, x, y), texel(t, x + 1, y), f.x), lerp(texel(t, x, y + 1), texel(t, x + 1, y + 1), f.x), f.y);
 }
 
-bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+// Between the two nearest mip levels, as the hardware does it.
+public float4 sample_level(uint number, float2 uv, float level)
+{
+    CpuTexture t = cpu_scene.textures[number];
+    if (!(level > 0)) return sample_one(t, uv);
+    t.size.z = 0;               // "nearest" is for enlarged textures only
+    for (uint i = 0; i < min(uint(level), 14) && any(t.size.xy > 1); ++i) t = next_level(t);
+    const float4 fine = sample_one(t, uv);
+    return any(t.size.xy > 1) ? lerp(fine, sample_one(next_level(t), uv), frac(level)) : fine;
+}
+
+CpuTexture next_level(CpuTexture t)
+{
+    t.texels = t.texels + t.size.x * t.size.y;
+    t.size.xy = max(t.size.xy / 2, 1);
+    return t;
+}
+
+public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
     const uint4 geometry = data.instances[instance].geometry;
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);

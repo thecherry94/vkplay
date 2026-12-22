@@ -1,5 +1,7 @@
 #include "base/model.h"
 
+#include "base/compact_triangles.h"
+
 #include "base/log.h"
 
 #include <algorithm>
@@ -56,7 +58,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .emissive_metallic = glm::vec4(m.emissive, m.metallic),
             .params = {m.roughness, m.normal_scale, m.occlusion_strength, m.alpha_mask ? m.alpha_cutoff : 0.0f},
             .textures = {number(m.tex_base_color), number(m.tex_metal_rough), number(m.tex_normal), number(m.tex_occlusion)},
-            .more = {number(m.tex_emissive), 0, 0, 0},
+            .more = {number(m.tex_emissive), pack_texture_sizes(data, m), 0, 0},
         });
     }
     return materials;

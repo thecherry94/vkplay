@@ -106,6 +106,11 @@ int main()
     check_nodes(data);
     check_plan("test scene", data);
     check_plan("awkward scene", awkward);
+    for (const AccelLayout layout : {AccelLayout::Merged, AccelLayout::PerPart}) {
+        const bool merged = layout == AccelLayout::Merged;
+        check_plan(merged ? "test scene, merged" : "test scene, every part alone", data, layout);
+        check_plan(merged ? "awkward scene, merged" : "awkward scene, every part alone", awkward, layout);
+    }
     refuses_wrong_inputs(awkward);
     refuses_wrong_scratch();
     refuses_wrong_objects(awkward);

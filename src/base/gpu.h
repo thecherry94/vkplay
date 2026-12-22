@@ -11,6 +11,9 @@
 #include <string>
 #include <string_view>
 
+// Sorting shader invocations between two rays: two extensions for the same.
+enum class Reorder { None, Nv, Ext };
+
 struct Gpu {
     VkInstance instance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
@@ -22,6 +25,8 @@ struct Gpu {
     std::string name;
     bool present_wait = false;        // can tell when a picture has reached the screen
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
+    Reorder reorder = Reorder::None;  // else ray tracing pipelines work too
+    bool micromaps = false;           // opacity micromaps: holes decided without a shader
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;
