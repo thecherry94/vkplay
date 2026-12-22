@@ -1,10 +1,16 @@
-# Downloads the test models from Khronos' sample repository into
-# assets/downloaded (ignored by Git: not all of their licences allow us to
-# pass them on; each folder has its LICENSE.md). Works on every system:
+# Downloads the test models from Khronos' sample repository, and environment
+# photographs from Poly Haven, into assets/downloaded (ignored by Git: not all
+# of the models' licences allow us to pass them on; each folder has its
+# LICENSE.md). Works on every system:
 #   cmake -P scripts/fetch-models.cmake
+# The photographs (environments/*.hdr) are CC0, free for any use without
+# credit: https://polyhaven.com/license, read on 2026-12-22. Their pages:
+#   https://polyhaven.com/a/kloofendal_43d_clear_puresky   clear sky with sun
+#   https://polyhaven.com/a/lebombo                        living room
 # Files already there with the right checksum are kept.
 set(commit 6927e3f720516e33929f0361d564a2c075f4b3d2)
 set(url https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/${commit}/Models)
+set(environment_url https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k)
 set(out ${CMAKE_CURRENT_LIST_DIR}/../assets/downloaded)
 
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/models.sha256 lines)
@@ -21,8 +27,12 @@ foreach(line ${lines})
             continue()
         endif()
     endif()
+    set(from ${url}/${path})
+    if(path MATCHES "^environments/(.+)$")
+        set(from ${environment_url}/${CMAKE_MATCH_1})
+    endif()
     # Downloaded under another name first, so a broken file never looks finished.
-    file(DOWNLOAD ${url}/${path} ${out}/${path}.part STATUS status TLS_VERIFY ON)
+    file(DOWNLOAD ${from} ${out}/${path}.part STATUS status TLS_VERIFY ON)
     list(GET status 0 code)
     set(have "")
     if(code EQUAL 0)
