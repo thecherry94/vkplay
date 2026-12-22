@@ -112,12 +112,9 @@ the jitter already. The limit on work per frame still holds. At 960x540 and
 1920x1080 one sample with 8 bounces fits; at 3840x2160 only 3 bounces do, and
 the number is lowered rather than a part of the picture left out.
 
-**What it costs.** From NVIDIA's tables, 960x540 to 1920x1080: 1.33 ms on an
-RTX 4070, 154 MB of memory. Our GPU is not in them. Across the GPUs that are,
-Ray Reconstruction takes 1.9 to 2.3 times as long as Super Resolution, for
-which we measured 2.32 ms. That suggested 4.4 to 5.3 ms; measured are 4.05 ms,
-and 6.26 ms from 1280x720. For 640x360 to 1280x720 the library itself reports
-63 MB. The guide images take 28 bytes per render
+**What it costs.** From 960x540 to 1920x1080 it takes 4.05 ms on our GPU, against 2.32 ms for
+Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an RTX 4070, and 154 MB
+of memory. The guide images take 28 bytes per render
 pixel, 14.5 MB at 960x540.
 
 ## In our code
@@ -261,9 +258,9 @@ happened, but the tests would not have told us either.
 
 **The code that was never compiled.** The switch for Ray Reconstruction was
 used in the build script and never declared, and CMake takes an unknown name
-for "off". So every build replaced it with its stand-in for builds without the
-SDK. Everything compiled, all tests passed, and the script even said so in one
-line among hundreds: "Building without DLSS Ray Reconstruction". It was noticed
+for "off". So every build used the stand-in for builds without the
+SDK. All tests passed, and the script said so in one
+line among hundreds. It was noticed
 only when the library was missing beside the program. A feature that may be
 absent without an error needs somebody to look whether it is there.
 
@@ -290,10 +287,10 @@ because the work was merged before it was finished.
 shows one black frame and goes on without it, or so the code said. Nobody had
 tried. When the refusal was made up (`break=49`), validation stopped the frame:
 the picture was cleared to black without waiting for the change of its layout.
-Neither had anything ever changed the upscaler in the middle of a run, which
-anybody does who uses the panel. `--set upscaler=3@9` now does it in frame 9.
-Another case came to light that way: when there is no memory for the new images,
-the frames after the first would have been drawn into images that do not exist.
+Nor had any test ever changed the upscaler in the middle of a run, which
+anybody does who uses the panel. `--set upscaler=3@9` now does it in frame 9, and at once found
+another case: without memory for the new images, the next frames would have been drawn into
+images that do not exist.
 
 ## Further reading
 

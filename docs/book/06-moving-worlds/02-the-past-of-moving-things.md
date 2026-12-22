@@ -215,15 +215,15 @@ from 1.14 to 1.18, half the certainty to 1.22. For a lamp
 four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
 is met half way is recognised later as certain.
 
-The lanterns of the night lane sway so gently that nobody would have seen the difference. Looking
-down the lane, they change the light by about half a step of 255 in a quarter of a second, no more than the noise:
-how late it is cannot be said. The pull is for scenes in which light really travels.
+The lanterns of the night lane sway so gently that nobody would have seen the difference: about half a
+step of 255 in a quarter of a second, no more than the noise. The pull is for scenes in which light
+really travels.
 
 The umbrellas of the night lane show both. Around them, where the sky has just come into
-view, nothing is left of them. But the lamps shine on cloth that swings and on glossy
-handles. That light is remembered where it was *on the umbrella*, while in truth it
-glides over it. In a picture of 256×144 pixels from the CPU, where hardly any sky is uncovered and
-the light decides, 10.5 % of the past was left before the gentle pull existed, about 5 steps of 255.
+view, nothing is left of them. But the lamps shine on cloth that swings. That light is remembered where
+it was *on the umbrella*, while in truth it
+glides over it: 10.5 % of the past was left on the CPU before the gentle pull existed, about 5 steps
+of 255.
 
 Behind the upscalers, on the RTX 2000 Ada (`trails_gpu_*`, 640×360, four times as fast):
 
@@ -270,15 +270,13 @@ and beside it shows the same things standing still. RTX 2000 Ada, real-time path
 | 1600 | 0.163 | | |
 
 Eighty times as many things take not quite three times as long. The frame as a
-whole grows by 0.10 to 0.25 ms. More than the build is behind that: the seventh
-image, the extra reads, and rays that have to place the triangles they hit. How much
-each of them takes is lost in the noise, as the two runs with the same 20 things at
-rest are 0.24 ms apart.
+whole grows by 0.10 to 0.25 ms: beside the build there are the seventh
+image, the extra reads, and rays that have to place the triangles they hit. (Two runs with the same 20
+things at rest are 0.24 ms apart, so this is rough.)
 
 Where nothing moves, nothing may cost more. The night lane, with the program from
-before and with this one, three times in turns: 9.746 and 9.731, 9.744 and 9.771, 9.746 and
-9.972 ms. In the last run every pass was slower, also those that nobody had touched, so
-something else was using the machine. The others differ by 0.3 % at most, in both directions.
+before and with this one, in turns: 9.746 and 9.731, 9.744 and 9.771 ms. In a third round, 9.746 and
+9.972, every pass was slower, also those that nobody had touched: something else was using the machine.
 
 ## What went wrong
 
@@ -314,13 +312,11 @@ moving four times as fast.
 **A trail that was none.** The first check for trails looked at one film of the
 night lane and announced: 42 % of the old picture is left behind an umbrella. Enlarged,
 there was nothing behind it. A filter's noise comes in patches several pixels wide, and the
-121 pixels it had judged held only a handful of them. By chance they looked
+121 pixels it had judged held only a handful of them, which by chance looked
 more like the old picture than like the new one. Now there are at least three films with random
-numbers of their own. How far their answers lie apart says how much to believe
-them, and a check that cannot be sure says so: "too noisy, this says nothing". The same check
-fell into the opposite trap with late light. Where no light had changed it reported "0.0 frames late,
-give or take 0.1", because it had turned sums of pure noise into zeros. Now it asks first whether
-the light has changed at all.
+numbers of their own, and if their answers lie too far apart the check says "too noisy, this says
+nothing". With late light it fell into the opposite trap. Where no light had changed it reported "0.0
+frames late, give or take 0.1". Now it asks first whether the light has changed at all.
 
 **Half a mirror.** The first draft moved the mirrored image with the mirror's
 own movement, as if it were painted on. In the floor that sinks, that

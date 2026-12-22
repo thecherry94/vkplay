@@ -202,25 +202,14 @@ brightest hundredth of the errors left out:
 | | 1 candidate | 4.8 | 9.6 | 1/2.3 |
 | | 8 candidates | 4.4 | 9.9 | 1/2.4 |
 
-Rays are not all of the cost: looking at candidates takes time too. Processor
-time per path against lamps found by chance, the shortest of five runs, and
-what is left of the gain:
-
-| Place | 1 candidate | 8 candidates | 32 candidates |
-|-------|-------------|--------------|---------------|
-| the vat | 1.5 times, 1/5.4 | 1.8 times, 1/6.3 | 1.6 times, 1/7.3 |
-| the neon sign | 1.7 times, 1/5.6 | 1.9 times, 1/7.2 | 2.3 times, 1/6.9 |
-| the court as a whole | 1.3 times, 1/2.4 | 1.5 times, 1/2.2 | |
-| Sponza | | 1.01 times | |
-
-The computer was busy with other work, so these times are rough: 32 candidates
-cannot really be faster than 8, as they seem to be at the vat. We took 8.
+Rays are not all of the cost: looking at candidates takes time too. Counted in processor time
+instead of rays, 8 candidates were about as good as 32, and we took 8.
 
 Sponza has no lamps, so there is no list. The slow shader asks twice per
 surface whether there is one, the fast one is compiled without the question.
 The picture is the same bit for bit, with the same 6.23 rays.
 
-These are numbers from the CPU. On the GPU a look at a lamp is dearer than we thought: in real
+On the GPU a look at a lamp is dearer: in real
 time each candidate costs about 0.2 ms, and the whole pass "paths" went from 6.2 to 11.1 ms in
 the passage. What to do about that fills the [next chapter](07-one-ray-for-all-lights.md).
 
@@ -344,12 +333,10 @@ comparison. The test now switches lamps off.
 
 **A gain that grew with the samples.** The first table compared 1024 samples
 without the list to 128 with it, because the noisier one seemed to need more.
-It said that the noise beside the sign falls to 1/21. But the variance itself
-depends on the number of samples: in a short run most pixels never see a lamp,
+It said that the noise beside the sign falls to 1/21. But in a short run most pixels never see a lamp,
 and what never happened does not count as noise. Beside the vat, lamps found by
-chance measure 15.3 with 48 samples and 58.8 with 1024; with 8 candidates it is
-2.7 and 5.3. With 1024 on both sides the noise beside the sign falls to 1/14. Even
-that may be too little rather than too much, for the same reason.
+chance measure 15.3 with 48 samples and 58.8 with 1024. With 1024 on both sides the noise beside the
+sign falls to 1/14.
 
 ## Further reading
 

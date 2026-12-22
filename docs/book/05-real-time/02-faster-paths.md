@@ -152,10 +152,8 @@ the whole angle a direction stands for (mistake 90), takes 5.7 to 5.9 and
 36 % and is refused.
 
 In a scene that was not made for it the bias is far smaller. In the seven views of
-the dyer's court (`poses.txt`; on the CPU, 160x96 pixels, 128 samples, the mean of two
-seeds) the light of the whole changes by -0.02 to +0.38 %, and that of the worst of
-16 regions by 1.5 to 3.0 %. The two seeds differ by up to 0.4 % and
-by nearly 6 % there, so the numbers for the regions are mostly noise.
+the dyer's court (on the CPU, 160x96 pixels, 128 samples, two
+seeds) the light of the whole changes by -0.02 to +0.38 %, no more than the two seeds differ.
 
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
@@ -180,10 +178,6 @@ What each part is worth, as the time of `fast` against `fast` without it:
 | triangles, and the cones that need them | 70 % | 71 % | 70 % |
 | cones | 97 % | 98 % | 98 % |
 | micromaps | 93 % | 92 % | 89 % |
-
-Before the textures were compressed everything was slower, the reference
-most of all (10.1 to 11.3 ms in Sponza), and cones saved more: the court at
-1920x1080 still takes 16.9 ms with them and 18.8 without.
 
 **The noise.** Relative variance of one sample on the GPU, at 480x270 with
 32 samples, against a picture with 4096. The brightest hundredth of the
@@ -261,18 +255,14 @@ are.
 
 **Combinations that were not what they were called.** Some choices needed
 others and turned them on silently: the pipeline and the single shadow ray
-always brought the late sky lookup along. Their rows above are measured
-with it. The late lookup itself was never measured on top of the five we
-kept, and one structure for neighbouring objects never in the dyer's court,
+always brought the late sky lookup along, also in the rows above. And one structure for neighbouring
+objects was never measured in the dyer's court,
 which has many. If somebody wants to try again, the code of all seven is in
 the history, last in commit 3f48609.
 
 **Expectations.** Before measuring we wrote down what we expected. For
 micromaps in Sponza a few per cent: right. For triangles in one piece 5 to
-20 %: too low, it was about a quarter, although part of that may belong to the
-second shader. For the camera ray up to 10 % gain: wrong sign. For early
-roulette only that it would add noise; it turned out to be the largest saving
-of time and not worth its noise.
+20 %: too low, it was about a quarter. For the camera ray up to 10 % gain: wrong sign.
 
 **Noise measured in the wrong place.** That verdict took three attempts. The
 first count of the noise looked at Sponza alone, on the CPU, and found 1.36

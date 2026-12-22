@@ -216,10 +216,9 @@ flights through the court and of two through the lane; "ours" is our denoiser wi
 | **twice** | 1.57 | 1.53 | 2.42 | 2.44 | 8.10, 15.85 ms | 6.13, 13.76 ms |
 
 Twice the share takes back 60 to 75 % of what early ending costs in calm, for 0.3 to 0.7 ms, and the
-frame still fits into the 16.7 ms of 60 per second. (One reservation: between the films the rule
-for [bumps](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details) got its final form, and the
-last line was judged by pictures with the new rule, the others by pictures with the old one. The
-difference is small, but it is there.) From 960×540 the frame takes 9.56 ms in the passage, 4.59 of
+frame still fits into the 16.7 ms of 60 per second. (The last line was judged by pictures with the final
+rule for [bumps](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), the others by older
+ones: a small difference, but not none.) From 960×540 the frame takes 9.56 ms in the passage, 4.59 of
 them for paths, and 8.40 and 3.47 in the lane.
 
 ## What went wrong
@@ -241,16 +240,13 @@ measurement holds for the program it was made with.
 
 **Lamps in reach of the cache.** Each look at a candidate waits for memory, since the lamps lie anywhere
 in a list of 780 kB. So for a while the 64 pixels of a block drew from the same 128 slots of the
-table, drawn anew for each frame: what one had read was there for the others. It cost no noise
-and saved 0.2 ms with four candidates from one table. With two from the region it saved 0.04 in the
+table: what one had read was there for the others. It cost no noise and saved 0.2 ms with four candidates from one table. With two from the region it saved 0.04 in the
 passage and lost 0.03 in the lane. No gain, no code.
 
-**Cleverer rules for ending** were no better than one factor. With twice the share at the second
-surface and once at the third, or the other way round, the swim was what one factor for both reaches
-with as many rays, or more. In another rule, paths that had found light already ended sooner, and
-those that had found none lived longer: more swim for the same rays. And paths that leave a *smooth*
-surface could always live on, because the filter can do little there. At the jug that took away all
-of the loss, but with 5.74 rays, where three times the share needs 5.53 for 1.31.
+**Cleverer rules for ending** were no better than one factor: another factor at each surface, a
+shorter life for paths that had found light already, a certain one for paths that leave a *smooth*
+surface, where the filter can do little. The last took away all of the loss at the jug, but with 5.74
+rays, where three times the share needs 5.53 for 1.31.
 
 **Three improvements that were none.** The kinds of light could take turns evenly
 instead of by chance: numbers that differ among neighbours and move on from frame
@@ -260,9 +256,8 @@ in the passage, its promise could count for less there. With a factor of 0.3 it 
 2.61, 1.54 and 2.22. Both only moved the noise to another place, and both are gone. (The three views, with the last
 look left out in all of them.)
 
-The third was the most promising. If a promise does not know what is in the way, a region could
-remember it: count there how often the ray to the sun, to the sky and to each group of lamps
-got through, and multiply the promise by that share. Against the line "all on" in the table with early roulette, swim in the
+The third was the most promising: a region remembers how often the ray to the sun, to the sky and to
+each group of lamps got through, and the promise is multiplied by that share. Against the line "all on" in the table with early roulette, swim in the
 passage fell from 2.67, 1.48 and 2.46 to 2.52, 1.47 and 2.26. In the lane it stayed at 2.74, 1.54 and 1.82, to the
 last digit but one. For that every ray would have to write to a buffer that thousands of others
 write to as well. It did not get that far.
