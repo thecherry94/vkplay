@@ -1,8 +1,7 @@
 # A network that removes noise
 
-*(Everything marked GAP is still to be measured or photographed by the
-program itself: Ray Reconstruction is built and tested as far as that goes
-without a GPU, and has not run on one yet.)*
+*(One picture is still to be made by the program itself. Its place is marked
+GAP.)*
 
 ## Why
 
@@ -192,6 +191,13 @@ With one:
   worse. For a moving mirror the distance must bring the error down by at least
   a third against no distance and against a y axis turned over.
 - `dlss_rr_renderer_0` and `_1` run it in the scene, with the validation layers.
+  The log must not say that it gave up, and the last picture is compared with the
+  same view without it: the light of the whole may be off by 3 %, that of 95 of 100
+  blocks of 16x16 pixels by 10 %, that of any block by 35 %. (Limits to be
+  confirmed; an earlier picture of the path tracer was off by 0.8, 5.1 and 16 %.)
+  With bounces that lose their colour, mistake 25, it must be refused.
+
+{{code: src/scenes/model/check_path.cpp#near}}
 
 The first test on the RTX 2000 Ada, 640x360 to 1280x720:
 
@@ -247,6 +253,13 @@ library makes for itself, and so are both steps. We now let such messages pass,
 under narrow conditions: they are about waiting, they come while the library
 records, and every object they name is its own. A single image of ours in the
 message, and it counts again. `upscaler_conventions` checks that.
+
+**A test that was content with a promise.** `dlss_rr_renderer_*` asked only for
+the line in the log that Ray Reconstruction had been set up. Had it then refused to
+work, the program would have shown one black frame, gone on without it and ended
+with "no error". The tests of DLSS had the same hole: on a picture that stands still our
+own upscaler, which takes over, is as good. No run is known in which that
+happened, but the tests would not have told us either.
 
 **The code that was never compiled.** The switch for Ray Reconstruction was
 used in the build script and never declared, and CMake takes an unknown name

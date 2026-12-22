@@ -15,6 +15,7 @@
 // (following mirrored things by their distance, repairing short histories, a
 // second, faster mean against lag).
 import gbuffer;
+import half_float;
 import mirrors;
 import pbr;
 
@@ -385,10 +386,10 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
     spread.w = brightness(diffuse.rgb);
     quick.w = brightness(specular.rgb);
 
-    out_diffuse[pixel] = diffuse;
-    out_specular[pixel] = specular;
-    out_spread[pixel] = min(spread, kMost);
-    out_quick[pixel] = quick;
+    out_diffuse[pixel] = round_to_half(diffuse);
+    out_specular[pixel] = round_to_half(specular);
+    out_spread[pixel] = round_to_half(min(spread, kMost));
+    out_quick[pixel] = round_to_half(quick);
 }
 
 // ---- Neighbours -----------------------------------------------------------------
@@ -525,8 +526,8 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
         }
     }
     // book-end: anti-lag
-    keep_diffuse[pixel] = diffuse;
-    keep_specular[pixel] = specular;
+    keep_diffuse[pixel] = round_to_half(diffuse);
+    keep_specular[pixel] = round_to_half(specular);
 
     // book-begin: short-history
     // What has just come into view has one frame, and one frame is mostly
@@ -558,8 +559,8 @@ void cs_repair(uint3 id : SV_DispatchThreadID)
     // book-end: short-history
 
     // The mean of n numbers scatters by 1/n of their own variance.
-    out_diffuse[pixel] = float4(diffuse.rgb, min(spread.x / diffuse.a, kMost));
-    out_specular[pixel] = float4(specular.rgb, min(spread.y / specular.a, kMost));
+    out_diffuse[pixel] = round_to_half(float4(diffuse.rgb, min(spread.x / diffuse.a, kMost)));
+    out_specular[pixel] = round_to_half(float4(specular.rgb, min(spread.y / specular.a, kMost)));
 }
 
 // book-begin: a-trous
@@ -608,8 +609,8 @@ void cs_filter(uint3 id : SV_DispatchThreadID)
         }
     }
     if (f->options.z == kWeightsNotSummed) total = 1;
-    out_diffuse[pixel] = diffuse_sum / float2(total.x, total.x * total.x).xxxy;
-    out_specular[pixel] = specular_sum / float2(total.y, total.y * total.y).xxxy;
+    out_diffuse[pixel] = round_to_half(diffuse_sum / float2(total.x, total.x * total.x).xxxy);
+    out_specular[pixel] = round_to_half(specular_sum / float2(total.y, total.y * total.y).xxxy);
 }
 // book-end: a-trous
 

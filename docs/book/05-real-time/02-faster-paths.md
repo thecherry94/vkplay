@@ -8,9 +8,10 @@ and a frame at 60 frames per second has 16.7 ms for everything. Before we
 get clever about *which* paths to follow, the same paths can be followed
 faster.
 
-We tried twelve ways. Five stayed: together they take 3.4 ms instead of
-10.1 to 11.3 in Sponza at 1280x720. Seven gained nothing and are gone from
-the code, but not from this chapter.
+We tried twelve ways. Five stayed, and four of them are switched on: together
+they take 5.7 ms instead of 9.0 in Sponza at 1280x720, and 7.2 instead of 11.8
+in the dyer's court. The fifth is faster still, but pays for it with noise.
+Seven gained nothing and are gone from the code, but not from this chapter.
 
 ## The idea
 
@@ -35,7 +36,7 @@ What we kept:
    beforehand, so that a ray need not stop and ask.
 
 The first two and the last change nothing but rounding. Cones change the
-picture slightly. Early roulette adds noise, so much that `fast` leaves it
+picture, by an amount that depends on its textures and is measured below. Early roulette adds noise, so much that `fast` leaves it
 out; it has a switch of its own. The slow version
 stays, as the reference that the fast one is held against.
 
@@ -129,6 +130,33 @@ CPU. The bands must give the same picture as the reference bit for bit.
 
 {{code: src/scenes/model/path_tests.cmake#fast-tests}}
 
+That the two ways to a surface mean the same place, the same normals and the
+same axes of the normal map is a matter of the independent references too:
+fourteen of their pictures are traced on the CPU both ways
+(`path_cpu_reference_*_fast_0` and `_1`).
+
+**How wrong cones are.** Noise hides a small bias. But with the same random
+numbers both pictures follow the same paths and have the same noise, so what is
+left between them is the bias:
+
+{{code: src/scenes/model/check_path.cpp#bias}}
+
+The scenes above cannot show it. Their textures have at most 64 texels a side,
+and cones hardly touch those. `mosaic` is made for it: tiles of
+gold leaf and blue glaze, 16 texels wide on textures of 1024, half of them metal
+and none lying quite even. The average of gold and glaze is neither, so
+this is about as bad as it gets. On the CPU, 160x96 pixels with 256 samples and four
+seeds, cones take 2.7 to 2.9 % of the red out of the picture, and 9 to 10 % in the
+worst of 16 regions. The test allows 4 and 15 %. A cone twenty times as wide,
+the whole angle a direction stands for (mistake 90), takes 5.7 to 5.9 and
+36 % and is refused.
+
+In a scene that was not made for it the bias is far smaller. In the seven views of
+the dyer's court (`poses.txt`; on the CPU, 160x96 pixels, 128 samples, the mean of two
+seeds) the light of the whole changes by -0.02 to +0.38 %, and that of the worst of
+16 regions by 1.5 to 3.0 %. The two seeds differ by up to 0.4 % and
+by nearly 6 % there, so the numbers for the regions are mostly noise.
+
 What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
 against 70 million points, none of which was decided wrongly.
@@ -184,6 +212,11 @@ same clock rate and temperature:
 
 ## What went wrong
 
+**A test that could not fail.** Cones were tested like the other switches, on
+scenes without large textures. There even a cone twenty times too wide passed,
+and the chapter said they change the picture "slightly", without a number.
+`mosaic` came later, and the number with it.
+
 **Seven ideas that lost.** They were measured before the textures were
 compressed, on top of all five parts, early roulette included. All of them
 passed their tests and gave the right light. They were not faster. The explanations are guesses; no profiler has
@@ -213,6 +246,14 @@ data through an address where the reference copies it. That second shader
 with nothing switched on was never measured. On top of the triangles the
 camera ray made things slower. So a switch has to be judged by turning it
 off while everything else is on, and the script now does that for each.
+
+**Nothing but rounding, except when stretched.** This chapter said from the
+start that triangles in one piece change nothing but rounding. On objects
+stretched unevenly they changed the picture by up to 43 % in one place,
+because the axes of the normal map were worked out in another order. The fast way
+was right and the reference wrong. The story is told where
+[normal maps](../02-real-scenes/03-normal-maps-and-occlusion.md#what-went-wrong)
+are.
 
 **Combinations that were not what they were called.** Some choices needed
 others and turned them on silently: the pipeline and the single shadow ray

@@ -213,8 +213,11 @@ shader](../03-first-rays/01-acceleration-structures.md#the-details), a program
 that runs there without drawing anything. 3844 combinations of directions,
 roughness and metalness, half of them on a tilted surface, are compared with
 formulas written separately in C++ in double precision: the largest relative
-difference is 1.2·10⁻⁵, beyond what the fitted polynomial is allowed to be
-off. Swapping light and viewer changes at most 5·10⁻⁶.
+difference is 1.2·10⁻⁵. (For the light that meets several facets the formulas
+take the shader's own fitted numbers, and 2 % are allowed for their mean. The fit
+itself is compared with the integral it stands for: at 45 angles and nine
+roughnesses from 0.3 to 1 it is between 0.0001 and 0.0091 too small.)
+Swapping light and viewer changes at most 5·10⁻⁶.
 
 The furnace, for a white surface; 1.000 is "returns exactly what it
 receives". Columns are the cosine of the viewing angle, from grazing to
@@ -254,6 +257,12 @@ term assumes. Coloured metals lose some of the extra light at every further
 facet, so rough gold becomes not only brighter but more golden.
 
 ## What went wrong
+
+**An allowance larger than what it was for.** The fit may be 0.011 off. The test
+granted that to every *product* of two fitted numbers, and where these are small, at
+roughness 0.6, that made 30 % of the term. The furnace test beside it was strict enough to
+catch a bad fit, the comparison of single directions was not. Now the
+fit is judged first and by itself, and then its numbers are taken at their word.
 
 **The standard formula created light.** The first version took the
 diffuse part from the glTF specification: (1 − F(v·h)) · colour / π. It

@@ -10,6 +10,8 @@
 #include "base/tonemap.h"
 #include "base/vk_util.h"
 
+#include <glm/gtc/packing.hpp>
+
 #include <cstdio>
 #include <limits>
 #include <random>
@@ -161,9 +163,9 @@ void on_gpu(Gpu& gpu)
     for (uint32_t frame = 0; ok && frame < 8; ++frame) {
         CpuImage picture = scene(kSize, frame < 3 ? 0.02f : 3.0f);
         picture.pixels[5] = glm::vec4(std::numeric_limits<float>::quiet_NaN());
+        picture.store();     // first, so that both work with the same numbers
         std::vector<uint64_t> halves;
         for (const glm::vec4& p : picture.pixels) halves.push_back(glm::packHalf4x16(p));
-        picture.store();
         GpuBuffer staging;
         const bool cut = frame == 6;
         ok = buffer_create_with_data(gpu, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, halves.data(), halves.size() * 8, staging) &&

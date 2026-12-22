@@ -24,6 +24,9 @@ public float3 facet_normal(Surface s, float3 v, float2 u)
     return normalize(local.x * t + local.y * b + local.z * s.n);
 }
 
+// The probability, per solid angle, with which scattered_sample finds a direction.
+public float scattered_pdf(Surface s, float3 direction) { return max(dot(s.n, direction), 0) / kPi; }
+
 // A direction for the scattered part alone.
 public BrdfSample scattered_sample(Surface s, float3 v, float2 u)
 {

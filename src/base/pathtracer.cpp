@@ -15,7 +15,7 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              sizeof(PathFrame) == 272);
+              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 304);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -75,14 +75,14 @@ void counters_collect(Gpu& gpu, PathTracer& tracer, uint32_t slot)
 // picture has, for several samples.
 uint64_t rows_per_frame(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t rays_per_row = uint64_t{std::max(extent.width, 1u)} * path_rays(s.bounces);
+    const uint64_t rays_per_row = uint64_t{std::max(extent.width, 1u)} * path_rays(s.bounces, s.light_candidates);
     const uint64_t wanted = uint64_t{s.samples_per_frame} * extent.height;
     return std::clamp<uint64_t>(wanted, 1, std::max<uint64_t>(kMaxPathRaysPerFrame / rays_per_row, 1));
 }
 
 uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces));
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces, s.light_candidates));
     return static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : std::max<uint64_t>(rows, 1));   // whole groups of 8x8 if possible
 }
 
@@ -90,8 +90,8 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 // the other cannot be had.
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
-    const uint32_t in_shader = features & kFastInShader;
-    if (in_shader == 0) return VK_NULL_HANDLE;
+    if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
+    const uint32_t in_shader = features & (kFastInShader | kLampsInShader);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
@@ -109,6 +109,7 @@ PathSettings path_settings_checked(PathSettings s)
     s.samples = std::min(s.samples, kMaxPathSamples);
     s.samples_per_frame = std::clamp(s.samples_per_frame, 1u, kMaxSamplesPerFrame);
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
+    s.light_candidates = s.furnace ? 0 : std::min(s.light_candidates, kMaxLightCandidates);   // nothing glows in the furnace
     return s;
 }
 
@@ -244,10 +245,12 @@ void pathtracer_collect(Gpu& gpu, PathTracer& tracer)
 void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                      const ViewRays& view, const PathLight& light, const PathSettings& settings, const GpuImage& hdr)
 {
-    const PathSettings s = path_settings_checked(settings);
+    PathSettings s = path_settings_checked(settings);
+    if (scene.lights.count == 0) s.light_candidates = 0;
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
-    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps);
+    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps) |
+                              (s.light_candidates > 0 ? kLampsInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
 
     // Every member is four bytes wide or fills its place, so there are no
@@ -264,7 +267,9 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .environment = scene.environment,
         .triangles = scene.triangles,
         .first_triangles = scene.first_triangles,
+        .lights = scene.lights,
     };
+    frame.lights.candidates = s.light_candidates;
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;

@@ -13,6 +13,7 @@
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
+#include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
@@ -180,6 +181,7 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
+    LightList lights_;          // everything that glows, for renderers 1 and 2; may be empty
     Environment environment_;   // light from the surroundings: the computed day or night, or a photograph
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
@@ -246,6 +248,8 @@ private:
     int seed_ = 0;
     float most_light_ = 0.0f;   // of one path; 0: no limit
     bool furnace_ = false;
+    bool choose_lights_ = true;                // --set lights: choose lamps on purpose, not only find them by chance
+    int light_candidates_ = 8;                 // points on lamps looked at for each that is chosen
     FastChoice fast_choice_;    // --set fast=..., before create
     uint32_t fast_ = 0;         // FastFeature: what is on
     bool sweep_ = false;
@@ -365,6 +369,7 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
     if (!accel_build(gpu, *data_, model_, accel_, (fast_ & kMicromaps) != 0)) return false;
+    light_list_create(gpu, *data_, lights_);
     if (sweep_ || (fast_ & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
     fast_ = fast_possible(fast_, triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps);
     log_info("path tracer: fast paths {}", fast_text(fast_));
@@ -492,6 +497,7 @@ PathSettings ModelScene::path_settings() const
         .most_light = most_light_,
         .mistake = count(break_),
         .features = fast_,
+        .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
     };
 }
@@ -786,6 +792,7 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .lights = light_list_ref(*gpu_, lights_),
     };
 }
 
@@ -861,6 +868,7 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
     settings.features = fast_;
+    if (!choose_lights_) settings.light_candidates = settings.later_candidates = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
     // picture got worse (error 8.1 -> 9.4 of 255, 2026-12-22).
@@ -1000,6 +1008,12 @@ void ModelScene::ui()
                          ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
         ImGui::SliderFloat("limit of a path's light", &most_light_, 0.0f, 100.0f, most_light_ > 0.0f ? "%.1f (darkens)" : "none",
                            ImGuiSliderFlags_AlwaysClamp);
+        if (lights_.count > 0) {
+            ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
+            ImGui::BeginDisabled(!choose_lights_);
+            ImGui::SliderInt("candidates", &light_candidates_, 1, static_cast<int>(kMaxLightCandidates), "%d", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::EndDisabled();
+        }
         fast_ui();
     } else {
         ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
@@ -1015,6 +1029,13 @@ void ModelScene::ui()
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
         ImGui::Checkbox("look through mirrors", &realtime_settings_.mirrors);
         ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
+        if (lights_.count > 0) {
+            ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
+            ImGui::BeginDisabled(!choose_lights_);
+            slider("candidates", realtime_settings_.light_candidates, 0, kMaxLightCandidates);
+            slider("candidates of later surfaces", realtime_settings_.later_candidates, 0, kMaxLightCandidates);
+            ImGui::EndDisabled();
+        }
         ImGui::Checkbox("denoise", &denoise_);
         if (denoise_) {
             slider("frames in the mean", denoiser_settings_.most_frames, 1, 128);
@@ -1126,6 +1147,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "samples_per_frame") samples_per_frame_ = whole(value, 1, static_cast<int>(kMaxSamplesPerFrame));
     else if (name == "seed") seed_ = whole(value, 0, 1 << 20);
     else if (name == "clamp") most_light_ = value > 0.0f ? value : 0.0f;
+    else if (name == "lights") choose_lights_ = value != 0.0f;
+    else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
@@ -1147,6 +1170,8 @@ bool ModelScene::set_realtime(std::string_view name, float value)
     else if (name == "rt_mirrors") realtime_settings_.mirrors = value != 0.0f;
     else if (name == "rt_mirror_blur") realtime_settings_.mirror_blur = count(0, 64);
     else if (name == "rt_later_sky") realtime_settings_.later_sky_rays = value != 0.0f;
+    else if (name == "rt_light_candidates") realtime_settings_.light_candidates = count(0, kMaxLightCandidates);
+    else if (name == "rt_later_candidates") realtime_settings_.later_candidates = count(0, kMaxLightCandidates);
     else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
     else if (name == "rt_sum") add_up_ = value != 0.0f;
     else if (name == "denoise") denoise_ = value != 0.0f;
@@ -1188,6 +1213,7 @@ void ModelScene::destroy(Gpu& gpu)
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);
+    light_list_destroy(gpu, lights_);
     data_.reset();
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);

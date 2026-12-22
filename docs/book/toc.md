@@ -66,4 +66,5 @@
 3. [A network that removes noise](05-real-time/03-ray-reconstruction.md)
 4. [One path per pixel](05-real-time/04-real-time-paths.md)
 5. [From noise to a picture](05-real-time/05-denoising.md)
-6. [Through the lens](05-real-time/06-through-the-lens.md)
+6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
+8. [Through the lens](05-real-time/08-through-the-lens.md)

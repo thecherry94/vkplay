@@ -264,6 +264,13 @@ usual 8 bounces it was 1.36 % of the blue, and with the 16 that the tests took
 one scene made for counting bounces, `corner2`, has no lamp in it. Now
 `sphere1` and `squares2` do.
 
+**Rays that gave up in silence.** A ray stops asking after 4096 holes, and
+such rays are counted, because "0 rays cut off" is what allows the
+tests to trust a picture. But the ray from the camera uses a search of its
+own, and that one gave up without a word. Its pixel showed the sky. Behind 5000 sheets of
+nothing but hole all 256 pixels of a test picture did, and the count
+said 0. Now it says 256, and the pixels are black.
+
 ## Further reading
 
 - Kajiya, "The Rendering Equation", 1986

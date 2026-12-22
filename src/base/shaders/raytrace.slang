@@ -147,15 +147,19 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // backs of one-sided parts are not there. Decided during the search, because
 // models contain triangles twice, front to back in the same place, and after
 // a hit on the back one the front one could not be found any more.
+// gave_up: as above. The answer is then "nothing found", which is not the
+// same as "nothing there": whoever asks must not take it for the sky.
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                       float t_min, float t_max)
+                       float t_min, float t_max, out bool gave_up)
 {
+    gave_up = false;
     Hit hit = {};
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     uint candidates = 0;
     while (q.Proceed()) {
         if (++candidates > MAX_CANDIDATES) {
+            gave_up = true;
             q.Abort();
             return hit;
         }

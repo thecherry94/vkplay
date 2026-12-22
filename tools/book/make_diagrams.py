@@ -940,12 +940,35 @@ def exposure_histogram():
     return d
 
 
+def lamp_angles():
+    # One strip lamp in three places, and the directions it covers seen from a point on the floor.
+    d = Drawing(212)
+    metre, floor, half = 66.0, 176, 17.0
+    d.box(0, floor, WIDTH, 26, "wash quiet"), d.line(0, floor, WIDTH, floor)
+    for n, (distance, turned, name) in enumerate(((1.0, 0.0, "1 m away"), (2.0, 0.0, "2 m away"), (1.0, 60.0, "1 m, turned by 60°"))):
+        x = 72 + n * 148
+        cx, cy = x, floor - distance * metre
+        ex, ey = polar(90 - turned, half)
+        ends = [(cx - ex, cy - ey), (cx + ex, cy + ey)]
+        d.path([(x, floor)] + ends, "wash light", True)
+        for end in ends:
+            d.line(x, floor, *end, "line thin light")
+        d.line(*ends[0], *ends[1], "line light")
+        angles = sorted(math.degrees(math.atan2(px - x, floor - py)) for px, py in ends)
+        d.arc(x, floor, 30, *angles, "line view")
+        d.dot(x, floor, 3.2)
+        factor = distance ** 2 / math.cos(math.radians(turned))
+        d.text(x, 16, name, "small strong middle")
+        d.text(x, floor + 18, f"density × {factor:.0f}", "small middle")
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
-    "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram}
+    "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles}
 
 
 def all_diagrams():

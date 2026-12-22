@@ -125,15 +125,19 @@ enable_testing()
 set(TEST_OUT ${CMAKE_BINARY_DIR}/test-out)
 
 # book-begin: run-test
-# vkplay_run_test(<name> CODE <exit code> [REGEX <re>] ARGS <vkplay args...>)
-# Runs vkplay and checks its exit code and (optionally) its output.
+# vkplay_run_test(<name> CODE <exit code> [REGEX <re>] [WITHOUT <re>] ARGS <vkplay args...>)
+# Runs vkplay and checks its exit code and (optionally) its output: what must
+# appear, and what must not although the program goes on after it.
 function(vkplay_run_test name)
-    cmake_parse_arguments(T "" "CODE;REGEX" "ARGS" ${ARGN})
+    cmake_parse_arguments(T "" "CODE;REGEX;WITHOUT" "ARGS" ${ARGN})
     set(cmd "$<TARGET_FILE:vkplay>" ${T_ARGS})
     string(REPLACE ";" "\\;" cmd "${cmd}")
     set(defs "-DCMD=${cmd}" "-DEXPECT_CODE=${T_CODE}")
     if(DEFINED T_REGEX)
         list(APPEND defs "-DEXPECT_REGEX=${T_REGEX}")
+    endif()
+    if(DEFINED T_WITHOUT)
+        list(APPEND defs "-DREFUSE_REGEX=${T_WITHOUT}")
     endif()
     # Each run writes vkplay.log into its working directory. One directory
     # per test, so tests can run at the same time.
@@ -172,6 +176,18 @@ vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir"
 # also one that would never load anything from it.
 vkplay_run_test(assets_bad_dir CODE 1 REGEX "no-such-assets"
     ARGS --scene triangle --assets no-such-assets --screenshot ${TEST_OUT}/assets_bad_dir.png)
+
+# The judge of these runs, run_expect.cmake: words that must not appear make a
+# test fail although everything else is as expected. No program of ours runs.
+foreach(case "accepts:set up" "refuses:set up, then gave up")
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 verdict)
+    list(GET case 1 said)
+    add_test(NAME run_expect_${verdict} COMMAND ${CMAKE_COMMAND} "-DCMD=${CMAKE_COMMAND};-E;echo;${said}"
+        -DEXPECT_CODE=0 "-DEXPECT_REGEX=set up" "-DREFUSE_REGEX=gave up|doing without"
+        -P ${CMAKE_SOURCE_DIR}/tests/run_expect.cmake)
+endforeach()
+set_tests_properties(run_expect_refuses PROPERTIES PASS_REGULAR_EXPRESSION "must not appear")
 
 # Screenshots need no window, no desktop and do not wait for the display:
 # 1200 frames would take 20 s at 60 Hz.

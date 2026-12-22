@@ -196,8 +196,9 @@ RTX 2000 Ada Laptop, 1920x1080, medians in ms, Sponza from the nave:
 | everything here | 1.160 | 0.590 | 0.519 | 20.4 |
 | the same, textures not compressed | 1.319 | 0.729 | 0.537 | 23.0 |
 
-So a frame takes 14 % less time and a path 15 % less, and nearly all of it
-comes from the compressed textures.
+So a frame takes 14 % less time and a path 15 % less. For the frame nearly all
+of it comes from the compressed textures, 0.16 of 0.18 ms. For the paths it is
+2.6 of 3.5 ms; the other 0.9 come from the rest.
 
 ### Tried and removed
 

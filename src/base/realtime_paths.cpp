@@ -77,7 +77,9 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 {
     const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
-    while (s.bounces > 1 && pixels * realtime_rays(s.bounces, s.later_sky_rays, s.mirrors) > kMaxPathRaysPerFrame) --s.bounces;
+    s.light_candidates = std::min(s.light_candidates, kMaxLightCandidates);
+    s.later_candidates = std::min(s.later_candidates, kMaxLightCandidates);
+    while (s.bounces > 1 && pixels * realtime_rays(s) > kMaxPathRaysPerFrame) --s.bounces;
     if (!(s.most_light > 0.0f) || !std::isfinite(s.most_light)) s.most_light = 0.0f;
     return s;
 }
@@ -85,7 +87,7 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 std::vector<PathBand> realtime_bands(VkExtent2D extent, const RealtimeSettings& settings)
 {
     const RealtimeSettings s = realtime_settings_checked(settings, extent);
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces));
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * realtime_segments(s));
     const uint32_t most = static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : 8);   // whole groups of 8x8
     std::vector<PathBand> bands;
     for (uint32_t row = 0; row < extent.height; row += most) bands.push_back({row, std::min(most, extent.height - row), 0});
@@ -171,9 +173,11 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     std::swap(out.mirror_place, out.past_mirror_place);
     std::swap(out.mirror_normals, out.past_mirror_normals);
     const VkExtent2D extent = out.diffuse_light.extent;
-    const RealtimeSettings s = realtime_settings_checked(settings, extent);
+    RealtimeSettings s = realtime_settings_checked(settings, extent);
+    if (scene.lights.count == 0) s.light_candidates = s.later_candidates = 0;
     collect_counters(gpu, paths, slot);
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false) & kFastInShader;
+    if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
     const TracePipelines trace = trace_pipelines(gpu, paths, features);
 
     RealtimeFrame data = {
@@ -182,7 +186,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .view = view,
                 .light = light,
                 .options = {s.bounces, s.seed, s.mistake, 0},
-                .limits = {s.most_light, static_cast<float>(features), static_cast<float>(s.mirror_blur), 0.0f},
+                .limits = {s.most_light, static_cast<float>(features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                 .vertices = scene.vertices,
                 .indices = scene.indices,
                 .instances = scene.instances,
@@ -191,9 +195,11 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .environment = scene.environment,
                 .triangles = scene.triangles,
                 .first_triangles = scene.first_triangles,
+                .lights = scene.lights,
             },
-        .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.mirrors ? 1u : 0u},
+        .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
     };
+    data.paths.lights.candidates = s.light_candidates;
     buffer_write(gpu, paths.frames[slot], &data, sizeof(data));
 
     // The previous frame's passes must have finished with the images.

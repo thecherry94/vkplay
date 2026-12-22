@@ -1,12 +1,15 @@
 // Writes the scenes the path tracers are judged by: <dir>/<name>.gltf, each a
 // single file.
 //   make_reference_scenes <dir>          (the committed ones: assets/models/reference)
+//   make_reference_scenes --layers <n> <file.gltf>    n sheets that are nothing but hole, one behind
+//                                        the other: how many holes may a ray meet? (made by the tests)
 //
 // With an answer known without tracing (src/base/reference/exact.cpp
 // describes them a second time, on purpose without sharing code):
 //   floor    twelve 1 m tiles in one plane, 4 along x, 3 along z, around the
 //            origin: nothing can shade or light anything else
 //   furnace  shapes that reflect all light: in uniform light they vanish
+//   furnace_rough    the same of rough metals, for the light between microfacets
 //   sphere   closed, radius 1, glowing, grey, seen from inside
 //   squares  two 1 m squares facing each other 1 m apart, both glowing
 //   mirror   a smooth metal on the ground in front of a board of four colours
@@ -18,6 +21,14 @@
 //   rough    the same with rough metals, which need the correction for
 //            multiple scattering
 //   panel    a closed room lit by a glowing sheet only
+//   relief   normal maps on objects stretched unevenly, one of them mirrored,
+//            with the texture lying askew on them
+//   lamps    an open room lit by small lamps of every awkward kind: strong and
+//            weak, scaled, mirrored, with a picture, with holes
+// Not for the reference, but for paths that read coarser textures after a bounce:
+//   mosaic   floor and wall of small tiles, half of them metal, from textures
+//            of 1024 texels a side; plain walls that show what the tiles
+//            reflect, and a mirror
 // And two environment pictures for the renderer, white.hdr (1 everywhere) and
 // black.hdr.
 //
@@ -29,9 +40,11 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -68,7 +81,7 @@ struct Look {
     vec3 base = vec3(1.0f);
     float metallic = 0.0f, roughness = 1.0f;
     vec3 emission = vec3(0.0f);
-    int base_texture = -1, metal_rough_texture = -1, normal_texture = -1;
+    int base_texture = -1, metal_rough_texture = -1, normal_texture = -1, emission_texture = -1;
     bool masked = false;
 };
 
@@ -105,6 +118,7 @@ struct File {
         if (look.metal_rough_texture >= 0) pbr += std::format(", \"metallicRoughnessTexture\": {{\"index\": {}}}", look.metal_rough_texture);
         std::string text = "{\"doubleSided\": true, \"pbrMetallicRoughness\": {" + pbr + "}";
         if (look.normal_texture >= 0) text += std::format(", \"normalTexture\": {{\"index\": {}}}", look.normal_texture);
+        if (look.emission_texture >= 0) text += std::format(", \"emissiveTexture\": {{\"index\": {}}}", look.emission_texture);
         if (look.masked) text += ", \"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5";
         const float most = std::max({look.emission.r, look.emission.g, look.emission.b});
         if (most > 0.0f) {
@@ -116,7 +130,8 @@ struct File {
         return material_count++;
     }
 
-    void add(const Mesh& mesh, const Look& look, const char* name)
+    // `placed`: "scale" and the like, for the node.
+    void add(const Mesh& mesh, const Look& look, const char* name, const std::string& placed = "")
     {
         vec3 lo(1e9f), hi(-1e9f);
         for (vec3 p : mesh.positions) {
@@ -130,7 +145,7 @@ struct File {
         const int indices = accessor(mesh.indices, "SCALAR", 5123);
         next(meshes, std::format("{{\"primitives\": [{{\"attributes\": {{{}}}, \"indices\": {}, \"material\": {}}}]}}", attributes,
                                  indices, material(look)));
-        next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}}}", name, mesh_count++));
+        next(nodes, std::format("{{\"name\": \"{}\", \"mesh\": {}{}}}", name, mesh_count++, placed.empty() ? "" : ", " + placed));
     }
 
     // size x size pixels, colour(x, y) with (0, 0) the top left one.
@@ -260,6 +275,14 @@ glm::u8vec4 stored_normal(vec3 n)
     return {uint8_t(std::lround(n.x)), uint8_t(std::lround(n.y)), uint8_t(std::lround(n.z)), 255};
 }
 
+// Dents and bumps leaning up to about 25 degrees, smooth, so that it hardly
+// matters how textures are interpolated.
+glm::u8vec4 bumps_at(int x, int y)
+{
+    const float a = (float(x) + 0.5f) / 64.0f * 12.5663706f, b = (float(y) + 0.5f) / 64.0f * 6.28318531f;
+    return stored_normal({0.45f * std::sin(a), 0.35f * std::sin(b), 1.0f});
+}
+
 File make_floor()
 {
     File f;
@@ -295,6 +318,19 @@ File make_furnace()
     f.add(box({-0.1f, 0.5f, -0.6f}, vec3(0.8f), 20.0f), metal, "metal box");
     f.add(box({1.1f, 0.5f, 0.0f}, {1.0f, 0.7f, 0.8f}, -15.0f, true), plastic, "open plastic box");
     f.add(box({0.1f, -0.7f, 0.4f}, {1.2f, 0.5f, 0.8f}, 10.0f, true), metal, "open metal box");
+    return f;
+}
+
+// Rough white metal returns everything only if the light that bounces between
+// its microfacets is put back.
+File make_furnace_rough()
+{
+    File f;
+    const auto metal = [](float roughness) { return Look{.metallic = 1.0f, .roughness = roughness}; };
+    f.add(box({-1.2f, 0.6f, 0.0f}, vec3(0.8f), 30.0f), metal(0.4f), "box, roughness 0.4");
+    f.add(box({-0.1f, 0.5f, -0.6f}, vec3(0.8f), 20.0f), metal(0.6f), "box, roughness 0.6");
+    f.add(box({1.1f, 0.5f, 0.0f}, {1.0f, 0.7f, 0.8f}, -15.0f), metal(0.8f), "box, roughness 0.8");
+    f.add(box({0.1f, -0.7f, 0.4f}, {1.2f, 0.5f, 0.8f}, 10.0f, true), metal(1.0f), "open box, roughness 1");
     return f;
 }
 
@@ -345,16 +381,89 @@ File make_sheet()
         return (x + y) % 2 ? glm::u8vec4(230, 200, 120, 255) : glm::u8vec4(60, 90, 170, 255);
     });
     const int holes = f.texture(64, true, [](int x, int y) { return glm::u8vec4(220, 120, 60, kHoles[y / 8][x / 8] == '#' ? 255 : 0); });
-    // Dents and bumps leaning up to about 25 degrees, smooth, so that it
-    // hardly matters how textures are interpolated.
-    const int bumps = f.texture(64, false, [](int x, int y) {
-        const float a = (float(x) + 0.5f) / 64.0f * 12.5663706f, b = (float(y) + 0.5f) / 64.0f * 6.28318531f;
-        return stored_normal({0.45f * std::sin(a), 0.35f * std::sin(b), 1.0f});
-    });
+    const int bumps = f.texture(64, false, bumps_at);
     f.add(sheet({-2, 0, 2}, {4, 0, 0}, {0, 0, -4}), {.base = vec3(1.0f), .roughness = 0.8f, .base_texture = checks}, "floor");
     f.add(sheet({-0.4f, 1.3f, 0.7f}, {1.6f, 0, 0}, {0, 0.7f, -1.3f}), {.roughness = 0.7f, .base_texture = holes, .masked = true}, "sheet with holes");
     f.add(sheet({-1.5f, 0.0f, -1.6f}, {3, 0, 0}, {0, 1.5f, 0}), {.base = {0.8f, 0.75f, 0.6f}, .roughness = 0.5f, .normal_texture = bumps}, "bumpy wall");
     f.add(ball({1.1f, 0.5f, 0.0f}, 0.5f, 3, false, true), {.base = {0.3f, 0.5f, 0.8f}, .roughness = 0.4f}, "smooth ball");
+    return f;
+}
+
+// Where an object is stretched, the two axes of its normal map are not at
+// right angles any more unless they lie along the stretching. So here the
+// texture lies askew.
+File make_relief()
+{
+    File f;
+    const int bumps = f.texture(64, false, bumps_at);
+    const auto askew = [](Mesh mesh) {
+        mesh.uvs.clear();
+        for (vec3 p : mesh.positions) mesh.uvs.push_back(vec2(p.x + p.y, p.x - p.y) * 0.8f);
+        return mesh;
+    };
+    f.add(sheet({-2.5f, 0, 1.5f}, {5, 0, 0}, {0, 0, -4}), {.base = vec3(0.6f), .roughness = 0.9f}, "floor");
+    const Look plaster = {.base = {0.8f, 0.75f, 0.65f}, .roughness = 0.4f, .normal_texture = bumps};
+    f.add(askew(sheet({-0.5f, 0, 0}, {1, 0, 0}, {0, 1, 0})), plaster, "stretched wall",
+          "\"translation\": [-1.15, 0.1, -1], \"scale\": [2, 1, 1]");
+    f.add(askew(sheet({-0.5f, 0, 0}, {1, 0, 0}, {0, 1, 0})), plaster, "the same mirrored",
+          "\"translation\": [1.15, 0.1, -1], \"scale\": [-2, 1, 1]");
+    f.add(askew(ball({0, 0, 0}, 0.4f, 3, false, true)), {.base = {0.9f, 0.6f, 0.4f}, .metallic = 1.0f, .roughness = 0.4f, .normal_texture = bumps},
+          "stretched ball", "\"translation\": [0, 0.7, 0], \"scale\": [2, 0.8, 1]");
+    return f;
+}
+
+// Tiles of 16 texels with joints between them, twenty to the metre. About half
+// are gold leaf, the others blue glaze. The average of the two is neither.
+File make_mosaic()
+{
+    constexpr int kSize = 1024, kTile = 16;
+    const auto chance = [](int x, int y) {    // of a tile, 0 to 255
+        uint32_t h = uint32_t(x / kTile) * 0x9E3779B1u ^ uint32_t(y / kTile) * 0x85EBCA77u;
+        h = (h ^ (h >> 15)) * 0xC2B2AE3Du;
+        return int((h ^ (h >> 13)) >> 7 & 255);
+    };
+    const auto joint = [](int x, int y) { return x % kTile < 2 || y % kTile < 2; };
+    File f;
+    const int colour = f.texture(kSize, false, [&](int x, int y) {
+        if (joint(x, y)) return glm::u8vec4(70, 64, 58, 255);
+        return chance(x, y) < 128 ? glm::u8vec4(255, 214, 140, 255) : glm::u8vec4(20, 45, 110, 255);
+    });
+    const int metal_rough = f.texture(kSize, false, [&](int x, int y) {
+        if (joint(x, y)) return glm::u8vec4(0, 255, 0, 255);
+        return chance(x, y) < 128 ? glm::u8vec4(0, 90, 255, 255) : glm::u8vec4(0, 60, 0, 255);
+    });
+    // No tile lies quite even.
+    const int leaning = f.texture(kSize, false, [&](int x, int y) {
+        if (joint(x, y)) return stored_normal({0, 0, 1});
+        const int c = chance(x + 7 * kTile, y + 3 * kTile);
+        return stored_normal({float(c % 16) / 15.0f * 0.3f - 0.15f, float(c / 16) / 15.0f * 0.3f - 0.15f, 1.0f});
+    });
+    const Look tiles = {.metallic = 1.0f, .roughness = 1.0f, .base_texture = colour, .metal_rough_texture = metal_rough, .normal_texture = leaning};
+    const Look plain = {.base = vec3(0.8f), .roughness = 0.9f};
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), tiles, "floor");
+    f.add(sheet({-1.6f, 0, -1.6f}, {3.2f, 0, 0}, {0, 3.2f, 0}), tiles, "back wall");
+    f.add(sheet({-1.6f, 0, 1.6f}, {0, 0, -3.2f}, {0, 3.2f, 0}), plain, "left wall");
+    f.add(sheet({-1.6f, 2.6f, -1.6f}, {3.2f, 0, 0}, {0, 0, 1.6f}), plain, "ceiling");
+    f.add(box({0.7f, 0.6f, -0.3f}, {0.8f, 1.2f, 0.8f}, 30.0f), {.base = vec3(0.9f), .metallic = 1.0f, .roughness = 0.1f}, "mirror");
+    f.add(box({-0.6f, 0.4f, -0.5f}, {0.7f, 0.8f, 0.7f}, 20.0f), plain, "white box");
+    return f;
+}
+
+// Seen from +z. Three corners each: a sheet that covers all there is to see.
+File make_layers(int count)
+{
+    File f;
+    const int hole = f.texture(4, true, [](int, int) { return glm::u8vec4(255, 255, 255, 0); });
+    Mesh mesh;
+    for (int i = 0; i < count; ++i) {
+        const float z = -0.001f * float(i);
+        for (vec3 p : {vec3(-30, -10, z), vec3(30, -10, z), vec3(0, 50, z)}) {
+            mesh.indices.push_back(uint16_t(mesh.positions.size()));
+            mesh.positions.push_back(p);
+            mesh.uvs.push_back({0.5f, 0.5f});
+        }
+    }
+    f.add(mesh, {.base_texture = hole, .masked = true}, "layers");
     return f;
 }
 
@@ -385,12 +494,40 @@ File make_panel()
     return f;
 }
 
+File make_lamps()
+{
+    File f;
+    const int picture = f.texture(4, true, [](int x, int y) {
+        return x == y ? glm::u8vec4(255, 230, 120, 255) : (x + y) % 3 == 0 ? glm::u8vec4(60, 90, 220, 255) : glm::u8vec4(0, 0, 0, 255);
+    });
+    const int holes = f.texture(64, true, [](int x, int y) { return glm::u8vec4(255, 255, 255, kHoles[y / 8][x / 8] == '#' ? 255 : 0); });
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), {.base = vec3(0.7f), .roughness = 0.8f}, "floor");
+    f.add(sheet({-1.6f, 0, -1.6f}, {3.2f, 0, 0}, {0, 2, 0}), {.base = {0.8f, 0.75f, 0.65f}}, "back wall");
+    f.add(sheet({-1.6f, 0, 1.6f}, {0, 0, -3.2f}, {0, 2, 0}), {.base = {0.35f, 0.5f, 0.75f}, .roughness = 0.35f}, "blue wall");
+    f.add(box({0.1f, 0.35f, -0.5f}, vec3(0.7f), 30.0f), {.base = vec3(0.8f), .roughness = 0.6f}, "white box");
+    f.add(box({-0.85f, 0.25f, 0.35f}, vec3(0.5f), -20.0f), {.base = {0.95f, 0.8f, 0.5f}, .metallic = 1.0f, .roughness = 0.25f}, "metal box");
+    // Low and bright, near the floor; a ball stretched by its node; a sheet
+    // whose node mirrors it; one with a picture; one with holes; a large dim one.
+    f.add(box({1.15f, 0.2f, 0.35f}, {0.12f, 0.3f, 0.12f}, 15.0f), {.base = vec3(0.3f), .emission = {40, 22, 9}}, "bright lamp");
+    f.add(ball({-0.6f, 2.0f, -1.2f}, 0.1f, 1, false, false), {.base = vec3(0.5f), .emission = {4, 14, 11}}, "stretched ball", "\"scale\": [1.5, 0.75, 0.8]");
+    f.add(sheet({-0.3f, 1.45f, -0.3f}, {0.25f, 0, 0}, {0, 0.1f, 0.2f}), {.base = vec3(0.5f), .emission = {25, 5, 12}}, "mirrored sheet", "\"scale\": [-1, 1, 1]");
+    f.add(sheet({0.9f, 0.9f, -1.5f}, {0.45f, 0, 0}, {0, 0.45f, 0}), {.base = vec3(0.4f), .emission = vec3(9), .emission_texture = picture}, "picture");
+    f.add(sheet({-1.4f, 1.3f, 0.2f}, {0, 0.5f, 0}, {0.35f, 0, 0.35f}),
+          {.base = vec3(0.6f), .emission = {6, 5, 3}, .base_texture = holes, .masked = true}, "sheet with holes");
+    f.add(sheet({0.5f, 1.9f, -1.0f}, {1, 0, 0}, {0, 0, 1}), {.base = vec3(0.6f), .emission = vec3(0.3f)}, "dim sheet");
+    return f;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc == 4 && std::string(argv[1]) == "--layers") {
+        const int count = std::atoi(argv[2]);
+        if (count > 0 && count <= 20000) return make_layers(count).write(argv[3]) ? 0 : 1;
+    }
     if (argc != 2) {
-        std::printf("usage: make_reference_scenes <dir>\n");
+        std::printf("usage: make_reference_scenes <dir> | --layers <1 to 20000> <file.gltf>\n");
         return 2;
     }
     const std::filesystem::path dir = argv[1];
@@ -405,10 +542,13 @@ int main(int argc, char** argv)
                            {.base = {0.95f, 0.64f, 0.54f}, .metallic = 1.0f, .roughness = 1.0f},
                            {.base = {0.8f, 0.8f, 0.8f}, .metallic = 0.5f, .roughness = 0.8f}};
     const bool ok = make_floor().write(dir / "floor.gltf") && make_furnace().write(dir / "furnace.gltf") &&
+                    make_furnace_rough().write(dir / "furnace_rough.gltf") &&
                     make_sphere().write(dir / "sphere.gltf") && make_squares().write(dir / "squares.gltf") &&
                     make_mirror().write(dir / "mirror.gltf") && make_corner().write(dir / "corner.gltf") &&
                     make_sheet().write(dir / "sheet.gltf") && make_blocks(smooth).write(dir / "metals.gltf") &&
-                    make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf");
+                    make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
+                    make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&
+                    make_lamps().write(dir / "lamps.gltf");
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;

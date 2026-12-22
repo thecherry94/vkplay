@@ -69,7 +69,24 @@ the map does nothing.
 **Where the tangent comes from.** Each vertex carries one, from the file or
 [computed by the loader](05-loading-gltf.md#the-details). The bitangent
 follows from tangent, normal and a sign that says whether the texture is
-mirrored at that place.
+mirrored at that place:
+
+$$
+\text{bitangent} = \text{sign} \cdot (n \times \text{tangent})
+$$
+
+**In which space?** An object may be stretched more in one direction than in
+another. Then it matters whether the bitangent is built first and turned
+along with the object, or built from normal and tangent once these are in the
+world. Say the texture lies askew on a square and the square is stretched to
+twice its width: turned along, tangent and bitangent end up 127° apart, built
+afterwards 90°. The second is what glTF means, and the authors of
+MikkTSpace, with whose tangents most normal maps are made: what goes
+from the vertices to the pixels is normal, tangent and sign, nothing else. So
+normal and tangent are turned and brought to length one at each corner, and
+the bitangent is built there. One thing is lost on the way. A cross product
+does not mirror along with an object that is placed with a scale of −1, so
+for those the sign changes.
 
 **Occlusion** is a number r from 0, sees nothing of its surroundings, to 1,
 sees all of them. With a strength s it becomes
@@ -91,6 +108,10 @@ mistake with visible consequences, and [The
 G-buffer](../03-first-rays/02-g-buffer.md#the-details) stores both.
 
 ## In our code
+
+The three axes at a corner, for everybody who needs them:
+
+{{code: src/base/shaders/scene_data.slang#tangent-frame}}
 
 What the fragment shader makes of the material's textures. (How it gets at
 them is the subject of [One table for all
@@ -129,6 +150,17 @@ purpose, the first tests did not see most of the breakages, among others
 because the test scene had nothing that was occluded. The panels of the
 top row were added for that; the whole story is told in [One table for all
 textures](06-one-table-for-all-textures.md#what-went-wrong).
+
+**Two answers to one question.** The rasterizer and the reference path
+tracer built the bitangent first and turned it along. The [faster
+paths](../05-real-time/02-faster-paths.md) built it in the world. Both had
+been tested against each other, on scenes in which nothing with a normal map
+was stretched unevenly, and there the two are the same. A reviewer worked out
+that they must differ by up to 37° otherwise. The scene `relief`, made for this, has
+two stretched walls, one of them mirrored, and a squashed ball. In it the two
+pictures differed by 4.1 % of the red as a whole and by 43 % in one region of 64. Now one
+function answers for all shaders, the independent tracer has its own version
+of the same rule, and all of them are compared in `relief`.
 
 **A gap that is still open.** The tests check occlusion on a rough surface.
 When the renderer was broken once more in step 3, one breakage passed them
