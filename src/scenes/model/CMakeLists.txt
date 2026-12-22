@@ -156,3 +156,6 @@ include(path_tests.cmake)
 
 # ---- Motion and temporal anti-aliasing ----------------------------------------
 include(taa_tests.cmake)
+
+# ---- The path tracer against the independent one on the CPU ------------------
+include(reference_tests.cmake)

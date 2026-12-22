@@ -6,6 +6,7 @@
 #include "base/dlss.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
+#include "base/hdr_readback.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/motion.h"
@@ -77,6 +78,7 @@ public:
     bool set(std::string_view name, float value) override;
     CameraPose start_pose() const override { return start_; }
     uint32_t least_frames() const override;
+    bool read_light(Gpu& gpu, FloatImage& out) override;
     void destroy(Gpu& gpu) override;
 
 private:
@@ -305,7 +307,7 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
         (!image_create(gpu,
                        {.extent = output,
                         .format = kHdrFormat,
-                        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | kUpscalerOutputUsage},
+                        .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | kUpscalerOutputUsage},
                        upscaled_) ||
          (kind_ == UpscalerKind::Taa && !taa_resize(gpu, extent, output, taa_)))) {
         return false;
@@ -313,7 +315,7 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
     return image_create(gpu,
                         {.extent = extent,
                          .format = kHdrFormat,
-                         .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT},
+                         .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            gbuffer_create(gpu, extent, gbuffer_) && pathtracer_resize(gpu, extent, paths_);
 }
@@ -337,6 +339,24 @@ uint32_t ModelScene::least_frames() const
     if (!path_tracing()) return 1;
     const PathSettings settings = path_settings();
     return path_frames(hdr_.extent, settings, settings.samples > 0 ? settings.samples : kScreenshotSamples);
+}
+
+// The last frame's light, before exposure and tone mapping.
+bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
+{
+    if (!path_tracing()) {
+        const GpuImage& lit = kind_ == UpscalerKind::None ? hdr_ : upscaled_;
+        return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
+    }
+    // The sum rather than hdr_, whose 16 bits are too coarse to find a small
+    // error. Each pixel has the same number of samples unless some were dropped.
+    if (paths_.dropped > 0) {
+        log_error("{} samples were dropped: the light cannot be read exactly", paths_.dropped);
+        return false;
+    }
+    if (paths_.progress.sample == 0 || !hdr_read_back(gpu, paths_.sum, VK_IMAGE_LAYOUT_GENERAL, out)) return false;
+    for (float& value : out.rgb) value /= static_cast<float>(paths_.progress.sample);
+    return true;
 }
 
 // ---- Upscaling ---------------------------------------------------------------

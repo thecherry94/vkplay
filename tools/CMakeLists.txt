@@ -44,3 +44,7 @@ endif()
 # assets/models/motion_scene.*
 add_executable(make_motion_scene make_motion_scene.cpp)
 target_link_libraries(make_motion_scene PRIVATE vkplay_base stb)
+
+# assets/models/reference/*
+add_executable(make_reference_scenes make_reference_scenes.cpp)
+target_link_libraries(make_reference_scenes PRIVATE vkplay_warnings glm::glm stb)

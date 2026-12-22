@@ -9,6 +9,7 @@
 #include "base/headless.h"
 #include "base/image_io.h"
 #include "base/log.h"
+#include "base/pfm.h"
 #include "base/platform.h"
 #include "base/presenter.h"
 #include "base/selftest.h"
@@ -175,6 +176,17 @@ bool create_window(App& app)
 // book-begin: screenshot
 bool save_screenshot(App& app)
 {
+    // A .pfm holds the light itself, for tests that calculate with it.
+    if (app.options.screenshot_path.ends_with(".pfm")) {
+        FloatImage light;
+        if (!app.scene.read_light(app.gpu, light)) {
+            log_error("this scene cannot save its light as a .pfm file");
+            return false;
+        }
+        if (!write_pfm(path_from_text(app.options.screenshot_path), light)) return false;
+        log_info("wrote {}", app.options.screenshot_path);
+        return true;
+    }
     std::vector<uint8_t> pixels;
     if (!display_image_read_pixels(app.gpu, app.display, pixels)) return false;
     const VkExtent2D size = app.display.extent;

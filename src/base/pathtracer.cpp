@@ -179,7 +179,7 @@ bool pathtracer_resize(Gpu& gpu, VkExtent2D extent, PathTracer& tracer)
     image_destroy(gpu, tracer.sum);
     tracer.sum_ready = false;
     tracer.progress = {};
-    return image_create(gpu, {.extent = extent, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .usage = VK_IMAGE_USAGE_STORAGE_BIT},
+    return image_create(gpu, {.extent = extent, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         tracer.sum);
 }
 

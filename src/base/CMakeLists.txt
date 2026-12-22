@@ -16,6 +16,7 @@ add_library(vkplay_base STATIC
     gbuffer.cpp
     gpu.cpp
     gpu_timers.cpp
+    hdr_readback.cpp
     headless.cpp
     image.cpp
     image_io.cpp
@@ -28,6 +29,7 @@ add_library(vkplay_base STATIC
     motion.cpp
     options.cpp
     pathtracer.cpp
+    pfm.cpp
     pipeline.cpp
     platform.cpp
     presenter.cpp
@@ -170,3 +172,4 @@ add_test(NAME gpu_environment COMMAND test_environment_gpu)
 set_tests_properties(environment PROPERTIES FIXTURES_SETUP environment)
 set_tests_properties(gpu_environment PROPERTIES ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 60
     FIXTURES_REQUIRED environment WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_subdirectory(reference)

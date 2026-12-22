@@ -189,6 +189,7 @@ const char* usage_text()
            "                       the picture before upscaling), mip_bias\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
+           "                       (<file>.pfm: the light itself, in linear floating point)\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
            "                       measured by the benchmark (default 300)\n"
            "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"

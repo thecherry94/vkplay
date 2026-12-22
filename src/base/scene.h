@@ -6,6 +6,7 @@
 #include "base/camera.h"
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
+#include "base/pfm.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -83,11 +84,14 @@ public:
         return false;
     }
 
-    // Where the camera starts unless --camera says otherwise. Asked after create().
     // How many frames a screenshot takes at least; asked after resize(). For
     // scenes whose picture gets better over several frames.
     virtual uint32_t least_frames() const { return 1; }
+    // The light of the last frame as numbers, before tone mapping, for a
+    // screenshot into a .pfm file. The GPU is idle.
+    virtual bool read_light(Gpu&, FloatImage&) { return false; }
 
+    // Where the camera starts unless --camera says otherwise. Asked after create().
     virtual CameraPose start_pose() const { return {}; }
 
     // Release everything create() and resize() made. The GPU is idle when
