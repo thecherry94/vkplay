@@ -263,6 +263,24 @@ with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
 Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
 more than it saves; with path-traced light it is the other way round.
 
+**Open: noise taken for changed light** (2026-12-23). In the [night lane](10-a-street-at-night.md) the lamps in the
+puddles are noisy, since what [softens a mirror image](08-mirrors.md#the-details) meets them by chance. Averaging frames is what our
+filter is there for, and in the court it does: swim, the noise that crawls, falls from 0.27 to 0.05 steps of 255. In the
+lane it does nothing at all, even while everything is held still:
+
+| swim, camera at rest | no upscaler | ours | ours, without the second question (105) | DLSS |
+|---|---|---|---|---|
+| puddle under the lamps | 1.01 | 0.85 | 0.09 | 0.14 |
+| puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
+
+The culprit is the second question, the one for shadows of moving things. It is asked wherever something in the scene can move:
+is the mean of these nine pixels still what it was? Its limit allows for fine grain and for light that wavers by a few
+per cent. A lamp that is met in this frame and missed in the next is far beyond it, so the past is
+forgotten there every time. `test_taa` had asked for wavering light of 4 % only. The question needs to know how
+noisy a place usually is.
+
+(`vkplay` with the walker's lane, 640x360, `renderer=2`, `time=2`, pairs of films with different seeds, 16 frames after 48.)
+
 ## What went wrong
 
 **A mistake that hardly mattered.** Forgetting the jitter when placing the

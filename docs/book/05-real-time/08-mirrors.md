@@ -181,6 +181,24 @@ know. Who takes this up again should first set the mask to 1 everywhere: if the 
 it never arrives. The trial is in the branch `moving-mirrors-rr`; here Ray Reconstruction still gets the
 distance.
 
+**Open: the softened mirror image swims while one walks** (2026-12-23). Sixteen looks aside, new in every frame, meet a small
+bright lamp or miss it. Behind an upscaler that is hardly seen as long as the camera rests: 0.14 steps with DLSS. (Ours
+did not calm it for [another reason](01-motion-and-history.md#checking-it).) Walking past the puddle under the lamps it is half of all swim:
+
+| swim, camera walking | no upscaler | ours | DLSS |
+|---|---|---|---|
+| puddle, softened | 1.28 | 1.17 | 1.39 |
+| puddle, exact mirrors (`rt_mirror_blur=0`) | 0.78 | 0.70 | 0.71 |
+| the court's pool, softened | 0.85 | 0.57 | 0.77 |
+| the court's pool, exact mirrors | | 0.54 | 0.69 |
+
+What did not help, at no extra cost: looks that fill the gaps of the frames before (0.84 instead of 0.85 behind our upscaler, at
+rest); one even pattern shared by eight frames, which was noisier and 2.5 % darker; every other look as if the water were rougher, with
+less weight, which showed that the noise does not come from the few wide looks but from near by; the same looks in every
+frame, whose grain then never goes away. 64 looks instead of 16 bring 0.70 instead of 0.85. Two ways are
+left to try: to add up the nearest pixels completely instead of choosing among them, or to keep the result and
+move it along with the mirror image. Ray Reconstruction does not use this step.
+
 | N | Mistake | Noticed by |
 |---|---|---|
 | 172 | things seen in mirrors are taken for still | `denoiser_on_cpu`, `moving_cpu_puddle_172` |
