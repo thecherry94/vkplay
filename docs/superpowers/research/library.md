@@ -1,4 +1,4 @@
-# The library: 395 books, theses, papers and talks on what we build
+# The library: 396 books, theses, papers and talks on what we build
 Gathered on 2026-12-23, when Philipp asked for "the valuable PDF books". Only what may be had for free from its makers. The files lie in `docs-private/library/`
 on the home PC and are not in this repository, since most may not be passed on; every address below leads to the source. First column: 1 = open this first,
 2 = good, 3 = when the subject comes up. "Fault" and "gap" mean the open points in `CLAUDE.md`. What we could not get ourselves stands in [wanted.md](wanted.md);
@@ -86,6 +86,7 @@ Faults that guided the choice: **(S)** swim, patches of light that crawl over wa
 | 3 | Daniel Scherzer, *Applications of Temporal Coherence in Real-Time Rendering*, PhD thesis, Vienna, 2009 ([here](https://diglib.eg.org/handle/10.2312/8229)) | Early history buffers for shadows; §4.1.4 moving things |
 | 3 | NVIDIA, *DLSS Super Resolution Programming Guide*, 310.6.0, 2026 ([here](https://github.com/NVIDIA/DLSS/tree/main/doc)) | Manual |
 | 3 | NVIDIA, *DLSS Frame Generation Programming Guide*, 310.7.0, 2026 ([here](https://github.com/NVIDIA/DLSS/tree/main/doc)) | Manual, for later |
+| 1 | Daniel Wright (Epic), *Radiance Caching for Real-Time Global Illumination*, SIGGRAPH 2021 ([here](https://advances.realtimerendering.com/s2021/index.html)) | Still what Unreal Engine 5 does: light gathered from a few points and kept in two caches, one on the screen (s 32-41), one in the world for what is far away; rays sent where last frame's light came from (s 42-49). |
 
 ## What finished games tell
 
