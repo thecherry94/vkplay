@@ -28,6 +28,12 @@ dispatch in shaders.
 Every start with DLSS leaves up to ten `nvngx_update.exe` behind, which may hang for
 an hour with 27 MB each: before a long series of such runs, and during it, check that
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
+`python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
+at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them).
+
+First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
+Philipp likes to work.
 
 ## Decisions by Philipp (2026-12-22)
 
