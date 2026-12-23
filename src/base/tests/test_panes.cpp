@@ -3,6 +3,7 @@
 #include "base/camera.h"
 #include "base/panes.h"
 
+#include <cmath>
 #include <cstdio>
 #include <random>
 

@@ -34,3 +34,42 @@ foreach(mistake 0 196)
     set_tests_properties(${test} PROPERTIES PROCESSORS 8 TIMEOUT 900)
 endforeach()
 set_tests_properties(glass_cpu_passing_196 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+
+# ---- The renderer ------------------------------------------------------------
+# None of these had run when they were written (2026-12-23): the numbers in them
+# are those of the CPU. From harmless to demanding: glass_gpu_plates,
+# glass_gpu_small, pathtrace_panes*, pathtrace_glass*, glass_gpu_signals*,
+# glass_gpu_taa, glass_gpu_reconstruction, glass_gpu_selftest.
+set(glass_scene --model ${glass_room} --camera ${glass_pose} --validate)
+
+# The rasterizer still draws panes as plates.
+vkplay_run_test(glass_gpu_plates CODE 0 ARGS ${glass_scene} --size 64x64 --screenshot ${TEST_OUT}/glass_gpu_plates.png)
+vkplay_run_test(glass_gpu_small CODE 0 ARGS ${glass_scene} --size 64x64 --set renderer=2 --screenshot ${TEST_OUT}/glass_gpu_small.png)
+
+# The same picture as on the CPU, noise included, before and after the filter.
+foreach(case one:0:1 filtered:1:12)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 denoise)
+    list(GET case 2 frames)
+    set(arguments --size 160x96 --frames ${frames} --path move:0.02,0,0 --set denoise=${denoise} --set sun_size=0.53)
+    set(file ${TEST_OUT}/glass_signals_${name})
+    add_test(NAME glass_cpu_signals_${name} COMMAND realtime_on_cpu ${glass_room} ${glass_pose} ${arguments} --out ${file}_cpu.pfm)
+    add_test(NAME glass_cpu_signals_other_${name} COMMAND realtime_on_cpu ${glass_room} ${glass_pose} ${arguments} --set seed=5 --out ${file}_other.pfm)
+    vkplay_run_test(glass_gpu_signals_${name} CODE 0 ARGS ${glass_scene} --set renderer=2 ${arguments} --screenshot ${file}_gpu.pfm)
+    set_tests_properties(glass_cpu_signals_${name} glass_cpu_signals_other_${name} glass_gpu_signals_${name}
+        PROPERTIES FIXTURES_SETUP glass_signals_${name} TIMEOUT 300)
+    add_test(NAME glass_gpu_signals_${name}_as_on_cpu COMMAND compare_light ${file}_gpu.pfm ${file}_cpu.pfm
+        --better-than ${file}_other.pfm 0.4 --mean-within 0.01)
+    set_tests_properties(glass_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED glass_signals_${name})
+endforeach()
+
+# Every upscaler, the guides of Ray Reconstruction included, and every resize.
+set(glass_walk ${glass_scene} --size 640x360 --frames 16 --path move:0.02,0,0 --set renderer=2)
+vkplay_run_test(glass_gpu_taa CODE 0 ARGS ${glass_walk} --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/glass_gpu_taa.png)
+if(VKPLAY_DLSS_RR)
+    vkplay_run_test(glass_gpu_reconstruction CODE 0 ARGS ${glass_walk} --set upscaler=3 --set quality=3 --screenshot ${TEST_OUT}/glass_gpu_reconstruction.png)
+    set_tests_properties(glass_gpu_reconstruction PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+endif()
+vkplay_run_test(glass_gpu_selftest CODE 0 ARGS --scene model --model ${glass_room} --validate --selftest --set renderer=2 --set upscaler=1 --set scale=0.6)
+set_tests_properties(glass_gpu_selftest PROPERTIES RUN_SERIAL ON)

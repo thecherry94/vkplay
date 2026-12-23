@@ -324,8 +324,11 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     }
     // book-end: draw-panes
     // In portions, so that the GPU can be interrupted. They write different
-    // rows, and the two shaders different pixels: none has to wait.
+    // rows, and the two shaders different pixels: none has to wait. Except with
+    // panes: cs_paths writes the sun's colour into the image in which cs_mirrors
+    // looks for them.
     for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
+        if (panes && pipeline == trace.mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};

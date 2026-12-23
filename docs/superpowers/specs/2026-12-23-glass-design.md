@@ -1,20 +1,22 @@
 # Glass: thin panes
 
-Status: design for the branch `glass`, 2026-12-23. Decided by the coordinating session;
-the points marked *code* are where the code asked for something else than the first plan.
+Status: steps 1 to 5 are built and tested on the CPU, on the branch `glass`; nothing has run on a GPU, and nothing is
+merged. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
+the code asked for something else than the first plan.
 
 ## What a pane is
 
 Thin, flat, clear: light goes straight on, nothing bends, nothing blurs. With F the share one face reflects
-(Fresnel, unpolarised, exact and not Schlick's fit; index `ior`, usually 1.5), both faces and all bounces between them give
+(Fresnel, exact and not Schlick's fit; index `ior`, usually 1.5), both faces and all bounces between them give
 
     mirrors = 2 F / (1 + F)        passes = (1 - mirrors) * tint
 
+*Code:* worked out for each half of the light (polarisation) and then averaged. One mean F for both makes a pane mirror up to 8.4 % too much.
 Straight on, 7.7 % and 92.3 %. A pane has no front and no back. It does not glow.
 
 Files: `KHR_materials_transmission` without a texture on something that is not metal. The tint is the base colour with its
 texture, `ior` comes from `KHR_materials_ior`. `KHR_materials_volume`: a warning, and drawn thin. A
-factor below 0.5, a transmission texture or emission: opaque as before, with a warning. `alphaMode: BLEND` alone stays opaque.
+factor below 0.5, a transmission texture, holes (`MASK`) or emission: opaque as before, with a warning. `alphaMode: BLEND` alone stays opaque.
 Solid glass comes later. For it the material has room (`ior` is stored), and nothing else is prepared.
 
 ## In the scene
@@ -44,7 +46,10 @@ Exact answers: a floor in the sun under a pane; one tinted pane in white light, 
   pictures by the distance of what is seen in them. It is told of a pane by the sign of a number it
   reads anyway, since all its 32 bindings are taken. All light of the surface behind, diffuse and mirrored, shares the diffuse image there.
 - In the pane: one ray, then glow, sun, and one shared ray for sky and lamp. Light that bounced further is asked for only by chance, with twice the share that the pane mirrors.
-- `seen = passes * behind + mirrors * mirrored`, in `realtime_compose`. Only the nearest pane mirrors. Later rays: only what passes.
+- `seen = passes * behind + mirrors * mirrored`, in `realtime_compose`. Only the nearest pane mirrors.
+- *Code:* later rays do not follow what panes throw back. For light from everywhere (sky, bounced light) a pane therefore takes only its tint,
+  as if it mirrored what is as bright as what it keeps out; sun and lamps lose the exact share. The panes behind the nearest
+  one that the eye looks through follow the same rule.
 - Ray Reconstruction gets the sum. *Code:* depth, normals and mirror distance stay those of the surface behind, all three, as its guide asks
   (3.4.1: consistent), and the two albedos are blended: `passes * behind`, plus `mirrors` in the specular one.
 - `renderer=0` goes on drawing panes as opaque plates that throw shadows.
@@ -66,3 +71,95 @@ the lane at 1920x1080, Ray Reconstruction, quality 1: at most 0.4 ms.
 ## Steps
 
 1. Loader, masks, checks. 2. Reference and exact answers. 3. Real-time rays. 4. What the eye sees, denoiser, Ray Reconstruction. 5. The lane. 6. Measuring, chapter 6.5.
+
+## Where this stands
+
+Written on 2026-12-23 for whoever goes on, on another machine, without the conversation this came from.
+
+### Done
+
+| Step | State |
+|---|---|
+| 1 Loader, masks, checks | done, tested |
+| 2 Both reference path tracers | done, tested against exact answers and each other |
+| 3 Real-time rays | done, tested on the CPU |
+| 4 What the eye sees, denoiser, guides for Ray Reconstruction | built; denoiser tested on the CPU, the guides only compiled |
+| 5 The lane | done: shop window, vending machine, three house windows |
+| 6 Measuring on the GPU | **not begun** |
+
+The chapter is `docs/book/05-real-time/14-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: the GPU's results.
+
+The tests that need no GPU, in a build folder:
+
+    ctest -R "^(model_features|accel_plan|pane_areas|path_plan)$"                 # loader, structures, rectangles, budget
+    ctest -R "^reference_.*(panes|glass)"                                         # exact answers; the double-precision tracer
+    ctest -R "^path_cpu_reference_(panes|glass|break_19)"                         # the shader against that
+    ctest -R "^glass_cpu_"                                                        # real time
+
+Look at the list with `-N` first; none of these may start `vkplay`. Numbers seen: the exact answers are met within 0.04 to 0.3 %, less than
+the noise. At night the two path tracers differ by 0.12 % +- 0.08 % (lamps chosen) and 0.10 % +- 0.10 % (lamps by chance) with
+8192 paths. The unfiltered mean in real time is 3.0 % darker than the reference by day and 9 % by night, see below.
+
+**Without glass nothing changes.** Pictures of scenes without panes are the same bit for bit as at the commit 96baeee, where the branch
+began. To repeat that: check out 96baeee somewhere else, build `path_on_cpu` and `realtime_on_cpu` there and here (release), then
+
+    cmake -DBASE=<that checkout> -P scripts/same-pictures.cmake
+
+It takes the models from there, because the lane has changed here.
+
+### What comes next, in this order
+
+1. **Merge.** Other branches change the same files: `changed-light` (`denoiser.*`, `taa*`, `realtime_paths.*`) and `wet` (all readers of a
+   material, and perhaps the lane). After merging, remake the lane with `make_night_alley assets/models/night_alley` instead of merging its
+   `.gltf` and `.bin` files by hand. Then the CPU tests above and `same-pictures`.
+2. **First runs on a GPU**, one program at a time (`ctest -j1`), and the system log looked at afterwards. From harmless to demanding:
+
+       ctest -j1 -R "^gpu_accel"                  # the structures have masks now
+       ctest -j1 -R "^glass_gpu_(plates|small)$"
+       ctest -j1 -R "^pathtrace_(panes|panes_metal|glass|glass_night)(_is_right)?$"
+       ctest -j1 -R "^glass_gpu_signals"          # the same picture as on the CPU, noise included
+       ctest -j1 -R "^glass_gpu_(taa|reconstruction|selftest)$"
+
+   Then the old ones for `renderer=2`, `realtime_gpu_*`: the descriptor set has one binding more (24 of at most 32), the push constants 8 bytes more.
+3. **Measure**, release build, in the lane at 1920x1080 with `--set renderer=2 --set upscaler=3 --set quality=1`, against the lane of 96baeee
+   (`--model` takes any path). The limit is 0.4 ms. Everything about panes is in the pass "paths". Also a scene without glass, where nothing may be slower.
+   If it is too much: the rays of `cs_panes` run in rectangles around the panes' boxes, so a pane close to the camera that lies
+   askew asks for many pixels in vain. Each piece of a path asks a second time for panes only (`panes_between`). And with panes `cs_mirrors`
+   waits for `cs_paths`, which it does not do otherwise.
+4. **Look at films** of the lane, with our denoiser and with Ray Reconstruction (`tools/films/films.py`; its `truth` of the lane must be made anew).
+   Ray Reconstruction gets blended albedos, and depth, normals and mirror distance of the surface behind. If mirrored pictures drag or
+   blur in windows, its guide (3.4.8) says what else to try: give it those three from the pane, but then all three.
+5. Fill the GAP in the chapter, and add to `CLAUDE.md` what is proposed below.
+
+### What the code does not show
+
+- **The pane pretends to be a mirror.** In its pixel, `mirror_*` and `specular_light` hold what is seen in the pane, and `diffuse_light` holds *all* light of
+  the surface behind. `specular_light.a` is negative there: minus the distance to the pane. The denoiser learns of panes
+  from that sign alone, and marks them in its guide with a roughness of -1, because its 32 bindings are all in use.
+- **`LightSignals::pane` has two meanings.** Alpha above 0: there is a pane. Alpha 0: rgb is the colour that tinted panes give the sun on this surface.
+- **Panes must have `NO_DUPLICATE_ANY_HIT_INVOCATION`** in the structure. The hardware may otherwise report a triangle twice, and a pane
+  would darken twice. And they must never get opacity micromaps, or the hardware would take them for walls without asking.
+- The stand-in for rays on the CPU (`src/scenes/model/cpu/raytrace.slang`) has the same functions as `shaders/raytrace.slang`. Change both.
+- `realtime_on_cpu.cpp` and its like hand images to the shaders in the order in which slangc lists the globals. After adding one, look at `struct GlobalParams` in the
+  generated `*_on_cpu.cpp`: the order is that of declaration in the shader, and a wrong one shows as nonsense, not as an error.
+- **The sun in a smooth pane** makes a patch of light on a wall that paths hardly ever find, and then with enormous weight. Therefore the panes in
+  `glass.gltf` have a roughness of 0.2. `panes.gltf` has the smooth ones, without sun where that matters.
+- The night room is 9 % too dark in real time mostly because the lamp stands under a hood of glass, and because its panes are rough, which real
+  time does not show. If lamps too lost only the tint, it would be 4.4 %. But a lamp behind a single window would then be 8 % too bright.
+
+### Tried or considered, and dropped
+
+- **One mean F for both halves of the light**, as in the first plan: simpler, but wrong by up to 8.4 %.
+- **Drawing panes with the rasterizer:** needs sorting or two passes and another shader for the material, and could not have been tested without a GPU.
+  If finding them by rays turns out too slow, this is the way: the depth to test against is there.
+- **The exact share for every pane and every ray:** glass boxes got black rims, and everything behind windows was up to 20 % too dark.
+- **Panes that show their picture by chance**, one of several per frame: more noise, for a case that is rare.
+- **An additional image for the denoiser:** no binding left.
+- **Solid glass**, frosted glass in real time, panes that glow: not begun. `ior` is stored per material.
+
+### Lines for CLAUDE.md, once this is merged
+
+- Thin glass (`KHR_materials_transmission`): `glass.slang`, `panes.*`. Panes have an instance mask of their own (`kPanes`); rays see them only if they ask.
+  `renderer=0` draws them as plates. Mistakes 190-197.
+- `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit? No GPU needed.
+- Known gaps: the list "What is missing" in the chapter on glass. And in the list of step 2, transmission is no longer among what is "named but not drawn".

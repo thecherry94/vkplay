@@ -1140,9 +1140,8 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
-    gpu_timer_end(frame.timers, frame.cmd, timer);
-
     if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
+    gpu_timer_end(frame.timers, frame.cmd, timer);
 
     FilteredLight filtered = unfiltered(realtime_);
     if (own_denoiser()) {
