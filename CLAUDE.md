@@ -275,7 +275,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   stopped; `--again` whenever materials or a scene change. `judge` prints `swim` (patches that change from frame to frame, on the screen) and
   `seen` (all wrong changes within a second as an eye sees them that follows the wall, 1 = just visible). **Trust `seen`** when the camera moves:
   there swim measures mostly errors that stick to the wall. Measure before and after any change to sampling or denoising; differences of a few
-  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory: a difference of 6.9 was not noticed by Philipp, side by side at half speed.
+  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory. Philipp's own limit lies between 11.5 and 15.8 (blind test in the passage of the court, 2026-12-23: the truth and Ray Reconstruction
+  "looked fine", all with our own denoiser "completely weird with random colored blinking lights" on the glazed tiles); a difference of 6.9 between two films was not noticed.
 - **Before building against a fault, film how the picture would look without it**, beside today's. If nobody can tell them apart, do not build it.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
