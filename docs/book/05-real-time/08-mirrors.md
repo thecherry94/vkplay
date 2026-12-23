@@ -243,9 +243,11 @@ become 3.6 %. Swim falls as well:
 | walking up the street | 0.666 | 0.591 | 0.599 |
 
 Trust the first row most. While the camera walks, swim also counts errors that stick to the ground and glide over the screen with it, and an eye
-that follows the ground forgives those.
+that follows the ground forgives those. Walls do not care which of the two the network is told: `seen`, the measure that follows them, says 11.5 for a gallery in
+the court and 14.9 for the shop in the lane, both ways. In the rain (640x360, three pairs of films) swim falls by 11 % with the camera at rest and rises by 5 % while it
+walks past the lamps, where one pair differs from the next by up to 5 %.
 
-It costs 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
+It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
 
 **A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
 bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
@@ -365,6 +367,8 @@ could read the sign in it. In a large picture, held still, it was 10 % further f
 because one cannot read that sign in real water. Wet ground has a roughness, small as it is, and softens
 what it shows. The network trusts its guides, and guides from an exact mirror ray have sharp edges. Half of each was 4 %
 off. Depth and motion alone leave the picture at rest as it was. For a perfect mirror the rest might be right as well; we have not tried one.
+A trace of it remains. Where the leaves of a plant hang in front of lamps, walking past the puddle shows a thin bright outline of a leaf that real wet ground
+would blur. The error in that place is no larger than before (11.5 against 11.6 steps), but one can see it.
 
 **A yardstick of the wrong length.** Does the mask "nothing here has a past" make the network forget? With 10000 everywhere the picture did change. How much would it
 change if the past were gone? A run of a single frame was to tell. But a run with Ray Reconstruction never has
