@@ -247,6 +247,24 @@ the place can answer. We kept the angle, the simplest of those that make no
 such dots, and removed the others. In the lane lamps bring 16 % of all light in
 the picture through thin fog, and 64 % through thick fog.
 
+**Should Ray Reconstruction do it instead?** The makers of *Alan Wake 2* advise against averaging neighbours before
+[Ray Reconstruction](05-ray-reconstruction.md) gets the picture: it wants the noise as it is. Our fog is averaged and mixed in
+before that. So we left parts of the averaging out, in the night lane with a camera that stands still
+(`upscaler=3`, `quality=1`, `fog=0.04`, 1920×1080, RTX 3080). Then every change from one frame to the next is a fault;
+here in steps of 255, for two views:
+
+| | single pixels | blocks of 8×8 pixels |
+|---|---|---|
+| no fog | 0.28, 0.26 | 0.06, 0.06 |
+| memory and blur, as we do it | 0.26, 0.34 | 0.06, 0.13 |
+| `fog_passes=0`: memory, no blur | 0.50, 0.64 | 0.18, 0.26 |
+| `fog_frames=1`: blur, no memory | 4.0, 5.3 | 3.7, 4.9 |
+| neither | 5.9, 9.3 | 2.9, 4.1 |
+
+Left alone with it, Ray Reconstruction shows drifting clouds and bright dots. We think that is because the guides it gets
+describe the surface behind the fog, and nothing tells it about the air in front. A good rule, then, but not one for light that
+belongs to no surface. With the camera moving we have not tried it.
+
 The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
 All 24 tests of the fog pass on the RTX 2000 Ada.
@@ -329,5 +347,7 @@ frame followed. A review found it by reading. Now each is made only when it is a
   everything we leave out
 - Bartlomiej Wronski, *Volumetric Fog*, SIGGRAPH 2014: the other usual way,
   a coarse grid of cells in front of the camera
+- Kiya Kandar and Juha Sjöholm, *Alan Wake 2: A Deep Dive into Path Tracing
+  Technology*, GDC 2024: what Ray Reconstruction wants to be given
 - Jorge Jimenez, *Next Generation Post Processing in Call of Duty: Advanced
   Warfare*, SIGGRAPH 2014: the pattern that spreads the points
