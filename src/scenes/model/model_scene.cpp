@@ -647,7 +647,7 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
-constexpr int kBreakFogBeginsAnew = 172;    // whenever the bloom comes or goes
+constexpr int kBreakFogBeginsAnew = 174;    // whenever the bloom comes or goes
 constexpr int kBreakNoRefit = 163;          // and bent ones as they were in the first frame. Structures stay valid, only old
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
