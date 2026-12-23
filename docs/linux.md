@@ -61,8 +61,10 @@ pushing, `sudo dnf install gh && gh auth login`.
     scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake        # any command that draws
     scripts/dev.sh shell                              # look around, without the card
 
-- **One program at a time gets the card.** The next one waits, also from another
-  terminal or another agent. A window left open blocks the tests.
+- **One program at a time gets the card.** The others wait in line, first come, first served,
+  also from another terminal or another agent. Whoever is next waits up to half an hour
+  (`VKPLAY_WAIT`, in seconds), so a window left open blocks the tests. With docker the
+  program on the card also goes first on the processor.
 - **After each run `dev.sh` searches the kernel's log for faults of the driver**
   (`NVRM: Xid`), which is what the Windows event log is on the laptop, and during a run every
   five seconds. A fault ends the run with "THE GRAPHICS DRIVER REPORTED A FAULT": find the
