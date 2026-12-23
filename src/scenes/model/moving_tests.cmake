@@ -355,8 +355,8 @@ if(VKPLAY_DLSS)
     endif()
 endif()
 if(VKPLAY_DLSS_RR)
-    # Told how mirrored things move (2, 3: by roughness) instead of how far away they are.
-    foreach(guide 2 3)
+    # Told how mirrored things move (4), by roughness (5), and where a mirror shows something new.
+    foreach(guide 4 5)
         vkplay_run_test(moving_gpu_reconstruction_motion_${guide} CODE 0 ARGS ${moving_upscaled} --set renderer=2 --set upscaler=3 --set quality=3
             --set reflections=${guide} --screenshot ${TEST_OUT}/moving_gpu_reconstruction_motion_${guide}.png)
         set_tests_properties(moving_gpu_reconstruction_motion_${guide} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
