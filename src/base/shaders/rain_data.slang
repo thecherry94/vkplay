@@ -1,0 +1,36 @@
+// What shaders are told about the rain, and where it can fall. For the streaks
+// (rain.slang) and the rings on puddles (rain_rings.slang).
+module rain_data;
+
+// Must match RainData in base/rain.h.
+public struct Rain {
+    public float amount;        // 0: none, 1: heavy
+    public float clock;         // seconds; starts again after 256
+    public uint mistake;
+    public uint unused;
+    public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
+    public float per_metre;     // squares per metre
+    public float more;
+    public uint2 size;          // squares along x and z
+    public float* heights;      // of the highest surface over each square
+};
+
+// Whether a drop is still falling at this place, or has met something above it.
+public bool open_to_sky(Rain r, float3 at)
+{
+    const float2 place = (at.xz - r.corner) * r.per_metre;
+    if (!(all(place >= 0) && all(place < float2(r.size)))) return false;
+    const uint2 square = min(uint2(place), r.size - 1);
+    return at.y > r.heights[square.y * r.size.x + square.x] - 0.03;
+}
+
+// Three random numbers from 0 to 1 for a square of the ground and a number,
+// from whole numbers only, so that every GPU finds the same.
+public float3 rain_random(int2 square, uint number)
+{
+    uint h = uint(square.x) * 0x8da6b343u ^ uint(square.y) * 0xd8163841u ^ number * 0xcb1ab31fu;
+    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12)) * 0x297a2d39u;
+    h ^= h >> 15;
+    return float3(h & 2047, h >> 11 & 2047, h >> 22) * float3(1.0 / 2048, 1.0 / 2048, 1.0 / 1024);
+}

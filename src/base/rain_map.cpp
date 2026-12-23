@@ -1,0 +1,79 @@
+#include "base/rain_map.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+bool plain(glm::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+
+// Every square whose middle lies under the triangle.
+void put(RainMap& map, const glm::vec3 (&p)[3])
+{
+    glm::vec2 q[3];
+    for (int i = 0; i < 3; ++i) q[i] = (glm::vec2(p[i].x, p[i].z) - map.corner) * map.per_metre - 0.5f;
+    const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[1].y - q[0].y);
+    if (std::abs(area) < 1e-9f) return;         // seen from above it is a line
+    const auto first = [](float a, float b, float c) { return static_cast<int>(std::ceil(std::max(std::min({a, b, c}), 0.0f))); };
+    const auto last = [](float a, float b, float c, uint32_t count) { return static_cast<int>(std::floor(std::min(std::max({a, b, c}), static_cast<float>(count) - 1.0f))); };
+    for (int z = first(q[0].y, q[1].y, q[2].y); z <= last(q[0].y, q[1].y, q[2].y, map.size.y); ++z) {
+        for (int x = first(q[0].x, q[1].x, q[2].x); x <= last(q[0].x, q[1].x, q[2].x, map.size.x); ++x) {
+            const glm::vec2 at(x, z);
+            const float b = ((at.x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (at.y - q[0].y)) / area;
+            const float c = ((q[1].x - q[0].x) * (at.y - q[0].y) - (at.x - q[0].x) * (q[1].y - q[0].y)) / area;
+            if (b < 0 || c < 0 || b + c > 1) continue;
+            float& height = map.heights[static_cast<size_t>(z) * map.size.x + static_cast<size_t>(x)];
+            height = std::max(height, p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y));
+        }
+    }
+}
+
+}   // namespace
+
+// book-begin: rain-map
+RainMap rain_map_build(const ModelData& data)
+{
+    std::vector<bool> bends(data.instances.size());
+    for (const NodeData& node : data.nodes) {
+        if (node.skin == kNoSkin) continue;
+        for (uint32_t i = 0; i < data.meshes[node.mesh].primitive_count; ++i) bends[node.first_instance + i] = true;
+    }
+    const auto each_triangle = [&](const auto& use) {
+        for (size_t number = 0; number < data.instances.size(); ++number) {
+            const Instance& instance = data.instances[number];
+            const Primitive& part = data.primitives[instance.primitive];
+            if (bends[number] || data.materials[part.material].alpha_mask) continue;
+            for (uint32_t i = 0; i + 2 < part.index_count; i += 3) {
+                glm::vec3 p[3];
+                for (uint32_t k = 0; k < 3; ++k) {
+                    p[k] = instance.world * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1.0f);
+                }
+                if (plain(p[0]) && plain(p[1]) && plain(p[2])) use(p);
+            }
+        }
+    };
+    glm::vec2 lo(1e30f), hi(-1e30f);
+    each_triangle([&](const glm::vec3 (&p)[3]) {
+        for (const glm::vec3& v : p) {
+            lo = glm::min(lo, glm::vec2(v.x, v.z));
+            hi = glm::max(hi, glm::vec2(v.x, v.z));
+        }
+    });
+    if (!(lo.x <= hi.x) || !(glm::length(hi - lo) < 1e6f)) return {};
+    RainMap map = {.corner = lo};
+    const float side = std::max(std::max(hi.x - lo.x, hi.y - lo.y) / static_cast<float>(kMaxRainSquares), 0.05f);
+    map.per_metre = 1 / side;
+    map.size = glm::clamp(glm::uvec2(glm::ceil((hi - lo) / side)), glm::uvec2(1), glm::uvec2(kMaxRainSquares));
+    map.heights.assign(size_t{map.size.x} * map.size.y, kNoGround);
+    each_triangle([&](const glm::vec3 (&p)[3]) { put(map, p); });
+    return map;
+}
+// book-end: rain-map
+
+bool open_to_sky(const RainMap& map, glm::vec3 at)
+{
+    const glm::vec2 place = (glm::vec2(at.x, at.z) - map.corner) * map.per_metre;
+    if (!(place.x >= 0 && place.y >= 0 && place.x < static_cast<float>(map.size.x) && place.y < static_cast<float>(map.size.y))) return false;
+    // A little below the surface still counts: ground is not level within a square.
+    return at.y > map.heights[static_cast<size_t>(place.y) * map.size.x + static_cast<size_t>(place.x)] - 0.03f;
+}

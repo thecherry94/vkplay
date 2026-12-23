@@ -48,6 +48,7 @@
 #include "base/tests/denoiser_on_cpu.h"
 #include "base/tests/fog_on_cpu.h"
 #include "base/tests/picture_error.h"
+#include "base/tests/rain_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
@@ -82,6 +83,7 @@ struct Settings {
     FogSettings fog;
     SteamSettings steam;
     std::vector<Plume> plumes;
+    float rain = 0;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -91,7 +93,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data), &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -140,6 +142,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
+        rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -310,6 +313,7 @@ private:
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;
     CpuSteam steam_;
+    CpuRain rain_;
     PathScene scene_;
     CpuImage emission_;
     ViewRays view_;
@@ -427,7 +431,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"steam", 0.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"rain", 0.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -493,6 +497,7 @@ int main(int argc, char** argv)
                 .passes = count("fog_passes"), .mistake = count("break")},
         .steam = {.amount = set["steam"]},
         .plumes = plumes_of_model(argv[1]),
+        .rain = set["rain"],
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
