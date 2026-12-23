@@ -39,10 +39,12 @@ SHOTS = {
     "follow": (NIGHT, RAIN, 4.2, 9, [(0, 0.05, 1.05, 4.2, 6, 0), (9, 0.10, 1.5, -4.6, 5, 1)], ""),
     "bar": (NIGHT, RAIN, 5.2, 7, [(0, 0.80, 1.45, 0.4, 46, -4), (7, 0.55, 1.4, -1.3, 62, -4)], ""),
     "cat": (NIGHT, RAIN, 14, 6, [(0, 1.02, 1.16, 4.15, -16, -1), (6, 1.46, 1.27, 3.72, -8, -1)], ""),
+    "vending": (NIGHT, RAIN, 9, 5, [(0, -0.15, 1.35, 0.2, -33, -3), (5, 0.10, 1.4, -0.75, -45, -4)], ""),
+    "workshop": (NIGHT, RAIN, 12, 7, [(0, 0.15, 1.5, -4.4, -58, -2), (7, 0.45, 1.5, -6.3, -80, -3)], ""),
     "umbrellas": (NIGHT, RAIN, 17, 6, [(0, 0.3, 1.5, -3.2, 10, 20), (6, 0.15, 1.6, -5.4, 4, 27)], ""),
     "back": (NIGHT, RAIN, 21, 9, [(0, -0.60, 1.65, -9.2, -152, 6), (9, -0.30, 0.46, -12.3, -173, 3)], "out"),
 }
-FIRST_THE_BEST = ["follow", "puddle", "cat", "back", "bar", "umbrellas", "pool", "court", "vat"]
+FIRST_THE_BEST = ["follow", "puddle", "cat", "back", "bar", "workshop", "umbrellas", "vending", "pool", "court", "vat"]
 
 
 def program(name):
