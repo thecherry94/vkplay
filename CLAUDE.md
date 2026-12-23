@@ -579,11 +579,12 @@ From step 3:
 
 ## Machines
 
-**Home PC:** Nobara Linux with an NVIDIA RTX 3080 (Ampere: opacity micromaps
-work but are not accelerated). Nothing has run there yet; the first session goes
-through "Never tried" in `docs/linux.md`.
+**Home PC** (since 2026-12-23): Nobara 44, KDE on Wayland, NVIDIA RTX 3080 (10 GB; Ampere: opacity micromaps
+work but are not accelerated, they cost time), 12 threads, 32 GB. Everything works, DLSS and the window included; what ran
+there and what did not is in `docs/linux.md`. Heavy work on the processor: leave the desktop a core
+(`VKPLAY_OPTIONS="--cpuset-cpus 1-5,7-11"`, `JOBS=10`).
 
-**Windows laptop** (everything so far was built and tested here):
+**Windows laptop** (everything until 2026-12-23 was built and tested here):
 
 Windows 11, NVIDIA RTX 2000 Ada Laptop GPU (8 GB, hardware ray tracing),
 Intel Arc integrated GPU as second device. The discrete GPU is picked by
@@ -604,7 +605,7 @@ RenderDoc is installed for frame inspection.
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
-| beside the steps | Linux, in a Fedora container (see "Two systems") | builds and passes on the CPU; the home PC is next |
+| beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
 
 From step 2 on, performance is checked the way images are: frame-time
