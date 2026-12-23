@@ -950,6 +950,13 @@ bool ModelScene::draw(const SceneFrame& output)
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
     if (rains() && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     clock_runs_ = moves() || steams() || rains();
+    if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
+        realtime_.in_sum = 0;               // no two frames have the same rings
+        if (path_tracing() && !fresh_paths() && !told_about_clock_) {
+            log_warn("rings spread, so the reference starts again in every frame; --set time=<seconds> stops the clock");
+            told_about_clock_ = true;
+        }
+    }
     if (moves() && !move_things(output)) return false;
     if (tlas_ == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
@@ -1354,7 +1361,7 @@ void ModelScene::lens_ui()
 
 void ModelScene::fog_ui()
 {
-    if (!rain_map_.heights.empty()) {
+    if (!rain_map_.heights.empty() && !rain_failed_) {
         ImGui::SliderFloat("rain", &rain_amount_, 0.0f, 1.0f, rain_amount_ > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
     }
     if (!plumes_.empty()) {

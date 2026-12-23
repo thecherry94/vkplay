@@ -1,23 +1,32 @@
 #include "base/rain_map.h"
 
+#include "base/log.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace {
 
+// Squares looked at for all triangles together: about a second. The night lane
+// needs a twentieth of a second. A small file can place a large floor many times.
+constexpr uint64_t kMostWork = uint64_t{1} << 26;
+
 bool plain(glm::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
-// Every square whose middle lies under the triangle.
-void put(RainMap& map, const glm::vec3 (&p)[3])
+// Every square whose middle lies under the triangle. Returns how many it
+// had to look at.
+uint64_t put(RainMap& map, const glm::vec3 (&p)[3])
 {
     glm::vec2 q[3];
     for (int i = 0; i < 3; ++i) q[i] = (glm::vec2(p[i].x, p[i].z) - map.corner) * map.per_metre - 0.5f;
     const float area = (q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (q[1].y - q[0].y);
-    if (std::abs(area) < 1e-9f) return;         // seen from above it is a line
+    if (std::abs(area) < 1e-9f) return 0;       // seen from above it is a line
     const auto first = [](float a, float b, float c) { return static_cast<int>(std::ceil(std::max(std::min({a, b, c}), 0.0f))); };
     const auto last = [](float a, float b, float c, uint32_t count) { return static_cast<int>(std::floor(std::min(std::max({a, b, c}), static_cast<float>(count) - 1.0f))); };
-    for (int z = first(q[0].y, q[1].y, q[2].y); z <= last(q[0].y, q[1].y, q[2].y, map.size.y); ++z) {
-        for (int x = first(q[0].x, q[1].x, q[2].x); x <= last(q[0].x, q[1].x, q[2].x, map.size.x); ++x) {
+    const int left = first(q[0].x, q[1].x, q[2].x), right = last(q[0].x, q[1].x, q[2].x, map.size.x);
+    const int top = first(q[0].y, q[1].y, q[2].y), bottom = last(q[0].y, q[1].y, q[2].y, map.size.y);
+    for (int z = top; z <= bottom; ++z) {
+        for (int x = left; x <= right; ++x) {
             const glm::vec2 at(x, z);
             const float b = ((at.x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (at.y - q[0].y)) / area;
             const float c = ((q[1].x - q[0].x) * (at.y - q[0].y) - (at.x - q[0].x) * (q[1].y - q[0].y)) / area;
@@ -26,6 +35,7 @@ void put(RainMap& map, const glm::vec3 (&p)[3])
             height = std::max(height, p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y));
         }
     }
+    return left <= right && top <= bottom ? uint64_t(right - left + 1) * uint64_t(bottom - top + 1) : 0;
 }
 
 }   // namespace
@@ -65,7 +75,12 @@ RainMap rain_map_build(const ModelData& data)
     map.per_metre = 1 / side;
     map.size = glm::clamp(glm::uvec2(glm::ceil((hi - lo) / side)), glm::uvec2(1), glm::uvec2(kMaxRainSquares));
     map.heights.assign(size_t{map.size.x} * map.size.y, kNoGround);
-    each_triangle([&](const glm::vec3 (&p)[3]) { put(map, p); });
+    uint64_t work = 0;
+    each_triangle([&](const glm::vec3 (&p)[3]) { work += work < kMostWork ? put(map, p) : 0; });
+    if (work >= kMostWork) {
+        log_warn("no rain: too many large surfaces lie above each other to find out where it could fall");
+        return {};
+    }
     return map;
 }
 // book-end: rain-map

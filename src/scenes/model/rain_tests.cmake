@@ -83,6 +83,10 @@ foreach(who reference realtime)
     set_tests_properties(rings_gpu_${who}_is_right PROPERTIES FIXTURES_REQUIRED "rings_gpu;rings_cpu")
 endforeach()
 
+# While the rings spread, the reference cannot add anything up. It says so.
+vkplay_run_test(rings_gpu_running CODE 0 REGEX "rings spread, so the reference starts again" ARGS --model ${rings_pond} --camera ${rings_pose} --validate
+    --size 320x320 --set renderer=1 --set samples=4 --set rain=1 --set rings=1 --screenshot ${TEST_OUT}/rings_gpu_running.png)
+
 # Switched on and off again it leaves no trace.
 set(rain_scene --scene model --validate --size 641x359 --frames 8 --camera ${MODEL_POSE})
 vkplay_run_test(rain_gpu_never CODE 0 ARGS ${rain_scene} --screenshot ${TEST_OUT}/rain_gpu_never.png)
