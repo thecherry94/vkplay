@@ -32,7 +32,9 @@
 //     --noise N             how much noise is in the last N pictures: everything is calculated a second
 //                           time with other random numbers, and only noise can differ. Three numbers in
 //                           steps of 255, as in tools/films/films.py: of single pixels, how much a pixel
-//                           changes from picture to picture, and the same of 8x8 pixels together (swim)
+//                           changes from picture to picture, and the same of 8x8 pixels together (swim).
+//                           It misses the noise of fog, steam and the light on raindrops, whose random
+//                           numbers depend on the frame alone and are the same in both films
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure

@@ -61,6 +61,18 @@ foreach(way dry break_204)
     add_test(NAME rings_cpu_is_not_${way} COMMAND compare_light ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 5)
     set_tests_properties(rings_cpu_is_not_${way} PROPERTIES FIXTURES_REQUIRED rings_cpu PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
+# With our filter and its soft mirrors, while the rings spread: as sharp as in
+# the reference, not taken apart by neighbours who look elsewhere (206).
+set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set rings=1 --set streaks=0 --set rain=1 --set animate=1 --frames 24)
+foreach(way right break_206)
+    set(settings "")
+    if(way STREQUAL "break_206")
+        set(settings --set break=206)
+    endif()
+    add_test(NAME rings_cpu_film_${way} COMMAND realtime_on_cpu ${rings_film} ${settings} --truth 64 --at-most 3)
+    set_tests_properties(rings_cpu_film_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900)
+endforeach()
+set_tests_properties(rings_cpu_film_break_206 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
 vkplay_run_test(rings_gpu_reference CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=1 ${rings_view} --set samples=16
     --set bounces=4 --set rain=1 --screenshot ${TEST_OUT}/rings_gpu_reference.pfm)
 vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_view} --set rain=1
