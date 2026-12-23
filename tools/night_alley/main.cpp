@@ -105,6 +105,7 @@ void materials()
     file.material({.name = "paint bicycle", .color = vec3(0.50f, 0.52f, 0.42f), .roughness = 0.22f, .both_sides = true});
     plain("porcelain", vec3(0.72f, 0.71f, 0.67f), 0.12f);
     plain("porcelain blue", vec3(0.10f, 0.17f, 0.34f), 0.12f);
+    file.material({.name = "pane", .color = vec3(0.93f, 0.96f, 0.945f), .roughness = 0, .pane = 1.52f});
     plain("glass dark", vec3(0.022f, 0.026f, 0.030f), 0.05f);
     plain("glass green", vec3(0.025f, 0.085f, 0.035f), 0.06f);
     plain("glass brown", vec3(0.085f, 0.030f, 0.012f), 0.06f);

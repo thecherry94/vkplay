@@ -19,7 +19,7 @@ class CpuMovingShadows {
 public:
     struct Inputs {
         CpuGBuffer* gbuffer = nullptr;
-        CpuImage *lost = nullptr, *whole = nullptr, *way = nullptr;     // of LightSignals
+        CpuImage *lost = nullptr, *whole = nullptr, *way = nullptr, *pane = nullptr;     // of LightSignals
         CpuImage *diffuse = nullptr, *specular = nullptr;               // what the picture was made of
         MovingShadowNow now;
     };
@@ -49,10 +49,10 @@ public:
             } push = {&data, 1 << number, number};
             struct {
                 const void* push;
-                CpuImage *picture, *motion, *moved, *diffuse, *specular, *lost, *whole, *way, *in[4], *past[3], *out[4], *in_left, *out_left;
+                CpuImage *picture, *motion, *moved, *diffuse, *specular, *lost, *whole, *way, *pane, *in[4], *past[3], *out[4], *in_left, *out_left;
                 void* sampler;
                 CpuGBufferImages gbuffer;
-            } globals = {&push, &picture, &in.gbuffer->motion, &in.gbuffer->moved, in.diffuse, in.specular, in.lost, in.whole, in.way,
+            } globals = {&push, &picture, &in.gbuffer->motion, &in.gbuffer->moved, in.diffuse, in.specular, in.lost, in.whole, in.way, in.pane,
                          {&kept.guide, &now_lost, &now_whole, &ways}, {&past.guide, &past.lost, &past.whole}, {&kept.guide, &out_lost, &out_whole, &ways_[1 - from]},
                          &left_[from], &left_[1 - from], nullptr, CpuGBufferImages(*in.gbuffer)};
             cpu_dispatch(entry, extent, [&](const auto& go) { go(&globals); });

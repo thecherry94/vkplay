@@ -37,6 +37,7 @@ struct TextureData {
     TextureImage baked;          // ready for the GPU, if model_load was asked for that
 };
 
+constexpr float kMostRefraction = 3.9f;      // diamond has 2.4
 // The defaults are glTF's for a primitive without a material.
 struct MaterialData {
     glm::vec4 base_color = glm::vec4(1.0f);   // linear
@@ -49,6 +50,7 @@ struct MaterialData {
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
     float alpha_cutoff = 0.5f;
     bool double_sided = false;
+    float pane = 0.0f;                        // thin glass: its index of refraction, 1 to kMostRefraction; base_color is the tint. 0: anything else
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
 };
 
@@ -65,7 +67,8 @@ struct Instance {
     glm::mat4 world = glm::mat4(1.0f);
 };
 
-// The primitives one mesh of the file became.
+// The primitives one mesh of the file became. All of them are panes, or none:
+// a mesh of the file with both became two, each placed by a node of its own.
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
 };

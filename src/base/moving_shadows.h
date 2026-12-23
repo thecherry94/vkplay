@@ -51,6 +51,7 @@ struct MovingShadowNow {
     glm::vec2 jitter = {};          // of the projection, in pixels
     VkExtent2D output = {};         // the finished picture
     bool reset = false;             // nothing of the frames before may be used
+    bool panes = false;             // LightSignals::pane says where one is
 };
 MovingShadowFrame moving_shadow_frame(const MovingShadowSettings& checked, const MovingShadowPast& past, const MovingShadowNow& now);
 

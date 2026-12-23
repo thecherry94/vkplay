@@ -21,10 +21,10 @@ save time or show something with Ray Reconstruction. Every gate that says `swim`
 |---|---|---|
 | Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | **merged, off by default.** A third of the change missing after 15 frames: reached (19 to 31 %, before 44 to 113). 0.25 ms: missed (0.37). Swim + 5 %: reached with our upscaler, missed with Ray Reconstruction (+8 to 14 %) |
 | Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | **merged.** A fifth left after 15 frames instead of a third: 7 % at 640x360, 12 % at 1920x1080 (before: 35 and 20.5). The mask forgets nothing; only the guides helped |
-| Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
+| Glass within its budget (`glass`) | panes by arithmetic, our own | **merged.** 0.24 ms in the lane on the RTX 3080, 0.32 in the shop (aim there 0.22); 0.4 ms on the laptop: about 0.43 expected, not measured |
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
 | Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | **merged.** No part switched on that costs time: reached; groups of 32 threads are a fifth faster where lamps are chosen |
-| The light cache, step 1.1, on the processor only (`light-cache`) | our shelved branch; Cyberpunk 2077 (idea) | as in 1.1; the card comes after the merges |
+| The light cache, step 1.1, on the processor only (`light-cache`) | our shelved branch; Cyberpunk 2077 (idea) | **right now, and rests on its branch.** Sponza -0.02 % (0.12) instead of +1.43: no division, and filling paths that find no cell go on. But beside early roulette and three surfaces it saves only 14 % of the rays in Sponza, 20 in the court and 4 in the lane, and a lookup makes the shader remember more: no gain to be expected where we play, so no stage 2 |
 | Better yardsticks, a and f of "Smaller still" (`yardsticks`) | castleCSF; Jung 2020 | **merged.** They order what we know correctly: `seen` all eight pairs, `swim` five. From now on the gates above mean `seen` where the camera moves |
 
 ## 1. Repairs, small
@@ -38,7 +38,7 @@ save time or show something with Ray Reconstruction. Every gate that says `swim`
 | 1.6 | **round things in the sun lose their faceted shadow edge** | Hanika, *Ray Tracing Gems II*, ch. 4: the shadow ray starts on the rounded surface. The test "is the light above the triangle" must go as well, or nothing changes; both path tracers get it | step at the edge of the test ball below 0.02 of its brightness (0.08 today, calculated); flat things stay the same to the bit |
 | 1.7 | **light shines through umbrellas and cloth** | *Alan Wake 2* (idea), for thin sheets only: a share per material in the glTF file (`extras`, like porosity), no thickness | the undersides of the hung umbrellas about a third brighter, in the cloth's colour; all renderers agree with the CPU reference; other materials the same to the bit |
 
-1.1 goes first: every finished path tracer whose makers have told how it works follows one or two bounces and reads the rest from such a cache (007 First Light: 24.2 to
+1.1 was to go first (it now rests, see 0): every finished path tracer whose makers have told how it works follows one or two bounces and reads the rest from such a cache (007 First Light: 24.2 to
 8.3 ms on their card). Cyberpunk 2077's is built like ours: 4 % of the paths fill it, two surfaces longer than the others, and end in it. Two refinements after that: a cell that also holds
 the start of the ray is not read (007), and a path ends when the noise it has gathered asks for it, not always at the same surface (Dittebrandt 2025, ch. 7).
 

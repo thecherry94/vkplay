@@ -310,8 +310,8 @@ std::string accel_opacity_problem(const AccelPlan& plan, const OpacityMaps& maps
             const AccelPart& part = plan.meshes[m].parts[g];
             const void* next = blas[m].geometries[g].geometry.triangles.pNext;
             const auto bad = [&](const char* what) { return std::format("mesh {} part {}: {}", m, g, what); };
-            if (part.opaque || plan.meshes[m].bends) {
-                if (next) return bad("opacity maps on a solid part, or on one that bends");
+            if (part.opaque || part.pane || plan.meshes[m].bends) {
+                if (next) return bad("opacity maps on a solid part, on a pane, or on one that bends");
                 continue;
             }
             if (next != &blas[m].opacity[g]) return bad("the opacity maps are not attached");

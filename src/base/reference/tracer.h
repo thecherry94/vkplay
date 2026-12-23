@@ -31,6 +31,8 @@ enum class Mistake {
     HolesFilled,
     RoughnessNotSquared,
     SixteenBounces,           // not a mistake but the limit planned for the GPU
+    PaneOfOneFace,            // thin glass mirrors as little as one face of it
+    PanesBlockTheSun,
     Count,
 };
 const char* mistake_name(Mistake mistake);

@@ -8,7 +8,13 @@ Marks: **[V]** verified: read in the source named by its number (list at the end
 Stage A1 and A2 are built (book: 05-real-time/06-choosing-lamps.md). Stage B is **not**, on purpose: before starting we measured what perfect light would
 bring, with the renderer on the CPU, our denoiser and a moving camera. 8 lamp samples per pixel instead of 1 change nothing (swim 2.56 to 2.54 in the
 passage, 2.74 to 2.73 in the night lane). 8 bounce paths take off 15 and 2 %, 32 of everything 24 % in the passage. Reservoirs cannot be better than
-that, and cost about 1 ms. Look at this plan again when one of these is true:
+that, and cost about 1 ms.
+
+**Corrected on 2026-12-23** (book, 05-real-time/06): that was judged by swim against a truth, which mostly counts what sticks to the wall. As noise alone, seen by an eye that
+follows the wall, 8 lamps still bring nothing, but 8 bounce paths take off 20 % in the passage, and 43 % once the sun's soft edge is calm too. So bounced light would be worth
+it for our own filter; with Ray Reconstruction a viewer sees no crawling any more.
+
+Look at this plan again when one of these is true:
 - lamps move, switch or are thousands of small bright ones, so that eight candidates from the table no longer find the right one;
 - paths get more bounces, or a scene is lit mostly by bounced light;
 - Ray Reconstruction gains more from calmer light than our filter. **Not measured**; it needs the GPU;

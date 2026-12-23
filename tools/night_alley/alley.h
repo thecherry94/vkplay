@@ -118,7 +118,9 @@ struct House {
 };
 void house(const char* name, const House& h);
 enum class Pane { Dark, Curtain, Paper, Blind, Lamp };
-void window(const glm::mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill = true);
+// clear: real glass, and behind it a niche with things on the sill, in which the lit
+// picture hangs. Otherwise the glass is a dark plate, and the picture hangs on it.
+void window(const glm::mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill = true, bool clear = false);
 
 // What moves, only in night_alley_moving.gltf (wind.cpp). Each thing hangs from
 // or turns about its own origin.

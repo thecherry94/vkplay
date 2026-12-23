@@ -16,6 +16,7 @@ import eye              # noqa: E402
 import films            # noqa: E402
 import follow           # noqa: E402
 import make_diagrams    # noqa: E402
+import noise as noises  # noqa: E402
 
 FRAMES, HEIGHT, WIDTH = 60, 96, 192
 TIME = np.arange(FRAMES)[:, None, None] / eye.FRAMES_PER_SECOND
@@ -149,13 +150,35 @@ def what_sticks_to_a_wall_is_still():
     return share > 0.5 and sticks < 0.03 * creeps and at_rest > 20 * sticks
 
 
+def noise_needs_no_truth():
+    """Films with different random numbers, and nobody says what is right: the noise of one film comes out."""
+    truth = wall(120)
+    truth[:, :, 60:] = 60
+    films = np.stack([eye.light_of(truth + noise(3, seed)) for seed in range(1, 5)])
+    known = np.mean([eye.one_number(eye.wrong_changes(film, eye.light_of(truth))) for film in films])
+    still, far = [(0, 0, 0, 0, 0)] * FRAMES, np.full((HEIGHT, WIDTH), 3.0)
+    lens = math.degrees(2 * math.atan(HEIGHT / noises.SCREEN_HEIGHT * math.tan(math.radians(30))))     # one pixel is one on the screen, as above
+    where, in_view = noises.seen(films, still, far, lens)
+    told = [eye.one_number(w, in_view) for w in where]
+    print(f"    noise that reads {known:.2f} against the truth reads {', '.join(f'{t:.2f}' for t in told)} without it")
+    return len(told) == 3 and all(abs(t / known - 1) < 0.1 for t in told)
+
+
+def a_long_lens_follows_too():
+    """Places in the world and pixels fit together, through a lens of 11 degrees as well."""
+    ahead = np.array([[[0.1, 0.0, -2.0]]])
+    x, y, _ = follow.seen_at((0, 0, 0, 0, 0), ahead, 90, 160, 11)
+    back = follow.points((0, 0, 0, 0, 0), np.full((90, 160), 2.0), 11)
+    return math.isclose(x.item(), 79.5 + 0.05 * 45 / math.tan(math.radians(5.5))) and abs(np.degrees(np.arctan2(back[0, 80, 1], -back[0, 80, 2])) - 5.44) < 0.01
+
+
 CHECKS = [nothing_moves, just_visible_is_one, slow_beats_fast, dark_wall_shows_more, bright_wall_shows_more, map_shows_where, curve_is_the_published_one, camera_is_the_renderers,
-          what_sticks_to_a_wall_is_still]
+          what_sticks_to_a_wall_is_still, noise_needs_no_truth, a_long_lens_follows_too]
 
 
 # ---- Mistakes on purpose: each must fail a check -----------------------------------
 # Number: what, in which module, what stands there instead.
-by_size, by_speed, wave_heights, forward = eye.by_size, eye.by_speed, eye.wave_heights, follow.forward
+by_size, by_speed, wave_heights, forward, tall = eye.by_size, eye.by_speed, eye.wave_heights, follow.forward, follow.tall
 MISTAKES = {
     270: ("all speeds weigh the same", eye, {"by_speed": lambda hertz, light: (1.0, 0.0)}),
     271: ("all sizes weigh the same", eye, {"by_size": lambda cycles, light: (100 + 0 * cycles, 100 + 0 * cycles)}),
@@ -165,6 +188,8 @@ MISTAKES = {
     275: ("sizes in waves per pixel, not per degree", eye, {"PIXELS_PER_DEGREE": 1.0}),
     276: ("the eye does not follow", follow, {"follow": lambda films, poses, distances: (films, np.ones(distances.shape, bool))}),
     277: ("yaw turned the wrong way", follow, {"forward": lambda yaw, pitch: forward(-yaw, pitch)}),
+    290: ("two films differ by the noise of both, taken for that of one", noises, {"apart": lambda films: (films[0] - film for film in films[1:])}),
+    291: ("every lens taken for one of 60 degrees", follow, {"tall": lambda fov: tall(60)}),
 }
 
 

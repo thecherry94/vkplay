@@ -40,7 +40,7 @@ PASSES = ("gbuffer", "guides", "paths", "denoise", "compose", "upscale", "rings"
 def vkplay(tree, scene, camera, size, settings, *more):
     """Runs it on one of our scenes. Stops this program if it fails."""
     models = tree / "assets" / "models"
-    exe = next((e for e in (tree / "build/release/vkplay.exe", tree / "build/release/vkplay") if e.exists()), None)
+    exe = next((e for e in (tree / "build/release/vkplay.exe", tree / "build/linux-release/vkplay") if e.exists()), None)
     if exe is None:
         sys.exit(f"no release build in {tree}")
     if scene == "court":

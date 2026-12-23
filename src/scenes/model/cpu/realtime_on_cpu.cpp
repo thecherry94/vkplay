@@ -40,6 +40,8 @@
 //     --late N              how much is missing in the last picture of a change of light over 15 frames? Against
 //                           N paths per pixel with the same random numbers then and now. The camera has to stand still
 //     --late-at-most P      fail if it is more than P per cent of all changes together
+//     --film <folder>       writes those N pictures of both films, and what is needed to follow a wall through
+//                           them. tools/films/noise.py then tells how much of the noise an eye sees, and where
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -71,13 +73,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
 ENTRY(cs_gbuffer);
+ENTRY(cs_find_panes);
+ENTRY(cs_panes);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
 ENTRY(cs_first_mirrors);
@@ -86,6 +92,11 @@ ENTRY(cs_compose);
 #undef ENTRY
 
 namespace {
+
+// Deliberate mistakes (--set break=N) of --film.
+constexpr uint32_t kFilmOfTheStart = 292,       // distances of the first picture, not of the one in the middle
+                   kFilmStraightAhead = 293,    // distances along the viewing direction, not from the camera
+                   kFilmStandsStill = 294;      // nobody notes that the camera moves
 
 // Of the modules every shader here imports.
 struct ImportedGlobals {
@@ -128,6 +139,9 @@ public:
         hdr = half;
         diffuse_light = specular_light = lost_light = whole_light = shadow_way = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
+        pane = half;
+        panes_ = model_has_panes(scene.data);
+        pane_shapes_ = pane_shapes(scene.data);
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
@@ -144,6 +158,7 @@ public:
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
+        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, s.paths.mistake);
         draw_gbuffer(pose, before, since_cut, s);
         ++drawn_;
         std::swap(mirror_place, past_mirror_place);
@@ -153,10 +168,10 @@ public:
         CpuDenoiser::Result r = {&diffuse_light, &specular_light, &sun_visibility, &diffuse_light};
         if (s.denoise && !s.add_up) {
             r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light, .sun = &sun_visibility,
-                                   .now = {.frame = drawn_, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors,
+                                   .now = {.frame = drawn_, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors, .panes = panes_,
                                            .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
                                    .things_move = moves(),
-                                   .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
+                                   .mirror_place = s.paths.mirrors || panes_ ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
                                    .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
                                    .mirror_came = &mirror_came}, s.denoiser);
         }
@@ -167,8 +182,8 @@ public:
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
         if (s.paths.moving_shadows && travels()) {
-            shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .diffuse = r.diffuse, .specular = r.specular,
-                           .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0}}, hdr, s.shadows);
+            shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .pane = &pane, .diffuse = r.diffuse, .specular = r.specular,
+                           .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0, .panes = panes_}}, hdr, s.shadows);
         }
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
@@ -206,8 +221,21 @@ public:
     }
 
     const CpuImage& depth() const { return gbuffer_.depth; }
+    // Of what draw() has drawn last: metres from the camera, as tools/films/follow.py wants them.
+    std::vector<float> distances(uint32_t mistake) const
+    {
+        std::vector<float> out;
+        for (size_t i = 0; i < gbuffer_.depth.pixels.size(); ++i) {
+            const glm::vec2 at = (glm::vec2(i % extent_.width, i / extent_.width) + 0.5f) / glm::vec2(extent_.width, extent_.height) * 2.0f - 1.0f;
+            const glm::vec3 ray = glm::vec3(view_.forward) + at.x * glm::vec3(view_.right) + at.y * glm::vec3(view_.down);
+            const float depth = gbuffer_.depth.pixels[i].x;     // near plane / distance ahead; 0: sky
+            out.push_back(depth > 0 ? (mistake == kFilmStraightAhead ? 1 : glm::length(ray)) * view_.camera.w / depth : kSkyDistance);
+        }
+        return out;
+    }
+
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way, pane;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
     uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
@@ -296,7 +324,9 @@ private:
     {
         RealtimeSettings s = settings.paths;
         if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
+        s.panes = panes_;
         s = realtime_settings_checked(s, extent_);
+        if (panes_) s.features |= kPanesInShader;
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.later_candidates != 1) s.features &= ~uint32_t{kOneLamp};
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
@@ -311,7 +341,10 @@ private:
             .ways = ways(),
         };
         frame_.paths.lights.candidates = s.light_candidates;
-        for (const CpuEntry entry : {cs_paths, cs_mirrors}) cpu_dispatch(entry, extent_, [&](const auto& go) {
+        std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
+        std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
+        if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
+        for (const CpuEntry entry : passes) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {}, my_rays = 0;
             CpuScene my_scene = cpu_scene_;
@@ -319,23 +352,24 @@ private:
             mine.paths.counters = reinterpret_cast<VkDeviceAddress>(counters);
             const struct {
                 const RealtimeFrame* frame;
-                uint32_t first_row, row_count;
-            } push = {&mine, 0, extent_.height};
+                uint32_t first_row, row_count, first_column, column_count;
+            } push = {&mine, 0, extent_.height, 0, extent_.width};
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_light, *shadow_way, *whole_light, *moved;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane, *lost_light, *shadow_way, *whole_light, *moved;
+                const PaneSheets* sheets;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
-                         0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
+                         &scene_.pane_sheets, 0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way, &pane}) image->store();
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
@@ -347,11 +381,11 @@ private:
         } push = {&frame_, 0};
         struct {
             const void* push;
-            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *levels, *levels_read;
+            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *pane, *levels, *levels_read;
             void* sampler;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &mirror_levels_, &mirror_levels_, nullptr,
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &mirror_levels_, &mirror_levels_, nullptr,
                      CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
         for (; push.level < 6; ++push.level) {
             const auto shader = push.level == 0 ? cs_first_mirrors : cs_shrink_mirrors;
@@ -371,6 +405,8 @@ private:
         bool rings_missing;
     } last_ = {};               // what draw() was asked for
     CpuImage mirror_levels_;
+    bool panes_ = false;        // there is thin glass
+    std::vector<PaneShape> pane_shapes_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     CpuMovingShadows shadows_;
@@ -480,6 +516,27 @@ private:
     std::vector<glm::dvec3> before_, blocks_before_;
 };
 
+// What --film writes besides the pictures: how they were made, where the camera was
+// in each, and how far away everything is in the middle one.
+bool write_film_notes(const std::filesystem::path& folder, const std::vector<CameraPose>& poses, uint32_t first, double exposure,
+                      const std::vector<float>& distances, VkExtent2D extent)
+{
+    char line[200];
+    std::snprintf(line, sizeof line, "fov %.9g\nexposure %.9g\n", static_cast<double>(poses[0].fov_y), exposure);
+    std::string text = line;
+    for (size_t i = 0; i < poses.size(); ++i) {
+        const CameraPose& p = poses[i];
+        std::snprintf(line, sizeof line, "%zu %.9g %.9g %.9g %.9g %.9g\n", first + i, static_cast<double>(p.position.x), static_cast<double>(p.position.y),
+                      static_cast<double>(p.position.z), static_cast<double>(p.yaw), static_cast<double>(p.pitch));
+        text += line;
+    }
+    std::ofstream file(folder / "film.txt", std::ios::binary);
+    file << text;
+    FloatImage image = {extent.width, extent.height, {}};
+    for (const float d : distances) image.rgb.insert(image.rgb.end(), {d, d, d});
+    return file.flush().good() && write_pfm(folder / "distance.pfm", image);
+}
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -517,7 +574,7 @@ int main(int argc, char** argv)
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0, late_paths = 0;
     double at_most = 0, mean_within = 0, swim_at_most = 0, late_at_most = 0;
     bool exact = false;
-    std::string truth_file, out, out_before, environment_file, mask_file, mean_file;
+    std::string truth_file, out, out_before, environment_file, mask_file, mean_file, film;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         char name[32] = {}, end = 0;
@@ -539,6 +596,7 @@ int main(int argc, char** argv)
         else if (option == "--mean") mean_file = value;
         else if (option == "--late") late_paths = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 4096));
         else if (option == "--late-at-most") late_at_most = std::atof(value.c_str());
+        else if (option == "--film") film = value;
         else if (option == "--swim-at-most") swim_at_most = std::atof(value.c_str());
         else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
@@ -550,6 +608,9 @@ int main(int argc, char** argv)
         else if (option == "--exact") exact = value == "1";
         else return usage("unknown option");
     }
+    if (!film.empty() && noisy == 0) return usage("--film writes the pictures that --noise looks at");
+    noisy = std::min(noisy, frames);
+    if (std::error_code failed; !film.empty() && !std::filesystem::create_directories(film, failed) && failed) return usage("no such folder can be made");
     static Scene scene;
     EnvironmentData environment;
     const bool night = set["night"] != 0 && environment_file.empty();
@@ -615,6 +676,8 @@ int main(int argc, char** argv)
     if (late_paths > 0) many = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     LateLight late;
     std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
+    std::vector<CameraPose> film_poses;
+    std::vector<float> film_distances;
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -640,6 +703,15 @@ int main(int argc, char** argv)
             mask[i] = mask[i] || (way > 0 && way < 50000 && glm::vec3(renderer.mirror_came.pixels[i]) != glm::vec3(0));
         }
         if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
+        if (!film.empty() && frame + noisy >= frames) {
+            for (const auto& [name, drawn] : {std::pair("a", &renderer), std::pair("b", other.get())}) {
+                char file[32];
+                std::snprintf(file, sizeof file, "%s_%04u.pfm", name, frame);
+                if (!write((std::filesystem::path(film) / file).string(), light_of(*drawn, settings), extent, 0)) return 1;
+            }
+            if (film_poses.size() == (count("break") == kFilmOfTheStart ? 0 : noisy / 2)) film_distances = renderer.distances(count("break"));
+            film_poses.push_back(count("break") == kFilmStandsStill ? start : pose);
+        }
         before = pose;
     }
     const std::vector<glm::dvec3> picture = light_of(renderer, settings);
@@ -663,6 +735,7 @@ int main(int argc, char** argv)
         std::printf("light %s: %.0f %% of all changes are missing\n", in_time ? "in time" : "LATE", 100 * missing);
         if (!in_time) return 1;
     }
+    if (!film.empty() && !write_film_notes(film, film_poses, frames - noisy, set["exposure"], film_distances, extent)) return 1;
     if (swim_at_most > 0) {
         const bool calm = noise.changes > 0 && std::sqrt(noise.swim / noise.changes) <= swim_at_most;
         std::printf("picture %s\n", calm ? "calm" : "RESTLESS");

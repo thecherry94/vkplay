@@ -13,6 +13,10 @@
 //   sphere   closed, radius 1, glowing, grey, seen from inside
 //   squares  two 1 m squares facing each other 1 m apart, both glowing
 //   mirror   a smooth metal on the ground in front of a board of four colours
+//   panes    thin glass, five times, 100 m apart so that nothing knows of the
+//            others: between sun and ground, one and two before a glowing wall,
+//            alone in the air, between a lamp and the ground; and, without such
+//            an answer, close between a large lamp and rough metal
 // Small mixtures, for comparing two path tracers:
 //   corner   a white box between a red and a green wall: light that bounced
 //   sheet    a sheet with holes, seen from below; a wall with a normal map;
@@ -27,6 +31,8 @@
 //            turn away: three metals from smooth to rough
 //   lamps    an open room lit by small lamps of every awkward kind: strong and
 //            weak, scaled, mirrored, with a picture, with holes
+//   glass    a room with panes: tinted, clear, two in a row, one with a picture,
+//            a rough one, a hood of glass over a lamp
 // Not for the reference, but for paths that read coarser textures after a bounce:
 //   mosaic   floor and wall of small tiles, half of them metal, from textures
 //            of 1024 texels a side; plain walls that show what the tiles
@@ -89,11 +95,13 @@ struct Look {
     vec3 emission = vec3(0.0f);
     int base_texture = -1, metal_rough_texture = -1, normal_texture = -1, emission_texture = -1;
     bool masked = false;
+    float pane = 0.0f;                      // thin glass: its index of refraction
 };
 
 struct File {
     std::vector<uint8_t> bin;
     std::string views, accessors, meshes, nodes, materials, images, textures;
+    bool has_panes = false;
     int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0;
 
     static void next(std::string& list, const std::string& item) { list += (list.empty() ? "\n    " : ",\n    ") + item; }
@@ -131,6 +139,11 @@ struct File {
             const vec3 e = look.emission / most;
             text += std::format(", \"emissiveFactor\": [{}, {}, {}], \"extensions\": {{\"KHR_materials_emissive_strength\": "
                                 "{{\"emissiveStrength\": {}}}}}", e.r, e.g, e.b, most);
+        }
+        if (look.pane > 0.0f) {
+            has_panes = true;
+            text += std::format(", \"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, "
+                                "\"KHR_materials_ior\": {{\"ior\": {}}}}}", look.pane);
         }
         next(materials, text + "}");
         return material_count++;
@@ -180,7 +193,8 @@ struct File {
         std::string scene_nodes;
         for (int i = 0; i < mesh_count; ++i) scene_nodes += (i ? ", " : "") + std::to_string(i);
         std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_reference_scenes\"},\n"
-                           "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"],\n"
+                           "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"" +
+                           std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + "],\n"
                            "  \"scene\": 0,\n  \"scenes\": [{\"nodes\": [" + scene_nodes + "]}],\n";
         const auto list = [&json](const char* name, const std::string& items) {
             if (!items.empty()) json += std::format("  \"{}\": [{}\n  ],\n", name, items);
@@ -552,6 +566,49 @@ File make_lamps()
     return f;
 }
 
+// Must match add_pane_probes in src/base/reference/exact.cpp.
+File make_panes()
+{
+    File f;
+    const vec3 tint = {0.9f, 0.6f, 0.3f};
+    f.add(sheet({-1, 0, 1}, {2, 0, 0}, {0, 0, -2}), {.base = {0.5f, 0.4f, 0.3f}}, "ground in the sun");
+    f.add(sheet({-3, 1, 3}, {6, 0, 0}, {0, 0, -6}), {.base = tint, .roughness = 0.0f, .pane = 1.5f}, "pane above it");
+    f.add(sheet({98, -2, -2}, {4, 0, 0}, {0, 4, 0}), {.base = vec3(0), .metallic = 1.0f, .emission = {2, 1, 0.5f}}, "glowing wall");
+    f.add(sheet({98, -2, -1}, {4, 0, 0}, {0, 4, 0}), {.roughness = 0.0f, .pane = 1.5f}, "pane before it");
+    f.add(sheet({98, -2, -0.9f}, {2, 0, 0}, {0, 4, 0}), {.roughness = 0.0f, .pane = 1.8f}, "second pane");
+    f.add(sheet({199, -1, 0}, {2, 0, 0}, {0, 2, 0}), {.base = tint, .roughness = 0.0f, .pane = 1.33f}, "pane alone");
+    f.add(sheet({299.5f, 0, 0.5f}, {1, 0, 0}, {0, 0, -1}), {.base = {0.5f, 0.4f, 0.3f}}, "ground below a lamp");
+    f.add(sheet({298, 1, 2}, {4, 0, 0}, {0, 0, -4}), {.base = tint, .roughness = 0.0f, .pane = 1.5f}, "pane below the lamp");
+    f.add(sheet({299.5f, 2, 0.5f}, {1, 0, 0}, {0, 0, -1}), {.base = vec3(0), .metallic = 1.0f, .emission = {8, 6, 4}}, "lamp");
+    f.add(sheet({399.5f, 0, 0.5f}, {1, 0, 0}, {0, 0, -2}), {.base = {0.9f, 0.8f, 0.6f}, .metallic = 1.0f, .roughness = 0.3f}, "metal below a lamp");
+    f.add(sheet({399.5f, 0.3f, 0.5f}, {1, 0, 0}, {0, 0, -2}), {.roughness = 0.0f, .pane = 1.5f}, "pane close above it");
+    f.add(sheet({399.5f, 0.5f, 0.5f}, {1, 0, 0}, {0, 0, -2}), {.base = vec3(0), .metallic = 1.0f, .emission = {3, 2, 1}}, "large lamp");
+    return f;
+}
+
+File make_glass()
+{
+    // Not quite smooth: the sun in a smooth pane is a patch of light on a wall
+    // that paths hardly ever find, and then with enormous weight. Smooth ones
+    // are in `panes`.
+    File f;
+    const glm::u8vec4 colours[4] = {{235, 60, 40, 255}, {40, 160, 90, 255}, {60, 90, 230, 255}, {250, 220, 120, 255}};
+    const int picture = f.texture(4, true, [&](int x, int y) { return colours[(x + 2 * y) % 4]; });
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), {.base = vec3(0.7f), .roughness = 0.8f}, "floor");
+    f.add(sheet({-1.6f, 0, -1.6f}, {3.2f, 0, 0}, {0, 2, 0}), {.base = {0.8f, 0.75f, 0.65f}}, "back wall");
+    f.add(sheet({-1.6f, 0, 1.6f}, {0, 0, -3.2f}, {0, 2, 0}), {.base = {0.35f, 0.5f, 0.75f}, .roughness = 0.35f}, "blue wall");
+    f.add(box({-0.75f, 0.3f, -0.8f}, vec3(0.6f), 30.0f), {.base = {0.95f, 0.8f, 0.5f}, .metallic = 1.0f, .roughness = 0.25f}, "metal box");
+    f.add(box({0.6f, 0.35f, -0.9f}, vec3(0.7f), 15.0f), {.base = {0.8f, 0.25f, 0.2f}, .roughness = 0.6f}, "red box");
+    f.add(sheet({-1.3f, 0.05f, -0.2f}, {1.05f, 0, 0.35f}, {0, 1.2f, 0}), {.base = {0.95f, 0.7f, 0.35f}, .roughness = 0.2f, .pane = 1.5f}, "amber pane");
+    f.add(sheet({0.15f, 0.02f, -0.3f}, {1.0f, 0, 0}, {0, 1.0f, 0}), {.roughness = 0.2f, .pane = 1.5f}, "clear pane");
+    f.add(sheet({0.15f, 0.02f, -0.25f}, {1.0f, 0, 0}, {0, 1.0f, 0}), {.base = vec3(0.95f), .roughness = 0.2f, .pane = 1.9f}, "second pane");
+    f.add(sheet({-1.0f, 1.7f, 1.0f}, {1.6f, 0, 0}, {0, 0.1f, -1.6f}), {.roughness = 0.2f, .base_texture = picture, .pane = 1.5f}, "pane with a picture");
+    f.add(sheet({0.75f, 0.02f, 0.9f}, {0.75f, 0, -0.5f}, {0.1f, 0.6f, 0.15f}), {.base = {0.7f, 0.9f, 0.85f}, .roughness = 0.3f, .pane = 1.5f}, "rough pane");
+    f.add(box({-0.35f, 0.12f, 0.75f}, {0.1f, 0.2f, 0.1f}, 15.0f), {.base = vec3(0.3f), .emission = {14, 8, 4}}, "lamp");
+    f.add(box({-0.35f, 0.21f, 0.75f}, {0.3f, 0.4f, 0.3f}, 15.0f), {.base = {0.9f, 0.95f, 1.0f}, .roughness = 0.2f, .pane = 1.5f}, "hood over it");
+    return f;
+}
+
 // Black, so that nothing is seen but what the surface mirrors.
 File make_water()
 {
@@ -613,7 +670,8 @@ int main(int argc, char** argv)
                     make_blocks(rough).write(dir / "rough.gltf") && make_panel().write(dir / "panel.gltf") &&
                     make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
-                    make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf");
+                    make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
+                    make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf");
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;

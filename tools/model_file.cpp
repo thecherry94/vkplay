@@ -72,6 +72,10 @@ void ModelFile::material(const Material& m)
                          "{{\"emissiveStrength\": {:.4g}}}}}, ",
                          factor.x, factor.y, factor.z, strength);
     }
+    if (m.pane > 0) {
+        s += std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}}}, ", m.pane);
+        has_panes = true;
+    }
     if (m.light) s += std::format("\"emissiveTexture\": {{\"index\": {}}}, ", texture(m.light));
     if (m.normal) s += std::format("\"normalTexture\": {{\"index\": {}, \"scale\": {:.4g}}}, ", texture(m.normal), m.normal_scale);
     if (m.orm) s += std::format("\"occlusionTexture\": {{\"index\": {}}}, ", texture(m.orm));
@@ -290,12 +294,12 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
     const auto optional = [&](const char* what, const std::string& text, size_t length) { return length ? std::format("  \"{}\": [{}\n  ],\n", what, part(text, length)) : ""; };
     return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
-        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
+        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
         "{}{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
-        generator, roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), part(images, e.images),
+        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), part(images, e.images),
         part(textures, e.textures), part(meshes, e.meshes), part(accessors, e.accessors), part(views, e.views), buffers);
 }
 

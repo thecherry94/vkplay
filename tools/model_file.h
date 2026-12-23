@@ -24,6 +24,7 @@ struct Material {
     glm::vec3 emissive = glm::vec3(0);  // factor times strength
     const char* light = nullptr;        // emissive picture
     bool both_sides = false, holes = false;
+    float pane = 0;                     // thin glass: its index of refraction; color is the tint
 };
 
 struct Part {
@@ -71,6 +72,7 @@ struct ModelFile {
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;
+    bool has_panes = false;
     // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;

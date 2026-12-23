@@ -96,7 +96,8 @@ ModelData street()
     add_box(data, {0, 2.2f, 0}, {0.3f, 7, 6});                  // above them and the door,
     for (const float z : {0.0f, 3.0f, 4.6f, 5.6f}) add_box(data, {0, 0, z}, {0.3f, 7, z + 0.4f});       // and between
     add_box(data, {0, 0, 3.4f}, {0.3f, 0.9f, 4.6f});
-    add(data, {0.15f, 0.9f, 3.4f}, {0, 1.3f, 0}, {0, 0, 1.2f}); // the pane
+    add(data, {0.15f, 0.9f, 3.4f}, {0, 1.3f, 0}, {0, 0, 1.2f});
+    data.materials.back().pane = 1.5f;                          // light gets through it, rain does not
     for (const float z : {0.0f, 5.8f}) add_box(data, {0, 0, z}, {4, 7, z + 0.2f});
     add_box(data, {3.8f, 0, 0}, {4, 7, 6});
     add(data, {0, 2.6f, 0}, {4, 0, 0}, {0, 0, 6});              // the ceiling
@@ -217,8 +218,8 @@ int main(int argc, char** argv)
             std::printf("%-20s %.2f, with roofs only %.2f\n", what, blown_in(map, at, -0.5f), blown_in(roofs, at, -0.5f));
             CHECK(blown_in(map, at, -0.5f) == 0 && blown_in(roofs, at, -0.5f) > 0.2f);
         }
-        for (const float x : {-1.22f, -1.3f, -1.4f, -1.5f}) {
-            const glm::vec3 at(x, 0.02f, -3);
+        for (const float x : {-1.25f, -1.3f, -1.4f, -1.5f}) {
+            const glm::vec3 at(x, 0.02f, -2.5f);               // where no lantern hangs, below which it would be drier
             std::printf("under the canopy at %.2f %.2f, with roofs only %.2f\n", x, blown_in(map, at), blown_in(roofs, at));
             CHECK(std::abs(blown_in(map, at) - blown_in(roofs, at)) < 0.1f && !open_to_sky(map, at));
         }

@@ -19,6 +19,7 @@ import sun_ray;         // leaving_offset
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 1024, kDeformingHits = 2048;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
+static const uint kPanesInShader = 16384;   // likewise: there is thin glass
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.
@@ -66,11 +67,14 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
 
     for (uint i = 0; i <= bounces; ++i) {
         Hit hit = {};
-        bool too_many;
-        if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, too_many);
-        else hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, too_many);
-        gave_up += too_many ? 1 : 0;
-        if (!hit.found && !too_many && f->sun_light.w > 0) {
+        Way way = {float3(1), false, false};
+        if (has(f, kPanesInShader)) {
+            hit = next_thing(f->scene, i == 0, origin, i == 0 ? ray : direction, i == 0 ? f->view.camera.w : 0, f->options.w == 0, mistake, random, way);
+            through *= way.through;
+        } else if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, way.lost);
+        else hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, way.lost);
+        gave_up += way.lost ? 1 : 0;
+        if (!hit.found && !way.lost && f->sun_light.w > 0) {
             float weight = 1;
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
             light += through * surroundings(*f, direction) * weight;
@@ -84,8 +88,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         } else {
             p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
         }
-        rain_on(p, f->rain, direction, 0, has(f, kWetInShader));
-        if (f->options.w != 0) {
+        if (!way.mirrored) rain_on(p, f->rain, direction, 0, has(f, kWetInShader));     // panes stay dry
+        if (f->options.w != 0 || way.mirrored) {
             p.surface.base_color = 1;
             p.surface.metallic = 1;
             p.emission = 0;

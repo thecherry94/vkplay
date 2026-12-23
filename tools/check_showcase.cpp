@@ -79,7 +79,7 @@ bool damage(ModelData& m, const std::string& what)
 {
     if (what == "leak") {   // the largest flat body: a wall or the ground is gone
         const auto size = [&](const Instance& i) { return glm::length(m.primitives[i.primitive].max - m.primitives[i.primitive].min); };
-        m.instances.erase(std::max_element(m.instances.begin(), m.instances.end(), [&](const Instance& a, const Instance& b) { return size(a) < size(b); }));
+        take_away(m, *std::max_element(m.instances.begin(), m.instances.end(), [&](const Instance& a, const Instance& b) { return size(a) < size(b); }));
     } else if (what == "crack") {   // the back wall 35 cm further back, a slit of 5 cm at its ends
         for (Instance& i : m.instances) {
             const Primitive& p = m.primitives[i.primitive];

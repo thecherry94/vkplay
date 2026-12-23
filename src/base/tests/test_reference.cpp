@@ -182,7 +182,7 @@ static void test_tree(const std::filesystem::path& dir)
                 CHECK(!"the tree finds what is there");
                 break;
             }
-            if (backs) CHECK(is_blocked(scene, from, d, {}) == (slow.triangle != kNothing));
+            if (backs) CHECK((light_through(scene, from, d, {}) == dvec3(0.0)) == (slow.triangle != kNothing));
             hits += slow.triangle != kNothing;
         }
         CHECK(hits > 600);
