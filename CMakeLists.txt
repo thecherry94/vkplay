@@ -312,7 +312,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/test_book.py)
     add_test(NAME book_builds
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/build_book.py --out ${TEST_OUT}/book)
-    set_tests_properties(book_converter book_builds PROPERTIES TIMEOUT 60)
+    # They take seconds, but over a minute where a container reads them from a Windows folder.
+    set_tests_properties(book_converter book_builds PROPERTIES TIMEOUT 300)
 else()
     message(STATUS "no Python 3.9 or newer: the tests book_converter and book_builds are left out")
 endif()
