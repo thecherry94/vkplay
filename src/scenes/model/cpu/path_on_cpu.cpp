@@ -79,7 +79,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 0.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();

@@ -278,7 +278,7 @@ private:
     bool rain_failed_ = false;
     // Which of the two when it rains: --set streaks, rings. 2: rings always as
     // a matter of the surfaces, as the reference has them.
-    int rings_ = 0;
+    int rings_ = 1;
     bool streaks_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;

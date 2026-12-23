@@ -1362,6 +1362,45 @@ def rain_walk():
     return d
 
 
+def ring_shift():
+    """From the side: tilted water shows a lamp that level water shows
+    somewhere else (find in rings_after.slang)."""
+    d = Drawing(250)
+    scale, left, water = 112.0, 14, 158
+    x, y = lambda m: left + m * scale, lambda m: water - m * scale
+    eye, ring, slope, away = (0.0, 1.15), 1.6, -0.15, 2.0       # metres; the slope of the water in the ring
+    length = math.hypot(ring - eye[0], eye[1])
+    way = ((ring - eye[0]) / length, -eye[1] / length)
+    normal = (-slope / math.hypot(slope, 1), 1 / math.hypot(slope, 1))
+    turn = 2 * (way[0] * normal[0] + way[1] * normal[1])
+    towards = (way[0] - turn * normal[0], way[1] - turn * normal[1])
+    lamp = (ring + away * towards[0], away * towards[1])
+    image = (lamp[0], -lamp[1])
+    found = eye[0] + (image[0] - eye[0]) * eye[1] / (eye[1] - image[1])
+    d.box(0, water, WIDTH, 250 - water, "wash")
+    d.line(0, water, WIDTH, water)
+    d.line(x(eye[0]), y(eye[1]), x(ring), y(0), "line view")
+    d.arrow(x(ring), y(0), x(lamp[0]) - 9 * towards[0], y(lamp[1]) + 9 * towards[1], "view")
+    d.line(x(eye[0]), y(eye[1]), x(image[0]), y(image[1]), "line thin dash")
+    d.line(x(lamp[0]), y(lamp[1]), x(image[0]), y(image[1]), "line thin dash quiet")
+    tilt = 0.17
+    d.line(x(ring - tilt), y(-slope * tilt), x(ring + tilt), y(slope * tilt))
+    d.arrow(x(ring), y(0), x(ring + 0.32 * normal[0]), y(0.32 * normal[1]), "normal")
+    d.arrow(x(found) - 6, water + 13, x(ring) + 6, water + 13, "light")
+    d.dot(x(eye[0]), y(eye[1]), 5)
+    d.dot(x(lamp[0]), y(lamp[1]), 6, "solid light")
+    d.dot(x(image[0]), y(image[1]), 6, "wash light")
+    d.dot(x(image[0]), y(image[1]), 6, "line light")
+    d.dot(x(found), y(0), 4)
+    d.text(x(eye[0]) + 10, y(eye[1]) + 2, "camera", "small")
+    d.text(x(ring) - 10, water + 19, "ring", "small end")
+    d.text(x(found) + 6, water - 9, "lamp in level water", "small")
+    d.text(x(lamp[0]) + 1, y(lamp[1]) - 13, "lamp", "small middle")
+    d.text(x(image[0]) - 13, y(image[1]) + 14, "its image", "small end")
+    FACTS["ring-shift: the light is fetched from so far away, metres"] = round(found - ring, 2)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1369,7 +1408,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

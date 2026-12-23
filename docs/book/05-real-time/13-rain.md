@@ -29,7 +29,10 @@ the other. Where in the square, and when, follows from the number of the square 
 So the same moment always has the same rain, and nothing can flicker that does not fall.
 
 *What does a drop do to a puddle?* It makes a ring: the water tilts a little, and what it
-mirrors bends. That is part of the surface, so all renderers ask the same function.
+mirrors bends. In the reference path tracer that is part of the surface. In real time the
+puddle is rendered level, as if it did not rain, and the rings are drawn over the finished picture
+like the drops. They need no rays for that: what a tilted piece of water mirrors is nearly always
+in the picture already, a little further on in the same puddle.
 
 {{diagram: diagrams/rain-walk.svg}}
 
@@ -83,6 +86,27 @@ the full wave, because the mean of many such points is right. A pixel of the G-b
 once and would pick any one slope. So the shader compares the wave with how much
 ground the pixel covers. Distant puddles are smooth.
 
+**Rings over a finished puddle.** A mirror image has a place of its own: as deep below the water as
+the thing stands above it, whoever looks. Water that is tilted sees another thing than its
+level neighbours. But the line from the camera to the image of *that* thing goes through the water, too, at
+another place, and there the level picture shows it. So a pixel in a ring works out what it sees,
+and fetches the light from that place.
+
+{{diagram: diagrams/ring-shift.svg}}
+
+For that it must know how far away the thing is. Our paths through [mirrors](08-mirrors.md) know that for each
+pixel, and so does the guide for [Ray Reconstruction](05-ray-reconstruction.md). A pixel takes its own
+distance as a first guess, goes to the place that follows from it, and takes the distance found there for
+the second. More guesses gained next to nothing. As nobody smooths this picture any more, each pixel looks from four
+points and takes the mean.
+
+What is not in the level picture cannot be fetched: things above the edge of the picture, or behind
+somebody who stands in front of the puddle. There the pixel goes half the way, and if that
+does not end on the same water either, it stays level. In the lane's
+puddle 6 % of the looks into rings find nothing. The denoiser's grain in the puddle is fetched along with the
+light. And where nobody knows the distance, without mirrors or with the rasterizer, rings
+are a matter of the surface as in the reference.
+
 **What it leaves out.** Nothing gets wet or dries. Drops do not splash, and do not run down
 walls and glass. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
@@ -101,11 +125,14 @@ the rings.
 
 {{code: src/base/shaders/rain_rings.slang#rings}}
 
-{{code: src/base/shaders/realtime_compose.slang#ring-mirror}}
+{{code: src/base/shaders/rings_after.slang#rings-shift}}
+
+{{code: src/base/shaders/rings_after.slang#rings-look}}
 
 `--set rain=1` is heavy rain, less is less; there is a slider in the panel. `streaks=0` leaves
-out what falls. `rings=1` adds the rings, which are off for now, for the reason below. `time=3`
-holds the clock.
+out what falls, `rings=0` the rings. `rings=2` makes them a matter of the surfaces in real time as well, as they
+were at first. `time=3` holds the clock. The reference path tracer needs that to add up its picture: while
+rings spread, it starts again in every frame, and says so in the log.
 
 ## Checking it
 
@@ -133,39 +160,53 @@ Reconstruction, in ms:
 | every pixel walks | 0.875 | 0.067 | |
 | one walk per direction | 0.235, 0.236 | 0.067 | 15.64, 15.68 |
 
-Rings cost 0.09 ms in the pass that puts the picture together with our own denoiser (0.44 instead of
-0.355); switched off, the question whether there are any costs 0.005 ms.
+The pass "rings" took 0.40 to 0.43 ms in its first version, with either denoiser. GAP: the time of the present one.
 
-**Do the rings stay calm?** With [Ray Reconstruction](05-ray-reconstruction.md), swim in two pairs
-of films at 1280×720, in steps of 255:
+**Are the rings right?** The last picture of a film in which they spread, against the truth of the same
+moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are
+smooth. Error in steps of 255:
 
-| | without rings | with rings |
-|---|---|---|
-| puddle | 0.11 | 0.68 |
-| dry ground | 0.03 | 0.03 |
-| walls | 0.05, 0.06 | 0.05, 0.06 |
-
-Walls and ground do not notice. The puddle moves, as it should, and nothing boils. But the rings
-are late: after a quarter of a second 47 % of the old picture is still there, and the fine waves smear
-into soft ripples. With our own denoiser it is the other way round. Its rings are
-sharp, but coarse. The last picture of a film against the truth of the same moment:
-
-| Error | without rings | first version | now |
+| | no rings | part of the surface, our denoiser | over the finished picture |
 |---|---|---|---|
-| a pond in a test scene | 1.7 | 3.9 | 2.2 |
-| puddle that mirrors lamps, magnified | 18.8 | 32.2 | 25.5 |
-| puddle that mirrors a neon sign, magnified | 16.8 | 28.9 | 25.5 |
+| a pond in a test scene, whole picture | 8.8 | 4.8 | 3.4 |
+| the lane's puddle, only pixels in rings | 35.8 | 29.3 | 21.2 |
+
+A truth with one point per pixel is 20.1 off in the lane, so little is left to gain.
 
 {{figure: figures/05-rings.png}}
 
     realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.1,1.15,4.9,0,-22 --fov 20 --size 640x360
-        --frames 24 --truth 128 --environment assets/models/night_alley/night_sky.hdr
-        --set sun_strength=0 --set exposure=1.5 --set light_regions=1 --set rt_light_candidates=4
-        --set rain=1 --set rings=1 --set streaks=0
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.5
+        --set light_regions=1 --set rt_light_candidates=4 --set rain=1 --set streaks=0
+    above:   --frames 24 --set rings=2
+    middle:  --frames 128 --set rings=2 --set rt_sum=1 --set time=0.3833333
+    below:   --frames 24 --set rings=1
 
-Close by the rings are right. Further away, where their waves are hardly wider than a pixel, ours break up
-and vanish. In the reference path tracer they are right everywhere. In real time they are not good enough
-yet, so they are off unless asked for.
+`rain_rings_on_cpu` has a pond before an endless wall whose colours are a formula, so that it is known
+exactly what each ring must show: 0.007 off where rings change the light by 0.178. An island
+in that pond stays as it is, and no ring shows it.
+
+**Do they trail, are they calm?** Nothing in this pass remembers anything. A film with spreading rings ends
+with the same picture as one with the clock held at its last moment (`rings_cpu_leave_no_trail`). On
+the GPU, with [Ray Reconstruction](05-ray-reconstruction.md), a quarter of a second after the rings have moved on,
+in the puddle close by:
+
+| | part of the surface | over the finished picture |
+|---|---|---|
+| old picture left | 47 % | 0.1 % |
+| light comes late by, in frames | 6.6 | 0.1 |
+| off by, in steps of 255 | 2.13 | 0.00 |
+
+And swim, from two pairs of films in the lane at 1280×720:
+
+| | no rings | part of the surface | over the finished picture |
+|---|---|---|---|
+| puddle | 0.11 | 0.68 | 0.37 |
+| dry ground | 0.04 | 0.04 | 0.04 |
+| walls | 0.05, 0.06 | 0.05, 0.06 | 0.05, 0.06 |
+
+Only pixels of water differ with and without rings. In the puddle a ring fetches light from a place whose noise is
+another one, so some unrest comes with it.
 
 **Mistakes made on purpose**, each caught:
 
@@ -177,7 +218,9 @@ yet, so they are off unless asked for.
 | 203 | rain is seen through walls | 0.017 |
 | 204 | rings do not spread | the slope is 0.029 instead of 0.0001 off |
 | 205 | rings under a roof | 0.016 |
-| 206 | rings are softened by neighbours who look elsewhere | error 3.9 instead of 2.2 |
+| 206 | rings in the surface are softened by neighbours who look elsewhere | error 3.9 instead of 2.2 |
+| 207 | rings shift the picture the wrong way | 0.27 instead of 0.007 off |
+| 208 | rings show what stands beside the puddle | the island is seen in them |
 
 ## What went wrong
 
@@ -195,13 +238,25 @@ squares itself, and drew random numbers in each, to find out that the drop was e
 saved a part. But pixels above each other asked the same sixty questions, and that was the
 real waste. Now it is 0.235 ms, and the same rain: 0.07 steps of 255 apart.
 
-**Rings of dots.** With our denoiser rings fell apart into specks, and we suspected its memory.
+**Rings in the wrong place.** At first rings were part of the surface everywhere, since there they are
+simply right. But in real time a surface is what the denoiser recognises its past by, and a ring
+has no past: it is somewhere else in every frame, so either its old picture trails behind or its
+new one has nothing to be cleaned with. With Ray Reconstruction half of the old
+picture was left after a quarter of a second, with our own denoiser distant rings vanished.
+
+**Rings of dots.** With our denoiser those first rings fell apart into specks, and we suspected its memory.
 It was the step after that. Water is not a perfect [mirror](08-mirrors.md), so each pixel asks 16
 neighbours what they see. That is right if they look the same way, which on level
 water they do. In a ring every neighbour looks somewhere else. There a pixel now shows only what
-it sees itself. The first attempt told rings by the tilt of the normal, and lost
+it sees itself, if rings are part of the surface: in a magnified puddle 25.5 off instead of 32.2, where level water
+had 18.8. The first attempt told rings by the tilt of the normal, and lost
 the softness of all other water: puddles have small ripples in their normal map, too. The second
 asks the rain.
+
+**Forty-eight questions for one pixel.** The first version of the rings over the picture read everything there
+is to know about the surface of every pixel, twice, though most of a picture is dry. And for each of the four looks in
+a pixel of water it asked the twelve drops around anew. Now one image says at once that a pixel is not smooth, and the
+twelve drops are asked once, for four looks side by side.
 
 **Noise that hid.** To [measure noise](04-denoising.md#checking-it) we calculate a film twice with
 different random numbers. We did so for the rings, and found puddles calm. But

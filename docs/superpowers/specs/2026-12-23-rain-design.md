@@ -4,8 +4,10 @@
 it, run on the GPU by the main session.
 
 **As built:** the squares are not walked per pixel but once for each of 4096 directions
-(`cs_rain_rows`): 0.235 ms instead of 0.875. The rings are off by default (`rings=1`): in real
-time they are not yet as good as in the reference. Numbers: `docs/book/05-real-time/13-rain.md`.
+(`cs_rain_rows`): 0.235 ms instead of 0.875. In real time the rings
+are not a change of the surface but drawn over the finished picture (`rings_after.slang`), since the
+denoiser either lost them or let them trail; the surfaces have them in the reference and where no
+mirror distance is known. Numbers: `docs/book/05-real-time/13-rain.md`.
 
 ## What one should see
 

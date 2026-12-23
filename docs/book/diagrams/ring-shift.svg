@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250">
+<rect class="wash" x="0" y="158" width="440" height="92"/>
+<path class="line" d="M0 158L440 158"/>
+<path class="line view" d="M14 29.2L193.2 158"/>
+<path class="line view" d="M193.2 158L388.4 92.1"/>
+<path class="solid view" d="M396.9 89.3L389.6 95.7L387.2 88.6Z"/>
+<path class="line thin dash" d="M14 29.2L405.4 229.6"/>
+<path class="line thin dash quiet" d="M405.4 86.4L405.4 229.6"/>
+<path class="line" d="M174.2 155.1L212.2 160.9"/>
+<path class="line normal" d="M193.2 158L197.2 131.5"/>
+<path class="solid normal" d="M198.5 122.6L200.9 132L193.4 130.9Z"/>
+<path class="line light" d="M259.6 171L208.2 171"/>
+<path class="solid light" d="M199.2 171L208.2 167.2L208.2 174.8Z"/>
+<circle class="solid" cx="14" cy="29.2" r="5"/>
+<circle class="solid light" cx="405.4" cy="86.4" r="6"/>
+<circle class="wash light" cx="405.4" cy="229.6" r="6"/>
+<circle class="line light" cx="405.4" cy="229.6" r="6"/>
+<circle class="solid" cx="265.6" cy="158" r="4"/>
+<text class="small" x="24" y="31.2">camera</text>
+<text class="small end" x="183.2" y="177">ring</text>
+<text class="small" x="271.6" y="149">lamp in level water</text>
+<text class="small middle" x="406.4" y="73.4">lamp</text>
+<text class="small end" x="392.4" y="243.6">its image</text>
+</svg>
