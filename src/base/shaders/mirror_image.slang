@@ -1,6 +1,5 @@
-// Where the image stands that a surface shows of something else: what the
-// denoiser and the guides of Ray Reconstruction both have to know to find it
-// again in the previous picture.
+// Where the image stands that a surface shows of something else. The denoiser
+// has to know it to find that again in the previous picture.
 module mirror_image;
 
 import gbuffer;

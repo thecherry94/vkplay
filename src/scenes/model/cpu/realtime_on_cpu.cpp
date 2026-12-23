@@ -543,7 +543,10 @@ int main(int argc, char** argv)
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
         renderer.draw(pose, before, since_cut++, clock, settings);
         mask.resize(size_t{extent.width} * extent.height);
-        for (size_t i = 0; i < mask.size(); ++i) mask[i] = mask[i] || glm::vec3(renderer.mirror_came.pixels[i]) != glm::vec3(0);
+        for (size_t i = 0; i < mask.size(); ++i) {
+            const float way = renderer.mirror_place.pixels[i].a;    // 0: no mirror, 50000 or more: it shows the sky
+            mask[i] = mask[i] || (way > 0 && way < 50000 && glm::vec3(renderer.mirror_came.pixels[i]) != glm::vec3(0));
+        }
         if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
         before = pose;
     }

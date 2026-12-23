@@ -4,8 +4,8 @@
 #include "base/log.h"
 #include "base/vk_util.h"
 
+#include <array>
 #include <iterator>
-#include <vector>
 
 namespace {
 
@@ -13,33 +13,24 @@ namespace {
 struct Push {
     VkDeviceAddress view;
     VkDeviceAddress vertices, indices, instances, materials;   // SceneRef in raytrace.slang
-    VkDeviceAddress motion;
-    WaysRef ways;
-    uint32_t blended, unused;
 };
-static_assert(sizeof(Push) == 88);
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
-constexpr uint32_t kWritten = 5, kRead = 2;     // images: these guides, then `motion` and `moved` of the G-buffer
 
-std::vector<const GpuImage*> images_of(const Guides& g)
+std::array<const GpuImage*, 4> images_of(const Guides& g)
 {
-    std::vector<const GpuImage*> images = {&g.diffuse_albedo, &g.specular_albedo, &g.normal_roughness, &g.reflection_distance};
-    if (g.reflection_motion.image) images.push_back(&g.reflection_motion);
-    return images;
+    return {&g.diffuse_albedo, &g.specular_albedo, &g.normal_roughness, &g.reflection_distance};
 }
 
 }   // namespace
 
 bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
 {
-    VkDescriptorSetLayoutBinding more[1 + kWritten + kRead];
+    VkDescriptorSetLayoutBinding more[5];
     for (uint32_t i = 0; i < std::size(more); ++i) {
         more[i] = {
             .binding = kSceneBinding + i,
-            .descriptorType = i == 0          ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
-                              : i <= kWritten ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE
-                                              : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorType = i == 0 ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
             .descriptorCount = 1,
             .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         };
@@ -59,11 +50,10 @@ bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
         return false;
     }
     return compute_pipeline_create(gpu, "guides.spv", "cs_guides", out.layout, out.surfaces) &&
-           compute_pipeline_create(gpu, "guides.spv", "cs_reflection_distance", out.layout, out.reflections) &&
-           compute_pipeline_create(gpu, "guides.spv", "cs_reflection_motion", out.layout, out.reflections_move);
+           compute_pipeline_create(gpu, "guides.spv", "cs_reflection_distance", out.layout, out.reflections);
 }
 
-bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides, bool moves)
+bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides)
 {
     guides_free_images(gpu, guides);
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
@@ -74,7 +64,6 @@ bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides, bool moves)
             return false;
         }
     }
-    if (moves && !image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, guides.reflection_motion)) return false;
     return image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R32_SFLOAT, .usage = usage},
                         guides.reflection_distance);
 }
@@ -82,14 +71,14 @@ bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides, bool moves)
 void guides_free_images(Gpu& gpu, Guides& guides)
 {
     for (GpuImage* image : {&guides.diffuse_albedo, &guides.specular_albedo, &guides.normal_roughness,
-                            &guides.reflection_distance, &guides.reflection_motion}) {
+                            &guides.reflection_distance}) {
         image_destroy(gpu, *image);
     }
 }
 
 void guides_destroy(Gpu& gpu, Guides& guides)
 {
-    for (VkPipeline pipeline : {guides.surfaces, guides.reflections, guides.reflections_move}) {
+    for (VkPipeline pipeline : {guides.surfaces, guides.reflections}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (guides.layout) vkDestroyPipelineLayout(gpu.device, guides.layout, nullptr);
@@ -100,10 +89,8 @@ void guides_destroy(Gpu& gpu, Guides& guides)
 
 // book-begin: draw
 void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr,
-                 VkDeviceAddress view, VkDeviceAddress motion, const PathScene& scene, ReflectionGuide reflections)
+                 VkDeviceAddress view, const PathScene& scene, bool reflections)
 {
-    const bool moves = guides.reflection_motion.image && gbuffer.moved.image &&
-                       (reflections == ReflectionGuide::Motion || reflections == ReflectionGuide::MotionByRoughness);
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     // Last read by the previous frame's Ray Reconstruction, which may still
     // be running; it let everything after it wait for all it does.
@@ -117,39 +104,35 @@ void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuff
         .accelerationStructureCount = 1,
         .pAccelerationStructures = &scene.tlas,
     };
-    VkDescriptorImageInfo infos[kWritten + kRead];
-    VkWriteDescriptorSet writes[1 + kWritten + kRead] = {{
+    VkDescriptorImageInfo infos[4];
+    VkWriteDescriptorSet writes[5] = {{
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
         .pNext = &world,
         .dstBinding = kSceneBinding,
         .descriptorCount = 1,
         .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
     }};
-    // Where nothing moves there are no such images, and nobody asks for them.
-    const auto count = static_cast<uint32_t>(guides.reflection_motion.image && gbuffer.moved.image ? std::size(infos) : images_of(guides).size());
-    for (uint32_t i = 0; i < count; ++i) {
-        const GpuImage& image = i < kWritten ? *images_of(guides)[i] : i == kWritten ? gbuffer.motion : gbuffer.moved;
-        infos[i] = {.imageView = image.view, .imageLayout = i < kWritten ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    for (uint32_t i = 0; i < 4; ++i) {
+        infos[i] = {.imageView = images_of(guides)[i]->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
         writes[i + 1] = {
             .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
             .dstBinding = kFirstImageBinding + i,
             .descriptorCount = 1,
-            .descriptorType = i < kWritten ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+            .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
             .pImageInfo = &infos[i],
         };
     }
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, guides.layout, 1, gbuffer, hdr, {writes, 1 + count});
-    const Push push = {view, scene.vertices, scene.indices, scene.instances, scene.materials, motion, scene.ways,
-                       reflections == ReflectionGuide::MotionByRoughness ? 1u : 0u, 0};
+    gbuffer_push(cmd, guides.layout, 1, gbuffer, hdr, writes);
+    const Push push = {view, scene.vertices, scene.indices, scene.instances, scene.materials};
     vkCmdPushConstants(cmd, guides.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
 
     // Both read the G-buffer and write different images: no barrier between.
     const VkExtent2D size = guides.diffuse_albedo.extent;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.surfaces);
     vkCmdDispatch(cmd, (size.width + 7) / 8, (size.height + 7) / 8, 1);
-    if (reflections != ReflectionGuide::None) {
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, moves ? guides.reflections_move : guides.reflections);
+    if (reflections) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.reflections);
         vkCmdDispatch(cmd, (size.width + 7) / 8, (size.height + 7) / 8, 1);
     }
 

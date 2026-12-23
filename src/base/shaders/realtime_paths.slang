@@ -383,7 +383,6 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || f->paths.limits.w == 0 || !is_mirror(g.surface)) {
         mirror_place[pixel] = 0;
-        if (has(f, kMirrorsMove)) mirror_came[pixel] = 0;
         return;
     }
     const float3 eye = f->paths.view.camera.xyz;
@@ -448,7 +447,8 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     } else if (!too_many && f->paths.sun_light.w > 0) {
         direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
     }
-    if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(hit.found ? way_of(hit, scene, f->ways) : float3(0), 0);
+    // Only where there is something. Nobody asks elsewhere, and most pixels are no mirrors.
+    if (has(f, kMirrorsMove) && hit.found) mirror_came[pixel] = float4(way_of(hit, scene, f->ways), 0);
     mirror_place[pixel] = place;
     mirror_normals[pixel] = normals;
     mirror_color[pixel] = float4(color, 0);

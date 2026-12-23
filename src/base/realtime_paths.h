@@ -61,7 +61,9 @@ struct LightSignals {
     GpuImage mirror_color;      // rgb: its diffuse and specular share together; 0: sky
     GpuImage mirror_direct;     // rgb: what it sends by itself and of the sun; or the sky. No noise in it
     GpuImage past_mirror_place, past_mirror_normals;    // the previous frame's
-    GpuImage mirror_came;       // rgb: how far it has come by itself since then, in metres. Only where something can move; else no image
+    // rgb: how far that surface has come by itself since then, in metres. The
+    // image only exists where something can move; other pixels hold rubbish.
+    GpuImage mirror_came;
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
 // book-end: signals
