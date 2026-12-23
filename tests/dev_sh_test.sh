@@ -16,12 +16,19 @@ case "\$*" in
     --version) echo "$tool version 1" ;;
     *CDISpecDirs*) [ -n "\${OLD_DOCKER:-}" ] && echo '[]' || echo '["/etc/cdi","/var/run/cdi"]' ;;
     *Runtimes*) echo "{\"runc\":{}\${NVIDIA_RUNTIME:+,\"nvidia\":{\}}}" ;;
-    run*) echo "RUN \$*" ;;
+    run*true) exit \${NO_START:-0} ;;
+    run*nvidia_icd*) exit \${NO_ICD:-0} ;;
+    run*) echo "RUN \$*"
+        [ -e /proc/self/fd/9 ] && echo "HOLDS THE LOCK"
+        case "\$*" in *show.sh*) [ -n "\${STUMBLES:-}" ] && echo "kernel: NVRM: Xid (PCI:0000:01:00): 109, pid=7" >> "$work/kernel.log" ;; esac
+        exit 0 ;;
 esac
 STUB
 done
 printf '#!/bin/sh\n[ "$1" = -n ] && echo home || echo "Linux 6.18.0"\n' > "$work/bin/uname"
 printf '#!/bin/sh\n' > "$work/bin/nvidia-ctk"
+printf '#!/bin/sh\ncat "%s"\n' "$work/kernel.log" > "$work/bin/journalctl"
+echo "kernel: NVRM: Xid (PCI:0000:01:00): 13, an old one" > "$work/kernel.log"
 chmod +x "$work"/bin/*
 python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$work/run/wayland-0"
 
@@ -63,6 +70,16 @@ expect "old docker with the runtime" "--runtime=nvidia" "graphics,display,comput
     -- VKPLAY_ENGINE=docker OLD_DOCKER=1 NVIDIA_RUNTIME=1 $wayland "$dev" show
 expect "check" "595.58.03" "Wayland" "--list-gpus" -- VKPLAY_ENGINE=podman $wayland "$dev" check
 expect "the CPU on request" "lvp_icd" "!nvidia.com" "xvfb-run" -- VKPLAY_ENGINE=podman VKPLAY_GPU=none "$dev" test
+
+expect "a run without a fault" "!FAULT" "!an old one" "!waiting" "!HOLDS" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+expect "a run after which the driver complains" "FAULT" "Xid (PCI:0000:01:00): 109" "!an old one" \
+    -- VKPLAY_ENGINE=podman STUMBLES=1 $wayland "$dev" show
+flock "$work/run/vkplay-gpu.lock" sleep 3 &
+sleep 0.5
+expect "the card is taken" "waiting" "show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+expect "a shell does not get the card" "!nvidia.com" "lvp_icd" -- VKPLAY_ENGINE=podman $wayland "$dev" shell ls
+expect "description out of date" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman NO_START=1 $wayland "$dev" show
+expect "no Vulkan driver inside" "nvidia_icd" "!show.sh" -- VKPLAY_ENGINE=podman NO_ICD=1 $wayland "$dev" show
 
 computer no_toolkit; nvidia_driver
 expect "toolkit there, card not described" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
