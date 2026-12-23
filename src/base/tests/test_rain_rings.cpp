@@ -2,7 +2,9 @@
 // GPU: against rings worked out in double precision by asking all squares
 // around, not only the four closest.
 #include "base/rain.h"
+#include "base/camera.h"
 #include "base/tests/cpu_shader.h"
+#include "base/tests/rings_on_cpu.h"
 
 #include <cmath>
 #include <cstdio>
@@ -94,7 +96,7 @@ Off off(const RainMap& map, float amount, double clock, uint32_t mistake, glm::v
             if (!(wrong <= o.worst)) o.worst = wrong;
             o.rms += wrong * wrong / got.pixels.size();
             o.steep += glm::dot(right, right) / got.pixels.size();
-            o.water += (glm::length(right) > 0.01) / double(got.pixels.size());
+            o.water += (glm::length(right) > 0.01 ? 1.0 : 0.0) / double(got.pixels.size());
             // The normal leans against the slope.
             if (glm::length(glm::dvec2(p.z, p.w) + glm::dvec2(p.x, p.y) / std::sqrt(1 + glm::dot(glm::dvec2(p.x, p.y), glm::dvec2(p.x, p.y)))) > 1e-4) o.worst = 1;
         }
@@ -102,6 +104,100 @@ Off off(const RainMap& map, float amount, double clock, uint32_t mistake, glm::v
     o.rms = std::sqrt(o.rms);
     o.steep = std::sqrt(o.steep);
     return o;
+}
+
+// ---- Rings over a finished picture (rings_after.slang) ----------------------------
+// A pond before an endless wall at z = -6, whose colours a formula gives. So
+// what a tilted piece of water shows can be calculated. In the pond lies a dry
+// island, far brighter than all else: no ring may show it.
+constexpr VkExtent2D kPicture = {960, 540};
+constexpr float kIsland = 50;
+
+glm::dvec3 on_the_wall(glm::dvec3 from, glm::dvec3 way, double& distance)
+{
+    distance = (-6 - from.z) / way.z;
+    const glm::dvec3 at = from + distance * way;
+    return {1 + 0.6 * std::sin(1.7 * at.x), 1 + 0.6 * std::sin(1.3 * at.y + 1), 1 + 0.5 * std::sin(0.9 * at.x + 1.1 * at.y)};
+}
+bool island(glm::dvec3 at) { return glm::length(glm::dvec2(at.x - 0.3, at.z + 1.2)) < 0.25; }
+
+struct Pond {
+    CpuGBuffer gbuffer{kPicture};
+    CpuImage picture{kPicture, CpuFormat::Half}, distance{kPicture, CpuFormat::Half};
+    ViewRays view;
+    glm::dvec3 eye;
+
+    Pond()
+    {
+        const CameraPose pose = {.position = {0, 1.2f, 1}, .yaw = 0, .pitch = -35, .fov_y = 40};
+        eye = pose.position;
+        view = view_rays(camera_view(pose), camera_projection(pose.fov_y, 16.0f / 9), pose.position, kPicture);
+        for (uint32_t i = 0; i < picture.pixels.size(); ++i) {
+            const glm::dvec3 ray = ray_at((i % kPicture.width) + 0.5, (i / kPicture.width) + 0.5), at = water(ray);
+            gbuffer.depth.pixels[i] = glm::vec4(view.camera.w / static_cast<float>(-eye.y / ray.y));
+            gbuffer.rough_occlusion.pixels[i] = glm::vec4(island(at) ? 0.8f : 0.03f, 1, 0, 0);
+            gbuffer.normal.pixels[i] = gbuffer.geometric_normal.pixels[i] = glm::vec4(0, 1, 0, 0);      // straight up, as oct_encode has it
+            double far_away = 0;
+            const glm::dvec3 light = on_the_wall(at, glm::reflect(glm::normalize(ray), glm::dvec3(0, 1, 0)), far_away);
+            picture.pixels[i] = island(at) ? glm::vec4(kIsland, kIsland, kIsland, 1) : glm::vec4(light, 1);
+            distance.pixels[i] = glm::vec4(0, 0, 0, island(at) ? 0 : far_away);
+        }
+        picture.store();
+        distance.store();
+    }
+    glm::dvec3 ray_at(double x, double y) const
+    {
+        return glm::dvec3(view.forward) + (2 * x / kPicture.width - 1) * glm::dvec3(view.right) + (2 * y / kPicture.height - 1) * glm::dvec3(view.down);
+    }
+    glm::dvec3 water(glm::dvec3 ray) const { return eye - eye.y / ray.y * ray; }
+};
+
+struct Shown {
+    double rms = 0, moved = 0, shown = 0;       // off; how much the rings change; share of ring pixels with something to show
+    bool dry_same = true, no_island = true;
+};
+Shown rings_over(const RainMap& map, uint32_t mistake)
+{
+    Pond pond;
+    const CpuImage before = pond.picture;
+    cpu_rings_draw(pond.gbuffer, pond.picture, pond.distance, pond.view, rain_data(map, reinterpret_cast<VkDeviceAddress>(map.heights.data()), 1, 3.3, mistake));
+    Shown out;
+    uint32_t rings = 0, compared = 0;
+    for (uint32_t i = 0; i < before.pixels.size(); ++i) {
+        const glm::vec4 was = before.pixels[i], is = pond.picture.pixels[i];
+        if (pond.gbuffer.rough_occlusion.pixels[i].x > 0.5f) {
+            out.dry_same = out.dry_same && was == is;
+            continue;
+        }
+        out.no_island = out.no_island && is.x < 0.5f * kIsland / 4;
+        glm::dvec3 right(0);
+        bool ring = false, inside = true;
+        for (int k = 0; k < 4; ++k) {
+            const double dx = (k + 0.5) / 4, dy = ((k * 2 + 1) % 5 + 0.5) / 4;
+            const glm::dvec3 ray = pond.ray_at(i % kPicture.width + dx, i / kPicture.width + dy), at = pond.water(ray), way = glm::normalize(ray);
+            const glm::dvec2 s = slope(map, 1, 3.3, {at.x, at.z});
+            const glm::dvec3 towards = glm::reflect(way, glm::normalize(glm::dvec3(-s.x, 1, -s.y)));
+            double distance = 0;
+            right += on_the_wall(at, towards, distance) / 4.0;
+            ring = ring || glm::length(s) > 1e-3;
+            // Is it in the level picture? The image of the thing is as deep below the water.
+            const glm::dvec3 thing = at + distance * towards, image = glm::dvec3(thing.x, -thing.y, thing.z) - pond.eye;
+            const glm::dvec3 across = glm::inverse(glm::dmat3(glm::dvec3(pond.view.right), glm::dvec3(pond.view.down), glm::dvec3(pond.view.forward))) * image;
+            const glm::dvec2 place = glm::dvec2(across) / across.z;
+            inside = inside && towards.z < 0 && across.z > 0 && std::abs(place.x) < 0.98 && std::abs(place.y) < 0.98 && glm::length(pond.water(image) - glm::dvec3(0.3, 0, -1.2)) > 0.3;
+        }
+        if (!ring) continue;
+        ++rings;
+        if (!inside) continue;
+        ++compared;
+        const glm::dvec3 off = glm::dvec3(is) - right, change = glm::dvec3(was) - right;
+        out.rms += glm::dot(off, off) / 3;
+        out.moved += glm::dot(change, change) / 3;
+    }
+    out.rms = std::sqrt(out.rms / std::max(compared, 1u));
+    out.moved = std::sqrt(out.moved / std::max(compared, 1u));
+    out.shown = double(compared) / std::max(rings, 1u);
+    return out;
 }
 
 }   // namespace
@@ -127,6 +223,15 @@ int main()
     for (const glm::vec4& p : probe(map, 0, 3.3, 0, {-3, -3}).pixels) level = level && p.z == 0 && p.w == 0;
     for (const glm::vec4& p : probe({}, 1, 3.3, 0, {-3, -3}).pixels) level = level && p.z == 0 && p.w == 0;
     expect(level, "without rain, or without a map, the water is level");
+
+    const Shown shown = rings_over(map, 0);
+    expect(shown.shown > 0.5 && shown.rms < 0.1 * shown.moved, text("over a finished picture: %.4f off, where rings change %.3f; %.0f %% of the rings have something to show", shown.rms, shown.moved, 100 * shown.shown));
+    expect(shown.dry_same && shown.no_island, "the island stays as it is, and no ring shows it");
+    const Shown wrong_way = rings_over(map, 207);
+    expect(wrong_way.rms > 0.5 * wrong_way.moved, text("shifted the wrong way (207): %.3f", wrong_way.rms));
+    expect(!rings_over(map, 208).no_island, "rings that show what lies beside the water (208)");
+    const Shown none = rings_over(map, 204);
+    expect(none.dry_same, "rings that stand still leave the island alone, too");
     std::printf("%s\n", g_failures == 0 ? "rings ok" : "rings WRONG");
     return g_failures == 0 ? 0 : 1;
 }

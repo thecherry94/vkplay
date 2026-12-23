@@ -54,6 +54,7 @@
 #include "base/tests/fog_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "base/tests/rain_on_cpu.h"
+#include "base/tests/rings_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
@@ -89,7 +90,8 @@ struct Settings {
     SteamSettings steam;
     std::vector<Plume> plumes;
     float rain = 0;
-    bool rings = true, streaks = true;
+    uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
+    bool streaks = true;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -124,7 +126,10 @@ public:
     // since_cut: 0 = nothing of the past may be used.
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double clock, const Settings& s)
     {
-        scene_.rain = s.rings ? rain_.data(s.rain, clock, s.paths.mistake) : RainData{};
+        const bool after = s.rings == 1 && s.paths.mirrors && !s.add_up && s.view == 0;     // as in ModelScene::rings_after
+        const RainData rings = s.rings != 0 ? rain_.data(s.rain, clock, s.paths.mistake) : RainData{};
+        scene_.rain = after ? RainData{} : rings;
+        last_ = {pose, before, since_cut, rings, after};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
@@ -151,6 +156,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
+        if (after) cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, rain_.data(s.rain, clock, s.paths.mistake));
         if (s.streaks) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
     }
 
@@ -165,6 +171,10 @@ public:
         s.paths.mirrors = false;
         s.paths.features = 0;
         s.paths.seed = 77;
+        if (last_.rings_missing) {          // the water was drawn level
+            scene_.rain = last_.rings;
+            draw_gbuffer(last_.pose, last_.before, last_.since_cut, s);
+        }
         const CpuImage emission = emission_;
         in_sum_ = 0;
         for (uint32_t i = 0; i < count; ++i) {
@@ -321,6 +331,12 @@ private:
 
     VkExtent2D extent_;
     PathLight light_;
+    struct {
+        CameraPose pose, before;
+        uint32_t since_cut;
+        RainData rings;
+        bool rings_missing;
+    } last_ = {};               // what draw() was asked for
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     uint64_t drawn_ = 0;
@@ -514,7 +530,7 @@ int main(int argc, char** argv)
         .steam = {.amount = set["steam"]},
         .plumes = plumes_of_model(argv[1]),
         .rain = set["rain"],
-        .rings = set["rings"] != 0,
+        .rings = count("rings"),
         .streaks = set["streaks"] != 0,
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,

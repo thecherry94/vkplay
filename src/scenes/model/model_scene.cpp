@@ -192,8 +192,16 @@ private:
     // Drops need the depth of what is seen; the reference has none.
     bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.heights.empty(); }
     // For whoever asks a surface; with nothing in it unless it rains.
-    RainData rain_now() const { return rains() && rings_ ? rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)) : RainData{}; }
-    void add_rain(const SceneFrame& output, const GpuImage& lit, const PathLight& light);
+    RainData rain_now() const { return rains() && rings_ != 0 && !rings_after() ? rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)) : RainData{}; }
+    // Rings are drawn over the finished picture where it is known how far away
+    // mirrored things are; elsewhere they are a matter of the surfaces.
+    bool rings_after() const
+    {
+        if (!rains() || rings_ != 1 || view_ != 0 || adding_up()) return false;
+        if (kind_ == UpscalerKind::RayReconstruction) return reflections_ && (realtime() || fresh_paths());
+        return realtime() && realtime_settings_checked(wanted_realtime(), hdr_.extent).mirrors;
+    }
+    void add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit, const PathLight& light);
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
@@ -268,9 +276,10 @@ private:
     RainMap rain_map_;              // where it can fall; on the GPU once it has rained
     float rain_amount_ = 0.0f;
     bool rain_failed_ = false;
-    // Which of the two when it rains: --set streaks, rings. Rings are off until
-    // they are as clean in real time as in the reference.
-    bool rings_ = false, streaks_ = true;
+    // Which of the two when it rains: --set streaks, rings. 2: rings always as
+    // a matter of the surfaces, as the reference has them.
+    int rings_ = 0;
+    bool streaks_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -548,6 +557,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
     guides_free_images(gpu, guides_);
+    rings_forget_size(gpu, rain_);
     if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
@@ -898,17 +908,29 @@ void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const Pa
 // book-end: fog
 
 // book-begin: rain
-// Streaks in front of the finished picture, at its full size: no filter and no
-// memory sees them, so they cannot make anything restless.
-void ModelScene::add_rain(const SceneFrame& output, const GpuImage& lit, const PathLight& light)
+// Rings on puddles and streaks in front of the finished picture, at its full
+// size: no filter and no memory sees them, so they cannot make anything restless.
+// drawn: the view of the G-buffer.
+void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit, const PathLight& light)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
     const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
-    rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0,
-              rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)));
+    const RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    if (rings_after()) {
+        const MirrorDistance distance = kind_ == UpscalerKind::RayReconstruction
+                                            ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
+                                            : MirrorDistance{&realtime_.signals.mirror_place};
+        if (!rings_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, gbuffer_, lit, distance, view, drawn, rain)) {
+            log_warn("no memory for rings on the water, doing without");
+            rings_ = 0;
+        }
+    }
+    if (streaks_) {
+        rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain);
+    }
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
@@ -981,7 +1003,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && streaks_ && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, *lit, light);
+    if (rains() && (streaks_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -1396,7 +1418,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "bloom_width") bloom_settings_.width = value;
     else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
     else if (name == "rain") rain_amount_ = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
-    else if (name == "rings") rings_ = value != 0.0f;
+    else if (name == "rings") rings_ = whole(value, 0, 2);
     else if (name == "streaks") streaks_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;

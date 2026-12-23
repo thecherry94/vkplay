@@ -61,18 +61,27 @@ foreach(way dry break_204)
     add_test(NAME rings_cpu_is_not_${way} COMMAND compare_light ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 5)
     set_tests_properties(rings_cpu_is_not_${way} PROPERTIES FIXTURES_REQUIRED rings_cpu PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
-# With our filter and its soft mirrors, while the rings spread: as sharp as in
-# the reference, not taken apart by neighbours who look elsewhere (206).
-set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set rings=1 --set streaks=0 --set rain=1 --set animate=1 --frames 24)
-foreach(way right break_206)
-    set(settings "")
-    if(way STREQUAL "break_206")
-        set(settings --set break=206)
-    endif()
-    add_test(NAME rings_cpu_film_${way} COMMAND realtime_on_cpu ${rings_film} ${settings} --truth 64 --at-most 3)
+# While the rings spread, with our filter and its soft mirrors. As a matter of
+# the surfaces (rings=2): as sharp as in the reference, not taken apart by
+# neighbours who look elsewhere (206). Over the finished picture (rings=1): not
+# shifted the wrong way (207).
+set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set rain=1)
+set(rings_film_right --set rings=2)
+set(rings_film_break_206 --set rings=2 --set break=206)
+set(rings_film_after --set rings=1)
+set(rings_film_break_207 --set rings=1 --set break=207)
+foreach(way right break_206 after break_207)
+    add_test(NAME rings_cpu_film_${way} COMMAND realtime_on_cpu ${rings_film} ${rings_film_${way}} --set animate=1 --frames 24 --truth 64 --at-most 3)
     set_tests_properties(rings_cpu_film_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900)
 endforeach()
-set_tests_properties(rings_cpu_film_break_206 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+set_tests_properties(rings_cpu_film_break_206 rings_cpu_film_break_207 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+# They leave nothing behind: after a film the last picture is, bit for bit, the
+# one after a film of the same length in which the rings stood still.
+add_test(NAME rings_cpu_moving COMMAND realtime_on_cpu ${rings_film} --set rings=1 --set animate=1 --frames 9 --out ${TEST_OUT}/rings_cpu_moving.pfm)
+add_test(NAME rings_cpu_still COMMAND realtime_on_cpu ${rings_film} --set rings=1 --set time=0.133333333 --frames 9 --out ${TEST_OUT}/rings_cpu_still.pfm)
+set_tests_properties(rings_cpu_moving rings_cpu_still PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP rings_cpu_trail)
+add_test(NAME rings_cpu_leave_no_trail COMMAND compare_light ${TEST_OUT}/rings_cpu_moving.pfm ${TEST_OUT}/rings_cpu_still.pfm --at-most 0.01)
+set_tests_properties(rings_cpu_leave_no_trail PROPERTIES FIXTURES_REQUIRED rings_cpu_trail)
 vkplay_run_test(rings_gpu_reference CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=1 ${rings_view} --set samples=16
     --set bounces=4 --set rain=1 --screenshot ${TEST_OUT}/rings_gpu_reference.pfm)
 vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_view} --set rain=1
@@ -81,6 +90,20 @@ foreach(who reference realtime)
     set_tests_properties(rings_gpu_${who} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_gpu)
     add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.01)
     set_tests_properties(rings_gpu_${who}_is_right PROPERTIES FIXTURES_REQUIRED "rings_gpu;rings_cpu")
+endforeach()
+
+# Rings over the finished picture, as on the CPU, and with an upscaler.
+set(rings_later ${rings_view} --set rain=1 --set streaks=0 --frames 9)
+add_test(NAME rings_cpu_after COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_later} --out ${TEST_OUT}/rings_cpu_after.pfm)
+set_tests_properties(rings_cpu_after PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP rings_after)
+vkplay_run_test(rings_gpu_after CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_later} --screenshot ${TEST_OUT}/rings_gpu_after.pfm)
+set_tests_properties(rings_gpu_after PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_after)
+add_test(NAME rings_gpu_after_as_on_cpu COMMAND compare_light ${TEST_OUT}/rings_gpu_after.pfm ${TEST_OUT}/rings_cpu_after.pfm --at-most 2 --mean-within 0.01)
+set_tests_properties(rings_gpu_after_as_on_cpu PROPERTIES FIXTURES_REQUIRED rings_after)
+foreach(upscaler 1 2 3)
+    vkplay_run_test(rings_gpu_after_upscaler_${upscaler} CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_later}
+        --set upscaler=${upscaler} --set scale=0.6 --screenshot ${TEST_OUT}/rings_gpu_after_upscaler_${upscaler}.pfm)
+    set_tests_properties(rings_gpu_after_upscaler_${upscaler} PROPERTIES RUN_SERIAL ON TIMEOUT 180)
 endforeach()
 
 # Switched on and off again it leaves no trace.
@@ -92,5 +115,5 @@ set_tests_properties(rain_gpu_never rain_gpu_was_on PROPERTIES FIXTURES_SETUP ra
 set_tests_properties(rain_gpu_leaves_no_trace PROPERTIES FIXTURES_REQUIRED rain_gpu_trace)
 
 # After an upscaler, and through every resize.
-vkplay_run_test(rain_gpu_selftest CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --validate --selftest --set renderer=2 --set upscaler=1 --set scale=0.6 --set rain=1 --set steam=1)
+vkplay_run_test(rain_gpu_selftest CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --validate --selftest --set renderer=2 --set upscaler=1 --set scale=0.6 --set rain=1 --set rings=1 --set steam=1)
 set_tests_properties(rain_gpu_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 180)

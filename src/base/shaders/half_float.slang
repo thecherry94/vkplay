@@ -16,3 +16,8 @@ public float4 round_to_half(float4 x)
     return clamp(select(abs(x) < 1.0 / 16384, small, rounded), -65504, 65504);
 }
 // book-end: round-to-half
+
+// The 16 bits of a number from 0 to 65504 that round_to_half has returned, and
+// back. By hand: f32tof16 asks the GPU for 16-bit types, a feature of its own.
+public uint3 half_bits(float3 x) { return select(x < 1.0 / 16384, uint3(x * 16777216), (asuint(x) >> 13) - 0x1c000); }
+public float3 from_half_bits(uint3 bits) { return select(bits < 0x400, float3(bits) / 16777216, asfloat((bits + 0x1c000) << 13)); }

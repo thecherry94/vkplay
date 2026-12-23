@@ -51,6 +51,17 @@ struct RainPast {
 RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light,
                      const PathScene& scene, uint32_t lamps, RainPast& past, uint32_t& turns);
 
+// Rings on puddles after denoiser and upscaler (shaders/rings_after.slang).
+// Must match RingsFrame there.
+struct RingsFrame {
+    ViewRays view;                          // at output size, without jitter
+    ViewRays drawn;                         // as the G-buffer was drawn
+    RainData rain;
+    VkDeviceAddress kept = 0;               // 8 bytes for each pixel of the output
+    uint32_t distance_in_x = 0;             // where the image of distances has them: in x, otherwise in w
+    uint32_t unused = 0;
+};
+
 struct RainPass {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -60,6 +71,11 @@ struct RainPass {
     RainMap map;                            // without its heights, which the GPU has
     RainGrid grid;
     RainPast past;
+    VkDescriptorSetLayout rings_set_layout = VK_NULL_HANDLE;
+    VkPipelineLayout rings_layout = VK_NULL_HANDLE;
+    VkPipeline rings_look = VK_NULL_HANDLE, rings_put = VK_NULL_HANDLE;
+    GpuBuffer ring_frames[kFramesInFlight]; // RingsFrame
+    GpuBuffer kept;                         // made when it is first needed
 };
 bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out);
 // For a model; before the first frame with rain. False: no memory, and no rain.
@@ -72,3 +88,16 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 // shaders, before and after. output: the view at that size, without jitter.
 void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
                const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain);
+
+// How far from a mirror the thing is that a pixel sees in it, at render size.
+struct MirrorDistance {
+    const GpuImage* image = nullptr;        // no image: rings cannot be drawn this way
+    VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
+    bool in_x = false;                      // otherwise in w; 0 or less: no mirror
+};
+// For a new size of the output, with an idle GPU: gives the memory back.
+void rings_forget_size(Gpu& gpu, RainPass& pass);
+// Rings on the level water of `picture` (as for rain_draw). drawn: the view of
+// the G-buffer. False: no memory.
+bool rings_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
+                const MirrorDistance& distance, const ViewRays& output, const ViewRays& drawn, const RainData& rain);

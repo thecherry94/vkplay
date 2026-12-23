@@ -50,10 +50,14 @@ public float2 ring_slope(Rain r, float3 at)
 public float3 ringed(Rain r, float3 n, float roughness, float3 at, float footprint)
 {
     if (!(r.amount > 0) || roughness > kWaterRoughness || n.y < 0.8) return n;
-    const float clear = 1 - smoothstep(WAVE / 6, WAVE / 2, footprint);
-    if (!(clear > 0)) return n;
-    const float2 slope = ring_slope(r, at) * clear;
+    const float2 slope = seen_slope(r, at, footprint);
+    if (all(slope == 0)) return n;
     return normalize(n / n.y - float3(slope.x, 0, slope.y));
+}
+public float2 seen_slope(Rain r, float3 at, float footprint)
+{
+    const float clear = 1 - smoothstep(WAVE / 6, WAVE / 2, footprint);
+    return clear > 0 ? ring_slope(r, at) * clear : float2(0);
 }
 // book-end: rings
 

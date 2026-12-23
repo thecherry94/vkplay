@@ -14,7 +14,10 @@ namespace {
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
               offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && sizeof(RainFrame) == 384);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
+static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, kept) == 240 && sizeof(RingsFrame) == 256);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
+constexpr uint32_t kMirrored = 6;           // in rings_after.slang
+constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
 }   // namespace
 
@@ -91,16 +94,28 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
         return false;
     }
     for (GpuBuffer& frame : out.frames) {
-        if (!buffer_create(gpu, sizeof(RainFrame), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, frame)) return false;
+        if (!buffer_create(gpu, sizeof(RainFrame), kReadByAddress, true, frame)) return false;
     }
-    return compute_pipeline_create(gpu, "rain.spv", "cs_rain_light", out.layout, out.shine) &&
+    const VkDescriptorSetLayoutBinding distance[] = {
+        {.binding = kMirrored, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+    };
+    if (!gbuffer_set_layout_create(gpu, out.rings_set_layout, distance) ||
+        !pass_layout_create(gpu, textures, out.rings_set_layout, sizeof(VkDeviceAddress), out.rings_layout)) {
+        return false;
+    }
+    for (GpuBuffer& frame : out.ring_frames) {
+        if (!buffer_create(gpu, sizeof(RingsFrame), kReadByAddress, true, frame)) return false;
+    }
+    return compute_pipeline_create(gpu, "rings_after.spv", "cs_rings_look", out.rings_layout, out.rings_look) &&
+           compute_pipeline_create(gpu, "rings_after.spv", "cs_rings_put", out.rings_layout, out.rings_put) &&
+           compute_pipeline_create(gpu, "rain.spv", "cs_rain_light", out.layout, out.shine) &&
            compute_pipeline_create(gpu, "rain.spv", "cs_rain_rows", out.layout, out.look) &&
            compute_pipeline_create(gpu, "rain.spv", "cs_rain", out.layout, out.fall);
 }
 
 bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
 {
-    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    const VkBufferUsageFlags usage = kReadByAddress;
     rain.grid = rain_grid(map);
     if (rain.grid.cells.x == 0) return false;
     if (!buffer_create_with_data(gpu, usage, map.heights.data(), map.heights.size() * sizeof(float), rain.heights) ||
@@ -119,12 +134,17 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
 void rain_destroy(Gpu& gpu, RainPass& rain)
 {
     for (GpuBuffer& frame : rain.frames) buffer_destroy(gpu, frame);
-    for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
-    for (VkPipeline pipeline : {rain.shine, rain.look, rain.fall}) {
+    for (GpuBuffer& frame : rain.ring_frames) buffer_destroy(gpu, frame);
+    for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows, &rain.kept}) buffer_destroy(gpu, *buffer);
+    for (VkPipeline pipeline : {rain.shine, rain.look, rain.fall, rain.rings_look, rain.rings_put}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
-    if (rain.layout) vkDestroyPipelineLayout(gpu.device, rain.layout, nullptr);
-    if (rain.set_layout) vkDestroyDescriptorSetLayout(gpu.device, rain.set_layout, nullptr);
+    for (VkPipelineLayout layout : {rain.layout, rain.rings_layout}) {
+        if (layout) vkDestroyPipelineLayout(gpu.device, layout, nullptr);
+    }
+    for (VkDescriptorSetLayout layout : {rain.set_layout, rain.rings_set_layout}) {
+        if (layout) vkDestroyDescriptorSetLayout(gpu.device, layout, nullptr);
+    }
     rain = {};
 }
 
@@ -183,3 +203,36 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     gpu_timer_end(timers, cmd, timer);
 }
 // book-end: draw-rain
+
+void rings_forget_size(Gpu& gpu, RainPass& pass) { buffer_destroy(gpu, pass.kept); }
+
+bool rings_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
+                const MirrorDistance& distance, const ViewRays& output, const ViewRays& drawn, const RainData& rain)
+{
+    if (!(rain.amount > 0.0f) || !distance.image) return true;
+    const VkExtent2D size = picture.extent;
+    if (!pass.kept.buffer && !buffer_create(gpu, VkDeviceSize{8} * size.width * size.height, kReadByAddress, false, pass.kept)) return false;
+    const RingsFrame data = {.view = output, .drawn = drawn, .rain = rain, .kept = buffer_address(gpu, pass.kept), .distance_in_x = distance.in_x ? 1u : 0u};
+    buffer_write(gpu, pass.ring_frames[slot], &data, sizeof(data));
+
+    const VkDescriptorImageInfo image = {.imageView = distance.image->view, .imageLayout = distance.layout};
+    const VkWriteDescriptorSet mirrored = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstBinding = kMirrored,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+        .pImageInfo = &image,
+    };
+    const VkDeviceAddress push = buffer_address(gpu, pass.ring_frames[slot]);
+    gbuffer_push(cmd, pass.rings_layout, 1, gbuffer, picture, {&mirrored, 1});
+    vkCmdPushConstants(cmd, pass.rings_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "rings");
+    compute_barrier(cmd);                   // the picture, and what the previous frame has kept
+    for (const VkPipeline pipeline : {pass.rings_look, pass.rings_put}) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+        vkCmdDispatch(cmd, (size.width + 7) / 8, (size.height + 7) / 8, 1);
+        compute_barrier(cmd);
+    }
+    gpu_timer_end(timers, cmd, timer);
+    return true;
+}
