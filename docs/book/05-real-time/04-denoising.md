@@ -166,6 +166,7 @@ So from here on films are judged. What is right can be known in two ways:
   What differs is noise. That needs no truth and no GPU, but a fault that both films share
   stays unseen. So does the noise of fog, steam and the light on raindrops, whose random numbers
   depend on the frame alone.
+  With `--film` it keeps both films, and `tools/films/noise.py` tells how much of the noise an eye sees.
 
 **Swim** is the older and simpler number. The picture is averaged over blocks of 8×8 pixels, which
 removes fine grain and keeps patches. Swim is how much a block changes from one
@@ -243,6 +244,13 @@ does not help further: with 60 frames an eye sees 15.9 in the passage.
 The truth of this table had only 200 paths per pixel. Its own noise reads 8.0 in the passage and 10.9 in the lane, and
 is in every row, as the root of the sum of squares. With 1000, the usual number, it would be 3.6 in the passage.
 
+How much of `seen` is noise can be told without a truth as well. From K films with different random numbers one gets K − 1 independent
+numbers, and so their spread:
+
+{{code: tools/films/noise.py#apart}}
+
+[Choosing lamps](06-choosing-lamps.md#checking-it) uses that to ask what calmer light would bring.
+
 What the number does not know: noise in the hue alone, noise that hides in a pattern, and where people look. Things
 that move by themselves are not followed, nor is what glides past in a mirror. And it is the root of a mean of squares, so the worst places decide: one
 hundredth of the pixels holds 44 % of it. A few percent between two settings need several films with other random
@@ -268,6 +276,13 @@ effect: suddenly the light in the images meant something else. No film had shown
 panel; a review found it. Every image of the past needs an answer to two questions: which frame is it from, and what was it a picture of? The denoiser now
 counts frames and remembers how the light was split, and begins again if one of the two does not
 fit.
+
+**One noisy pixel, drawn out to a stripe.** Behind the edge of a pillar, where a moving camera uncovers more wall in every frame, the wall
+is full of horizontal stripes. (Not repaired yet.) The camera moves by less than a pixel per frame, so a pixel that is new still
+overlaps a little with one that was there before. A twentieth is enough: the pixel takes over that neighbour's light and also its
+full number of frames. It hands both on to the next one, and so on. The noise of neighbours in a row is alike there (0.85, where 1 is the same), in a column much less (0.39). As a trial
+the number of frames was multiplied by the share that overlaps: 0.67 and 0.62, and an eye sees 7.6 instead of 14.1
+of the noise at that place. In the whole picture it is too little to measure: 15.1 instead of 15.3.
 
 **Shadows of leaves, washed out.** The mean of the sun's visibility ran over 24
 frames everywhere. With a moving camera that smeared what was sharp: the
