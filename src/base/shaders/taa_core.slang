@@ -32,12 +32,15 @@ public interface ITaaPictures {
     float3 came(int2 pixel);              // how far the point has moved through the world since the last frame
     float previous_depth(int2 pixel);
     float4 history(float2 position);      // at output size, interpolated between the 4 nearest pixels
-    float known(int2 pixel);              // of this frame's TaaChange; only asked for if things_move
+    float known(float2 position);         // of this frame's TaaChange, at half the render size, interpolated; only if things_move
     float2 swings(int2 pixel);            // of the previous frame's
 };
 
-// What the first pass finds out for each pixel of the rendered picture, if
-// anything moves; kept for the next frame.
+// The size at which the first pass works.
+public uint2 taa_half(uint2 size) { return (size + 1) / 2; }
+
+// What the first pass finds out for each 2 x 2 pixels of the rendered picture,
+// if anything moves; kept for the next frame.
 public struct TaaChange {
     public float known;     // how much of the past still holds: 1 all, 0 nothing
     public float2 swings;   // how far the light usually goes up, and down, from what the past says
@@ -145,21 +148,24 @@ bool was_hidden<P : ITaaPictures>(P pictures, int2 pixel, float2 motion, TaaPara
 // book-begin: light-changed
 // Things that move cast shadows on things that do not. The ground's motion
 // vector says that all is as it was, and on grainy ground no single old
-// colour is out of place. But the grain cancels out in the mean of nine
+// colour is out of place. But the grain cancels out in the mean of 16
 // pixels, and the shadow does not: that mean is compared with the old
 // picture's in the same place.
 //
 // The first two numbers are a compromise, found with test_taa: smaller ones let
 // shadows follow faster, larger ones calm light that wavers.
-static const float kGrain = 0.2;         // the mean of nine is this uncertain, in standard deviations of one,
-static const float kFlicker = 0.05;      // and light this unsteady, as a share of the brightness
-static const float kUsual = 7;           // or this many times further than it usually swings,
+static const float kGrain = 0.1;         // the mean of 16 is this uncertain, in standard deviations of one,
+static const float kFlicker = 0.03;      // and light this unsteady, as a share of the brightness
+static const float kUsual = 8;           // or this many times further than it usually swings,
 static const float kSwingFrames = 8;     // which is a mean of about so many frames
 
 // Noisy light goes up and down from what the past says. A shadow goes one way,
 // and the past is right again as soon as it has been given up. So both ways are
 // remembered apart, and the smaller one is what is usual here.
-public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams p)
+//
+// This is about areas, so half the size is enough: `block` stands for 2 x 2
+// pixels of the rendered picture and looks at 4 x 4.
+public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 block, TaaParams p)
 {
     TaaChange o;
     o.known = 1;
@@ -170,14 +176,15 @@ public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams
     const float2 output_size = float2(p.size.zw), scale = float2(p.size.xy) / output_size;
     float3 mean = 0, square = 0;
     float count = 0, front_depth = -1;
-    int2 front = pixel;
-    for (int i = 0; i < 9; ++i) {
-        const int2 at = pixel + int2(i % 3, i / 3) - 1;
+    int2 front = min(2 * block, last);
+    for (int i = 0; i < 16; ++i) {
+        const int2 step = int2(i & 3, i >> 2) - 1, at = 2 * block + step;
         if (any(at < 0) || any(at > last)) continue;
         const float3 c = to_space(plain_numbers(pictures.color(at)), p);
         mean += c;
         square += c * c;
         count += 1;
+        if (any(step < 0) || any(step > 1)) continue;
         const float depth = pictures.depth(at);
         if (depth > front_depth) {
             front = at;
@@ -187,13 +194,13 @@ public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams
     mean /= count;
     const float3 deviation = sqrt(max(square / count - mean * mean, 0));
 
-    // The middle of the nine in the old picture, and four reads around it that
-    // weigh that picture as nine pixels do.
-    const float2 then = float2(pixel) + 0.5 + pictures.motion(front);
+    // Where the middle of the 16 was. Four reads around it, each between four
+    // pixels, are the mean of the same 16.
+    const float2 then = 2 * float2(block) + 1 + pictures.motion(front);
     if (!(all(then >= 0) && all(then <= float2(p.size.xy)))) return o;      // false for NaN
     float3 before = 0;
     for (int i = 0; i < 4; ++i) {
-        const float2 place = (then - p.jitter.xy + sqrt(2.0 / 3) * float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1)) / scale;
+        const float2 place = (then - p.jitter.xy + float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1)) / scale;
         before += 0.25 * to_space(plain_numbers(pictures.history(clamp(place, 0.5, output_size - 0.5)).rgb), p);
     }
 
@@ -204,12 +211,13 @@ public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams
 
     // Four neighbours tell more than one pixel. The smaller first and then the
     // mean: at a shadow's edge one of them goes up and the next one down.
-    const float2 swings = min(pictures.swings(clamp(int2(then), int2(0), last)), 100);
+    const int2 there = int2(then / 2), last_block = int2(taa_half(p.size.xy)) - 1;
+    const float2 swings = min(pictures.swings(clamp(there, int2(0), last_block)), 100);
     float smaller = 0;
     for (int i = 0; i < 4; ++i) {
-        const int2 at = int2(then) + 4 * int2(i & 1, i >> 1) - 2;
-        const float2 there = min(pictures.swings(clamp(at, int2(0), last)), 100);
-        smaller += 0.25 * min(there.x, there.y);
+        const int2 at = there + 2 * int2(i & 1, i >> 1) - 1;
+        const float2 others = min(pictures.swings(clamp(at, int2(0), last_block)), 100);
+        smaller += 0.25 * min(others.x, others.y);
     }
     const float usual = p.mistake == kNoiseIsChange ? 0 : kUsual * smaller;
     o.known = 1 - saturate((most - max(usual, 1)) / 2);
@@ -294,7 +302,7 @@ public TaaPixel taa_resolve<P : ITaaPictures>(P pictures, uint2 pixel, TaaParams
         const float reach = lerp(3, 1.25, moving);
         mean /= count;
         const float3 deviation = sqrt(max(square / count - mean * mean, 0));
-        if (p.things_move != 0 && p.mistake != kMovementIgnored) known = pictures.known(nearest);
+        if (p.things_move != 0 && p.mistake != kMovementIgnored) known = pictures.known((centre + jitter) / 2);
         const float3 extent = reach * deviation + 1e-4;
         const float3 off = (history - mean) / extent;
         const float beyond = max(abs(off.x), max(abs(off.y), abs(off.z)));

@@ -21,7 +21,7 @@ struct Taa {
     // what the one before it wrote.
     GpuImage history[2];      // output size: colour, and in alpha how many samples are in it
     GpuImage depth[2];        // render size
-    GpuImage change[2];       // render size: where the past still holds and how restless the light is, if anything moves
+    GpuImage change[2];       // half of that: where the past still holds and how restless the light is, if anything moves
     uint32_t newest = 0;
     bool fresh = true;        // nothing was ever written
     glm::vec2 jitter = {};    // of the previous frame
