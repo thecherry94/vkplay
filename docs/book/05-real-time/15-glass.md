@@ -59,6 +59,17 @@ the end the glass is laid over: what passes times what is behind it, plus what i
 all of them. One search gives the nearest and the product of all tints, in whatever order they
 come. It is only asked inside the rectangles that the panes' boxes cover on the screen.
 
+**Boxes before rays.** After the first surface, a ray first looks for solid things. Only then is it known how long
+its way is, and which panes lie on it. That takes a second search, and nearly always in vain: most rays in a street never come near
+a window. So the processor puts at most eight boxes around all panes, and the shader first asks whether the way crosses one. That takes a few
+multiplications per box and no ray. The distances at which a line enters and leaves the three pairs of sides tell: if it is inside all three at the same
+time, it is in the box. If not, there is no pane, and the ray costs what it did without glass.
+
+{{code: src/base/shaders/realtime_paths.slang#near-pane}}
+
+The boxes are a millimetre larger than the panes, which have no thickness. If there are more than eight panes, those two boxes are joined that
+grow the least by it.
+
 **What is not followed.** A real pane throws light back into the room, and our real-time paths do not go there. If they only ever
 lost light at glass, everything behind it would be too dark. So for light that comes from everywhere, a pane takes
 nothing but its tint: what it throws back is taken to be as bright as what it keeps out. The sun and lamps lose the exact
@@ -136,9 +147,14 @@ looks where the pane was, and light from the floor sticks to the window:
 | 195 | the mirrored light is added, and nothing taken from behind | `glass_cpu_mean_195` |
 | 196 | the mirrored picture sticks to the pane | `glass_cpu_passing_196` |
 | 197 | rays after the first surface forget panes | `glass_cpu_mean_197` |
+| 198 | the boxes around panes are too small | `glass_cpu_boxes_*_break_198` |
 
-**GAP:** nothing of this has run on a GPU yet. Missing are the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`, and the
-time that it takes.
+**The boxes change nothing.** With `--set pane_boxes=0` every ray looks for panes. The pictures are the same bit for bit:
+
+{{code: src/scenes/model/glass_tests.cmake#same-with-boxes}}
+
+**On the card,** an RTX 2000 Ada, all twenty validation runs of `tools/measure/glass.py` were clean at the first try, and the
+pictures were right. **GAP:** the time with the boxes, see below, and the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`.
 
 ## What went wrong
 
@@ -152,6 +168,18 @@ their darkness. Now they take only their tint. The worst region of the picture w
 
 **Too dark behind every window.** The mean of many frames was 5 % darker than the reference, and up to 20 % behind two panes. Every ray that
 passed a pane lost 8 %, and none ever got anything back. The rule for light from everywhere, above, brought it to 3 %.
+
+**Every ray looked for windows.** The first time on the card was four times what we had allowed. Milliseconds at 1920x1080 in the lane, with
+panes and without:
+
+| | paths | whole frame |
+|---|---|---|
+| Ray Reconstruction, quality 1 | 7.50 / 5.94 | 14.18 / 12.89 |
+| our denoiser | 8.16 / 6.53 | 12.63 / 11.04 |
+
+It was not the windows in the picture. Every later ray searched twice, and every shadow ray stopped at each pane to ask what it was. We had
+counted that on the processor before, 2.5 rays more for each pixel, and taken it for cheap, because nearly all of them search among so few things. With the
+boxes, 4.07 rays per pixel are left besides that of the eye. Without any glass it is 4.01.
 
 **Noise that looked like a mistake.** At night the two path tracers differed by 0.57 %, 2.9 times the expected error. With
 eight times as many paths the difference was 0.12 %: chance. The test now asks only for what its number of paths can tell.

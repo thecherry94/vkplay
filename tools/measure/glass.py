@@ -5,6 +5,7 @@
     python tools/measure/glass.py time dry --against <checkout without glass>
                                                       the lane with panes beside the lane without, and
                                                       scenes without any, which must stay as they are
+    python tools/measure/glass.py ask_time            the same with every ray looking for panes, as before there were boxes
     python tools/measure/glass.py --list              all steps
     python tools/measure/glass.py --report            all times so far
 
@@ -71,6 +72,8 @@ def all_steps():
             for who, tree in (("here", lambda: ROOT), ("there", wet.against)):
                 name = f"time_{place}_{how}_{who}"
                 steps[name] = wet.time(name, "night_alley_walker", PLACES[place], WAYS[how], tree)
+            # Every ray looks for panes, also where there are none: what the boxes around them save.
+            steps[f"ask_time_{place}_{how}"] = wet.time(f"ask_time_{place}_{how}", "night_alley_walker", PLACES[place], [*WAYS[how], "pane_boxes=0"])
     for name, camera, settings, frames in (("court_raster", COURT, ["renderer=0"], 4), ("court_realtime", COURT, ["renderer=2"], 20),
                                            ("court_reference", COURT, ["renderer=1", "samples=16"], 16), ("court_rr", COURT, RR, 20)):
         steps[f"dry_{name}"] = wet.dry(name, "court", camera, settings, frames)
@@ -98,7 +101,7 @@ def main():
             sys.exit("no step begins with " + " or ".join(asked.steps))
         for name in chosen:
             steps[name]()
-    print("time in ms, median of three runs; here: with panes, there: without")
+    print("time in ms, median of three runs; here: with panes, there: without, ask: with panes and without boxes")
     for line in filter(None, (wet.times(name) for name in steps if "time" in name)):
         print("  " + line)
 

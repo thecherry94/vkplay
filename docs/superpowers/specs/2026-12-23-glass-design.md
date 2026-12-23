@@ -1,6 +1,7 @@
 # Glass: thin panes
 
-Status: steps 1 to 5 are built and tested on the CPU, on the branch `glass`; nothing has run on a GPU, and nothing is
+Status: steps 1 to 5 are built and tested on the CPU, on the branch `glass`. On a GPU validation is clean and the pictures are right; its cost was too high and
+has to be taken again (point 3 below). Nothing is
 merged into `next`. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
 the code asked for something else than the first plan.
 
@@ -83,11 +84,11 @@ Written on 2026-12-23 for whoever goes on, on another machine, without the conve
 | 1 Loader, masks, checks | done, tested |
 | 2 Both reference path tracers | done, tested against exact answers and each other |
 | 3 Real-time rays | done, tested on the CPU |
-| 4 What the eye sees, denoiser, guides for Ray Reconstruction | built; denoiser tested on the CPU, the guides only compiled |
+| 4 What the eye sees, denoiser, guides for Ray Reconstruction | done; denoiser tested on the CPU, the guides ran on a GPU without complaints |
 | 5 The lane | done: shop window, vending machine, three house windows |
-| 6 Measuring on the GPU | **not begun** |
+| 6 Measuring on the GPU | begun: see point 3 of "What comes next" |
 
-The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: the GPU's results.
+The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: what is still to be measured.
 
 The tests that need no GPU, in a build folder:
 
@@ -120,25 +121,33 @@ the branch has not been built.
 1. **Merge.** `next` as of 2026-12-23, 11:15, is in this branch: wet surfaces, splashes, Linux. Not in it is `changed-light`, which changes
    `denoiser.*`, `taa*` and `realtime_paths.*` as this does. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and
    run `make_night_alley assets/models/night_alley`. All three files belong together.
-2. **First runs on a GPU**, all through `tools/run/card.py`, which lets one program run at a time and reads the driver's log. From harmless to demanding:
+2. **The tests on a GPU.** `python tools/measure/glass.py` has run on the RTX 2000 Ada on 2026-12-23: all 20 validation runs clean, no driver events,
+   the pictures right. That was before the boxes of point 3, so once more after them. Then:
 
-       python tools/measure/glass.py                       # small pictures with validation, then the lane, then the lane in the rain
        python tools/run/suite.py <build> gpu -R "^(gpu_accel|shader_capabilities)"
        python tools/run/suite.py <build> gpu -R "^glass_gpu_"
        python tools/run/suite.py <build> gpu -R "^pathtrace_(panes|panes_metal|glass|glass_night)(_is_right)?$"
-       python tools/measure/glass.py still                 # and look at them
 
-   Then the old ones for `renderer=2`, `realtime_gpu_*`: the descriptor set has one binding more (24 of at most 32), the push constants 8 bytes more.
-3. **Measure**, with a second checkout without glass (`next` before the merge) that has a release build:
+   And the old ones for `renderer=2`, `realtime_gpu_*`: the descriptor set has one binding more (24 of at most 32), the push constants 8 bytes more.
+3. **The cost.** The limit is 0.4 ms at 1920x1080. Measured, median of three, with panes / without, in ms:
 
-       python tools/measure/glass.py time dry --against <that checkout>
+   | | paths | frame |
+   |---|---|---|
+   | lane, Ray Reconstruction quality 1 | 7.50 / 5.94 | 14.18 / 12.89 |
+   | lane, our denoiser | 8.16 / 6.53 | 12.63 / 11.04 |
+   | shop, Ray Reconstruction | 7.40 / not taken | 14.02 / not taken |
 
-   (Only `--list` and `--report` of that script have been tried: it was written without a card at hand.)
-   The limit is 0.4 ms in `time_lane_rr` and `time_shop_rr`. Everything about panes is in the pass "paths". The steps `dry_*` have no glass: the same pictures, and nothing slower.
-   If it is too much: the rays of `cs_panes` run in rectangles around the panes' boxes, so a pane close to the camera that lies
-   askew asks for many pixels in vain. Each piece of a path asks a second time for panes only (`panes_between`). And with panes `cs_mirrors`
-   waits for `cs_paths`, which it does not do otherwise. On the CPU, `realtime_on_cpu` counts 5.9 rays per pixel in the lane instead of 3.4. One of the
-   2.5 is that of the eye, which it sends for every pixel and the GPU only inside the rectangles; nearly all the others look for panes only.
+   So 1.3 to 1.6 ms, and not from the panes in the picture (`cs_panes`) but from every later ray: a second search after each hit, and shadow rays that
+   stopped at panes. **Since then** a ray looks for panes only if its way crosses one of at most eight boxes around them (`pane_boxes` in `panes.cpp`,
+   `near_pane` in `realtime_paths.slang`), and shadow rays ask for solid things as ever. On the CPU the lane needs 5.07 rays per pixel, 4.07 without that of the eye;
+   it was 7.45, and is 4.01 without glass. The pictures are the same bit for bit. **The time with the boxes has not been taken:**
+
+       python tools/measure/glass.py time dry --against <checkout of next without glass, with a release build>
+
+   `--set pane_boxes=0` makes every ray ask, which is the old cost. If it is still too much, in this order: `panes_between` stands in several
+   places of `cs_paths`, and a ray search in a shader costs registers even where it is not taken, so compare `cs_paths` with `panes_count` always false;
+   then the rays of `cs_panes`, which run in rectangles around the boxes on the screen, so a pane close to the camera that lies askew asks for many
+   pixels in vain; then clearing the image `pane` in every frame. By day `cs_mirrors` also waits for `cs_paths`.
 4. **Look at films** of the lane, with our denoiser and with Ray Reconstruction (`tools/films/films.py`; its `truth` of the lane must be made anew).
    Ray Reconstruction gets blended albedos, and depth, normals and mirror distance of the surface behind. If mirrored pictures drag or
    blur in windows, its guide (3.4.8) says what else to try: give it those three from the pane, but then all three.
@@ -151,7 +160,7 @@ the branch has not been built.
   from that sign alone, and marks them in its guide with a roughness of -1, because its 32 bindings are all in use.
 - **`LightSignals::pane` has two meanings.** Alpha above 0: there is a pane. Alpha 0: rgb is the colour that tinted panes give the sun on this surface.
 - **Glass has no field of its own in the stored material.** Wet surfaces took the last 16 bits. A pane is never metal, so `metallic` holds minus its index of refraction.
-  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-197.
+  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-198.
 - **Rain leaves panes dry**, in all renderers: no film of water, no drops, no rings on one that lies flat. What the pane mirrors is wet, and so is what is
   behind it, unless a roof is above. The map of heights takes panes for roofs, so it is dry below one that lies flat, and splashes land on it.
 - **Panes must have `NO_DUPLICATE_ANY_HIT_INVOCATION`** in the structure. The hardware may otherwise report a triangle twice, and a pane
@@ -179,7 +188,7 @@ the branch has not been built.
 ### Lines for CLAUDE.md, once this is merged
 
 - Thin glass (`KHR_materials_transmission`): `glass.slang`, `panes.*`. Panes have an instance mask of their own (`kPanes`); rays see them only if they ask.
-  `renderer=0` draws them as plates. Mistakes 190-197.
+  `renderer=0` draws them as plates. `pane_boxes=0`: every ray looks for panes, for comparing. Mistakes 190-198.
 - `python tools/measure/glass.py`: glass on the card, soundness, stills, cost.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit? No GPU needed.
 - Known gaps: the list "What is missing" in the chapter on glass. And in the list of step 2, transmission is no longer among what is "named but not drawn".
