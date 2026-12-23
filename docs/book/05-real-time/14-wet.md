@@ -87,6 +87,12 @@ handlebar, and costs one look at one cell. How much of the surface the discs cov
 as large a share as the balls fill of space. (Delesse found that in 1847, for minerals in cut rock.) The grid of cells stands
 askew, so that no wall runs along it.
 
+**A stone is no drop.** A drop is round. From its middle to its rim it leans more and more, so somewhere on it there is
+always a place that mirrors a lamp: every drop shows every lamp, all at the same spot. Broken stone is flat on top, stands a little
+askew, and falls off at its edge. So each stone gets a tilt of its own, a slope of up to 0.15 along both axes, for the inner
+three quarters of its radius, and only the rim leans like that of a drop. Now a stone shows a lamp only when its tilt happens to fit.
+Few flash, most stay dark, and that is how wet asphalt sparkles.
+
 **Where a drop stays.** On what moves, a drop must stay where it is. So each surface has a *home*, in which cells are
 counted: the world for what stands still, the space of its object for what moves in one piece, and the texture
 coordinates for what a [skin](../06-moving-worlds/03-skins.md) bends. Where those are missing, there are no single drops.
@@ -140,7 +146,7 @@ scenes stays as it was.
 
     realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.1,1.15,4.9,-33,-9 --fov 34 --size 960x540
         --frames 12 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0
-        --set light_regions=1 --set rt_light_candidates=4 --set time=3
+        --set light_regions=1 --set rt_light_candidates=4 --set time=3 --set exposure=2
     above: --set rain=0     below: --set rain=1
 
 `wet_on_cpu` asks the shader for single places:
@@ -151,9 +157,21 @@ scenes stays as it was.
 | 25 cm under the edge of a roof 3 m high, and of one 1 m high | 0.61 and 0.06 of the wetness outside; 2 m under it none |
 | a wall: at its foot, and above | 1.00, and 0.27 in streaks |
 | drops cover, on floors and slopes | 0.215 of the surface, as calculated |
-| a highlight on drops from afar, compared with close by | 0.99 times as bright; on stones 1.00 to 1.05 |
+| a highlight on drops from afar, compared with close by | 0.99 times as bright; on stones 0.97 to 0.98 |
+| the flat part of a stone | 0.56 of its disc, with a slope of 0.115 on average, both as calculated |
 | the same drop on a thing in two poses, one of them mirrored | the same normal |
 | places far outside the map, or that are no numbers | nothing is read beside the map |
+
+{{figure: figures/05-wet-stones.png}}
+
+    realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.05,0.45,3.35,8,-35 --fov 30 --size 960x540
+        --frames 16 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0
+        --set light_regions=1 --set rt_light_candidates=4 --set time=3 --set exposure=2 --set rain=1
+        --set rings=0 --set streaks=0 --set splashes=0
+    left: --set break=231
+
+From afar, where stones are only roughness, the ground must send back as much light as close by. By day, 45 cm above the asphalt,
+the two are 0.9 % apart; with round stones it had been 1.9 %.
 
 {{figure: figures/05-wet-indoors.png}}
 
@@ -247,6 +265,7 @@ sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade
 | 215 | only what the camera sees is wet, not what light meets later | mean light 1.05 % off |
 | 216 | walls are as wet as the ground | over 0.9 where 0.27 is right |
 | 230 | walls keep no rain out, there are only roofs | the mender's bench is wet; mean light of a picture of it 4.8 % off |
+| 231 | stones are as round as drops | nothing of them is flat; mean light close to the asphalt 3.0 % off |
 
 ## What went wrong
 
@@ -254,6 +273,12 @@ sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade
 of them; it still shone. The bumps were never there: the lane's asphalt has 5 mm between two texels, and its normal map leans
 by 0.044 on average. When it is dry nobody notices, because its roughness stands in for the stones. The film took the
 roughness away, and nothing was left. Now the stones are put back, but only where there is water between them.
+
+**Asphalt made of beads.** Those stones were at first made like the drops, since the balls were there already. From one metre
+up it looked right. From close by the street was strewn with beads, each with the same small lights at the same spot. Now they are flat on top, and
+the film on them is smoother, 0.15 instead of 0.30: what spread the light of the street before was the roughness of each stone, now
+it is that no two stand alike. Both together do not make it swim more (0.883 and 0.903 in two samplings of the street, 0.887 and 0.904
+with round stones).
 
 **Drops like dust.** The first drops were as large as real ones, 4 to 9 mm. In a picture of the bicycle they looked like
 noise. As with the [streaks](13-rain.md), more than the truth is needed: there is now a second, larger size.
@@ -268,7 +293,7 @@ showed it: 7 cm off on average, over a metre in places. A neighbour under a high
 roof, and that need not be lower than mine. Now all squares within reach are asked, the closest first.
 
 **A sill that did more harm than good.** A wall that rain must get over seemed as important as a lintel that it must get under. So the map
-first had both heights. Against the rays it got worse: for places near openings the error rose from 0.21 to 0.30. Rain falls
+first had both heights. Against the rays it got worse: below awnings the error rose from 0.21 to 0.30, in doorways from 0.25 to 0.31. Rain falls
 steeply, 12 cm aside for each metre at most. Behind a sill 1 m high only the first 12 cm are out of its reach, two squares, and the map was wrong about
 which two more often than right. Now a sill decides whether rain gets in at all, and is then forgotten.
 

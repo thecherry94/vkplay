@@ -156,6 +156,36 @@ Looks looks(const RainMap& map, glm::vec3 facing, float grain, uint32_t mistake 
     return out;
 }
 
+// Of the stones that stick out of wet asphalt: the share of them that is flat,
+// asked at two places a tenth of a millimetre apart, and the mean slope there.
+struct Tops {
+    double flat = 0, slope = 0;
+};
+Tops stone_tops(const RainMap& map, uint32_t mistake = 0)
+{
+    std::mt19937 random(11);
+    std::uniform_real_distribution<float> any(-1, 1);
+    std::vector<Asked> pairs;
+    for (int i = 0; i < 50000; ++i) {
+        const float x = any(random), z = 5 * any(random);
+        for (const float step : {0.0f, 1e-4f}) pairs.push_back({.position = {x + step, 0, z}, .roughness = 0.9f, .grain = 0.008f});
+    }
+    const std::vector<Answer> got = ask(wet(map, mistake), pairs);
+    double stones = 0;
+    Tops out;
+    for (size_t i = 0; i < pairs.size(); i += 2) {
+        const glm::dvec3 a = got[i].normal, b = got[i + 1].normal;
+        if (a.y > 0.99999 || b.y > 0.99999) continue;               // between the stones
+        ++stones;
+        if (glm::length(a - b) > 1e-5) continue;
+        ++out.flat;
+        out.slope += std::sqrt(1 - a.y * a.y) / a.y;
+    }
+    out.slope /= std::max(out.flat, 1.0);
+    out.flat /= stones;
+    return out;
+}
+
 // How wet things are below lids of all kinds, against what the CPU makes of the
 // same squares. Returns the largest difference after a bounce, and how wet the
 // wettest place indoors is when looked at closely, where noise shifts all borders.
@@ -272,6 +302,10 @@ int main()
         expect(std::abs(drops.covered - 0.215) < 0.02 && std::abs(drops.far_away / drops.near_by - 1) < 0.15 && std::abs(stones.far_away / stones.near_by - 1) < 0.25,
                text("drops cover %.3f; a highlight from afar is %.2f times as bright as close by, on stones %.2f", drops.covered, drops.far_away / drops.near_by, stones.far_away / stones.near_by));
     }
+    const Tops tops = stone_tops(map), beads = stone_tops(map, 231);
+    // Three quarters of the radius are 0.56 of the disc; the mean length of a slope of up to 0.15 along both axes is 0.115.
+    expect(std::abs(tops.flat - 0.56) < 0.03 && std::abs(tops.slope - 0.115) < 0.005 && beads.flat < 0.05,
+           text("%.2f of a stone is flat, with a slope of %.3f; as round as a bead (231): %.2f", tops.flat, tops.slope, beads.flat));
     const double faded = looks(map, up, 0).too_fine, drawn = looks(map, up, 0, 214).too_fine;
     expect(faded == 0 && drawn > 0.1, text("drops finer than a pixel tilt %.3f of the surface; drawn all the same (214) %.3f", faded, drawn));
     const double moves = apart(map, 1, 0), bends = apart(map, 2, 0), behind = apart(map, 1, 213);

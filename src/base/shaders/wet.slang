@@ -15,16 +15,19 @@ static const float SENT_BACK = 0.4719;
 static const float DRIFT = 0.12;            // metres that gusts carry rain sideways per metre that it falls
 // Roughness: of water that stands, of a stone that is only wet, of a wall that
 // water runs down, and of paint between its drops as a share of the dry one.
-static const float STANDING = 0.12, WET_STONE = 0.30, RUNNING = 0.30, RINSED = 0.7;
+static const float STANDING = 0.12, WET_STONE = 0.15, RUNNING = 0.30, RINSED = 0.7;
 static const float STONES_LEAN = 0.55, DROPS_LEAN = 0.75;       // slope at the rim of a stone, of a drop
+static const float STONES_TILT = 0.15;      // how askew the flat top of a stone may stand: slope along each of two axes
+static const float STONES_FROM_AFAR = 0.284;    // the rim that a drop would need for the same highlight (test_wet.cpp)
 static const float LARGE_DROPS = 0.015, SMALL_DROPS = 0.007;    // metres; the size of cells with one drop at most in each,
 static const float LARGE_CHANCE = 0.40, SMALL_CHANCE = 0.45;    // and how many have one
 
 // Deliberate mistakes (--set break=N): light that water sends back down is
 // lost; metal and paint soak water up, too; roofs keep nothing dry; drops stay
 // behind when a thing moves; drops finer than a pixel are drawn all the same;
-// walls are as wet as the ground. 215 is in path_surface.slang.
-static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216;
+// walls are as wet as the ground; stones are as round as drops. 215 is in
+// path_surface.slang, 230 in rain_map.h.
+static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231;
 
 // ---- Where a pattern sticks ------------------------------------------------------
 
@@ -106,9 +109,11 @@ static const float SMALLEST = 0.28, LARGEST = 0.5;      // radius of the balls, 
 
 // lean: from the middle of the disc outwards in the world, 1 long at its rim.
 // swell: 1, less for discs that are smaller, as stones deeper under water.
-bool round_at(Home home, float size, uint kind, float chance, float swell, float3 facing, out float3 lean)
+// own: a slope along the surface that belongs to this one alone, up to 1 along each axis.
+bool round_at(Home home, float size, uint kind, float chance, float swell, float3 facing, out float3 lean, out float3 own)
 {
     lean = 0;
+    own = 0;
     const float3 at = mul(ASKEW, home.at) / size, low = floor(at);
     const int3 cell = int3(low);
     const float3 place = rain_random(cell.xz, uint(cell.y) * 4 + kind), more = rain_random(cell.xz, uint(cell.y) * 4 + kind + 1);
@@ -121,6 +126,9 @@ bool round_at(Home home, float size, uint kind, float chance, float swell, float
     const float disc2 = (radius * radius * size * size - height * height) * swell;
     if (!(dot(across, across) < disc2)) return false;
     lean = across / sqrt(disc2);
+    const float3 askew = 2 * place - 1;
+    own = home.x * askew.x + home.y * askew.y + home.z * askew.z;
+    own -= facing * dot(own, facing);
     return true;
 }
 // The share of a surface under discs: the mean of 4/3 pi r^3.
@@ -235,7 +243,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     if (s.roughness <= 0.1) return;                         // a puddle, glass: as smooth as water already
 
     const float dry = s.roughness;
-    float3 lean;
+    float3 lean, own;
     if (p.grain > 0) {
         // Water stands between the stones; where there is little, they are only
         // wet, and between them it is as dark and matt as before.
@@ -243,11 +251,15 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
         const float between = lerp(dry, STANDING, wet.water), stone = lerp(dry, WET_STONE, wet.soaked);
         const float clear = 1 - smoothstep(0.25 * size, 0.7 * size, p.footprint);
         float near_by = between;
-        if (clear > 0 && (round_at(p.home, size, 20000, 1, swell, p.facing, lean) || round_at(p.home, 0.8 * size, 30000, 1, swell, p.facing, lean))) {
+        if (clear > 0 && (round_at(p.home, size, 20000, 1, swell, p.facing, lean, own) || round_at(p.home, 0.8 * size, 30000, 1, swell, p.facing, lean, own))) {
             near_by = stone;
-            s.n = normalize(s.n + STONES_LEAN * clear * wet.soaked * lean);
+            // Broken stone is flat on top, a little askew, and falls off at its
+            // rim. So few of them mirror the same lamp, and those that do flash.
+            const float outwards = length(lean), rim = rain.mistake == kStonesLikeBeads ? outwards : smoothstep(0.75, 1, outwards);
+            const float3 slope = lerp(STONES_TILT * own, STONES_LEAN / max(outwards, 1e-4) * lean, rim);
+            s.n = normalize(s.n + clear * wet.soaked * slope);
         }
-        s.roughness = min(dry, lerp(seen_from_afar(between, stone, share, STONES_LEAN), near_by, clear));
+        s.roughness = min(dry, lerp(seen_from_afar(between, stone, share, STONES_FROM_AFAR), near_by, clear));
         return;
     }
     // Without stones: a film on what is porous, drops on what is not.
@@ -258,8 +270,8 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     const float2 clear = 1 - smoothstep(0.25 * float2(LARGE_DROPS, SMALL_DROPS), 0.7 * float2(LARGE_DROPS, SMALL_DROPS), p.footprint);
     s.roughness = lerp(seen_from_afar(rinsed, STANDING, share, DROPS_LEAN), rinsed, clear.x);
     float seen = 0;
-    if (clear.x > 0 && round_at(p.home, LARGE_DROPS, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean)) seen = clear.x;
-    else if (clear.y > 0 && round_at(p.home, SMALL_DROPS, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean)) seen = clear.y;
+    if (clear.x > 0 && round_at(p.home, LARGE_DROPS, 40000, LARGE_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.x;
+    else if (clear.y > 0 && round_at(p.home, SMALL_DROPS, 50000, SMALL_CHANCE * on_top, 1, p.facing, lean, own)) seen = clear.y;
     if (seen > 0) {
         s.roughness = lerp(s.roughness, STANDING, seen);
         s.n = normalize(s.n + DROPS_LEAN * seen * lean);
@@ -294,7 +306,7 @@ public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 f
     const float dry = s.roughness;
     if (grain > 0) {
         const float share = saturate(2 * COVERED * (1 - 0.6 * water));
-        s.roughness = min(dry, seen_from_afar(lerp(dry, STANDING, water), lerp(dry, WET_STONE, soaked), share, STONES_LEAN));
+        s.roughness = min(dry, seen_from_afar(lerp(dry, STANDING, water), lerp(dry, WET_STONE, soaked), share, STONES_FROM_AFAR));
         return;
     }
     s.roughness = min(dry, lerp(dry, lerp(RUNNING, STANDING, water * smoothstep(0.5, 0.9, facing.y)), water * into));
