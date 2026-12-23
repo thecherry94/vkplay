@@ -155,7 +155,7 @@ void check_rooms()
         }
     }
     std::printf("under bridge and awning: at most %.3f off, %d squares get wet\n", off, wet);
-    CHECK(off < 0.21 && wet > 300);
+    CHECK(off < 0.01 && wet > 300);
 }
 
 void check_odd_models()
@@ -212,7 +212,8 @@ int main(int argc, char** argv)
         std::printf("the sky is open over %.0f %% of the ground\n", 100.0 * open / ground);
         // The mender's workshop is dry, and before the bar the ground under the canopy's edge is as wet as before.
         const RainMap roofs = rain_map_build(data, kBreakNoWalls);
-        for (const auto& [what, at] : {std::pair("the sewing machine", glm::vec3(3.1f, 1.0f, -6.32f)), {"the lamp's shade", {3.05f, 1.7f, -6.35f}}, {"the bench", {2.75f, 0.89f, -6.3f}}}) {
+        const std::pair<const char*, glm::vec3> in_the_workshop[] = {{"the sewing machine", {3.1f, 1.0f, -6.32f}}, {"the lamp's shade", {3.05f, 1.7f, -6.35f}}, {"the bench", {2.75f, 0.89f, -6.3f}}};
+        for (const auto& [what, at] : in_the_workshop) {
             std::printf("%-20s %.2f, with roofs only %.2f\n", what, blown_in(map, at, -0.5f), blown_in(roofs, at, -0.5f));
             CHECK(blown_in(map, at, -0.5f) == 0 && blown_in(roofs, at, -0.5f) > 0.2f);
         }
