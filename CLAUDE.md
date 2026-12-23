@@ -233,7 +233,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
   (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
-- `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
+- `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference, `--film <folder>` keeps both films for
+  `tools/films/noise.py` (how much of the noise an eye sees, and where; test `film_on_cpu`, mistakes 290-294),
   `--paths N` tells what perfect light would bring. Look at the court **and** the lane: a saving
   that was harmless in one doubled the swimming in the other.
 - `rt_mirrors` (1): smooth surfaces (roughness up to 0.1, `mirrors.slang`) are looked
