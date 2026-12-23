@@ -17,7 +17,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import card
@@ -100,7 +99,6 @@ def main():
             else:
                 with card.Lock():
                     code = card.run(command, limit=3600, out=file)
-                time.sleep(1)       # whoever waits looks five times a second; without this we would always be first again
         report(log, f"{asked.which} {number + 1} of {len(parts)}", code)
         worst = max(worst, code)
         if code in (card.DRIVER_EVENT, card.NO_MEMORY):

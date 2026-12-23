@@ -1,9 +1,12 @@
 """Tests of card.py and suite.py. Nothing here starts a program on the GPU."""
 import datetime
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -53,6 +56,19 @@ class OneProgramAtATime(unittest.TestCase):
             times = sorted([float(x) for x in p.communicate(timeout=30)[0].split()] for p in both)
             self.assertLessEqual(times[0][1], times[1][0])
 
+    def test_a_series_lets_others_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lock = pathlib.Path(folder) / "card.lock"
+            script = ("import sys, time; sys.path.insert(0, sys.argv[1]); import card, pathlib\n"
+                      "for i in range(6):\n"
+                      "    with card.Lock(pathlib.Path(sys.argv[2])): print(time.time(), flush=True); time.sleep(0.3)")
+            series = subprocess.Popen([sys.executable, "-c", script, str(HERE), str(lock)], stdout=subprocess.PIPE, text=True)
+            series.stdout.readline()
+            with card.Lock(lock, patience=30):
+                mine = time.time()
+            runs = [float(x) for x in series.communicate(timeout=60)[0].split()]
+            self.assertLess(mine, runs[1], "waited for more than two runs of a series")
+
     def test_free_again_when_its_holder_dies(self):
         with tempfile.TemporaryDirectory() as folder:
             lock = pathlib.Path(folder) / "card.lock"
@@ -70,6 +86,24 @@ class OneProgramAtATime(unittest.TestCase):
 class Running(unittest.TestCase):
     def test_code_is_passed_on(self):
         self.assertEqual(card.run([sys.executable, "-c", "raise SystemExit(7)"], limit=20, events=lambda since: []), 7)
+
+    def test_program_beside_us(self):
+        """build/release/vkplay.exe, as everybody writes it: Windows alone does not find that."""
+        here = pathlib.Path.cwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                pathlib.Path("build").mkdir()
+                name = "build/program.exe" if card.WINDOWS else "build/program"
+                if card.WINDOWS:
+                    shutil.copy(r"C:\Windows\System32\whoami.exe", name)
+                else:
+                    pathlib.Path(name).write_text("#!/bin/sh\nexit 0\n")
+                    os.chmod(name, 0o755)
+                with open("out.txt", "w") as out:
+                    self.assertEqual(card.run([name], limit=20, out=out, events=lambda since: []), 0)
+            finally:
+                os.chdir(here)
 
     def test_stopped_when_too_slow(self):
         self.assertEqual(card.run([sys.executable, "-c", "import time; time.sleep(30)"], limit=0.5, events=lambda since: []), card.TOO_SLOW)
