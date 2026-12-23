@@ -217,7 +217,11 @@ step up, and only on NVIDIA GPUs) sees the same inputs:
 Standing still ours is closer to the average, because it is an average; DLSS
 sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
-GAP: this table for the Intel GPU.
+The Intel GPU draws the same: standing still, ours leaves 1.65 at full size (0.24) and 2.83 at half (0.41).
+But the tests `taa_still_*` fail there, and not because of the renderer. Their yardstick is a picture four
+times as large whose textures are read two mip levels coarser (`mip_bias=2`), and with anisotropic
+filtering each maker applies such a bias in its own way: Intel's yardstick is much more blurred. The numbers
+here are measured with NVIDIA's.
 
 {{figure: figures/05-anti-aliasing.png}}
 

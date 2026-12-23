@@ -201,7 +201,9 @@ bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u, VkSam
         .addressModeU = wrap_u,
         .addressModeV = wrap_v,
         .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-        .anisotropyEnable = VK_TRUE,                       // surfaces seen at a flat angle stay sharp
+        // Surfaces seen at a flat angle stay sharp. But then the GPU may filter as
+        // it likes: Intel's would blend where hard edges were asked for.
+        .anisotropyEnable = nearest ? VK_FALSE : VK_TRUE,
         .maxAnisotropy = 16.0f,                            // every Vulkan 1.4 device supports 16
         .minLod = 0.0f,
         .maxLod = VK_LOD_CLAMP_NONE,                       // use every mip level there is

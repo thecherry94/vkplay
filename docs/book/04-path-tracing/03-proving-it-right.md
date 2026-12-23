@@ -291,15 +291,16 @@ shader translated to C++ and run on the CPU with 256 samples
 | Mistake | Scene | z, GPU | z, CPU |
 |---------|-------|--------|--------|
 | 20 cosine missing | floor | 285 | 247 |
-| 21 wrong density | sphere | not yet run | 368 |
+| 21 wrong density | sphere | 838 | 368 |
 | 22 two ways to find light, no weights | metals | 124 | 163 |
 | 23 roulette without compensation | sheet | 14 | 8.5 |
 | 24 sun counted twice | floor | 375 | 378 |
 | 25 bounces without colour | corner | 537 | 394 |
 | 26 rays start on the surface | corner | 297 | 71 |
 
-GAP: the same on the Intel GPU. Its texture units have other errors, so the
-0.05 % for the whole of `sheet` may not fit there.
+The Intel GPU finds the same mistakes, with z of 284, 838, 124, 32, 372, 537 and 224, and draws `floor`,
+`sphere`, `sphere1`, `corner`, `corner2` and `metals` right. `sheet` was refused, and rightly so: see *What went
+wrong*.
 
 ## What went wrong
 
@@ -372,6 +373,14 @@ GAP: the same on the Intel GPU. Its texture units have other errors, so the
   upwards and whose back is seen: z 199. The flip was also taken out of the shaders
   once, and the three tests that render `sheet` on the CPU refused the picture. A test that has caught its
   mistake once must go on doing so, which is why all mistakes are run every time.
+- On the Intel GPU the floor of `sheet` was a blur of yellow and blue instead of
+  a chequered one, 30 % off, z 32. Our first thought was "other rounding in its
+  texture units", and it was nearly printed here. Then we looked at the picture.
+  The texture asks for hard edges (nearest neighbour), but our sampler always
+  had anisotropic filtering switched on, and with it Vulkan lets the GPU filter
+  as it likes: NVIDIA kept the edges, Intel blended them. Now textures that want
+  hard edges do without. An explanation that fits a number is not
+  yet the cause.
 
 ## Further reading
 
