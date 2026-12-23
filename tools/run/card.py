@@ -66,6 +66,7 @@ class Lock:
             self.file.seek(0)
             msvcrt.locking(self.file.fileno(), msvcrt.LK_UNLCK, 1)
         self.file.close()
+        time.sleep(0.5)         # who waits looks five times a second; a series of runs would always be first again
 
 
 def free_memory():

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -54,6 +55,19 @@ class OneProgramAtATime(unittest.TestCase):
             both = [subprocess.Popen([sys.executable, "-c", script, str(HERE), str(lock)], stdout=subprocess.PIPE, text=True) for _ in range(2)]
             times = sorted([float(x) for x in p.communicate(timeout=30)[0].split()] for p in both)
             self.assertLessEqual(times[0][1], times[1][0])
+
+    def test_a_series_lets_others_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lock = pathlib.Path(folder) / "card.lock"
+            script = ("import sys, time; sys.path.insert(0, sys.argv[1]); import card, pathlib\n"
+                      "for i in range(6):\n"
+                      "    with card.Lock(pathlib.Path(sys.argv[2])): print(time.time(), flush=True); time.sleep(0.3)")
+            series = subprocess.Popen([sys.executable, "-c", script, str(HERE), str(lock)], stdout=subprocess.PIPE, text=True)
+            series.stdout.readline()
+            with card.Lock(lock, patience=30):
+                mine = time.time()
+            runs = [float(x) for x in series.communicate(timeout=60)[0].split()]
+            self.assertLess(mine, runs[1], "waited for more than two runs of a series")
 
     def test_free_again_when_its_holder_dies(self):
         with tempfile.TemporaryDirectory() as folder:
