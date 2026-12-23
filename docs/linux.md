@@ -21,7 +21,8 @@ The last command writes down which files and devices belong to the card. **Repea
 every update of the driver**: the old description names files that are gone, and then no
 container starts with the card. `dev.sh` says so when it happens.
 
-**3. The project.** The image takes ten to twenty minutes, once; the program a few more.
+**3. The project.** The image takes ten to twenty minutes, once; the program a few more. The
+very first start after that is slow, too: podman copies the image once for your user.
 
     git clone https://github.com/thecherry94/vkplay.git
     cd vkplay
@@ -52,7 +53,8 @@ pushing, `sudo dnf install gh && gh auth login`.
 ## Every day
 
     scripts/dev.sh build [debug]
-    scripts/dev.sh test [debug] [-R name]             # windows open and close by themselves
+    scripts/dev.sh test [debug]                       # all; windows open and close by themselves
+    scripts/dev.sh test [debug] -R fog                # those with "fog" in their name
     scripts/dev.sh run --scene model --screenshot out/a.png       # paths inside the project
     scripts/dev.sh run debug --validate --screenshot out/a.png
     scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake        # any command that draws
@@ -61,8 +63,9 @@ pushing, `sudo dnf install gh && gh auth login`.
 - **One program at a time gets the card.** The next one waits, also from another
   terminal or another agent. A window left open blocks the tests.
 - **After each run `dev.sh` searches the kernel's log for faults of the driver**
-  (`NVRM: Xid`), which is what the Windows event log is on the laptop. It then stops with
-  "THE GRAPHICS DRIVER REPORTED A FAULT": find the cause before running it again.
+  (`NVRM: Xid`), which is what the Windows event log is on the laptop, and during a run every
+  five seconds. A fault ends the run with "THE GRAPHICS DRIVER REPORTED A FAULT": find the
+  cause before running it again.
   If it says that it cannot read the log: `sudo usermod -aG systemd-journal $USER`, and log
   in again.
 - Without a card everything can be drawn on the processor: `VKPLAY_GPU=none scripts/dev.sh test`.
@@ -76,6 +79,9 @@ pushing, `sudo dnf install gh && gh auth login`.
 | the NVIDIA Container Toolkit is missing | step 2 |
 | NVIDIA's Vulkan driver did not get into the container | is `/usr/share/vulkan/icd.d/nvidia_icd*.json` there on Nobara? Then describe the card again |
 | no window, or an error about Wayland | `VKPLAY_WINDOW=x11 scripts/dev.sh show` |
+| the picture stops for a second again and again | the same, or `scripts/dev.sh show lane --present mailbox` |
+| the build is killed, or the computer crawls | too little memory for so many compilers: `JOBS=6 scripts/dev.sh build` |
+| a run that was killed still has the graphics card | `podman stop vkplay-on-the-card` |
 | no upscaling by DLSS | `scripts/dev.sh check` tells whether `libnvidia-ngx` is there; our own denoiser takes over |
 
 **Docker instead of podman** works as well and is taken if both are there
@@ -110,12 +116,39 @@ section below; these things could not be tried on the laptop at all:
   not speed them up; `scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake` tells whether
   `fast_micromaps` gains or costs there.
 
+- `tools/films/showreel.py`. It needs ffmpeg with `libx264`, which Fedora's own ffmpeg lacks,
+  so it is not in the image. (`tools/films/films.py` has all it needs.)
+
 A good first session: `check`, `build`, `test`, then `show`, and write down here and in
 `CLAUDE.md` ("Machines") what happened.
 
 ## What was tested
 
-RESULTS
+On the Windows laptop on 2026-12-23, in the container, on the processor (lavapipe, Mesa
+26.3.2), 6 of its 22 threads:
+
+- GCC 16.2 builds debug and release without a warning. All shaders compared (26) are the
+  same, byte for byte, as those made on Windows.
+- Of 1488 tests, 451 ran and passed: 313 of the 657 without a graphics card (about 170 of them
+  before the wet surfaces came in), and 138 of the 831 with one. **No test showed a wrong
+  number or a wrong picture.** Not passed, each for its time limit, which is meant for a graphics card or a
+  whole computer:
+  - `gpu_accel`, `gpu_accel_moving`: too slow beside other tests; alone they pass (no ray of
+    more than 60,000 wrong).
+  - `path_cpu_lamps_reference_sphere`, `_panel`: over 180 s in a debug build beside three others.
+  - `break_9`, `lane_gpu_flight_*`: large pictures. `realtime_cpu_first`: ended by us.
+  - `gpu_dlss`, `gpu_dlss_rr`: skipped, no NVIDIA card.
+- **Never run on Linux: 1022 tests**, for lack of time: most of `path_*`, `realtime_*`, `moving_*`,
+  `night_*`, `skins_*`, `fog_*`, `steam_*`, `lens_*` and `taa_*`. At home
+  `scripts/dev.sh test` runs them all.
+- Windows open, resize and close on an X11 and on a Wayland screen that nobody sees. The self-test
+  leaves out minimising on Wayland, where a program cannot undo it. There every
+  fourth picture came 1.4 s late with `--present fifo`; `vkcube` does the same, so it is not
+  ours, and `mailbox` has no such pause.
+- `dev.sh`: its decisions with pretended computers (`tests/dev_sh_test.sh`); podman 6.2, rootless,
+  with a made-up card: the description of the card, files that belong to you, the Wayland
+  socket, exit codes, the queue for the card, the end of a run after a fault. Docker's way to
+  NVIDIA cards only with stand-ins.
 
 ## On the Windows laptop
 
