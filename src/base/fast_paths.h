@@ -11,7 +11,8 @@
 // by cone_from. A path may start anywhere, also at a G-buffer: then the cone
 // begins there, with width 0. kBandsTogether and kEarlyRoulette are one line
 // each in the tracer: no barrier between dispatches that write different
-// pixels, and roulette from the second surface on.
+// pixels, and roulette from the second surface on. kSmallGroups is an entry
+// point of its own, and a dispatch of twice as many groups.
 #pragma once
 
 #include "base/buffer.h"
@@ -31,7 +32,8 @@ enum FastFeature : uint32_t {
     kMicromaps = 16,         // holes worked out beforehand (opacity.h); decided when the model is loaded
     kOneLaterRay = 32,       // sun, sky and lamp share one ray, at the surfaces after the visible one
     kOneVisibleRay = 64,     // sky and lamp share one, at the visible one and at what is seen in a mirror
-    kAllFast = 127,          // 256 is kLampsInShader in pathtracer.h
+    kSmallGroups = 128,      // the shader runs in groups of 32 threads instead of 64
+    kAllFast = 255,          // 256 is kLampsInShader in pathtracer.h
     // What `fast` stands for in the path tracer that adds up samples: there
     // roulette costs more in noise than it saves.
     kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay),
@@ -41,12 +43,12 @@ enum FastFeature : uint32_t {
     kDeformingHits = 2048,   // likewise for skins: triangles that are bent cannot be kept in one piece
 };
 // What pathfast.slang does; the others need no other shader.
-constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kMovingHits | kDeformingHits;
+constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And realtime_paths.slang. The other path tracers have nothing to share.
-constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay;
+constexpr uint32_t kFastInRealtime = (kFastInShader & ~kSmallGroups) | kOneLaterRay | kOneVisibleRay;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
 // a little more noise is hardly seen, and time counts.
-constexpr uint32_t kFastRealtime = kFast | kEarlyRoulette | kOneLaterRay | kOneVisibleRay;
+constexpr uint32_t kFastRealtime = (kFast & ~kSmallGroups) | kEarlyRoulette | kOneLaterRay | kOneVisibleRay;
 
 struct FastSwitch {
     FastFeature feature;
@@ -59,6 +61,7 @@ constexpr FastSwitch kFastSwitches[] = {
     {kTextureCones, "fast_cones", "coarser textures after a bounce"},
     {kEarlyRoulette, "fast_roulette", "early roulette"},
     {kMicromaps, "fast_micromaps", "opacity micromaps"},
+    {kSmallGroups, "fast_groups", "groups of 32 threads"},
     {kOneLaterRay, "fast_later_ray", "one ray to all lights after a bounce"},
     {kOneVisibleRay, "fast_visible_ray", "one ray to sky and lamps"},
 };
@@ -76,9 +79,20 @@ bool fast_set(FastChoice& choice, std::string_view name, float value);
 uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all = kFast);
 // `moves`: something in the scene does.
 uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false, bool deforms = false);
+// book-begin: worth-it
+// What `fast` leaves out on this GPU, because it was measured to cost time
+// there or was never measured. Who asks for it by name still gets it.
+//   Micromaps: before Ada the driver reads them in a shader of its own, which
+//     takes longer than asking ours (RTX 3080: 11 to 16 % in Sponza).
+//   Small groups: 22 % less in the dyer's court on an RTX 3080. Nobody has
+//     looked on Ada or on other makers' cards yet.
+constexpr uint32_t fast_worth_it(bool rays_before_ada) { return kAllFast & ~uint32_t{rays_before_ada ? kMicromaps : kSmallGroups}; }
+const char* fast_why(bool rays_before_ada);     // the reason, for the log
+// book-end: worth-it
 // What was made when the scene was loaded, and cannot be had later.
 struct FastBuilt {
     bool triangles = false, micromaps = false;
+    uint32_t worth_it = kAllFast;   // fast_worth_it of this GPU
 };
 // What is on now. Asked in every frame: the renderer may have been changed, and
 // `fast` stands for something else in each.

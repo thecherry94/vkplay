@@ -836,12 +836,12 @@ def ray_offset():
 
 
 def path_times():
-    # Measured on the RTX 2000 Ada, 1280x720, one sample per pixel, in ms: Sponza (nave), the dyer's court.
-    rows = (("the reference", (9.0, 9.0), (11.8, 11.8)),
-            ("bands side by side", (8.2, 8.2), (10.8, 10.8)),
-            ("fast: and triangles in one piece, coarser textures, micromaps", (5.7, 5.7), (7.2, 7.2)),
+    # One sample per pixel at 1280x720 in Sponza (nave), in ms: the RTX 2000 Ada, the RTX 3080.
+    rows = (("the reference", 9.0, 4.9),
+            ("bands side by side", 8.2, 4.2),
+            ("fast: all parts that pay on this card", 5.7, 3.1),
             None,
-            ("and early roulette: less time, but too much noise", (3.3, 3.3), (5.2, 5.2)))
+            ("and early roulette: less time, but too much noise", 3.3, 1.6))
     d = Drawing(240)
     scale, y = 27.0, 12
     for row in rows:
@@ -849,18 +849,15 @@ def path_times():
             d.line(0, y + 2, WIDTH, y + 2, "line thin dash quiet")
             y += 20
             continue
-        name, sponza, court = row
+        name, *times = row
         d.text(0, y, name, "small")
-        for i, ((low, high), color) in enumerate(((sponza, "view"), (court, "light"))):
+        for i, (time, color) in enumerate(zip(times, ("view", "light"))):
             top = y + 7 + i * 15
-            middle = (low + high) / 2
-            d.box(0, top, middle * scale, 11, f"solid {color}")
-            if high > low:
-                d.line(low * scale, top + 5.5, high * scale, top + 5.5, "line thin")
-            d.text(high * scale + 6, top + 10, f"{low:.1f}" if low == high else f"{low:.1f} to {high:.1f}", "small quiet")
+            d.box(0, top, time * scale, 11, f"solid {color}")
+            d.text(time * scale + 6, top + 10, f"{time:.1f}", "small quiet")
         y += 52
-    d.box(385, 8, 12, 11, "solid view"), d.text(403, 18, "Sponza", "small")
-    d.box(385, 28, 12, 11, "solid light"), d.text(403, 38, "the dyer's court", "small")
+    d.box(318, 8, 12, 11, "solid view"), d.text(336, 18, "RTX 2000 Ada", "small")
+    d.box(318, 28, 12, 11, "solid light"), d.text(336, 38, "RTX 3080", "small")
     return d
 
 

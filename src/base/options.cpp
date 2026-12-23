@@ -63,6 +63,8 @@ ParseResult parse_options(std::span<const char* const> args)
             o.help = true;
         } else if (arg == "--validate") {
             o.validate = true;
+        } else if (arg == "--shader-stats") {
+            o.shader_stats = true;
         } else if (arg == "--selftest") {
             o.selftest = true;
         } else if (arg == "--list-gpus") {
@@ -224,7 +226,7 @@ const char* usage_text()
            "                       path tracer: samples, bounces, seed, samples_per_frame, clamp, and\n"
            "                       fast (0 the reference, 1 a faster way to the same light; in a\n"
            "                       window 1, else 0) or parts of it: fast_bands, fast_triangles,\n"
-           "                       fast_cones, fast_roulette, fast_micromaps (0/1)\n"
+           "                       fast_cones, fast_roulette, fast_micromaps, fast_groups (0/1)\n"
            "  --size <w>x<h>       window / image size (default 1280x720)\n"
            "  --screenshot <file>  render without a window, write a PNG, exit\n"
            "                       (<file>.pfm: the light itself, in linear floating point;\n"
@@ -254,6 +256,7 @@ const char* usage_text()
            "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
            "  --list-gpus          list the GPUs and which one would be used, then exit\n"
            "  --validate           enable the Vulkan validation layers (always on in Debug builds)\n"
+           "  --shader-stats       log what the driver tells about each compute shader: registers, size\n"
            "  --inject-error <validation|sync|many|memory>\n"
            "                       testing: commit a deliberate Vulkan usage error, once or many\n"
            "                       times, to prove that the validation layers catch it (expect exit\n"

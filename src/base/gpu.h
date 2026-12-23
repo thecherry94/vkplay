@@ -25,6 +25,8 @@ struct Gpu {
     bool dlss_extensions = false;     // everything DLSS asked for is enabled (GpuDesc::dlss)
     bool dlss_rr_extensions = false;  // the same for its Ray Reconstruction
     bool micromaps = false;           // opacity micromaps: holes decided without a shader
+    bool rays_before_ada = false;     // an NVIDIA card with ray tracing hardware older than Ada's, see fast_worth_it
+    bool shader_stats = false;        // compute_pipeline_create asks what became of each shader (shader_stats.h)
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;
@@ -36,6 +38,7 @@ struct GpuDesc {
     bool validate_required = false;   // fail instead of warn when they are missing
     bool present = true;              // false = never shows anything: no window system needed
     std::string selector;             // empty = auto; all digits = index; else part of the name
+    bool shader_stats = false;        // log what the driver tells about each compute shader, if it does
     bool dlss = false;                // enable what DLSS needs, where offered; never a reason to fail
 };
 

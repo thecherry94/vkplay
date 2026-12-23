@@ -208,11 +208,14 @@ function(fast_variant name devices label)
     endforeach()
     fast_label(${label} ${names} fast_${name}_room_as_reference fast_${name}_objects_as_reference fast_${name}_furnace_vanishes)
 endfunction()
+# `fast` alone leaves out what is not worth it on the GPU at hand.
+set(fast_all fast=1 fast_micromaps=1 fast_groups=1)
 fast_variant(triangles "cpu;gpu" fast_1_compute fast_triangles=1)
 fast_variant(cones "cpu;gpu" fast_1_compute fast_cones=1)            # brings the triangles it needs
 fast_variant(roulette "cpu;gpu" fast_1_compute fast_roulette=1)
+fast_variant(groups gpu fast_1_compute fast_groups=1)
 fast_variant(micromaps gpu fast_2_structures fast_micromaps=1)
-fast_variant(all "cpu;gpu" fast_2_structures fast=1 fast_roulette=1)
+fast_variant(all "cpu;gpu" fast_2_structures ${fast_all} fast_roulette=1)
 
 # How wrong cones are. The scenes above cannot tell, their textures have at
 # most 64 texels a side. This one is made to show it: small tiles of gold and
@@ -265,6 +268,18 @@ path_file(second gpu bands_together)
 add_test(NAME path_gpu_bands_agree COMMAND ${CMAKE_COMMAND} -E compare_files ${first} ${second})
 set_tests_properties(path_gpu_bands_agree PROPERTIES FIXTURES_REQUIRED "path_gpu_bands_one_by_one;path_gpu_bands_together")
 fast_label(fast_1_compute bands_one_by_one bands_together bands_agree)
+
+# Nor does the size of the groups in which threads run. Mistake 240 forgets that
+# smaller groups must be more of them.
+path_picture(groups_of_64 PATH_ROOM gpu ${bands} fast=1 fast_groups=0)
+path_picture(groups_of_32 PATH_ROOM gpu ${bands} fast=1 fast_groups=1)
+path_picture(groups_break_240 PATH_ROOM gpu ${bands} fast=1 fast_groups=1 break=240)
+path_file(first gpu groups_of_64)
+path_file(second gpu groups_of_32)
+add_test(NAME path_gpu_groups_agree COMMAND ${CMAKE_COMMAND} -E compare_files ${first} ${second})
+set_tests_properties(path_gpu_groups_agree PROPERTIES FIXTURES_REQUIRED "path_gpu_groups_of_64;path_gpu_groups_of_32")
+path_judge(path_gpu_groups_break_240_is_caught WRONG same gpu:groups_of_64 gpu:groups_break_240)
+fast_label(fast_1_compute groups_of_64 groups_of_32 groups_agree groups_break_240 groups_break_240_is_caught)
 
 # The deliberate mistakes must be noticed here too.
 foreach(mistake 20 21 22)

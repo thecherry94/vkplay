@@ -124,9 +124,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
 }
 
 // As cs_trace in pathtrace.slang.
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_fast(uint3 id : SV_DispatchThreadID)
+void trace_pixel(uint3 id)
 {
     PathFrame* f = push.frame;
     const uint2 pixel = uint2(id.x, id.y + push.first_row);
@@ -147,3 +145,23 @@ void cs_fast(uint3 id : SV_DispatchThreadID)
     }
     sum[pixel] = total;
 }
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_fast(uint3 id : SV_DispatchThreadID)
+{
+    trace_pixel(id);
+}
+
+// book-begin: small-groups
+// The same for kSmallGroups. An NVIDIA GPU runs 32 threads in step, and a group
+// of 64 is two such bundles. The driver gives its threads fewer registers (96
+// instead of 125 on an RTX 3080), and what does not fit is put aside in memory
+// before each ray and fetched afterwards. --shader-stats tells how much.
+[shader("compute")]
+[numthreads(8, 4, 1)]
+void cs_fast_small(uint3 id : SV_DispatchThreadID)
+{
+    trace_pixel(id);
+}
+// book-end: small-groups
