@@ -109,6 +109,7 @@ constexpr struct {
     {"fast without bands", kFast & ~kBandsTogether},
     {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
     {"fast without cones", kFast & ~kTextureCones},
+    {"fast without small groups", kFast & ~kSmallGroups},
     {"fast with roulette", kFast | kEarlyRoulette},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
@@ -379,7 +380,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
-    fast_built_ = {true, true};   // all of it can still be made
+    fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
@@ -455,8 +456,9 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
-    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps};
+    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
+    log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
     data_.reset();
     return true;
 }
@@ -1407,7 +1409,7 @@ void ModelScene::fog_ui()
 void ModelScene::fast_ui()
 {
     const uint32_t here = fast_switches(renderer_ == 2, fast_built_), on = fast() & here;
-    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast);
+    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast) & fast_built_.worth_it;
     if (renderer_ == 1) ImGui::Text("shown: %s", on == 0 ? "the reference" : "a faster way to the same light");
     uint32_t box = on;
     if (ImGui::CheckboxFlags("fast", &box, all)) fast_choice_ = {.all = (box & all) != 0};   // and no exceptions

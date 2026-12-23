@@ -34,6 +34,7 @@ struct Options {
     std::string assets;             // assets folder; empty = look beside the executable, then in the source tree
     bool ui = false;                // draw the UI panel in screenshot mode too
     bool validate = false;
+    bool shader_stats = false;      // log what the driver tells about each compute shader (shader_stats.h)
     bool selftest = false;
     bool list_gpus = false;
     bool help = false;

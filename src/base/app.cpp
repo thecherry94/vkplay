@@ -623,6 +623,7 @@ int app_run(const Options& options, Scene& scene)
         .validate_required = options.validate,
         .present = !headless,
         .selector = options.gpu,
+        .shader_stats = options.shader_stats,
         .dlss = true,   // enabled where offered; started only when a scene asks for it
     };
     Gpu gpu;

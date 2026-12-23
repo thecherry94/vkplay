@@ -2,26 +2,26 @@
 <text class="small" x="0" y="12">the reference</text>
 <rect class="solid view" x="0" y="19" width="243" height="11"/>
 <text class="small quiet" x="249" y="29">9.0</text>
-<rect class="solid light" x="0" y="34" width="318.6" height="11"/>
-<text class="small quiet" x="324.6" y="44">11.8</text>
+<rect class="solid light" x="0" y="34" width="132.3" height="11"/>
+<text class="small quiet" x="138.3" y="44">4.9</text>
 <text class="small" x="0" y="64">bands side by side</text>
 <rect class="solid view" x="0" y="71" width="221.4" height="11"/>
 <text class="small quiet" x="227.4" y="81">8.2</text>
-<rect class="solid light" x="0" y="86" width="291.6" height="11"/>
-<text class="small quiet" x="297.6" y="96">10.8</text>
-<text class="small" x="0" y="116">fast: and triangles in one piece, coarser textures, micromaps</text>
+<rect class="solid light" x="0" y="86" width="113.4" height="11"/>
+<text class="small quiet" x="119.4" y="96">4.2</text>
+<text class="small" x="0" y="116">fast: all parts that pay on this card</text>
 <rect class="solid view" x="0" y="123" width="153.9" height="11"/>
 <text class="small quiet" x="159.9" y="133">5.7</text>
-<rect class="solid light" x="0" y="138" width="194.4" height="11"/>
-<text class="small quiet" x="200.4" y="148">7.2</text>
+<rect class="solid light" x="0" y="138" width="83.7" height="11"/>
+<text class="small quiet" x="89.7" y="148">3.1</text>
 <path class="line thin dash quiet" d="M0 170L440 170"/>
 <text class="small" x="0" y="188">and early roulette: less time, but too much noise</text>
 <rect class="solid view" x="0" y="195" width="89.1" height="11"/>
 <text class="small quiet" x="95.1" y="205">3.3</text>
-<rect class="solid light" x="0" y="210" width="140.4" height="11"/>
-<text class="small quiet" x="146.4" y="220">5.2</text>
-<rect class="solid view" x="385" y="8" width="12" height="11"/>
-<text class="small" x="403" y="18">Sponza</text>
-<rect class="solid light" x="385" y="28" width="12" height="11"/>
-<text class="small" x="403" y="38">the dyer's court</text>
+<rect class="solid light" x="0" y="210" width="43.2" height="11"/>
+<text class="small quiet" x="49.2" y="220">1.6</text>
+<rect class="solid view" x="318" y="8" width="12" height="11"/>
+<text class="small" x="336" y="18">RTX 2000 Ada</text>
+<rect class="solid light" x="318" y="28" width="12" height="11"/>
+<text class="small" x="336" y="38">RTX 3080</text>
 </svg>

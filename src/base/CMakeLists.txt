@@ -55,6 +55,7 @@ add_library(vkplay_base STATIC
     realtime_paths.cpp
     selftest.cpp
     shader.cpp
+    shader_stats.cpp
     steam.cpp
     swapchain.cpp
     taa.cpp

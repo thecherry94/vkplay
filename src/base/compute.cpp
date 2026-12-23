@@ -2,6 +2,7 @@
 
 #include "base/log.h"
 #include "base/shader.h"
+#include "base/shader_stats.h"
 
 bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout,
                              VkPipeline& out, uint32_t constant)
@@ -12,6 +13,7 @@ bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entr
     const VkSpecializationInfo constants = {1, &map, sizeof(uint32_t), &constant};
     const VkComputePipelineCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .flags = gpu.shader_stats ? VkPipelineCreateFlags(VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR) : 0,
         .stage =
             {
                 .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -29,5 +31,6 @@ bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entr
                   static_cast<int>(result));
         return false;
     }
+    if (gpu.shader_stats) log_info("shader {} ({}): {}", entry, constant, shader_stats(gpu, out));
     return true;
 }
