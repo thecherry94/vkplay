@@ -34,16 +34,31 @@ bool slot_create(Gpu& gpu, Slot& slot)
     return vkAllocateCommandBuffers(gpu.device, &alloc_info, &slot.cmd) == VK_SUCCESS;
 }
 
+VkResult slot_submit(Gpu& gpu, const Slot& slot)
+{
+    const VkCommandBufferSubmitInfo cmd_info = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+        .commandBuffer = slot.cmd,
+    };
+    const VkSubmitInfo2 submit = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+        .commandBufferInfoCount = 1,
+        .pCommandBufferInfos = &cmd_info,
+    };
+    return vkQueueSubmit2(gpu.queue, 1, &submit, slot.done);
+}
+
 }   // namespace
 
 // book-begin: headless-run
 bool headless_run(Gpu& gpu, uint32_t frames,
-                  const std::function<void(VkCommandBuffer cmd, uint32_t slot, uint64_t index)>& record)
+                  const std::function<void(VkCommandBuffer cmd, uint32_t slot, uint64_t index)>& record, bool late)
 {
     Slot slots[kFramesInFlight];
     bool ok = true;
     for (Slot& slot : slots) ok = ok && slot_create(gpu, slot);
     if (!ok) log_error("cannot create per-frame resources");
+    const Slot* kept = nullptr;            // late: recorded, but not sent yet
 
     for (uint64_t index = 0; ok && index < frames; ++index) {
         const uint32_t i = static_cast<uint32_t>(index % kFramesInFlight);
@@ -74,18 +89,9 @@ bool headless_run(Gpu& gpu, uint32_t frames,
                 break;
             }
         }
-        if (result == VK_SUCCESS) {
-            const VkCommandBufferSubmitInfo cmd_info = {
-                .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
-                .commandBuffer = slot.cmd,
-            };
-            const VkSubmitInfo2 submit = {
-                .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                .commandBufferInfoCount = 1,
-                .pCommandBufferInfos = &cmd_info,
-            };
-            result = vkQueueSubmit2(gpu.queue, 1, &submit, slot.done);
-        }
+        if (result == VK_SUCCESS && kept) result = slot_submit(gpu, *kept);
+        kept = late ? &slot : nullptr;
+        if (result == VK_SUCCESS && (!late || index + 1 == frames)) result = slot_submit(gpu, slot);
         if (result != VK_SUCCESS) {
             log_error("cannot record or submit frame {} (VkResult {})", index, static_cast<int>(result));
             ok = false;
