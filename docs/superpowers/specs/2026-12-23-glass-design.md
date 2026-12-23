@@ -105,7 +105,11 @@ began. To repeat that: check out 96baeee somewhere else, build `path_on_cpu` and
 
     cmake -DBASE=<that checkout> -P scripts/same-pictures.cmake
 
-It takes the models from there, because the lane has changed here.
+It takes the models from there, because the lane has changed here. (Seen with thirteen such pictures, before the script existed; three of them again with the script.)
+
+**What was run last**, on Windows: 534 of the 697 tests that need no GPU, all passed. Not run: 81 `realtime_cpu_*`, 77 `path_cpu_*` and 5
+`moving_cpu_*` of scenes without glass, whose shaders give the same bits as before. Run them once after merging. Release and debug build; on Linux
+the branch has not been built.
 
 ### What comes next, in this order
 
@@ -125,7 +129,8 @@ It takes the models from there, because the lane has changed here.
    (`--model` takes any path). The limit is 0.4 ms. Everything about panes is in the pass "paths". Also a scene without glass, where nothing may be slower.
    If it is too much: the rays of `cs_panes` run in rectangles around the panes' boxes, so a pane close to the camera that lies
    askew asks for many pixels in vain. Each piece of a path asks a second time for panes only (`panes_between`). And with panes `cs_mirrors`
-   waits for `cs_paths`, which it does not do otherwise.
+   waits for `cs_paths`, which it does not do otherwise. On the CPU, `realtime_on_cpu` counts 5.9 rays per pixel in the lane instead of 3.4. One of the
+   2.5 is that of the eye, which it sends for every pixel and the GPU only inside the rectangles; nearly all the others look for panes only.
 4. **Look at films** of the lane, with our denoiser and with Ray Reconstruction (`tools/films/films.py`; its `truth` of the lane must be made anew).
    Ray Reconstruction gets blended albedos, and depth, normals and mirror distance of the surface behind. If mirrored pictures drag or
    blur in windows, its guide (3.4.8) says what else to try: give it those three from the pane, but then all three.
