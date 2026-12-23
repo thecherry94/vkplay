@@ -15,8 +15,9 @@ and a night sky (most of step 5), and things that move (the beginning of step 6)
 **Read `docs/superpowers/plans/2026-12-23-handoff.md` first**: it says what is
 tested, what is open and in which order to go on.
 
-To see it: `scripts/show.ps1` (our night lane, walked through by itself),
-`scripts/show.ps1 court` (the dyer's court).
+To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
+without rain, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
+(the dyer's court).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -159,6 +160,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   reference. Mistakes 130-136.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
+- `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
+  from above (`rain_map.*`). `rings=1`: rings on puddles, off by default because both denoisers
+  smear them. Mistakes 200-206.
+- `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
+  must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
@@ -422,6 +428,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
+| `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |
