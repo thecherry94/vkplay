@@ -17,7 +17,7 @@ Gains are shares of the path pass. No source measured our GPU; every number in "
 | 2 | Start at the G-buffer, no camera ray | none found | -10 to -20 % before the raster cost | low (planned anyway) | no jitter inside the pixel |
 | 3 | Cheaper leaf test: compact triangles, 2-state micromaps for bounces | micromaps in all: 7.90 to 3.58 ms, RTX 5080, jungle; the flag alone was not measured [R] | court -3 to -8 %, Sponza less | low | 2-state changes leaf edges slightly |
 | 4 | Fewer sky rays after the first surface | none in ms; idea from Veach 1997 [R] | -5 to -15 % time, noise unknown | low | more noise with a photographed sky |
-| 5 | Keep threads busy: several paths per thread, or repack once | 16 % (RTX 3060 Ti) [R]; 1.2 to 2.2x (GTX 285, 2010) [R] | -5 to -20 % | medium | more state in registers |
+| 5 | Keep threads busy: several paths per thread, or repack once | 14 % faster (RTX 3060 Ti: 15.47 to 13.58 ms; the paper writes 16) [R]; 1.2 to 2.2x (GTX 285, 2010) [R] | -5 to -20 % | medium | more state in registers |
 | 6 | Roulette that knows what a path is worth | 1.7 to 6.9x at equal time, offline on a CPU [R] | cost x 0.8 to 0.95 | low, then medium | noise |
 | 7 | Order and size of thread groups | 47 % on a *denoiser* pass, RTX 2080 [R] | 0 to 8 % | very low | none |
 | 8 | Smaller sky tables | none found | 0 to 5 % | very low | small blur of the sky |
@@ -201,4 +201,4 @@ write from papers, not from NVIDIA SDK source. I read their documents, not their
 - Derevyannykh, [Real-Time Path-Guiding](https://arxiv.org/abs/2112.09728), 2021; Zeng et al., [ReSTIR PG](https://research.nvidia.com/labs/rtr/publication/zeng2025restirpg/zeng2025restirpg_paper.pdf), 2025
 - Sousa (id Software), [talk at SIGGRAPH 2025](https://www.advances.realtimerendering.com/s2025/content/SOUSA_SIGGRAPH_2025_Final.pdf)
 - Search results only: Weier et al., [Path Space Regularisation](https://diglib.eg.org/handle/10.1111/cgf14347), 2021; [Stochastic Texture Filtering](https://arxiv.org/abs/2305.05810), 2023; [NVIDIA on constant buffers](https://developer.nvidia.com/pc-gpu-performance-hot-spots)
-- Behind a login, not seen: NVIDIA's GDC 2024 talks on [Alan Wake 2](https://www.nvidia.com/en-us/on-demand/session/gdc24-gdc1003/) and [Cyberpunk 2077](https://www.nvidia.com/en-us/on-demand/session/gdc24-gdc1002/). Not found: numbers for an RTX 2000 Ada; an AMD guide for ray queries in compute
+- NVIDIA's GDC 2024 talks on [Alan Wake 2](https://www.nvidia.com/en-us/on-demand/session/gdc24-gdc1003/) and [Cyberpunk 2077](https://www.nvidia.com/en-us/on-demand/session/gdc24-gdc1002/), behind a login: read later, on 2026-12-23 (`docs-private/library/games/`). Not found: numbers for an RTX 2000 Ada; an AMD guide for ray queries in compute

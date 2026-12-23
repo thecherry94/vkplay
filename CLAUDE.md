@@ -209,7 +209,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
-  (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.1 ms per figure.
+  (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
   `--paths N` tells what perfect light would bring. Look at the court **and** the lane: a saving
   that was harmless in one doubled the swimming in the other.
