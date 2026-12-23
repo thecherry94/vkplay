@@ -21,13 +21,13 @@ case "\$*" in
     stop*) echo "STOPPED \$*" >> "$work/stopped.log" ;;
     run*) echo "RUN \$*"
         [ -e /proc/self/fd/9 ] && echo "HOLDS THE LOCK"
+        [ -n "\${TURN:-}" ] && echo "\$TURN" >> "$work/turns.log" && sleep 2
         case "\$*" in *show.sh*) [ -n "\${STUMBLES:-}" ] && echo "kernel: NVRM: Xid (PCI:0000:01:00): 109, pid=7" >> "$work/kernel.log" && sleep \${GOES_ON:-0} ;; esac
         exit 0 ;;
 esac
 STUB
 done
 printf '#!/bin/sh\n[ "$1" = -n ] && echo home || echo "Linux 6.18.0"\n' > "$work/bin/uname"
-printf '#!/bin/sh\n' > "$work/bin/nvidia-ctk"
 printf '#!/bin/sh\ncat "%s"\n' "$work/kernel.log" > "$work/bin/journalctl"
 echo "kernel: NVRM: Xid (PCI:0000:01:00): 13, an old one" > "$work/kernel.log"
 chmod +x "$work"/bin/*
@@ -82,6 +82,19 @@ expect "a killed run still has the card" "podman stop vkplay-on-the-card" "!show
 flock "$work/run/vkplay-gpu.lock" sleep 3 &
 sleep 0.5
 expect "the card is taken" "waiting" "show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+# Three stand in line behind somebody, 2 seconds each, and nobody waits longer than 4 for the one before. So the
+# last gets the card only if its patience is not used up by the whole line.
+flock "$work/run/vkplay-gpu.lock" sleep 2 &
+mkdir -p "$work/run/vkplay-gpu.line" && : > "$work/run/vkplay-gpu.line/1.999999999"    # was killed while it waited
+for turn in first second third; do
+    sleep 0.4
+    expect "in line: $turn" "waiting" "RUN" -- VKPLAY_ENGINE=podman VKPLAY_WAIT=4 TURN=$turn $wayland "$dev" gpu true &
+done
+wait
+[ "$(uniq "$work/turns.log" 2> /dev/null | tr '\n' ' ')" = "first second third " ] || { echo "FAIL the order of the line: $(cat "$work/turns.log")"; failures=$((failures + 1)); }
+[ -z "$(ls "$work/run/vkplay-gpu.line")" ] || { echo "FAIL tickets are left over"; failures=$((failures + 1)); }
+expect "the card brings the processor along" "--cpu-shares 4096" -- VKPLAY_ENGINE=docker $wayland "$dev" gpu true
+expect "podman may not promise that" "!--cpu-shares" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
 expect "a shell does not get the card" "!nvidia.com" "lvp_icd" -- VKPLAY_ENGINE=podman $wayland "$dev" shell ls
 expect "description out of date" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman READY=126 $wayland "$dev" show
 expect "no Vulkan driver inside" "nvidia_icd" "!show.sh" -- VKPLAY_ENGINE=podman READY=10 $wayland "$dev" show
@@ -89,9 +102,9 @@ expect "no Vulkan driver inside" "nvidia_icd" "!show.sh" -- VKPLAY_ENGINE=podman
 expect "not built" "dev.sh build" "!show.sh" -- VKPLAY_ENGINE=podman READY=11 $wayland "$dev" show
 expect "check before the first build" "not built yet" "no Vulkan device" "!--list-gpus" -- VKPLAY_ENGINE=podman READY=11 $wayland "$dev" check
 
-computer no_toolkit; nvidia_driver
+computer no_toolkit; nvidia_driver; mkdir -p "$host/usr/bin" && printf '#!/bin/sh\n' > "$host/usr/bin/nvidia-ctk" && chmod +x "$host/usr/bin/nvidia-ctk"
 expect "toolkit there, card not described" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
-rm "$work/bin/nvidia-ctk"
+rm "$host/usr/bin/nvidia-ctk"
 expect "no toolkit" "Container Toolkit is missing" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
 expect "no toolkit: tests do not fall back in silence" "VKPLAY_GPU=none" "!ctest" -- VKPLAY_ENGINE=podman DISPLAY=:0 "$dev" test
 
