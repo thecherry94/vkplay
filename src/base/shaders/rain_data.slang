@@ -5,8 +5,10 @@ module rain_data;
 // Must match RainSquare in base/rain_map.h.
 public struct RainSquare {
     public float height;        // of the highest surface over it
-    public float shelter;       // metres to the closest square where rain gets clearly lower
+    public uint shelter_foot;   // two distances of 16 bits, see there
 };
+public float square_shelter(RainSquare s) { return float(s.shelter_foot & 0xffff) * (1.5 / 65535); }
+public float square_foot(RainSquare s) { return float(s.shelter_foot >> 16) * (1.5 / 65535); }
 // Must match RainData in base/rain_data.h.
 public struct Rain {
     public float amount;        // 0: none, 1: heavy

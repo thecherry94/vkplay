@@ -17,20 +17,36 @@ public struct PathSurface {
     public float3 position;
     public float3 geometric_normal;    // the triangle's own, on the side the ray came from
     public float3 emission;
-    public float3 facing;              // the normal without the relief of a normal map, on the same side
-    public float porosity;
+    public WetPlace wet;                // only if asked for
 };
+
+// Puddles are painted into a material as places without roughness. Its mean over
+// a quarter of a metre says whether one is close.
+WetPlace wet_place(Material m, float2 uv, float density, float3 position, float3 facing, Home home)
+{
+    WetPlace w;
+    w.position = position;
+    w.facing = facing;
+    w.home = home;
+    w.porosity = m.porosity;
+    w.grain = m.grain;
+    w.smooth_around = m.params.x * sample_level(m.textures.y, uv, cone_level(density - 2, m.more.y, 1)).g;
+    w.footprint = 0;
+    return w;
+}
 
 // book-begin: hit-surface
 // The material where a ray hit: the same as surface_of in model.slang, which
 // draws the G-buffer, but the corners are blended here and textures are read
 // at full resolution. Many jittered samples per pixel do the filtering, and
 // filter the light rather than the texture.
-public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
+// `wet`: rain_on will want to know where drops and stones sit.
+public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, bool wet = false)
 {
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     float3 corners[3];
+    float2 corner_uv[3];
     float3 normal = 0, tangent = 0, bitangent = 0;
     float2 uv = 0;
     PathSurface p;
@@ -43,7 +59,8 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
         normal += weights[i] * f.normal;
         tangent += weights[i] * f.tangent;
         bitangent += weights[i] * f.bitangent;
-        uv += weights[i] * float2(v.position_u.w, v.normal_v.w);
+        corner_uv[i] = float2(v.position_u.w, v.normal_v.w);
+        uv += weights[i] * corner_uv[i];
     }
     const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
     const float length2 = dot(across, across);
@@ -51,8 +68,15 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 
     const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
-    p.facing = hit.front ? n : -n;
-    p.porosity = m.porosity;
+    p.wet = {};
+    if (wet) {
+        const float2 u1 = corner_uv[1] - corner_uv[0], u2 = corner_uv[2] - corner_uv[0];
+        const float density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(sqrt(length2), 1e-20));
+        const float3 facing = hit.front ? n : -n;
+        const uint flags = instance.geometry.w;
+        const Home home = (flags & kBends) != 0 ? home_in_texture(uv, density, tangent, bitangent, facing) : (flags & kMoves) != 0 ? home_in_object(instance, p.position) : home_in_world(p.position);
+        p.wet = wet_place(m, uv, density, p.position, facing, home);
+    }
     if (m.textures.z != 0) {
         float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
         t.xy *= m.params.y;
@@ -70,22 +94,25 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 }
 // book-end: hit-surface
 
-// What rain has made of it. footprint: for rings, see ringed in rain_rings.slang.
-public void rain_on(inout PathSurface p, Rain rain, float3 direction, float footprint)
+// What rain has made of it. footprint: for rings, see ringed in
+// rain_rings.slang. wet: whether surface_at was asked for it.
+public void rain_on(inout PathSurface p, Rain rain, float3 direction, float footprint, bool wet)
 {
-    if (rain.wet > 0) {
-        wetted(p.surface, p.porosity, wetness(rain, p.position, p.facing), p.facing);
+    if (wet) {
+        wetted(p.surface, rain, p.wet);
         p.surface.n = seen_normal(p.surface.n, -direction, p.geometric_normal);
     }
     if (!(rain.amount > 0)) return;
     p.surface.n = seen_normal(ringed(rain, p.surface.n, p.surface.roughness, p.position, footprint), -direction, p.geometric_normal);
 }
-// The same for what a pixel of the real-time paths sees after a bounce: rings
-// are too fine for that.
+// The same for what the real-time paths see after a bounce: rings are too fine
+// for that.
+static const uint kDryLater = 215;     // deliberate mistake: only what the camera sees is wet
 public void rain_on_later(inout PathSurface p, Rain rain, float3 direction)
 {
+    if (rain.mistake == kDryLater) return;
     rain.amount = 0;
-    rain_on(p, rain, direction, 0);
+    rain_on(p, rain, direction, 0, true);
 }
 
 // book-begin: cones
@@ -107,15 +134,6 @@ public float cone_from(float pdf)
 {
     return CONE_SHARE * 2 / sqrt(kPi * max(pdf, 1e-6));
 }
-
-// `log_size`: log2 of the texture's side in sixteenths, 8 bits per texture.
-// At least 16 texels a side remain: coarser ones mix unrelated parts of
-// textures that hold several pictures.
-float cone_level(float level_at_size_1, uint log_sizes, uint which)
-{
-    const float log_size = ((log_sizes >> (8 * which)) & 0xff) / 16.0;
-    return clamp(level_at_size_1 + log_size, 0, max(log_size - 4, 0));
-}
 // book-end: cones
 
 // book-begin: compact-hit
@@ -125,12 +143,13 @@ float cone_level(float level_at_size_1, uint log_sizes, uint which)
 // there are objects that move, and theirs has to be read after all. `deforms`:
 // some are bent by skins; of those only the vertices are right.
 public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, uint* first_triangles, Hit hit, float3 origin,
-                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone)
+                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone, bool wet = false)
 {
     const CompactTriangle triangle = triangles[first_triangles[hit.instance] + hit.triangle];
     if (deforms && triangle.tangents.w == 2) {
-        const PathSurface bent = surface_at(scene, hit, direction);
+        PathSurface bent = surface_at(scene, hit, direction, wet);
         if (cones) cone.width += cone.spread * distance(bent.position, origin);
+        bent.wet.footprint = cones ? cone.width : 0;
         return bent;
     }
     const CompactPoint c = compact_point(triangle, hit.bary, moves && triangle.tangents.w != 0, scene.instances + hit.instance);
@@ -148,8 +167,13 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
     const uint sizes = m.more.y;
 
     float3 n = normalize(c.normal);
-    p.facing = hit.front ? n : -n;
-    p.porosity = m.porosity;
+    p.wet = {};
+    if (wet) {
+        const float3 facing = hit.front ? n : -n;
+        const bool here = moves && triangle.tangents.w != 0;
+        p.wet = wet_place(m, c.uv, c.density, p.position, facing, here ? home_in_object(load_instance(scene.instances + hit.instance), p.position) : home_in_world(p.position));
+        p.wet.footprint = cones ? cone.width : 0;
+    }
     if (m.textures.z != 0) {
         float3 t = normal_from_map(sample_level(m.textures.z, c.uv, cone_level(level, sizes, 2)).xy);
         t.xy *= m.params.y;

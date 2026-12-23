@@ -59,8 +59,10 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
         motion_out[id.xy] = motion_vector(ahead, ahead, *drawing.motion);
         return;
     }
-    PathSurface p = surface_at(f->scene, hit, ray);
-    rain_on(p, f->rain, ray, level_footprint(p.position - f->view.camera.xyz, 2 * length(f->view.down.xyz) / float(f->view.size.y)));
+    PathSurface p = surface_at(f->scene, hit, ray, f->rain.wet > 0);
+    // The geometric mean of how wide and how deep a pixel is on the surface, as model.slang finds it.
+    p.wet.footprint = distance(p.position, f->view.camera.xyz) * 2 * length(f->view.down.xyz) / float(f->view.size.y) / sqrt(max(abs(dot(ray, p.geometric_normal)), 0.02));
+    rain_on(p, f->rain, ray, level_footprint(p.position - f->view.camera.xyz, 2 * length(f->view.down.xyz) / float(f->view.size.y)), f->rain.wet > 0);
     const float3 from_camera = p.position - f->view.camera.xyz;
     const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,

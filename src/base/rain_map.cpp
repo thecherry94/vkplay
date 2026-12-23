@@ -40,22 +40,22 @@ uint64_t put(RainMap& map, const glm::vec3 (&p)[3])
 }
 
 // book-begin: shelter
-// Every square learns from its neighbours where rain gets lower than its own
-// roof: twice over the map, there and back, each time from the four
-// neighbours that are done already. (Danielsson, "Euclidean Distance
-// Mapping", 1980.) What a neighbour knows counts only if it is lower than
-// this roof, too.
-void find_shelter(RainMap& map)
+// How far it is from each square to the closest one of a kind, in metres:
+// twice over the map, there and back, each time asking the neighbours that are
+// done already what they know. (Danielsson, "Euclidean Distance Mapping",
+// 1980.) What a neighbour knows counts only if it is of that kind for this
+// square, too: kind(height there, height here).
+std::vector<float> distances(const RainMap& map, const auto& kind)
 {
     const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
-    std::vector<int> source(map.squares.size(), -1);        // the closest lower square known so far
-    const auto far_from = [&](int i, int j) { return glm::length(glm::vec2(i % wide - j % wide, i / wide - j / wide)); };
+    std::vector<int> closest(map.squares.size(), -1);
+    const auto apart = [&](int i, int j) { return glm::length(glm::vec2(i % wide - j % wide, i / wide - j / wide)); };
     const auto ask = [&](int x, int z, int dx, int dz) {
         if (x + dx < 0 || x + dx >= wide || z + dz < 0 || z + dz >= high) return;
-        const int i = z * wide + x, beside = (z + dz) * wide + x + dx;
-        for (const int j : {beside, source[beside]}) {
-            if (j < 0 || !(map.squares[j].height < map.squares[i].height - kClearlyLower)) continue;
-            if (source[i] < 0 || far_from(i, j) < far_from(i, source[i])) source[i] = j;
+        const int here = z * wide + x, beside = (z + dz) * wide + x + dx;
+        for (const int there : {beside, closest[beside]}) {
+            if (there < 0 || !kind(map.squares[there].height, map.squares[here].height)) continue;
+            if (closest[here] < 0 || apart(here, there) < apart(here, closest[here])) closest[here] = there;
         }
     };
     for (int z = 0; z < high; ++z) {
@@ -66,9 +66,22 @@ void find_shelter(RainMap& map)
         for (int x = wide - 1; x >= 0; --x) for (const auto [dx, dz] : {std::pair{1, 0}, {1, 1}, {0, 1}, {-1, 1}}) ask(x, z, dx, dz);
         for (int x = 0; x < wide; ++x) ask(x, z, -1, 0);
     }
+    std::vector<float> metres(closest.size(), kFarthest);
     for (int i = 0; i < wide * high; ++i) {
         // To the border of that square, not to its middle.
-        map.squares[i].shelter = source[i] < 0 ? kMostShelter : std::min(std::max(far_from(i, source[i]) - 0.5f, 0.0f) / map.per_metre, kMostShelter);
+        if (closest[i] >= 0) metres[i] = std::min(std::max(apart(i, closest[i]) - 0.5f, 0.0f) / map.per_metre, kFarthest);
+    }
+    return metres;
+}
+void find_neighbours(RainMap& map)
+{
+    // A cable is a roof of one square, under which gusts blow. But it is no kerb: that ends at 40 cm.
+    const std::vector<float> shelter = distances(map, [](float there, float here) { return there < here - 0.3f; });
+    const std::vector<float> foot = distances(map, [](float there, float here) { return there > here + 0.05f && there < here + 0.4f; });
+    const auto stored = [](float metres) { return static_cast<uint16_t>(std::lround(metres / kFarthest * 65535.0f)); };
+    for (size_t i = 0; i < map.squares.size(); ++i) {
+        map.squares[i].shelter = stored(shelter[i]);
+        map.squares[i].foot = stored(foot[i]);
     }
 }
 // book-end: shelter
@@ -116,7 +129,7 @@ RainMap rain_map_build(const ModelData& data)
         log_warn("no rain: too many large surfaces lie above each other to find out where it could fall");
         return {};
     }
-    find_shelter(map);
+    find_neighbours(map);
     return map;
 }
 // book-end: rain-map

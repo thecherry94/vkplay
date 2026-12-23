@@ -286,6 +286,7 @@ private:
         s = realtime_settings_checked(s, extent_);
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
+        if (scene_.rain.wet > 0) s.features |= kWetInShader;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,

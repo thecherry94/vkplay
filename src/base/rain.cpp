@@ -27,7 +27,8 @@ RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, do
     const auto share = [&](float x) { return known && std::isfinite(x) ? std::clamp(x, 0.0f, 1.0f) : 0.0f; };
     return {
         .amount = share(amount),
-        .clock = static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)),
+        // Wet things do not change with time, and whoever adds up frames wants to see that.
+        .clock = amount > 0 ? static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)) : 0.0f,
         .mistake = mistake,
         .corner = map.corner,
         .per_metre = map.per_metre,

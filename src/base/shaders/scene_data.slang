@@ -50,7 +50,7 @@ public struct StoredMaterial {
 };
 // book-end: stored
 
-public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8;   // InstanceFlags in model.h
+public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kMoves = 16, kBends = 32;   // InstanceFlags in model.h
 
 // The buffers of a Model.
 public struct SceneRef {
@@ -74,7 +74,7 @@ public struct Material {
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
     public uint4 more;                 // emissive texture, texture_sizes
-    public float porosity;             // how much of it water gets into, 0 to 1 (wet.slang)
+    public float porosity, grain;      // how much of it water gets into, 0 to 1; size of its stones in metres (wet.slang)
 };
 
 public struct Instance {
@@ -207,10 +207,24 @@ public Material load_material(StoredMaterial* stored)
     m.textures = uint4(s.base_metal_rough_texture & 0xffff, s.base_metal_rough_texture >> 16,
                        s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);
     m.more = uint4(s.emissive_texture_porosity & 0xffff, s.texture_sizes, 0, 0);
-    m.porosity = float(s.emissive_texture_porosity >> 16) / 65535;
+    m.porosity = float(s.emissive_texture_porosity >> 16 & 0xff) / 255;
+    m.grain = float(s.emissive_texture_porosity >> 24) * 0.0001;        // kCoarsestGrain / 255
     return m;
 }
 // book-end: material
+
+// book-begin: cone-level
+// The mip level in which a texel is as wide as something is. level_at_size_1:
+// that for a texture of one texel, log2(width * density).
+// `log_size`: log2 of the texture's side in sixteenths, 8 bits per texture.
+// At least 16 texels a side remain: coarser ones mix unrelated parts of
+// textures that hold several pictures.
+public float cone_level(float level_at_size_1, uint log_sizes, uint which)
+{
+    const float log_size = ((log_sizes >> (8 * which)) & 0xff) / 16.0;
+    return clamp(level_at_size_1 + log_size, 0, max(log_size - 4, 0));
+}
+// book-end: cone-level
 
 // book-begin: normal-from-map
 // The direction a normal map means, from its red and green. The third

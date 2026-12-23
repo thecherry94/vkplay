@@ -118,20 +118,24 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
-            .porosity = static_cast<uint16_t>(std::lround(std::clamp(m.porosity, 0.0f, 1.0f) * 65535.0f)),
+            .porosity = static_cast<uint8_t>(std::lround(std::clamp(m.porosity, 0.0f, 1.0f) * 255.0f)),
+            .grain = static_cast<uint8_t>(std::lround(std::clamp(m.grain / kCoarsestGrain, 0.0f, 1.0f) * 255.0f)),
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }
     return materials;
 }
 
-GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance)
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, size_t number)
 {
+    const Instance& instance = data.instances[number];
+    const size_t still = data.instances.size() - data.moving_instances, whole = data.instances.size() - data.skinned.size();   // the order of ModelData
     const Primitive& p = data.primitives[instance.primitive];
     const PackedPart& part = packed.parts[instance.primitive];
     const MaterialData& material = data.materials[p.material];
     const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
-                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u);
+                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) |
+                           (number < still ? 0u : number < whole ? kInstanceMoves : kInstanceBends);
     const glm::mat4 rows = glm::transpose(instance.world);
     return {
         .world = {rows[0], rows[1], rows[2]},
@@ -190,7 +194,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
-    for (const Instance& instance : data.instances) instances.push_back(gpu_instance(data, packed, instance));
+    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, i));
     const auto packed_at = Clock::now();
 
     // book-begin: upload

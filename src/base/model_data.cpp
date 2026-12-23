@@ -337,20 +337,17 @@ void Loader::unsupported_extensions(const cgltf_material& m)
          "drawn as if nothing were said about the surface");
 }
 
-// glTF has no word for it, so our own files use "extras", which anybody may
-// fill. Without it: rough things that are no metal are porous.
-float porosity_of(const char* extras, const MaterialData& m)
+// glTF has no words for what rain does to a material, so our own files use
+// "extras", which anybody may fill with anything.
+float number_in(const char* extras, std::string_view quoted_name, float otherwise)
 {
-    constexpr std::string_view name = "\"porosity\"";
-    const char* at = extras ? std::strstr(extras, name.data()) : nullptr;
-    if (at) {
-        at += name.size();
-        at += std::strspn(at, " \t\r\n:");
-        char* end = nullptr;
-        const float value = std::strtof(at, &end);
-        if (end != at && std::isfinite(value)) return std::clamp(value, 0.0f, 1.0f);
-    }
-    return (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness);
+    const char* at = extras ? std::strstr(extras, quoted_name.data()) : nullptr;
+    if (!at) return otherwise;
+    at += quoted_name.size();
+    at += std::strspn(at, " \t\r\n:");
+    char* end = nullptr;
+    const float value = std::strtof(at, &end);
+    return end != at && std::isfinite(value) ? value : otherwise;
 }
 
 bool Loader::materials()
@@ -373,7 +370,9 @@ bool Loader::materials()
         m.alpha_mask = source.alpha_mode == cgltf_alpha_mode_mask;
         m.alpha_cutoff = source.alpha_cutoff;
         m.double_sided = source.double_sided != 0;
-        m.porosity = porosity_of(source.extras.data, m);
+        // Without a word: what is rough and no metal is porous.
+        m.porosity = std::clamp(number_in(source.extras.data, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
+        m.grain = std::clamp(number_in(source.extras.data, "\"grain\"", 0.0f), 0.0f, 1.0f);
         if (source.alpha_mode == cgltf_alpha_mode_blend) warnings.add("a transparent material is drawn opaque", source.name);
 
         // The first texture there is decides about the coordinates. One that

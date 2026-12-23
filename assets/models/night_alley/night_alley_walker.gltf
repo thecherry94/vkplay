@@ -612,7 +612,7 @@
     {"name": "glove", "mesh": 159}
   ],
   "materials": [
-    {"name": "asphalt", "extras": {"porosity": 0.9}, "normalTexture": {"index": 0, "scale": 1}, "occlusionTexture": {"index": 1}, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 2}, "metallicRoughnessTexture": {"index": 1}}},
+    {"name": "asphalt", "extras": {"porosity": 0.9, "grain": 0.008}, "normalTexture": {"index": 0, "scale": 1}, "occlusionTexture": {"index": 1}, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 1, "baseColorTexture": {"index": 2}, "metallicRoughnessTexture": {"index": 1}}},
     {"name": "kerb", "extras": {"porosity": 0.8}, "normalTexture": {"index": 3, "scale": 0.8}, "occlusionTexture": {"index": 4}, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0, "roughnessFactor": 0.5, "baseColorTexture": {"index": 5}, "metallicRoughnessTexture": {"index": 4}}},
     {"name": "paving", "extras": {"porosity": 0.8}, "normalTexture": {"index": 3, "scale": 0.8}, "occlusionTexture": {"index": 4}, "pbrMetallicRoughness": {"baseColorFactor": [0.7, 0.7, 0.7, 1], "metallicFactor": 0, "roughnessFactor": 0.42, "baseColorTexture": {"index": 5}, "metallicRoughnessTexture": {"index": 4}}},
     {"name": "concrete", "extras": {"porosity": 0.8}, "normalTexture": {"index": 3, "scale": 1}, "occlusionTexture": {"index": 4}, "pbrMetallicRoughness": {"baseColorFactor": [0.88, 0.88, 0.88, 1], "metallicFactor": 0, "roughnessFactor": 0.75, "baseColorTexture": {"index": 5}, "metallicRoughnessTexture": {"index": 4}}},

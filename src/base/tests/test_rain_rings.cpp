@@ -39,7 +39,7 @@ glm::dvec3 rain_random(int64_t x, int64_t z, uint32_t number)
 // Water at height 0 with a roof over x > 1.
 RainMap pond()
 {
-    RainMap map = {.corner = {-10, -10}, .per_metre = 20, .size = {400, 400}, .squares = std::vector<RainSquare>(160000, {0, kMostShelter})};
+    RainMap map = {.corner = {-10, -10}, .per_metre = 20, .size = {400, 400}, .squares = std::vector<RainSquare>(160000, {0})};
     for (size_t i = 0; i < map.squares.size(); ++i) map.squares[i].height = i % 400 >= 220 ? 3.0f : 0.0f;
     return map;
 }

@@ -40,6 +40,7 @@ void materials()
                      {"advert", 0.6f}, {"cedar", 0.8f}, {"wood light", 0.8f}, {"wood dark", 0.5f}, {"rust", 0.5f}, {"clay", 0.9f}, {"carton", 1.0f}, {"cardboard", 1.0f},
                      {"posters", 0.5f}, {"menu", 0.6f}, {"cloth red", 0.8f}, {"cloth mustard", 0.8f}, {"cloth teal", 0.8f}, {"cloth cream", 0.8f}, {"cloth plum", 0.8f},
                      {"cloth signs", 0.8f}, {"trousers", 0.8f}, {"fur", 0.6f}, {"leather", 0.3f}, {"soot", 0.5f}};
+    file.grain = {{"asphalt", 0.008f}};
     // Rain leaves everything smoother than its photograph, so the roughness is turned down.
     file.material(photo("asphalt", "ground_base.jpg", "ground_normal.jpg", "ground_orm.jpg"));
     file.material(photo("kerb", "concrete_base.jpg", "concrete_normal.jpg", "concrete_orm.jpg", vec3(1), 0.50f, 0, 0.8f));

@@ -59,7 +59,7 @@ float4 sample(uint number, float2 uv)
 
 // book-begin: surface
 // `came`: how far the point has come by itself since the last frame.
-GBufferTargets surface_of(VsOut i, bool front, bool masked, float3 came = 0)
+GBufferTargets surface_of(VsOut i, bool front, bool masked, bool moves = false, float3 came = 0)
 {
     const Material m = load_material(push.material);
     const float4 base = m.base_color * sample(m.textures.x, i.uv);
@@ -82,8 +82,24 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, float3 came = 0)
     s.roughness = saturate(m.params.x * metal_rough.g);
     s.n = n;
     if (push.frame.rain.wet > 0) {
-        const float3 facing = front ? normalize(i.normal) : -normalize(i.normal);
-        wetted(s, m.porosity, wetness(push.frame.rain, i.from_camera + push.frame.view.camera.xyz, facing), facing);
+        const float3 facing = front ? normalize(i.normal) : -normalize(i.normal), world = i.from_camera + push.frame.view.camera.xyz;
+        const float2 u1 = ddx(i.uv), u2 = ddy(i.uv);
+        const float covered = length(cross(ddx(i.from_camera), ddy(i.from_camera)));       // of the surface, by this pixel
+        const float density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(covered, 1e-20));
+        Home home = home_in_world(world);
+        if (moves) {
+            const Instance instance = load_instance(push.instance);
+            home = (instance.geometry.w & kBends) != 0 ? home_in_texture(i.uv, density, i.tangent, i.bitangent, facing) : home_in_object(instance, world);
+        }
+        WetPlace p;
+        p.position = world;
+        p.facing = facing;
+        p.home = home;
+        p.porosity = m.porosity;
+        p.grain = m.grain;
+        p.smooth_around = m.params.x * textures[m.textures.y].SampleLevel(i.uv, cone_level(density - 2, m.more.y, 1)).g;
+        p.footprint = sqrt(covered);
+        wetted(s, push.frame.rain, p);
         s.n = seen_normal(s.n, -normalize(i.from_camera), plane);
     }
     if (push.frame.rain.amount > 0) {
@@ -153,7 +169,7 @@ MovingVsOut vs_bent(uint id : SV_VertexID)
 MovingTargets moving_surface(MovingVsOut i, bool front, bool masked)
 {
     MovingTargets o;
-    o.o = surface_of(i.o, front, masked, push.frame.options.z == kBreakWrongWay ? -i.came : i.came);
+    o.o = surface_of(i.o, front, masked, true, push.frame.options.z == kBreakWrongWay ? -i.came : i.came);
     o.moved = float4(i.came, 1);
     return o;
 }

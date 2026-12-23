@@ -61,7 +61,9 @@ void ModelFile::material(const Material& m)
     if (m.both_sides) s += "\"doubleSided\": true, ";
     if (!porosity.empty()) {
         const auto known = porosity.find(m.name);
-        s += std::format("\"extras\": {{\"porosity\": {:.4g}}}, ", known == porosity.end() ? 0.0f : known->second);
+        s += std::format("\"extras\": {{\"porosity\": {:.4g}", known == porosity.end() ? 0.0f : known->second);
+        if (const auto stones = grain.find(m.name); stones != grain.end()) s += std::format(", \"grain\": {:.4g}", stones->second);
+        s += "}, ";
     }
     const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
     if (strength > 0) {

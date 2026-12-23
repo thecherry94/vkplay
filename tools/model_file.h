@@ -74,6 +74,7 @@ struct ModelFile {
     // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
+    std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, in metres
 
     void material(const Material& m);
     // Parts of the same material become one. Returns the mesh's number.

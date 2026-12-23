@@ -90,7 +90,7 @@ int main(int argc, char** argv)
         CHECK(!open_to_sky(map, {-3.74f, 1.3f, -3.25f}));      // the bar's stove, below its ceiling
         CHECK(!open_to_sky(map, {-0.94f, 1.3f, -18.63f}));     // below the food cart's canopy
         size_t open = 0, ground = 0;
-        for (const auto [h, shelter] : map.squares) {
+        for (const auto [h, shelter, foot] : map.squares) {
             ground += h > kNoGround;
             open += h > kNoGround && h < 0.3f;
         }
