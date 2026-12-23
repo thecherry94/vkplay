@@ -243,6 +243,26 @@ foreach(case chance:0:0 chosen:1:0 109:1:109 few_rays:1:0)
     endforeach()
 endforeach()
 
+# Somebody walks past the puddle in the night lane, and is seen in it: a figure
+# bent by joints, its way found by the ray that goes into the mirror. The last
+# picture of a film at real speed is held against the same moment held still. 172:
+# the denoiser takes the figure for something that stands (7.4 of 255 off instead
+# of 5.8; without a GPU, 2026-12-23).
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(moving_puddle ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf 0.05,0.34,3.35,11,-14 --size 96x64 --fov 9 --frames 24
+        --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --set sun_strength=0)
+    foreach(case still:0:time=4.5:1 0:0:from=4.116667:2 172:172:from=4.116667:2)
+        string(REPLACE ":" ";" case ${case})
+        list(POP_FRONT case name mistake moment seed)
+        add_test(NAME moving_cpu_puddle_${name} COMMAND realtime_on_cpu ${moving_puddle} --set break=${mistake} --set ${moment} --set seed=${seed}
+            --out ${TEST_OUT}/moving_cpu_puddle_${name}.pfm)
+        set_tests_properties(moving_cpu_puddle_${name} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP moving_cpu_puddle)
+    endforeach()
+    add_test(NAME moving_cpu_puddle_is_followed COMMAND compare_light ${TEST_OUT}/moving_cpu_puddle_0.pfm ${TEST_OUT}/moving_cpu_puddle_still.pfm
+        --exposure 2.5 --better-than ${TEST_OUT}/moving_cpu_puddle_172.pfm 0.88)
+    set_tests_properties(moving_cpu_puddle_is_followed PROPERTIES FIXTURES_REQUIRED moving_cpu_puddle)
+endif()
+
 # ---- Trails ---------------------------------------------------------------------------
 add_executable(check_trails check_trails.cpp)
 target_link_libraries(check_trails PRIVATE vkplay_base)

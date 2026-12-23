@@ -44,6 +44,19 @@ picture. Waves move that image about by some pixels. That does no harm: the
 previous pixel is asked where in the world the surface was that *it* saw, and
 if it was the same wall, its light fits, a hand's breadth further or not.
 
+**When the thing moves.** In the [night lane](10-a-street-at-night.md) somebody [walks](../06-moving-worlds/04-somebody-walks.md)
+past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks, too: as far as the figure, and mirrored. If the
+filter does not know that, it takes the past from a place 17 mm off. It even accepts it,
+since from the eye by way of the puddle to the figure it is 2.5 to 3 metres, and 1 % of that is forgiven. The light on the
+coat is smeared over the coat. But the ray that finds the figure also learns which triangle it has hit, and [how far
+each corner has come](../06-moving-worlds/02-the-past-of-moving-things.md) is known. So with the place it brings back the way, in
+an image that exists only in scenes in which something can move.
+
+In a ball the thing is seen smaller, and its way is shorter by the same factor, 1/(1 + 2d/R) for a thing at the
+distance d in a ball of radius R. For a lamp two metres away in a ball of 10 cm that is a fortieth. How
+round a surface is the filter reads from the normals a few pixels to either side, and it has to look along the
+line on which the *image* moves.
+
 **Neighbours** are compared in the same way, by the planes and normals of the
 surfaces they see and not of the water, which is the same everywhere.
 
@@ -76,6 +89,10 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 {{code: src/base/shaders/denoise.slang#mirror-history}}
 
 {{code: src/base/shaders/realtime_compose.slang#mirror-blur}}
+
+How far a point that a ray has hit has come by itself:
+
+{{code: src/base/shaders/ways.slang#way-of}}
 
 What counts as a mirror:
 
