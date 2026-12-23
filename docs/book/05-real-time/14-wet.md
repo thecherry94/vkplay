@@ -253,6 +253,44 @@ picture cannot show that, so films are held against the reference, frame by fram
 So glossy ground swims by 5 to 13 % more, and single pixels flicker by 7 to 26 % more. The last column would tell of
 sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade early enough. (An hour for all of it.)
 
+The films are from before the rooms and the flat stones.
+
+**What makes it swim?** To find out, each part was switched off by itself, without a graphics card: our denoiser, a camera that
+stands still, no streaks and no rings. In the street swim is 0.841 when it is dry and 0.901 when it is wet, at the crates 0.289 and
+0.312. So much of that surplus goes away, always compared with the wet picture of the same sampling:
+
+| Switched off | the street | crates and cat |
+|---|---|---|
+| all of it (dry) | 0.060 | 0.022 |
+| the patches of standing water | 0.028 | 0.003 |
+| the drops | 0.002* | 0.013 |
+| wetness of what light meets later | 0.001* | 0.011 |
+| the tilt of stones and drops | 0.001* | 0.005* |
+| everything but the darker colour | 0.033 | 0.015 |
+
+Means of three samplings, which differ by up to 0.012; with a star, one sampling. The parts overlap, so they do not add up. The
+switches were written for this and are not in the program; the stones were still round.
+
+    realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.1,1.15,4.9,0,-20 --fov 20 --size 320x180
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set light_regions=1
+        --set rt_light_candidates=4 --set time=3 --set exposure=1.4 --set rain=1 --set rings=0
+        --set streaks=0 --set splashes=0 --frames 24 --noise 12
+    dry: --set wet=0     the crates: 0.1,1.15,4.9,-34,-10
+
+There is not one cause. In the street half of the surplus comes from the patches of standing water. The other half is there even
+when the ground only gets darker, probably because the calm light goes, the one that comes from everywhere, and the noisy mirrored one
+stays. At the crates it is mostly the drops, and what light meets later has a share. The tilt of the stones, which one would suspect
+first, does next to nothing.
+
+Three things were tried against it, and none was kept. Standing water as smooth as a [mirror](08-mirrors.md), so that the
+denoiser can look through it (roughness 0.10 instead of 0.12): more swim, 0.892 instead of 0.883. Rougher water, 0.20: 0.876, an
+eighth of the surplus, and all reflections in the street get blurred for it. Leaving dry what light meets later: that is
+mistake 215, and the light would be off by 1 %. What is left is the noise of the paths themselves, and that is not a
+matter of wet ground.
+
+In the mender's shop the rooms have helped, though they were not made for it. There wet things added 5 to 7 % of swim as long
+as it rained in, and now 1 to 3 % (three samplings, 0.462 on average before and 0.446 now, dry 0.437).
+
 **Mistakes made on purpose**, each caught:
 
 | `break=` | Mistake | How it shows |
