@@ -109,7 +109,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         // last surface too: there the light would be lost otherwise.
         if (has(f, kReadCache) && i > 0) {
             float3 rest;
-            if (cache_ends_path(f->cache, p.surface, v, p.position, p.geometric_normal, distance(p.position, origin), found_by_bounce, rest)) {
+            if (cache_ends_path(f->cache, p.position, p.geometric_normal, p.surface.roughness, distance(p.position, origin), found_by_bounce, rest)) {
                 light += through * rest;
                 if (f->cache->options.y == kCacheGlowLost) light -= through * p.emission;
                 break;

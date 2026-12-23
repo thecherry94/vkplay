@@ -164,7 +164,7 @@ VkExtent2D cache_fill_extent(VkExtent2D extent, const CacheSettings& settings)
 std::vector<PathBand> cache_fill_bands(VkExtent2D extent, const CacheSettings& settings, uint32_t light_candidates)
 {
     PathProgress from_the_top;
-    return path_bands(from_the_top, cache_fill_extent(extent, settings), {.bounces = kCacheStops + 1, .samples = 1, .light_candidates = light_candidates});
+    return path_bands(from_the_top, cache_fill_extent(extent, settings), {.bounces = kCacheMostStops + 1, .samples = 1, .light_candidates = light_candidates});
 }
 
 CacheFrame cache_frame(const CacheSettings& settings, glm::vec3 camera, float kept, uint32_t mistake, uint32_t frame)

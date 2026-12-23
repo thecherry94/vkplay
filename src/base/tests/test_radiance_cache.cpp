@@ -42,10 +42,7 @@ struct Sample {
     glm::vec3 normal = {0, 1, 0};
     float u = 0.5f;
     glm::vec4 light = {1, 1, 1, 0};
-    glm::vec3 base = {0.5f, 0.5f, 0.5f};
-    float travelled = 100;
-    glm::vec3 v = {0, 1, 0};
-    float pdf = 0.3f;
+    float travelled = 100, pdf = 0.3f, unused[2] = {};
 };
 struct Answer {
     glm::vec4 light, at_end, cell;
@@ -301,14 +298,7 @@ void test_numbers(Gpu* gpu)
     Table table(gpu, settings);
     table.add({bright}, 3 * kMostSamples);
     table.resolve(0);
-    const Answer most = table.read(bright);
-    Sample one;
-    Table reference(gpu, settings);
-    reference.add({one}, 100);
-    reference.resolve(0);
-    const float reflectance = most.light.x / kMostLight;          // what light is divided by in the table
-    CHECK(reflectance > 0.4f && reflectance < 0.6f);              // base colour 0.5, and what the surface mirrors
-    CHECK(about(reference.read(one).light.x, 1, 0.001));
+    CHECK(about(table.read(bright).light.x, kMostLight, 0.001 * kMostLight));
 
     // Hardly any: rounded by chance, right on average.
     std::vector<Sample> dark(3000);
@@ -323,7 +313,7 @@ void test_numbers(Gpu* gpu)
     CHECK(about(night.read(dark[0]).light.x, 3e-5, 0.6e-5));
 
     // What is no number is not taken; what is below 0 counts as 0.
-    Sample broken, negative;
+    Sample one, broken, negative;
     broken.light = {std::nanf(""), 1, 1, 0};
     negative.light = glm::vec4(-5);
     Table odd(gpu, settings);
@@ -333,11 +323,29 @@ void test_numbers(Gpu* gpu)
     odd.add({negative}, 50);
     odd.resolve(0);
     CHECK(odd.read(one).known() && odd.read(one).light.x == 0);
+}
 
-    // The colour of the surface that is read, not of the one that was stored.
-    Sample red = one;
-    red.base = {0.9f, 0.05f, 0.05f};
-    CHECK(reference.read(red).light.x > 1.5f && reference.read(red).light.y < 0.3f);
+// Bounces meet a surface from all sides, and it sends each of them a different
+// light. A cell knows one light only. That is wrong for each, but on average
+// exactly what went in must come out again: here a black floor that shines the
+// more, the flatter one looks at it.
+void test_mean(Gpu* gpu)
+{
+    std::mt19937 random(3);
+    std::uniform_real_distribution<float> any(0, 1);
+    std::vector<Sample> looks(3000);
+    double light = 0;
+    for (Sample& s : looks) {
+        const float up = std::sqrt(any(random));             // most look from above
+        s.light = glm::vec4(0.02f + 0.98f * std::pow(1 - up, 5.0f));
+        light += s.light.x / static_cast<double>(looks.size());
+    }
+    Table table(gpu, {.cells = 1u << 10});
+    table.add(looks);
+    table.resolve(0);
+    double read = 0;
+    for (const Answer& a : table.read(looks)) read += a.light.x / static_cast<double>(looks.size());
+    CHECK(about(read / light, 1, 0.003));
 }
 
 void test_cells(Gpu* gpu)
@@ -363,8 +371,6 @@ void test_cells(Gpu* gpu)
         Sample lit, dark;
         lit.normal = {1, 0, 0};
         dark.normal = {-1, 0, 0};
-        lit.v = lit.normal;
-        dark.v = dark.normal;
         dark.light = glm::vec4(0);
         wall.add({lit, dark}, 100);
         wall.resolve(0);
@@ -509,11 +515,11 @@ void test_decisions()
             uint64_t paths = 0;
             for (const PathBand& band : cache_fill_bands(size, {.every = every})) {
                 CHECK(band.first_row == row && band.sample == 0);
-                CHECK(uint64_t{band.row_count} * blocks.width * (kCacheStops + 2) <= kMaxPathSegmentsPerDispatch);
+                CHECK(uint64_t{band.row_count} * blocks.width * (kCacheMostStops + 2) <= kMaxPathSegmentsPerDispatch);
                 row += band.row_count;
                 paths += uint64_t{band.row_count} * blocks.width;
             }
-            CHECK(paths * path_rays(kCacheStops + 1) <= kMaxPathRaysPerFrame);
+            CHECK(paths * path_rays(kCacheMostStops + 1) <= kMaxPathRaysPerFrame);
             if (size.width <= 3840 && every == 5) CHECK(row == blocks.height);
         }
     }
@@ -540,6 +546,7 @@ void test_table(Gpu* gpu)
     test_threads(gpu);
     test_full(gpu);
     test_numbers(gpu);
+    test_mean(gpu);
     test_cells(gpu);
     test_history(gpu);
     test_rules(gpu);
@@ -549,7 +556,7 @@ void test_table(Gpu* gpu)
 
 int main(int argc, char** argv)
 {
-    static_assert(kGlow == 260 && sizeof(Sample) == 80 && sizeof(Answer) == 48);
+    static_assert(kGlow == 260 && sizeof(Sample) == 64 && sizeof(Answer) == 48);
     if (argc == 2 && std::strcmp(argv[1], "--cpu") == 0) {
         test_decisions();
         test_table(nullptr);

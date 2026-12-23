@@ -39,7 +39,7 @@ struct CacheSettings {
 constexpr uint32_t kCacheBucket = 8;                                   // CACHE_BUCKET in radiance_cache.slang
 constexpr uint32_t kMinCacheCells = 1u << 10, kMaxCacheCells = 1u << 22;
 constexpr uint32_t kMaxCacheEvery = 16;
-constexpr uint32_t kCacheStops = 3;                                    // STOPS in cachefill.slang: a path meets one surface before and one after
+constexpr uint32_t kCacheMostStops = 7;                                // MOST_STOPS in cachefill.slang: a path meets one surface before and one after
 
 // Whatever was typed in, to what can be done. cells: rounded up to a power of two.
 CacheSettings cache_settings_checked(CacheSettings settings);

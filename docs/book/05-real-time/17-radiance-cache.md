@@ -4,7 +4,7 @@
 
 A frame at 60 frames per second has room for one path per pixel, and even
 that is dear. With the [faster paths](02-faster-paths.md), at 1280x720 on the
-RTX 2000 Ada, in milliseconds:
+RTX 2000 Ada, in milliseconds (measured on 2026-12-22):
 
 | Bounces | 1 | 2 | 3 | 8 |
 |---------|--:|--:|--:|--:|
@@ -65,11 +65,28 @@ each look at a full bucket. The sums: light is counted in steps of 1/4096, a
 sample is cut off at 256, and at most 4000 samples count per frame. That
 makes 4000 · 256 · 4096 = 4 194 304 000, just below 2³² = 4 294 967 296.
 
-**What is stored** is light divided by the share that the surface reflects.
-Two bricks and the mortar between them share a cell, but not a colour, and
-the pattern stays sharp. The surface's own glow is left out. Whoever hits a
-lamp adds its glow from the hit itself, and it must count once: not twice, not
-never.
+Adding has a second merit: nobody wins. In some caches the first thread that
+reaches a cell decides where its light is gathered. A graphics card works
+through the picture in an order of its own, often from the top, so the winners
+all sit on the same side of the cell, and the larger it is on the screen, the
+more wrong it gets (Nielsen shows this, and cures it by shuffling the pixels).
+In our table the first thread only picks the place for a cell. The light of all
+is added, and a sum does not depend on the order. The one exception would
+be a cell with more than 4000 samples in a frame, since only the first
+4000 count. In our scenes the fullest got 41, with as many paths as
+1280x720 has.
+
+**What is stored** is the light as it leaves the surface, a mean over all
+directions from which paths have come and over whatever pattern the cell
+covers. So two bricks and the mortar between them, if they share a cell, give
+the same light. That sounds worse than it is. A path may end in a cell only if
+it stands for a wider area than the cell, so the pattern was lost to it
+anyway, and what the camera sees directly is never read from the table. We
+first kept the light divided by what the surface reflects, to have patterns
+sharp. *What went wrong* says what came of it.
+
+The surface's own glow is left out. Whoever hits a lamp adds its glow from the
+hit itself, and it must count once: not twice, not never.
 
 **Forgetting.** At the end of the frame every cell mixes what is new into
 what it has. Older samples count for a little less each time:
@@ -84,9 +101,10 @@ by one degree of the sun's way or a twentieth of its strength, not more. After
 a jump it is 0, and the table starts again.
 
 **Filling.** One path for every 5x5 pixels, chosen anew in each frame. It
-goes from the camera to a first surface, over up to three more, and ends in
-the table itself. Then it walks back and stores at each of the three what
-arrived there. The first surface is not stored; *What went wrong* says why.
+goes from the camera to a first surface, over three more, and ends in the
+table itself. If the table knows nothing there, it goes on, up to seven. Then
+it walks back and stores at each of them what that surface sent back. The first
+surface is not stored; *What went wrong* says why.
 
 **When a path may end.** Not at any cell it finds:
 
@@ -158,47 +176,94 @@ standard error, how far the number may be off by chance:
 
 | Scene | Whole picture | Worst tile |
 |-------|--------------:|-----------:|
-| Test room | -0.08 % (0.04) | -0.91 % (0.21) |
-| The same, table with 1024 places | -0.66 % (0.04) | -3.5 % (0.2) |
-| The same, sun moving by 1° per frame | -0.08 % (0.06) | -0.64 % (0.56) |
-| The same, four frames after a jump of 60° | -0.99 % (0.07) | -5.1 % (0.5) |
-| Two rooms with a thin wall | -1.2 % (0.4) | -8 % (6) |
-| The dyer's court | +0.07 % (0.13) | +6.6 % (2.3) |
-| Sponza | +1.0 % (0.2) | +14 % (5) |
+| Test room | -0.08 % (0.03) | -0.7 % (0.2) |
+| The same, table with 1024 places | -0.05 % (0.03) | -0.4 % (0.2) |
+| The same, sun moving by 1° per frame | -0.03 % (0.06) | -0.9 % (0.3) |
+| The same, four frames after a jump of 60° | -0.50 % (0.03) | -2.1 % (0.4) |
+| The same, dark, only its ceiling | +0.24 % (0.07) | +0.5 % (0.2) |
+| Two rooms with a thin wall | +0.02 % (0.37) | +6.8 % (3.1) |
+| The dyer's court | -0.16 % (0.11) | -2.2 % (1.4) |
+| Its other side | -0.08 % (0.10) | +2.5 % (1.3) |
+| The lane at night | +0.12 % (0.35) | +12 % (4) |
+| Its other side | -0.38 % (0.40) | -3.6 % (3.1) |
+| Sponza | -0.02 % (0.12) | -12 % (1.7) |
+| Its dark aisle | -0.08 % (0.36) | -10.5 % (1.4) |
 
-In Sponza the picture is 1 % too bright, and we do not know why yet. It is
-not the smearing: with cells of half the size it was 1.3 instead of 1.4 % (0.2;
-fewer samples than in the table above). It is not the light of more than eight
-bounces: paths of 16 bring the same as paths of 8. GAP: one suspect is left to
-try. `cache_reflectance` takes the reflectance of a mirror, which at grazing
-angles is far more than a rough surface returns, and on dark cloth that part
-weighs most. The commit that added this chapter holds the lines to try.
+A single tile says little where so few samples reach it. The big scenes were
+therefore also judged by blocks of 4x4 pixels, and in a way that leaves chance
+out: two pictures with the table and two without give two differences for
+each block, and their product is on average the square of what they have in
+common. What stays wrong in a block however long one waits is 2.3 % of its
+light in the lane and 3.2 % in Sponza (the square root of the mean square;
+chance allows anything from 0 to 3.9 and 4.7 %). For the court we took four times as many
+samples: 1.7 % (1.3 to 2.1). The court as a whole is then 0.24 % (0.07)
+too dark, so a small error is real there, and not chance.
+
+**What the table cannot know.** Looking into Sponza's dark aisle the picture as
+a whole is right, but the underside of an arch is 10 % too dark (1.4), and
+neither smaller cells nor more samples per cell change that. We explain it like
+this: a sunlit floor, even a fairly rough one, throws more light forward, away
+from the sun, than to other sides, and the arch stands where that light goes. A
+cell has one number for all directions, so the arch gets the mean, and others
+get a little too much. A test agrees with it. If only surfaces with a roughness
+of 0.7 or more may be read, instead of 0.4, the arch is off by 6 %, and all
+tiles by 2.6 instead of 6.5 % (root mean square). A path then sends 3.3 instead
+of 2.7 rays. A limit of 0.85 costs 4.1 rays and gains nothing more. We left it
+at 0.4: `cache_roughness` is the setting to turn if one ever sees the
+difference.
+
+**What waiting changes.** An empty table knows light of a few bounces only, and
+each frame adds more. The table above rests on the frames 24 to 40. In the test
+room 0.07 % (0.02) are missing after 25 frames, and nothing (+0.01 %, 0.02)
+after 100. That the error does not grow matters as well: the table reads
+itself, and an error that passed from cell to cell would add up.
+
+**A furnace.** If every surface reflects all light and the sky is equally
+bright everywhere, nothing can be seen: all is as bright as the sky. The right
+answer is known without any reference. Among the test objects under the open
+sky the picture with the table is 0.63 % (0.02) too dark. Paths to their end
+miss 0.69 % (0.03) as well: that is what the formula of the material loses on rough
+surfaces, a little at each. In a room open to one side only, light
+goes from wall to wall for very long. Paths that end after 16 surfaces miss
+4.6 % (0.1) there. With the table 5.9 % are missing after 24 frames, 2.8 %
+after 96 and 1.3 % after 300: less than without it, because the table has no
+last surface. Real walls swallow a tenth of the light or more at each bounce,
+and what comes late is next to nothing.
 
 **Leaks.** The scene for this has two rooms with a wall of 10 cm between them,
 a glowing panel in one and nothing in the other
 (`assets/models/wall_scene.gltf`). The dark one should be black. Its
-brightest tile gets 0.32 % of the picture's mean light; the test allows 0.5 %.
-With both sides of the wall in one cell it is 34 %. Cells twice as large leak
-1.9 %, four times as large 5.3 %.
+brightest tile gets 0.40 % of the picture's mean light; the test allows 0.5 %.
+With both sides of the wall in one cell it is 36 %. Cells twice as large leak
+2.2 %, four times as large 5.9 %.
 
 **What it saves.** Rays per path at 1280x720 with a table that is 16 frames old.
-Filling takes 0.25 to 0.26 more:
+Filling takes 0.26 more in Sponza and 0.37 in the court:
 
 | | 1 bounce | 2 bounces | 8 bounces | 8 with the table |
 |---|--:|--:|--:|--:|
-| Sponza | 2.66 | 4.31 | 6.39 | 3.22 |
-| The dyer's court | 3.32 | 4.95 | 7.26 | 3.94 |
+| Sponza | 2.68 | 4.35 | 6.46 | 3.17 |
+| The dyer's court | 4.04 | 6.44 | 10.06 | 4.94 |
 
-So a path with the table lies between one and two bounces, as hoped. If the
-time follows the rays, which is a guess until a GPU has said so, the times
-from the beginning of this chapter become 2.4 instead of 5.7 ms in Sponza and
-3.2 instead of 7.4 ms in the court. The noise falls as well: the variance of
-one sample is 2.9 instead of 6.6 in Sponza and 2.5 instead of 9.7 in the
-court, both at 320x180 with one filling path per pixel, which is 1.6 times as
-many as a frame of 1280x720 has.
+So a path with the table lies between one and two bounces, as hoped. The noise
+of a single pixel falls as well. The variance of one sample, relative to the
+brightness:
 
-After 40 frames 15 % of the million cells are in use in Sponza and 10 % in the
-court.
+| | To the end | With the table |
+|---|--:|--:|
+| Sponza | 7.1 | 4.1 |
+| The dyer's court | 4.0 | 2.4 |
+| The lane at night | 8.0 | 4.9 |
+
+That proves less than it seems to. All pixels that end in the same cell share
+its error, and share it for many frames. Such an error is a patch and not
+grain, a filter does not remove it, and the variance of a pixel hardly shows it
+(Bitterli's thesis describes this for samples that are shared). GAP: whether the
+picture is calmer *behind the filter* has not been measured, since nothing on the
+processor reads the table and filters. The measurement is step 5 below.
+
+After 40 frames 17 % of the million cells are in use in Sponza, 10 % in the
+court and 7 % in the lane.
 
 The tests state how wrong the cache may be, and mistakes made on purpose
 prove that they would notice:
@@ -206,12 +271,38 @@ prove that they would notice:
 {{code: src/scenes/model/cache_tests.cmake#cache-tests}}
 
 In the program, `--set cache=1` switches it on together with
-`--set renderer=1`, and `--set cache_view=1` shows the cells, `2` the light in
-them. At the end the log says how full the table was and how many samples found
-no place. The times of `cache fill`, `cache resolve` and `paths` are in the
-panel and in `--benchmark`. GAP: they have not been measured, the
-cache has not run on a GPU at all so far. What is known are rays and noise. A
-picture of the cells is missing here for the same reason.
+`--set renderer=1` and `--set fast=1`, and `--set cache_view=1` shows the
+cells, `2` the light in them. At the end the log says how full the table was
+and how many samples found no place. The times of `cache fill`,
+`cache resolve` and `paths` are in the panel and in `--benchmark`.
+
+GAP: the table has not run on a graphics card so far. Its pipelines, barriers
+and times are untried, and a picture of the cells is missing here. The real-time
+paths (`renderer=2`) do not read it yet.
+
+**The first run on a card** goes in the order of what can break. After each
+step the kernel's log is read (`dev.sh` does it by itself); at the first fault stop.
+
+1. `scripts/dev.sh gpu ctest --test-dir build/linux-release -j1 -L cache_1_table`: the table
+   alone, no rays. It writes to addresses that the shader calculates, so it
+   comes first. All sums must be exact.
+2. The same with `-L cache_2_pictures`: small pictures, a tiny table, both
+   views of the cells. Look at the views. Cells should be squares about as
+   large everywhere in the picture, in steps of two, without speckles on flat
+   walls, and the light in them should show no lamp glowing.
+3. The same with `-L cache_3_denoised`: with Ray Reconstruction and a camera
+   that moves. Look for patches that stand still while the picture moves.
+4. Times, with a release build, one run after the other:
+   `scripts/dev.sh run --model <file> --camera <pose> --size 1280x720 --frames 330 --set renderer=1
+   --set fast=1 --set cache=1 --benchmark out/cache.json`, and the same with `cache=0`.
+   Compare `paths` + `cache fill` + `cache resolve` with `paths`. The gate is
+   1 ms saved, in Sponza as well as in the court. `cache resolve` visits every
+   place in every frame; if it is dear, try `cache_cells=524288`.
+5. Whether it is calm: two films of a camera that stands still, with other
+   random numbers (`seed`), behind Ray Reconstruction. How much they differ is
+   what a person would see crawl; `wrong_changes` in `tools/films/eye.py` weighs it as
+   the eye does. With the table it must not be more than without.
+6. Only then `renderer=2` with our own filter, and the same measurement again.
 
 ## What went wrong
 
@@ -230,18 +321,92 @@ surfaces send more light in some directions than in others. Without the
 camera's surfaces the room was right to less than 0.1 %. The filling paths are
 as long as before and store one surface less.
 
-**"A small table costs time, not light."** That was the comment above the
-test with 1024 places for a room that needs 5700. The test failed: 0.66 % too
-dark. A sample that finds no place is no loss, but a filling path that finds
-no cell at its end is. With filling paths of eight surfaces instead of three
-the error fell to 0.18 %, which proves the reason. For a table almost six times
-too small we accept it, and the test now has a limit of its own.
+**Divided by one view, multiplied by another.** Sponza was too bright: by 1.4 %
+in one measurement (0.26), 0.85 % in a longer one (0.12), 1.8 % (0.36) looking
+into its dark aisle. The table then kept light divided by what the surface
+reflects towards the path that brought it, and whoever read it multiplied by
+what the surface reflects towards *him*. That looks as if it cancelled, and for
+one pair of paths from the same side it does. But rough surfaces, too, mirror
+more light the flatter one looks at them. A black one returns 4 % seen from
+the front and nearly everything seen from the side. If $r$ is what it reflects,
+the mean of $1/r$ over all directions times the mean of $r$ is not 1 but more,
+always:
+
+| Colour of the surface | 0.02 | 0.05 | 0.1 | 0.2 | 0.5 | 0.8 |
+|---|--:|--:|--:|--:|--:|--:|
+| Too bright by | 41 % | 25 % | 14 % | 6 % | 0.8 % | 0.1 % |
+
+White test rooms never showed it. Sponza's dark cloth did. We measured
+four ways out with the same random numbers, so that the differences between
+the rows are far more certain than the numbers themselves. (The filling paths still
+had the fault told next, so all rows are a little darker than today.) Whole picture, and
+in brackets what stays wrong in blocks of 4x4 pixels:
+
+| | Sponza | The aisle | The court | Its other side | The lane |
+|---|--:|--:|--:|--:|--:|
+| Divided by the view's share, as it was | +0.85 % (8.3) | +1.79 % (11.4) | +0.17 % (3.5) | +0.14 % (4.2) | +0.24 % (3.4) |
+| Divided by the mean over all views | -0.03 % (3.2) | | -0.32 % (0.8) | -0.30 % (2.2) | +0.09 % (2.3) |
+| Divided by a better fit for rough surfaces | +0.02 % (2.4) | | -0.12 % (0.6) | | |
+| **Not divided** | -0.03 % (3.2) | -0.09 % (5.7) | -0.29 % (0.8) | -0.29 % (2.2) | +0.08 % (2.3) |
+
+The second way is right for the reason above: a number without a view cancels
+exactly. The third still depends on the view, only less, so it brings a little
+too much light, which happens to hide a little that is missing. The last is
+right for the same reason as the second, and it needs neither the colour of the
+surface nor a direction when a cell is read, and no rule against dividing by
+nearly nothing. The patterns that the division was meant to keep sharp are no worse without
+it: the court is full of tiles and bricks, and block by block the two agree. Cyberpunk 2077
+keeps its light in the same way. So the division is gone.
+
+We also tried not to read a cell that holds the start of the ray as well,
+on top of the rule about short ways and instead of it. Neither changed a
+digit that matters (Sponza -0.03 and -0.02 %, the court -0.29 and -0.28 %):
+who comes further than the side of a cell has nearly always left it.
+
+**Tests that had gone blind.** While the table lay on the shelf, the path
+tracer had learned to aim at lamps on purpose. Light found by a bounce then
+counts for very little, and so did our two mistakes with the glow: left out
+altogether, it changed the picture by 0.6 %, and the test that should have
+caught it passed the broken program. Both now look at lamps found by chance,
+where the mistake cannot hide. Another test proves that adding without atomics
+loses samples. On a busy computer its eight threads ran one after the other,
+nothing was lost, and it failed; it now repeats until something is.
+
+**A number for two things.** The switch that tells the shader to read the table
+was bit 32, and the deliberate mistakes had the numbers 80 to 85. Both had
+been given away on the main branch in the meantime, in other files, where
+merging sees no conflict. Whoever brings back old work has to search for every
+number in it.
+
+**Paths that ended where nothing was known.** "A small table costs time, not
+light" said the comment above the test with 1024 places for a room that needs
+5700. The test failed: 0.66 % too dark. A sample that finds no place is no
+loss, but a filling path that finds no cell at its end is, because it took the
+direct light and dropped all that would have followed. We knew the reason,
+called the table far too small anyway, and gave the test a wider limit. That was wrong.
+The same happens at every smooth surface, since those have no cells at all, and
+in every frame after the light has jumped. It showed only when the division was
+gone, whose surplus had covered it: two views of the court came out 0.29 % too
+dark, both with the same sign (0.11 and 0.10). Now such a path goes on until it meets
+a cell that knows something, or has passed seven surfaces. That costs 2 to 3 %
+more rays in filling, 7 % in the lane, and brought
+
+| | It ended there | It goes on |
+|---|--:|--:|
+| The court | -0.29 % (0.11) | -0.16 % (0.11) |
+| Its other side | -0.29 % (0.10) | -0.08 % (0.10) |
+| Test room | -0.19 % (0.03) | -0.08 % (0.03) |
+| Test room, 1024 places | -0.69 % (0.03) | -0.05 % (0.03) |
+| Test room, after a jump of the sun | -1.05 % (0.03) | -0.50 % (0.03) |
+
+A limit that is widened until the test passes hides exactly what the test was
+for.
 
 **Exactly once.** While this was built, a mistake turned up in the path tracer
 below it: the last ray of a path only asked for the sky, and light from a lamp
 it hit was dropped. The table has the same trap at the place where a path
 ends in it. So there is a test for each side. In a room lit by nothing but a
-glowing panel, counting the glow in the cell as well makes the picture 95 % too
+glowing panel, counting the glow in the cell as well makes the picture 68 % too
 bright, and leaving it out 27 % too dark.
 
 **A mistake that no picture showed.** Switching off the rules for ending a
@@ -251,6 +416,13 @@ be seen, on single surfaces in the test of the table.
 
 ## Further reading
 
+- B. Bitterli, *Correlations and Reuse for Fast and Accurate Physically Based
+  Light Transport*, PhD thesis, Dartmouth College, 2022: why the noise of one
+  pixel says nothing about patches, and why neighbouring cells may be averaged when
+  they are read, but not when they are written
+- R. R. Nielsen (Unity), *Scaling Realtime Global Illumination Across Every Device*,
+  Graphics Programming Conference, 2026: a cache without a hash table, and what
+  comes of letting pixels race
 - P. Gautron, *Real-Time Ray-Traced Ambient Occlusion of Complex Scenes using
   Spatial Hashing*, SIGGRAPH Talks, 2020: cells whose size follows the distance
 - N. Binder and others, *Massively Parallel Path Space Filtering*, 2019:

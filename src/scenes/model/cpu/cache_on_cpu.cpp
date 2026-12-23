@@ -150,6 +150,7 @@ struct Tool {
     uint32_t mistake = 0;
     uint64_t fill_rays = 0, refused = 0;
     uint32_t filled = 0;
+    uint32_t fullest = 0;                   // samples in one cell and frame, the most so far
 
     uint64_t dispatch(CpuEntry entry, VkExtent2D threads, const PathFrame& f, uint32_t sample, CpuImage* sum, CpuImage* hdr)
     {
@@ -187,6 +188,9 @@ struct Tool {
         table.counters = reinterpret_cast<VkDeviceAddress>(counters);
         f.cache = reinterpret_cast<VkDeviceAddress>(&table);
         fill_rays += dispatch(cs_fill, cache_fill_extent(extent, cache), f, 0, nullptr, nullptr);
+        // Above CACHE_MOST_SAMPLES only the first ones count, and who is first
+        // is no fair choice. Far below it nobody wins a race.
+        for (size_t place = 0; place < cache.cells; ++place) fullest = std::max(fullest, sums[4 * place + 3]);
         // One long row of groups, cut into pieces.
         const uint32_t groups = cache.cells / kCacheBucket / 64;
         std::atomic<uint32_t> next = 0;
@@ -391,7 +395,8 @@ int main(int argc, char** argv)
     std::printf("with cache: %u samples, %.3f rays per path and %.3f for filling, relative variance %.4f, %.0f ns per path\n", cached.samples,
                 static_cast<double>(cached.rays) / static_cast<double>(cached.paths), static_cast<double>(tool.fill_rays) / updates / pixels, noise_of(cached),
                 cached.seconds * 1e9 / static_cast<double>(cached.paths));
-    std::printf("cells: %.0f of %u in use at most, %llu samples refused\n", most_filled, tool.cache.cells, static_cast<unsigned long long>(tool.refused));
+    std::printf("cells: %.0f of %u in use at most, %llu samples refused, at most %u in one cell and frame\n", most_filled, tool.cache.cells,
+        static_cast<unsigned long long>(tool.refused), tool.fullest);
 
     // Per tile: difference, and how sure it is. The runs' scatter tells that.
     constexpr uint32_t kTile = 32;

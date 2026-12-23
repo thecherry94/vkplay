@@ -12,7 +12,7 @@
 // times at most.
 module radiance_cache;
 
-import pbr;
+import pbr;     // kPi
 
 public static const uint CACHE_BUCKET = 8;              // kCacheBucket in radiance_cache.h
 static const uint CACHE_NOWHERE = 0xffffffff;
@@ -29,7 +29,7 @@ static const float CACHE_FORGOTTEN = 0.1;               // a cell with fewer sam
 // Deliberate mistakes (--set break=N), to prove that the tests notice them.
 // None changes which memory is touched.
 public static const uint kCacheGlow = 260, kCacheNoNormal = 261, kCacheNoLimit = 262, kCacheNoRules = 263, kCacheNoAtomics = 264,
-                         kCacheGlowLost = 265;
+                         kCacheGlowLost = 265, kCacheEndsDark = 266;
 
 // Must match CacheCounters in radiance_cache.cpp.
 public struct CacheCounters {
@@ -165,32 +165,26 @@ bool cache_broken(float4 x)
     return any((asuint(x) & 0x7f800000) == 0x7f800000);
 }
 
-// book-begin: reflectance
-// How much of evenly arriving light the surface returns towards v. Cells keep
-// light divided by this: what a white wall there would send back. A pattern
-// on the wall stays sharp however large the cell.
-float3 cache_reflectance(Surface s, float3 v)
-{
-    const float nv = saturate(dot(s.n, v));
-    const float enters = 1 - f_schlick(float3(kDielectricF0), nv).x;
-    const float3 all = f_schlick(surface_f0(s), nv) + s.base_color * ((1 - s.metallic) * enters) + multiple_scattering_albedo(s, nv);
-    return max(all, 0.01);
-}
-// book-end: reflectance
-
 // A mirror sends something else in every direction; one mean says nothing.
-public bool cache_suits(CacheFrame* c, Surface s)
+bool cache_suits(CacheFrame* c, float roughness)
 {
-    return s.roughness >= c->rules.w;
+    return roughness >= c->rules.w;
 }
 
 // book-begin: add
-// Light that the surface sends towards v, WITHOUT its own glow: whoever meets
-// a glowing surface adds the glow itself, so it would count twice. normal: the
-// triangle's own, on the side of v. u: a random number for rounding.
-public void cache_add(CacheFrame* c, Surface s, float3 v, float3 position, float3 normal, float3 light, float u)
+// Light that a surface sends back to where a path came from, WITHOUT its own
+// glow: whoever meets a glowing surface adds the glow itself, so it would count
+// twice. normal: the triangle's own, on the side the path came from. u: a
+// random number for rounding.
+//
+// The light goes in as it is. A cell gives the same light to everybody: the mean
+// over all directions from which paths have come, and over the pattern of the
+// surface. That is right on average as long as those who read come from where
+// those who wrote came from. Dividing by what the surface reflects towards one
+// path and multiplying by what it reflects towards another is not.
+public void cache_add(CacheFrame* c, float3 position, float3 normal, float roughness, float3 light, float u)
 {
-    if (!cache_suits(c, s) || cache_broken(float4(light, 0))) return;
+    if (!cache_suits(c, roughness) || cache_broken(float4(light, 0))) return;
     const uint place = cache_claim(c, cache_cell(c, position, normal));
     if (place == CACHE_NOWHERE) {
         cache_atomic_add(&c->counters->refused, 1);
@@ -198,7 +192,7 @@ public void cache_add(CacheFrame* c, Surface s, float3 v, float3 position, float
     }
     // Rounded up or down by chance: plain rounding would lose what is darker
     // than half a step.
-    const uint3 steps = uint3(clamp(light / cache_reflectance(s, v), 0, CACHE_MOST_LIGHT) * CACHE_STEPS + u);
+    const uint3 steps = uint3(clamp(light, 0, CACHE_MOST_LIGHT) * CACHE_STEPS + u);
     uint* sum = c->sums + 4 * place;
     if (c->options.y == kCacheNoAtomics) {
         for (uint i = 0; i < 3; ++i) sum[i] = sum[i] + steps[i];
@@ -244,16 +238,16 @@ public uint cache_resolve(CacheFrame* c, uint bucket)
 }
 // book-end: resolve
 
-// The light a surface sends towards v, as cache_add took it. False: not known,
-// or from fewer than `least` samples.
-public bool cache_read(CacheFrame* c, Surface s, float3 v, float3 position, float3 normal, float least, out float3 light)
+// The light a surface sends back, as cache_add took it. False: not known, or
+// from fewer than `least` samples.
+public bool cache_read(CacheFrame* c, float3 position, float3 normal, float least, out float3 light)
 {
     light = 0;
     const uint place = cache_find(c, cache_cell(c, position, normal));
     if (place == CACHE_NOWHERE) return false;
     const float4 known = c->light[place];
     if (cache_broken(known) || !(known.w >= least)) return false;
-    light = known.rgb * cache_reflectance(s, v);
+    light = known.rgb;
     return true;
 }
 
@@ -268,16 +262,16 @@ public bool cache_read(CacheFrame* c, Surface s, float3 v, float3 position, floa
 // so sure of its direction that the cell's edges would show in the reflection:
 // a direction chosen with probability pdf stands for a solid angle of 1 / pdf,
 // and that cone must have grown wider than the cell.
-public bool cache_ends_path(CacheFrame* c, Surface s, float3 v, float3 position, float3 normal, float travelled,
-                            float pdf, out float3 light)
+public bool cache_ends_path(CacheFrame* c, float3 position, float3 normal, float roughness, float travelled, float pdf,
+                            out float3 light)
 {
     light = 0;
     if (c->options.y != kCacheNoRules) {
         const float size = cache_cell_size(c, position);
         const float cone = 2 * travelled / sqrt(kPi * max(pdf, 1e-6));
-        if (travelled < size || cone < size || !cache_suits(c, s)) return false;
+        if (travelled < size || cone < size || !cache_suits(c, roughness)) return false;
     }
-    return cache_read(c, s, v, position, normal, c->rules.z, light);
+    return cache_read(c, position, normal, c->rules.z, light);
 }
 // book-end: ends-path
 

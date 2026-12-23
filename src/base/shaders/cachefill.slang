@@ -16,14 +16,16 @@ import sun_ray;
 // `push` of pathtrace.slang: frame, a band of rows, and in cs_show_cells the
 // view as `sample`. Rows are rows of blocks here.
 
-static const uint STOPS = 3;        // surfaces whose light one path stores; kCacheStops in radiance_cache.h
+// Surfaces whose light one path stores, if it meets so many.
+static const uint FEWEST_STOPS = 3;
+static const uint MOST_STOPS = 7;       // kCacheMostStops in radiance_cache.h
 
 // book-begin: fill
 // One surface on the way. What it sends back is its direct light, and what it
 // passes on from the next one.
 struct Stop {
-    Surface surface;
-    float3 v, position, normal;
+    float3 position, normal;
+    float roughness;
     float3 light;
     float3 passes_on;               // of the light that the bounce ray brings
 };
@@ -36,10 +38,11 @@ float3 light_at(PathFrame* f, PathSurface p, float3 v, float3 origin, inout Rand
     return light;
 }
 
-// From the camera to a first surface, which is not stored; from there over at
-// most STOPS surfaces that are; and to one more, where the path ends in the
-// cache itself. Only when it is over is known how much light went back at
-// each, so the cells are written from its end to its start.
+// From the camera to a first surface, which is not stored; from there over
+// three surfaces that are; and to one more, where the path ends in the cache
+// itself. If the cache knows nothing there, it goes on, up to seven. Only when
+// it is over is known how much light went back at each surface, so the cells
+// are written from its end to its start.
 //
 // Why not the first one: the camera sees it from one side, and what is read
 // from the cache is seen from anywhere. Surfaces send more light in some
@@ -56,10 +59,10 @@ void fill_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave_u
     float found_by_bounce = 0;
     Cone cone = {0, 0};
 
-    Stop stops[STOPS] = {};
+    Stop stops[MOST_STOPS] = {};
     uint count = 0;
     float3 arriving = 0;            // light that arrives at the last stop from what comes after it
-    for (uint i = 0; i < STOPS + 2; ++i) {
+    for (uint i = 0; i < MOST_STOPS + 2; ++i) {
         Hit hit = {};
         bool too_many;
         if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, too_many);
@@ -76,15 +79,16 @@ void fill_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave_u
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
         const float3 v = -direction;
         origin = p.position + p.geometric_normal * leaving_offset(p.position, origin);
-        if (i == STOPS + 1) {
-            // The end. What older paths left here stands for all that would
-            // follow, however few they were: many ends like this one average
-            // it out. If there is nothing, or the light has jumped and it is
-            // wrong, at least the direct light.
-            float3 rest;
-            if (!(cache->rules.y > 0) || !cache_read(cache, p.surface, v, p.position, p.geometric_normal, 0, rest)) {
-                rest = light_at(f, p, v, origin, random, gave_up);
-            }
+        // The end: what older paths left here stands for all that would follow,
+        // however few they were, since many ends like this one average it out.
+        // No end is a smooth surface, which has no cell, one that found no
+        // place in the table, or any after the light has jumped: the light of
+        // all later bounces would be lost.
+        float3 rest = 0;
+        const bool known = i > FEWEST_STOPS && cache->rules.y > 0 && cache_read(cache, p.position, p.geometric_normal, 0, rest);
+        if (known || i == MOST_STOPS + 1) {
+            if (!known) rest = light_at(f, p, v, origin, random, gave_up);      // at least the direct light
+            if (cache->options.y == kCacheEndsDark) rest = 0;
             arriving = rest + p.emission;
             break;
         }
@@ -97,10 +101,9 @@ void fill_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave_u
             // sends back.
             if (count > 0) stops[count - 1].light += stops[count - 1].passes_on * p.emission;
             Stop stop;
-            stop.surface = p.surface;
-            stop.v = v;
             stop.position = p.position;
             stop.normal = p.geometric_normal;
+            stop.roughness = p.surface.roughness;
             stop.light = light_at(f, p, v, origin, random, gave_up);
             if (cache->options.y == kCacheGlow) stop.light += p.emission;
             stop.passes_on = goes_on ? b.weight : float3(0);
@@ -115,7 +118,7 @@ void fill_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave_u
     for (uint i = count; i > 0; --i) {
         const Stop stop = stops[i - 1];
         arriving = stop.light + stop.passes_on * arriving;      // what it sends to the one before
-        cache_add(cache, stop.surface, stop.v, stop.position, stop.normal, arriving, random_next(random));
+        cache_add(cache, stop.position, stop.normal, stop.roughness, arriving, random_next(random));
     }
 }
 // book-end: fill
@@ -163,7 +166,7 @@ void cs_show_cells(uint3 id : SV_DispatchThreadID)
     if (hit.found) {
         const PathSurface p = surface_at(f->scene, hit, direction);
         if (push.sample == 1) color = cache_cell_color(f->cache, p.position, p.geometric_normal);
-        else cache_read(f->cache, p.surface, -direction, p.position, p.geometric_normal, f->cache->rules.z, color);
+        else cache_read(f->cache, p.position, p.geometric_normal, f->cache->rules.z, color);
     }
     hdr[id.xy] = float4(min(color, 65000), 1);
 }
