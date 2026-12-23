@@ -107,6 +107,12 @@ puddle 6 % of the looks into rings find nothing. The denoiser's grain in the pud
 light. And where nobody knows the distance, without mirrors or with the rasterizer, rings
 are a matter of the surface as in the reference.
 
+**Only where a ring is.** Most of a picture is dry, and most water is level at any moment. So a first small
+pass looks at tiles of 8×8 pixels: is there water, and which drops around have a ring that touches it? It writes
+the answer down, one bit for each drop. The two passes that do the work are dispatched
+**indirectly**: the GPU itself has counted how many tiles there are to do, and reads the number from a buffer. At 1920×1080 a ring touches
+12 % of the tiles down the lane, and 26 % in the puddle close by. There a pixel asks only the drops of its tile.
+
 **What it leaves out.** Nothing gets wet or dries. Drops do not splash, and do not run down
 walls and glass. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
@@ -125,9 +131,13 @@ the rings.
 
 {{code: src/base/shaders/rain_rings.slang#rings}}
 
+{{code: src/base/shaders/rings_after.slang#rings-tiles}}
+
 {{code: src/base/shaders/rings_after.slang#rings-shift}}
 
 {{code: src/base/shaders/rings_after.slang#rings-look}}
+
+{{code: src/base/rain.cpp#draw-rings}}
 
 `--set rain=1` is heavy rain, less is less; there is a slider in the panel. `streaks=0` leaves
 out what falls, `rings=0` the rings. `rings=2` makes them a matter of the surfaces in real time as well, as they
@@ -167,6 +177,8 @@ The pass "rings", with Ray Reconstruction, two runs each:
 | everything asked for every pixel | 0.40, 0.43 | |
 | dry pixels leave, each drop asked once | 0.31, 0.32 | 0.61, 0.64 |
 
+GAP: the same with tiles.
+
 With all of this the frame takes 15.4 to 16.0 ms in the lane.
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
@@ -191,7 +203,8 @@ A truth with one point per pixel is 20.1 off in the lane, so little is left to g
 
 `rain_rings_on_cpu` has a pond before an endless wall whose colours are a formula, so that it is known
 exactly what each ring must show: 0.007 off where rings change the light by 0.178. An island
-in that pond stays as it is, and no ring shows it.
+in that pond stays as it is, and no ring shows it. The same holds if the G-buffer is smaller than the picture, as
+it is with an upscaler.
 
 **Do they trail, are they calm?** Nothing in this pass remembers anything. A film with spreading rings ends
 with the same picture as one with the clock held at its last moment (`rings_cpu_leave_no_trail`). On
@@ -228,6 +241,7 @@ another one, so some unrest comes with it.
 | 206 | rings in the surface are softened by neighbours who look elsewhere | error 3.9 instead of 2.2 |
 | 207 | rings shift the picture the wrong way | 0.27 instead of 0.007 off |
 | 208 | rings show what stands beside the puddle | the island is seen in them |
+| 209 | a tile asks only the square it lies in, not how far rings reach | 10 747 pixels stay level where a ring should be |
 
 ## What went wrong
 
@@ -264,6 +278,12 @@ asks the rain.
 is to know about the surface of every pixel, twice, though most of a picture is dry. And for each of the four looks in
 a pixel of water it asked the twelve drops around anew. Now one image says at once that a pixel is not smooth, and the
 twelve drops are asked once, for four looks side by side.
+
+**Two grids.** With an upscaler the picture has more pixels than the G-buffer. A ring asked the G-buffer whether
+there is water at the place it had found, and then fetched the light from the nearest pixel of the picture. At
+1280×720 to 1920×1080 the middle of that pixel can lie on dry ground already. In the test's pond 70 pixels
+of rings showed the bright island. The test on the CPU had not seen it, because there both grids were the same.
+Now the question is asked at the middle of the pixel from which the light comes.
 
 **Noise that hid.** To [measure noise](04-denoising.md#checking-it) we calculate a film twice with
 different random numbers. We did so for the rings, and found puddles calm. But
