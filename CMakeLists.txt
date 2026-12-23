@@ -128,6 +128,8 @@ else()
     # which only some members are named, both everywhere in Vulkan code. Unused
     # functions: tests share helpers in headers, and none uses all of them.
     target_compile_options(vkplay_warnings INTERFACE -Wall -Wunused-parameter -Wno-unused-function)
+    # An index past the end stops a debug build, as with MSVC's library.
+    target_compile_definitions(vkplay_warnings INTERFACE $<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>)
 endif()
 
 # Compressed textures are kept here, so that only the first start with a model
@@ -269,6 +271,11 @@ add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/
 # scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
 add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
     -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
+
+# scripts/dev.sh on computers that nobody here has.
+if(UNIX)
+    add_test(NAME dev_sh_finds_the_gpu COMMAND bash ${CMAKE_SOURCE_DIR}/tests/dev_sh_test.sh ${TEST_OUT})
+endif()
 
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 ARGS --scene shapes --validate --selftest)

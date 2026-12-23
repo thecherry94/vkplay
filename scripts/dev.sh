@@ -63,7 +63,8 @@ need_image() {
 # Fills gpu (nvidia, mesa or none), gpu_options for docker run, and
 # gpu_problem: why there is none, in words.
 gpu=none gpu_options=() gpu_problem=
-nvidia_card() { cat /sys/bus/pci/devices/*/vendor 2> /dev/null | grep -qi 0x10de; }
+host=${VKPLAY_HOST_ROOT:-}   # tests/dev_sh_test.sh pretends to be other computers
+nvidia_card() { cat "$host"/sys/bus/pci/devices/*/vendor 2> /dev/null | grep -qi 0x10de; }
 # CDI: descriptions of devices that both tools can read; docker since version 28.
 takes_cdi() { [ -n "$is_podman" ] || "$engine" info --format '{{json .CDISpecDirs}}' 2> /dev/null | grep -q cdi; }
 find_gpu() {
@@ -71,10 +72,10 @@ find_gpu() {
         gpu_problem="containers on Windows get no Vulkan driver for the graphics card (docs/linux.md)"
     elif [ "${VKPLAY_GPU:-}" = none ]; then
         gpu_problem="VKPLAY_GPU=none"
-    elif [ -e /proc/driver/nvidia/version ]; then
+    elif [ -e "$host/proc/driver/nvidia/version" ]; then
         # The driver's files come from the host. Both ways below also bring the
         # Vulkan driver's description; plain "--gpus all" does not.
-        if [ -n "$(ls /etc/cdi/*nvidia* /var/run/cdi/*nvidia* 2> /dev/null)" ] && takes_cdi; then
+        if [ -n "$(ls "$host"/etc/cdi/*nvidia* "$host"/var/run/cdi/*nvidia* 2> /dev/null)" ] && takes_cdi; then
             gpu=nvidia gpu_options=(--device nvidia.com/gpu=all)
         elif [ -z "$is_podman" ] && "$engine" info --format '{{json .Runtimes}}' | grep -q nvidia; then
             gpu=nvidia gpu_options=(--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all
@@ -84,13 +85,13 @@ find_gpu() {
         else
             gpu_problem="the NVIDIA Container Toolkit is missing; docs/linux.md has the three commands that install it"
         fi
-    elif compgen -G "/dev/dri/renderD*" > /dev/null; then
+    elif compgen -G "$host/dev/dri/renderD*" > /dev/null; then
         gpu=mesa gpu_options=(--device /dev/dri)
         nvidia_card && say "note: there is an NVIDIA card, but its driver is not loaded; using Mesa"
         if [ -n "$is_podman" ]; then
             gpu_options+=(--group-add keep-groups)
         else
-            for node in /dev/dri/renderD*; do gpu_options+=(--group-add "$(stat -c %g "$node")"); done
+            for node in "$host"/dev/dri/renderD*; do gpu_options+=(--group-add "$(stat -c %g "$node")"); done
         fi
     elif nvidia_card; then
         gpu_problem="there is an NVIDIA card, but its driver is not loaded (nvidia-smi should list the card)"
@@ -108,7 +109,7 @@ find_gpu() {
 screen=none screen_options=()
 find_screen() {
     [ -n "$on_windows" ] && return
-    if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
+    if [ -n "${DISPLAY:-}" ] && [ -d "$host/tmp/.X11-unix" ]; then
         screen=X11
         # The X server knows its guests by a cookie that contains the computer's name.
         screen_options+=(-e DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix:ro --hostname "$(uname -n)")
@@ -211,7 +212,9 @@ check)
     say "container tool    $("$engine" --version)"
     find_gpu
     find_screen
-    if [ -e /proc/driver/nvidia/version ]; then say "NVIDIA driver     $(sed -n 's/.*Module[^0-9]*\([0-9.]*\).*/\1/p' /proc/driver/nvidia/version)"; fi
+    if [ -e "$host/proc/driver/nvidia/version" ]; then
+        say "NVIDIA driver     $(sed -n 's/^NVRM.*  \([0-9][0-9.]*\)  .*/\1/p' "$host/proc/driver/nvidia/version")"
+    fi
     if [ "$gpu" = none ]; then say "graphics card     NOT USABLE: $gpu_problem"; else say "graphics card     $gpu, handed over with ${gpu_options[*]}"; fi
     if [ "$screen" = none ]; then say "screen            NONE: no window can open"; else say "screen            $screen"; fi
     need_image

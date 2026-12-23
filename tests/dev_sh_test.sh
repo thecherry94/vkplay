@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Does scripts/dev.sh hand over the graphics card and the screen, and say what
+# is missing? Nobody has all these computers, so each is a folder with a few
+# files in it, and docker and podman are scripts that print what they are asked.
+#   tests/dev_sh_test.sh <empty folder>
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd)
+work=$1/dev_sh_test
+rm -rf "$work" && mkdir -p "$work/bin" "$work/run"
+failures=0
+
+for tool in docker podman; do
+    cat > "$work/bin/$tool" << STUB
+#!/bin/sh
+case "\$*" in
+    --version) echo "$tool version 1" ;;
+    *CDISpecDirs*) [ -n "\${OLD_DOCKER:-}" ] && echo '[]' || echo '["/etc/cdi","/var/run/cdi"]' ;;
+    *Runtimes*) echo "{\"runc\":{}\${NVIDIA_RUNTIME:+,\"nvidia\":{\}}}" ;;
+    run*) echo "RUN \$*" ;;
+esac
+STUB
+done
+printf '#!/bin/sh\n[ "$1" = -n ] && echo home || echo "Linux 6.18.0"\n' > "$work/bin/uname"
+printf '#!/bin/sh\n' > "$work/bin/nvidia-ctk"
+chmod +x "$work"/bin/*
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$work/run/wayland-0"
+
+computer() { host=$work/$1; mkdir -p "$host/tmp/.X11-unix"; }
+nvidia_card() { mkdir -p "$host/sys/bus/pci/devices/1" && echo 0x10de > "$host/sys/bus/pci/devices/1/vendor"; }
+nvidia_driver() {
+    nvidia_card && mkdir -p "$host/proc/driver/nvidia"
+    echo "NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.58.03  Release Build" > "$host/proc/driver/nvidia/version"
+}
+toolkit() { mkdir -p "$host/etc/cdi" && : > "$host/etc/cdi/nvidia.yaml"; }
+
+# expect <what> <words that must appear | !words that must not>... -- <environment> <arguments of dev.sh>
+expect() {
+    local what=$1 words=() said word
+    shift
+    while [ "$1" != -- ]; do words+=("$1"); shift; done
+    shift
+    said=$(env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u VKPLAY_OPTIONS -u VKPLAY_GPU HOME="$work" PATH="$work/bin:$PATH" \
+        VKPLAY_HOST_ROOT="$host" XDG_RUNTIME_DIR="$work/run" "$@" 2>&1)
+    for word in "${words[@]}"; do
+        if [ "${word#!}" != "$word" ]; then [[ $said != *"${word#!}"* ]]; else [[ $said == *"$word"* ]]; fi && continue
+        echo "FAIL $what: '$word'"; echo "$said" | sed 's/^/    /'
+        failures=$((failures + 1))
+    done
+}
+dev=$repo/scripts/dev.sh
+wayland="WAYLAND_DISPLAY=wayland-0"
+
+computer home; nvidia_driver; toolkit
+expect "podman, NVIDIA, Wayland" "--device nvidia.com/gpu=all" "--userns=keep-id" "wayland-0:/tmp/run/wayland-0" "scripts/show.sh court" \
+    "VK_LOADER_DRIVERS_DISABLE=*lvp*" "!.X11-unix" "!--runtime" -- VKPLAY_ENGINE=podman $wayland "$dev" show court
+expect "docker, NVIDIA, both screens" "--device nvidia.com/gpu=all" "--user $(id -u):$(id -g)" "/tmp/.X11-unix" "wayland-0" "--hostname home" \
+    -- VKPLAY_ENGINE=docker $wayland DISPLAY=:0 "$dev" show
+expect "X11 on request" "/tmp/.X11-unix" "!wayland-0" -- VKPLAY_ENGINE=docker $wayland DISPLAY=:0 VKPLAY_WINDOW=x11 "$dev" show
+expect "tests: one at a time, X11 only" "--parallel 1" "!wayland-0" "!xvfb" -- VKPLAY_ENGINE=podman $wayland DISPLAY=:0 "$dev" test
+expect "tests without X11" "XWayland" "!--parallel" -- VKPLAY_ENGINE=podman $wayland "$dev" test
+expect "without a screen" "no screen" "!show.sh" -- VKPLAY_ENGINE=podman "$dev" show
+expect "old docker with the runtime" "--runtime=nvidia" "graphics,display,compute,utility,ngx" "!nvidia.com/gpu" \
+    -- VKPLAY_ENGINE=docker OLD_DOCKER=1 NVIDIA_RUNTIME=1 $wayland "$dev" show
+expect "check" "595.58.03" "Wayland" "--list-gpus" -- VKPLAY_ENGINE=podman $wayland "$dev" check
+expect "the CPU on request" "lvp_icd" "!nvidia.com" "xvfb-run" -- VKPLAY_ENGINE=podman VKPLAY_GPU=none "$dev" test
+
+computer no_toolkit; nvidia_driver
+expect "toolkit there, card not described" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+rm "$work/bin/nvidia-ctk"
+expect "no toolkit" "Container Toolkit is missing" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+expect "no toolkit: tests do not fall back in silence" "VKPLAY_GPU=none" "!ctest" -- VKPLAY_ENGINE=podman DISPLAY=:0 "$dev" test
+
+computer no_driver; nvidia_card
+expect "NVIDIA card without its driver" "driver is not loaded" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+
+computer amd; mkdir -p "$host/dev/dri"; : > "$host/dev/dri/renderD128"
+expect "AMD or Intel, podman" "--device /dev/dri" "keep-groups" "!nvidia" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+expect "AMD or Intel, docker" "--device /dev/dri" "--group-add $(id -g)" "!nvidia" -- VKPLAY_ENGINE=docker $wayland "$dev" show
+
+computer nothing
+expect "no graphics card" "/dev/dri is empty" -- VKPLAY_ENGINE=podman $wayland "$dev" show
+
+[ $failures = 0 ] && echo "dev.sh: all computers understood"
+exit $((failures > 0))
