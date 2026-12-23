@@ -9,20 +9,9 @@
 #pragma once
 
 #include "base/fog.h"
+#include "base/rain_data.h"
 #include "base/rain_map.h"
 
-// Must match Rain in shaders/rain_data.slang.
-struct RainData {
-    float amount = 0.0f;                    // 0: none, 1: heavy
-    float clock = 0.0f;                     // seconds; starts again after 256
-    uint32_t mistake = 0;
-    uint32_t unused = 0;
-    glm::vec2 corner = {};                  // as in RainMap
-    float per_metre = 0.0f, more = 0.0f;
-    glm::uvec2 size = {};
-    VkDeviceAddress heights = 0;
-};
-static_assert(sizeof(RainData) == 48);
 RainData rain_data(const RainMap& map, VkDeviceAddress heights, float amount, double clock, uint32_t mistake);
 
 constexpr uint32_t kMaxRainCells = 16384;   // of light

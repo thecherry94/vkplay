@@ -1,0 +1,20 @@
+// What shaders are told about the rain: the streaks (rain.h) and the rings,
+// which every renderer has on its puddles (shaders/rain_rings.slang).
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <cstdint>
+
+// Must match Rain in shaders/rain_data.slang.
+struct RainData {
+    float amount = 0.0f;                    // 0: none, 1: heavy
+    float clock = 0.0f;                     // seconds; starts again after 256
+    uint32_t mistake = 0;
+    uint32_t unused = 0;
+    glm::vec2 corner = {};                  // as in RainMap
+    float per_metre = 0.0f, more = 0.0f;
+    glm::uvec2 size = {};
+    uint64_t heights = 0;                   // the map's, for shaders
+};
+static_assert(sizeof(RainData) == 48);

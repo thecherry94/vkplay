@@ -39,3 +39,9 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/rain_on_cpu.cpp PROPERTI
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME rain_on_cpu COMMAND test_rain)
 set_tests_properties(rain_on_cpu PROPERTIES TIMEOUT 200)
+
+# The rings are a function of the surfaces; a small shader asks for them.
+add_executable(test_rain_rings ../test_rain_rings.cpp)
+target_link_libraries(test_rain_rings PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_rain_rings ${CMAKE_CURRENT_SOURCE_DIR}/rings_probe.slang cs_rings)
+add_test(NAME rain_rings_on_cpu COMMAND test_rain_rings)

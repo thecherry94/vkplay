@@ -58,6 +58,7 @@ struct FrameData {
     MotionCamera motion;
     glm::vec4 jitter;   // xy: pixels, z: added to the texture level
     glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
+    RainData rain;
 };
 
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
@@ -188,6 +189,8 @@ private:
     void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     // Drops need the depth of what is seen; the reference has none.
     bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.heights.empty(); }
+    // For whoever asks a surface; with nothing in it unless it rains.
+    RainData rain_now() const { return rains() && rings_ ? rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)) : RainData{}; }
     void add_rain(const SceneFrame& output, const GpuImage& lit, const PathLight& light);
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
@@ -263,6 +266,7 @@ private:
     RainMap rain_map_;              // where it can fall; on the GPU once it has rained
     float rain_amount_ = 0.0f;
     bool rain_failed_ = false;
+    bool rings_ = true, streaks_ = true;    // --set rings, streaks: which of the two when it rains
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -894,10 +898,6 @@ void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const Pa
 // memory sees them, so they cannot make anything restless.
 void ModelScene::add_rain(const SceneFrame& output, const GpuImage& lit, const PathLight& light)
 {
-    if (!rain_.cells.buffer && !rain_upload(*gpu_, rain_map_, rain_)) {
-        rain_failed_ = true;
-        return;
-    }
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
@@ -944,6 +944,7 @@ bool ModelScene::draw(const SceneFrame& output)
     // The first frame with something to see on it shows the clock's start.
     if (hold_ >= 0.0f) clock_ = hold_;
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
+    if (rains() && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     clock_runs_ = moves() || steams() || rains();
     if (moves() && !move_things(output)) return false;
     const SceneFrame frame = at_render_size(output);
@@ -972,7 +973,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, *lit, light);
+    if (rains() && streaks_ && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, *lit, light);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -996,6 +997,7 @@ PathScene ModelScene::path_scene()
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
+        .rain = rain_now(),
         .deforms = deforms(),
         .moves = moves(),
         .version = moving_.version,
@@ -1033,6 +1035,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .night_zenith = glm::vec4(night_colours_.zenith, 0),
         .night_horizon = glm::vec4(night_colours_.horizon, 0),
         .night_ground = glm::vec4(night_colours_.ground, 0),
+        .rain = rain_now(),
     };
     add_motion(frame, data);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
@@ -1369,6 +1372,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "bloom_width") bloom_settings_.width = value;
     else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
     else if (name == "rain") rain_amount_ = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
+    else if (name == "rings") rings_ = value != 0.0f;
+    else if (name == "streaks") streaks_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;

@@ -219,6 +219,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .triangles = scene.triangles,
                 .first_triangles = scene.first_triangles,
                 .lights = scene.lights,
+                .rain = scene.rain,
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
     };

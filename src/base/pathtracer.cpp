@@ -16,7 +16,7 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && sizeof(PathFrame) == 320);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && sizeof(PathFrame) == 368);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -281,6 +281,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .triangles = scene.triangles,
         .first_triangles = scene.first_triangles,
         .lights = scene.lights,
+        .rain = scene.rain,
     };
     frame.lights.candidates = s.light_candidates;
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};

@@ -34,6 +34,43 @@ foreach(light day lamps)
     set_tests_properties(rain_gpu_${light}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "rain_gpu_${light};rain_cpu_${light}")
 endforeach()
 
+# Rings on water: a level mirror under the sky, before coloured boards. The
+# reference and the real-time paths must show the same ones; level water (dry)
+# or rings of another moment (204) are far off. In real time a ring that is
+# finer than a pixel fades, which costs some of the 3.5.
+set(rings_pond ${REFERENCE_MODELS}/mirror.gltf)
+set(rings_pose 0,1.2,1.2,0,-35)
+set(rings_view --size 512x512 --set time=3 --set sun_strength=0)
+foreach(way rain dry break_204)
+    set(settings --set rain=1)
+    if(way STREQUAL "dry")
+        set(settings --set rain=0)
+    elseif(way STREQUAL "break_204")
+        set(settings --set rain=1 --set break=204)
+    endif()
+    add_test(NAME rings_cpu_reference_${way} COMMAND path_on_cpu ${rings_pond} ${rings_pose} ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${rings_view}
+        --set samples=16 --set bounces=4 ${settings})
+    set_tests_properties(rings_cpu_reference_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
+endforeach()
+add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set rt_sum=1 --exact 1
+    --frames 16 --out ${TEST_OUT}/rings_cpu_realtime.pfm)
+set_tests_properties(rings_cpu_realtime PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
+add_test(NAME rings_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/rings_cpu_realtime.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.005)
+set_tests_properties(rings_cpu_realtime_is_right PROPERTIES FIXTURES_REQUIRED rings_cpu)
+foreach(way dry break_204)
+    add_test(NAME rings_cpu_is_not_${way} COMMAND compare_light ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 5)
+    set_tests_properties(rings_cpu_is_not_${way} PROPERTIES FIXTURES_REQUIRED rings_cpu PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+vkplay_run_test(rings_gpu_reference CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=1 ${rings_view} --set samples=16
+    --set bounces=4 --set rain=1 --screenshot ${TEST_OUT}/rings_gpu_reference.pfm)
+vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_view} --set rain=1
+    --set streaks=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
+foreach(who reference realtime)
+    set_tests_properties(rings_gpu_${who} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_gpu)
+    add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.01)
+    set_tests_properties(rings_gpu_${who}_is_right PROPERTIES FIXTURES_REQUIRED "rings_gpu;rings_cpu")
+endforeach()
+
 # Switched on and off again it leaves no trace.
 set(rain_scene --scene model --validate --size 641x359 --frames 8 --camera ${MODEL_POSE})
 vkplay_run_test(rain_gpu_never CODE 0 ARGS ${rain_scene} --screenshot ${TEST_OUT}/rain_gpu_never.png)

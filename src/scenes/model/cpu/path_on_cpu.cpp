@@ -16,6 +16,7 @@
 #include "base/image_io.h"
 #include "base/light_list.h"
 #include "base/pathtracer.h"
+#include "base/rain.h"
 #include "base/pfm.h"
 #include "scenes/model/cpu/cpu_scene.h"
 
@@ -78,7 +79,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -140,6 +141,8 @@ int main(int argc, char** argv)
                    checked.light_candidates, set["light_regions"] != 0 && !lights.lights.empty() ? reinterpret_cast<VkDeviceAddress>(&regions) : 0,
                    set["light_regions"] != 0 && !lights.lights.empty() ? 1u : 0u},
     };
+    const RainMap rain_map = rain_map_build(scene.data);
+    frame.rain = rain_data(rain_map, address(rain_map.heights), set["rain"], set["time"], count("break"));
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data(), nullptr};
     CpuImage sum(extent);
 

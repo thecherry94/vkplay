@@ -6,6 +6,8 @@ module path_surface;
 
 import compact;
 import pbr;
+import rain_data;
+import rain_rings;
 import raytrace;
 import scene_data;
 
@@ -62,6 +64,13 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
     return p;
 }
 // book-end: hit-surface
+
+// Rings on the water, if it rains; footprint: see ringed in rain_rings.slang.
+public void rain_on(inout PathSurface p, Rain rain, float3 direction, float footprint)
+{
+    if (!(rain.amount > 0)) return;
+    p.surface.n = seen_normal(ringed(rain, p.surface.n, p.surface.roughness, p.position, footprint), -direction, p.geometric_normal);
+}
 
 // book-begin: cones
 // A path stands for its neighbours too: a cone, not a line. Where the cone is

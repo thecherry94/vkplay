@@ -84,6 +84,7 @@ struct Settings {
     SteamSettings steam;
     std::vector<Plume> plumes;
     float rain = 0;
+    bool rings = true, streaks = true;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -118,6 +119,7 @@ public:
     // since_cut: 0 = nothing of the past may be used.
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double clock, const Settings& s)
     {
+        scene_.rain = s.rings ? rain_.data(s.rain, clock, s.paths.mistake) : RainData{};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
@@ -142,7 +144,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
-        rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
+        if (s.streaks) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -193,6 +195,7 @@ private:
         data.instances = scene_.instances;
         data.materials = scene_.materials;
         data.options.z = s.paths.mistake;
+        data.rain = scene_.rain;
         cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
             PathFrame mine = data;
             uint32_t counters[2] = {};
@@ -259,7 +262,7 @@ private:
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
-                      .lights = scene_.lights},
+                      .lights = scene_.lights, .rain = scene_.rain},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         };
         frame_.paths.lights.candidates = s.light_candidates;
@@ -431,7 +434,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"steam", 0.0f}, {"rain", 0.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -498,6 +501,8 @@ int main(int argc, char** argv)
         .steam = {.amount = set["steam"]},
         .plumes = plumes_of_model(argv[1]),
         .rain = set["rain"],
+        .rings = set["rings"] != 0,
+        .streaks = set["streaks"] != 0,
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
