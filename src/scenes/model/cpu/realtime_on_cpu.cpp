@@ -356,13 +356,14 @@ private:
             } push = {&mine, 0, extent_.height, 0, extent_.width};
             struct {
                 const void* push;
+                const RealtimeFrame* whole_frame;
                 void* world;
                 CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane, *lost_light, *shadow_way, *whole_light, *moved;
                 const PaneSheets* sheets;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
+            } globals = {&push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
                          &scene_.pane_sheets, 0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;

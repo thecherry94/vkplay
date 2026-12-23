@@ -156,7 +156,7 @@ struct RealtimePaths {
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;
-    GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
+    GpuBuffer frames[kFramesInFlight];     // RealtimeFrame; for the paths a uniform buffer, for realtime_compose behind an address
     GpuBuffer sheets[kFramesInFlight];     // PaneSheets; a uniform buffer, because every ray reads it
     GpuBuffer counters[kFramesInFlight];   // PathCounters
     LightSignals signals;

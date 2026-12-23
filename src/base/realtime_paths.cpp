@@ -34,7 +34,7 @@ struct Counters {
 constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, kDiffuseIn = 10, kSpecularIn = 11, kSunIn = 12,
                    kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18,
                    kMirrorCame = 19, kMirrorLevelsOut = 20, kMirrorLevelsIn = 21, kBetween = 22, kPane = 23,
-                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28;     // only paths
+                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29;     // only paths
 constexpr uint32_t kMirrorLevels = 6;       // the same in shaders/realtime_compose.slang
 
 std::array<GpuImage*, 9> signal_images(LightSignals& s)
@@ -145,7 +145,9 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
         bindings.push_back({.binding = i, .descriptorType = i == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                             .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
     }
-    bindings.push_back({.binding = kSheets, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
+    for (const uint32_t i : {kSheets, kFrame}) {
+        bindings.push_back({.binding = i, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
+    }
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
         !pass_layout_create(gpu, textures, out.set_layout, sizeof(PathsPush), out.layout)) {
         return false;
@@ -153,7 +155,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const Counters zero = {};
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
-        if (!buffer_create(gpu, sizeof(RealtimeFrame), usage, true, out.frames[i]) ||
+        if (!buffer_create(gpu, sizeof(RealtimeFrame), usage | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.frames[i]) ||
             !buffer_create(gpu, sizeof(PaneSheets), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.sheets[i]) ||
             !buffer_create(gpu, sizeof(Counters), usage, true, out.counters[i]) ||
             !buffer_write(gpu, out.counters[i], &zero, sizeof(zero))) {
@@ -321,12 +323,18 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 0, 1, &scene.textures, 0, nullptr);
     const VkDescriptorBufferInfo sheets = {.buffer = paths.sheets[slot].buffer, .range = VK_WHOLE_SIZE};
+    const VkDescriptorBufferInfo whole_frame = {.buffer = paths.frames[slot].buffer, .range = sizeof(RealtimeFrame)};
     const VkWriteDescriptorSet more[] = {world,
                                          {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                                           .dstBinding = kSheets,
                                           .descriptorCount = 1,
                                           .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                                          .pBufferInfo = &sheets}};
+                                          .pBufferInfo = &sheets},
+                                         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                                          .dstBinding = kFrame,
+                                          .descriptorCount = 1,
+                                          .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                                          .pBufferInfo = &whole_frame}};
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr, more);
     const PassImage images[] = {{kDiffuseOut, &out.diffuse_light, true}, {kSpecularOut, &out.specular_light, true}, {kSunOut, &out.sun_visibility, true},
                                 {kMirrorPlace, &out.mirror_place, true}, {kMirrorNormals, &out.mirror_normals, true},
