@@ -317,6 +317,8 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
     # They take seconds, but over a minute where a container reads them from a Windows folder.
     set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 300)
+    # What a shader remembers, on shaders small enough to count by hand.
+    add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})
     # What an eye sees of a film, on films with known answers. The film tools
     # need numpy and Pillow; without those this test is missing, too.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, PIL" RESULT_VARIABLE no_numpy OUTPUT_QUIET ERROR_QUIET)
