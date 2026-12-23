@@ -1564,6 +1564,69 @@ def wet_film():
     return d
 
 
+def shadow_split():
+    """A place that somebody's shadow crosses in a third of a second, as two memories
+    know it: a mean of all light, and a mean of what the shadow takes away."""
+    def taken(frame):                               # the share that the shadow takes, 0.45 in its middle
+        edge = lambda v: min(max(v, 0), 1) ** 2 * (3 - 2 * min(max(v, 0), 1))
+        return 0.45 * edge((frame - 10) / 8) * (1 - edge((frame - 30) / 8))
+
+    frames = range(81)
+    whole_mean, share_mean, late, in_time = 1.0, 0.0, [], []
+    for frame in frames:
+        whole_mean += (1 - taken(frame) - whole_mean) / 24
+        share_mean += (taken(frame) - share_mean) / 8
+        late.append(whole_mean)
+        in_time.append(1 - share_mean)
+    d = Drawing(268)
+    c = Chart(d, 46, 26, 384, 190, (0, 80), (0.4, 1.05))
+    c.axes((0, 20, 40, 60, 80), (0.4, 0.6, 0.8, 1), str, lambda v: f"{100 * v:.0f} %")
+    c.curve(lambda v: 1 - taken(v), "line")
+    for values, color in ((late, "light"), (in_time, "view")):
+        d.path([(c.x(frame), c.y(v)) for frame, v in zip(frames, values)], f"line {color}")
+    d.line(c.x(0), c.y(1.02), c.x(80), c.y(1.02), "line dash normal")
+    d.text(c.x(1), c.y(1.02) - 5, "without the shadow: nothing changes", "small normal")
+    d.text(c.x(52), c.y(0.725), "all light in one", "small light")
+    d.text(c.x(52), c.y(0.725) + 16, "mean of 24 frames", "small light")
+    d.text(c.x(52), c.y(0.525), "only the share of", "small view")
+    d.text(c.x(52), c.y(0.525) + 16, "the shadow, of 8", "small view")
+    d.text(c.x(1), c.y(0.56), "as it is", "small")
+    d.text(430, 258, "frames", "small quiet end")
+    d.text(46, 14, "light at one place", "small quiet")
+    dark = range(18, 31)
+    FACTS["shadow-split: of the shadow is seen at its middle, all in one mean and apart, percent"] = tuple(
+        round(100 * (1 - v[24]) / 0.45) for v in (late, in_time))
+    FACTS["shadow-split: darkest, in truth, all in one mean, apart, percent of the light"] = tuple(
+        round(100 * min(v)) for v in ([1 - taken(f) for f in dark], late, in_time))
+    return d
+
+
+def shadow_way():
+    """Where a shadow was a frame ago: from the lamp through the place where the
+    thing was, down to the plane of the ground (shadow_came in realtime_paths.slang)."""
+    d = Drawing(262)
+    ground, lamp, now, step = 226.0, (96.0, 34.0), (214.0, 122.0), 46.0
+    before = (now[0] - step, now[1])
+    hit = lambda p: (lamp[0] + (p[0] - lamp[0]) * (ground - lamp[1]) / (p[1] - lamp[1]), ground)
+    d.line(0, ground, WIDTH, ground)
+    for thing, kind, ray, word in ((before, "line dash quiet", "line thin dash quiet", "before"), (now, "line", "line light", "now")):
+        d.line(*lamp, *hit(thing), ray)
+        d.dot(*thing, 11, "solid paper")
+        d.dot(*thing, 11, kind)
+        d.text(thing[0] + (-18 if word == "before" else 18), thing[1] + 5, word, "small end quiet" if word == "before" else "small")
+    d.dot(*lamp, 8, "solid light")
+    d.text(lamp[0] - 16, lamp[1] + 5, "lamp", "light end")
+    a, b = hit(before), hit(now)
+    d.dot(*a, 5, "solid quiet")
+    d.dot(*b, 5, "solid view")
+    d.arrow(now[0] - 13, now[1], before[0] + 13, before[1], "normal", "line", 8)
+    d.text(before[0] - 18, now[1] + 23, "its way back", "small normal end")
+    d.arrow(b[0], ground + 14, a[0], ground + 14, "view", "line", 8)
+    d.text((a[0] + b[0]) / 2, ground + 32, "the shadow’s way back", "small view middle")
+    FACTS["shadow-way: the shadow goes farther than the thing by a factor of"] = round((b[0] - a[0]) / step, 2)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1573,7 +1636,8 @@ DIAGRAMS = {
     "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "rain-rooms": rain_rooms,
-    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend,
+    "shadow-split": shadow_split, "shadow-way": shadow_way}
 
 
 def all_diagrams():

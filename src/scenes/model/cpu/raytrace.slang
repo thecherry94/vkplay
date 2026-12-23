@@ -35,6 +35,7 @@ struct CpuScene {
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
     uint* rays;                 // counts them, unless it is 0
+    uint first_traveller;       // instances from this one on leave their place
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -92,8 +93,9 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 }
 
 static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
+public static const uint kEverything = 0xff, kStayingThings = 4;
 
-Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up)
+Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up, uint kinds = kEverything)
 {
     if (cpu_scene.rays != nullptr) *cpu_scene.rays += 1;
     gave_up = false;
@@ -128,6 +130,7 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float3 q = cross(s, triangle.edge1.xyz);
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
+            if (kinds == kStayingThings && triangle.ids.x >= cpu_scene.first_traveller) continue;
             // The hardware asks about masked parts, and for the camera about every one.
             if ((as_camera || (triangle.ids.z & 1) != 0) && ++candidates > MAX_CANDIDATES) {
                 gave_up = true;
@@ -151,6 +154,14 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
                                 float t_min, float t_max, out bool gave_up)
 {
     return search(data, origin, direction, t_min, t_max, false, true, gave_up).found || gave_up;
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kEverything)
+{
+    blocker = search(data, origin, direction, t_min, t_max, false, true, gave_up, kinds);
+    found_at = gave_up ? t_max : blocker.t;
+    return blocker.found || gave_up;
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,

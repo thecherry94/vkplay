@@ -40,3 +40,22 @@ public float3 where_it_was(float3 from_camera, MotionCamera m, float3 came = 0)
     return from_camera + m.moved.xyz - came;
 }
 // book-end: motion-vector
+
+// book-begin: motion-in-mirror
+// The same for what is seen in a mirror. Its image stands behind the mirror, as
+// far as the thing is in front, or closer if the mirror bulges (1 / radius).
+// When the thing has come some way, its image has come the same way, mirrored,
+// and as much shorter as it is smaller; when the mirror itself has come nearer,
+// the image has come nearer twice as much.
+// surface: from the camera; way: metres from there to the thing, or
+// NOTHING_MIRRORED and more: the sky, which moves only when the camera turns.
+public static const float NOTHING_MIRRORED = 50000;
+public float2 motion_in_mirror(float3 surface, float3 n, float way, float bulge, float3 came, float3 seen_came, MotionCamera m)
+{
+    const float3 ahead = normalize(surface);
+    if (way >= NOTHING_MIRRORED) return motion_vector(ahead, ahead, m);
+    const float smaller = 1 / (1 + 2 * bulge * way);
+    const float3 image = surface + ahead * (way * smaller), image_came = 2 * dot(came, n) * n + reflect(seen_came, n) * smaller;
+    return motion_vector(image, where_it_was(image, m, image_came), m);
+}
+// book-end: motion-in-mirror

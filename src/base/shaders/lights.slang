@@ -142,6 +142,7 @@ public struct ChosenLight {
     public float3 ray;          // from the surface to just before the lamp: nothing may be between 0 and 1 times this
     public float3 light;        // what arrives if nothing is, times the cosine, divided by the chance. Still to be scattered: brdf()
     public float claim;         // light_claim for this point
+    public uint instance;       // the lamp
 };
 
 // What glows at this point. Holes do not.
@@ -270,7 +271,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     }
     if (!(sum > 0)) return {};
     const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
-    return {best.direction, best.ray, light_from(scene, best.at) * (best.cosine * sum / (share * best_target)), candidates * best.pdf};
+    return {best.direction, best.ray, light_from(scene, best.at) * (best.cosine * sum / (share * best_target)), candidates * best.pdf, best.at.lamp.instance};
 }
 // book-end: choose
 
@@ -286,6 +287,6 @@ public ChosenLight one_light(LightListRef list, SceneRef scene, PathSurface p, f
     const Candidate c = draw_candidate(list, p, v, origin, mistake, random);
     if (mistake != kOneNumberLess) random_next(random);
     if (!(c.pdf > 0)) return {};
-    return {c.direction, c.ray, light_from(scene, c.at) * (c.cosine / (mistake == kOneUnpaid ? 1 : c.pdf)), c.pdf};
+    return {c.direction, c.ray, light_from(scene, c.at) * (c.cosine / (mistake == kOneUnpaid ? 1 : c.pdf)), c.pdf, c.at.lamp.instance};
 }
 // book-end: one-light

@@ -7,11 +7,20 @@ them, and the reason for it: first what repairs a fault one sees, cheapest trial
 are calculated, not measured. Each row stands alone: a branch, a switch, a test that fails without it, its passage in the book. **A row whose gate fails is taken
 out again, and the note says why.** Code only from MIT, BSD, Apache and the like, with its origin; from all others the idea.
 
+**The first gate of every row, since the evening of 2026-12-23: a person must see it.** Philipp: "if you go beyond human perception it doesn't help us at all". Before anything is built against a fault,
+a film of today's picture and one without the fault (the reference, or perfect light) are put side by side. If nobody can tell them apart at normal size and speed, the row is dropped. This does not touch rows
+that save time without changing the picture; those go first. Rows that must pass it before anybody starts: 1.3, 1.4, 1.5, 1.6, all of "Calmer or truer" in 1b, and of our own faults the mirror images on curved
+things and the filter's guess of the noise. Already seen by somebody, or wrong at a glance: light that crawls over walls, the pool that is a mosaic (to be looked at once more, in motion).
+
+**NVIDIA's denoiser is the standard, ours rests** (Philipp, 2026-12-23). So these rest as well, with everything found out about them: 1.4 and 1.5; in 1b the soft edges of sun shadows, the filter's guess of the
+noise, the arithmetic in `denoise.slang`, and calmer light as an end in itself; in 1c gathering before filtering, old rays traced again, neighbours by likeness. Rows about light itself stay if they
+save time or show something with Ray Reconstruction. Every gate that says `swim` or `seen` now means: with `upscaler=3`.
+
 ## 0. Being built (2026-12-23)
 | What | Taken from | Gate |
 |---|---|---|
-| Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | a third of the change missing after 15 frames, 0.25 ms |
-| Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | a fifth left after 15 frames instead of a third |
+| Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | **merged, off by default.** A third of the change missing after 15 frames: reached (19 to 31 %, before 44 to 113). 0.25 ms: missed (0.37). Swim + 5 %: reached with our upscaler, missed with Ray Reconstruction (+8 to 14 %) |
+| Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | **merged.** A fifth left after 15 frames instead of a third: 7 % at 640x360, 12 % at 1920x1080 (before: 35 and 20.5). The mask forgets nothing; only the guides helped |
 | Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
 | Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | **merged.** No part switched on that costs time: reached; groups of 32 threads are a fifth faster where lamps are chosen |
@@ -62,7 +71,7 @@ calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %
 
 | Calmer or truer | Where | Gate |
 |---|---|---|
-| **Shine made wider after a rough bounce** instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
+| **Shine made wider after a rough bounce** (not the cure for the specks on the tiles: a limit on light changed nothing there) instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
 | **DLSS and our TAA** get depth and motion of mirror images too, as Ray Reconstruction does | from the guides | walking past the puddle as calm as without an upscaler |
 | Textures seen in water are read 3 to 4 levels too fine with Ray Reconstruction: a ray's cone must begin as wide as its pixel | `realtime_paths.slang`, one line | `realtime_gpu_converges_*` unchanged, `seen` and time not up |
 | **Bumps in low sun are too bright** (a plane under a sun at 5 degrees: 42 %, with the factor 14 %; Gems, ch. 12) | with 1.6, in both path tracers | mean light against the sine of the sun's height, within 0.02 |
@@ -72,6 +81,32 @@ What this adds to the rows above. **1.1**: neighbour cells are averaged only whe
 **1.5**: filter the light together with its direction (a sum of light x direction), then ask how the bump stands to it: 33.8 to 0.8 % error with one low lamp, in a small model. **1.6**: the G-buffer has
 neither the rounded normal nor the corners of a triangle; first the lift, then our offset of the ray, which is as good as the book's. Bitterli confirms: no reservoirs for lamps in our scenes.
 For the book: a chapter "What a line of shader code costs" (outline in the notes on Persson), and a script that counts what a shader remembers (`build/measure/live.py`, to go into `tools/`).
+
+## 1c. From finished games of 2025 and 2026
+Talks with everything that was said, all in the library. Best first; what is being tried is marked.
+
+| | From | Where it goes, gate |
+|---|---|---|
+| **Bright lamps behind walls** win the choice for nothing and bring heavy noise: choose by a number that flattens, `x / (1 + 16 x)` (being tried) | Capcom, *Resident Evil Requiem*, p 99-117 | `choose_light`; noise by `seen` 5 % lower in one place, higher in none |
+| **Bounced light from a store that needs no past** (ORCA): 24.3 to 7.0 ms on a PS5 Pro, a prototype | Codemasters, *F1 25*, p 87; EA's own slides are here | moves ORCA from the trials to **the first alternative if the light cache (1.1) fails its gate** |
+| Slanted rain gets under an eave: a second depth map along the falling rain | Ubisoft, *Assassin's Creed Shadows*, p 124-125 | `rain_map.*`; only if a slant shows in the lane |
+| **Water that runs**, with drops over edges and foam: 0.13 ms on an RTX 3080, with code | Tencent, 2023, p 28-58 | 1.2 (awnings that drip, gutters, puddles that fill), then step 8 |
+| **One wind for smoke, plants and clothes** that flows round walls: 0.6 ms on a PS5 | Capcom, VORTEXEL, p 74-101 | section 2, with the particles |
+| **Rays say what belongs into the ray structures**: a thing is a box until it is hit often enough | Ubisoft, *Anno 117*, p 92-102 | step 7, before any fixed distance |
+| Fine haze scatters bluish; without it fog looks grey and sunsets pale | Polyphony, *Gran Turismo 7*, slides 85-109 | step 8, time of day |
+
+From research and card makers, all of 2026:
+
+| | From | Where it goes, gate |
+|---|---|---|
+| **Gather and enlarge first, then filter.** Averaging frames at render size averages the jitter away, and shadow edges get jagged. That is our order today | O'Neil (Arm), p 26-27 | our denoiser and TAA: a trial on the processor, edges of shadows against the reference; sharper at the same `seen` |
+| **Old rays traced again every third frame**: where the light has changed, the past counts less at once | de Winther (Traverse), p 27-45 | 1.4, and late shadows with our own denoiser; before any mask |
+| Pixels that race for a cell of the light cache: the card's order of work decides, and the light is wrong on one side. Shuffle the pixels | Nielsen (Unity), p 36-41 | 1.1, on the card; his whole cache takes 1.03 ms on an RTX 3080 Ti, diffuse light only |
+| Neighbours chosen by likeness, not by chance | Junkins (NVIDIA), slides 55-79 | the repair of short histories, at fences and leaves; `seen` 5 % lower there |
+| **How many groups of our shader fit on the card**, measured in plain Vulkan | Dolp (KIT), p 37-42 | `tools/measure`; it tells whether memory or something else limits the path pass |
+| Plants for rays: three crossed triangles instead of a twig | van Antwerpen (NVIDIA), p 10-15 | step 7; micromaps cost time on the RTX 3080, so measured there first |
+
+What they agree on, and we too: the cost of a path tracer is registers, what it remembers across a ray, and paths that part ways (*F1 25*, p 83); DLSS Ray Reconstruction takes about 4 ms there, too.
 
 ### Smaller still: a few lines each, from the library
 Each is one number or one line behind a switch, with a measurement. Sources: the catalogue in [library.md](../research/library.md).
@@ -107,7 +142,7 @@ Needs one thing first: a tool that turns the files into our glTF, since we have 
 Time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.
 
 ## Trials, on the CPU, whenever there is time
-- **ORCA** (light, 5): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.
+- **ORCA** (light, 5; see 1c): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.
 - **More paths where there is no past** (light, 6). Dropped below 25 % less error in the first 8 frames behind the walker.
 - **Leaves without holes for bounce rays**: each triangle shrunk by its mean opacity and taken as solid (Leblanc and Conte 2025: 60 % of the time). For the RTX 3080, where
   micromaps cost time. Dropped if the reference shows more than 1 % of light too much or too little.
@@ -117,6 +152,20 @@ Time of day from small tables (Hillaire, MIT), then clouds painted into the sky 
   generation shader, sorted by "path ends" first and material second. On the laptop, after 1.1; the RTX 3080 cannot do it. Dropped if it does not beat compute by 10 %.
 - **Bent triangles out of the triangle table**: 96 bytes each, of which one mark is read. Part of "one table per mesh" (7.2), possible any time.
 - **Glints** (light, 8): only after the flat stones, and only if wet ground is calm by then.
+
+## Experiments of our own (after a solid base)
+Philipp, 2026-12-23: "trying out stuff no one else has yet or was unsuccessful with". The reason: cards only get dearer, so "we need to [...] optimize software for our current hardware the
+best way we can to squeeze out the last bit of performance". Measured on the cards we have. Whether an idea is new has **not** been looked up for any of these; that is the first step of each, and if
+others failed, why. Each gets a limit in time and a gate, and what fails goes into the book.
+
+- **A picture maker of our own instead of the largest item.** On the RTX 3080 Ray Reconstruction takes 4.7 of the 10.1 ms, more than the light itself (3.4). Our own denoiser and upscaler take 1.5, and
+  look worse. In between lies a small network, trained on nothing but our own scenes and references, which we can make in any number, and which knows what we know (fog, mirrors, wet ground, moving shadows).
+  Two finds make it more than a dream: the network need not paint, only set the numbers that we set by hand (how far to trust the past, how wide to filter), and may then be tiny (O'Neil, Arm, 2026,
+  p 18-22); and an open compiler turns a trained network into plain Vulkan shaders, faster than NVIDIA's own in its makers' test (Sassie and others, KIT, 2026, p 27-37). First step: his numbers on our card.
+- **Rays where an eye would see the error.** `eye.py` knows how visible a wrong change is by its size, speed and brightness. A cheap form of it in the shader could spread the paths: more where patches
+  would be seen crawling, fewer where nobody can notice.
+- **A program that tunes itself.** The same trick gained a tenth on one card and cost a sixth on the other. Instead of rules: measure the variants once per card, in the first seconds, and keep the winner.
+- **A search for shaders that remember less.** What a shader remembers across a ray can be counted without a card (`live.py`). So a script could try many equal ways to write it and hand the best to the card.
 
 ## Decided against, so that nobody looks again
 Clusters (Nanite, Mega Geometry) before levels per object have been measured; reservoirs; a fog grid in front of the camera; NRD as a whole; tracing fewer pixels

@@ -150,7 +150,9 @@ inline void check_plan(const char* name, const ModelData& data)
     for (const VkAccelerationStructureInstanceKHR& placed : plan.instances) {
         const size_t mesh = static_cast<size_t>(placed.accelerationStructureReference);
         const auto& m = placed.transform.matrix;
-        CHECK(placed.mask == 0xff);
+        const bool moves = static_cast<size_t>(&placed - plan.instances.data()) >= plan.instances.size() - plan.moving;
+        const bool travels = data.nodes[static_cast<size_t>(&placed - plan.instances.data())].travels;
+        CHECK((moves || !travels) && placed.mask == (travels ? 0xff - kStayingThings : 0xff));
         CHECK(placed.flags & VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR);
         for (size_t g = 0; g < blas[mesh].ranges.size(); ++g) {
             const auto& range = blas[mesh].ranges[g];

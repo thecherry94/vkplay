@@ -11,6 +11,13 @@ state-of-the-art at some point", "a complete custom rendering and ultimately gam
 capable of producing photorealistic real time graphics". And on research: "we are digging for
 gold here", so the best practices of today, nothing obsolete.
 
+**The ceiling** (Philipp, the same evening): "I want it to be optimized and graphically advanced as possible but if you
+go beyond human perception it doesn't help us at all. Why do better than what I and all the other humans can perceive?
+Wasted effort and resources." So a part of the picture is finished when nobody can tell it from the truth in a film at
+normal size and speed. What is left over goes into speed, or into things that people do notice. Order of work:
+1. the same picture in less time, 2. faults that somebody has seen, 3. new things to see (glass, water that runs,
+particles, large worlds, people). A number that nobody sees is no reason to build.
+
 ## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
@@ -35,7 +42,7 @@ an hour with 27 MB each: before a long series of such runs, and during it, check
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
 `python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
 at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
-`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them).
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`).
 
 First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
 Philipp likes to work.
@@ -45,6 +52,9 @@ Philipp likes to work.
 - **DLSS** "as soon as possible and when it makes sense". Before or
   alongside our own denoiser, not after it. It stays optional: other GPUs
   and builds without the SDK must work.
+- **NVIDIA's denoiser is the standard** (2026-12-23, after a blind test: "Yes, use NVIDIA's"). `upscaler=3`, Ray Reconstruction, is what the
+  picture is tuned for and judged with. Our own denoiser and TAA stay as the fallback, must go on working, and rest otherwise: no work on
+  their calm or sharpness until Philipp takes them up again (then as a small network of our own, see the plan).
 - **Performance: "60 FPS is the minimum we aim for. More is better."**
   This replaces the older target of 30 path-traced, measured at 1920x1080
   output on the RTX 2000 Ada with upscaling allowed.
@@ -218,6 +228,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
+- `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
+  remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
+  `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
   (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
@@ -236,8 +249,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
-  one fresh path per pixel and frame (`reflections=0` leaves out the mirror
-  distance). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
+  one fresh path per pixel and frame. `reflections` (2): what it is told of mirrors: 0 nothing, 1 how far away
+  things are, 2 depth and motion of the image in smooth mirrors, motion vectors for mirrored light elsewhere (mistakes 250, 251). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
   quality=1 15.2 ms, quality=3 9.2 ms; with `fast_roulette=1` as well 12.9 to
   13.6 and 8.0 to 8.4 ms. Only 1.5 ms are left at quality=1.
   `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
@@ -265,7 +278,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   stopped; `--again` whenever materials or a scene change. `judge` prints `swim` (patches that change from frame to frame, on the screen) and
   `seen` (all wrong changes within a second as an eye sees them that follows the wall, 1 = just visible). **Trust `seen`** when the camera moves:
   there swim measures mostly errors that stick to the wall. Measure before and after any change to sampling or denoising; differences of a few
-  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277.
+  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory. Philipp's own limit lies between 11.5 and 15.8 (blind test in the passage of the court, 2026-12-23: the truth and Ray Reconstruction
+  "looked fine", all with our own denoiser "completely weird with random colored blinking lights" on the glazed tiles); a difference of 6.9 between two films was not noticed.
+- **Before building against a fault, film how the picture would look without it**, beside today's. If nobody can tell them apart, do not build it.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -479,6 +494,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
@@ -560,7 +576,8 @@ From step 2:
 
 From motion and TAA (step 5):
 
-- Mirrors do not know how the things seen in them move: mirror images of moving things are late.
+- Mirror images of moving things are late with our TAA and with DLSS, which get depth and motion of the mirror itself. Ray Reconstruction
+  gets those of the image; its lamps are 13 to 17 % too dark at 640x360, and leaves in front of lamps get a thin outline in puddles while one walks.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From the real-time paths (step 5):

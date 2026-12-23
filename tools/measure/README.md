@@ -16,7 +16,7 @@ All steps with two variants and one upscaler take about half an hour.
 | Step | Question | How | Good is |
 |---|---|---|---|
 | `same` | Is a change without effect where it should have none? | four flights through the court, where nothing moves, compared byte by byte | `the same, bit for bit` |
-| `swim` | Does noise crawl over walls and water? | two films with other random numbers differ by noise alone; means of 8 x 8 pixels, their change from frame to frame, in steps of 255 | small. 5 % more is just about measurable |
+| `swim` | Does noise crawl over walls and water? | two films with other random numbers differ by noise alone; means of 8 x 8 pixels, their change from frame to frame, in steps of 255. With the walker in the picture also apart for where they change it, and elsewhere. To be trusted only where the camera stands still (`lamps neon bar passer wind`) | small. 5 % more is just about measurable |
 | `shadow` | Is light late? | somebody walks past the bar. The reference says where their shadow was 15 frames ago and is no more, and where it has come. There a film is compared with the same moment held still, in per cent of the change | 0 % missing; 100 %: nothing of it has arrived |
 | `trails` | Do moving things leave pale copies in mirrors? | `trails.cmake` in the puddle, only where `puddle_mask.png` is white | few per cent left |
 | `truth` | Are the puddles right, and as soft as the water is rough? | against the reference with 4000 paths per pixel | the error; `mean light off` near 0 |
@@ -40,7 +40,16 @@ believing a number.
 | our denoiser and DLSS | 80 % | 102 % |
 | Ray Reconstruction | 46 % | 111 % |
 
-What is being done about it: `docs/superpowers/research/changed-light.md`.
+The same on an RTX 3080, without and with `--variant on=<folder>:moving_shadows=1`:
+
+| | gone, off | on | come, off | on |
+|---|---|---|---|---|
+| our denoiser and our upscaler | 66 % | 18 % | 81 % | 25 % |
+| our denoiser and DLSS | 80 % | 19 % | 102 % | 27 % |
+| Ray Reconstruction | 44 % | 19 % | 113 % | 31 % |
+
+How that works: `docs/book/05-real-time/16-shadows-on-time.md`. What was tried and lost: `docs/superpowers/research/changed-light.md`.
+`--set view=18` shows the share of the light alone.
 
 `live.py` tells what a compute shader has to remember, during each ray and where it is most, with the line of the source; no graphics
 card needed. Good for finding the place and for comparing two versions; what the driver makes of it says `vkplay --shader-stats`:

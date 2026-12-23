@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 262">
+<path class="line" d="M0 226L440 226"/>
+<path class="line thin dash quiet" d="M96 34L253.1 226"/>
+<circle class="solid paper" cx="168" cy="122" r="11"/>
+<circle class="line dash quiet" cx="168" cy="122" r="11"/>
+<text class="small end quiet" x="150" y="127">before</text>
+<path class="line light" d="M96 34L353.5 226"/>
+<circle class="solid paper" cx="214" cy="122" r="11"/>
+<circle class="line" cx="214" cy="122" r="11"/>
+<text class="small" x="232" y="127">now</text>
+<circle class="solid light" cx="96" cy="34" r="8"/>
+<text class="light end" x="80" y="39">lamp</text>
+<circle class="solid quiet" cx="253.1" cy="226" r="5"/>
+<circle class="solid view" cx="353.5" cy="226" r="5"/>
+<path class="line normal" d="M201 122L189 122"/>
+<path class="solid normal" d="M181 122L189 118.6L189 125.4Z"/>
+<text class="small normal end" x="150" y="145">its way back</text>
+<path class="line view" d="M353.5 240L261.1 240"/>
+<path class="solid view" d="M253.1 240L261.1 236.6L261.1 243.4Z"/>
+<text class="small view middle" x="303.3" y="258">the shadow’s way back</text>
+</svg>

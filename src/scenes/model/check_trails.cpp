@@ -7,7 +7,7 @@
 // the picture has changed since, and at most `tile` per cent within any tile.
 // Light that glides over a wall changes no pixel by much. So it is judged in
 // blocks of 8 x 8 pixels: it may be at most `late` frames late (0: any number),
-// if `old` is 15 frames older than the film.
+// if `old` is 15 frames older than the film. Where nothing but light changes, that alone counts.
 // The map shows the first film, the first still, and four times their
 // difference. Only what is white in the mask counts, if there is one:
 // realtime_on_cpu --mirrored-mask makes one of what moves in mirrors.
@@ -215,9 +215,13 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
     const Late late = lateness(sets, mask);
     std::printf("light is %.1f frames late, give or take %.1f (limit %.1f), and off by %.2f steps; in 15 frames it changes by %.2f\n", late.frames, late.unsure,
                 most_late, late.off, late.change);
+    // Less than nothing would be a mistake, too: a past from the wrong side.
+    const bool in_time = most_late == 0 || std::abs(late.frames) - 2 * late.unsure <= most_late;
     if (whole.pixels < 0.002 * width * height) {
-        std::printf("too little has moved, this says nothing\n");
-        return false;
+        const bool light_tells = most_late > 0 && late.unsure <= most_late / 2;     // a soft shadow alone, for example
+        std::printf(light_tells ? "too little has moved to leave trails, only the light counts\ntrails %s\n" : "too little has moved, this says nothing\n",
+                    in_time ? "ok" : "WRONG");
+        return light_tells && in_time;
     }
     std::printf("of the old picture %.2f %% are left, give or take %.2f (limit %.2f)\n", whole.percent, whole.unsure, most);
     if (whole.unsure > most / 2 || (most_late > 0 && late.unsure > most_late / 2)) {
@@ -237,8 +241,7 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
         std::printf("most for certain in the %u x %u pixels from (%zu, %zu): %.2f %%, give or take %.2f (at least %.2f, limit %.2f), of %.0f steps in %.0f pixels\n", kTile,
                     kTile, where % columns * kTile, where / columns * kTile, worst.percent, worst.unsure, worst.certain(), most_in_tile, worst.contrast, worst.pixels);
     }
-    // Less than nothing would be a mistake, too: a past from the wrong side.
-    const bool ok = whole.certain() <= most && worst.certain() <= most_in_tile && (most_late == 0 || std::abs(late.frames) - 2 * late.unsure <= most_late);
+    const bool ok = whole.certain() <= most && worst.certain() <= most_in_tile && in_time;
     std::printf("trails %s\n", ok ? "ok" : "WRONG");
     return ok;
 }
@@ -305,18 +308,20 @@ int self_test()
     expect(!judge(discs(-0.05), 2, 4), "nor one that is ahead");
     expect(!judge(discs(0, 100), 2, 4), "where nothing has moved, nothing is proven");
     // Nothing moves, light gets brighter, and in the film is half way there.
-    const auto lit = [&](double film) {
+    const auto lit = [&](double film, double still = 60, double contrast = 1) {
         std::vector<Set> sets = discs(0, 100);
-        const auto brighter = [](Shown& s, double by) {
-            for (size_t i = 0; i < s.pixels.size(); ++i) s.pixels[i] += by * static_cast<double>(i % s.width) / s.width;
+        const auto brighter = [&](Shown& s, double by) {
+            for (size_t i = 0; i < s.pixels.size(); ++i) s.pixels[i] = contrast * s.pixels[i] + by * static_cast<double>(i % s.width) / s.width;
         };
         for (Set& s : sets) {
             brighter(s.film, film);
-            brighter(s.still, 60);
+            brighter(s.still, still);
+            brighter(s.old, 0);
         }
         return sets;
     };
     expect(judge(lit(60), 5, 10, 2) && !judge(lit(30), 60, 80, 7) && judge(lit(30), 60, 80, 8), "light that is 7.5 frames late");
+    expect(judge(lit(5, 10, 0.2), 1, 1, 8) && !judge(lit(5, 10, 0.2), 1, 1, 7), "the same where no pixel changes by much");
     const Late nothing = lateness(discs(0, 100));
     expect(std::isinf(nothing.unsure), "where the light has not changed, nobody can say how late it is");
     // A mask that hides the place with the trail, and one that shows only that.

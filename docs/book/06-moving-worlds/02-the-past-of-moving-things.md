@@ -75,7 +75,7 @@ a shadow does not. So the mean of 16 pixels is compared with the mean of
 the same place in the old picture. If the two differ by more than the grain and a
 little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
-a moving lamp. Our denoiser does not need this: in the
+a moving lamp. (Shadows in lamplight can have a motion vector after all: [Shadows on time](../05-real-time/16-shadows-on-time.md).) Our denoiser does not need this: in the
 same shadow its light is within 7 % of the truth.
 
 **A shadow or only noise?** What counts as "a little"? Light from few paths wavers even
@@ -257,7 +257,8 @@ Two lamps in the dark, one of which glides past the other: in the renderer its l
 walls is 16.0 frames late with our denoiser and our upscaler, 22.1 without the pull (106), and 6.2 with Ray
 Reconstruction. Worst is a metal ball in this scene. Its roughness is 0.3, so it is not looked
 through, and nobody knows how the things seen in it move. The lamp's mirror image follows late: a quarter of a second later, up to
-80 % of the old one are still there.
+80 % of the old one are still there. (With Ray Reconstruction that has changed: it is now told how mirrored things move, in
+rough surfaces too, see [Looking through mirrors](../05-real-time/08-mirrors.md#checking-it).)
 
 `motion_on_cpu` compares motion vectors with double precision, half of the
 points with a movement of their own of up to a tenth of their distance: the
