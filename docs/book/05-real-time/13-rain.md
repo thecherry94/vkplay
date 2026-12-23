@@ -175,11 +175,11 @@ The pass "rings", with Ray Reconstruction, two runs each:
 | ms | down the lane | puddle close by, nearly all water |
 |---|---|---|
 | everything asked for every pixel | 0.40, 0.43 | |
-| dry pixels leave, each drop asked once | 0.31, 0.32 | 0.61, 0.64 |
+| dry pixels leave, each drop asked once | 0.32, 0.33 | 0.65, 0.66 |
+| only tiles that a ring touches | 0.17, 0.17 | 0.32, 0.32 |
 
-GAP: the same with tiles.
-
-With all of this the frame takes 15.4 to 16.0 ms in the lane.
+With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
+the computer was doing at the time. Compare only what was measured in turns.
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
 moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are
