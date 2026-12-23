@@ -140,6 +140,7 @@ private:
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
+    WaysRef ways();
     bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
     bool move_things(const SceneFrame& frame);
@@ -548,7 +549,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
-           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
+           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves()) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
 }
 
@@ -973,7 +974,23 @@ PathScene ModelScene::path_scene()
         .deforms = deforms(),
         .moves = moves(),
         .version = moving_.version,
+        .ways = ways(),
     };
+}
+
+// How far things have come lies behind the instances, see moving.h. Bent ones
+// are the last instances, in the order of the jobs.
+WaysRef ModelScene::ways()
+{
+    if (!moves()) return {};
+    const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
+    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance};
+    if (deforms()) {
+        ways.bent = buffer_address(*gpu_, skinning_.ways);
+        ways.first_way = buffer_address(*gpu_, skinning_.first_way);
+        ways.first_deformed = all - static_cast<uint32_t>(model_.skins.size());
+    }
+    return ways;
 }
 
 // The reference: slow, and right in the long run. For Ray Reconstruction one

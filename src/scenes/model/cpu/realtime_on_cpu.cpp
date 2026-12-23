@@ -10,7 +10,8 @@
 //                           real picture, 11 makes pixels as fine as there
 //     --set name=value      a setting of the model scene, as far as it has to do with this.
 //                           Things that move do so by 1/60 s per picture, unless
-//                           time=<seconds> or animate=<how fast> says otherwise
+//                           time=<seconds> or animate=<how fast> says otherwise;
+//                           from=<seconds>: the moment of the first picture
 //     --environment <file>  light from a photograph (.hdr)
 //     --exact 1             keeps the visible surfaces as they are; otherwise as the G-buffer's
 //                           8-bit colours and roughness keep them
@@ -22,6 +23,8 @@
 //     --truth N             judge the last picture: N more are calculated of
 //                           the same view and averaged without a filter
 //     --truth-file <f.pfm>  keeps that average for the next time
+//     --mirrored-mask <f.png> white where something that moves was seen in a
+//                           mirror in any of the pictures; for check_trails
 //     --at-most E           fail if the last picture is further than E from it
 //     --mean-within S       fail if its mean light is off by more than this share
 //     --out <f.pfm|f.png>   writes the last picture
@@ -107,7 +110,7 @@ public:
         const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
         diffuse_light = specular_light = half;
-        mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = half;
+        mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         sun_visibility = full;
         sum = full;
     }
@@ -131,8 +134,10 @@ public:
                                                                      .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
                                                              .things_move = moves(),
                                                              .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
-                                                             .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals}, s.denoiser);
-            compose(*r.diffuse, *r.specular, *r.sun, *r.history, s);
+                                                             .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
+                                                             .mirror_came = &mirror_came}, s.denoiser);
+            // View 17 shows a distance, which the filter's picture does not have (as in realtime_compose).
+            compose(*r.diffuse, s.view == 17 ? specular_light : *r.specular, *r.sun, *r.history, s);
         } else {
             compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
         }
@@ -167,12 +172,19 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
 
 private:
     bool moves() const { return !objects_.moving.objects.empty(); }
+    WaysRef ways() const
+    {
+        if (!moves()) return {};
+        const uint32_t first = objects_.moving.first_instance;
+        return {address(objects_.moving.movement), address(objects_.ways), address(objects_.first_way), first,
+                objects_.jobs.empty() ? UINT32_MAX : first + objects_.moving.first_deformed};
+    }
 
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
     {
@@ -197,12 +209,8 @@ private:
             const struct {
                 const PathFrame* frame;
                 const MotionCamera* motion;
-                const GpuMovement* movement;
-                uint32_t first_moving, first_deformed;
-                const glm::vec3* ways;
-                const uint32_t* first_way;
-            } push = {&mine, &motion, objects_.moving.movement.data(), moves() ? objects_.moving.first_instance : UINT32_MAX,
-                      objects_.jobs.empty() ? UINT32_MAX : objects_.moving.first_instance + objects_.moving.first_deformed, objects_.ways.data(), objects_.first_way.data()};
+                WaysRef ways;
+            } push = {&mine, &motion, ways()};
             struct {
                 const void* push;
                 void* world;
@@ -252,12 +260,14 @@ private:
         if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
         s = realtime_settings_checked(s, extent_);
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
+        if (s.mirrors && moves()) s.features |= kMirrorsMove;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
                       .lights = scene_.lights},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
+            .ways = ways(),
         };
         frame_.paths.lights.candidates = s.light_candidates;
         for (const CpuEntry entry : {cs_paths, cs_mirrors}) cpu_dispatch(entry, extent_, [&](const auto& go) {
@@ -273,18 +283,18 @@ private:
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct,
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came,
                          0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came}) image->store();
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
@@ -417,7 +427,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"time", -1.0f}, {"animate", 1.0f}, {"animation", -1.0f}};
+        {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -437,7 +447,7 @@ int main(int argc, char** argv)
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0;
     double at_most = 0, mean_within = 0;
     bool exact = false;
-    std::string truth_file, out, out_before, environment_file;
+    std::string truth_file, out, out_before, environment_file, mask_file;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         char name[32] = {}, end = 0;
@@ -456,6 +466,7 @@ int main(int argc, char** argv)
         else if (option == "--truth") truth_count = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
+        else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
         else if (option == "--out") out = value;
@@ -515,6 +526,7 @@ int main(int argc, char** argv)
     other_settings.paths.seed += 1337;
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     Noise noise;
+    std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -525,11 +537,16 @@ int main(int argc, char** argv)
             before = pose;
         }
         // Once for both renderers: a second time, nothing would have moved.
-        const double clock = set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f);
+        const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
         if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
         renderer.draw(pose, before, since_cut++, clock, settings);
+        mask.resize(size_t{extent.width} * extent.height);
+        for (size_t i = 0; i < mask.size(); ++i) {
+            const float way = renderer.mirror_place.pixels[i].a;    // 0: no mirror, 50000 or more: it shows the sky
+            mask[i] = mask[i] || (way > 0 && way < 50000 && glm::vec3(renderer.mirror_came.pixels[i]) != glm::vec3(0));
+        }
         if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
         before = pose;
     }
@@ -545,6 +562,11 @@ int main(int argc, char** argv)
     }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
+    if (!mask_file.empty()) {
+        std::vector<uint8_t> rgba;
+        for (const uint8_t m : mask) rgba.insert(rgba.end(), {static_cast<uint8_t>(m * 255), static_cast<uint8_t>(m * 255), static_cast<uint8_t>(m * 255), 255});
+        if (!write_png(mask_file, extent.width, extent.height, rgba.data())) return 1;
+    }
     if (truth_count == 0) return 0;
 
     std::vector<glm::dvec3> truth;

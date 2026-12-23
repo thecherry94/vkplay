@@ -1,5 +1,5 @@
 // Test tool: do things that move leave trails?
-//   check_trails <film> <still> <old> <count> <all> <tile> <late> [<map.png>]
+//   check_trails <film> <still> <old> <count> <all> <tile> <late> [<map.png> [<mask.png>]]
 // `film`1.png to `film``count`.png are the last pictures of runs in which things
 // move. The others show moments held still for as long: `still` the same moment
 // as the film, `old` one a few frames earlier. All have random numbers of their
@@ -9,7 +9,8 @@
 // blocks of 8 x 8 pixels: it may be at most `late` frames late (0: any number),
 // if `old` is 15 frames older than the film.
 // The map shows the first film, the first still, and four times their
-// difference.
+// difference. Only what is white in the mask counts, if there is one:
+// realtime_on_cpu --mirrored-mask makes one of what moves in mirrors.
 //   check_trails --self-test
 // judges pictures made up here.
 #include "base/image_io.h"
@@ -73,6 +74,7 @@ struct Share {
 struct Set {
     Shown film, still, old;
 };
+using Mask = std::vector<uint8_t>;      // one per pixel; empty: everything counts
 
 // Whether something else is seen here than a moment ago. Judged by all sets
 // together and the mean of 3 x 3 pixels: noise alone must not count. Without
@@ -132,7 +134,7 @@ struct Late {
     double off = 0;                     // by how many steps of 255 the light is wrong
     double change = 0;                  // and by how many it changes in 15 frames
 };
-Late lateness(const std::vector<Set>& sets)
+Late lateness(const std::vector<Set>& sets, const Mask& mask = {})
 {
     const uint32_t width = sets[0].film.width, columns = width / kBlock, rows = sets[0].film.height / kBlock;
     const auto mean = [&](const Shown& s, uint32_t block, bool& glows) {
@@ -148,6 +150,11 @@ Late lateness(const std::vector<Set>& sets)
     std::vector<Share> shares(n);
     double off = 0, change = 0, count = 0;
     for (uint32_t block = 0; block < columns * rows; ++block) {
+        uint32_t counts = 0;
+        for (uint32_t i = 0; i < kBlock * kBlock; ++i) {
+            counts += mask.empty() || mask[size_t{block / columns * kBlock + i / kBlock} * width + block % columns * kBlock + i % kBlock] != 0;
+        }
+        if (counts < kBlock * kBlock / 2) continue;
         bool glows = false;
         std::vector<glm::dvec3> film, still, old;
         for (const Set& s : sets) {
@@ -175,7 +182,7 @@ Late lateness(const std::vector<Set>& sets)
 }
 // book-end: late
 
-bool judge(const std::vector<Set>& sets, double most, double most_in_tile, double most_late = 0)
+bool judge(const std::vector<Set>& sets, double most, double most_in_tile, double most_late = 0, const Mask& mask = {})
 {
     const uint32_t width = sets[0].film.width, height = sets[0].film.height;
     for (const Set& set : sets) {
@@ -186,6 +193,10 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
             }
         }
     }
+    if (!mask.empty() && mask.size() != size_t{width} * height) {
+        std::printf("the size of the mask does not fit\n");
+        return false;
+    }
     const uint32_t columns = (width + kTile - 1) / kTile, rows = (height + kTile - 1) / kTile;
     std::vector<Share> all(sets.size());
     std::vector<std::vector<Share>> tiles(size_t{columns} * rows, all);
@@ -194,14 +205,14 @@ bool judge(const std::vector<Set>& sets, double most, double most_in_tile, doubl
         const Shown& still_b = sets[(n + 1) % sets.size()].still;       // the next set's, to save pictures
         for (size_t i = 0; i < set.film.pixels.size(); ++i) {
             const uint32_t x = static_cast<uint32_t>(i % width), y = static_cast<uint32_t>(i / width);
-            if (!has_changed(sets, n, x, y)) continue;
+            if ((!mask.empty() && !mask[i]) || !has_changed(sets, n, x, y)) continue;
             for (Share* s : {&all[n], &tiles[y / kTile * columns + x / kTile][n]}) s->add(set.film.pixels[i], set.still.pixels[i], still_b.pixels[i], set.old.pixels[i]);
         }
     }
     const Estimate whole = estimate(all);
     std::printf("%.0f pixels have changed (%.2f %%), by %.0f steps of 255\n", whole.pixels, 100.0 * whole.pixels / (width * height), whole.contrast);
     // The light first: it can glide without any pixel changing by much.
-    const Late late = lateness(sets);
+    const Late late = lateness(sets, mask);
     std::printf("light is %.1f frames late, give or take %.1f (limit %.1f), and off by %.2f steps; in 15 frames it changes by %.2f\n", late.frames, late.unsure,
                 most_late, late.off, late.change);
     if (whole.pixels < 0.002 * width * height) {
@@ -308,6 +319,12 @@ int self_test()
     expect(judge(lit(60), 5, 10, 2) && !judge(lit(30), 60, 80, 7) && judge(lit(30), 60, 80, 8), "light that is 7.5 frames late");
     const Late nothing = lateness(discs(0, 100));
     expect(std::isinf(nothing.unsure), "where the light has not changed, nobody can say how late it is");
+    // A mask that hides the place with the trail, and one that shows only that.
+    Mask all_but(size_t{256} * 144, 1), only(size_t{256} * 144, 0);
+    for (uint32_t y = 64; y < 96; ++y) {
+        for (uint32_t x = 64; x < 96; ++x) all_but[size_t{y} * 256 + x] = 0, only[size_t{y} * 256 + x] = 1;
+    }
+    expect(judge(partly, 2, 15, 0, all_but) && !judge(partly, 20, 90, 0, only), "a mask chooses what counts");
     std::vector<Set> two = discs(0);
     two[1].old = {128, 72, std::vector<glm::dvec3>(128 * 72)};
     expect(!judge(two, 2, 4), "sizes that do not fit are refused");
@@ -319,9 +336,9 @@ int self_test()
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::strcmp(argv[1], "--self-test") == 0) return self_test();
-    const int count = argc == 8 || argc == 9 ? std::atoi(argv[4]) : 0;
+    const int count = argc >= 8 && argc <= 10 ? std::atoi(argv[4]) : 0;
     if (count < 2 || count > 16) {
-        std::printf("usage: check_trails <film> <still> <old> <count: 2 to 16> <all> <tile> <late> [<map.png>]\n");
+        std::printf("usage: check_trails <film> <still> <old> <count: 2 to 16> <all> <tile> <late> [<map.png> [<mask.png>]]\n");
         return 2;
     }
     std::vector<Set> sets(static_cast<size_t>(count));
@@ -329,8 +346,15 @@ int main(int argc, char** argv)
         const std::string ending = std::to_string(i + 1) + ".png";
         if (!load(argv[1] + ending, sets[i].film) || !load(argv[2] + ending, sets[i].still) || !load(argv[3] + ending, sets[i].old)) return 1;
     }
-    const bool ok = judge(sets, std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7]));
+    Mask mask;
+    if (argc == 10) {
+        Shown white;
+        if (!load(argv[9], white)) return 1;
+        for (const glm::dvec3& c : white.pixels) mask.push_back(c.r > 127);
+        std::printf("the mask leaves %.1f %% of the picture\n", 100.0 * static_cast<double>(std::count(mask.begin(), mask.end(), 1)) / static_cast<double>(mask.size()));
+    }
+    const bool ok = judge(sets, std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7]), mask);
     const Shown &film = sets[0].film, &still = sets[0].still;
-    if (argc == 9 && film.pixels.size() == still.pixels.size() && !write_map(argv[8], film, still)) return 1;
+    if (argc >= 9 && film.pixels.size() == still.pixels.size() && !write_map(argv[8], film, still)) return 1;
     return ok ? 0 : 1;
 }

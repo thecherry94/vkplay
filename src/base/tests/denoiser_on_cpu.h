@@ -38,6 +38,7 @@ public:
         bool things_move = false;               // then gbuffer->moved counts
         // What smooth surfaces show, now and in the previous frame; or none.
         CpuImage *mirror_place = nullptr, *mirror_normals = nullptr, *past_mirror_place = nullptr, *past_mirror_normals = nullptr;
+        CpuImage* mirror_came = nullptr;        // if things move: how far what they show has come
     };
     struct Result {
         CpuImage *diffuse, *specular, *sun, *history;
@@ -64,7 +65,7 @@ public:
             } push = {&data, spacing, 0};
             struct {
                 const void* push;
-                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *mirrors[4], *moved;
+                CpuImage *plane, *motion, *noisy[3], *in[5], *past[5], *out[5], *keep[2], *out_sun, *mirrors[4], *moved, *mirror_came;
                 CpuGBufferImages gbuffer;
             } globals = {&push, &in.gbuffer->geometric_normal, &in.gbuffer->motion, {in.diffuse, in.specular, in.sun},
                          {&now.guide, &diffuse_[from], &specular_[from], &now.spread, &now.quick},
@@ -72,7 +73,7 @@ public:
                          {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick},
                          {&now.diffuse, &now.specular}, &sun_,
                          {or_none(in.mirror_place), or_none(in.mirror_normals), or_none(in.past_mirror_place), or_none(in.past_mirror_normals)},
-                         &in.gbuffer->moved, CpuGBufferImages(*in.gbuffer)};
+                         &in.gbuffer->moved, or_none(in.mirror_came), CpuGBufferImages(*in.gbuffer)};
             cpu_dispatch(entry, extent_, [&](const auto& go) { go(&globals); });
             for (CpuImage* image : {&now.guide, &diffuse_[to], &specular_[to], &now.spread, &now.quick, &now.diffuse, &now.specular}) image->store();
         };
