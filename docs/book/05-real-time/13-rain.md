@@ -39,7 +39,8 @@ in the picture already, a little further on in the same puddle.
 ## The details
 
 **The map** holds the height of the highest surface over each square of 5 cm. A drop
-is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms;
+is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms
+(3 MB and 0.1 to 0.2 s since it also serves [wet things](14-wet.md));
 32 % of its ground lies open. Roofs, awnings and the passage are dry without a
 word about them in the scene. Leaves with holes are left out, and so is everything that
 bends, such as people. What moves in one piece counts where it stood at the start.
@@ -113,7 +114,7 @@ the answer down, one bit for each drop. The two passes that do the work are disp
 **indirectly**: the GPU itself has counted how many tiles there are to do, and reads the number from a buffer. At 1920×1080 a ring touches
 12 % of the tiles down the lane, and 26 % in the puddle close by. There a pixel asks only the drops of its tile.
 
-**What it leaves out.** Nothing gets wet or dries. Drops do not splash, and do not run down
+**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Drops do not splash, and do not run down
 walls and glass. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
