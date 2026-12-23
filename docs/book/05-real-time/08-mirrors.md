@@ -231,6 +231,11 @@ At the neon sign it is 3.49 before and 1.66 after. All in all the picture gets n
 brightest pixels. `realtime_cpu_glow_*` asks for both, calm *and* soft, because each is easily had at the cost of the other.
 Ray Reconstruction does not use this step.
 
+On the card, in the lane, without an upscaler, the error against the reference falls from 8.1 to 6.9 steps of 255 under the lamps and from
+8.9 to 7.8 at the neon sign; the mean light stays within 0.1 % of what it was. Putting the picture together takes 1.29 ms
+instead of 1.15 at 1920x1080 with a puddle filling the view, and 0.56 instead of 0.47 at two thirds of that size. With 32 looks the
+error would be 6.3 and 7.3, but the time 2.06 ms, so it stays at 16.
+
 | N | Mistake | Noticed by |
 |---|---|---|
 | 172 | things seen in mirrors are taken for still | `denoiser_on_cpu`, `moving_cpu_puddle_172` |
