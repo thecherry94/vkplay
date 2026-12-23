@@ -64,10 +64,10 @@ set_tests_properties(glass_cpu_moves_199 PROPERTIES PASS_REGULAR_EXPRESSION "pic
 # book-end: glass-moves
 
 # ---- The renderer ------------------------------------------------------------
-# None of these had run when they were written (2026-12-23): the numbers in them
-# are those of the CPU. From harmless to demanding: glass_gpu_plates,
+# All but the last have run on an RTX 3080 (2026-12-23), with limits found on the
+# CPU. On another card go from harmless to demanding: glass_gpu_plates,
 # glass_gpu_small, pathtrace_panes*, pathtrace_glass*, glass_gpu_signals*,
-# glass_gpu_taa, glass_gpu_reconstruction, glass_gpu_selftest.
+# glass_gpu_taa, glass_gpu_reconstruction, glass_gpu_selftest (needs a window).
 set(glass_scene --model ${glass_room} --camera ${glass_pose} --validate)
 
 # The rasterizer still draws panes as plates.
