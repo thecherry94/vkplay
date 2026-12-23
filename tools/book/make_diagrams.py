@@ -1294,6 +1294,74 @@ def steam_cells():
     return d
 
 
+def rain_walk():
+    """Rain from above: the squares that a line of sight crosses, the row of
+    drops in each, and the few that are close enough (cs_rain_rows in rain.slang)."""
+    d = Drawing(264)
+    square, scale = 0.3, 100.0                              # SQUARE; units per metre
+    drop, reach, directions, rows_of_pixels = 0.003, 12, 4096, 1080     # DROP, TO, DIRECTIONS
+    wide = max(2 * math.tan(math.radians(30)) / rows_of_pixels * reach, drop)   # 60 degrees from top to bottom
+    opens = 4 / directions
+
+    def rain_random(x, z):
+        m = 0xffffffff
+        h = (x * 0x8da6b343 & m) ^ (z * 0xd8163841 & m)
+        h = (h ^ (h >> 15)) * 0x2c1b3c6d & m
+        h = (h ^ (h >> 12)) * 0x297a2d39 & m
+        h ^= h >> 15
+        return (h & 2047) / 2048, (h >> 11 & 2047) / 2048
+
+    def row(x, z):
+        u, v = rain_random(x, z)
+        return (x + 0.1 + 0.8 * u) * square, (z + 0.1 + 0.8 * v) * square
+
+    eye, turn = (0.2, 0.42), math.radians(20)
+    way = (math.cos(turn), math.sin(turn))
+
+    def walk(length):
+        """The squares in their order: Amanatides and Woo."""
+        cell = [math.floor(eye[0] / square), math.floor(eye[1] / square)]
+        after = [((cell[k] + 1) * square - eye[k]) / way[k] for k in (0, 1)]
+        at = 0
+        while at < length:
+            yield tuple(cell)
+            k = 0 if after[0] < after[1] else 1
+            at = after[k]
+            after[k] += square / way[k]
+            cell[k] += 1
+
+    def met(x, z):
+        px, pz = row(x, z)
+        ahead = (px - eye[0]) * way[0] + (pz - eye[1]) * way[1]
+        beside = abs((px - eye[0]) * way[1] - (pz - eye[1]) * way[0])
+        return ahead > 0 and beside < wide + opens * ahead
+
+    across, down = 14, 8
+    side = square * scale
+    left, top = 10, 12
+    x, y = lambda m: left + m * scale, lambda m: top + m * scale
+    crossed = [c for c in walk(reach) if c[0] < across and c[1] < down]
+    for cx, cz in crossed:
+        d.box(left + cx * side, top + cz * side, side, side, "wash view")
+    for i in range(across + 1):
+        d.line(left + i * side, top, left + i * side, top + down * side, "line thin faint")
+    for k in range(down + 1):
+        d.line(left, top + k * side, left + across * side, top + k * side, "line thin faint")
+    end = min((across * square - eye[0]) / way[0], (down * square - eye[1]) / way[1])
+    d.line(x(eye[0]), y(eye[1]), x(eye[0] + way[0] * end), y(eye[1] + way[1] * end), "line view")
+    for cx in range(across):
+        for cz in range(down):
+            px, pz = row(cx, cz)
+            hit = (cx, cz) in crossed and met(cx, cz)
+            d.dot(x(px), y(pz), 5 if hit else 2.2, "solid view" if hit else "solid quiet")
+    d.dot(x(eye[0]), y(eye[1]), 5, "solid light")
+    all_of_them = list(walk(reach))
+    FACTS["rain-walk: squares in the drawing, rows met there"] = (len(crossed), sum(met(*c) for c in crossed))
+    FACTS["rain-walk: squares within 12 m, rows met"] = (len(all_of_them), sum(met(*c) for c in all_of_them))
+    FACTS["rain-walk: a row is met within, centimetres"] = round(100 * wide, 1)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1301,7 +1369,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

@@ -169,7 +169,8 @@ known in two ways:
   shows faults of every kind.
 - `realtime_on_cpu --noise` calculates the same film twice, with different random numbers.
   What differs is noise. That needs no truth and no GPU, but a fault that both films share
-  stays unseen.
+  stays unseen. So does the noise of fog, steam and the light on raindrops, whose random numbers
+  depend on the frame alone.
 
 The two give different numbers and are not to be compared with each other. In the film above
 swim is 4.66, with [lamps chosen on purpose](06-choosing-lamps.md) it is 2.90. A longer memory

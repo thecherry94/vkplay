@@ -91,6 +91,7 @@ float3 soft_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 }
 // book-end: mirror-blur
 
+// book-begin: ring-mirror
 // What a ring of rain_rings.slang shows is bent, and its neighbours look
 // elsewhere: they cannot say what it mirrors. There the picture stays as
 // sharp as it is. 0: level water, 1: a ring.
@@ -107,6 +108,7 @@ float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
     const float3 soft = soft_mirror(pixel, g, v, f);
     return ring == 0 ? soft : lerp(soft, sharp_mirror(pixel, g, v), ring);
 }
+// book-end: ring-mirror
 
 // The numbers are those of "view" in model_scene.cpp. Views 9 to 11 show the
 // parts before the filter: base/realtime_paths.cpp then hands over those.

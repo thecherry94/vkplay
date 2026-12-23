@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 264">
+<rect class="wash view" x="10" y="42" width="30" height="30"/>
+<rect class="wash view" x="40" y="42" width="30" height="30"/>
+<rect class="wash view" x="70" y="42" width="30" height="30"/>
+<rect class="wash view" x="70" y="72" width="30" height="30"/>
+<rect class="wash view" x="100" y="72" width="30" height="30"/>
+<rect class="wash view" x="130" y="72" width="30" height="30"/>
+<rect class="wash view" x="160" y="72" width="30" height="30"/>
+<rect class="wash view" x="160" y="102" width="30" height="30"/>
+<rect class="wash view" x="190" y="102" width="30" height="30"/>
+<rect class="wash view" x="220" y="102" width="30" height="30"/>
+<rect class="wash view" x="220" y="132" width="30" height="30"/>
+<rect class="wash view" x="250" y="132" width="30" height="30"/>
+<rect class="wash view" x="280" y="132" width="30" height="30"/>
+<rect class="wash view" x="310" y="132" width="30" height="30"/>
+<rect class="wash view" x="310" y="162" width="30" height="30"/>
+<rect class="wash view" x="340" y="162" width="30" height="30"/>
+<rect class="wash view" x="370" y="162" width="30" height="30"/>
+<rect class="wash view" x="400" y="162" width="30" height="30"/>
+<rect class="wash view" x="400" y="192" width="30" height="30"/>
+<path class="line thin faint" d="M10 12L10 252"/>
+<path class="line thin faint" d="M40 12L40 252"/>
+<path class="line thin faint" d="M70 12L70 252"/>
+<path class="line thin faint" d="M100 12L100 252"/>
+<path class="line thin faint" d="M130 12L130 252"/>
+<path class="line thin faint" d="M160 12L160 252"/>
+<path class="line thin faint" d="M190 12L190 252"/>
+<path class="line thin faint" d="M220 12L220 252"/>
+<path class="line thin faint" d="M250 12L250 252"/>
+<path class="line thin faint" d="M280 12L280 252"/>
+<path class="line thin faint" d="M310 12L310 252"/>
+<path class="line thin faint" d="M340 12L340 252"/>
+<path class="line thin faint" d="M370 12L370 252"/>
+<path class="line thin faint" d="M400 12L400 252"/>
+<path class="line thin faint" d="M430 12L430 252"/>
+<path class="line thin faint" d="M10 12L430 12"/>
+<path class="line thin faint" d="M10 42L430 42"/>
+<path class="line thin faint" d="M10 72L430 72"/>
+<path class="line thin faint" d="M10 102L430 102"/>
+<path class="line thin faint" d="M10 132L430 132"/>
+<path class="line thin faint" d="M10 162L430 162"/>
+<path class="line thin faint" d="M10 192L430 192"/>
+<path class="line thin faint" d="M10 222L430 222"/>
+<path class="line thin faint" d="M10 252L430 252"/>
+<path class="line view" d="M30 54L430 199.6"/>
+<circle class="solid quiet" cx="13" cy="15" r="2.2"/>
+<circle class="solid quiet" cx="24.1" cy="65" r="2.2"/>
+<circle class="solid quiet" cx="26.6" cy="80.7" r="2.2"/>
+<circle class="solid quiet" cx="17.8" cy="119.7" r="2.2"/>
+<circle class="solid quiet" cx="27.3" cy="147.1" r="2.2"/>
+<circle class="solid quiet" cx="17.3" cy="176.9" r="2.2"/>
+<circle class="solid quiet" cx="17.8" cy="210.5" r="2.2"/>
+<circle class="solid quiet" cx="24.5" cy="236.2" r="2.2"/>
+<circle class="solid quiet" cx="57.1" cy="28" r="2.2"/>
+<circle class="solid quiet" cx="52.3" cy="52.3" r="2.2"/>
+<circle class="solid quiet" cx="67" cy="95.9" r="2.2"/>
+<circle class="solid quiet" cx="59.7" cy="123.4" r="2.2"/>
+<circle class="solid quiet" cx="57.4" cy="154.9" r="2.2"/>
+<circle class="solid quiet" cx="54.3" cy="170.8" r="2.2"/>
+<circle class="solid quiet" cx="46.3" cy="214.1" r="2.2"/>
+<circle class="solid quiet" cx="51.8" cy="231.8" r="2.2"/>
+<circle class="solid quiet" cx="91.7" cy="25.9" r="2.2"/>
+<circle class="solid quiet" cx="93.2" cy="48" r="2.2"/>
+<circle class="solid quiet" cx="86.8" cy="86.9" r="2.2"/>
+<circle class="solid quiet" cx="91.3" cy="110.7" r="2.2"/>
+<circle class="solid quiet" cx="94.6" cy="145.9" r="2.2"/>
+<circle class="solid quiet" cx="96.1" cy="187.2" r="2.2"/>
+<circle class="solid quiet" cx="80.7" cy="204.8" r="2.2"/>
+<circle class="solid quiet" cx="94.6" cy="226.1" r="2.2"/>
+<circle class="solid quiet" cx="110.9" cy="38.2" r="2.2"/>
+<circle class="solid quiet" cx="111.1" cy="68.1" r="2.2"/>
+<circle class="solid view" cx="118.2" cy="85.1" r="5"/>
+<circle class="solid quiet" cx="109" cy="125.3" r="2.2"/>
+<circle class="solid quiet" cx="104.5" cy="140.8" r="2.2"/>
+<circle class="solid quiet" cx="126.6" cy="172.4" r="2.2"/>
+<circle class="solid quiet" cx="126.5" cy="203.8" r="2.2"/>
+<circle class="solid quiet" cx="110.1" cy="235.7" r="2.2"/>
+<circle class="solid quiet" cx="135.8" cy="22.3" r="2.2"/>
+<circle class="solid quiet" cx="151.6" cy="64.3" r="2.2"/>
+<circle class="solid view" cx="142.8" cy="96.5" r="5"/>
+<circle class="solid quiet" cx="141.6" cy="124.8" r="2.2"/>
+<circle class="solid quiet" cx="151.8" cy="155" r="2.2"/>
+<circle class="solid quiet" cx="138.1" cy="173.5" r="2.2"/>
+<circle class="solid quiet" cx="156.5" cy="196" r="2.2"/>
+<circle class="solid quiet" cx="153.8" cy="225.2" r="2.2"/>
+<circle class="solid quiet" cx="173" cy="30.2" r="2.2"/>
+<circle class="solid quiet" cx="181" cy="57.3" r="2.2"/>
+<circle class="solid quiet" cx="171.1" cy="77.5" r="2.2"/>
+<circle class="solid quiet" cx="177.3" cy="116.1" r="2.2"/>
+<circle class="solid quiet" cx="183.2" cy="151.1" r="2.2"/>
+<circle class="solid quiet" cx="186.2" cy="182.5" r="2.2"/>
+<circle class="solid quiet" cx="181.2" cy="197.7" r="2.2"/>
+<circle class="solid quiet" cx="167.8" cy="231.3" r="2.2"/>
+<circle class="solid quiet" cx="203.7" cy="15.1" r="2.2"/>
+<circle class="solid quiet" cx="201.7" cy="57.4" r="2.2"/>
+<circle class="solid quiet" cx="205.9" cy="91.5" r="2.2"/>
+<circle class="solid quiet" cx="216.4" cy="113.1" r="2.2"/>
+<circle class="solid quiet" cx="214.7" cy="147.4" r="2.2"/>
+<circle class="solid quiet" cx="215.7" cy="186.6" r="2.2"/>
+<circle class="solid quiet" cx="196" cy="215.6" r="2.2"/>
+<circle class="solid quiet" cx="199.9" cy="234.9" r="2.2"/>
+<circle class="solid quiet" cx="231.3" cy="22" r="2.2"/>
+<circle class="solid quiet" cx="244.8" cy="66.5" r="2.2"/>
+<circle class="solid quiet" cx="238.2" cy="84.9" r="2.2"/>
+<circle class="solid quiet" cx="243.1" cy="122.6" r="2.2"/>
+<circle class="solid quiet" cx="237.6" cy="149.3" r="2.2"/>
+<circle class="solid quiet" cx="231" cy="183.1" r="2.2"/>
+<circle class="solid quiet" cx="232" cy="215.5" r="2.2"/>
+<circle class="solid quiet" cx="242.2" cy="227" r="2.2"/>
+<circle class="solid quiet" cx="267.4" cy="37.9" r="2.2"/>
+<circle class="solid quiet" cx="271.8" cy="49.4" r="2.2"/>
+<circle class="solid quiet" cx="268.3" cy="96.5" r="2.2"/>
+<circle class="solid quiet" cx="260.4" cy="121.8" r="2.2"/>
+<circle class="solid quiet" cx="271" cy="149.9" r="2.2"/>
+<circle class="solid quiet" cx="273.4" cy="182.1" r="2.2"/>
+<circle class="solid quiet" cx="254.8" cy="211.8" r="2.2"/>
+<circle class="solid quiet" cx="260.6" cy="232.3" r="2.2"/>
+<circle class="solid quiet" cx="291.5" cy="21.7" r="2.2"/>
+<circle class="solid quiet" cx="290.5" cy="63.4" r="2.2"/>
+<circle class="solid quiet" cx="297.6" cy="84.6" r="2.2"/>
+<circle class="solid quiet" cx="288.3" cy="118.8" r="2.2"/>
+<circle class="solid quiet" cx="290.5" cy="150.9" r="2.2"/>
+<circle class="solid quiet" cx="296.5" cy="165.3" r="2.2"/>
+<circle class="solid quiet" cx="294.7" cy="204.6" r="2.2"/>
+<circle class="solid quiet" cx="288" cy="235.1" r="2.2"/>
+<circle class="solid quiet" cx="314" cy="37.8" r="2.2"/>
+<circle class="solid quiet" cx="328.1" cy="57.9" r="2.2"/>
+<circle class="solid quiet" cx="319.3" cy="94.2" r="2.2"/>
+<circle class="solid quiet" cx="318" cy="114.6" r="2.2"/>
+<circle class="solid quiet" cx="329.6" cy="144" r="2.2"/>
+<circle class="solid quiet" cx="328.5" cy="172.7" r="2.2"/>
+<circle class="solid quiet" cx="315" cy="210.3" r="2.2"/>
+<circle class="solid quiet" cx="335.7" cy="246" r="2.2"/>
+<circle class="solid quiet" cx="353.1" cy="33.5" r="2.2"/>
+<circle class="solid quiet" cx="356.3" cy="60.1" r="2.2"/>
+<circle class="solid quiet" cx="355" cy="83.4" r="2.2"/>
+<circle class="solid quiet" cx="362" cy="126.9" r="2.2"/>
+<circle class="solid quiet" cx="362.4" cy="141.3" r="2.2"/>
+<circle class="solid quiet" cx="354.6" cy="175.4" r="2.2"/>
+<circle class="solid quiet" cx="363.7" cy="213" r="2.2"/>
+<circle class="solid quiet" cx="359.8" cy="238.7" r="2.2"/>
+<circle class="solid quiet" cx="391.1" cy="21.3" r="2.2"/>
+<circle class="solid quiet" cx="381.1" cy="48.9" r="2.2"/>
+<circle class="solid quiet" cx="375.7" cy="88.9" r="2.2"/>
+<circle class="solid quiet" cx="395.3" cy="107.4" r="2.2"/>
+<circle class="solid quiet" cx="389.4" cy="155.2" r="2.2"/>
+<circle class="solid quiet" cx="389.5" cy="188.7" r="2.2"/>
+<circle class="solid quiet" cx="388.3" cy="196.4" r="2.2"/>
+<circle class="solid quiet" cx="379.8" cy="242.3" r="2.2"/>
+<circle class="solid quiet" cx="415.3" cy="36.3" r="2.2"/>
+<circle class="solid quiet" cx="410.8" cy="63.7" r="2.2"/>
+<circle class="solid quiet" cx="420.6" cy="97.4" r="2.2"/>
+<circle class="solid quiet" cx="426.2" cy="126.2" r="2.2"/>
+<circle class="solid quiet" cx="413.9" cy="135.2" r="2.2"/>
+<circle class="solid quiet" cx="419.6" cy="180.4" r="2.2"/>
+<circle class="solid quiet" cx="422.1" cy="212" r="2.2"/>
+<circle class="solid quiet" cx="404.9" cy="246.6" r="2.2"/>
+<circle class="solid light" cx="30" cy="54" r="5"/>
+</svg>
