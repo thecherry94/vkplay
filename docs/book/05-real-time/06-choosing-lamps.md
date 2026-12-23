@@ -255,40 +255,86 @@ samples on from frame to frame and from pixel to pixel. They are a lot of work a
 building something that makes light calmer, one can find out what calmer light is
 worth: take it from a computer that has time. The CPU version of the renderer
 follows as many paths per pixel as we like, and hands their mean to the same
-filter:
+filter.
+
+We asked twice, and the [first answer was wrong](#what-went-wrong). The first time each film was compared with the
+truth, by [swim](04-denoising.md#checking-it):
 
     realtime_on_cpu showcase.gltf <pose> --fov 11 --frames 24 --path move:0.02,0,0
         --paths 32 --truth 512
 
-Error and swim over blocks of 8x8 pixels, with a moving camera, in a
-part of the picture of 160x90 pixels. The lane is our second scene, a [street at
-night](10-a-street-at-night.md) with wet ground and 87 lamps. "8 lamps" means that the surface in
-the pixel chooses 8 times instead of once, "8 bounces" that it sends 8 paths:
+The second time two films with different random numbers were compared with each other, so that only noise is left,
+and judged by what an eye sees that follows the wall (`seen`, 1 is just visible):
 
-| | passage: error | swim | rays | night lane: error | swim | rays |
-|---|---|---|---|---|---|---|
-| lamps by chance | 5.82 | 4.27 | 4.2 | 6.48 | 3.10 | 3.6 |
-| 1 candidate | 3.53 | 2.68 | 6.3 | 5.05 | 2.88 | 5.8 |
-| **8 candidates, as it was then** | 3.42 | 2.56 | 6.4 | 4.89 | 2.74 | 6.0 |
-| 32 candidates | 3.40 | 2.54 | 6.4 | 4.91 | 2.73 | 6.0 |
-| 8 lamps | 3.40 | 2.54 | 13 | 5.34 | 2.73 | 13 |
-| 8 bounces | 2.34 | 2.18 | 41 | 4.67 | 2.69 | 32 |
-| 8 lamps and 8 bounces | 2.36 | 2.14 | 47 | 5.02 | 2.67 | 39 |
-| everything 32 times | 2.03 | 1.95 | 205 | | | |
+    realtime_on_cpu showcase.gltf -4.3,1.6,-3.7,-125,-4 --fov 11 --size 192x96 --frames 100
+        --path move:-0.0029,0,0.0041 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
+        --set exposure=1.5 --noise 60 --film out/now
+    noise.py out/now
 
-The light of lamps is good enough, even in the lane with its 9000 glowing triangles.
-Better bounces would help the passage a little and the lane hardly at all. And even 32
-times the work leaves three quarters of the swimming. So we did not build
-reservoirs. The rest is made elsewhere: in the passage and the lane, a tenth of the
-blocks holds more than half of the squared swim. In the lane, two faults were found
-there at once, both [at puddles](08-mirrors.md#what-went-wrong). They had nothing to do with
-noise.
+The passage of the court, camera moving. "8 lamps" means that the surface in the pixel chooses 8 times
+instead of once, "8 bounces" that it sends 8 paths. In the last column the sun is calm as well: 32 rays to it, and no filter for it. (Lamps, bounces and
+the sun apart needed switches in the shader that we did not keep; `--paths N` does all but the sun.)
 
-What the table does not say: these are two small parts of two views, with our own
-filter and before any upscaler. Ray Reconstruction may make more of calmer light. And
-many small, strong lamps that move are a different case.
+| | first answer: swim | second: seen | seen, with a calm sun |
+|---|---|---|---|
+| as it is | 2.56 | 15.3 ± 0.3 | 11.4 |
+| 8 lamps | 2.54 | 15.1 ± 0.3 | 10.7 |
+| all light after the first bounce 8 times | | 14.5 ± 0.4 | 10.0 |
+| 8 bounces | 2.18 | 12.3 ± 0.4 | 6.5 |
+| 8 lamps and 8 bounces | 2.14 | 11.6 ± 0.5 | 5.2 |
+| everything 32 times | 1.95 | | 3.6 |
+
+Numbers with ± are the mean of 3 or 5 independent ones and its error, and the 11.4 is one of 3. The others of the second question are from two films only;
+such single numbers scatter by 4 to 7 %.
+
+- **Lamps are calm enough.** That part of the first answer stands. With 1, 8 and 32 candidates swim was 2.68, 2.56 and 2.54.
+- **Bounces are not.** The first answer said that 32 times the work leaves three quarters of the swimming. In truth, and with the sun calm as well, it
+  takes away three quarters of the noise that an eye sees.
+- **The sun was forgotten.** Its soft edge on one shelf, one hundredth of the pixels, makes about half of the number (of the squares). `--paths N`
+  never made it calmer, so the first table could not show it. Four rays instead of one, and six frames in the mean instead of up to 24, take the
+  whole number from 15.3 to 12.9. With one ray and six frames it is 15.9.
+
+*Where does the noise come from?* Films can also share all random numbers but those of one kind. Then they differ by the noise of that
+kind alone. Share of the squares: the sun 48 %, where the first ray goes 47 %, all that happens after its first hit 18 %, the choice of
+lamp and sky at the visible surface 8 %. (Together more than 100, because a path that goes elsewhere also meets something else.) So what calms the
+light *behind* the first hit, like a store of light in the world, may save time, but takes away little of the noise.
+
+*Can the first ray be aimed?* Epic's engine sends rays where last frame's light came from. We imitated it, with a better memory than a
+game could have: for each 8×8 pixels the light from 64 directions, from 512 fresh paths. Half of the rays went there, the others where
+the material sends them. It gained nothing: 12.1 instead of 11.4, with a calm sun. In the passage light comes from nearly everywhere, and the few strong
+lamps are chosen on purpose already. We do not know whether finer directions would do better.
+
+*And how much of what is seen is noise at all?* The films of [the last chapter but one](04-denoising.md#checking-it), from the graphics card
+and with a truth, can tell. What two films with different random numbers have in common is no noise. The noise of the truth itself is taken
+out of `seen`, as squares:
+
+| | seen | of it noise | the rest | swim | of it noise |
+|---|---|---|---|---|---|
+| passage | 13.6 | 11.2 | 7.7 | 2.95 | 1.48 |
+| the shop in the night lane | 15.3 | 12.6 | 8.8 | 3.26 | 1.13 |
+
+Two thirds of what an eye sees is noise. For swim it is a quarter and an eighth, because most of the rest sticks to the walls.
+
+*Does a person see it?* We showed one person six clips of the passage without saying which was which. They called two of them fine: the truth and
+Ray Reconstruction. All four with our own filter had "random colored blinking lights" on the glazed
+tiles. On the scale of the [other table](04-denoising.md#checking-it), in which the truth's noise is still contained, the limit lies between 11.5 (fine) and
+15.8 (not fine). Without all noise our filter would get to 7.7 there; Ray Reconstruction is at 8.3, both without the noise of the truth. It
+was one person and one place, and the averages say nothing about the specks themselves. The sun shows how far apart the two can be: half of the
+number, but in single pictures of a film of the whole passage (640×360) we found no difference with a calm sun. The specks on the tiles were there in both.
+
+So we still have no reservoirs, but for another reason than before: whoever plays with Ray Reconstruction sees no crawling any more. For our own filter calmer bounces
+would be worth the work, and reservoirs for bounced light are a way to them that we have not tried.
+
+What this does not say: the second table is one small part of one view. The lane and the shop were not repeated with more paths.
 
 ## What went wrong
+
+**An answer from the wrong yardstick.** "Even 32 times the work leaves three quarters of the swimming, so noise is not to blame." We believed that for
+a day, and looked for the fault elsewhere. Three things were wrong with it. Swim against the truth counts everything that glides over the screen, also a joint that is
+always a little too bright, and with a moving camera that is most of it. It was called noise without ever having been compared
+with a second film. Noise alone, counted by the same swim, does fall with 8 bounces: from 0.79 to 0.47, and to 0.17 with 32 times
+everything and a calm sun. And "everything" did not include the sun, which nobody noticed, because a comment in the tool said so and the table
+did not. So: before asking how much a cure would help, ask whether the number falls to zero when the illness is gone.
 
 **The wrong culprit.** Somebody saw the [court swim](04-denoising.md#checking-it), and we did
 not ask where. We found the water of the pool full of crawling specks,

@@ -11,7 +11,11 @@ import math
 
 import numpy as np
 
-TALL = 2 * math.tan(math.radians(60) / 2)       # height of the picture one metre in front of the camera
+def tall(fov):
+    return 2 * math.tan(math.radians(fov) / 2)  # height of the picture one metre in front of the camera
+
+
+FOV = 60    # degrees from top to bottom, unless somebody says otherwise
 
 
 def forward(yaw, pitch):
@@ -28,34 +32,34 @@ def axes(yaw, pitch):
 
 
 # book-begin: follow
-def points(pose, distances):
+def points(pose, distances, fov=FOV):
     """The place in the world that every pixel shows."""
     height, width = distances.shape
     right, up, ahead = axes(*pose[3:])
     y, x = np.mgrid[0:height, 0:width] + 0.5
-    ray = ahead + ((x - width / 2) / height * TALL)[..., None] * right + ((height / 2 - y) / height * TALL)[..., None] * up
+    ray = ahead + ((x - width / 2) / height * tall(fov))[..., None] * right + ((height / 2 - y) / height * tall(fov))[..., None] * up
     return np.array(pose[:3]) + ray / np.linalg.norm(ray, axis=2, keepdims=True) * distances[..., None]
 
 
-def seen_at(pose, places, height, width):
+def seen_at(pose, places, height, width, fov=FOV):
     """Where a camera sees those places, in pixels, and which of them are in its picture."""
     right, up, ahead = axes(*pose[3:])
     way = places - np.array(pose[:3])
     depth = np.maximum(way @ ahead, 1e-3)
-    x = way @ right / depth / TALL * height + width / 2 - 0.5
-    y = height / 2 - way @ up / depth / TALL * height - 0.5
+    x = way @ right / depth / tall(fov) * height + width / 2 - 0.5
+    y = height / 2 - way @ up / depth / tall(fov) * height - 0.5
     return x, y, (x >= 0) & (x <= width - 1) & (y >= 0) & (y <= height - 1)
 
 
-def follow(films, poses, distances):
+def follow(films, poses, distances, fov=FOV):
     """The same films with everything where it stands in the middle frame, and what is in view all the time.
 
     `films`: brightness, [frame, row, column]. `distances`: from the camera of the middle frame, in metres."""
     height, width = distances.shape
-    places = points(poses[len(poses) // 2], distances)
+    places = points(poses[len(poses) // 2], distances, fov)
     followed, in_view = [np.empty_like(film) for film in films], np.ones((height, width), bool)
     for i, pose in enumerate(poses):
-        x, y, inside = seen_at(pose, places, height, width)
+        x, y, inside = seen_at(pose, places, height, width, fov)
         in_view &= inside
         for new, film in zip(followed, films):
             new[i] = between_pixels(film[i], x, y)

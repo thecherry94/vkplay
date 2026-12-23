@@ -95,6 +95,14 @@ def blocks(picture, n):
     return picture[:h, :w].reshape(h // n, n, w // n, n, -1).mean((1, 3))
 
 
+def metres(file):
+    """What preview_model made of them with view=3, turned back."""
+    kind, size, scale, numbers = file.read_bytes().split(b"\n", 3)
+    width, height = map(int, size.split())
+    nearness = np.frombuffer(numbers, "<f4").reshape(height, width, 3)[::-1, :, 0]     # PFM begins at the bottom
+    return (1 / np.maximum(nearness, 1e-4) - 1) / 0.35
+
+
 def distances(exe, clip):
     """How far away everything is in the middle frame, in metres. Made once, on the processor."""
     file = OUT / f"{clip}_truth" / "distance.pfm"
@@ -108,10 +116,7 @@ def distances(exe, clip):
         file.with_name("distance.png.light.pfm").rename(file)
         for left_over in file.parent.glob("distance.png*"):
             left_over.unlink()
-    kind, size, scale, numbers = file.read_bytes().split(b"\n", 3)
-    width, height = map(int, size.split())
-    nearness = np.frombuffer(numbers, "<f4").reshape(height, width, 3)[::-1, :, 0]     # PFM begins at the bottom
-    return (1 / np.maximum(nearness, 1e-4) - 1) / 0.35          # what preview_model made of the metres
+    return metres(file)
 
 
 def seen_where(exe, clip, film, truth):

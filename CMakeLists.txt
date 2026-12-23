@@ -323,8 +323,12 @@ if(Python3_Interpreter_FOUND)
     if(NOT no_numpy)
         add_test(NAME eye_on_cpu COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/test_eye.py)
         set_tests_properties(eye_on_cpu PROPERTIES TIMEOUT 300)
+        # What such an eye needs to follow a film of realtime_on_cpu (--film).
+        add_test(NAME film_on_cpu COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/test_film.py
+            $<TARGET_FILE:realtime_on_cpu> $<TARGET_FILE:preview_model> ${CMAKE_SOURCE_DIR}/assets/models/motion_scene.gltf ${TEST_OUT}/film_on_cpu)
+        set_tests_properties(film_on_cpu PROPERTIES TIMEOUT 300)
     else()
-        message(STATUS "no numpy or no Pillow: the test eye_on_cpu is left out")
+        message(STATUS "no numpy or no Pillow: the tests eye_on_cpu and film_on_cpu are left out")
     endif()
     # The measuring script, on pictures with known answers. It reads PNG files with Pillow.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PIL" RESULT_VARIABLE without_pillow OUTPUT_QUIET ERROR_QUIET)
