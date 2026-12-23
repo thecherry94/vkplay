@@ -231,6 +231,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: solid glass that
   bends light, frosted glass (book, 5.15).
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
+- With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
+  `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
+  RTX 3080 (`python tools/measure/water.py time`). Still water for tests: `streaks=0 splashes=0 drips=0 pane_drops=0`.
+- Slang: `S s = {}` leaves members that are not public unset if others are public. Set them one by one.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
@@ -508,6 +512,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
+| `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |

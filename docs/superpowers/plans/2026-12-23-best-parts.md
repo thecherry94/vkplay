@@ -31,7 +31,7 @@ save time or show something with Ray Reconstruction. Every gate that says `swim`
 | | What one will see | Part, note | Gate |
 |---|---|---|---|
 | 1.1 | **the shelved light cache comes back**: shorter paths, more speed | light, 3: divide by a number without the view, or do not divide at all, as Cyberpunk's cache does. On the CPU first, then its first run on a card | Sponza within 0.5 % instead of 1.4 %; at least 1 ms saved |
-| 1.2 | water **drips from awnings and roofs**; streets **dry** after the rain | air, 5 (drying: Wicked Engine, MIT) | none for dripping; two numbers for the scene, no more |
+| 1.2 | (**done**, with drops on panes; drying is left) water **drips from awnings and roofs**; streets **dry** after the rain | air, 5 (drying: Wicked Engine, MIT) | none for dripping; two numbers for the scene, no more |
 | 1.3 | steam that does not flicker while one walks | air, 1 (a): light keeps its direction | error while walking under 8 % (12 today) |
 | 1.4 | **light of moving lamps** on time, with our denoiser | light, 7 (Epic, idea) | under 8 frames behind (16 today) |
 | 1.5 | **joints between bricks** stay dark, with our denoiser | light, 4 (idea of NRD; maths: BakingLab, MIT) | half of the lost contrast back; swim + 5 % at most |
