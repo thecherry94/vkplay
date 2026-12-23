@@ -8,6 +8,7 @@ include(${CMAKE_SOURCE_DIR}/src/base/reference/scenes.cmake)
 set(REFERENCE_MODELS ${CMAKE_SOURCE_DIR}/assets/models/reference)
 set(REFERENCE_PICTURES ${CMAKE_SOURCE_DIR}/tests/references)
 set(PATHTRACE_SAMPLES 4096)
+set(PATHTRACE_SAMPLES_glass_night 12288)     # small lamps, partly met by chance: with 4096 no bias below 0.72 % can be found
 
 set(PATHTRACE_LIGHT_sun+sky "")
 set(PATHTRACE_LIGHT_sky --set sun_strength=0)
@@ -24,9 +25,13 @@ function(pathtrace_picture test name file)
         list(GET scene_options ${at} bounces)
         set(limit --set bounces=${bounces})
     endif()
+    set(samples ${PATHTRACE_SAMPLES})
+    if(DEFINED PATHTRACE_SAMPLES_${name})
+        set(samples ${PATHTRACE_SAMPLES_${name}})
+    endif()
     vkplay_run_test(${test} CODE 0
         ARGS --model ${REFERENCE_MODELS}/${scene_file}.gltf --validate --size ${REFERENCE_SIZE} --camera ${scene_pose}
-             --set renderer=1 --set samples=${PATHTRACE_SAMPLES} ${PATHTRACE_LIGHT_${scene_light}} ${limit} --screenshot ${file} ${ARGN})
+             --set renderer=1 --set samples=${samples} ${PATHTRACE_LIGHT_${scene_light}} ${limit} --screenshot ${file} ${ARGN})
     set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} RUN_SERIAL ON TIMEOUT 120)
 endfunction()
 

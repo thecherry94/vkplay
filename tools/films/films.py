@@ -3,23 +3,26 @@
 Short films of our scenes with a moving camera are compared with the
 correct picture of every frame, made by the reference path tracer.
 
-    films.py truth                                  once: 5 pictures per clip, minutes each
+    films.py truth                                  once: 60 pictures per clip, 13 minutes on an RTX 3080;
+                                                    goes on where it was stopped
     films.py film new -- renderer=2 upscaler=2 quality=1
     films.py judge new old                          numbers
-    films.py map new --clip gallery                 where it swims, as a picture
+    films.py map new --clip gallery                 where it swims and where that is seen, as a picture
     films.py judge new --scene lane                 the night lane instead of the dyer's court
 
 Needs a release build, numpy and Pillow. Everything goes to build/films. One
 program runs on the GPU at a time.
 
-Four numbers, in steps of 255, smaller is better:
+Five numbers, smaller is better. Four in steps of 255:
   error    of single pixels
   coarse   the same after averaging 4x4 pixels: wrong light, not wrong grain
   flicker  how much a pixel changes from frame to frame beyond what is right
   swim     the same after averaging 8x8 pixels: patches crawling over a wall
+and one in units of what an eye can just see (eye.py):
+  seen     all wrong changes within the second, slow ones and fast ones, small ones and
+           large ones, each as strongly as an eye notices it that follows what it looks at
 """
 import argparse
-import math
 import os
 import subprocess
 import sys
@@ -27,6 +30,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+import eye
+from follow import follow, forward
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "films"
@@ -37,7 +43,7 @@ SCENES = {
     "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
 }
 SIZE = "1280x720"
-FRAMES = range(55, 60)      # of 60: the history is full by then
+FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
 
 # Name: start pose, movement per frame, exposure, scene.
 CLIPS = {
@@ -48,11 +54,6 @@ CLIPS = {
     "puddle": ((0.1, 1.15, 4.9, 0, -4), ("move", 0, 0, -0.012), 1.3, "lane"),            # neon in wet ground, thin wheels
     "shop": ((-1.0, 1.5, -2.9, -42, 1), ("turn", 0.3), 1.3, "lane"),                     # many lamps, glazed tiles
 }
-
-
-def forward(yaw, pitch):
-    y, p = math.radians(yaw), math.radians(pitch)
-    return np.array([-math.sin(y) * math.cos(p), math.sin(p), -math.cos(y) * math.cos(p)])
 
 
 def pose(clip, frame):
@@ -91,7 +92,33 @@ def frames(clip, name):
 
 def blocks(picture, n):
     h, w = picture.shape[0] // n * n, picture.shape[1] // n * n
-    return picture[:h, :w].reshape(h // n, n, w // n, n, 3).mean((1, 3))
+    return picture[:h, :w].reshape(h // n, n, w // n, n, -1).mean((1, 3))
+
+
+def distances(exe, clip):
+    """How far away everything is in the middle frame, in metres. Made once, on the processor."""
+    file = OUT / f"{clip}_truth" / "distance.pfm"
+    if not file.exists():
+        camera, model = pose(clip, FRAMES[len(FRAMES) // 2]), SCENES[CLIPS[clip][3]][0]
+        width, height = SIZE.split("x")
+        picture = file.with_name("distance.png")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([str(exe.with_name("preview_model" + exe.suffix)), str(model), str(picture), ",".join(f"{v:.6f}" for v in camera),
+                        "view=3", "aux=1", "samples=1", f"width={width}", f"height={height}"], check=True, capture_output=True)
+        file.with_name("distance.png.light.pfm").rename(file)
+        for left_over in file.parent.glob("distance.png*"):
+            left_over.unlink()
+    kind, size, scale, numbers = file.read_bytes().split(b"\n", 3)
+    width, height = map(int, size.split())
+    nearness = np.frombuffer(numbers, "<f4").reshape(height, width, 3)[::-1, :, 0]     # PFM begins at the bottom
+    return (1 / np.maximum(nearness, 1e-4) - 1) / 0.35          # what preview_model made of the metres
+
+
+def seen_where(exe, clip, film, truth):
+    """The wrong changes that an eye sees which follows whatever it looks at; and which pixels stay in view."""
+    light = [np.stack([eye.light_of(p) for p in pictures]) for pictures in (film, truth)]
+    light, in_view = follow(light, [pose(clip, i) for i in FRAMES], distances(exe, clip))
+    return eye.wrong_changes(*light, in_view), in_view
 
 
 def changes(film, truth):
@@ -102,10 +129,20 @@ def size_of(differences):
     return float(np.mean([np.sqrt(np.mean(d ** 2)) for d in differences]))
 
 
-def judge(clip, name):
+def judge(exe, clip, name):
     film, truth = frames(clip, name), frames(clip, "truth")
     shrunk = lambda n: ([blocks(p, n) for p in film], [blocks(p, n) for p in truth])
-    return (size_of(np.subtract(film, truth)), size_of(np.subtract(*shrunk(4))), size_of(changes(film, truth)), size_of(changes(*shrunk(8))))
+    return (size_of(np.subtract(film, truth)), size_of(np.subtract(*shrunk(4))), size_of(changes(film, truth)), size_of(changes(*shrunk(8))),
+            eye.one_number(*seen_where(exe, clip, film, truth)))
+
+
+def swim_and_seen(exe, clip, name):
+    """Two maps side by side: white is a swim of 14 steps, and 60 times what an eye just sees."""
+    film, truth = frames(clip, name), frames(clip, "truth")
+    swim = np.sqrt(np.mean(np.square(changes([blocks(p, 8) for p in film], [blocks(p, 8) for p in truth])), axis=(0, 3)))
+    seen, _ = seen_where(exe, clip, film, truth)
+    grey = np.concatenate([np.kron(swim / 14, np.ones((8, 8))), seen / 60], 1)
+    return (grey.clip(0, 1) * 255).astype(np.uint8)
 
 
 def main():
@@ -114,7 +151,8 @@ def main():
     parser.add_argument("names", nargs="*", help="of films")
     parser.add_argument("--clip", action="append", choices=list(CLIPS), help="only this one (repeatable)")
     parser.add_argument("--scene", choices=list(SCENES), default="court", help="all clips of this one, unless --clip names some")
-    parser.add_argument("--samples", type=int, default=3000, help="paths per pixel of the truth")
+    parser.add_argument("--samples", type=int, default=1000, help="paths per pixel of the truth")
+    parser.add_argument("--again", action="store_true", help="make every picture of the truth anew: after any change to a scene, a material or the path tracer")
     parser.add_argument("--exe", type=Path, default=ROOT / ("build/release/vkplay.exe" if os.name == "nt" else "build/linux-release/vkplay"))
     own, settings = sys.argv[1:], []
     if "--" in own:
@@ -126,9 +164,12 @@ def main():
 
     if args.what == "truth":
         for clip in clips:
+            if args.again:
+                (OUT / f"{clip}_truth" / "distance.pfm").unlink(missing_ok=True)
             for i in FRAMES:
-                render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8"],
-                       OUT / f"{clip}_truth" / f"f_{i:04d}.png")
+                picture = OUT / f"{clip}_truth" / f"f_{i:04d}.png"
+                if args.again or not picture.exists():
+                    render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8"], picture)
             print(clip, "done", flush=True)
     elif args.what == "film":
         for clip in clips:
@@ -136,18 +177,14 @@ def main():
             render(args.exe, clip, pose(clip, 0), settings, OUT / f"{clip}_{args.names[0]}" / "f.png",
                    ["--path", f"{rule}:" + ",".join(f"{v:g}" for v in by), "--frames", str(FRAMES.stop), "--record", str(len(FRAMES))])
     elif args.what == "judge":
-        print(f"{'':28} error  coarse  flicker  swim")
+        print(f"{'':28} error  coarse  flicker  swim   seen")
         for name in args.names:
-            rows = [judge(clip, name) for clip in clips]
+            rows = [judge(args.exe, clip, name) for clip in clips]
             for clip, row in [*zip(clips, rows), ("all", np.mean(rows, 0))]:
-                print(f"{name:18} {clip:8} {row[0]:6.2f}  {row[1]:6.2f}  {row[2]:7.2f}  {row[3]:4.2f}")
+                print(f"{name:18} {clip:8} {row[0]:6.2f}  {row[1]:6.2f}  {row[2]:7.2f}  {row[3]:4.2f}  {row[4]:5.2f}", flush=True)
     else:
         for clip in clips:
-            truth = [blocks(p, 8) for p in frames(clip, "truth")]
-            maps = []
-            for name in args.names:
-                swim = np.sqrt(np.mean(np.square(changes([blocks(p, 8) for p in frames(clip, name)], truth)), axis=(0, 3)))
-                maps.append(np.kron(np.clip(swim * 18, 0, 255).astype(np.uint8), np.ones((8, 8), np.uint8)))
+            maps = [swim_and_seen(args.exe, clip, name) for name in args.names]
             Image.fromarray(np.concatenate(maps, 0)).save(OUT / f"swim_{clip}.png")
             print(OUT / f"swim_{clip}.png")
 

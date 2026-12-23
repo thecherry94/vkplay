@@ -39,9 +39,15 @@ uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps
     return features;
 }
 
+const char* fast_why(bool rays_before_ada)
+{
+    return rays_before_ada ? "its hardware is older than Ada's (the driver says it would not sort threads) and has nothing for micromaps"
+                           : "groups of 32 threads were never measured on such hardware, --set fast_groups=1 tries them";
+}
+
 uint32_t fast_now(const FastChoice& choice, bool otherwise, bool realtime, const FastBuilt& built)
 {
-    return fast_possible(fast_features(choice, otherwise, realtime ? kFastRealtime : kFast), built.triangles, built.micromaps);
+    return fast_possible(fast_features(choice, otherwise, (realtime ? kFastRealtime : kFast) & built.worth_it), built.triangles, built.micromaps);
 }
 
 uint32_t fast_switches(bool realtime, const FastBuilt& built)

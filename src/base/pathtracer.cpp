@@ -95,7 +95,7 @@ VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
     if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
     const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader | kPanesInShader);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
-    if (added && !compute_pipeline_create(gpu, "pathfast.spv", "cs_fast", tracer.layout, entry->second, in_shader)) {
+    if (added && !compute_pipeline_create(gpu, "pathfast.spv", features & kSmallGroups ? "cs_fast_small" : "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
         entry->second = VK_NULL_HANDLE;
     }
@@ -266,6 +266,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
                                             scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
                               (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.panes ? kPanesInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
+    const uint32_t group_rows = fast && (features & kSmallGroups) ? 4 : 8;
 
     // Every member is four bytes wide or fills its place, so there are no
     // gaps, and comparing the bytes compares the values.
@@ -333,7 +334,8 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         push.row_count = band.row_count;
         push.sample = band.sample;
         vkCmdPushConstants(cmd, tracer.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-        vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+        const uint32_t rows = s.mistake == kBreakRowsMissing ? band.row_count / 2 : band.row_count;
+        vkCmdDispatch(cmd, (extent.width + 7) / 8, (rows + group_rows - 1) / group_rows, 1);
         // The next sample needs this one's sum. The bands of one sample touch
         // different rows: they need not wait for each other, and waiting
         // leaves the GPU half empty at the end of each. They stay pieces of

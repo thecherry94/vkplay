@@ -217,11 +217,27 @@ step up, and only on NVIDIA GPUs) sees the same inputs:
 Standing still ours is closer to the average, because it is an average; DLSS
 sharpens. In motion, from a quarter of the pixels, DLSS makes half our error.
 
-The Intel GPU draws the same: standing still, ours leaves 1.65 at full size (0.24) and 2.83 at half (0.41).
+The same on an RTX 3080, a card one generation older:
+
+| | None | Ours, full size | Ours, half | DLSS, full size | DLSS, half |
+|---|---|---|---|---|---|
+| Standing still | 6.29 | 1.74 (0.28) | 2.74 (0.44) | 5.02 (0.80) | 5.22 (0.83) |
+| Walking and turning | 6.21 | 6.34 (1.02) | 11.42 (1.84) | 5.13 (0.83) | 5.63 (0.91) |
+| Past a post | 6.29 | 5.02 (0.80) | | | 5.63 (0.90) |
+
+In motion our errors are the same as before, even a little smaller, and still every share is worse. The
+picture that they are divided by has changed: without anti-aliasing 6.29 instead of 7.06. In the part of the still picture
+shown below, 84 of 100 pixels are the same on both cards to the last bit, and all others lie on the borders
+between the squares of a texture; ropes, sky and light do not differ anywhere. Vulkan leaves it to the maker how
+anisotropic filtering chooses and weighs its samples, and evidently NVIDIA does it differently from one generation to the next.
+
+The Intel GPU draws the same, too: standing still, ours leaves 1.65 at full size (0.24) and 2.83 at half (0.41).
 But the tests `taa_still_*` fail there, and not because of the renderer. Their yardstick is a picture four
 times as large whose textures are read two mip levels coarser (`mip_bias=2`), and with anisotropic
-filtering each maker applies such a bias in its own way: Intel's yardstick is much more blurred. The numbers
-here are measured with NVIDIA's.
+filtering each maker applies such a bias in its own way: Intel's yardstick is much more blurred. How much hangs on it
+shows a trial on the RTX 3080: a yardstick read at `mip_bias=1.5` instead of 2 makes the share of the same picture 0.41 instead of
+0.28. The limits of the tests therefore lie above the numbers of both NVIDIA cards; the smallest share that any
+of the mistakes reaches is 1.1.
 
 {{figure: figures/05-anti-aliasing.png}}
 

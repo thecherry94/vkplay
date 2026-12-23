@@ -7,14 +7,21 @@
 // (gbuffer.slang) and what is declared here.
 import gbuffer;
 import guides_core;
+import mirror_image;
+import mirrors;
+import motion;
 import raytrace;
 import scene_data;
 import sun_ray;
+import ways;
 
 // Must match Push in guides.cpp.
 struct Push {
     ViewRays* view;
     SceneRef scene;
+    MotionCamera* motion;
+    WaysRef ways;
+    uint mistake;               // see kMirrorItself below
     uint2 first, size;          // cs_guides_panes: this rectangle only
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -24,7 +31,12 @@ struct Push {
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specular_image;
 [[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normal_roughness_image;
 [[vk::binding(10, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> distance_image;
-[[vk::binding(11, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;      // cs_guides_panes: LightSignals::pane
+[[vk::binding(11, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> reflection_motion_image;
+[[vk::binding(12, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> guide_motion_image;
+[[vk::binding(13, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> guide_depth_image;
+[[vk::binding(14, 1)]] Texture2D<float2> surface_motion;    // of the surfaces themselves
+[[vk::binding(15, 1)]] Texture2D<float4> moved_image;       // how far they have come; only where something can move
+[[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;      // cs_guides_panes: LightSignals::pane
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -81,3 +93,60 @@ void cs_reflection_distance(uint3 id : SV_DispatchThreadID)
     distance_image[pixel] = distance;
 }
 // book-end: reflection-distance
+
+// Deliberate mistakes (--set break=N).
+static const uint kMirrorItself = 250;      // depth and motion are always those of the surface
+static const uint kThingsStandStill = 251;  // as if only the camera and the mirror could move
+
+// book-begin: through-mirrors
+// In place of the pass above: where the thing stands that a surface shows, and
+// where that image was a frame ago. Two uses. The motion of the mirrored light
+// is right for every surface and, unlike a distance, also when mirror or thing
+// move by themselves. And where the surface is a mirror that one can look into,
+// the depth and the motion of the *pixel* are those of the image as well: what
+// is seen there is a thing behind a window, not the window.
+void through_mirrors(uint2 pixel, bool moves)
+{
+    const ViewRays view = *push.view;
+    if (any(pixel >= view.size.xy)) return;
+    const int3 here = int3(int2(pixel), 0);
+    const GSurface g = load_surface(pixel, view);
+    float2 motion = surface_motion.Load(here), mirrored_motion = motion;
+    float way = kNoReflection, depth = 0;
+    if (g.exists) {
+        const float3 surface = g.position - view.camera.xyz, n = g.surface.n;
+        const float3 direction = mirror_direction(-normalize(surface), n, g.geometric_normal);
+        const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, view.camera.xyz);
+        const Hit hit = trace_closest(world, push.scene, origin, direction, 0, kNoReflection);
+        if (hit.found) way = hit.t;
+
+        float3 came = 0, thing_came = 0;
+        if (moves) came = moved_image.Load(here).xyz;
+        if (moves && hit.found && push.mistake != kThingsStandStill) thing_came = way_of(hit, push.scene, push.ways);
+        const MotionCamera camera = *push.motion;
+        mirrored_motion = motion_in_mirror(surface, n, way, 0, came, thing_came, camera);
+        const float bulge = curvature_along(int2(pixel), mirrored_motion, view);
+        if (bulge > 0) mirrored_motion = motion_in_mirror(surface, n, way, bulge, came, thing_came, camera);
+
+        depth = view.camera.w / dot(surface, view.ahead.xyz);     // as the rasterizer writes it
+        if (is_mirror(g.surface) && push.mistake != kMirrorItself) {
+            const float eye = length(surface);
+            motion = mirrored_motion;
+            depth *= hit.found ? eye / (eye + way) : 0;           // the sky is infinitely far
+        }
+    }
+    distance_image[pixel] = way;
+    reflection_motion_image[pixel] = mirrored_motion;
+    guide_motion_image[pixel] = motion;
+    guide_depth_image[pixel] = depth;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_through_mirrors(uint3 id : SV_DispatchThreadID) { through_mirrors(id.xy, false); }
+
+// For scenes in which something can move by itself.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_through_mirrors_moving(uint3 id : SV_DispatchThreadID) { through_mirrors(id.xy, true); }
+// book-end: through-mirrors

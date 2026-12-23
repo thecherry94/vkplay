@@ -541,6 +541,30 @@ def ggx():
     return d
 
 
+def region_spread():
+    """How often the z of a region has which value: noise alone, and the same with every
+    region off by a little, half of them up and half down (compare.cpp)."""
+    d = Drawing(250)
+    c = Chart(d, 14, 34, 412, 160, (-5.4, 5.4), (0, 0.42))
+    c.axes((-4, -2, 0, 2, 4), (), str, str)
+    wrong, limit = 1.5, 4.35
+    bell = lambda z: math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+    c.curve(bell, "line view")
+    c.curve(lambda z: (bell(z - wrong) + bell(z + wrong)) / 2, "line light")
+    for side in (-1, 1):
+        d.line(c.x(side * limit), 28, c.x(side * limit), c.top + c.h, "line thin dash")
+        d.text(c.x(side * limit), 20, "limit", "small quiet middle")
+    d.text(c.x(0.85), c.y(0.36), "noise alone,", "view")
+    d.text(c.x(0.85), c.y(0.36) + 19, "spread 1", "view")
+    d.text(c.x(2.1), c.y(0.21), f"all {wrong} off,", "light")
+    d.text(c.x(2.1), c.y(0.21) + 19, f"spread {math.sqrt(1 + wrong ** 2):.1f}", "light")
+    d.text(WIDTH - 14, 242, "difference of a region, in standard errors", "small quiet end")
+    beyond = lambda z: math.erfc(z / math.sqrt(2)) / 2
+    one = beyond(limit - wrong) + beyond(limit + wrong)
+    FACTS["region-spread: chance that one of 64 such regions exceeds the limit"] = round(1 - (1 - one) ** 64, 3)
+    return d
+
+
 def hidden_facets():
     d = Drawing(236)
     slopes = (32, -38, 26, 34, -45, -20, 40, -30, 18, -30, 38, -28)
@@ -836,12 +860,12 @@ def ray_offset():
 
 
 def path_times():
-    # Measured on the RTX 2000 Ada, 1280x720, one sample per pixel, in ms: Sponza (nave), the dyer's court.
-    rows = (("the reference", (9.0, 9.0), (11.8, 11.8)),
-            ("bands side by side", (8.2, 8.2), (10.8, 10.8)),
-            ("fast: and triangles in one piece, coarser textures, micromaps", (5.7, 5.7), (7.2, 7.2)),
+    # One sample per pixel at 1280x720 in Sponza (nave), in ms: the RTX 2000 Ada, the RTX 3080.
+    rows = (("the reference", 9.0, 4.9),
+            ("bands side by side", 8.2, 4.2),
+            ("fast: all parts that pay on this card", 5.7, 3.1),
             None,
-            ("and early roulette: less time, but too much noise", (3.3, 3.3), (5.2, 5.2)))
+            ("and early roulette: less time, but too much noise", 3.3, 1.6))
     d = Drawing(240)
     scale, y = 27.0, 12
     for row in rows:
@@ -849,18 +873,15 @@ def path_times():
             d.line(0, y + 2, WIDTH, y + 2, "line thin dash quiet")
             y += 20
             continue
-        name, sponza, court = row
+        name, *times = row
         d.text(0, y, name, "small")
-        for i, ((low, high), color) in enumerate(((sponza, "view"), (court, "light"))):
+        for i, (time, color) in enumerate(zip(times, ("view", "light"))):
             top = y + 7 + i * 15
-            middle = (low + high) / 2
-            d.box(0, top, middle * scale, 11, f"solid {color}")
-            if high > low:
-                d.line(low * scale, top + 5.5, high * scale, top + 5.5, "line thin")
-            d.text(high * scale + 6, top + 10, f"{low:.1f}" if low == high else f"{low:.1f} to {high:.1f}", "small quiet")
+            d.box(0, top, time * scale, 11, f"solid {color}")
+            d.text(time * scale + 6, top + 10, f"{time:.1f}", "small quiet")
         y += 52
-    d.box(385, 8, 12, 11, "solid view"), d.text(403, 18, "Sponza", "small")
-    d.box(385, 28, 12, 11, "solid light"), d.text(403, 38, "the dyer's court", "small")
+    d.box(318, 8, 12, 11, "solid view"), d.text(336, 18, "RTX 2000 Ada", "small")
+    d.box(318, 28, 12, 11, "solid light"), d.text(336, 38, "RTX 3080", "small")
     return d
 
 
@@ -937,6 +958,39 @@ def exposure_histogram():
     d.text(c.x(-15.6), c.y(highest * 0.31) - 6, "black", "small quiet middle")
     d.text(c.x(0.6), c.y(highest * 0.09) - 4, "lamps", "small quiet middle")
     d.text(434, 254, "brightness of a pixel, in stops above or below 1", "small quiet end")
+    return d
+
+
+def eye_sees(cycles, hertz, light):
+    """How well the eye sees waves of a size and a speed: the formula of tools/films/eye.py,
+    which says where it is from. Written a second time; test_eye.py compares the two."""
+    lg = math.log10
+
+    def fits(area, turn):
+        area /= 1 + (cycles / turn) ** 2
+        return cycles * math.sqrt(area / (1 + area / (math.pi * 1.5 ** 2)))
+
+    peak = 1.781 * (1 + 91.57 / light) ** -0.2567
+    slow = 10 ** (-lg(cycles / peak) ** 2 / 2 ** 0.000213)
+    if cycles < peak:
+        slow = max(slow, 0.8998)
+    slow *= 56.49 * (1 + 7.547 / light) ** -0.1445 * fits(157.1, 0.7023) * math.exp(-hertz ** 1.331 / 10.58)
+    fast = 2748 * light ** 0.1934 * 10 ** (-lg(cycles / 0.0003167) ** 2 / 2 ** 2.676) * fits(3.816, 3.014)
+    return slow + fast * math.exp(-(hertz ** 0.1898 - (2.415 * lg(light) + 4.704) ** 0.1898) ** 2 / 0.08448)
+
+
+def eye_speeds():
+    """What the eye sees of a pattern that comes and goes, by its speed, on a wall of 100 cd/m2."""
+    d = Drawing(290)
+    c = Chart(d, 46, 26, 384, 204, (-1, math.log2(30)), (0, 250))
+    c.axes([math.log2(v) for v in (0.5, 1, 2, 4, 8, 15, 30)], (0, 50, 100, 150, 200, 250), lambda v: f"{2 ** v:.3g}", str)
+    pixels = 2 * 0.6 * math.tan(math.radians(0.5)) * 1920 / 0.53        # per degree
+    for size, color, x, y in ((10, "view", 0.2, 236), (40, "light", 3.05, 160), (3, "normal", 0.2, 72)):
+        c.curve(lambda v: eye_sees(pixels / size, 2 ** v, 100), f"line {color}")
+        d.text(c.x(x), c.y(y), f"{size} pixels wide", color)
+        FACTS[f"eye-speeds: waves of {size} pixels at 1 and 30 per second"] = tuple(round(eye_sees(pixels / size, h, 100)) for h in (1, 30))
+    d.text(46, 14, "sensitivity: 1 / the smallest contrast that is seen", "small quiet")
+    d.text(430, 280, "times per second", "small quiet end")
     return d
 
 
@@ -1479,6 +1533,54 @@ def sheet():
     d.text(128, 20, "in the world", "strong middle")
     d.text(left + side / 2, 20, "in the sheet’s own space", "strong middle")
     FACTS["sheet: the ray meets it at (across, up)"] = (round(x, 2), round(y, 2))
+
+
+def rain_rooms():
+    """How far the strongest gust carries rain in (rain_reach in rain_map.h):
+    below an awning, below the lintel of a window, and below the roof if
+    there were no wall. A street from the side, cut open."""
+    d = Drawing(338)
+    scale, left, ground = 60.0, 226, 314        # the front wall stands at x = 0
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+    reach = lambda falls: 0.1 + 0.12 * min(falls, 8)
+    roof, ceiling, lintel, sill, wall, bench = 5.0, 2.6, 2.2, 0.9, 0.3, 0.8
+    awning, edge, opposite = 2.5, -2.1, -3.2
+
+    def solid(x0, y0, x1, y1):
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale, "wash")
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale)
+
+    d.box(0, ground, WIDTH, 24, "wash")
+    d.line(0, ground, WIDTH, ground)
+    solid(-3.7, 0, opposite, 4.0)
+    d.line(x(opposite), y(awning), x(edge), y(awning))
+    solid(0, 0, wall, sill)
+    solid(0, lintel, wall, roof)
+    d.line(x(wall), y(ceiling), WIDTH, y(ceiling))
+    d.line(x(0), y(roof), WIDTH, y(roof))
+    d.path([(x(wall), y(bench)), (x(2.7), y(bench)), (x(2.7), y(0))])
+    # Rain, and the last drops that get in below each edge.
+    for m in (-1.7, -1.25, -0.8, -0.35):
+        d.line(x(m - 0.12 * roof / 2), y(roof), x(m + 0.12 * roof / 2 - 0.05), y(0.06), "line thin quiet")
+    d.line(x(edge), y(awning), x(edge - reach(awning)), y(0), "line view")
+    d.line(x(0), y(lintel), x(reach(lintel - sill)), y(sill), "line view")
+    d.line(x(0), y(roof), x(reach(roof - bench)), y(bench), "line thin dash light")
+    # What gets wet.
+    d.box(x(edge - reach(awning)), y(0) - 2, x(0) - x(edge - reach(awning)), 4, "solid view")
+    d.box(x(0), y(sill) - 2, reach(lintel - sill) * scale, 4, "solid view")
+    d.box(x(wall), y(bench) - 2, (reach(roof - bench) - wall) * scale, 4, "solid light")
+    d.text(x(opposite) + 4, y(awning) - 8, "awning", "small")
+    d.text(x(wall) + 8, y(lintel) + 5, "lintel", "small")
+    d.text(x(wall) + 8, y(ceiling) - 8, "attic", "small quiet")
+    d.text(x(wall) + 8, y(roof) + 18, "roof", "small")
+    d.text(x(1.9), y(1.7), "dry", "strong")
+    d.text(x(-1.45), y(0) + 18, "wet", "strong")
+    d.text(x(opposite) + 8, y(0.12), "dry", "strong")
+    d.text(x(0.7), y(bench) - 8, "wet, if there were", "small light")
+    d.text(x(0.7), y(bench) + 17, "only a roof", "small light")
+    FACTS["rain-rooms: gusts reach under an awning of 2.5 m, metres"] = round(reach(awning), 2)
+    FACTS["rain-rooms: over a sill 1.3 m below its lintel, metres"] = round(reach(lintel - sill), 2)
+    FACTS["rain-rooms: at the height of the bench, if there were only the roof, metres"] = round(reach(roof - bench), 2)
     return d
 
 
@@ -1548,8 +1650,9 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

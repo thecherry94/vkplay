@@ -5,7 +5,7 @@ import scene_data;
 import wet;
 
 struct Asked {
-    float4 position_kind;       // w: 0 a thing that stands still, 1 one that moves (`instance`), 2 one that bends
+    float4 position_kind;       // w: 0 a thing that stands still, 1 one that moves (`instance`), 2 one that bends; 3: as a path sees it after a bounce
     float4 facing_footprint;
     float4 color_metallic;
     float4 rough_porosity_grain_around;
@@ -45,7 +45,8 @@ void cs_wet(uint3 id : SV_DispatchThreadID)
     p.home = home_in_world(p.position);
     if (a.position_kind.w == 1) p.home = home_in_object(load_instance(probe.instance), p.position);
     if (a.position_kind.w == 2) p.home = home_in_texture(a.uv_density.xy, a.uv_density.z, a.tangent.xyz, a.bitangent.xyz, p.facing);
-    if (probe.rain->wet > 0) wetted(s, *probe.rain, p);
+    if (a.position_kind.w == 3) wetted_on_average(s, *probe.rain, p.position, p.facing, p.porosity, p.grain);
+    else if (probe.rain->wet > 0) wetted(s, *probe.rain, p);
     probe.answers[i].color_metallic = float4(s.base_color, s.metallic);
     probe.answers[i].normal_roughness = float4(s.n, s.roughness);
 }

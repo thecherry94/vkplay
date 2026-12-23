@@ -261,6 +261,39 @@ void* add_micromaps(Gpu& gpu, VkPhysicalDeviceOpacityMicromapFeaturesEXT& microm
 }
 // book-end: ray-extras
 
+// book-begin: before-ada
+// Is this an NVIDIA card whose ray tracing hardware is older than Ada's? No
+// property of Vulkan says so directly, but one gives it away: whether threads
+// are really sorted if a shader asks for it. Ada was the first that can, and
+// the first that decides by itself where a leaf has holes. Older cards offer
+// both extensions too, but of the first the driver says that nothing will
+// happen. We sort nothing; we only ask.
+bool rays_before_ada(VkPhysicalDevice device, uint32_t vendor)
+{
+    constexpr uint32_t kNvidia = 0x10de;
+    if (vendor != kNvidia) return false;
+    if (!has_extension(device, VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME)) return true;
+    VkPhysicalDeviceRayTracingInvocationReorderPropertiesNV sorting = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_INVOCATION_REORDER_PROPERTIES_NV};
+    VkPhysicalDeviceProperties2 properties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &sorting};
+    vkGetPhysicalDeviceProperties2(device, &properties);
+    return sorting.rayTracingInvocationReorderReorderingHint == VK_RAY_TRACING_INVOCATION_REORDER_MODE_NONE_NV;
+}
+// book-end: before-ada
+
+// For --shader-stats. In front of `chain`, as above.
+void* add_shader_stats(Gpu& gpu, VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR& stats, std::vector<const char*>& extensions, void* chain)
+{
+    if (!has_extension(gpu.physical, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME)) {
+        log_warn("--shader-stats: this driver tells nothing about shaders");
+        return chain;
+    }
+    gpu.shader_stats = true;
+    extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+    stats = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR, .pNext = chain, .pipelineExecutableInfo = VK_TRUE};
+    return &stats;
+}
+
 // Finds a queue family that can draw and, if asked for, present to a window.
 bool find_queue_family(VkInstance instance, VkPhysicalDevice device, bool present, uint32_t& family)
 {
@@ -357,6 +390,7 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
     gpu.physical = candidates[chosen].device;
     gpu.queue_family = candidates[chosen].queue_family;
     gpu.name = candidates[chosen].props.deviceName;
+    gpu.rays_before_ada = rays_before_ada(gpu.physical, candidates[chosen].props.vendorID);
     log_info("selected: {}", gpu.name);
     return true;
 }
@@ -442,6 +476,8 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     std::vector<const char*> extensions(std::begin(kRayExtensions), std::end(kRayExtensions));
     VkPhysicalDeviceOpacityMicromapFeaturesEXT micromaps;
     features.pNext = add_micromaps(gpu, micromaps, extensions, &accel);
+    VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR stats;
+    if (desc.shader_stats) features.pNext = add_shader_stats(gpu, stats, extensions, features.pNext);
     log_info("opacity micromaps: {}", gpu.micromaps ? "available" : "not available");
     if (desc.present) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     if (gpu.present_wait) {

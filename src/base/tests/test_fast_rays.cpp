@@ -293,7 +293,7 @@ void check_switches()
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
     CHECK(fast_features(choice, false) == 0);
     // The real-time paths have a set of their own; single switches work on it as well.
-    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == kFast);
+    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == (kFast & ~kSmallGroups));
     CHECK(fast_set(choice, "fast_roulette", 0) && fast_features(choice, true, kFastRealtime) == (kFastRealtime & ~kEarlyRoulette));
 
     // Whoever changes the renderer in the panel gets what `fast` stands for in the
@@ -304,6 +304,20 @@ void check_switches()
     CHECK(fast_now(nothing_said, true, false, built) == (kFast & ~kMicromaps) && fast_now(nothing_said, true, true, built) == (kFastRealtime & ~kMicromaps));
     CHECK(fast_now(without_roulette, true, true, built) == (kFastRealtime & ~(kMicromaps | kEarlyRoulette)));
     CHECK(fast_now(nothing_said, false, false, built) == 0 && !(fast_now(nothing_said, true, true, {}) & (kCompactHits | kTextureCones)));
+    // What an NVIDIA card older than Ada leaves out, and what all others do. Asked
+    // for by name it is there all the same; the reference stays the reference.
+    for (const bool before_ada : {false, true}) {
+        const uint32_t left_out = before_ada ? kMicromaps : kSmallGroups;
+        CHECK(fast_worth_it(before_ada) == (kAllFast & ~left_out));
+        const FastBuilt here = {.triangles = true, .micromaps = true, .worth_it = fast_worth_it(before_ada)};
+        for (const bool realtime : {false, true}) {
+            const uint32_t all = realtime ? kFastRealtime : kFast;
+            CHECK(fast_now(nothing_said, true, realtime, here) == (all & ~left_out) && fast_now(nothing_said, false, realtime, here) == 0);
+            FastChoice by_name;
+            CHECK(fast_set(by_name, before_ada ? "fast_micromaps" : "fast_groups", 1));
+            CHECK(fast_now(by_name, true, realtime, here) == ((all & ~left_out) | left_out));
+        }
+    }
     // A switch is shown where it does something: everything in `fast` does, and
     // what a shader is asked about.
     for (const bool realtime : {false, true}) {

@@ -8,10 +8,12 @@ and a frame at 60 frames per second has 16.7 ms for everything. Before we
 get clever about *which* paths to follow, the same paths can be followed
 faster.
 
-We tried twelve ways. Five stayed, and four of them are switched on: together
-they take 5.7 ms instead of 9.0 in Sponza at 1280x720, and 7.2 instead of 11.8
-in the dyer's court. The fifth is faster still, but pays for it with noise.
-Seven gained nothing and are gone from the code, but not from this chapter.
+We tried thirteen ways. Six stayed. On the laptop this renderer was first
+written on, an NVIDIA RTX 2000 Ada, four of them together take 5.7 ms instead
+of 9.0 in Sponza at 1280x720. On a desktop card one generation older, an RTX 3080, it
+is another four, 3.1 ms instead of 4.9. Which ones pay depends on the card, and
+the program chooses by itself. One is faster still everywhere, but pays for it with
+noise. Seven gained nothing and are gone from the code, but not from this chapter.
 
 ## The idea
 
@@ -34,9 +36,12 @@ What we kept:
    not only from the fourth.
 5. **Opacity micromaps.** Which parts of a leaf are holes is worked out
    beforehand, so that a ray need not stop and ask.
+6. **Small groups.** The shader works on 32 pixels at a time instead of 64,
+   which leaves each of them more room to remember things.
 
-The first two and the last change nothing but rounding. Cones change the
-picture, by an amount that depends on its textures and is measured below. Early roulette adds noise, so much that `fast` leaves it
+Triangles and micromaps change nothing but rounding, bands and groups not even that.
+Cones change the picture, by an amount that depends on its textures and is measured below.
+Early roulette adds noise, so much that `fast` leaves it
 out; it has a switch of its own. The slow version
 stays, as the reference that the fast one is held against.
 
@@ -82,13 +87,50 @@ solid or empty only if every texel that filtering could reach agrees. In
 Sponza 13 % of the triangles have holes. For 34 940 of them 3 775 different
 maps are enough, 0.6 MB, and 28.5 % of the points still have to ask.
 
+This is work for the hardware that follows the rays. Among NVIDIA's cards those since the
+RTX 40 series (Ada) can do it. Older ones offer the same extension, but there the
+driver looks the two bits up with a piece of shader of its own. That is no faster
+than asking ours.
+
+**Small groups.** A compute shader runs in groups, and ours were 8x8 pixels. An
+NVIDIA GPU runs 32 threads in step, a *bundle* (NVIDIA says warp), so a group of 64
+is two bundles. They are allowed to wait for each other and to share memory, and so both
+have to be on the same core at the same time. That seems to be why the driver is
+careful with registers there: our path shader gets 96 per thread in a group of 64,
+and 125 in a group of 32.
+
+A path has much to remember while a ray is on its way: where it is, what it has
+gathered, how wide its cone is, its random numbers, the lamp it has just chosen. What
+has no register is put aside in memory before the ray and fetched afterwards. The driver tells how
+much memory that takes: 6912 bytes for each group of 64 in the dyer's
+court, 5376 in Sponza, which has no lamps, and none at all for a group of 32. The
+picture is the same bit for bit, because no thread here ever asks its neighbour.
+
+**Which of them a card gets.** What is worth it is a property of the card, so
+`fast` stands for something else on each. The honest way would be to
+measure at every start, but a wrong choice costs a few per cent, and a
+measurement costs seconds and can be wrong too. A list of card names would be out of
+date with the next card. Vulkan does not say whether the hardware reads micromaps
+by itself. It does say something that tells the same cards apart: whether threads are really
+sorted when a shader asks for that (`VK_NV_ray_tracing_invocation_reorder`). The
+RTX 3080's driver offers the extension and adds that nothing will happen. Both came with Ada, so
+the answer to one question answers the other. It is a sign and not a proof, and the
+log says what was left out and why.
+
 ## In our code
 
 One table names the switches, for `--set fast_bands=1` and so on. For the path tracer of this
-chapter `--set fast=1` turns on four of them, all but early roulette. The last two in the
+chapter `--set fast=1` turns on all but early roulette and what is not worth it on this card.
+The last two in the
 table belong to real time and to [One ray for all lights](07-one-ray-for-all-lights.md):
 
 {{code: src/base/fast_paths.h#features}}
+
+What a card leaves out, and how the program knows what kind of card it is:
+
+{{code: src/base/fast_paths.h#worth-it}}
+
+{{code: src/base/gpu.cpp#before-ada}}
 
 In a window the fast version is the default. A screenshot, a benchmark or a
 test shows the reference unless it asks. For [real-time paths](03-real-time-paths.md) `fast` stands for more
@@ -116,6 +158,10 @@ fixed when the pipeline is made lets the compiler remove what is off:
 
 {{code: src/base/shaders/pathfast.slang#features}}
 
+The small groups are a second way into the same shader:
+
+{{code: src/base/shaders/pathfast.slang#small-groups}}
+
 Whether a piece of a triangle is solid, empty or undecided:
 
 {{code: src/base/opacity.cpp#classify}}
@@ -128,7 +174,9 @@ Whether a piece of a triangle is solid, empty or undecided:
 objects and the white furnace. The results must agree with the reference
 within the noise, and the deliberate mistakes 20 to 25 must still be caught
 with everything on. All but the bands and micromaps are also checked on the
-CPU. The bands must give the same picture as the reference bit for bit.
+CPU. The bands must give the same picture as the reference bit for bit, and so must
+small groups. Half as large, they must be twice as many: mistake 240 forgets
+that, and half of each band stays empty.
 
 {{code: src/scenes/model/path_tests.cmake#fast-tests}}
 
@@ -161,25 +209,64 @@ What the GPU follows blindly is checked before it gets there (test
 `fast_rays`): triangles against the usual way to a surface, and micromaps
 against 70 million points, none of which was decided wrongly.
 
-**The time.** Median of the pass "paths" on the RTX 2000 Ada, one sample per
-pixel, 1280x720, up to 8 bounces, textures compressed:
+**The time, on two cards.** GPU time of the pass "paths", one sample per
+pixel, 1280x720, up to 8 bounces, textures compressed.
 
 {{diagram: diagrams/path-times.svg}}
 
-| On | Sponza, nave | Sponza, plants | The dyer's court |
+On the RTX 2000 Ada, median frame, all in groups of 64. Its court is measured *without*
+choosing [lamps](06-choosing-lamps.md): that came an hour later.
+
+| On | Sponza, nave | Sponza, plants | The dyer's court, no lamps |
 |----|------|------|------|
 | nothing, the reference | 9.0 ms | 9.1 ms | 11.8 ms |
 | bands, triangles, cones, micromaps: `fast` | 5.7 ms | 5.9 ms | 7.2 ms |
 | the same and early roulette | 3.3 ms | 3.4 ms | 5.2 ms |
 
-What each part is worth, as the time of `fast` against `fast` without it:
+On the RTX 3080, quickest of 60 frames:
 
-| Part | Sponza, nave | Sponza, plants | The dyer's court |
-|------|------|------|------|
-| bands | 93 % | 92 % | 93 % |
-| triangles, and the cones that need them | 70 % | 71 % | 70 % |
-| cones | 97 % | 98 % | 98 % |
-| micromaps | 93 % | 92 % | 89 % |
+| On | Sponza, nave | The court, no lamps | The dyer's court |
+|----|------|------|------|
+| nothing, the reference | 4.9 ms | 6.3 ms | 11.3 ms |
+| bands, triangles, cones, small groups: `fast` | 3.1 ms | 3.9 ms | 7.4 ms |
+| the same and early roulette | 1.6 ms | 2.6 ms | 5.1 ms |
+
+What each part is worth, as the time of `fast` against `fast` without it. For
+micromaps on the RTX 3080 it is `fast` with them against `fast`:
+
+| Part | Sponza: Ada | RTX 3080 | Court, no lamps: Ada | RTX 3080 | Court: RTX 3080 |
+|------|------|------|------|------|------|
+| bands | 93 % | 82 % | 93 % | 83 % | 78 % |
+| triangles, and the cones that need them | 70 % | 78 % | 70 % | 79 % | 90 % |
+| cones | 97 % | 83 % | 98 % | 86 % | 96 % |
+| micromaps | 93 % | 116 % | 89 % | 98 % | 102 % |
+| small groups | not measured | 92 % | not measured | 94 % | 78 % |
+
+So a gain belongs to a card and to a scene. Micromaps pay on one card and cost on the other, in
+the same Sponza. They also take time before the first frame: 3.4 seconds instead of 5 milliseconds for
+building Sponza's structures, on a processor with other work to do. Small groups are worth three times as much where lamps are chosen. And bands
+and cones bring far more on the RTX 3080 than on the laptop. For the bands we can guess why: a card that is nearly three times
+as wide has more to lose while it waits for the last path of each. A part that is on should therefore be measured
+again on every new card and after every large change of the shader, and that has to be easy.
+
+**In real time** the shader is [another one](03-real-time-paths.md), with one path per pixel that starts at the
+G-buffer, and the parts have to earn their place again. RTX 3080, 1920x1080 made by Ray Reconstruction from 1280x720,
+pass "paths", median of three runs that took turns, as the time with a part against without it:
+
+| Part | The lane at night, in rain: 2.97 ms | The dyer's court: 4.57 ms |
+|------|------|------|
+| early roulette | 72 % | 85 % |
+| one ray to sky and lamp at the visible surface | 91 % | 96 % |
+| one ray to all lights after a bounce | 99 % | 90 % |
+| triangles, and the cones that need them | 97 % | 88 % |
+| cones | 96 % | 97 % |
+| micromaps, off here | 100 % | 96 % |
+| small groups, not built | 102 % | 102 % |
+
+Each that is on pays in one of the two places at least. Micromaps would save 0.16 ms in the court, the one place we found on this card
+where they do. We leave them off all the same: they cost 11 to 16 % in Sponza, and seconds while loading. And
+small groups, a fifth of the time in one shader, bring nothing in the other. The driver tells why: this shader remembers so much
+that it takes 128 registers in groups of either size, and puts the same 196 bytes per thread aside in both.
 
 **The noise.** Relative variance of one sample on the GPU, at 480x270 with
 32 samples, against a picture with 4096. The brightest hundredth of the
@@ -198,16 +285,72 @@ is off. It stayed as a switch, because a denoiser may judge noise differently
 from a variance. It does: with one path per pixel in real time, early roulette
 is on, [in a gentler form](07-one-ray-for-all-lights.md#the-details).
 
-**To measure it again**, in about a minute on a release build:
+**Why small groups are faster.** `--shader-stats` writes into the log what the
+driver tells about each compute shader (`VK_KHR_pipeline_executable_properties`):
+
+{{code: src/base/shader_stats.cpp#stats}}
+
+That small groups are faster does not prove that the memory is the reason. So we gave
+the shader a second reason to run out of memory: an array of shared memory that nobody
+uses. If it gets large, the driver no longer puts anything aside, also in a group of
+64. The dyer's court on the RTX 3080, `fast`, quickest of 180 frames:
+
+| Group | Array nobody uses | Registers | Put aside | Time |
+|----|----|----|----|----|
+| 8x8 | none | 96 | 6912 bytes | 9.5 ms |
+| 8x8 | 256 bytes to 4 KB, five sizes | 96 | 5888 to 6400 bytes | 9.3 to 9.5 ms |
+| 8x8 | 8 KB | 128 | nothing | 8.0 ms |
+| 8x4 | none | 125 | nothing | 7.5 ms |
+| 8x4 | 256 bytes to 2 KB, four sizes | 128 | nothing | 7.6 ms |
+| 8x4 | 4 KB | 128 | nothing | 8.2 ms |
+| 8x4 | 8 KB | 139 | nothing | 10.2 ms |
+
+The third row is the proof: the same groups, the same work, a larger demand on memory, and
+yet it is faster by a sixth, because nothing is put aside. The last two rows show the opposite force. By
+NVIDIA's [description of the chip](https://www.nvidia.com/content/PDF/nvidia-ampere-ga-102-gpu-architecture-whitepaper-v2.1.pdf)
+a core has 256 KB of registers, enough for 16 bundles with 125 to 128 registers a thread, and
+48 KB of shared memory beside graphics. Arrays of 4 and 8 KB leave room for 12 and 6 bundles, and with
+fewer paths on their way the core waits more often. This part is a calculation that fits, not a measurement: we have not counted bundles.
+
+Groups of another shape settle the rest. 4x8 is as fast as 8x4, 16x4 and 16x8
+as slow as 8x8, and 4x4, half a bundle, is slow again, since half of every bundle has nothing to do.
+And how much work lies between two rays does not matter: whether a surface looks at 1, 4, 8 or 16 points on lamps before
+it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
+be sent, and nothing remembered for it.
+
+**To measure it again**, in about a minute on a release build (the first time in two or three, because the driver compiles the shaders):
 
     cmake -P scripts/measure-rays.cmake
 
 It lets the versions take turns from frame to frame, so that all meet the
-same clock rate and temperature:
+same clock rate and temperature, and takes the quickest frame of each. What else happens on a computer
+makes frames slower, never faster. If more than half of the frames are hit, the median is wrong and the quickest
+is still right:
 
 {{code: src/scenes/model/model_scene.cpp#sweep}}
 
 ## What went wrong
+
+**The faster card that was not faster.** On its first day the RTX 3080 took half the laptop's
+time in Sponza, as a card of its size should, and as long as the laptop in the dyer's court. Triangles in
+one piece and cones, which had helped everywhere, made the court 10 and 19 % slower there, and
+micromaps cost it 18 %. That looked like a card that cannot cope with this scene. Taken apart, one thing at a time, little
+of it was left:
+
+- *We compared two programs.* The laptop's numbers for the court were an hour older than the
+  choice of [lamps](06-choosing-lamps.md) on purpose. Since then every surface there looks at
+  eight points on lamps and sends one more ray. With `--set lights=0` the RTX 3080
+  takes 6.3 ms as the reference and 3.9 with `fast`, a little over half the laptop's 11.8 and 7.2, just as in Sponza, and
+  triangles and cones both help. Beside a number belongs the commit it was measured at.
+- *The card was busy with other things.* The desktop, a browser and a program that computes
+  were using it too. In one run the median frame of the reference took 32 ms and
+  the quickest 11. The 18 % that micromaps seemed to cost were such a disturbance: the quickest frames differ
+  by 3 % at most, in either direction.
+- *What was left was real.* With lamps, cones cost 8 to 12 % in the court. The driver's own numbers
+  suggest why: a path that has also chosen a lamp and carries a cone remembers more
+  than the registers of a group of 64 hold, and at every ray the rest goes to memory and back.
+  In groups of 32 cones help in the court as
+  they do everywhere, and the whole is a fifth faster.
 
 **The right switches for the wrong renderer.** What `fast` stands for was looked up once, when the
 program started, for the renderer it started with. A window opens with the G-buffer. Who then
@@ -284,6 +427,9 @@ nearly kept the switch on because of it.
 
 ## Further reading
 
+- NVIDIA, [Opacity Micro-Map SDK, integration guide](https://github.com/NVIDIA-RTX/OMM/blob/main/docs/integration_guide.md),
+  on what cards before Ada do with micromaps
+- Vulkan specification: `VK_NV_ray_tracing_invocation_reorder` and `VK_KHR_pipeline_executable_properties`
 - T. Akenine-Möller and others, *Improved Shader and Texture Level of Detail
   Using Ray Cones*, Journal of Computer Graphics Techniques, 2021
 - NVIDIA on path tracing in *Indiana Jones and the Great Circle*:

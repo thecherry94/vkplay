@@ -1,19 +1,28 @@
 // Where rain can fall: how high the highest thing is over each square of the
-// ground, seen from above. Made once, on the CPU, from the triangles; it knows
-// no camera. No GPU involved.
+// ground, seen from above, and how far gusts carry rain in under it. Made once,
+// on the CPU, from the triangles; it knows no camera. No GPU involved.
 #pragma once
 
 #include "base/model_data.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <vector>
 
-// One square of the ground, as shaders read it. Distances: 65535 is kFarthest.
+// One square of the ground, as shaders read it (shaders/rain_data.slang).
 struct RainSquare {
     float height = -1e9f;               // of the highest thing over it; kNoGround: nothing there
-    uint16_t shelter = 0;               // to the closest square where rain gets clearly lower: how deep under a roof
-    uint16_t foot = 65535;              // to the closest one that is a kerb or a step higher: where water gathers
+    uint16_t shelter = 0;               // how far it is to where rain gets clearly lower: how deep under a roof. 65535: kFarthest
+    uint8_t foot = 255;                 // to the closest square that is a kerb or a step higher: where water gathers. 255: kStepEnds
+    uint8_t lid = 0;                    // what holds below the roof, see kIndoors
 };
 static_assert(sizeof(RainSquare) == 8);
+// Not only the roof keeps rain out. The lower seven bits of `lid` are a height,
+// in steps of kLayer down from `height`. Below it stands a room: kIndoors is
+// set, and no gust gets in. Or the lintel of a door: rain comes in under it, as
+// if it were the roof. Above it, and with 0, only the roof counts.
+constexpr uint8_t kIndoors = 128;
+constexpr float kLayer = 0.1f;          // metres
 struct RainMap {
     glm::vec2 corner = {};              // x and z of the first square's corner
     float per_metre = 1.0f;             // squares per metre
@@ -22,12 +31,20 @@ struct RainMap {
 };
 constexpr uint32_t kMaxRainSquares = 1024;      // along each side
 constexpr float kNoGround = -1e9f;
-constexpr float kFarthest = 1.5f;           // metres
+constexpr float kFarthest = 1.5f, kStepEnds = 0.4f;     // metres
 
 // Objects that can move count where they are when nothing has moved yet;
 // what a skin bends (somebody who walks through) does not count, nor do parts
 // with holes, like leaves.
-RainMap rain_map_build(const ModelData& data);
+RainMap rain_map_build(const ModelData& data, uint32_t mistake = 0);
+// A deliberate mistake (--set break=230): walls keep nothing out, there are only roofs.
+constexpr uint32_t kBreakNoWalls = 230;
 
 // Whether a drop is still falling at this place, or has met something above it.
 bool open_to_sky(const RainMap& map, glm::vec3 at);
+// How far gusts carry rain in under a roof, after a fall of so many metres.
+inline float rain_reach(float falls) { return 0.1f + 0.12f * std::clamp(falls, 0.0f, 8.0f); }
+// How much of the rain gets to a place under the roof of a square, with the
+// gusts: 1 as in the open, 0 none. As blown_in in shaders/wet.slang, where noise
+// shifts the border by up to half of its distance, inwards at -0.5.
+float rain_blown_in(const RainSquare& square, float y, float shift = 0);

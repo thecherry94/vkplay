@@ -87,6 +87,12 @@ static void record_is_parsed()
     CHECK(!parse({"--screenshot", "a.png", "--record", "0"}).error.empty());
 }
 
+static void shader_stats_is_parsed()
+{
+    CHECK(parse({"--shader-stats"}).error.empty() && parse({"--shader-stats"}).options.shader_stats);
+    CHECK(!parse({}).options.shader_stats);
+}
+
 static void late_is_parsed()
 {
     CHECK(parse({"--screenshot", "a.png", "--late"}).options.late);
@@ -269,6 +275,7 @@ int main()
     pace_present_and_trace_are_parsed();
     record_is_parsed();
     late_is_parsed();
+    shader_stats_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

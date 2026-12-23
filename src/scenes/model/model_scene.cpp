@@ -110,6 +110,7 @@ constexpr struct {
     {"fast without bands", kFast & ~kBandsTogether},
     {"fast without triangles", kFast & ~kCompactHits},   // and so without cones, which need them
     {"fast without cones", kFast & ~kTextureCones},
+    {"fast without small groups", kFast & ~kSmallGroups},
     {"fast with roulette", kFast | kEarlyRoulette},
     {"only bands", kBandsTogether},
     {"only triangles", kCompactHits},
@@ -266,7 +267,8 @@ private:
     std::unique_ptr<RayReconstruction> reconstruction_;   // the same
     bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
     Guides guides_;                    // its images exist while Ray Reconstruction is used
-    bool reflections_ = true;          // tell it how far away reflected things are
+    int reflections_ = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what it is told about mirrors
+    bool looks_through() const { return reflections_ == static_cast<int>(ReflectionGuide::ThroughMirrors); }
     Upscaling asked_;                  // what the images were made for
     bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
@@ -384,7 +386,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // reference unless it says otherwise. Real-time paths are always meant to
     // be fast, except where their mean is held against the reference.
     fast_by_itself_ = init.interactive;
-    fast_built_ = {true, true};   // all of it can still be made
+    fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
     // A path as given, or one inside the assets folder.
     std::filesystem::path file = init.model;
@@ -400,7 +402,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE}, animation_)) return false;
 
     plumes_ = plumes_of_model(file);
-    rain_map_ = rain_map_build(data);
+    rain_map_ = rain_map_build(data, static_cast<uint32_t>(break_));
     panes_ = model_has_panes(data);
     pane_shapes_ = pane_shapes(data);
 
@@ -462,8 +464,9 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
-    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps};
+    fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
+    log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
     data_.reset();
     return true;
 }
@@ -849,12 +852,15 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 {
     glm::mat4 proj = frame.proj;
     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+    UpscalerInputs seen = inputs;
+    if (looks_through()) seen.depth = &guides_.depth, seen.motion = &guides_.motion;
     return reconstruction_->evaluate({
-        .frame = inputs,
+        .frame = seen,
         .diffuse_albedo = &guides_.diffuse_albedo,
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
-        .specular_distance = reflections_ ? &guides_.reflection_distance : nullptr,
+        .specular_distance = reflections_ && !looks_through() ? &guides_.reflection_distance : nullptr,
+        .specular_motion = looks_through() ? &guides_.reflection_motion : nullptr,
         .view = frame.view,
         .proj = proj,
     });
@@ -1126,7 +1132,8 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
 
     if (kind_ == UpscalerKind::RayReconstruction) {
         timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
-        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), path_scene(), reflections_);
+        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), path_scene(),
+                    static_cast<ReflectionGuide>(reflections_), static_cast<uint32_t>(break_));
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (fresh_paths()) {
@@ -1372,7 +1379,7 @@ void ModelScene::ui()
         if (nvidia) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
         else ImGui::SliderFloat("render scale", &scale_, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         if (upscaler_ == 3 && reconstruction_failed_) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
-        else if (upscaler_ == 3) ImGui::Checkbox("tell it how far reflections are", &reflections_);
+        else if (upscaler_ == 3) ImGui::Combo("it is told of mirrors", &reflections_, "nothing\0how far away things are\0to look through them\0");
         if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
@@ -1428,7 +1435,7 @@ void ModelScene::fog_ui()
 void ModelScene::fast_ui()
 {
     const uint32_t here = fast_switches(renderer_ == 2, fast_built_), on = fast() & here;
-    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast);
+    const uint32_t all = here & (renderer_ == 2 ? kFastRealtime : kFast) & fast_built_.worth_it;
     if (renderer_ == 1) ImGui::Text("shown: %s", on == 0 ? "the reference" : "a faster way to the same light");
     uint32_t box = on;
     if (ImGui::CheckboxFlags("fast", &box, all)) fast_choice_ = {.all = (box & all) != 0};   // and no exceptions
@@ -1499,7 +1506,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (fast_set(fast_choice_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
-    else if (name == "reflections") reflections_ = value != 0.0f;
+    else if (name == "reflections") reflections_ = whole(value, 0, 2);
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);

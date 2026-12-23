@@ -6,6 +6,11 @@ of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
 there from a triangle, one step at a time, in plain Vulkan. Mostly built
 by Claude; Philipp steers.
 
+On 2026-12-23 Philipp raised it: "We want a super high quality engine that might surpass the
+state-of-the-art at some point", "a complete custom rendering and ultimately game engine [...]
+capable of producing photorealistic real time graphics". And on research: "we are digging for
+gold here", so the best practices of today, nothing obsolete.
+
 ## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
@@ -89,7 +94,7 @@ scripts/dev.sh shell [command]       # everything that needs no card: ctest -R _
 **On Linux** Claude Code runs on the computer itself, not in the container; the programs run
 only in the container. Paths are relative to the project (`/vkplay` in there), pictures go to
 the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`: it hands the
-card to one program at a time, reads the kernel's log every five seconds and ends the run at the first
+card to one program at a time, first come, first served, reads the kernel's log every five seconds and ends the run at the first
 fault (`NVRM: Xid`). After such a message stop and find the cause. Never start a container with
 the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
 
@@ -152,13 +157,17 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
 - `--set fast=1` traces the same paths faster (`base/fast_paths.h`,
   `pathfast.slang`); 0 is the reference. Parts, each 0/1: `fast_bands`,
-  `fast_triangles`, `fast_cones` (slightly biased), `fast_micromaps`; and
+  `fast_triangles`, `fast_cones` (slightly biased), `fast_micromaps`,
+  `fast_groups` (32 threads instead of 64); and
   `fast_roulette`, which `fast` leaves out (its noise costs more than it
-  saves). A window starts fast; screenshots, benchmarks and tests are the
-  reference unless they ask. Measured 2026-12-22 (1 sample at 1280x720):
-  Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms at the same noise.
-  `cmake -P scripts/measure-rays.cmake` measures
-  each part on and off; what was tried and lost is in the book (05-real-time/02).
+  saves). `fast` also leaves out what does not pay on the card (`fast_worth_it`; the log says
+  so): micromaps on NVIDIA before Ada, small groups on all others until somebody measures them there.
+  A window starts fast; screenshots, benchmarks and tests are the
+  reference unless they ask. 1 sample at 1280x720, laptop, 2026-12-22:
+  Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms (before lamps were chosen); RTX 3080, 2026-12-23:
+  4.9 -> 3.1 and 11.3 -> 7.4 ms. `cmake -P scripts/measure-rays.cmake` measures
+  each part on and off in a minute; what was tried and lost is in the book (05-real-time/02). Mistake 240.
+- `--shader-stats` logs what the driver tells about each compute shader: registers, memory put aside, size.
 - `--set name=value@frame` changes it from that frame on, as if somebody used the
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
   (1/0) decides how the model scene is made.
@@ -201,7 +210,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   porous, smoother, with stones or drops on it, the same in all renderers, and nothing about it changes with time. What rays
   meet after a bounce gets the mean of it (`rain_on_later`), at a third of the cost. Materials say
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
-  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). Mistakes 210-216. Tests: `wet_*`.
+  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
+  lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
@@ -209,7 +219,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
-  (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.1 ms per figure.
+  (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
   `--paths N` tells what perfect light would bring. Look at the court **and** the lane: a saving
   that was harmless in one doubled the swimming in the other.
@@ -226,8 +236,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
-  one fresh path per pixel and frame (`reflections=0` leaves out the mirror
-  distance). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
+  one fresh path per pixel and frame. `reflections` (2): what it is told of mirrors: 0 nothing, 1 how far away
+  things are, 2 depth and motion of the image in smooth mirrors, motion vectors for mirrored light elsewhere (mistakes 250, 251). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
   quality=1 15.2 ms, quality=3 9.2 ms; with `fast_roulette=1` as well 12.9 to
   13.6 and 8.0 to 8.4 ms. Only 1.5 ms are left at quality=1.
   `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
@@ -251,8 +261,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   starts it again. `--record` saves the last frames of a run: judge anything that
   moves by such films, not by one picture.
 - `tools/films/films.py` films clips of the dyer's court (or `--scene lane`) and compares them with
-  the reference frame by frame; `truth` makes that anew whenever materials or a scene change. Its `swim` is what a person notices first: patches crawling
-  over walls. Measure it before and after any change to sampling or denoising.
+  the reference frame by frame. `truth` makes that: 60 pictures a clip, 13 minutes on an RTX 3080, goes on where it was
+  stopped; `--again` whenever materials or a scene change. `judge` prints `swim` (patches that change from frame to frame, on the screen) and
+  `seen` (all wrong changes within a second as an eye sees them that follows the wall, 1 = just visible). **Trust `seen`** when the camera moves:
+  there swim measures mostly errors that stick to the wall. Measure before and after any change to sampling or denoising; differences of a few
+  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -458,7 +471,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `path_surface`, `sun_ray`), `pathtrace` and `tonemap` |
-| `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors; program `reference` |
+| `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors, of the worst region and of how all are spread; program `reference` (its mistake 270 is not that of the films) |
 | `src/base/pfm.*`, `hdr_readback.*` | Pictures in linear light: files, and out of the GPU |
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
 | `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
@@ -468,6 +481,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
+| `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
@@ -485,7 +499,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
-| `tools/films/` | Films against the reference, see above |
+| `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
@@ -546,7 +560,8 @@ From step 2:
 
 From motion and TAA (step 5):
 
-- Mirrors do not know how the things seen in them move: mirror images of moving things are late.
+- Mirror images of moving things are late with our TAA and with DLSS, which get depth and motion of the mirror itself. Ray Reconstruction
+  gets those of the image; its lamps are 13 to 17 % too dark at 640x360, and leaves in front of lamps get a thin outline in puddles while one walks.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From the real-time paths (step 5):
@@ -579,11 +594,12 @@ From step 3:
 
 ## Machines
 
-**Home PC:** Nobara Linux with an NVIDIA RTX 3080 (Ampere: opacity micromaps
-work but are not accelerated). Nothing has run there yet; the first session goes
-through "Never tried" in `docs/linux.md`.
+**Home PC** (since 2026-12-23): Nobara 44, KDE on Wayland, NVIDIA RTX 3080 (10 GB; Ampere: opacity micromaps
+work but are not accelerated, they cost time), 12 threads, 32 GB. Everything works, DLSS and the window included; what ran
+there and what did not is in `docs/linux.md`. Heavy work on the processor: leave the desktop a core
+(`VKPLAY_OPTIONS="--cpuset-cpus 1-5,7-11"`, `JOBS=10`).
 
-**Windows laptop** (everything so far was built and tested here):
+**Windows laptop** (everything until 2026-12-23 was built and tested here):
 
 Windows 11, NVIDIA RTX 2000 Ada Laptop GPU (8 GB, hardware ray tracing),
 Intel Arc integrated GPU as second device. The discrete GPU is picked by
@@ -604,7 +620,7 @@ RenderDoc is installed for frame inspection.
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
-| beside the steps | Linux, in a Fedora container (see "Two systems") | builds and passes on the CPU; the home PC is next |
+| beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
 
 From step 2 on, performance is checked the way images are: frame-time

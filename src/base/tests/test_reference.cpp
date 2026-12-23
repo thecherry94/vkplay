@@ -327,6 +327,62 @@ static void test_compare()
     CHECK(!compare(FloatImage{}, Reference{}).same);
 }
 
+// A made-up picture and its reference, 96 x 96: the noise of a pixel is the same
+// in all three colours, as that of white light is.
+static FloatImage noisy_picture(std::mt19937_64& random, Reference& reference, double noise)
+{
+    std::normal_distribution<double> normal;
+    reference = {{96, 96, {}}, {96, 96, {}}};
+    FloatImage picture = {96, 96, {}};
+    for (int i = 0; i < 96 * 96; ++i) {
+        const double light = 0.2 + 0.1 * (i % 96) / 96.0, in_picture = 1.0 + noise * normal(random), in_reference = 1.0 + 0.1 * noise * normal(random);
+        for (double colour : {1.0, 0.8, 0.5}) {
+            picture.rgb.push_back(float(light * colour * in_picture));
+            reference.mean.rgb.push_back(float(light * colour * in_reference));
+            reference.variance.rgb.push_back(float(std::pow(light * colour * 0.1 * noise, 2.0)));
+        }
+    }
+    return picture;
+}
+
+static void test_compare_spread()
+{
+    // The mean of 144 pixels with 4 % of noise is known to 0.33 %.
+    constexpr double kNoise = 0.04, kError = 0.005;
+    std::mt19937_64 random(11);
+    Reference reference;
+    int alarms = 0, found = 0, stands_out = 0;
+    double highest = 0.0, sum = 0.0, squares = 0.0;
+    constexpr int kPictures = 1000;
+    for (int i = 0; i < kPictures; ++i) {
+        const FloatImage right = noisy_picture(random, reference, kNoise);
+        const Comparison c = compare(right, reference), wrong = compare(wrong_in_every_region(right, kError), reference);
+        alarms += c.differs;
+        found += wrong.differs;
+        stands_out += wrong.worst > wrong.limit;
+        highest = std::max(highest, c.spread_z);
+        sum += c.spread_z;
+        squares += c.spread_z * c.spread_z;
+    }
+    std::printf("%d pictures: %d right ones refused; an error of 0.5 %% in every region found in %d, by its worst region in %d\n", kPictures, alarms, found, stands_out);
+    std::printf("spread of right pictures: z %.2f on average, largest %.2f\n", sum / kPictures, highest);
+    CHECK(alarms <= 10);                // 1 in 370 is expected; 11 or more would happen once in 3000 tries
+    CHECK(found >= kPictures * 9 / 10);
+    CHECK(stands_out <= kPictures / 2);
+
+    // What the comparison promises to find, it finds nine times in ten.
+    const double promised = compare(noisy_picture(random, reference, kNoise), reference).detectable_uneven;
+    CHECK(promised > 0.003 && promised < 0.005);
+    int kept = 0;
+    for (int i = 0; i < 200; ++i) kept += compare(wrong_in_every_region(noisy_picture(random, reference, kNoise), promised), reference).differs;
+    std::printf("an error of %.2f %% in every region, up here and down there: promised nine times in ten, found in %d of 200\n", 100.0 * promised, kept);
+    CHECK(kept >= 165 && kept <= 195);
+
+    // An allowance for regions covers this, too.
+    const FloatImage wrong = wrong_in_every_region(noisy_picture(random, reference, kNoise), kError);
+    CHECK(compare(wrong, reference).differs && !compare(wrong, reference, {.region_allowance = kError}).differs);
+}
+
 static void test_pfm(const std::filesystem::path& out)
 {
     std::filesystem::create_directories(out);
@@ -375,6 +431,7 @@ int main(int argc, char** argv)
     test_camera();
     test_threads(argv[1]);
     test_compare();
+    test_compare_spread();
     test_pfm(argv[2]);
     std::printf("%s\n", g_failures ? "FAILED" : "ok");
     return g_failures ? 1 : 0;

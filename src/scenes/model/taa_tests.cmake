@@ -42,15 +42,18 @@ function(taa_test view scale mistake share loss)
     endif()
 endfunction()
 
-# The limits are a little above what the RTX 2000 Ada gave on 2026-12-22, as
-# share/worst loss: still 0.21/0.6 (scale 1), 0.32/0.8 (0.67), 0.41/1.6 (0.5);
-# moving 0.92/5.0 and 1.67/17.8; uncover 0.72/4.5. The moving camera turns 4
+# The limits are a little above what two cards gave, as share/worst loss. RTX
+# 2000 Ada (2026-12-22): still 0.21/0.6 (scale 1), 0.32/0.8 (0.67), 0.41/1.6
+# (0.5); moving 0.92/5.0 and 1.67/17.8; uncover 0.72/4.5. RTX 3080 (2026-12-23):
+# 0.28/0.2, 0.38/0.5, 0.44/0.9; 1.02/5.9 and 1.84/18.1; 0.80/4.4. The two filter
+# textures differently, which changes the yardstick most of all (book, 5.1). No
+# mistake below comes near: the smallest share is 1.1. The moving camera turns 4
 # degrees per frame. That our upscaler is worse there at half size than no
 # anti-aliasing at full size is true, not a loose limit: motion near thin ropes
 # is taken from the ropes and bends what lies behind. DLSS does better, below.
 taa_view(still 96 --camera ${taa_pose})
 taa_test(still 1 0 0.35 2)
-taa_test(still 0.67 0 0.35 3)
+taa_test(still 0.67 0 0.4 3)
 taa_test(still 0.5 0 0.45 3)
 taa_test(still 0.5 41 0.45 3)
 taa_test(still 0.5 44 0.45 3)
@@ -59,9 +62,9 @@ taa_test(still 0.5 47 0.45 3)
 
 # Forward and turning; every point of the ground moves another way.
 taa_view(moving 40 --camera ${taa_pose} --path orbit:0.3,4)
-taa_test(moving 1 0 1.0 6)
-taa_test(moving 0.5 0 1.8 20)
-taa_test(moving 1 40 1.0 6)
+taa_test(moving 1 0 1.05 6.5)
+taa_test(moving 0.5 0 1.9 20)
+taa_test(moving 1 40 1.05 6.5)
 
 # Sideways past the post, which uncovers the wall behind it.
 taa_view(uncover 24 --camera -0.4,1.2,1.5,4,-8 --path move:0.02,0,0)
@@ -70,14 +73,15 @@ taa_test(uncover 1 42 0.8 6)
 
 # DLSS on the same views, from a quarter of the pixels (quality=3) and from all
 # (0). It sharpens, and so stays further from the averaged yardstick than ours
-# on a still picture; in motion it is far ahead. Measured: still 0.67/1.7 and
-# 0.68/0.4, moving 0.80/6.3 and 0.72/3.4, uncover 0.78/2.0.
+# on a still picture; in motion it is far ahead. Measured on the RTX 2000 Ada:
+# still 0.67/1.7 and 0.68/0.4, moving 0.80/6.3 and 0.72/3.4, uncover 0.78/2.0; on
+# the RTX 3080: 0.83/3.3 and 0.80/2.8, 0.91/6.2 and 0.83/4.4, 0.90/3.4.
 # When DLSS cannot run or gives up, our own takes over, the program ends with 0,
 # and `still` looks as good as before. So the log must not say that. On a
 # machine without DLSS leave these tests out with `ctest -LE dlss`.
 set(DLSS_IS_OUT "gave up|doing without")
 if(VKPLAY_DLSS)
-    foreach(case still:3:0.75:3 still:0:0.75:3 moving:3:0.9:8 moving:0:0.8:5 uncover:3:0.85:4)
+    foreach(case still:3:0.86:3.6 still:0:0.86:3.6 moving:3:0.95:8 moving:0:0.86:5 uncover:3:0.93:4)
         string(REPLACE ":" ";" case ${case})
         list(GET case 0 view)
         list(GET case 1 quality)
