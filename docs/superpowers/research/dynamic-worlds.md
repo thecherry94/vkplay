@@ -165,6 +165,8 @@ Notes (animation runs on the CPU: STEP, LINEAR, CUBICSPLINE, slerp; culling boxe
   one reflected and one refracted ray in compute, no sorting. Shadow rays may multiply by the colour of thin glass; for solid glass that is an
   approximation the reference must not make. Ray masks count per *instance* (solid 1, glass 2, particles 4): split a mesh that mixes them, glass parts
   side by side, so that custom index + geometry index stays the instance number.
+- (6.7, newer: Remix and Quake II RTX keep particles in a **second** ray structure with a ray of its own, so that the path shader does not carry them; our glass
+  taught the same. See `best-parts-air-and-water.md`, part 4. The test with three sheets stays.)
 - **6.7** Raster: after lighting, before the upscaler, soft against depth. Rays: quads as **triangles**, some turned by 90 degrees [R2]; one BLAS,
   rebuilt with the true count. Accept a hit with probability alpha: right on average in any order [I]. Particles often lack motion vectors and leave
   trails: DLSS takes a mask ("bias current colour"), Ray Reconstruction a separate layer and a "colour before transparency" [R17].

@@ -135,7 +135,7 @@ For lamps that are a fifth too dark at small sizes I found no report by anybody 
 - RTXPT writes the *square root* of the tone-mapped glow into the albedo, mixed with 20 % grey; we write the glow itself, without the root.
 - Remix and RTXPT hand over `InPreExposure`; ours stays 0, which NVIDIA's helper turns into 1. The guide tells RR users to ignore exposure.
 - Remix multiplies the specular albedo by `0.15 * (roughness + 0.1)^-1.5`, to bring out detail in the roughness: 1.7 at 0.1, 0.42 at 0.4 [C]. Worth a look on wet ground.
-- `pInColorBeforeTransparency` (presets E and F) against trails of particles: for steam, streaks and splashes, if they ever go before RR.
+- `pInColorBeforeTransparency` (presets E and F) against trails of particles. Fog and steam go before RR already, and it is not told (`best-parts-air-and-water.md`, part 2).
 
 ## Looked good, not for us
 - **Tracing fewer pixels and letting RR fill the gaps** (Remix, "sparse rendering"). With its default numbers the share traced is 36 % at 2227x1238, 76 % at
