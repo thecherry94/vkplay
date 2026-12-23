@@ -1,77 +1,173 @@
 # vkplay on Linux
 
-vkplay builds and runs in a container with Fedora 45. The computer itself needs
-only a container tool and its graphics driver: no compiler, no Vulkan SDK. The
-source stays in your folder, and so does what is built from it (`build/linux-*`).
+vkplay builds and runs in a container with Fedora 45. The computer itself needs a
+container tool and its graphics driver: no compiler, no Vulkan SDK. The source stays
+in your folder, and so does what is built from it (`build/linux-*`).
 
-## At home on Nobara (NVIDIA RTX 3080)
+## From an empty Nobara to the night lane (NVIDIA RTX 3080)
 
-**Once.** Nobara brings NVIDIA's driver (`nvidia-smi` should list the card).
-Missing are a container tool and the part that hands the card to containers, the
-[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html):
+**1. The driver.** `nvidia-smi` lists the card. If not, install the driver with
+Nobara's own driver manager first; everything below builds on it.
+
+**2. podman, and the card for containers.** The second part is NVIDIA's
+[Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html):
 
     sudo dnf install podman git
-
     curl -s -L https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo
     sudo dnf install nvidia-container-toolkit
     sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 
-The last command writes down which files and devices belong to the card. **Repeat it
-after every update of the driver**; until then the old description names files that
-are gone, and no container starts with the card. (The toolkit has a service that
-does this by itself, into `/var/run/cdi`. If `nvidia-ctk cdi list` shows
-`nvidia.com/gpu=all` before the last command, leave that command out for good.)
-Version 1.20.2 of the toolkit writes descriptions that podman cannot start; 1.20.3 is fine.
+The last command writes down which files and devices belong to the card. **Repeat it after
+every update of the driver**: the old description names files that are gone, and then no
+container starts with the card. `dev.sh` says so when it happens.
 
-**Then:**
+**3. The project.** The image takes ten to twenty minutes, once; the program a few more. The
+very first start after that is slow, too: podman copies the image once for your user.
 
-    git clone https://github.com/thecherry94/vkplay.git && cd vkplay
-    scripts/dev.sh check        # says what is there and what is missing, in words
-    scripts/dev.sh build        # the image (about ten minutes, once), then the program
-    scripts/dev.sh show         # the night lane in a window; dry, flight, still, court
-    scripts/dev.sh test         # all tests, one at a time; windows open and close
+    git clone https://github.com/thecherry94/vkplay.git
+    cd vkplay
+    scripts/dev.sh check      # what is there and what is missing, in words
+    scripts/dev.sh build
+    scripts/dev.sh check      # now also asks vkplay itself: it should name the RTX 3080
+    scripts/dev.sh show       # the lane in the rain; also: dry, flight, still, court
 
-`scripts/dev.sh` without anything lists the rest: `shell`, `run`, `models`, and `debug`
-for debug builds.
+Hold the right mouse button to look, W A S D to move, Esc closes.
 
-**Docker instead of podman** works as well, and is taken if both are there
-(`VKPLAY_ENGINE=podman` changes that). It needs its service and your membership:
-`sudo systemctl enable --now docker`, `sudo usermod -aG docker $USER`, then log in
-again. Since version 28 it reads the same description of the card. For an older one:
+**4. Test models** (Sponza and others, not ours to pass on), if wanted:
+
+    scripts/dev.sh models
+
+**5. Claude Code**, in the project's folder, on Nobara itself and not in the container:
+
+    curl -fsSL https://claude.ai/install.sh | bash
+    claude
+
+It calls `scripts/dev.sh` like you do, sees the pictures in `out/`, and pushes with your
+Git login. Inside the container it would need all of that handed in: your logins, and
+the right to start containers, which is as good as root. This way the container holds
+nothing but compilers.
+
+Git needs to know you once: `git config --global user.name ...` and `user.email ...`; for
+pushing, `sudo dnf install gh && gh auth login`.
+
+## Every day
+
+    scripts/dev.sh build [debug]
+    scripts/dev.sh test [debug]                       # all; windows open and close by themselves
+    scripts/dev.sh test [debug] -R fog                # those with "fog" in their name
+    scripts/dev.sh run --scene model --screenshot out/a.png       # paths inside the project
+    scripts/dev.sh run debug --validate --screenshot out/a.png
+    scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake        # any command that draws
+    scripts/dev.sh shell                              # look around, without the card
+
+- **One program at a time gets the card.** The next one waits, also from another
+  terminal or another agent. A window left open blocks the tests.
+- **After each run `dev.sh` searches the kernel's log for faults of the driver**
+  (`NVRM: Xid`), which is what the Windows event log is on the laptop, and during a run every
+  five seconds. A fault ends the run with "THE GRAPHICS DRIVER REPORTED A FAULT": find the
+  cause before running it again.
+  If it says that it cannot read the log: `sudo usermod -aG systemd-journal $USER`, and log
+  in again.
+- Without a card everything can be drawn on the processor: `VKPLAY_GPU=none scripts/dev.sh test`.
+
+## If something does not work
+
+| `dev.sh` says, or you see | Do |
+|---|---|
+| no container starts with the graphics card | `sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml` |
+| the same, directly after that command | `rpm -q nvidia-container-toolkit`: version 1.20.2 writes descriptions podman cannot start; update |
+| the NVIDIA Container Toolkit is missing | step 2 |
+| NVIDIA's Vulkan driver did not get into the container | is `/usr/share/vulkan/icd.d/nvidia_icd*.json` there on Nobara? Then describe the card again |
+| no window, or an error about Wayland | `VKPLAY_WINDOW=x11 scripts/dev.sh show` |
+| the picture stops for a second again and again | the same, or `scripts/dev.sh show lane --present mailbox` |
+| the build is killed, or the computer crawls | too little memory for so many compilers: `JOBS=6 scripts/dev.sh build` |
+| a run that was killed still has the graphics card | `podman stop vkplay-on-the-card` |
+| no upscaling by DLSS | `scripts/dev.sh check` tells whether `libnvidia-ngx` is there; our own denoiser takes over |
+
+**Docker instead of podman** works as well and is taken if both are there
+(`VKPLAY_ENGINE=podman` changes that): `sudo systemctl enable --now docker`,
+`sudo usermod -aG docker $USER`, log in again. Since version 28 docker reads the same
+description of the card; for an older one,
 `sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker`.
+Do not use `--gpus all` by hand: it leaves out the file by which Vulkan finds the driver.
 
-**AMD and Intel** need no toolkit: Mesa's drivers are in the image, and the card
-is handed over as `/dev/dri`.
+**AMD and Intel** need no toolkit. Mesa's drivers are in the image, `/dev/dri` is handed over.
 
 ## What git does not bring along
 
 | What | How to get it |
 |---|---|
-| Test models (Sponza and others) | `scripts/dev.sh models` |
-| DLSS, the libraries, slangc | downloaded by the first build, with checksums |
-| `docs-private/` | copy it yourself; it is ours to read, not to publish |
+| Test models | `scripts/dev.sh models` |
+| DLSS, slangc, the libraries | the first build downloads them, with checksums |
+| `docs-private/` | copy it yourself; ours to read, not to publish |
 | Compressed textures, compiled shaders | made again; the first start of a scene is slow |
 | Work that was not pushed | push it on the laptop before you leave |
 
+## Never tried
+
+Nobody has run this on Nobara or on an RTX 3080. What was tested where is in the
+section below; these things could not be tried on the laptop at all:
+
+- NVIDIA's driver in the container, and so everything about speed.
+- DLSS and Ray Reconstruction on Linux. They are compiled and linked with NVIDIA's own
+  files for Linux, no more. If they do not start, the log says why and ours take over.
+- A window on a real desktop. Tried were screens nobody sees.
+- Opacity micromaps on this generation of cards. The driver offers them, the hardware does
+  not speed them up; `scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake` tells whether
+  `fast_micromaps` gains or costs there.
+
+- `tools/films/showreel.py`. It needs ffmpeg with `libx264`, which Fedora's own ffmpeg lacks,
+  so it is not in the image. (`tools/films/films.py` has all it needs.)
+
+A good first session: `check`, `build`, `test`, then `show`, and write down here and in
+`CLAUDE.md` ("Machines") what happened.
+
+## What was tested
+
+On the Windows laptop on 2026-12-23, in the container, on the processor (lavapipe, Mesa
+26.3.2), 6 of its 22 threads:
+
+- GCC 16.2 builds debug and release without a warning. All shaders compared (26) are the
+  same, byte for byte, as those made on Windows.
+- A fresh checkout on a Linux file system, where upper and lower case differ, builds from nothing in
+  5.5 minutes with 6 threads, downloads included; 29 quick tests of all kinds pass there.
+- Of 1488 tests, 452 ran and passed: 314 of the 657 without a graphics card (about 170 of them
+  before the wet surfaces came in), and 138 of the 831 with one. **No test showed a wrong
+  number or a wrong picture.** Not passed, each for its time limit, which is meant for a graphics card or a
+  whole computer:
+  - `gpu_accel`, `gpu_accel_moving`: too slow beside other tests; alone they pass (no ray of
+    more than 60,000 wrong).
+  - `path_cpu_lamps_reference_sphere`, `_panel`: over 180 s in a debug build beside three others.
+  - `break_9`, `lane_gpu_flight_*`: large pictures. `realtime_cpu_first`: ended by us.
+  - `gpu_dlss`, `gpu_dlss_rr`: skipped, no NVIDIA card.
+- **Never run on Linux: 1022 tests**, for lack of time: most of `path_*`, `realtime_*`, `moving_*`,
+  `night_*`, `skins_*`, `fog_*`, `steam_*`, `lens_*` and `taa_*`. At home
+  `scripts/dev.sh test` runs them all.
+- Windows open, resize and close on an X11 and on a Wayland screen that nobody sees. The self-test
+  leaves out minimising on Wayland, where a program cannot undo it. There every
+  fourth picture came 1.4 s late with `--present fifo`; `vkcube` does the same, so it is not
+  ours, and `mailbox` has no such pause.
+- `dev.sh`: its decisions with pretended computers (`tests/dev_sh_test.sh`); podman 6.2, rootless,
+  with a made-up card: the description of the card, files that belong to you, the Wayland
+  socket, exit codes, the queue for the card, the end of a run after a fault. Docker's way to
+  NVIDIA cards only with stand-ins.
+
 ## On the Windows laptop
 
-Nothing changes: `scripts/build.ps1` and Visual Studio's compiler, with the real
-graphics card, the window and DLSS. The container is there to see whether Linux
-still builds and passes, before you are at home. From Git Bash:
+Nothing changes: `scripts/build.ps1`, the real card, the window, DLSS. The container is
+there to see whether Linux still builds and passes. In Git Bash:
 
     VKPLAY_OPTIONS="--cpus 6 --memory 12g" scripts/dev.sh test debug
 
-It draws on the processor, with Mesa's lavapipe: **containers on Windows have no
-Vulkan driver for the NVIDIA card.** What NVIDIA hands to WSL (`C:\Windows\System32\lxss\lib`)
-is CUDA, video and NGX, but not `libGLX_nvidia.so`, which is the Vulkan driver on
-Linux. So speed, DLSS and the look on a screen can only be judged at home or in the
-native build. The build goes into a docker volume, `vkplay-build`, because the
-Windows folder is slow to write to from a container. `docker volume rm vkplay-build`
-starts from nothing.
+It draws on the processor, with Mesa's lavapipe: **containers on Windows have no Vulkan
+driver for the NVIDIA card.** What the driver gives to WSL (`C:\Windows\System32\lxss\lib`)
+is CUDA, video and NGX, but not `libGLX_nvidia.so`, which is the Vulkan driver on Linux.
+The build goes into the docker volume `vkplay-build`, because containers write
+to Windows folders slowly. `docker volume rm vkplay-build` starts from nothing.
 
 ## VS Code
 
-"Reopen in Container" uses the same image (`.devcontainer/devcontainer.json`), for
-editing, building and the tests that need no card. Start the program itself with
-`scripts/dev.sh show` from a terminal outside. With podman, set `dev.containers.dockerPath`
-to `podman` and add `"--userns=keep-id"` to `runArgs`.
+"Reopen in Container" uses the same image, for editing, building and tests on the
+processor; not tried yet. Start the program itself with `scripts/dev.sh` from a terminal
+outside. With podman, set `dev.containers.dockerPath` to `podman` and add
+`"--userns=keep-id"` to `runArgs` in `.devcontainer/devcontainer.json`.
