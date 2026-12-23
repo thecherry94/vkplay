@@ -18,4 +18,6 @@ public struct RealtimeFrame {
 // denoise.slang. None changes what memory is read or how long a loop runs.
 public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo = 62, kSkyTwice = 63, kKeptAlone = 140,
                          kEndedUnpaid = 142,     // 141: lights.slang
-                         kRingsBlurred = 206;    // rings are softened by neighbours who look elsewhere
+                         kRingsBlurred = 206,    // rings are softened by neighbours who look elsewhere
+                         kLooksAtOnePixel = 177, // a look aside reads one pixel, whatever it stands for
+                         kLooksReachBack = 178;  // or so many that those far out reach back over the middle

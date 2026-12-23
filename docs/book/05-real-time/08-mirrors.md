@@ -77,6 +77,22 @@ each pixel looks aside in sixteen such directions: from the facet follows the
 direction, from the direction the place in the picture, and there the light is
 picked up. No ray is traced for it.
 
+**What a look stands for.** Sixteen looks for a glow that covers hundreds of pixels: a small lamp is met by one of
+them or by none, and that is decided anew in every frame. The picture is right on average, and it crawls. But
+a look need not be content with one pixel. It is one of sixteen that are as likely as each other, so it stands for a sixteenth of
+the mirrored light, and how large the area is from which that comes, the formula for the facets tells. Where they are likely
+the area is small, far out it is large. So the look takes the *mean* over that area (Colbert and Křivánek call this filtered
+importance sampling). Adding up all those pixels would be far too much work. Instead the mirror picture is made
+smaller five times, by half each time, and the look reads one pixel of the size that fits.
+
+Two limits keep the picture sharp. An area smaller than a pixel is a pixel, exactly, not something interpolated between
+four. And an area is never wider than 0.7 times its distance from the middle. What lies far out comes from a wide
+ring rather than from one spot, and a square as large as that ring would reach back over the middle and beyond.
+
+**Which way each pixel looks** need not be left to chance either. With dice, neighbours happen to look the same way, and then a whole
+patch is too bright. *Interleaved gradient noise* gives any few pixels side by side numbers that are spread evenly. Where one looks to the
+left, the next one looks to the right, and together they have seen everything.
+
 **How much does it return?** Water returns nearly all light at a very flat angle and next
 to none seen from above: 77 % at 3 degrees, 59 at 6, 34 at 12, 11 at 24. Everywhere else in
 this renderer that share is divided out before the filter and multiplied
@@ -91,6 +107,8 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 {{code: src/base/shaders/realtime_paths.slang#mirrors}}
 
 {{code: src/base/shaders/denoise.slang#mirror-history}}
+
+{{code: src/base/shaders/realtime_compose.slang#mirror-levels}}
 
 {{code: src/base/shaders/realtime_compose.slang#mirror-blur}}
 
@@ -280,6 +298,10 @@ picture the error rose: 7.04 with a limit of 0.1, 7.41 with 0.2, 7.62 with
 
 ## Further reading
 
+- Colbert and Křivánek, "GPU-Based Importance Sampling", GPU Gems 3,
+  chapter 20: a sample reads the mean over the area it stands for.
+- Jimenez, "Next Generation Post Processing in Call of Duty: Advanced
+  Warfare", SIGGRAPH 2014, for interleaved gradient noise.
 - NVIDIA, "Ray Tracing Gems II", chapter 25 on temporally reliable motion
   vectors, for following things in mirrors.
 - NVIDIA's path tracing sample, RTXPT, follows mirrors and glass with "stable

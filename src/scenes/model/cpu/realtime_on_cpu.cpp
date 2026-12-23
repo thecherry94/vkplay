@@ -35,6 +35,8 @@
 //                           changes from picture to picture, and the same of 8x8 pixels together (swim).
 //                           It misses the noise of fog, steam and the light on raindrops, whose random
 //                           numbers depend on the frame alone and are the same in both films
+//     --swim-at-most S      fail if that last number is greater
+//     --mean <f.pfm>        writes the mean of the noisy pictures, of both films: what is no noise in them
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -492,7 +494,7 @@ int main(int argc, char** argv)
     VkExtent2D extent = {160, 90};
     CameraPath path;
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0;
-    double at_most = 0, mean_within = 0;
+    double at_most = 0, mean_within = 0, swim_at_most = 0;
     bool exact = false;
     std::string truth_file, out, out_before, environment_file, mask_file, mean_file;
     for (int i = 3; i < argc; i += 2) {
@@ -514,6 +516,7 @@ int main(int argc, char** argv)
         else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--mean") mean_file = value;
+        else if (option == "--swim-at-most") swim_at_most = std::atof(value.c_str());
         else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
@@ -613,6 +616,11 @@ int main(int argc, char** argv)
                     std::sqrt(noise.swim / noise.changes));
     }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
+    if (swim_at_most > 0) {
+        const bool calm = noise.changes > 0 && std::sqrt(noise.swim / noise.changes) <= swim_at_most;
+        std::printf("picture %s\n", calm ? "calm" : "RESTLESS");
+        if (!calm) return 1;
+    }
     if (!out.empty() && !write(out, picture, extent, set["exposure"])) return 1;
     if (!mask_file.empty()) {
         std::vector<uint8_t> rgba;

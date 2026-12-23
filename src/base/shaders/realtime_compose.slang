@@ -157,7 +157,8 @@ float3 soft_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
         // likely as each other. Far out they would reach back over the middle.
         const float likely = specular_pdf(g.surface.n, h, nv, alpha);
         const float pixels = thing * thing * length(image) / (count * likely * pixel_area * ahead * ahead * ahead);
-        const float side = min(sqrt(pixels), 0.7 * length(place - float2(pixel) - 0.5));
+        const float most = f->paths.options.z == kLooksReachBack ? 1000 : 0.7 * length(place - float2(pixel) - 0.5);
+        const float side = f->paths.options.z == kLooksAtOnePixel ? 0 : min(sqrt(pixels), most);
         const float4 seen = mirror_around(place, side, uint2(view.size.xy));
         sum += share * seen.rgb;
         total += share * seen.a;
