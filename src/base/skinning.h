@@ -10,6 +10,7 @@ struct Skinning {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
     GpuBuffer ways;                        // how far each bent vertex has come since the last frame: 3 floats
+    GpuBuffer first_way;                   // for rays: where in it each part of Model::skins begins, uint32_t
     GpuBuffer joints[kFramesInFlight];     // JointMatrix, written by the CPU
     uint32_t bent = 0;                     // MovingScene::bent when the vertices were last written
     bool written = false;                  // they were written at all

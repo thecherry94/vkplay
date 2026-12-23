@@ -36,7 +36,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
 foreach(name pathtrace path_surface lights realtime_frame realtime_paths realtime_compose denoise fog fog_lamps
-        air_light steam)
+        air_light steam ways mirror_image)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")

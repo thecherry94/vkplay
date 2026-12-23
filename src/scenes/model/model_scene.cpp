@@ -140,6 +140,7 @@ private:
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
+    WaysRef ways();
     bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
     bool move_things(const SceneFrame& frame);
@@ -237,7 +238,9 @@ private:
     std::unique_ptr<RayReconstruction> reconstruction_;   // the same
     bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
     Guides guides_;                    // its images exist while Ray Reconstruction is used
-    bool reflections_ = true;          // tell it how far away reflected things are
+    int reflections_ = 1;              // ReflectionGuide: what it is told about how mirrored things move
+    // Their own movement is only asked for where there is some.
+    ReflectionGuide reflection_guide() const { return static_cast<ReflectionGuide>(moves() ? reflections_ : std::min(reflections_, 1)); }
     Upscaling asked_;                  // what the images were made for
     bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
@@ -531,7 +534,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
     guides_free_images(gpu, guides_);
-    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
+    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_, moves())) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
                        {.extent = output,
@@ -547,7 +550,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            make_effect_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
-           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
+           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves()) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
 }
 
@@ -813,7 +816,8 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
         .diffuse_albedo = &guides_.diffuse_albedo,
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
-        .specular_distance = reflections_ ? &guides_.reflection_distance : nullptr,
+        .specular_distance = reflection_guide() == ReflectionGuide::Distance ? &guides_.reflection_distance : nullptr,
+        .specular_motion = reflection_guide() >= ReflectionGuide::Motion ? &guides_.reflection_motion : nullptr,
         .view = frame.view,
         .proj = proj,
     });
@@ -968,7 +972,23 @@ PathScene ModelScene::path_scene()
         .deforms = deforms(),
         .moves = moves(),
         .version = moving_.version,
+        .ways = ways(),
     };
+}
+
+// How far things have come lies behind the instances, see moving.h. Bent ones
+// are the last instances, in the order of the jobs.
+WaysRef ModelScene::ways()
+{
+    if (!moves()) return {};
+    const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
+    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance};
+    if (deforms()) {
+        ways.bent = buffer_address(*gpu_, skinning_.ways);
+        ways.first_way = buffer_address(*gpu_, skinning_.first_way);
+        ways.first_deformed = all - static_cast<uint32_t>(model_.skins.size());
+    }
+    return ways;
 }
 
 // The reference: slow, and right in the long run. For Ray Reconstruction one
@@ -1017,7 +1037,8 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
 
     if (kind_ == UpscalerKind::RayReconstruction) {
         timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
-        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), path_scene(), reflections_);
+        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), path_scene(),
+                    reflection_guide());
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (fresh_paths()) {
@@ -1257,7 +1278,7 @@ void ModelScene::ui()
         if (nvidia) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
         else ImGui::SliderFloat("render scale", &scale_, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         if (upscaler_ == 3 && reconstruction_failed_) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
-        else if (upscaler_ == 3) ImGui::Checkbox("tell it how far reflections are", &reflections_);
+        else if (upscaler_ == 3) ImGui::Combo("it is told of reflections", &reflections_, "nothing\0how far away they are\0how they move\0how they move, by roughness\0");
         if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
@@ -1375,7 +1396,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (fast_set(fast_choice_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
-    else if (name == "reflections") reflections_ = value != 0.0f;
+    else if (name == "reflections") reflections_ = whole(value, 0, 3);
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);

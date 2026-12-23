@@ -20,6 +20,7 @@ import raytrace;
 import realtime_frame;
 import scene_data;
 import sun_ray;
+import ways;
 
 struct PathsPush {
     RealtimeFrame* frame;
@@ -35,6 +36,7 @@ struct PathsPush {
 [[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_normals;
 [[vk::binding(17, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_color;
 [[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
+[[vk::binding(19, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_came;      // only with kMirrorsMove
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
@@ -44,7 +46,7 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneLaterRay = 32, kOneVisibleRay = 64,
-                  kMovingHits = 1024, kDeformingHits = 2048;
+                  kMovingHits = 1024, kDeformingHits = 2048, kMirrorsMove = 4096;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
@@ -381,6 +383,7 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || f->paths.limits.w == 0 || !is_mirror(g.surface)) {
         mirror_place[pixel] = 0;
+        if (has(f, kMirrorsMove)) mirror_came[pixel] = 0;
         return;
     }
     const float3 eye = f->paths.view.camera.xyz;
@@ -445,6 +448,7 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     } else if (!too_many && f->paths.sun_light.w > 0) {
         direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
     }
+    if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(hit.found ? way_of(hit, scene, f->ways) : float3(0), 0);
     mirror_place[pixel] = place;
     mirror_normals[pixel] = normals;
     mirror_color[pixel] = float4(color, 0);

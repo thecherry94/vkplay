@@ -76,23 +76,23 @@ CameraState state_of(const CameraPose& pose, VkExtent2D extent)
 
 // ---- Running the shader --------------------------------------------------------
 struct PointsPush {
-    VkDeviceAddress camera, points, came, results;
+    VkDeviceAddress camera, points, came, normals, seen_came, results;
     uint32_t count;
 };
 
 bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& points, std::vector<glm::vec4>& results,
-         std::vector<glm::vec4> came = {})
+         std::vector<glm::vec4> came = {}, std::vector<glm::vec4> normals = {}, std::vector<glm::vec4> seen_came = {})
 {
     const uint32_t count = static_cast<uint32_t>(points.size());
-    came.resize(count);
+    for (std::vector<glm::vec4>* v : {&came, &normals, &seen_came}) v->resize(count);
     results.assign(count, glm::vec4(0));
     if (!gpu) {
         struct {
             const MotionCamera* camera;
-            const glm::vec4 *points, *came;
+            const glm::vec4 *points, *came, *normals, *seen_came;
             glm::vec4* results;
             uint32_t count;
-        } push = {&camera, points.data(), came.data(), results.data(), count};
+        } push = {&camera, points.data(), came.data(), normals.data(), seen_came.data(), results.data(), count};
         void* globals[] = {&push};
         CpuGroups groups = {{0, 0, 0}, {(count + 63) / 64, 1, 1}};
         motion_of_points(&groups, nullptr, globals);
@@ -102,19 +102,22 @@ bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& poi
     const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PointsPush)};
     const VkPipelineLayoutCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    GpuBuffer a, b, b2, c;
+    GpuBuffer a, b, b2, b3, b4, c;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
     const bool ok = buffer_create_with_data(*gpu, usage, &camera, sizeof(camera), a) &&
                     buffer_create_with_data(*gpu, usage, points.data(), count * sizeof(glm::vec4), b) &&
                     buffer_create_with_data(*gpu, usage, came.data(), count * sizeof(glm::vec4), b2) &&
+                    buffer_create_with_data(*gpu, usage, normals.data(), count * sizeof(glm::vec4), b3) &&
+                    buffer_create_with_data(*gpu, usage, seen_came.data(), count * sizeof(glm::vec4), b4) &&
                     buffer_create(*gpu, count * sizeof(glm::vec4), usage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, c) &&
                     vkCreatePipelineLayout(gpu->device, &info, nullptr, &layout) == VK_SUCCESS &&
                     compute_pipeline_create(*gpu, "test_motion_probe.spv", "motion_of_points", layout, pipeline) &&
                     gpu_run_commands(*gpu,
                                      [&](VkCommandBuffer cmd) {
                                          const PointsPush push = {buffer_address(*gpu, a), buffer_address(*gpu, b),
-                                                                  buffer_address(*gpu, b2), buffer_address(*gpu, c), count};
+                                                                  buffer_address(*gpu, b2), buffer_address(*gpu, b3), buffer_address(*gpu, b4),
+                                                                  buffer_address(*gpu, c), count};
                                          vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                                          vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
                                          vkCmdDispatch(cmd, (count + 63) / 64, 1, 1);
@@ -122,7 +125,7 @@ bool run(Gpu* gpu, const MotionCamera& camera, const std::vector<glm::vec4>& poi
                     buffer_read(*gpu, c, results.data(), count * sizeof(glm::vec4));
     vkDestroyPipeline(gpu->device, pipeline, nullptr);
     vkDestroyPipelineLayout(gpu->device, layout, nullptr);
-    for (GpuBuffer* buffer : {&a, &b, &b2, &c}) buffer_destroy(*gpu, *buffer);
+    for (GpuBuffer* buffer : {&a, &b, &b2, &b3, &b4, &c}) buffer_destroy(*gpu, *buffer);
     return ok;
 }
 
@@ -493,11 +496,56 @@ void drawn_motion_is_right(Gpu& gpu)
     drawer.destroy();
 }
 
+// What is seen in a flat mirror stands behind it, as far as it is in front:
+// the point reflected at the plane. Mirror, thing and camera all move.
+void motion_in_mirrors_is_right(Gpu* gpu)
+{
+    const CameraPose now = {.position = {0.3f, 1.7f, 0.2f}, .yaw = 40, .pitch = -12};
+    CameraPose before = now;
+    before.position -= glm::vec3(0.03f, 0.01f, -0.02f);
+    before.yaw -= 0.7f;
+    const Camera c = camera_of(now, kSize), d = camera_of(before, kSize);
+    const MotionCamera camera = motion_camera(state_of(now, kSize), state_of(before, kSize), kSize);
+    std::vector<glm::vec4> points, came, normals, seen_came, results;
+    std::vector<glm::dvec2> want;
+    for (double x = 60; x < kSize.width; x += 150) {
+        for (double y = 40; y < kSize.height; y += 125) {
+            for (const double way : {0.4, 6.0, 1e9}) {
+                const glm::dvec3 ray = glm::normalize(ray_through(c, {x, y}, kSize));
+                const glm::dvec3 n = glm::normalize(glm::dvec3(glm::vec3(-ray + 0.6 * glm::dvec3(std::sin(x), std::cos(y), std::sin(x + y)))));
+                const glm::dvec3 mirror = ray * (1.5 + std::sin(y)), out = glm::reflect(ray, n);
+                points.push_back(glm::vec4(glm::vec3(mirror), 2));
+                normals.push_back(glm::vec4(glm::vec3(n), way > 1e6 ? 65504.0f : float(way)));
+                came.push_back(glm::vec4(glm::vec3(0.02 * glm::dvec3(std::cos(x), std::sin(y), std::cos(x * y))), 0));
+                seen_came.push_back(glm::vec4(way > 1e6 ? glm::vec3(0) : glm::vec3(0.05 * glm::dvec3(std::sin(x * y), std::cos(x), std::sin(y))), 0));
+                if (way > 1e6) {       // the sky stays where it is, unless the camera turns
+                    want.push_back(pixel_of(d, ray, kSize) - pixel_of(c, ray, kSize));
+                    continue;
+                }
+                // Relative to the place of the camera now.
+                const glm::dvec3 thing = mirror + out * way - glm::dvec3(glm::vec3(seen_came.back())), plane = mirror - glm::dvec3(glm::vec3(came.back()));
+                const glm::dvec3 image = thing - 2 * glm::dot(thing - plane, n) * n;
+                want.push_back(pixel_of(d, image + c.position - d.position, kSize) - glm::dvec2(x, y));
+            }
+        }
+    }
+    if (!run(gpu, camera, points, results, came, normals, seen_came)) return expect(false, "the motion probe runs");
+    double worst = 0, largest = 0;
+    for (size_t i = 0; i < want.size(); ++i) {
+        const double error = glm::length(glm::dvec2(results[i]) - want[i]);
+        worst = std::max(worst, std::isfinite(error) ? error : 1e30);
+        largest = std::max(largest, glm::length(want[i]));
+    }
+    std::printf("  seen in mirrors: worst error %.5f pixels, largest motion %.1f\n", worst, largest);
+    expect(worst < 0.01 && largest > 20, "motion of what is seen in a mirror");
+}
+
 void run_all(Gpu* gpu)
 {
     jitter_covers_the_pixel();
     jitter_moves_picture_and_rays();
     motion_matches_double_precision(gpu);
+    motion_in_mirrors_is_right(gpu);
     signs_are_right(gpu);
     previous_depth_is_right();
     if (gpu) drawn_motion_is_right(*gpu);

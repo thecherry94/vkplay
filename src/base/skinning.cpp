@@ -27,7 +27,12 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     if (model.skins.empty()) return true;
     const VkDeviceSize vertices = model.rest.size / (kRestWords * sizeof(uint32_t));
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    if (!buffer_create(gpu, vertices * kWayBytes, shader, false, out.ways)) return false;
+    std::vector<uint32_t> first;
+    for (const SkinJob& job : model.skins) first.push_back(job.first_rest);
+    if (!buffer_create(gpu, vertices * kWayBytes, shader, false, out.ways) ||
+        !buffer_create_with_data(gpu, shader, first.data(), first.size() * sizeof(uint32_t), out.first_way)) {
+        return false;
+    }
     for (GpuBuffer& joints : out.joints) {
         if (!buffer_create(gpu, scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
@@ -47,6 +52,7 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
 void skinning_destroy(Gpu& gpu, Skinning& skinning)
 {
     buffer_destroy(gpu, skinning.ways);
+    buffer_destroy(gpu, skinning.first_way);
     for (GpuBuffer& joints : skinning.joints) buffer_destroy(gpu, joints);
     if (skinning.pipeline) vkDestroyPipeline(gpu.device, skinning.pipeline, nullptr);
     if (skinning.layout) vkDestroyPipelineLayout(gpu.device, skinning.layout, nullptr);

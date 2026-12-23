@@ -3,7 +3,7 @@
 #   cmake -DPROGRAM=<vkplay or realtime_on_cpu> -DCHECK=<check_trails> -DMODEL=<file.gltf> -DPOSE=<x,y,z,yaw,pitch>
 #         -DSIZE=640x360 -DALL=<per cent> -DTILE=<per cent> -DOUT=<folder>
 #         [-DSETTINGS="renderer=2 upscaler=3"] [-DOPTIONS="--environment sky.hdr"] [-DMISTAKES="105"] [-DSETS=3]
-#         [-DSPEED=4] [-DFROM=<whole seconds>] [-DLATE=<frames>] -P trails.cmake
+#         [-DSPEED=4] [-DFROM=<whole seconds>] [-DLATE=<frames>] [-DMASK=<mask.png>] -P trails.cmake
 # Films 46 frames with everything SPEED times as fast as usual, beginning at the
 # moment FROM (0), and holds the last moment and one 15 frames earlier still for
 # as long.
@@ -52,7 +52,7 @@ endfunction()
 
 # trails(<name of the films> <out variable: does the checker find it right?>)
 function(trails film out)
-    execute_process(COMMAND ${CHECK} ${OUT}/${film} ${OUT}/still ${OUT}/old ${SETS} ${ALL} ${TILE} ${LATE} ${OUT}/map_${film}.png RESULT_VARIABLE code OUTPUT_VARIABLE said)
+    execute_process(COMMAND ${CHECK} ${OUT}/${film} ${OUT}/still ${OUT}/old ${SETS} ${ALL} ${TILE} ${LATE} ${OUT}/map_${film}.png ${MASK} RESULT_VARIABLE code OUTPUT_VARIABLE said)
     message("${film}: ${said}")
     if(NOT said MATCHES "trails (ok|WRONG)")
         message(FATAL_ERROR "the checker has no answer (${code})")

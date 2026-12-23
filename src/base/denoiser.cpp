@@ -24,7 +24,7 @@ constexpr uint32_t kMotion = 6, kNoisyDiffuse = 7, kNoisySpecular = 8, kNoisySun
                    kInSpread = 13, kInQuick = 14, kPastGuide = 15, kPastDiffuse = 16, kPastSpecular = 17, kPastSpread = 18, kPastQuick = 19,
                    kOutGuide = 20, kOutDiffuse = 21, kOutSpecular = 22, kOutSpread = 23, kOutQuick = 24, kKeepDiffuse = 25,
                    kKeepSpecular = 26, kOutSun = 27, kMirrorPlace = 28, kMirrorNormals = 29, kPastMirrorPlace = 30, kPastMirrorNormals = 31,
-                   kMoved = kInQuick;    // the first pass needs the one, all later ones the other
+                   kMoved = kInQuick, kMirrorCame = kInSpread;    // the first pass needs the one, all later ones the other
 static_assert(kPastMirrorNormals < kMostPushDescriptors);
 
 template <typename Use>
@@ -168,7 +168,8 @@ FilteredLight denoise(Gpu& gpu, Denoiser& d, VkCommandBuffer cmd, uint32_t slot,
          {{kNoisyDiffuse, &in.signals->diffuse_light}, {kNoisySpecular, &in.signals->specular_light}, {kNoisySun, &in.signals->sun_visibility},
           {kPastGuide, &past.guide}, {kPastDiffuse, &past.diffuse}, {kPastSpecular, &past.specular}, {kPastSpread, &past.spread},
           {kPastQuick, &past.quick}, {kMirrorPlace, &in.signals->mirror_place}, {kMirrorNormals, &in.signals->mirror_normals},
-          {kPastMirrorPlace, &in.signals->past_mirror_place}, {kPastMirrorNormals, &in.signals->past_mirror_normals}, {kOutGuide, &now.guide, true}, {kOutDiffuse, &d.diffuse[0], true},
+          {kPastMirrorPlace, &in.signals->past_mirror_place}, {kPastMirrorNormals, &in.signals->past_mirror_normals},
+          {kMirrorCame, in.signals->mirror_came.image ? &in.signals->mirror_came : &in.signals->mirror_place}, {kOutGuide, &now.guide, true}, {kOutDiffuse, &d.diffuse[0], true},
           {kOutSpecular, &d.specular[0], true}, {kOutSpread, &now.spread, true}, {kOutQuick, &now.quick, true}});
     pass("repair", d.repair, 0,
          {{kGuide, &now.guide}, {kInDiffuse, &d.diffuse[0]}, {kInSpecular, &d.specular[0]}, {kInSpread, &now.spread}, {kInQuick, &now.quick},

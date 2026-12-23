@@ -6,14 +6,12 @@ import motion;
 import pathtrace;
 import raytrace;
 import scene_data;
+import ways;
 
 struct GBufferPush {
     PathFrame* frame;
     MotionCamera* motion;
-    StoredMovement* movement;   // of the instances from first_moving on
-    uint first_moving, first_deformed;
-    float3* ways;               // of all deformed vertices, one after the other
-    uint* first_way;            // of the instances from first_deformed on
+    WaysRef ways;
 };
 [[vk::push_constant]] ConstantBuffer<GBufferPush> drawing;
 [[vk::binding(0, 5)]] RaytracingAccelerationStructure no_world;
@@ -25,25 +23,6 @@ struct GBufferPush {
 [[vk::binding(6, 5)]] RWTexture2D<float2> rough_occlusion_out;
 [[vk::binding(7, 5)]] RWTexture2D<float2> motion_out;
 [[vk::binding(8, 5)]] RWTexture2D<float4> moved_out;
-
-// As vs_moving in model.slang, for one point instead of the corners.
-float3 way_of(Hit hit, SceneRef scene)
-{
-    if (hit.instance < drawing.first_moving) return 0;
-    const Instance instance = load_instance(scene.instances + hit.instance);
-    const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
-    if (hit.instance >= drawing.first_deformed) {
-        float3 way = 0;
-        for (uint i = 0; i < 3; ++i) {
-            const uint number = scene.indices[instance.geometry.x + 3 * hit.triangle + i];
-            way += weights[i] * drawing.ways[drawing.first_way[hit.instance - drawing.first_deformed] + number];
-        }
-        return way;
-    }
-    float3 point = 0;
-    for (uint i = 0; i < 3; ++i) point += weights[i] * load_corner(scene, instance, 3 * hit.triangle + i).position_u.xyz;
-    return way_come(drawing.movement + (hit.instance - drawing.first_moving), point);
-}
 
 static const uint kBreakWrongWay = 108;     // as in model.slang
 static const uint kBreakDrawOrder = 170;    // as in model_scene.cpp
@@ -57,7 +36,7 @@ float3 way_behind(Hit hit, SceneRef scene, float3 eye, float3 ray)
         bool gave_up;
         hit = trace_drawn(no_world, scene, eye, ray, hit.t * 1.0001, 1e9, gave_up);
         if (!hit.found || gave_up) return 0;
-        if ((instance_flags(scene, hit.instance) & kMasked) == 0) return way_of(hit, scene);
+        if ((instance_flags(scene, hit.instance) & kMasked) == 0) return way_of(hit, scene, drawing.ways);
     }
     return 0;
 }
@@ -81,11 +60,11 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     }
     const PathSurface p = surface_at(f->scene, hit, ray);
     const float3 from_camera = p.position - f->view.camera.xyz;
-    const float3 came = way_of(hit, f->scene), told = f->options.z == kBreakWrongWay ? -came : came;
+    const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
                                           motion_vector(from_camera, where_it_was(from_camera, *drawing.motion, told), *drawing.motion));
     moved_out[id.xy] = float4(came, 1);
-    if (f->options.z == kBreakDrawOrder && hit.instance < drawing.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
+    if (f->options.z == kBreakDrawOrder && hit.instance < drawing.ways.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
         moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
     }
     light_out[id.xy] = o.light;
