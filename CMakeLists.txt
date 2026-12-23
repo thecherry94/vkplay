@@ -8,15 +8,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # All executables next to each other; compiled shaders go to shaders/ there.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-# Vulkan headers come from the SDK. We never link vulkan-1.lib: volk loads
-# the functions at run time.
-find_package(Vulkan REQUIRED)
+# Vulkan headers and slangc come from the installed SDK on Windows and are
+# downloaded on Linux, at the same versions. We never link the Vulkan library:
+# volk loads the functions at run time.
+if(WIN32)
+    find_package(Vulkan REQUIRED)
+else()
+    include(cmake/LinuxInputs.cmake)
+endif()
 
 # ---- Third-party code, pinned -------------------------------------------
 include(FetchContent)
 
 set(VOLK_PULL_IN_VULKAN OFF CACHE BOOL "" FORCE)
-set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_WIN32_KHR CACHE STRING "" FORCE)
+if(WIN32)
+    set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_WIN32_KHR CACHE STRING "" FORCE)
+endif()
 FetchContent_Declare(volk
     GIT_REPOSITORY https://github.com/zeux/volk.git
     GIT_TAG vulkan-sdk-1.4.370.0   # keep in step with the installed Vulkan SDK
@@ -106,12 +113,22 @@ add_library(imgui STATIC
 target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK VK_NO_PROTOTYPES)
 target_link_libraries(imgui PUBLIC volk glfw)
+if(NOT WIN32)
+    target_compile_definitions(imgui PRIVATE GLFW_INCLUDE_NONE)   # or GLFW asks for OpenGL's header
+endif()
 
 # ---- Shared build helpers --------------------------------------------------
 add_library(vkplay_warnings INTERFACE)
-target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
-target_compile_definitions(vkplay_warnings INTERFACE
-    _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+if(MSVC)
+    target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
+    target_compile_definitions(vkplay_warnings INTERFACE
+        _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    # Not -Wextra: it objects to `condition ? SOME_BIT : 0` and to structs of
+    # which only some members are named, both everywhere in Vulkan code. Unused
+    # functions: tests share helpers in headers, and none uses all of them.
+    target_compile_options(vkplay_warnings INTERFACE -Wall -Wunused-parameter -Wno-unused-function)
+endif()
 
 # Compressed textures are kept here, so that only the first start with a model
 # compresses them. Outside the preset's folder: debug and release share them.
@@ -248,6 +265,10 @@ endforeach()
 # do not.
 add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/benchmark_compare
     -P ${CMAKE_SOURCE_DIR}/tests/benchmark_compare_test.cmake)
+
+# scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
+add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
+    -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
 
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 ARGS --scene shapes --validate --selftest)

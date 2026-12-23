@@ -83,7 +83,7 @@ void add_extension(std::vector<const char*>& extensions, const char* name)
 bool create_instance(const GpuDesc& desc, Gpu& gpu)
 {
     if (volkInitialize() != VK_SUCCESS) {
-        log_error("Vulkan loader (vulkan-1.dll) not found");
+        log_error("Vulkan loader not found (vulkan-1.dll on Windows, libvulkan.so.1 on Linux)");
         return false;
     }
     if (volkGetInstanceVersion() < kApiVersion) {

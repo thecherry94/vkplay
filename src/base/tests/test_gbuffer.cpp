@@ -287,7 +287,7 @@ void triangles(Gpu& gpu)
                                 inside = std::min(inside, glm::dot(hit - k[i], inward) / distance);
                             }
                             const bool exists = r.position.w == 1;
-                            if (std::abs(inside) > 0.03 && exists != inside > 0) ++wrong_coverage;
+                            if (std::abs(inside) > 0.03 && exists != (inside > 0)) ++wrong_coverage;
                             if (!exists) continue;
                             ++hits[winding];
                             const double error = glm::length(glm::dvec3(r.position) - c.position - hit);

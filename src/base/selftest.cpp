@@ -59,7 +59,11 @@ bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain
         }
         break;
     case Larger:
-        if (frames_done) {
+        if (frames_done && glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) {
+            // There a program can minimise its window but not bring it back.
+            log_info("self-test: minimising is left out on Wayland");
+            advance(Restored);
+        } else if (frames_done) {
             advance(Minimised);
             minimised_at = glfwGetTime();
             glfwIconifyWindow(window);
