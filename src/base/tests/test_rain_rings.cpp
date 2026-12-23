@@ -122,28 +122,43 @@ glm::dvec3 on_the_wall(glm::dvec3 from, glm::dvec3 way, double& distance)
 bool island(glm::dvec3 at) { return glm::length(glm::dvec2(at.x - 0.3, at.z + 1.2)) < 0.25; }
 
 struct Pond {
-    CpuGBuffer gbuffer{kPicture};
-    CpuImage picture{kPicture, CpuFormat::Half}, distance{kPicture, CpuFormat::Half};
-    ViewRays view;
+    VkExtent2D small;                       // the G-buffer; an upscaler makes the picture larger
+    CpuGBuffer gbuffer{small};
+    CpuImage picture{kPicture, CpuFormat::Half}, distance{small, CpuFormat::Half};
+    ViewRays view, drawn;
     glm::dvec3 eye;
 
-    Pond()
+    explicit Pond(VkExtent2D render_size) : small(render_size)
     {
         const CameraPose pose = {.position = {0, 1.2f, 1}, .yaw = 0, .pitch = -35, .fov_y = 40};
         eye = pose.position;
         view = view_rays(camera_view(pose), camera_projection(pose.fov_y, 16.0f / 9), pose.position, kPicture);
-        for (uint32_t i = 0; i < picture.pixels.size(); ++i) {
-            const glm::dvec3 ray = ray_at((i % kPicture.width) + 0.5, (i / kPicture.width) + 0.5), at = water(ray);
+        drawn = view_rays(camera_view(pose), camera_projection(pose.fov_y, 16.0f / 9), pose.position, small);
+        for (uint32_t i = 0; i < distance.pixels.size(); ++i) {
+            const glm::dvec3 ray = ray_at((i % small.width + 0.5) * kPicture.width / small.width, (i / small.width + 0.5) * kPicture.height / small.height), at = water(ray);
             gbuffer.depth.pixels[i] = glm::vec4(view.camera.w / static_cast<float>(-eye.y / ray.y));
             gbuffer.rough_occlusion.pixels[i] = glm::vec4(island(at) ? 0.8f : 0.03f, 1, 0, 0);
             gbuffer.normal.pixels[i] = gbuffer.geometric_normal.pixels[i] = glm::vec4(0, 1, 0, 0);      // straight up, as oct_encode has it
             double far_away = 0;
-            const glm::dvec3 light = on_the_wall(at, glm::reflect(glm::normalize(ray), glm::dvec3(0, 1, 0)), far_away);
-            picture.pixels[i] = island(at) ? glm::vec4(kIsland, kIsland, kIsland, 1) : glm::vec4(light, 1);
+            on_the_wall(at, glm::reflect(glm::normalize(ray), glm::dvec3(0, 1, 0)), far_away);
             distance.pixels[i] = glm::vec4(0, 0, 0, island(at) ? 0 : far_away);
+        }
+        for (uint32_t i = 0; i < picture.pixels.size(); ++i) {
+            const glm::dvec3 ray = ray_at(i % kPicture.width + 0.5, i / kPicture.width + 0.5);
+            double far_away = 0;
+            const glm::dvec3 light = on_the_wall(water(ray), glm::reflect(glm::normalize(ray), glm::dvec3(0, 1, 0)), far_away);
+            picture.pixels[i] = dry(i) ? glm::vec4(kIsland, kIsland, kIsland, 1) : glm::vec4(light, 1);
         }
         picture.store();
         distance.store();
+    }
+    // What the G-buffer has at this pixel of the picture. In floats, as the
+    // shader does it: at 2 : 3 some pixels lie on the border between two.
+    bool dry(uint32_t i) const
+    {
+        const uint32_t x = static_cast<uint32_t>((static_cast<float>(i % kPicture.width) + 0.5f) / static_cast<float>(kPicture.width) * static_cast<float>(small.width));
+        const uint32_t y = static_cast<uint32_t>((static_cast<float>(i / kPicture.width) + 0.5f) / static_cast<float>(kPicture.height) * static_cast<float>(small.height));
+        return gbuffer.rough_occlusion.pixels[size_t{y} * small.width + x].x > 0.5f;
     }
     glm::dvec3 ray_at(double x, double y) const
     {
@@ -154,22 +169,24 @@ struct Pond {
 
 struct Shown {
     double rms = 0, moved = 0, shown = 0;       // off; how much the rings change; share of ring pixels with something to show
-    bool dry_same = true, no_island = true;
+    uint32_t forgotten = 0, tiles = 0;          // pixels left level where the light should have changed a lot; tiles looked at
+    uint32_t island = 0;                        // pixels of rings that show the island
+    bool dry_same = true;
 };
-Shown rings_over(const RainMap& map, uint32_t mistake)
+Shown rings_over(const RainMap& map, uint32_t mistake, VkExtent2D render_size = kPicture)
 {
-    Pond pond;
+    Pond pond(render_size);
     const CpuImage before = pond.picture;
-    cpu_rings_draw(pond.gbuffer, pond.picture, pond.distance, pond.view, rain_data(map, reinterpret_cast<VkDeviceAddress>(map.heights.data()), 1, 3.3, mistake));
-    Shown out;
+    const uint32_t tiles = cpu_rings_draw(pond.gbuffer, pond.picture, pond.distance, pond.view, pond.drawn, rain_data(map, reinterpret_cast<VkDeviceAddress>(map.heights.data()), 1, 3.3, mistake));
+    Shown out = {.tiles = tiles};
     uint32_t rings = 0, compared = 0;
     for (uint32_t i = 0; i < before.pixels.size(); ++i) {
         const glm::vec4 was = before.pixels[i], is = pond.picture.pixels[i];
-        if (pond.gbuffer.rough_occlusion.pixels[i].x > 0.5f) {
+        if (pond.dry(i)) {
             out.dry_same = out.dry_same && was == is;
             continue;
         }
-        out.no_island = out.no_island && is.x < 0.5f * kIsland / 4;
+        out.island += is.x > 0.5f * kIsland / 4;
         glm::dvec3 right(0);
         bool ring = false, inside = true;
         for (int k = 0; k < 4; ++k) {
@@ -191,6 +208,7 @@ Shown rings_over(const RainMap& map, uint32_t mistake)
         if (!inside) continue;
         ++compared;
         const glm::dvec3 off = glm::dvec3(is) - right, change = glm::dvec3(was) - right;
+        out.forgotten += was == is && glm::length(change) > 0.1;
         out.rms += glm::dot(off, off) / 3;
         out.moved += glm::dot(change, change) / 3;
     }
@@ -226,10 +244,20 @@ int main()
 
     const Shown shown = rings_over(map, 0);
     expect(shown.shown > 0.5 && shown.rms < 0.1 * shown.moved, text("over a finished picture: %.4f off, where rings change %.3f; %.0f %% of the rings have something to show", shown.rms, shown.moved, 100 * shown.shown));
-    expect(shown.dry_same && shown.no_island, "the island stays as it is, and no ring shows it");
+    expect(shown.dry_same && shown.island == 0, "the island stays as it is, and no ring shows it");
+    for (const VkExtent2D render_size : {VkExtent2D{640, 360}, VkExtent2D{480, 270}, VkExtent2D{577, 325}}) {
+        const Shown larger = rings_over(map, 0, render_size);
+        expect(larger.rms < 0.1 * larger.moved && larger.dry_same && larger.island == 0 && larger.forgotten == 0,
+               text("from a G-buffer of %u x %u pixels: %.4f off, dry pixels changed: %s, pixels that show the island: %u, pixels of rings lost: %u", render_size.width,
+                    render_size.height, larger.rms, larger.dry_same ? "no" : "yes", larger.island, larger.forgotten));
+    }
+    const Shown own_square = rings_over(map, 209);
+    expect(shown.forgotten == 0 && shown.tiles < 0.8 * kPicture.width * kPicture.height / 64 && own_square.forgotten > 100,
+           text("no ring is lost at the edge of a tile, and %u of %u tiles are looked at; tiles that ask their own square alone (209) lose %u pixels", shown.tiles,
+                kPicture.width * kPicture.height / 64, own_square.forgotten));
     const Shown wrong_way = rings_over(map, 207);
     expect(wrong_way.rms > 0.5 * wrong_way.moved, text("shifted the wrong way (207): %.3f", wrong_way.rms));
-    expect(!rings_over(map, 208).no_island, "rings that show what lies beside the water (208)");
+    expect(rings_over(map, 208).island > 0, "rings that show what lies beside the water (208)");
     const Shown none = rings_over(map, 204);
     expect(none.dry_same, "rings that stand still leave the island alone, too");
     std::printf("%s\n", g_failures == 0 ? "rings ok" : "rings WRONG");

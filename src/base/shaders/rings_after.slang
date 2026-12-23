@@ -59,6 +59,10 @@ Water water_at(RingsFrame* f, float2 at)
     return w;
 }
 float2 middle_of(uint2 pixel, RingsFrame* f) { return (float2(pixel) + 0.5) / float2(f->view.size.xy); }
+// The middle of the pixel in which a place lies. The light is fetched from that
+// pixel, so it is also asked whether there is water: beside it, the G-buffer,
+// which may be smaller, can say something else.
+float2 middle_near(float2 at, RingsFrame* f) { return (floor(at * float2(f->view.size.xy)) + 0.5) / float2(f->view.size.xy); }
 float pixel_angle(RingsFrame* f) { return 2 * length(f->view.down.xyz) / float(f->view.size.y); }     // roughly
 
 uint add_to(uint* counter, uint amount)
@@ -132,11 +136,11 @@ bool find(RingsFrame* f, float2 own, Water here, float3 at, float3 towards, out 
         if (!(ahead > 0)) break;
         const float3 off = image / ahead - view.forward.xyz;
         const float2 across = float2(dot(off, view.right.xyz) / dot(view.right.xyz, view.right.xyz), dot(off, view.down.xyz) / dot(view.down.xyz, view.down.xyz));
-        float2 place = across * 0.5 + 0.5;
+        float2 place = middle_near(across * 0.5 + 0.5, f);
         Water there = water_at(f, place);
         // Beside the puddle, or behind something in front of it: then half as far.
         if (!any && !(there.exists && abs(there.height - here.height) < SAME_LEVEL) && f->rain.mistake != kRingsShowAnything) {
-            place = lerp(own, place, 0.5);
+            place = middle_near(lerp(own, place, 0.5), f);
             there = water_at(f, place);
         }
         const bool fits = there.exists && there.distance > 0 && abs(there.height - here.height) < SAME_LEVEL;

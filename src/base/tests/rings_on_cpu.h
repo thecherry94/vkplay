@@ -1,6 +1,5 @@
 // Rings over a finished picture on the CPU: rings_draw of base/rain.cpp with
-// the shaders translated to C++. Change both together. Picture and G-buffer
-// are of one size here.
+// the shaders translated to C++. Change both together.
 #pragma once
 
 #include "base/rain.h"
@@ -12,14 +11,14 @@ extern "C" void cs_rings_look(CpuGroups* groups, void* entry_parameters, void* g
 extern "C" void cs_rings_put(CpuGroups* groups, void* entry_parameters, void* globals);
 
 // distance: as MirrorDistance, in w. Returns the number of tiles with rings.
-inline uint32_t cpu_rings_draw(CpuGBuffer& gbuffer, CpuImage& picture, CpuImage& distance, const ViewRays& view, const RainData& rain)
+inline uint32_t cpu_rings_draw(CpuGBuffer& gbuffer, CpuImage& picture, CpuImage& distance, const ViewRays& view, const ViewRays& drawn, const RainData& rain)
 {
     if (!(rain.amount > 0)) return 0;
     const RingsMemory where = rings_memory({picture.width, picture.height});
     std::vector<glm::uvec4> memory(where.size / 16, glm::uvec4(0xffffffff));        // whoever reads what nobody has written shows it
     memory[0] = kNoRingsYet;
     const VkDeviceAddress start = reinterpret_cast<VkDeviceAddress>(memory.data());
-    const RingsFrame data = {.view = view, .drawn = view, .rain = rain, .work = start, .tiles = start + where.tiles, .kept = start + where.kept};
+    const RingsFrame data = {.view = view, .drawn = drawn, .rain = rain, .work = start, .tiles = start + where.tiles, .kept = start + where.kept};
     const RingsFrame* push = &data;
     struct {
         const void* push;

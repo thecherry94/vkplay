@@ -156,7 +156,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
-        if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, rain_.data(s.rain, clock, s.paths.mistake));
+        if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         if (s.streaks) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
     }
 

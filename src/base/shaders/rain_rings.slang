@@ -16,7 +16,7 @@ static const float WAVE = 0.034, BAND = 0.032;      // length of its waves; half
 static const float STEEP = 0.16;                    // slope of a fresh ring's waves
 public static const float kWaterRoughness = 0.1;    // smoother than this and level: water. kMirrorRoughness in mirrors.slang
 
-static const uint kRingsStand = 204, kRingsUnderRoofs = 205;     // deliberate mistakes
+static const uint kRingsStand = 204, kRingsUnderRoofs = 205, kRingsOfOwnSquare = 209;      // deliberate mistakes
 
 // book-begin: rings
 // One of the drops of a square, and how old its ring is. False: it has none now.
@@ -71,7 +71,7 @@ public float2 ring_slope(Rain r, float3 at)
 // its rings are coarse enough to be seen.
 public uint2 rings_near(Rain r, float2 low, float2 high, float height, out int2 first)
 {
-    const float reach = LIVES * SPREADS + BAND;
+    const float reach = r.mistake == kRingsOfOwnSquare ? 0 : LIVES * SPREADS + BAND;
     first = int2(floor((low - reach) / WATER_SQUARE));
     const int2 count = min(int2(floor((high + reach) / WATER_SQUARE)) - first + 1, 4);
     const float2 middle = (low + high) / 2, half = (high - low) / 2;
