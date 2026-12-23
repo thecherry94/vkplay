@@ -37,6 +37,8 @@
 //                           numbers depend on the frame alone and are the same in both films
 //     --swim-at-most S      fail if that last number is greater
 //     --mean <f.pfm>        writes the mean of the noisy pictures, of both films: what is no noise in them
+//     --film <folder>       writes those N pictures of both films, and what is needed to follow a wall through
+//                           them. tools/films/noise.py then tells how much of the noise an eye sees, and where
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -66,9 +68,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
@@ -81,6 +85,11 @@ ENTRY(cs_compose);
 #undef ENTRY
 
 namespace {
+
+// Deliberate mistakes (--set break=N) of --film.
+constexpr uint32_t kFilmOfTheStart = 292,       // distances of the first picture, not of the one in the middle
+                   kFilmStraightAhead = 293,    // distances along the viewing direction, not from the camera
+                   kFilmStandsStill = 294;      // nobody notes that the camera moves
 
 // Of the modules every shader here imports.
 struct ImportedGlobals {
@@ -193,6 +202,19 @@ public:
         }
         std::vector<glm::dvec3> out;
         for (const glm::vec4& p : sum.pixels) out.push_back(glm::dvec3(p) / static_cast<double>(p.a));
+        return out;
+    }
+
+    // Of what draw() has drawn last: metres from the camera, as tools/films/follow.py wants them.
+    std::vector<float> distances(uint32_t mistake) const
+    {
+        std::vector<float> out;
+        for (size_t i = 0; i < gbuffer_.depth.pixels.size(); ++i) {
+            const glm::vec2 at = (glm::vec2(i % extent_.width, i / extent_.width) + 0.5f) / glm::vec2(extent_.width, extent_.height) * 2.0f - 1.0f;
+            const glm::vec3 ray = glm::vec3(view_.forward) + at.x * glm::vec3(view_.right) + at.y * glm::vec3(view_.down);
+            const float depth = gbuffer_.depth.pixels[i].x;     // near plane / distance ahead; 0: sky
+            out.push_back(depth > 0 ? (mistake == kFilmStraightAhead ? 1 : glm::length(ray)) * view_.camera.w / depth : kSkyDistance);
+        }
         return out;
     }
 
@@ -466,6 +488,27 @@ private:
     std::vector<glm::dvec3> before_, blocks_before_;
 };
 
+// What --film writes besides the pictures: how they were made, where the camera was
+// in each, and how far away everything is in the middle one.
+bool write_film_notes(const std::filesystem::path& folder, const std::vector<CameraPose>& poses, uint32_t first, double exposure,
+                      const std::vector<float>& distances, VkExtent2D extent)
+{
+    char line[200];
+    std::snprintf(line, sizeof line, "fov %.9g\nexposure %.9g\n", static_cast<double>(poses[0].fov_y), exposure);
+    std::string text = line;
+    for (size_t i = 0; i < poses.size(); ++i) {
+        const CameraPose& p = poses[i];
+        std::snprintf(line, sizeof line, "%zu %.9g %.9g %.9g %.9g %.9g\n", first + i, static_cast<double>(p.position.x), static_cast<double>(p.position.y),
+                      static_cast<double>(p.position.z), static_cast<double>(p.yaw), static_cast<double>(p.pitch));
+        text += line;
+    }
+    std::ofstream file(folder / "film.txt", std::ios::binary);
+    file << text;
+    FloatImage image = {extent.width, extent.height, {}};
+    for (const float d : distances) image.rgb.insert(image.rgb.end(), {d, d, d});
+    return file.flush().good() && write_pfm(folder / "distance.pfm", image);
+}
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -501,7 +544,7 @@ int main(int argc, char** argv)
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0;
     double at_most = 0, mean_within = 0, swim_at_most = 0;
     bool exact = false;
-    std::string truth_file, out, out_before, environment_file, mask_file, mean_file;
+    std::string truth_file, out, out_before, environment_file, mask_file, mean_file, film;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         char name[32] = {}, end = 0;
@@ -521,6 +564,7 @@ int main(int argc, char** argv)
         else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--mean") mean_file = value;
+        else if (option == "--film") film = value;
         else if (option == "--swim-at-most") swim_at_most = std::atof(value.c_str());
         else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
@@ -532,6 +576,9 @@ int main(int argc, char** argv)
         else if (option == "--exact") exact = value == "1";
         else return usage("unknown option");
     }
+    if (!film.empty() && noisy == 0) return usage("--film writes the pictures that --noise looks at");
+    noisy = std::min(noisy, frames);
+    if (std::error_code failed; !film.empty() && !std::filesystem::create_directories(film, failed) && failed) return usage("no such folder can be made");
     static Scene scene;
     EnvironmentData environment;
     const bool night = set["night"] != 0 && environment_file.empty();
@@ -588,6 +635,8 @@ int main(int argc, char** argv)
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     Noise noise;
     std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
+    std::vector<CameraPose> film_poses;
+    std::vector<float> film_distances;
     CameraPose before = start;
     uint32_t since_cut = 0;
     for (uint32_t frame = 0; frame < frames; ++frame) {
@@ -609,6 +658,15 @@ int main(int argc, char** argv)
             mask[i] = mask[i] || (way > 0 && way < 50000 && glm::vec3(renderer.mirror_came.pixels[i]) != glm::vec3(0));
         }
         if (other) noise.add(renderer, *other, extent, set["exposure"], frame + noisy >= frames);
+        if (!film.empty() && frame + noisy >= frames) {
+            for (const auto& [name, drawn] : {std::pair("a", &renderer), std::pair("b", other.get())}) {
+                char file[32];
+                std::snprintf(file, sizeof file, "%s_%04u.pfm", name, frame);
+                if (!write((std::filesystem::path(film) / file).string(), light_of(*drawn, settings), extent, 0)) return 1;
+            }
+            if (film_poses.size() == (count("break") == kFilmOfTheStart ? 0 : noisy / 2)) film_distances = renderer.distances(count("break"));
+            film_poses.push_back(count("break") == kFilmStandsStill ? start : pose);
+        }
         before = pose;
     }
     const std::vector<glm::dvec3> picture = light_of(renderer, settings);
@@ -626,6 +684,7 @@ int main(int argc, char** argv)
                     std::sqrt(noise.swim / noise.changes));
     }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
+    if (!film.empty() && !write_film_notes(film, film_poses, frames - noisy, set["exposure"], film_distances, extent)) return 1;
     if (swim_at_most > 0) {
         const bool calm = noise.changes > 0 && std::sqrt(noise.swim / noise.changes) <= swim_at_most;
         std::printf("picture %s\n", calm ? "calm" : "RESTLESS");

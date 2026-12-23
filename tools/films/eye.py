@@ -91,11 +91,11 @@ def wave_heights(film):
 
 
 # book-begin: wrong-changes
-def wrong_changes(film, truth, in_view=True, lights=4):
+def wrong_changes(film, truth, in_view=True, lights=4, pixels_per_degree=None):
     """Both in cd/m2, frame by frame. A map: how visible the wrong changes are at each pixel.
     What was not in view all the time (follow.py) is left out."""
     frames, height, width = truth.shape
-    cycles = np.hypot(np.fft.fftfreq(height)[:, None], np.fft.rfftfreq(width)[None]).astype(np.float32) * PIXELS_PER_DEGREE
+    cycles = np.hypot(np.fft.fftfreq(height)[:, None], np.fft.rfftfreq(width)[None]).astype(np.float32) * (pixels_per_degree or PIXELS_PER_DEGREE)
     filtered = lambda spectrum, by: np.fft.irfft2(spectrum * by, s=(height, width))
 
     soft = np.exp(-2 * (np.pi * cycles * SURROUNDINGS_DEGREES) ** 2)
