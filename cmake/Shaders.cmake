@@ -41,6 +41,7 @@ endfunction()
 #
 # Each becomes `void <entry>(range, nullptr, globals)`; see tests/probe.h.
 # Only for shaders that need nothing but buffers read through addresses.
+# VKPLAY_CPU_DEFINES: -DNAME for what only the CPU gets.
 function(vkplay_shader_on_cpu target src)
     get_filename_component(name ${src} NAME_WE)
     get_filename_component(in ${src} ABSOLUTE)
@@ -51,7 +52,7 @@ function(vkplay_shader_on_cpu target src)
     endforeach()
     add_custom_command(
         OUTPUT ${out}
-        COMMAND ${SLANGC} ${in} -target cpp -matrix-layout-column-major ${entries}
+        COMMAND ${SLANGC} ${in} -target cpp -matrix-layout-column-major ${VKPLAY_CPU_DEFINES} ${entries}
                 -I ${CMAKE_SOURCE_DIR}/src/base/shaders -depfile ${out}.d -o ${out}
         DEPENDS ${in}
         DEPFILE ${out}.d
