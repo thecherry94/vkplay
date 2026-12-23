@@ -67,7 +67,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
                                           motion_vector(from_camera, where_it_was(from_camera, *drawing.motion, told), *drawing.motion));
-    moved_out[id.xy] = float4(came, 1);
+    moved_out[id.xy] = float4(came, hit.instance >= drawing.ways.first_moving ? 1 : 0);     // as model.slang: 1 = something that can move
     if (f->options.z == kBreakDrawOrder && hit.instance < drawing.ways.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
         moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
     }

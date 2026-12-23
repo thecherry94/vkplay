@@ -167,6 +167,6 @@ void cs_steam(uint3 id : SV_DispatchThreadID)
     if (through == 1) return;
     const float4 lit = hdr[pixel];
     light += lit.rgb * through;
-    hdr[pixel] = round_to_half(float4(select(light > 0, min(light, 65000), float3(0)), lit.a));
+    hdr[pixel] = round_to_half(float4(select(light > 0, min(light, 65000), float3(0)), lit.a * through));     // alpha as in fog.slang
 }
 // book-end: steam-mix

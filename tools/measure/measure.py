@@ -1,7 +1,7 @@
 """Compares versions of the real-time renderer: calm, late, right, fast.
 
     measure.py same --old <folder>          the court, with nothing that moves: is it the same bit for bit?
-    measure.py swim                         does noise crawl? nine views, camera at rest and walking
+    measure.py swim                         does noise crawl? ten views, camera at rest and walking
     measure.py shadow                       a shadow that glides over the street: how much of its change is missing?
     measure.py trails                       somebody's mirror image in a puddle: what is left of the old one?
     measure.py truth                        puddles against the reference: right, and as soft as they should be?
@@ -57,6 +57,7 @@ VIEWS = {
     "neonwalk": (WALKER, "-0.25,0.34,3.35,-4,-28", "move:0.01,0,0", ["time=2"]),
     "street": (WALKER, "0.1,1.15,4.9,0,-4", "move:0,0,-0.012", ["time=2"]),
     "shop": (WALKER, "-1.0,1.5,-2.9,-42,1", "turn:0.3", ["time=2"]),                # many lamps, glazed tiles
+    "bar": (WALKER, "0.75,1.45,0.2,48,-14", "", ["time=7", "time=-1@1"]),           # somebody walks by, as in `shadow`
     "wind": (EMPTY, "0.1,1.15,4.9,0,-4", "", []),                                   # the clock runs: lanterns sway
     "pool": (COURT, "0,0.75,3.3,0,-24", "move:0.02,0,0", ["exposure=1.4"]),
     "gallery": (COURT, "-4.3,1.6,-3.7,-125,-4", "turn:0.4", ["exposure=1.5"]),      # walls lit by small lamps

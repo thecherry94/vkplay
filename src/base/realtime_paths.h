@@ -64,6 +64,16 @@ struct LightSignals {
     // rgb: how far that surface has come by itself since then, in metres. The
     // image only exists where something can move; other pixels hold rubbish.
     GpuImage mirror_came;
+
+    // Shadows of moving things (RealtimeSettings::moving_shadows). diffuse_light and
+    // specular_light then hold what would arrive if these things were not there, and
+    // the first of these images what of it they take away, for base/moving_shadows.h.
+    // They exist only where something can move. Things that can move themselves, and what
+    // mirrors show, are left as they were.
+    // R16G16B16A16_SFLOAT, as the other.
+    GpuImage lost_light;        // rgb: of the diffuse and the specular light together, each as much as the material makes of it
+    GpuImage whole_light;       // rgb: what diffuse_light and specular_light hold, put together in the same way
+    GpuImage shadow_way;        // xy: where that shadow was a frame ago, in pixels from here; z: metres to the thing that casts it, or 0
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
 // book-end: signals
@@ -76,6 +86,7 @@ struct RealtimeSettings {
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
     uint32_t light_candidates = 4;  // points on lamps that the visible surface looks at before it sends a ray to one (light_list.h)
     uint32_t later_candidates = 1;  // the same for later surfaces; 0: lamps are found by chance
+    bool moving_shadows = false;    // keep the shadows of moving things apart, if anything can move
     float most_light = 0.0f;        // limit for the light a path brings; 0: none. Darkens, but spares the filter bright dots
     uint32_t seed = 0;
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
@@ -84,6 +95,8 @@ struct RealtimeSettings {
 
 // Told to the shader besides FastFeature: mirrors may show things that move.
 constexpr uint32_t kMirrorsMove = 4096;
+// And: shadows of moving things are kept apart.
+constexpr uint32_t kMovingShadows = 32768;
 
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
@@ -137,6 +150,7 @@ struct RealtimePaths {
     LightSignals signals;
     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
     bool soft_mirrors = false;             // this frame wants them
+    bool moving_shadows = false;           // this frame's signals hold them
     GpuImage sum;                          // 32-bit float; exists once it was asked for
     bool fresh = true;                     // the images have no layout yet
     uint32_t in_sum = 0;                   // pictures added up

@@ -39,9 +39,7 @@
 //     --mean <f.pfm>        writes the mean of the noisy pictures, of both films: what is no noise in them
 //     --late N              how much is missing in the last picture of a change of light over 15 frames? Against
 //                           N paths per pixel with the same random numbers then and now. The camera has to stand still
-//     --set moving_shadows=1    shadows of moving things apart from other light (moving_shadows.h); with
-//                           moving_frames, moving_passes, moving_limit, moving_softness. Not finished, and not in the renderer
-//     --set detector=1..4   with --late: what a perfect detector would bring (Detector in moving_shadows.h)
+//     --late-at-most P      fail if it is more than P per cent of all changes together
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
 // "Error" is the root mean square of stored 8-bit values after exposure
@@ -58,13 +56,14 @@
 #include "base/platform.h"
 #include "base/realtime_paths.h"
 #include "base/tests/denoiser_on_cpu.h"
-#include "scenes/model/cpu/moving_shadows.h"
 #include "base/tests/fog_on_cpu.h"
+#include "base/tests/moving_shadows_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "base/tests/rain_on_cpu.h"
 #include "base/tests/rings_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
 #include "scenes/model/cpu/cpu_scene.h"
+#include "scenes/model/cpu/late_light.h"
 
 #include <algorithm>
 #include <atomic>
@@ -106,15 +105,13 @@ struct Settings {
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
-    bool moving_shadows = false;
-    float moving_frames = 8, moving_limit = 0, moving_softness = 0.03f;
-    uint32_t moving_passes = 5;
+    MovingShadowSettings shadows;
 };
 
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data), &cpu_scene_)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), shadows_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data), &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -129,10 +126,10 @@ public:
         };
         const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
-        diffuse_light = specular_light = lost_diffuse = lost_specular = half;
+        diffuse_light = specular_light = lost_light = whole_light = shadow_way = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
-        sun_visibility = lost_reach = full;
+        sun_visibility = full;
         sum = full;
     }
 
@@ -148,51 +145,31 @@ public:
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
         draw_gbuffer(pose, before, since_cut, s);
+        ++drawn_;
         std::swap(mirror_place, past_mirror_place);
         std::swap(mirror_normals, past_mirror_normals);
         trace_all(since_cut, s);
         in_sum_ = s.add_up ? in_sum_ + 1 : 0;
-        // The denoiser gets the light that would be there without moving things in the way.
-        const bool apart = s.moving_shadows && s.denoise && !s.add_up;
-        if (apart) {
-            for (size_t i = 0; i < diffuse_light.pixels.size(); ++i) {
-                diffuse_light.pixels[i] += glm::vec4(glm::vec3(lost_diffuse.pixels[i]), 0);
-                specular_light.pixels[i] += glm::vec4(glm::vec3(lost_specular.pixels[i]), 0);
-            }
-        }
+        CpuDenoiser::Result r = {&diffuse_light, &specular_light, &sun_visibility, &diffuse_light};
         if (s.denoise && !s.add_up) {
-            const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
-                                                             .sun = &sun_visibility,
-                                                             .now = {.frame = drawn_++, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors,
-                                                                     .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
-                                                             .things_move = moves(),
-                                                             .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
-                                                             .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
-                                                             .mirror_came = &mirror_came}, s.denoiser);
-            if (apart) {
-                const SeenSurfaces seen(gbuffer_, view_, extent_);
-                std::vector<glm::vec3> share[2];
-                if (many_paths) {
-                    share[0] = known_share(many_paths->diffuse_light, many_paths->lost_diffuse, seen);
-                    share[1] = known_share(many_paths->specular_light, many_paths->lost_specular, seen);
-                } else {
-                    share[0] = share[1] = shadows_.share({&diffuse_light, &specular_light, &lost_diffuse, &lost_specular, &lost_reach, denoiser_.kept(), &seen, since_cut == 0},
-                                                         s.moving_frames, static_cast<int>(s.moving_passes), s.moving_limit, s.moving_softness);
-                }
-                for (size_t i = 0; i < share[0].size(); ++i) {
-                    r.diffuse->pixels[i] *= glm::vec4(1.0f - share[0][i], 1);
-                    if (mirror_place.pixels[i].w <= 0) r.specular->pixels[i] *= glm::vec4(1.0f - share[1][i], 1);
-                }
-            }
-            // View 17 shows a distance, which the filter's picture does not have (as in realtime_compose).
-            compose(*r.diffuse, s.view == 17 ? specular_light : *r.specular, *r.sun, *r.history, s);
-        } else {
-            compose(diffuse_light, specular_light, sun_visibility, diffuse_light, s);
+            r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light, .sun = &sun_visibility,
+                                   .now = {.frame = drawn_, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors,
+                                           .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
+                                   .things_move = moves(),
+                                   .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
+                                   .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
+                                   .mirror_came = &mirror_came}, s.denoiser);
         }
-        if (s.add_up || s.view != 0) return;
+        // View 17 shows a distance, which the filter's picture does not have (as in realtime_compose).
+        compose(*r.diffuse, s.view == 17 ? specular_light : *r.specular, *r.sun, *r.history, s);
+        if (s.add_up || (s.view != 0 && !s.shadows.show)) return;
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
+        if (s.paths.moving_shadows && moves()) {
+            shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .diffuse = r.diffuse, .specular = r.specular,
+                           .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0}}, hdr, s.shadows);
+        }
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
         falls.parts = (s.streaks ? kStreaks : 0) | (s.splashes ? kSplashes : 0);
@@ -212,7 +189,7 @@ public:
         s.view = 0;
         s.paths.most_light = 0;
         s.paths.mistake = 0;
-        s.paths.mirrors = false;
+        s.paths.mirrors = s.paths.moving_shadows = false;
         s.paths.features = 0;
         s.paths.seed = 77;
         const CpuImage emission = emission_;
@@ -228,12 +205,9 @@ public:
         return out;
     }
 
-    CpuDenoiser::Kept kept() { return denoiser_.kept(); }
     const CpuImage& depth() const { return gbuffer_.depth; }
-    const Renderer* many_paths = nullptr;       // knows the share that moving things take away
-    CpuImage lost_diffuse, lost_specular, lost_reach;       // see realtime_paths.slang
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, lost_light, whole_light, shadow_way;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
     uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
@@ -302,13 +276,13 @@ private:
         for (uint32_t i = 0; i < s.paths_per_pixel; ++i, s.paths.seed += 0x10001) {
             trace(frame, s);
             if (s.paths_per_pixel == 1) return;
-            const CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_diffuse, &lost_specular};
+            const CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_light, &whole_light};
             for (int k = 0; k < 4; ++k) {
                 sums[k].resize(images[k]->pixels.size());
                 for (size_t j = 0; j < sums[k].size(); ++j) sums[k][j] += images[k]->pixels[j];
             }
         }
-        CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_diffuse, &lost_specular};
+        CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_light, &whole_light};
         for (int k = 0; k < 4; ++k) {
             for (size_t j = 0; j < sums[k].size(); ++j) {
                 images[k]->pixels[j] = glm::vec4(glm::vec3(sums[k][j]) / static_cast<float>(s.paths_per_pixel), images[k]->pixels[j].a);
@@ -325,6 +299,7 @@ private:
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
+        if (s.moving_shadows && moves()) s.features |= kMovingShadows;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
@@ -347,23 +322,23 @@ private:
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_diffuse, *lost_specular, *lost_reach;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_light, *shadow_way, *whole_light, *moved;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_diffuse, &lost_specular, &lost_reach,
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
                          0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_light, &whole_light, &shadow_way}) image->store();
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
     {
-        frame_.show = {s.view, in_sum_, 0, 0};
+        frame_.show = {s.shadows.show ? 0 : s.view, in_sum_, 0, 0};
         struct {
             const RealtimeFrame* frame;
             uint32_t level;
@@ -394,9 +369,9 @@ private:
         bool rings_missing;
     } last_ = {};               // what draw() was asked for
     CpuImage mirror_levels_;
-    MovingShadows shadows_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
+    CpuMovingShadows shadows_;
     uint64_t drawn_ = 0;
     const Scene& objects_;      // shared by renderers, so none of them moves anything
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
@@ -445,7 +420,7 @@ bool write(const std::string& file, const std::vector<glm::dvec3>& light, VkExte
 std::vector<glm::dvec3> light_of(const Renderer& renderer, const Settings& settings)
 {
     std::vector<glm::dvec3> light;
-    for (const glm::vec4& c : settings.add_up ? renderer.sum.pixels : renderer.hdr.pixels) light.push_back(glm::dvec3(c) / static_cast<double>(c.a));
+    for (const glm::vec4& c : settings.add_up ? renderer.sum.pixels : renderer.hdr.pixels) light.push_back(glm::dvec3(c) / (settings.add_up ? static_cast<double>(c.a) : 1.0));
     return light;
 }
 
@@ -518,9 +493,10 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"moving_shadows", 0.0f}, {"moving_frames", 8.0f}, {"moving_passes", 5.0f}, {"moving_limit", 0.0f}, {"moving_softness", 0.03f}, {"detector", 0.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
+    const MovingShadowSettings m;
     const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
@@ -528,6 +504,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
+                {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
                 {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
@@ -536,7 +513,7 @@ int main(int argc, char** argv)
     VkExtent2D extent = {160, 90};
     CameraPath path;
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0, late_paths = 0;
-    double at_most = 0, mean_within = 0, swim_at_most = 0;
+    double at_most = 0, mean_within = 0, swim_at_most = 0, late_at_most = 0;
     bool exact = false;
     std::string truth_file, out, out_before, environment_file, mask_file, mean_file;
     for (int i = 3; i < argc; i += 2) {
@@ -559,6 +536,7 @@ int main(int argc, char** argv)
         else if (option == "--truth-file") truth_file = value;
         else if (option == "--mean") mean_file = value;
         else if (option == "--late") late_paths = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 4096));
+        else if (option == "--late-at-most") late_at_most = std::atof(value.c_str());
         else if (option == "--swim-at-most") swim_at_most = std::atof(value.c_str());
         else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
@@ -588,7 +566,7 @@ int main(int argc, char** argv)
     const Settings settings = {
         .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
-                  .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
+                  .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
                                             !scene.moving.objects.empty() && count("break") != kBreakNotPlaced,
                                             !scene.jobs.empty() && count("break") != kBreakUnbent)},
@@ -609,11 +587,7 @@ int main(int argc, char** argv)
         .paths_per_pixel = paths_per_pixel,
         .exact = exact,
         .view = count("view"),
-        .moving_shadows = set["moving_shadows"] != 0 || set["detector"] == 4,
-        .moving_frames = std::max(set["moving_frames"], 1.0f),
-        .moving_limit = set["moving_limit"],
-        .moving_softness = set["moving_softness"],
-        .moving_passes = std::min(count("moving_passes"), 6u),
+        .shadows = {.most_frames = count("moving_frames"), .passes = count("moving_passes"), .softness = set["moving_softness"], .show = set["view"] == 18, .mistake = count("break")},
     };
 
     const LightListData& lights = scene.lights;
@@ -633,12 +607,10 @@ int main(int argc, char** argv)
     // For --late: every picture that is asked for with many paths and the same random numbers.
     std::unique_ptr<Renderer> many;
     Settings many_settings = settings;
-    many_settings.denoise = false;
+    many_settings.denoise = many_settings.paths.moving_shadows = false;
     many_settings.paths.mistake = 61;       // kFrozenNoise
     many_settings.paths_per_pixel = late_paths;
     if (late_paths > 0) many = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
-    const Detector detector = static_cast<Detector>(std::min(count("detector"), 4u));
-    std::vector<glm::vec2> many_before, many_now;
     LateLight late;
     std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
     CameraPose before = start;
@@ -653,17 +625,9 @@ int main(int argc, char** argv)
         // Once for both renderers: a second time, nothing would have moved.
         const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
-        const bool compares = detector != Detector::None && detector != Detector::Share;
-        if (many && (compares || frame + 1 == frames || frame + 16 == frames)) {
+        if (many && (frame + 1 == frames || frame + 16 == frames)) {
             many->draw(pose, before, since_cut, clock, many_settings);
             if (frame + 16 == frames) late = {LateLight::means(light_of(*many, many_settings), extent), many->depth().pixels};
-            many_before = std::move(many_now);
-            many_now = brightness_around(many->diffuse_light, many->specular_light, many->depth(), extent);
-            if (compares && !many_before.empty()) {
-                tell_denoiser(renderer.kept(), detector, many_before, many_now);
-                if (other) tell_denoiser(other->kept(), detector, many_before, many_now);
-            }
-            if (detector == Detector::Share && frame + 1 == frames) renderer.many_paths = many.get();
         }
         if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
@@ -677,7 +641,7 @@ int main(int argc, char** argv)
         before = pose;
     }
     const std::vector<glm::dvec3> picture = light_of(renderer, settings);
-    if (many && !late.then.empty()) late.judge(picture, light_of(*many, many_settings), many->depth(), many->mirror_place, extent);
+    const double missing = many && !late.then.empty() ? late.judge(picture, light_of(*many, many_settings), many->depth(), many->mirror_place, extent) : 1;
     const glm::dvec3 mean = mean_of(picture);
     std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u rays cut off, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
@@ -692,6 +656,11 @@ int main(int argc, char** argv)
                     std::sqrt(noise.swim / noise.changes));
     }
     if (renderer.dropped + CpuImage::faults > 0) return 1;
+    if (late_at_most > 0) {
+        const bool in_time = 100 * missing <= late_at_most;
+        std::printf("light %s: %.0f %% of all changes are missing\n", in_time ? "in time" : "LATE", 100 * missing);
+        if (!in_time) return 1;
+    }
     if (swim_at_most > 0) {
         const bool calm = noise.changes > 0 && std::sqrt(noise.swim / noise.changes) <= swim_at_most;
         std::printf("picture %s\n", calm ? "calm" : "RESTLESS");
