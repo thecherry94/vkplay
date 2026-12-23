@@ -285,7 +285,7 @@ private:
     // Which of the two when it rains: --set streaks, rings. 2: rings always as
     // a matter of the surfaces, as the reference has them.
     int rings_ = 1;
-    bool streaks_ = true;
+    bool streaks_ = true, splashes_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -924,7 +924,8 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
     const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
-    const RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0);
     if (rings_after()) {
         const MirrorDistance distance = kind_ == UpscalerKind::RayReconstruction
                                             ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
@@ -934,7 +935,7 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
             rings_ = 0;
         }
     }
-    if (streaks_) {
+    if (rain.parts != 0) {
         rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain);
     }
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
@@ -1016,7 +1017,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && (streaks_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
+    if (rains() && (streaks_ || splashes_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -1435,6 +1436,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "rings") rings_ = whole(value, 0, 2);
     else if (name == "wet") wet_ = value >= 0.0f ? std::min(value, 1.0f) : -1.0f;
     else if (name == "streaks") streaks_ = value != 0.0f;
+    else if (name == "splashes") splashes_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;

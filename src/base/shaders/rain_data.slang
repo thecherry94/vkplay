@@ -14,7 +14,7 @@ public struct Rain {
     public float amount;        // 0: none, 1: heavy
     public float clock;         // seconds; starts again after 256
     public uint mistake;
-    public uint unused;
+    public uint parts;          // of what falls: 1 streaks, 2 splashes (rain.slang)
     public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
     public float per_metre;     // squares per metre
     public float wet;           // surfaces that rain reaches: 0: dry, 1: soaked (wet.slang)
@@ -29,6 +29,15 @@ public bool open_to_sky(Rain r, float3 at)
     if (!(all(place >= 0) && all(place < float2(r.size)))) return false;
     const uint2 square = min(uint2(place), r.size - 1);
     return at.y > r.squares[square.y * r.size.x + square.x].height - 0.03;
+}
+
+// How high the highest thing is there; far below everything if there is none.
+public float highest_at(Rain r, float2 at)
+{
+    const float2 place = (at - r.corner) * r.per_metre;
+    if (!(all(place >= 0) && all(place < float2(r.size)))) return -1e9;
+    const uint2 square = min(uint2(place), r.size - 1);
+    return r.squares[square.y * r.size.x + square.x].height;
 }
 
 // Three random numbers from 0 to 1 for a square of the ground and a number,

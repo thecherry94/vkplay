@@ -95,7 +95,7 @@ struct Settings {
     std::vector<Plume> plumes;
     float rain = 0, wet = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
-    bool streaks = true;
+    bool streaks = true, splashes = true;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -162,7 +162,9 @@ public:
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
-        if (s.streaks) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
+        RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
+        falls.parts = (s.streaks ? kStreaks : 0) | (s.splashes ? kSplashes : 0);
+        if (falls.parts != 0) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, falls);
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -489,7 +491,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -562,6 +564,7 @@ int main(int argc, char** argv)
         .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
         .rings = count("rings"),
         .streaks = set["streaks"] != 0,
+        .splashes = set["splashes"] != 0,
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,

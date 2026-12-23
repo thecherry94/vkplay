@@ -17,6 +17,7 @@ RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, do
 constexpr uint32_t kMaxRainCells = 16384;   // of light
 constexpr uint32_t kRainCellsPerFrame = 2048, kRainTries = 2;   // TRIES in rain.slang; up to three rays each
 constexpr uint32_t kRainDirections = 4096, kRainRows = 60;      // DIRECTIONS and MOST_SQUARES in rain.slang; 16 bytes each
+constexpr uint32_t kRainSplashes = 6;       // MOST_SPLASHES; likewise
 constexpr uint32_t kRainMemory = 64;        // turns of a cell in the mean of its light
 
 // Must match RainFrame in shaders/rain.slang.
@@ -30,7 +31,7 @@ struct RainFrame {
     PathEnvironment environment;
     LightListRef lights;
     RainData rain;
-    VkDeviceAddress rows = 0, unused = 0;
+    VkDeviceAddress rows = 0, splashes = 0; // of all directions, one after the other
 };
 
 // The grid of light over the ground that the map knows: cubes, as small as
