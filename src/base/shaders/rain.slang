@@ -8,11 +8,13 @@
 //                  and which rows a line of sight passes does not depend on how
 //                  high it looks. So this is found out once for all pixels
 //                  above each other.
-//                  Also which splashes: where drops have just landed.
+//                  Also which splashes: where drops have just landed. And the
+//                  strings of drops that fall from edges (drips.slang).
 //   cs_rain        for every pixel of the output the drops its line of sight
 //                  passes. No particles and no memory: where a drop is follows
 //                  from its square and from the clock.
 import air_light;
+import drips;
 import environment;
 import gbuffer;
 import half_float;
@@ -48,6 +50,9 @@ struct RainFrame {
     Rain rain;
     Row* rows;                  // MOST_SQUARES for each direction, the closest first
     Splash* splashes;           // MOST_SPLASHES for each direction
+    Drip* drips;                // of this frame, the closest first
+    uint* drip_sectors;         // where the numbers of each sector of the compass begin, and behind that the numbers
+    uint* drip_rows;            // MOST_DRIPS for each direction: how many, then their numbers
 };
 struct Push {
     RainFrame* frame;
@@ -75,8 +80,12 @@ static const float2 LEANS = float2(0.045, -0.02);   // with the wind: metres per
 
 // Splashes: a drop breaks into SPRAY droplets that fly up and outwards. In
 // metres and seconds; none is in the air for longer than LANDED.
-static const uint MOST_SPLASHES = 6, SPRAY = 7;         // kRainSplashes
+static const uint MOST_SPLASHES = 10, SPRAY = 7;         // kRainSplashes
 static const float SPLASH_TO = 8, DROPLET = 0.003, REACHES = 0.11, LANDED = 0.26, GRAVITY = 9.81;
+
+static const uint MOST_DRIPS = 16;       // four times kDripRows; one of them says how many
+static const uint SECTORS = 256;        // kDripSectors
+static const float DRIPS_TO = 14;       // kDripsSeenTo
 
 // Deliberate mistakes (--set break=N): falls through roofs; stands still;
 // streaks as bright however thin they are; seen through walls.
@@ -193,7 +202,11 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
         }
     }
     f->rows[first].count = count;
-    if ((f->rain.parts & 2) != 0) splashes_along(f, id.x, o, d);
+    uint splashes = 0;
+    if ((f->rain.parts & 2) != 0) splashes_along(f, id.x, o, d, splashes);
+    if ((f->rain.parts & 4) != 0) drips_along(f, id.x, d, splashes);
+    if (splashes == 0) f->splashes[id.x * MOST_SPLASHES].bits = 0;
+    else f->splashes[id.x * MOST_SPLASHES].bits |= splashes << 24;
 }
 // book-end: rain-rows
 
@@ -213,14 +226,24 @@ bool in_sight(RainFrame* f, float3 from_camera)
     return stored > 0 && abs(view.camera.w / stored - ahead) < 0.05 + 0.04 * ahead;
 }
 
+void note_splash(RainFrame* f, uint direction, float2 d, float3 at, float seconds, uint own, inout uint count)
+{
+    const float3 there = at - f->view.camera.xyz;
+    const float2 line = upright(there);
+    const float ahead = dot(line, d), sideways = abs(line.x * d.y - line.y * d.x);
+    if (count >= MOST_SPLASHES || !(ahead > 0 && ahead < SPLASH_TO && sideways < REACHES + ahead * 4.0 / DIRECTIONS) || !in_sight(f, there)) return;
+    const uint slot = direction * MOST_SPLASHES + count;
+    f->splashes[slot].from_camera = there;
+    f->splashes[slot].bits = min(uint(seconds * 65536), 65535) | own << 16;
+    ++count;
+}
+
 // The drops that have just landed near a direction: the same that make rings
 // (rain_rings.slang), on whatever is highest there. A line of sight crosses a
 // column of squares in one or two of them; with what reaches in from beside it
 // and the slant of the rain, three are enough.
-void splashes_along(RainFrame* f, uint direction, float2 o, float2 d)
+void splashes_along(RainFrame* f, uint direction, float2 o, float2 d, inout uint count)
 {
-    const uint first = direction * MOST_SPLASHES;
-    uint count = 0;
     const bool by_x = abs(d.x) >= abs(d.y);
     const float slope = by_x ? d.y / d.x : d.x / d.y;
     const float2 from = o / WATER_SQUARE;
@@ -238,18 +261,34 @@ void splashes_along(RainFrame* f, uint direction, float2 o, float2 d)
                 uint own;
                 if (count >= MOST_SPLASHES || !drop_landed(f->rain, square, which, middle, seconds, own) || seconds >= LANDED) continue;
                 const float height = highest_at(f->rain, middle);
-                const float3 there = float3(middle.x, height, middle.y) - f->view.camera.xyz;
-                const float2 line = upright(there);
-                const float ahead = dot(line, d), sideways = abs(line.x * d.y - line.y * d.x);
-                if (!(ahead > 0 && ahead < SPLASH_TO && sideways < REACHES + ahead * 4.0 / DIRECTIONS) || !in_sight(f, there)) continue;
-                f->splashes[first + count].from_camera = there;
-                f->splashes[first + count].bits = min(uint(seconds * 65536), 65535) | own << 16;
-                ++count;
+                note_splash(f, direction, d, float3(middle.x, height, middle.y), seconds, own, count);
             }
         }
     }
-    if (count == 0) f->splashes[first].bits = 0;
-    else f->splashes[first].bits |= count << 24;
+}
+
+// What falls from edges: which strings a direction passes, and their splashes.
+void drips_along(RainFrame* f, uint direction, float2 d, inout uint splashes)
+{
+    const uint first = direction * MOST_DRIPS;
+    const float3 eye = f->view.camera.xyz;
+    const float opens = 4.0 / DIRECTIONS, wide = pixel_angle(f);
+    uint count = 0;
+    const uint sector = direction / (DIRECTIONS / SECTORS), from = f->drip_sectors[sector], to = min(f->drip_sectors[sector + 1], from + 512);
+    for (uint k = from; k < to; ++k) {
+        const uint number = f->drip_sectors[SECTORS + 1 + k];
+        const Drip drip = f->drips[number];
+        const float2 line = drip.from.xz - eye.xz;          // these fall straight down, whatever the wind
+        const float ahead = dot(line, d), beside = abs(line.x * d.y - line.y * d.x);
+        if (ahead > 0 && beside < max(wide * ahead, 1.2 * DRIP) + opens * ahead && count + 1 < MOST_DRIPS) f->drip_rows[first + ++count] = number;
+        if (ahead > SPLASH_TO + 0.5 || beside > 2 * REACHES + opens * ahead) continue;
+        for (uint before = 0; before < LANDING; ++before) {
+            float seconds;
+            uint own;
+            if (drip_landed(f->rain, drip, before, LANDED, seconds, own)) note_splash(f, direction, d, float3(drip.from.x, drip.lands, drip.from.z), seconds, own, splashes);
+        }
+    }
+    f->drip_rows[first] = count;
 }
 
 // How much of the pixel the droplets hide that fly there now.
@@ -308,6 +347,22 @@ float streak(RainFrame* f, Row row, float3 origin, float3 way, float2 d, float p
 }
 // book-end: streak
 
+// book-begin: string
+// The same for a string of drops that fall from an edge.
+float string_of_drops(RainFrame* f, Drip d, float3 origin, float3 way, float pixel, float seen, out float distance)
+{
+    const float2 line = d.from.xz - origin.xz;
+    distance = dot(line, way.xz) / dot(way.xz, way.xz);
+    if (!(distance > 0.2 && distance < seen)) return 0;
+    const float miss = length(distance * way.xz - line);
+    if (miss >= max(pixel * distance, 1.2 * DRIP)) return 0;
+    float drop;
+    const float share = drip_at(f->rain, d, origin.y + distance * way.y, drop);
+    const float width = max(pixel * distance, drop), beyond = distance / DRIPS_TO;
+    return miss < width ? HIDES * share * (drop / width) * (1 - miss / width) * smoothstep(0.2, 0.8, distance) * (1 - beyond * beyond) : 0;
+}
+// book-end: string
+
 // book-begin: rain-mix
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -322,7 +377,7 @@ void cs_rain(uint3 id : SV_DispatchThreadID)
     const float2 d = upright(way);
     if (!(dot(d, d) > 1e-8)) return;                                        // straight up or down: no streaks to be seen
     const float stored = stored_depth.Load(int3(int2(pixel * depths / size), 0));
-    const float surface = stored > 0 && f->rain.mistake != kRainThroughWalls ? metres * f->view.camera.w / stored : TO, seen = min(surface, TO);
+    const float surface = stored > 0 && f->rain.mistake != kRainThroughWalls ? metres * f->view.camera.w / stored : TO, seen = min(surface, TO), seen_drips = min(surface, DRIPS_TO);
 
     const uint direction = min(uint(compass(d) * (DIRECTIONS / 4)), DIRECTIONS - 1);
     const uint first = direction * MOST_SQUARES, count = min(f->rows[first].count, MOST_SQUARES);
@@ -337,7 +392,18 @@ void cs_rain(uint3 id : SV_DispatchThreadID)
             through *= 1 - hides;
         }
     }
-    if ((f->rain.parts & 2) != 0) {
+    if ((f->rain.parts & 4) != 0 && dot(way.xz, way.xz) > 1e-8) {
+        const uint first_drip = min(uint(compass(way.xz) * (DIRECTIONS / 4)), DIRECTIONS - 1) * MOST_DRIPS, drips = min(f->drip_rows[first_drip], MOST_DRIPS - 1);
+        for (uint i = 1; i <= drips; ++i) {
+            float distance;
+            const float hides = string_of_drops(f, f->drips[f->drip_rows[first_drip + i]], origin, way, wide, seen_drips, distance);
+            if (hides > 0) {
+                light += through * hides * SHINES * light_at(f, origin + distance * way);
+                through *= 1 - hides;
+            }
+        }
+    }
+    if ((f->rain.parts & 6) != 0) {
         const uint first_splash = direction * MOST_SPLASHES, splashes = min(f->splashes[first_splash].bits >> 24, MOST_SPLASHES);
         for (uint k = 0; k < splashes; ++k) {
             float distance;

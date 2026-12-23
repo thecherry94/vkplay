@@ -64,5 +64,7 @@ The number is the sum of the features, as in the log. In the Linux container sla
 Its options are at its top.
 `glass.py` does the same for thin glass: soundness from harmless to demanding, stills, and the lane with panes beside the lane without.
 
+`water.py` does it for drops on window panes and water that drips from edges: soundness, and each part on and off in turns.
+
 Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures, and `--late N` what `shadow` asks; see the top of its source.
 `tools/films` compares films with the reference frame by frame; use it for changes of the paths themselves.

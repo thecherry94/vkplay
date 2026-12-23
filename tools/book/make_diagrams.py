@@ -1708,6 +1708,113 @@ def shadow_way():
     return d
 
 
+def through_drop(lean, way):
+    """A direction (towards the pane, along it) after the round side of a drop that
+    leans by `lean`, and after the flat one; None: it does not get out
+    (through_drop in pane_drops.slang)."""
+    def bend(way, normal, into):
+        cosine = -(way[0] * normal[0] + way[1] * normal[1])
+        k = 1 - (1 - cosine * cosine) / (into * into)
+        if cosine <= 0 or k <= 0:
+            return None
+        return tuple(w / into + (cosine / into - math.sqrt(k)) * n for w, n in zip(way, normal))
+    inside = bend(way, (-math.sqrt(1 - lean * lean), lean), 1.333)
+    return inside, inside and bend(inside, (-1.0, 0.0), 1 / 1.333)
+
+
+def stays_inside(slant):
+    """The share of a drop in which light that comes at a slant does not get out through the flat side."""
+    inside = count = 0
+    for i in range(-50, 51):
+        for j in range(-50, 51):
+            x, y = 0.92 * i / 50, 0.92 * j / 50
+            if i * i + j * j >= 2500:
+                continue
+            count += 1
+            round_side, way = (x, y, math.sqrt(1 - x * x - y * y)), (math.sin(slant), 0.0, -math.cos(slant))
+            cosine = -sum(a * b for a, b in zip(round_side, way))
+            if cosine <= 0:                 # the far side, turned away
+                continue
+            turned = cosine / 1.333 - math.sqrt(1 - (1 - cosine * cosine) / 1.333 ** 2)
+            bent = [w / 1.333 + turned * n for w, n in zip(way, round_side)]
+            inside += 1.333 * math.hypot(bent[0], bent[1]) >= 1
+    return inside / count
+
+
+def drop_lens():
+    """Level lines of sight through a drop on a pane, cut open: its surface is a
+    piece of a ball, and at its rim it leans by a sine of 0.92."""
+    d = Drawing(250)
+    middle, radius, flat = 125.0, 74.0, 170.0
+    ball = radius / 0.92
+    centre = flat + ball * math.sqrt(1 - 0.92 ** 2)
+    front = lambda y: centre - math.sqrt(ball * ball - y * y)
+    rim = [(front(y), middle + y) for y in [radius * k / 40 for k in range(-40, 41)]]
+    d.path([*rim], "wash view", True)
+    d.path(rim, "line view")
+    d.box(flat, 8, 12, 234, "wash")
+    d.line(flat, 8, flat, 242, "line thin quiet")
+    d.line(flat + 12, 8, flat + 12, 242, "line thin quiet")
+    for share in (-0.95, -0.66, -0.36, 0.36, 0.66, 0.95):
+        y = share * radius
+        inside, out = through_drop(0.92 * share, (1.0, 0.0))
+        start = (front(y), middle + y)
+        d.line(40, start[1], *start, "line light")
+        steps = (flat - start[0]) / inside[0]
+        back = (flat, start[1] + steps * inside[1])
+        d.line(*start, *back, "line light")
+        if out is None:
+            d.dot(*back, 4, "solid quiet")
+            continue
+        far = (WIDTH - 24 - flat - 12) / out[0]
+        d.arrow(flat + 12, back[1], flat + 12 + far * out[0], back[1] + far * out[1], "light", "line", 7) if abs(back[1] + far * out[1] - middle) < 112 else d.line(
+            flat + 12, back[1], flat + 12 + 105 * out[0] / abs(out[1]) * 1.0, back[1] + 105 * math.copysign(1, out[1]), "line light")
+    d.text(8, middle + 5, "eye", "light")
+    d.text(flat - 34, 24, "drop", "view end")
+    d.text(flat + 20, 24, "glass", "small quiet")
+    d.text(WIDTH - 6, 236, "the room", "small quiet end")
+    crossing = []
+    for share in (0.1, 0.36, 0.66):
+        inside, out = through_drop(0.92 * share, (1.0, 0.0))
+        y = share * radius
+        back = y + (flat - front(y)) / inside[0] * inside[1]
+        crossing.append(round(-back / (out[1] / out[0]) / radius, 1))
+        FACTS[f"drop-lens: seen {share} from the middle to the rim, the line of sight turns by, degrees"] = round(math.degrees(math.atan2(-out[1], out[0])), 1)
+    FACTS["drop-lens: lines cross behind the glass at, in radii of the drop"] = crossing
+    inside, out = through_drop(0.92 * 0.999, (1.0, 0.0))
+    FACTS["drop-lens: at the very rim light gets out as well, turned by, degrees"] = round(math.degrees(math.atan2(-out[1], out[0])))
+    for slant in (30, 45, 60):
+        FACTS[f"drop-lens: seen at {slant} degrees, light stays inside in this share of the drop, percent"] = round(100 * stays_inside(math.radians(slant)))
+    return d
+
+
+def drip_times():
+    """A string of drops: the height of each over time, and what a pixel asks
+    that looks past it at one height (drip_at in drips.slang)."""
+    d = Drawing(276)
+    c = Chart(d, 52, 26, 366, 204, (0, 1.2), (0, 2.65))
+    c.axes((0, 0.4, 0.8, 1.2), (0, 1, 2), lambda v: f"{v:g} s", lambda v: f"{v:g} m")
+    top, now, at = 2.65, 0.95, 1.2
+    falls = math.sqrt(2 * (top - at) / 9.81)
+    starts = [-0.62, -0.49, -0.335, -0.22, -0.06, 0.07, 0.18, 0.33, 0.407, 0.60, 0.73, 0.88, 1.0, 1.11]
+    for start in starts:
+        points = [(start + t / 100, top - 4.905 * (t / 100) ** 2) for t in range(0, 74) if 0 <= start + t / 100 <= 1.2 and top - 4.905 * (t / 100) ** 2 >= 0]
+        if len(points) > 1:
+            d.path([(c.x(a), c.y(b)) for a, b in points], "line view" if abs(start + falls - now) < 0.02 else "line thin quiet")
+    d.line(c.x(0), c.y(at), c.x(1.2), c.y(at), "line dash light")
+    d.line(c.x(now), c.y(0), c.x(now), c.y(top), "line dash normal")
+    d.dot(c.x(now), c.y(at), 5, "solid light")
+    d.dot(c.x(now - falls), c.y(top), 5, "solid view")
+    d.text(c.x(0) + 6, c.y(at) - 7, "the height at which a pixel looks", "small light")
+    d.text(c.x(now), 14, "now", "normal middle")
+    d.text(c.x(now - falls), 14, "let go", "view middle")
+    d.arrow(c.x(now), c.y(0) - 9, c.x(now - falls), c.y(0) - 9, "view", "line", 8)
+    d.text((c.x(now) + c.x(now - falls)) / 2, c.y(0) - 17, f"{falls:.2f} s", "small view middle")
+    FACTS["drip-times: to fall from 2.65 to 1.2 m takes, s"] = round(falls, 2)
+    FACTS["drip-times: to the ground, s; speed there, m/s"] = (round(math.sqrt(2 * top / 9.81), 2), round(math.sqrt(2 * top * 9.81), 1))
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1718,7 +1825,8 @@ DIAGRAMS = {
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend,
-    "shadow-split": shadow_split, "shadow-way": shadow_way}
+    "shadow-split": shadow_split, "shadow-way": shadow_way,
+    "drop-lens": drop_lens, "drip-times": drip_times}
 
 
 def all_diagrams():

@@ -31,7 +31,7 @@ LIMIT = 90                                                  # seconds for one st
 RR = ["renderer=2", "upscaler=3", "quality=1"]              # Ray Reconstruction
 OWN = ["renderer=2", "upscaler=1", "scale=0.667"]           # our denoiser and our upscaler
 SHOW = ["exposure=1.5", "bloom=0.05", "fog=0.04", "fog_height=6", "steam=1"]
-STILL_AIR = ["rings=0", "streaks=0", "splashes=0"]          # what falls has no truth to be compared with
+STILL_AIR = ["rings=0", "streaks=0", "splashes=0", "drips=0", "pane_drops=0"]     # what falls has no truth to be compared with
 LANE, LOW = "0.1,1.15,4.9,0,-4", "0.05,0.6,3.35,8,-22"      # down the lane; close over its large puddle
 COURT = "4.2,1.65,3.75,50,-3"
 PASSES = ("gbuffer", "guides", "paths", "denoise", "compose", "upscale", "rings", "rain", "frame")

@@ -6,6 +6,7 @@
 #include "base/model_data.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -37,14 +38,17 @@ constexpr float kFarthest = 1.5f, kStepEnds = 0.4f;     // metres
 // what a skin bends (somebody who walks through) does not count, nor do parts
 // with holes, like leaves.
 RainMap rain_map_build(const ModelData& data, uint32_t mistake = 0);
+// The triangles it is made from, in the world.
+std::vector<std::array<glm::vec3, 3>> rain_triangles(const ModelData& data);
 // A deliberate mistake (--set break=230): walls keep nothing out, there are only roofs.
 constexpr uint32_t kBreakNoWalls = 230;
 
 // Whether a drop is still falling at this place, or has met something above it.
 bool open_to_sky(const RainMap& map, glm::vec3 at);
 // How far gusts carry rain in under a roof, after a fall of so many metres.
-inline float rain_reach(float falls) { return 0.1f + 0.12f * std::clamp(falls, 0.0f, 8.0f); }
+constexpr float kGusts = 0.12f;         // metres sideways per metre that it falls
+inline float rain_reach(float falls, float gusts = kGusts) { return 0.1f + gusts * std::clamp(falls, 0.0f, 8.0f); }
 // How much of the rain gets to a place under the roof of a square, with the
 // gusts: 1 as in the open, 0 none. As blown_in in shaders/wet.slang, where noise
 // shifts the border by up to half of its distance, inwards at -0.5.
-float rain_blown_in(const RainSquare& square, float y, float shift = 0);
+float rain_blown_in(const RainSquare& square, float y, float shift = 0, float gusts = kGusts);

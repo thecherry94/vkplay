@@ -111,8 +111,7 @@ void find_neighbours(RainMap& map)
 
 }   // namespace
 
-// book-begin: rain-map
-RainMap rain_map_build(const ModelData& data, uint32_t mistake)
+std::vector<RainTriangle> rain_triangles(const ModelData& data)
 {
     std::vector<bool> bends(data.instances.size());
     for (const NodeData& node : data.nodes) {
@@ -120,7 +119,6 @@ RainMap rain_map_build(const ModelData& data, uint32_t mistake)
         for (uint32_t i = 0; i < data.meshes[node.mesh].primitive_count; ++i) bends[node.first_instance + i] = true;
     }
     std::vector<RainTriangle> triangles;
-    glm::vec2 lo(1e30f), hi(-1e30f);
     for (size_t number = 0; number < data.instances.size(); ++number) {
         const Instance& instance = data.instances[number];
         const Primitive& part = data.primitives[instance.primitive];
@@ -130,12 +128,21 @@ RainMap rain_map_build(const ModelData& data, uint32_t mistake)
             for (uint32_t k = 0; k < 3; ++k) {
                 p[k] = instance.world * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1.0f);
             }
-            if (!plain(p[0]) || !plain(p[1]) || !plain(p[2])) continue;
-            triangles.push_back(p);
-            for (const glm::vec3& v : p) {
-                lo = glm::min(lo, glm::vec2(v.x, v.z));
-                hi = glm::max(hi, glm::vec2(v.x, v.z));
-            }
+            if (plain(p[0]) && plain(p[1]) && plain(p[2])) triangles.push_back(p);
+        }
+    }
+    return triangles;
+}
+
+// book-begin: rain-map
+RainMap rain_map_build(const ModelData& data, uint32_t mistake)
+{
+    const std::vector<RainTriangle> triangles = rain_triangles(data);
+    glm::vec2 lo(1e30f), hi(-1e30f);
+    for (const RainTriangle& p : triangles) {
+        for (const glm::vec3& v : p) {
+            lo = glm::min(lo, glm::vec2(v.x, v.z));
+            hi = glm::max(hi, glm::vec2(v.x, v.z));
         }
     }
     if (!(lo.x <= hi.x) || !(glm::length(hi - lo) < 1e6f)) return {};
@@ -165,11 +172,11 @@ bool open_to_sky(const RainMap& map, glm::vec3 at)
     return at.y > map.squares[static_cast<size_t>(place.y) * map.size.x + static_cast<size_t>(place.x)].height - 0.03f;
 }
 
-float rain_blown_in(const RainSquare& square, float y, float shift)
+float rain_blown_in(const RainSquare& square, float y, float shift, float gusts)
 {
     const float lid = square.height - static_cast<float>(square.lid & (kIndoors - 1)) * kLayer;
     if (y < lid && (square.lid & kIndoors) != 0) return 0;
-    const float reach = rain_reach((y < lid ? lid : square.height) - y), share = static_cast<float>(square.shelter) / 65535.0f * kFarthest / reach + shift;
+    const float reach = rain_reach((y < lid ? lid : square.height) - y, gusts), share = static_cast<float>(square.shelter) / 65535.0f * kFarthest / reach + shift;
     const float x = std::clamp((share - 0.3f) / 0.7f, 0.0f, 1.0f);
     return 1 - x * x * (3 - 2 * x);
 }

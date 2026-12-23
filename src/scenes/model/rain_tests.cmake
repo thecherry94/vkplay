@@ -55,7 +55,7 @@ foreach(way rain dry break_204)
         --set samples=16 --set bounces=4 ${settings})
     set_tests_properties(rings_cpu_reference_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
 endforeach()
-add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --set rt_sum=1 --exact 1
+add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --exact 1
     --frames 16 --out ${TEST_OUT}/rings_cpu_realtime.pfm)
 set_tests_properties(rings_cpu_realtime PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
 add_test(NAME rings_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/rings_cpu_realtime.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.005)
@@ -67,7 +67,7 @@ endforeach()
 # While the rings spread, with our filter and its soft mirrors. As a matter of
 # the surfaces (rings=2): as sharp as in the reference, not taken apart by
 # neighbours who look elsewhere (206).
-set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set splashes=0 --set rain=1)
+set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set splashes=0 --set drips=0 --set rain=1)
 foreach(way right break_206)
     set(settings "")
     if(way STREQUAL "break_206")
@@ -102,7 +102,7 @@ set_tests_properties(rings_cpu_leave_no_trail PROPERTIES FIXTURES_REQUIRED rings
 vkplay_run_test(rings_gpu_reference CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=1 ${rings_view} --set samples=16
     --set bounces=4 --set rain=1 --screenshot ${TEST_OUT}/rings_gpu_reference.pfm)
 vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_view} --set rain=1
-    --set streaks=0 --set splashes=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
+    --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
 foreach(who reference realtime)
     set_tests_properties(rings_gpu_${who} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_gpu)
     add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.01)
@@ -110,7 +110,7 @@ foreach(who reference realtime)
 endforeach()
 
 # Rings over the finished picture, as on the CPU, and with an upscaler.
-set(rings_later ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --frames 9)
+set(rings_later ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --set drips=0 --frames 9)
 add_test(NAME rings_cpu_after COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_later} --out ${TEST_OUT}/rings_cpu_after.pfm)
 set_tests_properties(rings_cpu_after PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP rings_after)
 vkplay_run_test(rings_gpu_after CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_later} --screenshot ${TEST_OUT}/rings_gpu_after.pfm)
@@ -126,6 +126,42 @@ endforeach()
 # While the rings spread, the reference cannot add anything up. It says so.
 vkplay_run_test(rings_gpu_running CODE 0 REGEX "rings spread, so the reference starts again" ARGS --model ${rings_pond} --camera ${rings_pose} --validate
     --size 320x320 --set renderer=1 --set samples=4 --set rain=1 --set rings=1 --screenshot ${TEST_OUT}/rings_gpu_running.png)
+
+# Drops on a pane close by, and strings of drops from the edge of a roof. The tests
+# pane_drops_on_cpu, drips and rain_on_cpu ask for each of them. Here: is it the same
+# picture on the GPU, and another one without them, or with a deliberate mistake
+# (nothing washes small drops away, 303; drops do not get faster, 312)?
+set(water_pane_drops ${REFERENCE_MODELS}/glass.gltf -0.5,0.65,0.62,8,-3 303)
+set(water_drips ${rain_yard} ${rain_pose} 312)
+set(water_view --size 320x320 --frames 4 --set time=3 --set rain=1 --set streaks=0 --set splashes=0 --set sun_size=0.53)
+foreach(part pane_drops drips)
+    list(GET water_${part} 0 model)
+    list(GET water_${part} 1 pose)
+    list(GET water_${part} 2 mistake)
+    set(other_drips drips=0)
+    set(other_pane_drops pane_drops=0)
+    set(way_right ${part}=1)
+    set(way_without ${other_${part}})
+    set(way_wrong break=${mistake})
+    foreach(way right without wrong)
+        add_test(NAME water_cpu_${part}_${way} COMMAND realtime_on_cpu ${model} ${pose} ${water_view} --set ${way_${way}} --out ${TEST_OUT}/water_cpu_${part}_${way}.pfm)
+        set_tests_properties(water_cpu_${part}_${way} PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP water_cpu_${part})
+    endforeach()
+    foreach(way without wrong)
+        add_test(NAME water_cpu_${part}_is_not_${way} COMMAND compare_light ${TEST_OUT}/water_cpu_${part}_${way}.pfm ${TEST_OUT}/water_cpu_${part}_right.pfm --at-most 1)
+        set_tests_properties(water_cpu_${part}_is_not_${way} PROPERTIES FIXTURES_REQUIRED water_cpu_${part} PASS_REGULAR_EXPRESSION "light WRONG")
+    endforeach()
+    vkplay_run_test(water_gpu_${part} CODE 0 ARGS --model ${model} --camera ${pose} --validate --set renderer=2 ${water_view} --screenshot ${TEST_OUT}/water_gpu_${part}.pfm)
+    set_tests_properties(water_gpu_${part} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP water_gpu_${part})
+    add_test(NAME water_gpu_${part}_as_on_cpu COMMAND compare_light ${TEST_OUT}/water_gpu_${part}.pfm ${TEST_OUT}/water_cpu_${part}_right.pfm --at-most 1.8 --mean-within 0.01)
+    set_tests_properties(water_gpu_${part}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "water_gpu_${part};water_cpu_${part}")
+endforeach()
+# With every upscaler, whose picture is larger than the G-buffer.
+foreach(upscaler 1 2 3)
+    vkplay_run_test(water_gpu_upscaler_${upscaler} CODE 0 ARGS --model ${REFERENCE_MODELS}/glass.gltf --camera -0.5,0.65,0.62,8,-3 --validate --set renderer=2
+        --size 640x360 --frames 6 --set rain=1 --set upscaler=${upscaler} --set scale=0.6 --screenshot ${TEST_OUT}/water_gpu_upscaler_${upscaler}.pfm)
+    set_tests_properties(water_gpu_upscaler_${upscaler} PROPERTIES RUN_SERIAL ON TIMEOUT 180)
+endforeach()
 
 # Switched on and off again it leaves no trace.
 set(rain_scene --scene model --validate --size 641x359 --frames 8 --camera ${MODEL_POSE})

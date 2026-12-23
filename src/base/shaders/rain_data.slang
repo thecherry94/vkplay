@@ -18,7 +18,7 @@ public struct Rain {
     public float amount;        // 0: none, 1: heavy
     public float clock;         // seconds; starts again after 256
     public uint mistake;
-    public uint parts;          // of what falls: 1 streaks, 2 splashes (rain.slang)
+    public uint parts;          // of what falls: 1 streaks, 2 splashes, 4 drips (rain.slang)
     public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
     public float per_metre;     // squares per metre
     public float wet;           // surfaces that rain reaches: 0: dry, 1: soaked (wet.slang)
@@ -44,13 +44,17 @@ public float highest_at(Rain r, float2 at)
     return r.squares[square.y * r.size.x + square.x].height;
 }
 
-// Three random numbers from 0 to 1 for a square of the ground and a number,
-// from whole numbers only, so that every GPU finds the same.
-public float3 rain_random(int2 square, uint number)
+// 32 random bits for a square of the ground and a number, or three random numbers
+// from 0 to 1. From whole numbers only, so that every GPU finds the same.
+public uint rain_bits(int2 square, uint number)
 {
     uint h = uint(square.x) * 0x8da6b343u ^ uint(square.y) * 0xd8163841u ^ number * 0xcb1ab31fu;
     h = (h ^ (h >> 15)) * 0x2c1b3c6du;
     h = (h ^ (h >> 12)) * 0x297a2d39u;
-    h ^= h >> 15;
+    return h ^ h >> 15;
+}
+public float3 rain_random(int2 square, uint number)
+{
+    const uint h = rain_bits(square, number);
     return float3(h & 2047, h >> 11 & 2047, h >> 22) * float3(1.0 / 2048, 1.0 / 2048, 1.0 / 1024);
 }

@@ -12,10 +12,12 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && sizeof(RainFrame) == 384);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && sizeof(RainFrame) == 408);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
+constexpr VkDeviceSize kDripsBehind = 512;  // bytes from the beginning of a frame's data
+static_assert(sizeof(RainFrame) <= kDripsBehind);
 constexpr uint32_t kMirrored = 6;           // in rings_after.slang
 constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
@@ -30,7 +32,7 @@ RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, do
         // Wet things do not change with time, and whoever adds up frames wants to see that.
         .clock = amount > 0 ? static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)) : 0.0f,
         .mistake = mistake,
-        .parts = kStreaks | kSplashes,
+        .parts = kStreaks | kSplashes | kDrips,
         .corner = map.corner,
         .per_metre = map.per_metre,
         .wet = share(wet),
@@ -109,7 +111,7 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
         return false;
     }
     for (GpuBuffer& frame : out.frames) {
-        if (!buffer_create(gpu, sizeof(RainFrame), kReadByAddress, true, frame)) return false;
+        if (!buffer_create(gpu, kDripsBehind + sizeof(Drip) * kMostDrips + sizeof(uint32_t) * (kDripSectors + 1 + kMostInSectors), kReadByAddress, true, frame)) return false;
     }
     const VkDescriptorSetLayoutBinding distance[] = {
         {.binding = kMirrored, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
@@ -139,7 +141,7 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
     }
     if (!buffer_create_with_data(gpu, usage, map.squares.data(), map.squares.size() * sizeof(RainSquare), rain.squares) ||
         !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
-        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * (kRainRows + kRainSplashes), usage, false, rain.rows)) {
+        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * (kRainRows + kRainSplashes + kDripRows), usage, false, rain.rows)) {
         log_warn("no memory for the rain, doing without");
         for (GpuBuffer* buffer : {&rain.squares, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
         return false;
@@ -174,7 +176,7 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 
 // book-begin: draw-rain
 void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain)
+               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips)
 {
     if (!(rain.amount > 0.0f) || !pass.cells.buffer) return;
     uint32_t turns = 0;
@@ -182,6 +184,15 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     data.stored = buffer_address(gpu, pass.cells);
     data.rows = buffer_address(gpu, pass.rows);
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;
+    data.drip_rows = data.splashes + VkDeviceSize{16} * kRainDirections * kRainSplashes;
+    if ((rain.parts & kDrips) != 0 && drips.drips.empty()) data.rain.parts &= ~kDrips;
+    if ((data.rain.parts & kDrips) != 0) {      // behind `data` in the same buffer
+        const VkDeviceSize sectors = kDripsBehind + sizeof(Drip) * kMostDrips;
+        data.drips = buffer_address(gpu, pass.frames[slot]) + kDripsBehind;
+        data.drip_sectors = buffer_address(gpu, pass.frames[slot]) + sectors;
+        buffer_write(gpu, pass.frames[slot], drips.drips.data(), sizeof(Drip) * drips.drips.size(), kDripsBehind);
+        buffer_write(gpu, pass.frames[slot], drips.sectors.data(), sizeof(uint32_t) * drips.sectors.size(), sectors);
+    }
     buffer_write(gpu, pass.frames[slot], &data, sizeof(data));
 
     compute_barrier(cmd);                   // the previous frame's cells, and the picture

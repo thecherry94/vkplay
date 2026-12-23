@@ -36,7 +36,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
 foreach(name pathtrace path_surface lights realtime_frame realtime_paths realtime_compose denoise fog fog_lamps
-        air_light steam rain rings_after ways mirror_image pane_sheets moving_shadows)
+        air_light steam rain drips rings_after ways mirror_image pane_sheets moving_shadows)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")
@@ -61,6 +61,7 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/fog.slang cs_scatter cs_rem
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/steam.slang cs_steam_light cs_steam_remember cs_steam)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/rain.slang cs_rain_light cs_rain_rows cs_rain)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/rings_after.slang cs_rings_tiles cs_rings_look cs_rings_put)
+vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/pane_drops.slang cs_pane_tracks cs_pane_look cs_pane_put)
 foreach(name draw_gbuffer realtime_paths realtime_compose fog steam rain)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp PROPERTIES
         COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")

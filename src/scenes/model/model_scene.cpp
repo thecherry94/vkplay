@@ -10,6 +10,7 @@
 #include "base/dlss_rr.h"
 #include "base/fast_paths.h"
 #include "base/fog.h"
+#include "base/pane_drops.h"
 #include "base/rain.h"
 #include "base/steam.h"
 #include "base/frustum.h"
@@ -45,6 +46,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -261,6 +263,9 @@ private:
     Fog fog_;                     // the same
     Steam steam_;
     RainPass rain_;
+    std::vector<Drip> drips_;                 // everywhere in the scene
+    std::vector<RainedPane> rained_panes_;    // where rain reaches glass; handed on when it first rains
+    PaneDrops pane_drops_;
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
@@ -299,7 +304,7 @@ private:
     // Which of the two when it rains: --set streaks, rings. 2: rings always as
     // a matter of the surfaces, as the reference has them.
     int rings_ = 1;
-    bool streaks_ = true, splashes_ = true;
+    bool streaks_ = true, splashes_ = true, drips_on_ = true, pane_drops_on_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -425,6 +430,8 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
+    drips_ = drips_find(data, rain_map_, static_cast<uint32_t>(break_));
+    rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(break_));
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
 
@@ -583,6 +590,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     gbuffer_destroy(gpu, gbuffer_);
     guides_free_images(gpu, guides_);
     rings_forget_size(gpu, rain_);
+    pane_drops_forget_size(gpu, pane_drops_);
     if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
@@ -969,7 +977,7 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
     const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
     RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
-    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0);
+    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0) | (drips_on_ && !drips_.empty() ? kDrips : 0);
     if (rings_after()) {
         const MirrorDistance distance = kind_ == UpscalerKind::RayReconstruction
                                             ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
@@ -979,8 +987,13 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
             rings_ = 0;
         }
     }
+    if (pane_drops_on_ && !pane_drops_draw(*gpu_, pane_drops_, output.cmd, output.slot, output.timers, gbuffer_, lit, view, output.view_proj, moving_.instances, rain)) {
+        log_warn("no memory for drops on panes, doing without");
+        pane_drops_on_ = false;
+    }
     if (rain.parts != 0) {
-        rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain);
+        rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain,
+                  drips_on_ ? drips_near(drips_, output.camera_position, view.ahead) : DripsNear());
     }
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -1022,6 +1035,7 @@ bool ModelScene::draw(const SceneFrame& output)
     if (hold_ >= 0.0f) clock_ = hold_;
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
     if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
+    if (rains() && pane_drops_on_ && !rained_panes_.empty()) pane_drops_on_ = pane_drops_create(*gpu_, table_.layout, std::exchange(rained_panes_, {}), pane_drops_);
     clock_runs_ = moves() || steams() || rains();
     if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
         realtime_.in_sum = 0;               // no two frames have the same rings
@@ -1063,7 +1077,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && (streaks_ || splashes_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
+    if (rains() && (streaks_ || splashes_ || drips_on_ || rings_after() || pane_drops_on_) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -1499,6 +1513,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "wet") wet_ = value >= 0.0f ? std::min(value, 1.0f) : -1.0f;
     else if (name == "streaks") streaks_ = value != 0.0f;
     else if (name == "splashes") splashes_ = value != 0.0f;
+    else if (name == "drips") drips_on_ = value != 0.0f;
+    else if (name == "pane_drops") pane_drops_on_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;
@@ -1600,6 +1616,7 @@ void ModelScene::destroy(Gpu& gpu)
     fog_destroy(gpu, fog_);
     steam_destroy(gpu, steam_);
     rain_destroy(gpu, rain_);
+    pane_drops_destroy(gpu, pane_drops_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
     image_destroy(gpu, upscaled_);

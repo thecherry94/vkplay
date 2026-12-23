@@ -108,8 +108,8 @@ the real-time renderer meets after its first surface is wet *on average*: one lo
 the mean of the noise instead of the noise. Only in a [mirror](08-mirrors.md) one does look, and the reference always looks
 closely.
 
-**What it leaves out.** Nothing gets wet or dries as time passes. Drops do not run. What stands below a roof that
-moves, like somebody below an umbrella, is as wet as without it.
+**What it leaves out.** Nothing gets wet or dries as time passes. These drops do not run; those on
+[window panes](18-water-that-runs.md) do. What stands below a roof that moves, like somebody below an umbrella, is as wet as without it.
 
 ## In our code
 
