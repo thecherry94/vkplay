@@ -81,6 +81,7 @@
 14. [Wet things](05-real-time/14-wet.md)
 15. [Glass](05-real-time/15-glass.md)
 16. [Shadows on time](05-real-time/16-shadows-on-time.md)
+17. [Water that runs](05-real-time/18-water-that-runs.md)
 
 ## Part 6 — Moving worlds
 

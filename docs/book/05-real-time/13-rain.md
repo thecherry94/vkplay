@@ -117,12 +117,12 @@ the answer down, one bit for each drop. The two passes that do the work are disp
 **Splashes.** The drop that makes a ring also breaks into seven droplets, on water as on stone, crates and umbrellas: on
 whatever the map says is highest there. They fly up to 8 cm high and fall back within a quarter of a second, each on a parabola
 of its own. They are found like the streaks. For each direction of the compass the small pass also notes which drops
-have just landed close to it, at most six, and a pixel looks only at those. Before a splash is noted, the depth of the picture is
+have just landed close to it, at most ten, and a pixel looks only at those. Before a splash is noted, the depth of the picture is
 asked whether there is still something: the map was made when the scene was loaded, and what has moved away
 since catches no drops.
 
-**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Drops do not run down
-walls and glass, and make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
+**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Drops run down
+[glass](18-water-that-runs.md), but not down walls, and make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
 ## In our code
@@ -167,7 +167,7 @@ squares per direction: every drop within reach against every pixel.
 | white rain in white light | 0.016 off |
 | lit by two lamps | 9.8 % darker than the exact light: that is how coarse the cells are |
 | no rain | the same picture, bit for bit |
-| every droplet of a splash, close to the ground | 0.004 off on average, 0.035 at most |
+| every droplet of a splash, close to the ground | 0.0002 off on average, 0.003 at most |
 | splashes on a stage that has been moved away since | none |
 
 `rain_rings_on_cpu` compares the slope of the water with its own calculation: 0.0001 off
@@ -257,7 +257,7 @@ another one, so some unrest comes with it.
 | 207 | rings shift the picture the wrong way | 0.27 instead of 0.007 off |
 | 208 | rings show what stands beside the puddle | the island is seen in them |
 | 209 | a tile asks only the square it lies in, not how far rings reach | 10 747 pixels stay level where a ring should be |
-| 217 | the droplets of a splash do not fall back | 0.047 instead of 0.004 off |
+| 217 | the droplets of a splash do not fall back | 0.047 instead of 0.0002 off |
 | 218 | splashes on what is not there any more | 111 pixels where none should be |
 
 ## What went wrong
