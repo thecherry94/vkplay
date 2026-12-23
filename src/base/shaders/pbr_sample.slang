@@ -40,7 +40,7 @@ public float3 visible_normal(float3 v, float alpha, float2 u)
 
 // How likely the direction mirrored by such a facet is, per solid angle:
 // G1(v) D(h) / (4 n.v), in which n.v cancels.
-float specular_pdf(float3 n, float3 h, float nv, float alpha)
+public float specular_pdf(float3 n, float3 h, float nv, float alpha)
 {
     const float a2 = alpha * alpha;
     return d_ggx(n, h, alpha) * 0.5 / (nv + sqrt(a2 + (1 - a2) * nv * nv));

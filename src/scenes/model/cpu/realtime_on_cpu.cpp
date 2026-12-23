@@ -399,6 +399,13 @@ public:
         const auto as_stored = [&](const Renderer& r, size_t i, int c) {
             return stored(static_cast<double>(r.hdr.pixels[i][c]) * std::exp2(exposure));
         };
+        if (counts) {
+            mean.width = extent.width, mean.height = extent.height;
+            mean.rgb.resize(size_t{3} * extent.width * extent.height);
+            for (size_t i = 0; i < mean.rgb.size(); ++i) {
+                mean.rgb[i] += (0.5f * (a.hdr.pixels[i / 3][static_cast<int>(i % 3)] + b.hdr.pixels[i / 3][static_cast<int>(i % 3)]) - mean.rgb[i]) / float(pictures + 1);
+            }
+        }
         const uint32_t across = extent.width / 8, down = extent.height / 8;
         std::vector<glm::dvec3> now(size_t{extent.width} * extent.height), blocks(size_t{across} * down, glm::dvec3(0));
         for (size_t i = 0; i < now.size(); ++i) {
@@ -421,6 +428,7 @@ public:
     }
     double pixels = 0, flicker = 0, swim = 0;   // sums of variances
     int pictures = 0, changes = 0;
+    FloatImage mean;                            // of all pictures, linear light
 
 private:
     static double mean_square(const std::vector<glm::dvec3>& v)
@@ -472,7 +480,7 @@ int main(int argc, char** argv)
     uint32_t frames = 1, truth_count = 0, paths_per_pixel = 1, noisy = 0;
     double at_most = 0, mean_within = 0;
     bool exact = false;
-    std::string truth_file, out, out_before, environment_file, mask_file;
+    std::string truth_file, out, out_before, environment_file, mask_file, mean_file;
     for (int i = 3; i < argc; i += 2) {
         const std::string option = argv[i], value = argv[i + 1];
         char name[32] = {}, end = 0;
@@ -491,6 +499,7 @@ int main(int argc, char** argv)
         else if (option == "--truth") truth_count = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--noise") noisy = static_cast<uint32_t>(std::clamp(std::atoi(value.c_str()), 1, 100000));
         else if (option == "--truth-file") truth_file = value;
+        else if (option == "--mean") mean_file = value;
         else if (option == "--mirrored-mask") mask_file = value;
         else if (option == "--at-most") at_most = std::atof(value.c_str());
         else if (option == "--mean-within") mean_within = std::atof(value.c_str());
@@ -584,6 +593,7 @@ int main(int argc, char** argv)
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
     std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
                 lights.lights.size());
+    if (!mean_file.empty() && !write_pfm(mean_file, noise.mean)) return 1;
     if (noise.changes > 0) {
         std::printf("noise: pixels %.3f, flicker %.3f, swim %.3f\n", std::sqrt(noise.pixels / noise.pictures), std::sqrt(noise.flicker / noise.changes),
                     std::sqrt(noise.swim / noise.changes));
