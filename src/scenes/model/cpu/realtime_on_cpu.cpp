@@ -93,7 +93,7 @@ struct Settings {
     FogSettings fog;
     SteamSettings steam;
     std::vector<Plume> plumes;
-    float rain = 0;
+    float rain = 0, wet = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
     bool streaks = true;
     bool denoise = true, add_up = false, jitter = false;
@@ -132,8 +132,8 @@ public:
     void draw(const CameraPose& pose, const CameraPose& before, uint32_t since_cut, double clock, const Settings& s)
     {
         const bool after = s.rings == 1 && s.paths.mirrors && !s.add_up && s.view == 0;     // as in ModelScene::rings_after
-        const RainData rings = s.rings != 0 ? rain_.data(s.rain, clock, s.paths.mistake) : RainData{};
-        scene_.rain = after ? RainData{} : rings;
+        const RainData rings = rain_.data(s.rings != 0 ? s.rain : 0, clock, s.paths.mistake, s.wet);
+        scene_.rain = after ? rain_.data(0, clock, s.paths.mistake, s.wet) : rings;
         last_ = {pose, before, since_cut, rings, after};
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
         if (objects_.moving.version != version_) in_sum_ = 0;
@@ -488,7 +488,7 @@ int main(int argc, char** argv)
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
-                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -558,6 +558,7 @@ int main(int argc, char** argv)
         .steam = {.amount = set["steam"]},
         .plumes = plumes_of_model(argv[1]),
         .rain = set["rain"],
+        .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
         .rings = count("rings"),
         .streaks = set["streaks"] != 0,
         .denoise = set["denoise"] != 0,

@@ -2,7 +2,12 @@
 // (rain.slang) and the rings on puddles (rain_rings.slang).
 module rain_data;
 
-// Must match RainData in base/rain.h.
+// Must match RainSquare in base/rain_map.h.
+public struct RainSquare {
+    public float height;        // of the highest surface over it
+    public float shelter;       // metres to the closest square where rain gets clearly lower
+};
+// Must match RainData in base/rain_data.h.
 public struct Rain {
     public float amount;        // 0: none, 1: heavy
     public float clock;         // seconds; starts again after 256
@@ -10,9 +15,9 @@ public struct Rain {
     public uint unused;
     public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
     public float per_metre;     // squares per metre
-    public float more;
+    public float wet;           // surfaces that rain reaches: 0: dry, 1: soaked (wet.slang)
     public uint2 size;          // squares along x and z
-    public float* heights;      // of the highest surface over each square
+    public RainSquare* squares; // rows along x, one after the other
 };
 
 // Whether a drop is still falling at this place, or has met something above it.
@@ -21,7 +26,7 @@ public bool open_to_sky(Rain r, float3 at)
     const float2 place = (at.xz - r.corner) * r.per_metre;
     if (!(all(place >= 0) && all(place < float2(r.size)))) return false;
     const uint2 square = min(uint2(place), r.size - 1);
-    return at.y > r.heights[square.y * r.size.x + square.x] - 0.03;
+    return at.y > r.squares[square.y * r.size.x + square.x].height - 0.03;
 }
 
 // Three random numbers from 0 to 1 for a square of the ground and a number,

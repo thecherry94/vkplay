@@ -71,6 +71,9 @@ struct ModelFile {
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;
+    // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
+    // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
+    std::map<std::string, float> porosity;
 
     void material(const Material& m);
     // Parts of the same material become one. Returns the mesh's number.

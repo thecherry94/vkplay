@@ -6,6 +6,7 @@ import motion;
 import pbr;
 import rain_rings;
 import scene_data;
+import wet;
 
 // Must match Push in model_scene.cpp.
 struct Push {
@@ -80,10 +81,15 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, float3 came = 0)
     s.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
     s.roughness = saturate(m.params.x * metal_rough.g);
     s.n = n;
+    if (push.frame.rain.wet > 0) {
+        const float3 facing = front ? normalize(i.normal) : -normalize(i.normal);
+        wetted(s, m.porosity, wetness(push.frame.rain, i.from_camera + push.frame.view.camera.xyz, facing), facing);
+        s.n = seen_normal(s.n, -normalize(i.from_camera), plane);
+    }
     if (push.frame.rain.amount > 0) {
         const ViewRays view = push.frame.view;
         const float footprint = level_footprint(i.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
-        s.n = seen_normal(ringed(push.frame.rain, n, s.roughness, i.from_camera + view.camera.xyz, footprint), -normalize(i.from_camera), plane);
+        s.n = seen_normal(ringed(push.frame.rain, s.n, s.roughness, i.from_camera + view.camera.xyz, footprint), -normalize(i.from_camera), plane);
     }
     const float occlusion = 1 + m.params.z * (sample(m.textures.w, i.uv).r - 1);
     const float3 emissive = m.emissive_metallic.rgb * sample(m.more.x, i.uv).rgb;

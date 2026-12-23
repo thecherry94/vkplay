@@ -47,18 +47,18 @@ void check_yard()
 
 void check_odd_models()
 {
-    CHECK(rain_map_build({}).heights.empty() && !open_to_sky({}, {0, 0, 0}));
+    CHECK(rain_map_build({}).squares.empty() && !open_to_sky({}, {0, 0, 0}));
     ModelData leaves;
     add(leaves, {0, 0, 0}, {1, 0, 0}, {0, 0, 1}, true);
-    CHECK(rain_map_build(leaves).heights.empty());
+    CHECK(rain_map_build(leaves).squares.empty());
     const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
     for (const float bad : {inf, nan, 1e30f}) {
         ModelData data;
         add(data, {0, 0, 0}, {1, 0, 0}, {0, 0, 1});
         add(data, {0, 1, 0}, {bad, 0, 0}, {0, 0, 1});
         const RainMap map = rain_map_build(data);
-        CHECK(map.heights.size() == size_t{map.size.x} * map.size.y);
-        CHECK(map.heights.empty() || open_to_sky(map, {0.7f, 0.5f, 0.6f}));
+        CHECK(map.squares.size() == size_t{map.size.x} * map.size.y);
+        CHECK(map.squares.empty() || open_to_sky(map, {0.7f, 0.5f, 0.6f}));
     }
     ModelData huge;                                            // as coarse as it must be
     add(huge, {-1e4f, 0, -10}, {2e4f, 0, 0}, {0, 0, 20});
@@ -68,7 +68,7 @@ void check_odd_models()
     ModelData pile;
     add(pile, {-50, 0, -50}, {100, 0, 0}, {0, 0, 100});
     pile.instances.resize(300, pile.instances[0]);
-    CHECK(rain_map_build(pile).heights.empty());
+    CHECK(rain_map_build(pile).squares.empty());
     pile.instances.resize(20);
     CHECK(open_to_sky(rain_map_build(pile), {1, 1, 1}));
 }
@@ -85,12 +85,12 @@ int main(int argc, char** argv)
         const auto start = std::chrono::steady_clock::now();
         const RainMap map = rain_map_build(data);
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        std::printf("the lane: %u x %u squares of %.3f m, %.0f ms, %.2f MiB\n", map.size.x, map.size.y, 1 / map.per_metre, ms, map.heights.size() * 4 / 1048576.0);
+        std::printf("the lane: %u x %u squares of %.3f m, %.0f ms, %.2f MiB\n", map.size.x, map.size.y, 1 / map.per_metre, ms, map.squares.size() * sizeof(RainSquare) / 1048576.0);
         CHECK(open_to_sky(map, {0, 0.1f, 2}));                 // the middle of the lane
         CHECK(!open_to_sky(map, {-3.74f, 1.3f, -3.25f}));      // the bar's stove, below its ceiling
         CHECK(!open_to_sky(map, {-0.94f, 1.3f, -18.63f}));     // below the food cart's canopy
         size_t open = 0, ground = 0;
-        for (const float h : map.heights) {
+        for (const auto [h, shelter] : map.squares) {
             ground += h > kNoGround;
             open += h > kNoGround && h < 0.3f;
         }

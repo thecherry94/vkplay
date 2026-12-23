@@ -12,7 +12,7 @@
 #include "base/rain_data.h"
 #include "base/rain_map.h"
 
-RainData rain_data(const RainMap& map, VkDeviceAddress heights, float amount, double clock, uint32_t mistake);
+RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, double clock, uint32_t mistake, float wet = 0);
 
 constexpr uint32_t kMaxRainCells = 16384;   // of light
 constexpr uint32_t kRainCellsPerFrame = 2048, kRainTries = 2;   // TRIES in rain.slang; up to three rays each
@@ -80,8 +80,8 @@ struct RainPass {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline shine = VK_NULL_HANDLE, look = VK_NULL_HANDLE, fall = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];      // RainFrame
-    GpuBuffer heights, cells, rows;
-    RainMap map;                            // without its heights, which the GPU has
+    GpuBuffer squares, cells, rows;
+    RainMap map;                            // without its squares, which the GPU has
     RainGrid grid;
     RainPast past;
     VkDescriptorSetLayout rings_set_layout = VK_NULL_HANDLE;
@@ -95,7 +95,7 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out);
 bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain);
 void rain_destroy(Gpu& gpu, RainPass& rain);
 // For whoever else wants to know where it rains.
-RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake);
+RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet = 0);
 
 // Into `picture`, of the output's size, in GENERAL and written by compute
 // shaders, before and after. output: the view at that size, without jitter.

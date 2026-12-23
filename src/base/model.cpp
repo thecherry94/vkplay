@@ -118,7 +118,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
-            .unused = 0,
+            .porosity = static_cast<uint16_t>(std::lround(std::clamp(m.porosity, 0.0f, 1.0f) * 65535.0f)),
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }

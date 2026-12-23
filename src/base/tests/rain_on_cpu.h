@@ -18,9 +18,9 @@ public:
     // world: what the stand-in for raytrace.slang follows its rays through.
     CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)), rows_(size_t{kRainDirections} * kRainRows, glm::vec4(777)) {}
 
-    RainData data(float amount, double clock, uint32_t mistake) const
+    RainData data(float amount, double clock, uint32_t mistake, float wet = 0) const
     {
-        return rain_data(map_, reinterpret_cast<VkDeviceAddress>(map_.heights.data()), amount, clock, mistake);
+        return rain_data(map_, reinterpret_cast<VkDeviceAddress>(map_.squares.data()), amount, clock, mistake, wet);
     }
     void draw(CpuGBuffer& gbuffer, CpuImage& picture, const PathScene& scene, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain)
     {

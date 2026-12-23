@@ -25,8 +25,8 @@ dvec3 rain_random(int64_t x, int64_t z, uint32_t number)
 // Ground at height 0, 40 m wide, with a roof 3 m up over x > 1.
 RainMap yard(bool roof)
 {
-    RainMap map = {.corner = {-20, -20}, .per_metre = 10, .size = {400, 400}, .heights = std::vector<float>(160000, 0.0f)};
-    for (size_t i = 0; roof && i < map.heights.size(); ++i) map.heights[i] = i % 400 >= 210 ? 3.0f : 0.0f;
+    RainMap map = {.corner = {-20, -20}, .per_metre = 10, .size = {400, 400}, .squares = std::vector<RainSquare>(160000, {0, kMostShelter})};
+    for (size_t i = 0; roof && i < map.squares.size(); ++i) map.squares[i].height = i % 400 >= 210 ? 3.0f : 0.0f;
     return map;
 }
 
@@ -239,13 +239,13 @@ void bounds()
     CpuRain nowhere({}, nullptr);
     expect(nowhere.data(1, 0, 0).amount == 0 && nowhere.grid().cells.x == 0, "without a map there is no rain");
     for (const glm::uvec2 size : {glm::uvec2(1, 1), glm::uvec2(1024, 1), glm::uvec2(1024, 1024)}) {
-        const RainGrid grid = rain_grid({.corner = {0, 0}, .per_metre = 5, .size = size, .heights = std::vector<float>(size_t{size.x} * size.y, 1.0f)});
+        const RainGrid grid = rain_grid({.corner = {0, 0}, .per_metre = 5, .size = size, .squares = std::vector<RainSquare>(size_t{size.x} * size.y, {1.0f, 0})});
         expect(uint64_t{grid.cells.x} * grid.cells.y * grid.cells.z <= kMaxRainCells && grid.cells.x * grid.cells.y * grid.cells.z > 0,
                text("light for %u x %u squares: %u x %u x %u cells", size.x, size.y, grid.cells.x, grid.cells.y, grid.cells.z));
     }
     // A shaft of one square metre beside the yard: the light belongs over the yard.
     RainMap shaft = yard(true);
-    for (size_t i = 0; i < 100; ++i) shaft.heights[i] = -20.0f;
+    for (size_t i = 0; i < 100; ++i) shaft.squares[i].height = -20.0f;
     expect(rain_grid(yard(true)).corner.y == 0 && rain_grid(shaft).corner.y == 0, text("a shaft does not pull the light down: it begins at %.1f m", rain_grid(shaft).corner.y));
     // Where things move, lamps may: old light is gone after about two seconds.
     for (const bool moves : {false, true}) {

@@ -337,6 +337,22 @@ void Loader::unsupported_extensions(const cgltf_material& m)
          "drawn as if nothing were said about the surface");
 }
 
+// glTF has no word for it, so our own files use "extras", which anybody may
+// fill. Without it: rough things that are no metal are porous.
+float porosity_of(const char* extras, const MaterialData& m)
+{
+    constexpr std::string_view name = "\"porosity\"";
+    const char* at = extras ? std::strstr(extras, name.data()) : nullptr;
+    if (at) {
+        at += name.size();
+        at += std::strspn(at, " \t\r\n:");
+        char* end = nullptr;
+        const float value = std::strtof(at, &end);
+        if (end != at && std::isfinite(value)) return std::clamp(value, 0.0f, 1.0f);
+    }
+    return (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness);
+}
+
 bool Loader::materials()
 {
     for (size_t i = 0; i < data->materials_count; ++i) {
@@ -357,6 +373,7 @@ bool Loader::materials()
         m.alpha_mask = source.alpha_mode == cgltf_alpha_mode_mask;
         m.alpha_cutoff = source.alpha_cutoff;
         m.double_sided = source.double_sided != 0;
+        m.porosity = porosity_of(source.extras.data, m);
         if (source.alpha_mode == cgltf_alpha_mode_blend) warnings.add("a transparent material is drawn opaque", source.name);
 
         // The first texture there is decides about the coordinates. One that

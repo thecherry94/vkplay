@@ -21,7 +21,8 @@ struct GpuMaterial {
     float emissive[3];
     float normal_scale;
     float metallic, roughness, occlusion_strength;
-    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive, unused;
+    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
+    uint16_t porosity;                 // 65535: 1
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);

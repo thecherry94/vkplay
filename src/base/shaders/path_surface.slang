@@ -10,12 +10,15 @@ import rain_data;
 import rain_rings;
 import raytrace;
 import scene_data;
+import wet;
 
 public struct PathSurface {
     public Surface surface;
     public float3 position;
     public float3 geometric_normal;    // the triangle's own, on the side the ray came from
     public float3 emission;
+    public float3 facing;              // the normal without the relief of a normal map, on the same side
+    public float porosity;
 };
 
 // book-begin: hit-surface
@@ -48,6 +51,8 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 
     const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
+    p.facing = hit.front ? n : -n;
+    p.porosity = m.porosity;
     if (m.textures.z != 0) {
         float3 t = normal_from_map(sample_finest(m.textures.z, uv).xy);
         t.xy *= m.params.y;
@@ -65,11 +70,22 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction)
 }
 // book-end: hit-surface
 
-// Rings on the water, if it rains; footprint: see ringed in rain_rings.slang.
+// What rain has made of it. footprint: for rings, see ringed in rain_rings.slang.
 public void rain_on(inout PathSurface p, Rain rain, float3 direction, float footprint)
 {
+    if (rain.wet > 0) {
+        wetted(p.surface, p.porosity, wetness(rain, p.position, p.facing), p.facing);
+        p.surface.n = seen_normal(p.surface.n, -direction, p.geometric_normal);
+    }
     if (!(rain.amount > 0)) return;
     p.surface.n = seen_normal(ringed(rain, p.surface.n, p.surface.roughness, p.position, footprint), -direction, p.geometric_normal);
+}
+// The same for what a pixel of the real-time paths sees after a bounce: rings
+// are too fine for that.
+public void rain_on_later(inout PathSurface p, Rain rain, float3 direction)
+{
+    rain.amount = 0;
+    rain_on(p, rain, direction, 0);
 }
 
 // book-begin: cones
@@ -132,6 +148,8 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
     const uint sizes = m.more.y;
 
     float3 n = normalize(c.normal);
+    p.facing = hit.front ? n : -n;
+    p.porosity = m.porosity;
     if (m.textures.z != 0) {
         float3 t = normal_from_map(sample_level(m.textures.z, c.uv, cone_level(level, sizes, 2)).xy);
         t.xy *= m.params.y;

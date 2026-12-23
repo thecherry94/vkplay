@@ -33,6 +33,13 @@ void lamp(const char* name, vec3 light, const char* picture = nullptr, vec3 colo
 
 void materials()
 {
+    // What water gets into gets darker when it is wet: stone, brick, wood, paper, cloth. Not listed: paint, metal,
+    // glass, glaze, plastic, leaves, and the oiled cloth of umbrellas and coat.
+    file.porosity = {{"asphalt", 0.9f}, {"kerb", 0.8f}, {"paving", 0.8f}, {"concrete", 0.8f}, {"concrete pole", 0.8f}, {"plaster", 1.0f}, {"plaster foot", 1.0f},
+                     {"render", 1.0f}, {"warm wall", 1.0f}, {"ceiling", 1.0f}, {"brick dark", 0.9f}, {"brick dark foot", 0.9f}, {"brick red", 0.9f}, {"brick red foot", 0.9f},
+                     {"advert", 0.6f}, {"cedar", 0.8f}, {"wood light", 0.8f}, {"wood dark", 0.5f}, {"rust", 0.5f}, {"clay", 0.9f}, {"carton", 1.0f}, {"cardboard", 1.0f},
+                     {"posters", 0.5f}, {"menu", 0.6f}, {"cloth red", 0.8f}, {"cloth mustard", 0.8f}, {"cloth teal", 0.8f}, {"cloth cream", 0.8f}, {"cloth plum", 0.8f},
+                     {"cloth signs", 0.8f}, {"trousers", 0.8f}, {"fur", 0.6f}, {"leather", 0.3f}, {"soot", 0.5f}};
     // Rain leaves everything smoother than its photograph, so the roughness is turned down.
     file.material(photo("asphalt", "ground_base.jpg", "ground_normal.jpg", "ground_orm.jpg"));
     file.material(photo("kerb", "concrete_base.jpg", "concrete_normal.jpg", "concrete_orm.jpg", vec3(1), 0.50f, 0, 0.8f));

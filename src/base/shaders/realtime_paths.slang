@@ -231,6 +231,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         } else {
             p = surface_at(scene, hit, direction);
         }
+        rain_on_later(p, f->paths.rain, direction);
         if (i == behind) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission;
@@ -410,6 +411,7 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
         } else {
             p = surface_at(scene, hit, direction);
         }
+        rain_on_later(p, f->paths.rain, direction);
         const float3 back = -direction;
         place = float4(p.position - eye, distance(p.position, origin));
         normals = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));

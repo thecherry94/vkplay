@@ -190,7 +190,7 @@ private:
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
     void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     // Drops need the depth of what is seen; the reference has none.
-    bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.heights.empty(); }
+    bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.squares.empty(); }
     // For whoever asks a surface; with nothing in it unless it rains.
     RainData rain_now() const { return rains() && rings_ != 0 && !rings_after() ? rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)) : RainData{}; }
     // Rings are drawn over the finished picture where it is known how far away
@@ -1383,7 +1383,7 @@ void ModelScene::lens_ui()
 
 void ModelScene::fog_ui()
 {
-    if (!rain_map_.heights.empty() && !rain_failed_) {
+    if (!rain_map_.squares.empty() && !rain_failed_) {
         ImGui::SliderFloat("rain", &rain_amount_, 0.0f, 1.0f, rain_amount_ > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
     }
     if (!plumes_.empty()) {

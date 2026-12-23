@@ -43,6 +43,7 @@ struct MaterialData {
     glm::vec3 emissive = glm::vec3(0.0f);     // linear, may exceed 1
     float metallic = 1.0f, roughness = 1.0f;
     float normal_scale = 1.0f, occlusion_strength = 1.0f;
+    float porosity = 0.0f;                    // how much of it water gets into, 0 to 1: "extras": {"porosity": x}, or a guess
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
     float alpha_cutoff = 0.5f;
     bool double_sided = false;

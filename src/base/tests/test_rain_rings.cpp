@@ -39,8 +39,8 @@ glm::dvec3 rain_random(int64_t x, int64_t z, uint32_t number)
 // Water at height 0 with a roof over x > 1.
 RainMap pond()
 {
-    RainMap map = {.corner = {-10, -10}, .per_metre = 20, .size = {400, 400}, .heights = std::vector<float>(160000, 0.0f)};
-    for (size_t i = 0; i < map.heights.size(); ++i) map.heights[i] = i % 400 >= 220 ? 3.0f : 0.0f;
+    RainMap map = {.corner = {-10, -10}, .per_metre = 20, .size = {400, 400}, .squares = std::vector<RainSquare>(160000, {0, kMostShelter})};
+    for (size_t i = 0; i < map.squares.size(); ++i) map.squares[i].height = i % 400 >= 220 ? 3.0f : 0.0f;
     return map;
 }
 
@@ -67,7 +67,7 @@ glm::dvec2 slope(const RainMap& map, double amount, double clock, glm::dvec2 at)
 constexpr VkExtent2D kGrid = {200, 200};
 CpuImage probe(const RainMap& map, float amount, double clock, uint32_t mistake, glm::vec2 corner)
 {
-    const RainData rain = rain_data(map, reinterpret_cast<VkDeviceAddress>(map.heights.data()), amount, clock, mistake);
+    const RainData rain = rain_data(map, reinterpret_cast<VkDeviceAddress>(map.squares.data()), amount, clock, mistake);
     CpuImage slopes(kGrid);
     const struct {
         const RainData* rain;
@@ -177,7 +177,7 @@ Shown rings_over(const RainMap& map, uint32_t mistake, VkExtent2D render_size = 
 {
     Pond pond(render_size);
     const CpuImage before = pond.picture;
-    const uint32_t tiles = cpu_rings_draw(pond.gbuffer, pond.picture, pond.distance, pond.view, pond.drawn, rain_data(map, reinterpret_cast<VkDeviceAddress>(map.heights.data()), 1, 3.3, mistake));
+    const uint32_t tiles = cpu_rings_draw(pond.gbuffer, pond.picture, pond.distance, pond.view, pond.drawn, rain_data(map, reinterpret_cast<VkDeviceAddress>(map.squares.data()), 1, 3.3, mistake));
     Shown out = {.tiles = tiles};
     uint32_t rings = 0, compared = 0;
     for (uint32_t i = 0; i < before.pixels.size(); ++i) {

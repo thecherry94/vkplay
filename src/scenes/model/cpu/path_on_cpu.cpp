@@ -79,7 +79,7 @@ int main(int argc, char** argv)
         {"bounces", 8.0f},       {"samples", 64.0f},      {"seed", 0.0f},     {"clamp", 0.0f},       {"break", 0.0f},
         {"furnace", 0.0f},       {"sky", 1.0f},           {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f},
         {"sun_elevation", 36.39f}, {"exposure", 0.0f},       {"centred", 0.0f},
-        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
+        {"lights", 1.0f},        {"light_regions", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"wet", -1.0f}, {"light_candidates", 8.0f}, {"time", 0.0f}, {"animation", -1.0f}};
     FastChoice fast;
     CameraPose pose;
     if (argc < 4 || !parse_camera_pose(argv[2], pose)) return usage();
@@ -142,7 +142,7 @@ int main(int argc, char** argv)
                    set["light_regions"] != 0 && !lights.lights.empty() ? 1u : 0u},
     };
     const RainMap rain_map = rain_map_build(scene.data);
-    frame.rain = rain_data(rain_map, address(rain_map.heights), set["rings"] != 0 ? set["rain"] : 0.0f, set["time"], count("break"));
+    frame.rain = rain_data(rain_map, address(rain_map.squares), set["rings"] != 0 ? set["rain"] : 0.0f, set["time"], count("break"), set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f);
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data(), nullptr};
     CpuImage sum(extent);
 
