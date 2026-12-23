@@ -32,9 +32,11 @@ struct ClothStuff {
     float thick = 0.010f;              // two layers of it keep this far apart, and half of it from the body
     float grip = 0.35f;                // friction on the body and on itself
     float air = 1.2f;                  // what the air weighs, kg per cubic metre; 0: no air
+    float calm = 8;                    // friction inside the cloth: how much of what one point moves differently from its
+                                       // neighbours is lost in a second (e^-calm is left)
     int steps = 40;                    // to a frame
     uint32_t mistake = 0;              // deliberate ones, for the test: stiffness counts twice (321), the body's movement is
-                                       // forgotten (322), layers do not feel each other (323)
+                                       // forgotten (322), layers do not feel each other (323), being pushed out gives speed (327)
 };
 
 class Cloth {
