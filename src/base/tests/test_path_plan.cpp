@@ -38,7 +38,7 @@ void follow(VkExtent2D extent, PathSettings settings, uint32_t samples)
             }
             const uint64_t pixels = uint64_t{extent.width} * band.row_count;
             rays += pixels * path_rays(bounces, candidates);
-            most_segments = std::max(most_segments, pixels * path_segments(bounces, candidates));
+            most_segments = std::max(most_segments, pixels * path_segments(bounces, candidates) * (settings.panes ? kPanesInARow : 1));
         }
         most_rays = std::max(most_rays, rays);
         expect(!bands.empty(), "every frame adds something until all samples are there");
@@ -116,6 +116,7 @@ int main()
         follow(extent, {.bounces = 4'000'000'000u, .samples_per_frame = 4'000'000'000u}, 5);
         follow(extent, {.bounces = 1, .samples_per_frame = 7}, 20);
         follow(extent, {.light_candidates = 8}, 3);
+        follow(extent, {.light_candidates = 8, .panes = true}, 3);
         follow(extent, {.bounces = 16, .light_candidates = 4'000'000'000u}, 3);
     }
     // One frame shows every pixel at least once at the working size.

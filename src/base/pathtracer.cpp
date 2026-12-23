@@ -83,7 +83,8 @@ uint64_t rows_per_frame(VkExtent2D extent, const PathSettings& s)
 
 uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces, s.light_candidates));
+    const uint64_t segments = uint64_t{path_segments(s.bounces, s.light_candidates)} * (s.panes ? kPanesInARow : 1);
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (std::max(extent.width, 1u) * segments);
     return static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : std::max<uint64_t>(rows, 1));   // whole groups of 8x8 if possible
 }
 
@@ -258,6 +259,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 {
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
+    s.panes = scene.panes;
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
