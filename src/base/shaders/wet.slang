@@ -35,6 +35,7 @@ static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDro
 public struct Home {
     public float3 at;           // metres
     public float3 x, y, z;      // what a step of 1 along each axis there is in the world
+    public bool lost;           // it has none: drops and stones only as roughness
 };
 public Home home_in_world(float3 at)
 {
@@ -43,6 +44,7 @@ public Home home_in_world(float3 at)
     h.x = float3(1, 0, 0);
     h.y = float3(0, 1, 0);
     h.z = float3(0, 0, 1);
+    h.lost = false;
     return h;
 }
 public Home home_in_object(Instance i, float3 at)
@@ -55,8 +57,9 @@ public Home home_in_object(Instance i, float3 at)
     h.x = float3(to[0].x, to[1].x, to[2].x);
     h.y = float3(to[0].y, to[1].y, to[2].y);
     h.z = float3(to[0].z, to[1].z, to[2].z);
-    const float3 columns = float3(i.normal[0].x, i.normal[1].x, i.normal[2].x);
-    h.at = mul(back, at - origin) / dot(h.x, columns);
+    const float determinant = dot(h.x, float3(i.normal[0].x, i.normal[1].x, i.normal[2].x));
+    h.lost = !(abs(determinant) > 1e-12);           // flattened to a plane
+    h.at = h.lost ? float3(0) : mul(back, at - origin) / determinant;
     return h;
 }
 // density: log2 of texture coordinates per metre. Rounded, so that triangles
@@ -64,9 +67,12 @@ public Home home_in_object(Instance i, float3 at)
 public Home home_in_texture(float2 uv, float density, float3 tangent, float3 bitangent, float3 normal)
 {
     Home h;
-    h.at = float3(uv * exp2(-clamp(round(density), -10, 10)), 0);
-    h.x = normalize(tangent);
-    h.y = normalize(bitangent);
+    // Without texture coordinates, or where they do not change, a whole stretch
+    // would lie in one drop.
+    h.lost = !(density > -10 && density < 10 && dot(tangent, tangent) > 1e-12 && dot(bitangent, bitangent) > 1e-12);
+    h.at = h.lost ? float3(0) : float3(uv * exp2(-round(density)), 0);
+    h.x = unit(tangent);
+    h.y = unit(bitangent);
     h.z = normal;
     return h;
 }
@@ -200,6 +206,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
 {
     if (rain.mistake == kDropsStayBehind) p.home = home_in_world(p.position);
     if (rain.mistake == kDropsTooFine) p.footprint = 0;
+    if (p.home.lost) p.footprint = 1;
     const Wetness wet = wetness(rain, p);
     const float into = rain.mistake == kEverythingSoaks ? 1 : p.porosity * (1 - s.metallic);
     // Light that comes back out of the material meets the surface of the water

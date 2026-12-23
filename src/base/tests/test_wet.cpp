@@ -237,6 +237,22 @@ int main()
     const double moves = apart(map, 1, 0), bends = apart(map, 2, 0), behind = apart(map, 1, 213);
     expect(moves < 2e-3 && bends < 2e-3 && behind > 0.05, text("drops stick to what moves (%.5f) and bends (%.5f); left behind (213) %.3f", moves, bends, behind));
 
+    // A bent thing without texture coordinates has nowhere to keep drops, and no direction along itself.
+    // The same for a stretch in which they do not change: all of it would lie in one drop.
+    std::vector<Asked> bare;
+    for (int i = 0; i < 4000; ++i) {
+        const float place = static_cast<float>(i / 8) * 0.013f;
+        const bool stretch = i % 2 != 0;        // else no tangent either
+        bare.push_back({.position = {i * 0.001f - 2, 1, 0}, .kind = 2, .roughness = 0.3f, .porosity = i % 4 < 2 ? 0.0f : 1.0f, .grain = i % 4 < 2 ? 0.0f : 0.008f,
+                        .uv_density = {place, place, i % 8 < 4 ? -33.0f : nan, 0}, .tangent = glm::vec4(stretch ? 1 : 0, 0, 0, 0), .bitangent = glm::vec4(0, 0, stretch ? 1 : 0, 0)});
+    }
+    uint32_t strange = 0;
+    for (size_t i = 0; const Answer& a : ask(wet(map), bare)) {
+        if (i++ >= bare.size()) break;
+        strange += !(glm::length(a.normal - up) < 1e-4f && a.roughness >= 0 && a.roughness <= 1 && a.color.r > 0);
+    }
+    expect(strange == 0, text("%u of %zu places on bent things without texture coordinates carry a drop or are no numbers", strange, bare.size()));
+
     // Dry is dry, and a little rain does a little.
     const Asked one = {.roughness = 0.6f};
     const Answer same = ask(wet(map, 0, 0), {one})[0], half = ask(wet(map, 0, 0.5f), {one})[0], full = ask(wet(map), {one})[0];
