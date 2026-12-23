@@ -15,8 +15,9 @@ foreach(way right fast dry break_216)
     add_test(NAME wet_cpu_reference_${way} COMMAND path_on_cpu ${wet_yard} ${wet_pose} ${TEST_OUT}/wet_cpu_reference_${way}.pfm ${wet_view} --set samples=64 --set bounces=3 ${wet_reference_${way}})
     set_tests_properties(wet_cpu_reference_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP wet_cpu)
 endforeach()
-# Of the real-time paths the second surface counts as well: if only what the
-# camera sees is wet (215), the mean light is off.
+# Of the real-time paths the second surface counts as well, though it is wet on
+# average only (0.3 % more light than closely looked at): if nothing but what the
+# camera sees is wet (215), the mean light is off by 1 %.
 set(wet_realtime_right "")
 set(wet_realtime_break_215 --set break=215)
 foreach(way right break_215)
@@ -33,7 +34,7 @@ foreach(pair reference_dry:reference reference_break_216:reference realtime_brea
     string(REPLACE ":" ";" names ${pair})
     list(GET names 0 wrong)
     list(GET names 1 way)
-    add_test(NAME wet_cpu_is_not_${wrong} COMMAND compare_light ${TEST_OUT}/wet_cpu_${wrong}.pfm ${TEST_OUT}/wet_cpu_${way}_right.pfm --at-most 3)
+    add_test(NAME wet_cpu_is_not_${wrong} COMMAND compare_light ${TEST_OUT}/wet_cpu_${wrong}.pfm ${TEST_OUT}/wet_cpu_${way}_right.pfm --at-most 3 --mean-within 0.006)
     set_tests_properties(wet_cpu_is_not_${wrong} PROPERTIES FIXTURES_REQUIRED wet_cpu PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
 # Rain that makes nothing wet is no rain, bit for bit.
@@ -57,7 +58,7 @@ foreach(way reference fast)
     add_test(NAME wet_gpu_${way}_is_right COMMAND compare_light ${TEST_OUT}/wet_gpu_${way}.pfm ${TEST_OUT}/wet_cpu_reference_right.pfm --at-most 9.5 --mean-within 0.005)
 endforeach()
 add_test(NAME wet_gpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/wet_gpu_realtime.pfm ${TEST_OUT}/wet_cpu_reference_right.pfm --at-most 9.5 --mean-within 0.01)
-add_test(NAME wet_gpu_is_not_break_215 COMMAND compare_light ${TEST_OUT}/wet_gpu_break_215.pfm ${TEST_OUT}/wet_gpu_realtime.pfm --at-most 3)
+add_test(NAME wet_gpu_is_not_break_215 COMMAND compare_light ${TEST_OUT}/wet_gpu_break_215.pfm ${TEST_OUT}/wet_gpu_realtime.pfm --at-most 3 --mean-within 0.006)
 set_tests_properties(wet_gpu_is_not_break_215 PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 set_tests_properties(wet_gpu_reference_is_right wet_gpu_fast_is_right wet_gpu_realtime_is_right wet_gpu_is_not_break_215 PROPERTIES FIXTURES_REQUIRED "wet_cpu;wet_gpu")
 set(wet_scene --scene model --validate --size 641x359 --frames 8 --camera ${MODEL_POSE})

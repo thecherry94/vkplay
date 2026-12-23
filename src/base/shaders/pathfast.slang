@@ -80,9 +80,9 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader));
+                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
         } else {
-            p = surface_at(f->scene, hit, direction, has(f, kWetInShader));
+            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
         }
         rain_on(p, f->rain, direction, 0, has(f, kWetInShader));
         if (f->options.w != 0) {
