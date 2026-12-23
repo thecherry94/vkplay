@@ -304,7 +304,7 @@ std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkPhys
     VkPhysicalDeviceProperties properties = {};
     vkGetPhysicalDeviceProperties(device, &properties);
     if (properties.vendorID != kNvidia || !library_present(feature)) return {};
-    return {"VK_NVX_binary_import", "VK_NVX_image_view_handle", "VK_KHR_push_descriptor"};
+    return {"VK_NVX_binary_import", "VK_NVX_image_view_handle", "VK_KHR_push_descriptor", "VK_KHR_buffer_device_address"};
 }
 // book-end: ngx-extensions
 
