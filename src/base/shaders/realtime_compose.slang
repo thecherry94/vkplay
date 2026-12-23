@@ -8,11 +8,11 @@ import mirrors;
 import pbr;
 import pbr_sample;
 import rain_rings;
-import random;
 import realtime_frame;
 
 struct ComposePush {
     RealtimeFrame* frame;
+    uint level;                 // cs_shrink_mirrors: the level it writes
 };
 [[vk::push_constant]] ConstantBuffer<ComposePush> compose;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lit;
@@ -32,6 +32,67 @@ float3 seen_in_mirror(uint2 pixel)
 {
     return mirror_direct[pixel].rgb + specular_image.Load(int3(int2(pixel), 0)).rgb * mirror_color[pixel].rgb;
 }
+
+// book-begin: mirror-levels
+// The mirror picture and five smaller ones, each half as large as the one
+// before, side by side in one image: the first on the left, the others below
+// each other on its right. In alpha, how much of a pixel is mirror; the colour
+// is multiplied by it.
+[[vk::binding(20, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_levels;
+[[vk::binding(21, 1)]] Texture2D<float4> mirror_levels_read;
+[[vk::binding(22, 1)]] SamplerState between;        // linear
+static const uint kMirrorLevels = 6;                // kMirrorLevels in realtime_paths.cpp
+
+uint2 level_size(uint2 full, uint level) { return (full + (1u << level) - 1) >> level; }
+uint2 level_corner(uint2 full, uint level)
+{
+    uint2 corner = uint2(level > 0 ? full.x : 0, 0);
+    for (uint i = 1; i < level; ++i) corner.y += level_size(full, i).y;
+    return corner;
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_first_mirrors(uint3 id : SV_DispatchThreadID)
+{
+    RealtimeFrame* f = compose.frame;
+    if (any(id.xy >= f->paths.view.size.xy)) return;
+    bool mirror = mirror_place[id.xy].w > 0;
+    if (mirror && f->paths.rain.amount > 0 && f->paths.options.z != kRingsBlurred) {
+        // The rings of raindrops look elsewhere than the water around them.
+        const Surface s = load_surface(id.xy, f->paths.view).surface;
+        mirror = !(s.roughness <= kWaterRoughness && s.n.y >= 0.8 && s.n.y < 0.9997);
+    }
+    mirror_levels[id.xy] = mirror ? float4(seen_in_mirror(id.xy), 1) : float4(0);
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_shrink_mirrors(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 full = uint2(compose.frame->paths.view.size.xy);
+    const uint level = compose.level;
+    if (level == 0 || level >= kMirrorLevels || any(id.xy >= level_size(full, level))) return;
+    const uint2 larger = level_size(full, level - 1), corner = level_corner(full, level - 1);
+    float4 sum = 0;
+    for (uint i = 0; i < 4; ++i) {
+        const uint2 at = 2 * id.xy + uint2(i & 1, i >> 1);
+        if (all(at < larger)) sum += mirror_levels[corner + at];
+    }
+    mirror_levels[level_corner(full, level) + id.xy] = sum / 4;
+}
+
+// The mean around `place` over about side x side pixels.
+float4 mirror_around(float2 place, float side, uint2 full)
+{
+    // Interpolating between pixels blurs as well: together as much as a square 1.7 times as wide.
+    const uint level = uint(clamp(round(log2(max(side, 1)) - 0.8), 0, kMirrorLevels - 1));
+    if (side < 1) place = floor(place) + 0.5;           // a pixel is what it is
+    const float2 at = clamp(place / (1u << level), 0.5, float2(level_size(full, level)) - 0.5) + float2(level_corner(full, level));
+    const uint2 whole = uint2(full.x + (full.x + 1) / 2, full.y + kMirrorLevels);       // as in realtime_paths_resize
+    return mirror_levels_read.SampleLevel(between, at / float2(whole), 0);
+}
+// book-end: mirror-levels
 
 // book-begin: mirror-blur
 // The exact mirror picture is too sharp: a surface mirrors through tiny
@@ -58,25 +119,25 @@ float bulge(int2 pixel, ViewRays view)
 
 float3 sharp_mirror(uint2 pixel, GSurface g, float3 v) { return seen_in_mirror(pixel) * f_schlick(surface_f0(g.surface), dot(g.surface.n, v)); }
 
+// Interleaved gradient noise (Jimenez 2014): any few pixels side by side have
+// numbers that are spread evenly from 0 to 1. The next frame's are others.
+float even_noise(uint2 pixel, uint frame, uint seed)
+{
+    const float2 at = float2(pixel) + 5.588238 * (frame % 64) + 17.3 * (seed % 97);
+    return frac(52.9829189 * frac(dot(at, float2(0.06711056, 0.00583715))));
+}
+
 float3 soft_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 {
     const ViewRays view = f->paths.view;
-    const uint variant = uint(f->paths.limits.z) / 100;     // TRIAL
-    const uint count = min(uint(f->paths.limits.z) % 100, 64);
+    const uint count = min(uint(f->paths.limits.z), 64);
     if (count == 0) return sharp_mirror(pixel, g, v);
-    Random random = random_start(pixel, (f->options.x ^ 0x2f6b1d3u) + f->paths.options.y * 0x9E3779B9u);
-    float2 start = float2(random_next(random), random_next(random));
-    if (variant >= 4 && variant <= 7) start = 0.5;
-    // Interleaved gradient noise (Jimenez 2014): neighbours differ evenly. The seed only moves it.
-    const float2 place_now = float2(pixel) + 5.588238 * (f->options.x % 64) + 17.3 * (f->paths.options.y % 97);
-    const float even = frac(52.9829189 * frac(dot(place_now, float2(0.06711056, 0.00583715))));
-    if (variant == 8 || variant == 9) start.y = 0.5;
-    if (variant >= 10) start.x = even;
-    if (variant == 11 || variant == 12) start.y = 0.5;
-    if (variant >= 13) start.y = frac(even * 7.0 + 0.5);
+    const float turn = even_noise(pixel, f->options.x, f->paths.options.y);
+    const float2 start = float2(turn, frac(turn * 7 + 0.5));
     // A bulging mirror shows things smaller, as if they stood closer behind it.
     const float way = mirror_place[pixel].w, thing = way / (1 + 2 * bulge(int2(pixel), view) * way);
-    const bool rings = f->paths.rain.amount > 0 && f->paths.options.z != kRingsBlurred;
+    const float nv = max(dot(g.surface.n, v), 1e-4), alpha = ggx_alpha(g.surface.roughness);
+    const float pixel_area = 4 * length(view.right.xyz) * length(view.down.xyz) / (view.size.x * view.size.y);     // at 1 m
     float3 sum = 0, total = 0, returned = 0;
     for (uint i = 0; i < count; ++i) {
         const float2 u = float2(frac(start.x + i * 0.618034), (i + start.y) / count);
@@ -92,27 +153,14 @@ float3 soft_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
         const float2 at = float2(dot(off, view.right.xyz) / dot(view.right.xyz, view.right.xyz), dot(off, view.down.xyz) / dot(view.down.xyz, view.down.xyz));
         const float2 place = (at + 1) * 0.5 * float2(view.size.xy);
         if (!all(place >= 0) || !all(place < float2(view.size.xy))) continue;
-        if (!(mirror_place[uint2(place)].w > 0)) continue;
-        if (rings && dot(load_surface(uint2(place), view).surface.n, g.surface.n) < 0.9997) continue;
-        // TRIAL: the mean over all pixels this look stands for.
-        const float pdf = specular_pdf(g.surface.n, h, max(dot(g.surface.n, v), 1e-4), ggx_alpha(g.surface.roughness));
-        const float pixel_area = 4 * length(view.right.xyz) * length(view.down.xyz) / (view.size.x * view.size.y) * ahead * ahead;
-        const float area = thing * thing / (count * pdf * pixel_area * ahead / length(image));
-        float side = variant == 0 || variant == 10 || variant == 14 ? 1 : clamp(sqrt(area * (variant == 3 || variant == 6 ? 4 : variant == 7 ? 0.5 : variant == 2 || variant == 5 || variant == 9 || variant == 12 ? 2 : 1)), 1, 32);
-        if (variant >= 15) side = min(side, max(length(place - float2(pixel) - 0.5) * (variant == 15 ? 1.0 : variant == 16 ? 0.7 : 0.4), 1));
-        const int2 a = side == 1 ? int2(place) : clamp(int2(round(place - side / 2)), int2(0), int2(view.size.xy) - 1), b = clamp(int2(round(place + side / 2)), a + 1, int2(view.size.xy));
-        float3 mean = 0;
-        float found = 0;
-        for (int y = a.y; y < b.y; ++y) {
-            for (int x = a.x; x < b.x; ++x) {
-                if (!(mirror_place[uint2(x, y)].w > 0)) continue;
-                mean += seen_in_mirror(uint2(x, y));
-                found += 1;
-            }
-        }
-        if (found == 0) continue;
-        sum += share * mean / found;
-        total += share;
+        // As many pixels as this look stands for: one of `count` that are as
+        // likely as each other. Far out they would reach back over the middle.
+        const float likely = specular_pdf(g.surface.n, h, nv, alpha);
+        const float pixels = thing * thing * length(image) / (count * likely * pixel_area * ahead * ahead * ahead);
+        const float side = min(sqrt(pixels), 0.7 * length(place - float2(pixel) - 0.5));
+        const float4 seen = mirror_around(place, side, uint2(view.size.xy));
+        sum += share * seen.rgb;
+        total += share * seen.a;
     }
     return returned * (all(total > 0) ? sum / total : seen_in_mirror(pixel));
 }

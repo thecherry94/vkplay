@@ -130,9 +130,13 @@ struct RealtimePaths {
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
     std::map<uint32_t, VkPipeline> mirrors;
     VkPipeline compose = VK_NULL_HANDLE;
+    VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
+    VkSampler between = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
     GpuBuffer counters[kFramesInFlight];   // PathCounters
     LightSignals signals;
+    GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
+    bool soft_mirrors = false;             // this frame wants them
     GpuImage sum;                          // 32-bit float; exists once it was asked for
     bool fresh = true;                     // the images have no layout yet
     uint32_t in_sum = 0;                   // pictures added up

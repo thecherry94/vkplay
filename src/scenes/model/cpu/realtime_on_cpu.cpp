@@ -73,6 +73,8 @@
 ENTRY(cs_gbuffer);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
+ENTRY(cs_first_mirrors);
+ENTRY(cs_shrink_mirrors);
 ENTRY(cs_compose);
 #undef ENTRY
 
@@ -118,6 +120,7 @@ public:
         hdr = half;
         diffuse_light = specular_light = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
+        mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
     }
@@ -318,13 +321,23 @@ private:
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
     {
         frame_.show = {s.view, in_sum_, 0, 0};
-        const RealtimeFrame* push = &frame_;
+        struct {
+            const RealtimeFrame* frame;
+            uint32_t level;
+        } push = {&frame_, 0};
         struct {
             const void* push;
-            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct;
+            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *levels, *levels_read;
+            void* sampler;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &mirror_levels_, &mirror_levels_, nullptr,
+                     CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
+        for (; push.level < 6; ++push.level) {
+            const auto shader = push.level == 0 ? cs_first_mirrors : cs_shrink_mirrors;
+            cpu_dispatch(shader, {(extent_.width >> push.level) + 1, (extent_.height >> push.level) + 1}, [&](const auto& go) { go(&globals); });
+            mirror_levels_.store();
+        }
         cpu_dispatch(cs_compose, extent_, [&](const auto& go) { go(&globals); });
         hdr.store();
     }
@@ -337,6 +350,7 @@ private:
         RainData rings;
         bool rings_missing;
     } last_ = {};               // what draw() was asked for
+    CpuImage mirror_levels_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     uint64_t drawn_ = 0;
