@@ -228,6 +228,23 @@ With our own denoiser and upscaler (1280×720 to 1920×1080), before and after t
 The paths take 0.65 ms longer here, not 0.25. That is probably the [mirrors](08-mirrors.md): only our own denoiser looks through them, and what is
 seen there is still looked at closely. It has not been measured apart (`rt_mirrors=0` would tell).
 
+**What the rooms and the flat stones cost.** To load: the map of the lane took 86 to 109 ms and now takes about 160, on a PC with
+12 threads. Per frame: the shader reads the same four squares, and a stone needs one more tilt. The same lane, on the RTX 3080, median of
+three runs, the three programs taking turns, in ms:
+
+| | G-buffer | paths | whole frame |
+|---|---|---|---|
+| Ray Reconstruction, only roofs | 0.234 | 3.11 | 9.56 |
+| with rooms | 0.244 | 3.20 | 9.67 |
+| with rooms and flat stones | 0.246 | 3.23 | 9.67 |
+| our denoiser, only roofs | 0.232 | 3.76 | 7.19 |
+| with rooms | 0.233 | 3.70 | 7.09 |
+| with rooms and flat stones | 0.232 | 3.66 | 7.06 |
+
+From one round to the next the paths differ by up to 0.3 ms, because the card changes its clock. Within a round the new ones were
+sometimes slower and sometimes faster, by up to 0.18 ms. So a cost of the paths, if there is one, is too small for this series to
+show. The G-buffer takes 0.002 to 0.004 ms longer, and that in nearly every round.
+
 Dry scenes give the same pictures as before, bit for bit, with every renderer. Their paths have a shader without any of this.
 The rasterizer only has a branch more: 0.72 ms instead of 0.69 in the dyer's court, where 0.03 ms is also what two runs differ by.
 
