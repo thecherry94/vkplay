@@ -118,6 +118,18 @@ Time of day from small tables (Hillaire, MIT), then clouds painted into the sky 
 - **Bent triangles out of the triangle table**: 96 bytes each, of which one mark is read. Part of "one table per mesh" (7.2), possible any time.
 - **Glints** (light, 8): only after the flat stones, and only if wet ground is calm by then.
 
+## Experiments of our own (after a solid base)
+Philipp, 2026-12-23: "trying out stuff no one else has yet or was unsuccessful with". The reason: cards only get dearer, so "we need to [...] optimize software for our current hardware the
+best way we can to squeeze out the last bit of performance". Measured on the cards we have. Whether an idea is new has **not** been looked up for any of these; that is the first step of each, and if
+others failed, why. Each gets a limit in time and a gate, and what fails goes into the book.
+
+- **A picture maker of our own instead of the largest item.** On the RTX 3080 Ray Reconstruction takes 4.7 of the 10.1 ms, more than the light itself (3.4). Our own denoiser and upscaler take 1.5, and
+  look worse. In between lies a small network, trained on nothing but our own scenes and references, which we can make in any number, and which knows what we know (fog, mirrors, wet ground, moving shadows).
+- **Rays where an eye would see the error.** `eye.py` knows how visible a wrong change is by its size, speed and brightness. A cheap form of it in the shader could spread the paths: more where patches
+  would be seen crawling, fewer where nobody can notice.
+- **A program that tunes itself.** The same trick gained a tenth on one card and cost a sixth on the other. Instead of rules: measure the variants once per card, in the first seconds, and keep the winner.
+- **A search for shaders that remember less.** What a shader remembers across a ray can be counted without a card (`live.py`). So a script could try many equal ways to write it and hand the best to the card.
+
 ## Decided against, so that nobody looks again
 Clusters (Nanite, Mega Geometry) before levels per object have been measured; reservoirs; a fog grid in front of the camera; NRD as a whole; tracing fewer pixels
 and letting Ray Reconstruction fill in, at our picture size; strands of hair; neural textures. The reasons stand in the three notes.
