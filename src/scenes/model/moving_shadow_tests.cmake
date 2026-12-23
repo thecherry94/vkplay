@@ -130,9 +130,9 @@ set_tests_properties(moving_shadows_gpu_bottles_are_calm PROPERTIES FIXTURES_REQ
 # Only the front of the bar can be seen, while somebody's shadow glides over it.
 # How many frames is its light late? 3 to 4; 220: the memory does not follow the
 # shadow, more than 6; without the feature 10 to 11.
-set(trails_shadow_place -DMODEL=${walker} -DPOSE=-0.6,0.8,-0.9,60,-5 -DFROM=7 "-DOPTIONS=${walker_night_words}")
+set(trails_shadow_place -DMODEL=${walker} -DPOSE=-0.6,0.8,-0.9,60,-5 "-DOPTIONS=${walker_night_words}")
 set(trails_shadow_light "sun_strength=0 exposure=1.3 renderer=2")
-trails(gpu_shadow_ours shadow 640x360 100 100 "upscaler=1 moving_shadows=1" SPEED 1 LATE 5 MISTAKES 220)
+trails(gpu_shadow_ours shadow 640x360 100 100 "upscaler=1 moving_shadows=1" SPEED 1 FROM 7 LATE 5 MISTAKES 220)
 if(VKPLAY_DLSS_RR)
-    trails(gpu_shadow_reconstruction shadow 640x360 100 100 "upscaler=3 quality=1 moving_shadows=1" SPEED 1 LATE 5 MISTAKES 220)
+    trails(gpu_shadow_reconstruction shadow 640x360 100 100 "upscaler=3 quality=1 moving_shadows=1" SPEED 1 FROM 7 LATE 5 MISTAKES 220)
 endif()

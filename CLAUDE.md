@@ -11,6 +11,13 @@ state-of-the-art at some point", "a complete custom rendering and ultimately gam
 capable of producing photorealistic real time graphics". And on research: "we are digging for
 gold here", so the best practices of today, nothing obsolete.
 
+**The ceiling** (Philipp, the same evening): "I want it to be optimized and graphically advanced as possible but if you
+go beyond human perception it doesn't help us at all. Why do better than what I and all the other humans can perceive?
+Wasted effort and resources." So a part of the picture is finished when nobody can tell it from the truth in a film at
+normal size and speed. What is left over goes into speed, or into things that people do notice. Order of work:
+1. the same picture in less time, 2. faults that somebody has seen, 3. new things to see (glass, water that runs,
+particles, large worlds, people). A number that nobody sees is no reason to build.
+
 ## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
@@ -220,7 +227,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
-  `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
+  `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
   (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
@@ -268,7 +275,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   stopped; `--again` whenever materials or a scene change. `judge` prints `swim` (patches that change from frame to frame, on the screen) and
   `seen` (all wrong changes within a second as an eye sees them that follows the wall, 1 = just visible). **Trust `seen`** when the camera moves:
   there swim measures mostly errors that stick to the wall. Measure before and after any change to sampling or denoising; differences of a few
-  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277.
+  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory. Philipp's own limit lies between 11.5 and 15.8 (blind test in the passage of the court, 2026-12-23: the truth and Ray Reconstruction
+  "looked fine", all with our own denoiser "completely weird with random colored blinking lights" on the glazed tiles); a difference of 6.9 between two films was not noticed.
+- **Before building against a fault, film how the picture would look without it**, beside today's. If nobody can tell them apart, do not build it.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside

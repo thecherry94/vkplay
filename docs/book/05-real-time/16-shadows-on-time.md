@@ -173,7 +173,8 @@ worse. But they last only a quarter of a second, and slow changes are not in the
 | laying it over the picture | 0.04 | 0.04 |
 | together | 0.37 | 0.37 |
 
-We had wanted 0.25 and at most 5 % more swim. That is why the switch is off until somebody asks for it. A scene in which nobody leaves their place costs the
+We had wanted 0.25 and at most 5 % more swim. And then somebody was shown both films of the bar, side by side and at half speed, and could not tell which was
+which. That is why the switch is off until somebody asks for it. A scene in which nobody leaves their place costs the
 same as before, and its pictures are the same to the last bit.
 
 **What was too expensive.** The bar with Ray Reconstruction again:
@@ -232,6 +233,11 @@ the CPU could not have found this, because no camera is shaken there.
 Their shadows hardly change, but had got the short memory as well, and with it its noise, all over the lane and also when nobody
 walked there: 8 % more swim, for nothing. Now the loader follows each thing through its animation. What gets farther than half a metre
 from where it was travels, and only the shadows of travellers are kept apart.
+
+**The fault nobody saw.** All of this began with a number: half of a shadow's change is missing after a quarter of a second. It is true, and it sounds terrible. But the shadow of
+somebody at night, among a dozen lamps, darkens the ground by 15 %, with soft edges, while everybody looks at the yellow coat. Our [model of the eye](04-denoising.md#checking-it) called the difference between the
+two films 6.9, where 1 is just visible. It speaks of patterns that somebody is told to look for, on an even ground, in a laboratory. A film of today's picture beside a perfect one costs
+minutes. It should have come first.
 
 ## Further reading
 
