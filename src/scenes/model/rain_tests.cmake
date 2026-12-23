@@ -40,7 +40,7 @@ endforeach()
 # finer than a pixel fades, which costs some of the 3.5.
 set(rings_pond ${REFERENCE_MODELS}/mirror.gltf)
 set(rings_pose 0,1.2,1.2,0,-35)
-set(rings_view --size 512x512 --set time=3 --set sun_strength=0)
+set(rings_view --size 512x512 --set time=3 --set sun_strength=0 --set rings=1)
 foreach(way rain dry break_204)
     set(settings --set rain=1)
     if(way STREQUAL "dry")

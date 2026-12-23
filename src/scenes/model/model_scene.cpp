@@ -266,7 +266,9 @@ private:
     RainMap rain_map_;              // where it can fall; on the GPU once it has rained
     float rain_amount_ = 0.0f;
     bool rain_failed_ = false;
-    bool rings_ = true, streaks_ = true;    // --set rings, streaks: which of the two when it rains
+    // Which of the two when it rains: --set streaks, rings. Rings are off until
+    // they are as clean in real time as in the reference.
+    bool rings_ = false, streaks_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
