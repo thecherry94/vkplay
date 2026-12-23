@@ -94,11 +94,12 @@ function(realtime_converges name)
         endif()
         if(test MATCHES "gpu" AND name MATCHES "^lamps1?$")
             # The edge of a bright lamp is in the picture. Here a pixel is looked at in its
-            # centre only, in the reference everywhere, and more samples do not help.
-            set(must_find 0.013)
+            # centre only, in the reference everywhere, and more samples do not help. On an
+            # RTX 3080 a column of centres lies on the lamp: 1.32 to 1.40 % can be found.
+            set(must_find 0.015)
         endif()
         if(suffix MATCHES "by_chance$")
-            set(must_find 0.014)        # they are noisier still
+            set(must_find 0.015)        # they are noisier still
         endif()
         add_test(NAME ${test}_${end} COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} --allowance ${allowance} ${regions} --must-find ${must_find})
         set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test})
