@@ -160,7 +160,14 @@ Reconstruction, in ms:
 | every pixel walks | 0.875 | 0.067 | |
 | one walk per direction | 0.235, 0.236 | 0.067 | 15.64, 15.68 |
 
-The pass "rings" took 0.40 to 0.43 ms in its first version, with either denoiser. GAP: the time of the present one.
+The pass "rings", with Ray Reconstruction, two runs each:
+
+| ms | down the lane | puddle close by, nearly all water |
+|---|---|---|
+| everything asked for every pixel | 0.40, 0.43 | |
+| dry pixels leave, each drop asked once | 0.31, 0.32 | 0.61, 0.64 |
+
+With all of this the frame takes 15.4 to 16.0 ms in the lane.
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
 moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are
