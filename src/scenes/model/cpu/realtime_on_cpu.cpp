@@ -100,6 +100,11 @@ struct Settings {
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
+    bool split = false;         // TRIAL
+    float split_frames = 4;
+    int split_passes = 4;
+    float split_bright = 1e9f;
+    bool split_together = false, split_trend = false;
 };
 
 class Renderer {
@@ -120,7 +125,8 @@ public:
         };
         const CpuImage half(extent, CpuFormat::Half), full(extent);
         hdr = half;
-        diffuse_light = specular_light = half;
+        diffuse_light = specular_light = lost_diffuse = lost_specular = half;
+        for (CpuImage& image : lost_mean_) image = full;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
@@ -143,6 +149,12 @@ public:
         std::swap(mirror_normals, past_mirror_normals);
         trace_all(since_cut, s);
         in_sum_ = s.add_up ? in_sum_ + 1 : 0;
+        if (s.split && s.denoise && !s.add_up) {
+            for (size_t i = 0; i < diffuse_light.pixels.size(); ++i) {
+                diffuse_light.pixels[i] += glm::vec4(glm::vec3(lost_diffuse.pixels[i]), 0);
+                specular_light.pixels[i] += glm::vec4(glm::vec3(lost_specular.pixels[i]), 0);
+            }
+        }
         if (s.denoise && !s.add_up) {
             const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
                                                              .sun = &sun_visibility,
@@ -152,6 +164,15 @@ public:
                                                              .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
                                                              .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
                                                              .mirror_came = &mirror_came}, s.denoiser);
+            if (s.split) {
+                for (int k = 0; k < 2; ++k) {
+                    const std::vector<glm::vec3> gone = share_taken(since_cut, s.split_frames, s.split_passes, s.split_bright, s.split_together, s.split_trend, k);
+                    CpuImage& light = k ? *r.specular : *r.diffuse;
+                    for (size_t i = 0; i < gone.size(); ++i) {
+                        if (k == 0 || mirror_place.pixels[i].w <= 0) light.pixels[i] = glm::vec4(glm::vec3(light.pixels[i]) * (1.0f - gone[i]), light.pixels[i].a);
+                    }
+                }
+            }
             // View 17 shows a distance, which the filter's picture does not have (as in realtime_compose).
             compose(*r.diffuse, s.view == 17 ? specular_light : *r.specular, *r.sun, *r.history, s);
         } else {
@@ -195,13 +216,24 @@ public:
     }
 
     CpuDenoiser::Kept kept() { return denoiser_.kept(); }
+    const Renderer* perfect = nullptr;      // TRIAL: knows the share
+    bool split_talk = false;
+    int split_follow = -1;                  // TRIAL: this many more passes for the way of a shadow
+    glm::vec3 normal_at(size_t i) const
+    {
+        const glm::vec2 f = glm::vec2(gbuffer_.geometric_normal.pixels[i]);
+        glm::vec3 n(f.x, f.y, 1 - std::abs(f.x) - std::abs(f.y));
+        const float t = std::max(-n.z, 0.0f);
+        n.x += n.x >= 0 ? -t : t, n.y += n.y >= 0 ? -t : t;
+        return glm::normalize(n);
+    }
     const CpuGBuffer& gbuffer() const { return gbuffer_; }
     glm::vec3 point(int x, int y, float depth) const    // relative to the camera; depth 0: none
     {
         const glm::vec2 at = (glm::vec2(x, y) + 0.5f) * 2.0f / glm::vec2(view_.size) - 1.0f;
         return (glm::vec3(view_.forward) + at.x * glm::vec3(view_.right) + at.y * glm::vec3(view_.down)) * (0.1f / depth);
     }
-    CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
+    CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum, lost_diffuse, lost_specular;
     CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
@@ -267,18 +299,18 @@ private:
     // The mean light of paths_per_pixel paths; all else is the last one's.
     void trace_all(uint32_t frame, Settings s)
     {
-        std::vector<glm::vec4> sums[2];
+        std::vector<glm::vec4> sums[4];
         for (uint32_t i = 0; i < s.paths_per_pixel; ++i, s.paths.seed += 0x10001) {
             trace(frame, s);
             if (s.paths_per_pixel == 1) return;
-            const CpuImage* const images[2] = {&diffuse_light, &specular_light};
-            for (int k = 0; k < 2; ++k) {
+            const CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_diffuse, &lost_specular};
+            for (int k = 0; k < 4; ++k) {
                 sums[k].resize(images[k]->pixels.size());
                 for (size_t j = 0; j < sums[k].size(); ++j) sums[k][j] += images[k]->pixels[j];
             }
         }
-        CpuImage* const images[2] = {&diffuse_light, &specular_light};
-        for (int k = 0; k < 2; ++k) {
+        CpuImage* const images[4] = {&diffuse_light, &specular_light, &lost_diffuse, &lost_specular};
+        for (int k = 0; k < 4; ++k) {
             for (size_t j = 0; j < sums[k].size(); ++j) {
                 images[k]->pixels[j] = glm::vec4(glm::vec3(sums[k][j]) / static_cast<float>(s.paths_per_pixel), images[k]->pixels[j].a);
             }
@@ -315,11 +347,11 @@ private:
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_diffuse, *lost_specular;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came,
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_diffuse, &lost_specular,
                          0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
@@ -361,6 +393,144 @@ private:
         RainData rings;
         bool rings_missing;
     } last_ = {};               // what draw() was asked for
+    // TRIAL: what moving things take away, over few frames and a wide area.
+    // The share of it, that is: both sums hold the same paths, so that one bright
+    // one does not make the difference. bright: how many times brighter than the
+    // mean a path may be and still count in full.
+    std::vector<glm::vec3> share_taken(uint32_t since_cut, float frames, int passes, float bright, bool together, bool trend, int s)
+    {
+        // `diffuse_light` and `specular_light` hold what would arrive, by now.
+        if (s == 0 && split_talk) {      // on the smooth wall: how good is one frame?
+            double n = 0, some = 0, sum = 0, square = 0, lost_sum = 0, lost_square = 0, cross = 0;
+            for (int y = 8; y < 40; ++y) {
+                for (int x = 28; x < 92; ++x) {
+                    const size_t i = size_t(y) * extent_.width + size_t(x);
+                    const double a = diffuse_light.pixels[i].g, b = lost_diffuse.pixels[i].g;
+                    ++n, some += a > 0, sum += a, square += a * a, lost_sum += b, lost_square += b * b, cross += a * b;
+                }
+            }
+            const double share = lost_sum / sum, scatter = (lost_square - 2 * share * cross + share * share * square) / (sum * sum);
+            std::printf("wall: %.0f %% bring light, spread %.1f times the mean, %.3f taken away, uncertain by %.4f in %.0f pixels: as good as %.0f yes or no\n", 100 * some / n,
+                        std::sqrt(square * n / (sum * sum) - 1), share, std::sqrt(scatter), n, share * (1 - share) / scatter);
+        }
+        CpuImage gone(extent_), all(extent_);
+        const CpuDenoiser::Kept k = denoiser_.kept();
+        const auto level = [](glm::vec4 c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; };
+        for (size_t i = 0; i < gone.pixels.size(); ++i) {
+            for (int part = 0; part < 2; ++part) {
+                if (!together && part != s) continue;
+                const glm::vec4 lost = part ? lost_specular.pixels[i] : lost_diffuse.pixels[i], would = part ? specular_light.pixels[i] : diffuse_light.pixels[i];
+                const float usual = part ? k.quick->pixels[i].w : k.spread->pixels[i].w, now = level(would);
+                const float w = now > 0 ? std::min(1.0f, bright * std::max(usual, 1e-4f) / now) : 0;
+                gone.pixels[i] += w * lost;
+                all.pixels[i] += w * would;
+            }
+        }
+        if (perfect && perfect->lost_diffuse.pixels.size() == gone.pixels.size()) {
+            for (size_t i = 0; i < gone.pixels.size(); ++i) {
+                gone.pixels[i] = s ? perfect->lost_specular.pixels[i] : perfect->lost_diffuse.pixels[i];
+                all.pixels[i] = gone.pixels[i] + (s ? perfect->specular_light.pixels[i] : perfect->diffuse_light.pixels[i]);
+            }
+            CpuImage unused[2] = {gone, gone};
+            const std::vector<glm::vec3> a = taken_away(gone, unused, 0, 1, 1, false), b = taken_away(all, unused, 0, 1, 1, false);
+            std::vector<glm::vec3> share(a.size());
+            for (size_t i = 0; i < a.size(); ++i) share[i] = glm::clamp(a[i] / glm::max(b[i], 1e-6f), 0.0f, 1.0f);
+            return share;
+        }
+        if (split_follow >= 0) {
+            // The memory goes with the shadow: each blocked ray knows how far its shadow has come.
+            CpuImage way(extent_), unused[2] = {way, way};
+            for (size_t i = 0; i < way.pixels.size(); ++i) {
+                const float w = level(gone.pixels[i]) * (lost_diffuse.pixels[i].a != 0 || lost_specular.pixels[i].a != 0 ? 1.0f : 0.0f);
+                way.pixels[i] = {w * lost_diffuse.pixels[i].a, w * lost_specular.pixels[i].a, w, 0};
+            }
+            const int w = int(extent_.width), h = int(extent_.height);
+            const std::vector<glm::vec3> a = taken_away(gone, unused, 0, 1, passes, false), b = taken_away(all, unused, 0, 1, passes, false),
+                                         m = taken_away(way, unused, 0, 1, passes + split_follow, false);
+            CpuImage old[2] = {lost_mean_[4 * s], lost_mean_[4 * s + 2]};
+            std::vector<glm::vec3> share(a.size());
+            for (size_t i = 0; i < a.size(); ++i) {
+                glm::vec4 then[2] = {glm::vec4(a[i], 0), glm::vec4(b[i], 0)};
+                if (since_cut > 0 && gbuffer_.depth.pixels[i].r > 0) {
+                    const glm::vec2 come = m[i].z > 0 ? glm::vec2(m[i]) / m[i].z : glm::vec2(0);
+                    const float x = std::clamp(float(int(i) % w) + come.x, 0.0f, float(w - 1)), y = std::clamp(float(int(i) / w) + come.y, 0.0f, float(h - 1));
+                    const int x0 = int(x), y0 = int(y);
+                    const glm::vec3 p = point(int(i) % w, int(i) / w, gbuffer_.depth.pixels[i].r), n = normal_at(i);
+                    glm::vec4 sum[2] = {};
+                    float total = 0;
+                    for (int c = 0; c < 4; ++c) {
+                        const int px = std::min(x0 + (c & 1), w - 1), py = std::min(y0 + (c >> 1), h - 1);
+                        const size_t at = size_t(py) * size_t(w) + size_t(px);
+                        if (gbuffer_.depth.pixels[at].r <= 0) continue;
+                        if (std::abs(glm::dot(n, point(px, py, gbuffer_.depth.pixels[at].r) - p)) > 0.02f * glm::length(p) || glm::dot(n, normal_at(at)) < 0.9f) continue;
+                        const float q = ((c & 1) ? x - float(x0) : 1 - x + float(x0)) * ((c >> 1) ? y - float(y0) : 1 - y + float(y0));
+                        for (int k = 0; k < 2; ++k) sum[k] += q * old[k].pixels[at];
+                        total += q;
+                    }
+                    if (total < 0.05f) {        // its place is hidden: what was here
+                        for (int k = 0; k < 2; ++k) sum[k] = old[k].pixels[i];
+                        total = 1;
+                    }
+                    const float part = 1 / std::min(float(since_cut) + 1, frames);
+                    for (int k = 0; k < 2; ++k) then[k] = glm::mix(sum[k] / total, then[k], part);
+                }
+                lost_mean_[4 * s].pixels[i] = then[0], lost_mean_[4 * s + 2].pixels[i] = then[1];
+                share[i] = glm::clamp(glm::vec3(then[0]) / glm::max(glm::vec3(then[1]), 1e-6f), 0.0f, 1.0f);
+            }
+            return share;
+        }
+        const std::vector<glm::vec3> a = taken_away(gone, &lost_mean_[4 * s], since_cut, frames, passes, trend), b = taken_away(all, &lost_mean_[4 * s + 2], since_cut, frames, passes, trend);
+        std::vector<glm::vec3> share(a.size());
+        for (size_t i = 0; i < a.size(); ++i) share[i] = glm::clamp(a[i] / glm::max(b[i], 1e-6f), 0.0f, 1.0f);
+        return share;
+    }
+    // trend: 0 a plain mean; 1: with a mean of the mean, carried on in a straight line.
+    std::vector<glm::vec3> taken_away(const CpuImage& now, CpuImage* means, uint32_t since_cut, float frames, int passes, bool trend)
+    {
+        CpuImage &mean = means[0], &second = means[1];
+        std::vector<glm::vec3> light(now.pixels.size()), points(light.size()), normals(light.size());
+        const int w = int(extent_.width), h = int(extent_.height);
+        for (size_t i = 0; i < light.size(); ++i) {
+            mean.pixels[i] = since_cut == 0 ? now.pixels[i] : glm::mix(mean.pixels[i], now.pixels[i], 1 / std::min(float(since_cut) + 1, frames));
+            light[i] = glm::vec3(mean.pixels[i]);
+            if (trend) {
+                second.pixels[i] = since_cut == 0 ? mean.pixels[i] : glm::mix(second.pixels[i], mean.pixels[i], 1 / std::min(float(since_cut) + 1, frames));
+                light[i] = 2.0f * light[i] - glm::vec3(second.pixels[i]);
+            }
+            const float depth = gbuffer_.depth.pixels[i].r;
+            points[i] = depth > 0 ? point(int(i) % w, int(i) / w, depth) : glm::vec3(0);
+            const glm::vec2 f = glm::vec2(gbuffer_.geometric_normal.pixels[i]);
+            glm::vec3 n(f.x, f.y, 1 - std::abs(f.x) - std::abs(f.y));
+            const float t = std::max(-n.z, 0.0f);
+            n.x += n.x >= 0 ? -t : t, n.y += n.y >= 0 ? -t : t;
+            normals[i] = glm::normalize(n);
+        }
+        for (int pass = 0; pass < passes; ++pass) {
+            std::vector<glm::vec3> next = light;
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const size_t i = size_t(y) * size_t(w) + size_t(x);
+                    if (gbuffer_.depth.pixels[i].r <= 0) continue;
+                    glm::vec3 sum(0);
+                    float total = 0;
+                    for (int k = 0; k < 9; ++k) {
+                        const int px = x + (k % 3 - 1) * (1 << pass), py = y + (k / 3 - 1) * (1 << pass);
+                        if (px < 0 || py < 0 || px >= w || py >= h) continue;
+                        const size_t at = size_t(py) * size_t(w) + size_t(px);
+                        if (gbuffer_.depth.pixels[at].r <= 0) continue;
+                        const float off = std::abs(glm::dot(normals[i], points[at] - points[i])) / (0.01f * glm::length(points[i]));
+                        const float like = std::exp(-off - 20 * (1 - glm::clamp(glm::dot(normals[i], normals[at]), 0.0f, 1.0f))) * float(k == 4 ? 4 : k % 2 ? 2 : 1);
+                        sum += like * light[at];
+                        total += like;
+                    }
+                    next[i] = sum / total;
+                }
+            }
+            light = std::move(next);
+        }
+        return light;
+    }
+    CpuImage lost_mean_[8];
     CpuImage mirror_levels_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
@@ -444,6 +614,9 @@ public:
             if (!before_.empty()) {
                 flicker += mean_square(difference(now, before_)) / 2;
                 swim += mean_square(difference(blocks, blocks_before_)) / 2;
+                const std::vector<glm::dvec3> change = difference(blocks, blocks_before_);
+                map.resize(change.size());
+                for (size_t i = 0; i < change.size(); ++i) map[i] += glm::dot(change[i], change[i]) / 6;
                 ++changes;
             }
             ++pictures;
@@ -454,6 +627,7 @@ public:
     double pixels = 0, flicker = 0, swim = 0;   // sums of variances
     int pictures = 0, changes = 0;
     FloatImage mean;                            // of all pictures, linear light
+    std::vector<double> map;                    // swim of each block
 
 private:
     static double mean_square(const std::vector<glm::dvec3>& v)
@@ -787,7 +961,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"lag", 0.0f}, {"lag_mode", 0.0f}, {"lag_tile", 3.0f}, {"lag_passes", 3.0f}, {"lag_most", 2.0f}, {"lag_from", 1.0f}, {"lag_to", 3.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"lag", 0.0f}, {"lag_mode", 0.0f}, {"lag_tile", 3.0f}, {"lag_passes", 3.0f}, {"lag_most", 2.0f}, {"lag_frames", 4.0f}, {"lag_bright", 1000000.0f}, {"lag_together", 0.0f}, {"lag_trend", 0.0f}, {"lag_perfect", 0.0f}, {"lag_map", 0.0f}, {"lag_follow", -1.0f}, {"lag_from", 1.0f}, {"lag_to", 3.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -875,6 +1049,12 @@ int main(int argc, char** argv)
         .paths_per_pixel = paths_per_pixel,
         .exact = exact,
         .view = count("view"),
+        .split = set["lag_mode"] == 6,
+        .split_frames = set["lag_frames"],
+        .split_passes = static_cast<int>(count("lag_passes")),
+        .split_bright = set["lag_bright"],
+        .split_together = set["lag_together"] != 0,
+        .split_trend = set["lag_trend"] != 0,
     };
 
     const LightListData& lights = scene.lights;
@@ -889,11 +1069,13 @@ int main(int argc, char** argv)
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;
+    renderer.split_follow = static_cast<int>(set["lag_follow"]);
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
+    if (other) other->split_follow = renderer.split_follow;
     Noise noise;
     std::unique_ptr<Renderer> still;
     Settings still_settings = settings;
-    still_settings.denoise = false;
+    still_settings.denoise = still_settings.split = false;
     still_settings.paths.mistake = 61;      // the same random numbers in every frame
     still_settings.paths_per_pixel = count("lag");
     if (count("lag") > 0) still = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
@@ -933,10 +1115,12 @@ int main(int argc, char** argv)
             changes.see(*still, extent);
             if (lag_mode < 4) changes.tell(renderer, lag_mode);
             if (other && lag_mode < 4) changes.tell(*other, lag_mode);
+            if (set["lag_perfect"] != 0 && frame + 1 == frames) renderer.perfect = still.get();
             if (frame + 16 == frames) late = {light_of(*still, still_settings), still->gbuffer().depth.pixels};
         }
         if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
+        renderer.split_talk = set["lag_map"] == 2 && frame + 4 >= frames;
         renderer.draw(pose, before, since_cut++, clock, settings);
         mask.resize(size_t{extent.width} * extent.height);
         for (size_t i = 0; i < mask.size(); ++i) {
@@ -954,6 +1138,9 @@ int main(int argc, char** argv)
     std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
                 lights.lights.size());
     if (!mean_file.empty() && !write_pfm(mean_file, noise.mean)) return 1;
+    if (set["lag_map"] != 0) {
+        for (size_t i = 0; i < noise.map.size(); ++i) std::printf("%s%.2f%s", i % (extent.width / 8) ? " " : "map ", std::sqrt(noise.map[i] / noise.changes), (i + 1) % (extent.width / 8) ? "" : "\n");
+    }
     if (renderer.ring_tiles > 0) {
         std::printf("rings touch %u of %u tiles of 8x8 pixels\n", renderer.ring_tiles, (extent.width + 7) / 8 * ((extent.height + 7) / 8));
     }

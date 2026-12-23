@@ -61,11 +61,13 @@ static const uint MAX_CANDIDATES = 4096;
 // Is there anything between t_min and t_max? Stops at the first thing found.
 // Where that is goes to `found_at`; something nearer may be in the way too.
 // gave_up: MAX_CANDIDATES was reached, and the answer is "blocked".
+// blocker: what was found, if anything.
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up, out float found_at)
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker)
 {
     gave_up = false;
     found_at = t_max;
+    blocker = {};
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
@@ -84,7 +86,19 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
     }
     if (q.CommittedStatus() == COMMITTED_NOTHING) return false;
     found_at = q.CommittedRayT();
+    blocker.found = true;
+    blocker.instance = q.CommittedInstanceID() + q.CommittedGeometryIndex();
+    blocker.triangle = q.CommittedPrimitiveIndex();
+    blocker.bary = q.CommittedTriangleBarycentrics();
+    blocker.t = q.CommittedRayT();
     return true;
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up, out float found_at)
+{
+    Hit blocker;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at, blocker);
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
