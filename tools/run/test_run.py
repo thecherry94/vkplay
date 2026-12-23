@@ -95,7 +95,10 @@ class DriverLog(unittest.TestCase):
 
     def test_can_be_read_here_or_says_so(self):
         found = card.driver_events(datetime.datetime.now())
-        self.assertTrue(found is None or isinstance(found, list))
+        if card.WINDOWS:            # always possible there, also when nothing has happened
+            self.assertIsInstance(found, list)
+        else:
+            self.assertTrue(found is None or isinstance(found, list))
 
     def test_memory_is_measured(self):
         free, commit = card.free_memory()
