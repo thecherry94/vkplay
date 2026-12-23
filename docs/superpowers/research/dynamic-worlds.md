@@ -71,7 +71,8 @@ A separate table for "before" keeps the 80 bytes small that every ray reads. **R
 - **An object that did not move says so:** previous = current. After skipping a frame, after a jump of the animation and for new objects, copy; do not
   leave the old number standing.
 - **Stable numbers.** An instance or light keeps its number for life. Reservoirs and PTLAS both need that.
-- **`compact_triangles` holds world-space triangles** [O], so it is wrong for anything that moves. Mark moving instances and send their hits through
+- (Repaired since: things that move keep their triangles in their own space, see `compact_triangles.h`. For the order of step 7 see the newer
+  `best-parts-worlds-and-characters.md`.) **`compact_triangles` holds world-space triangles** [O], so it is wrong for anything that moves. Mark moving instances and send their hits through
   `load_corner`. Static ones keep the fast way.
 - **Flattened objects** (`needs_baking`) have world-space vertices too: treat a moving one as deforming.
 - **A skinned mesh ignores its node's transform** [R8]: its instance matrix is the identity (or the character's root, taken out of the joints, which
