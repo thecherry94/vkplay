@@ -36,6 +36,11 @@ struct Comparison {
     double limit = 0.0;        // |z| that is too much, corrected for the number of questions asked
     double worst = 0.0;        // largest |z|
     double detectable = 0.0;   // relative bias of the whole picture, in its noisiest colour, that would be found nine times in ten
+    // How the z of all regions of a colour are spread: the root of their mean
+    // square. Noise alone gives 1; errors too small to stand out widen it.
+    double spread[3] = {};
+    double spread_z = 0.0;     // the widest one in standard errors, to be held against `limit` like any z
+    double detectable_uneven = 0.0;   // relative error of every region, up here and down there, that would be found nine times in ten
     uint32_t broken_pixels = 0;   // not a number, infinite or negative
     bool differs = false;      // more than noise explains
     bool too_noisy = false;    // to say anything: CompareRules::must_find
@@ -59,6 +64,10 @@ struct CompareRules {
 };
 Comparison compare(const FloatImage& picture, const Reference& reference, const CompareRules& rules = {});
 void print(const Comparison& c);
+
+// A mistake made on purpose, to try the comparison: every second region is too
+// bright by this share, the others as much too dark. The whole picture is right.
+FloatImage wrong_in_every_region(FloatImage picture, double share, uint32_t grid = CompareRules{}.grid);
 
 // |z| that is exceeded by chance as rarely by the largest of `questions`
 // values as 3 is by one (0.27 %).

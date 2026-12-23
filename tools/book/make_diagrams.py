@@ -541,6 +541,30 @@ def ggx():
     return d
 
 
+def region_spread():
+    """How often the z of a region has which value: noise alone, and the same with every
+    region off by a little, half of them up and half down (compare.cpp)."""
+    d = Drawing(250)
+    c = Chart(d, 14, 34, 412, 160, (-5.4, 5.4), (0, 0.42))
+    c.axes((-4, -2, 0, 2, 4), (), str, str)
+    wrong, limit = 1.5, 4.35
+    bell = lambda z: math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+    c.curve(bell, "line view")
+    c.curve(lambda z: (bell(z - wrong) + bell(z + wrong)) / 2, "line light")
+    for side in (-1, 1):
+        d.line(c.x(side * limit), 28, c.x(side * limit), c.top + c.h, "line thin dash")
+        d.text(c.x(side * limit), 20, "limit", "small quiet middle")
+    d.text(c.x(0.85), c.y(0.36), "noise alone,", "view")
+    d.text(c.x(0.85), c.y(0.36) + 19, "spread 1", "view")
+    d.text(c.x(2.1), c.y(0.21), f"all {wrong} off,", "light")
+    d.text(c.x(2.1), c.y(0.21) + 19, f"spread {math.sqrt(1 + wrong ** 2):.1f}", "light")
+    d.text(WIDTH - 14, 242, "difference of a region, in standard errors", "small quiet end")
+    beyond = lambda z: math.erfc(z / math.sqrt(2)) / 2
+    one = beyond(limit - wrong) + beyond(limit + wrong)
+    FACTS["region-spread: chance that one of 64 such regions exceeds the limit"] = round(1 - (1 - one) ** 64, 3)
+    return d
+
+
 def hidden_facets():
     d = Drawing(236)
     slopes = (32, -38, 26, 34, -45, -20, 40, -30, 18, -30, 38, -28)
@@ -934,6 +958,39 @@ def exposure_histogram():
     d.text(c.x(-15.6), c.y(highest * 0.31) - 6, "black", "small quiet middle")
     d.text(c.x(0.6), c.y(highest * 0.09) - 4, "lamps", "small quiet middle")
     d.text(434, 254, "brightness of a pixel, in stops above or below 1", "small quiet end")
+    return d
+
+
+def eye_sees(cycles, hertz, light):
+    """How well the eye sees waves of a size and a speed: the formula of tools/films/eye.py,
+    which says where it is from. Written a second time; test_eye.py compares the two."""
+    lg = math.log10
+
+    def fits(area, turn):
+        area /= 1 + (cycles / turn) ** 2
+        return cycles * math.sqrt(area / (1 + area / (math.pi * 1.5 ** 2)))
+
+    peak = 1.781 * (1 + 91.57 / light) ** -0.2567
+    slow = 10 ** (-lg(cycles / peak) ** 2 / 2 ** 0.000213)
+    if cycles < peak:
+        slow = max(slow, 0.8998)
+    slow *= 56.49 * (1 + 7.547 / light) ** -0.1445 * fits(157.1, 0.7023) * math.exp(-hertz ** 1.331 / 10.58)
+    fast = 2748 * light ** 0.1934 * 10 ** (-lg(cycles / 0.0003167) ** 2 / 2 ** 2.676) * fits(3.816, 3.014)
+    return slow + fast * math.exp(-(hertz ** 0.1898 - (2.415 * lg(light) + 4.704) ** 0.1898) ** 2 / 0.08448)
+
+
+def eye_speeds():
+    """What the eye sees of a pattern that comes and goes, by its speed, on a wall of 100 cd/m2."""
+    d = Drawing(290)
+    c = Chart(d, 46, 26, 384, 204, (-1, math.log2(30)), (0, 250))
+    c.axes([math.log2(v) for v in (0.5, 1, 2, 4, 8, 15, 30)], (0, 50, 100, 150, 200, 250), lambda v: f"{2 ** v:.3g}", str)
+    pixels = 2 * 0.6 * math.tan(math.radians(0.5)) * 1920 / 0.53        # per degree
+    for size, color, x, y in ((10, "view", 0.2, 236), (40, "light", 3.05, 160), (3, "normal", 0.2, 72)):
+        c.curve(lambda v: eye_sees(pixels / size, 2 ** v, 100), f"line {color}")
+        d.text(c.x(x), c.y(y), f"{size} pixels wide", color)
+        FACTS[f"eye-speeds: waves of {size} pixels at 1 and 30 per second"] = tuple(round(eye_sees(pixels / size, h, 100)) for h in (1, 30))
+    d.text(46, 14, "sensitivity: 1 / the smallest contrast that is seen", "small quiet")
+    d.text(430, 280, "times per second", "small quiet end")
     return d
 
 
@@ -1513,6 +1570,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}

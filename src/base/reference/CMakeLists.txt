@@ -69,6 +69,8 @@ foreach(pair 1:sphere 2:corner 3:sphere 4:floor 5:corner 6:corner2 7:sheet 8:she
     list(GET pair 1 name)
     reference_check(reference_catches_${mistake}_${name} catch ${name} 128 ${mistake})
 endforeach()
+# 270 is wrong by 0.5 % in every region: no region stands out, but all together do.
+reference_check(reference_catches_270_corner catch corner 64 270)
 # book-end: reference-tests
 
 # The same through files, as the renderer's pictures will arrive.

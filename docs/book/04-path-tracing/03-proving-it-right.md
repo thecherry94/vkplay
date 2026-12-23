@@ -83,13 +83,31 @@ the reference, which has seen far more samples, says it can be. The difference o
 errors, is called z.
 
 **How much z is too much?** One value beyond 3 happens by chance once in
-370 times. But we ask 195 questions: 64 regions and the whole picture, three
-colours each. Beyond 3 among so many is ordinary. The limit is raised until
-the *largest* of 195 exceeds it once in 370 pictures: 4.35.
+370 times. But we ask 198 questions: 64 regions, the whole picture and, in a
+moment, all regions together, three colours each. Beyond 3 among so many is ordinary. The limit is raised until
+the *largest* of 198 exceeds it once in 370 pictures: 4.35.
 
-**The whole picture is one of the questions**, and the sharpest for small
-errors everywhere: averaged over all pixels, the noise is smallest. The
-regions find errors that are strong but local, or that cancel.
+**The whole picture is one of the questions**, and the sharpest for errors that
+have the same sign everywhere: averaged over all pixels, the noise is smallest. The
+regions find errors that are strong but local.
+
+**All regions together.** Between those two an error can hide. Let every region be wrong by one or two
+standard errors, some too bright and others too dark. No region stands out, and in the
+whole picture the errors cancel. Light that lands in the wrong place looks like that. But if only noise is
+left, we know more than how large the largest z may be: we know how all of them are *spread*.
+Their squares have a mean of 1. An error of d standard errors in every region makes that 1 + d².
+
+{{diagram: diagrams/region-spread.svg}}
+
+The square root of that mean is the *spread*, 1 for noise. How much more is too much? The cube root of a sum of
+64 such squares is almost a normal value (Wilson and Hilferty found that in 1931). So it has a z of its own,
+and the limit is the same 4.35, reached at a spread of 1.40. The idea is from Alisa Jung and
+others, who look at how the chances of all regions are distributed. For small errors in every region the sum
+of the squares sees more than the usual test of a distribution (Kolmogorov and Smirnov's): with 64 regions
+that are each off by one standard error, it speaks up in 93 % of all pictures, the other in 69 %.
+
+Each colour is asked on its own. A region that is too bright by chance is too bright in red, green and blue, so 192
+values are not 192 answers. Counted as such, chance would look like a pattern.
 
 **What a passed test means.** "No difference found" is worth as much as the
 smallest difference that would have been found. The comparison prints it:
@@ -98,6 +116,9 @@ noisiest of the three colours. If that is more than 0.5 %, the verdict is
 neither right nor wrong but "too noisy to judge", and the test fails. A
 test with few samples may ask for less, but has to say so. And a deliberate
 mistake counts as caught only by a difference, never by noise.
+
+The comparison also prints how large an error of every region, up here and down there, would have to be. That is
+for information only: a region has a 64th of the pixels, so it is eight times as noisy as the whole.
 
 **What is not held against the renderer.** A relative difference of
 0.01 %, for 32-bit arithmetic. Two scenes are allowed more, `floor` and
@@ -156,6 +177,8 @@ The exact answers for the squares and the sphere:
 The comparison:
 
 {{code: src/base/reference/compare.cpp#compare}}
+
+{{code: src/base/reference/compare.cpp#spread}}
 
 Getting light out of the GPU:
 
@@ -219,12 +242,22 @@ largest z; anything above 4.35 is refused.
 | holes filled | sheet | 23 | 1 |
 | roughness not squared | floor | 131 | 8 |
 
-A picture without a mistake was accepted in all 200 trials, 20 in each of
-ten scenes. Its largest z was 4.11.
-
 The weakest are the filled holes (23) and the unblocked sun (34). They change a
 small part of one picture. A scene without the feature notices nothing: that is
 why `sheet` exists.
+
+**Small and everywhere.** Mistake 270 is made in the finished picture: every second region is 0.5 % too bright,
+the others are 0.5 % too dark. In the corner with 64 samples and ten different seeds, no region stood out: the
+largest z was between 3.50 and 4.22, and all ten pictures would have passed. The z of the spread was between 4.57
+and 7.83, and all ten are refused.
+
+**False alarms.** A picture without a mistake was accepted in all 440 trials, 20 for each of 22 tests. The
+largest z was 3.85, that of the spread 2.43. That is few for something that may happen once in
+370 pictures, so we made up 60 000 pictures out of random numbers. 28 were refused, all of them by a single region and
+none by the spread. Once in 370 would be 162. It is less because the three colours of a region are noisy together, here
+as in real pictures, so that we ask fewer questions than we count, and because the allowances below make every z a
+little smaller. The formula expects the spread alone to refuse one in 52 000. With lopsided noise, where few pixels are
+very bright, it was 7 of 60 000, and again none by the spread.
 
 **What stays unnoticed.** A limit of 16 bounces instead of none passes in
 every scene without a limit of its own. One bounce too few is found with a limit of
@@ -237,16 +270,19 @@ the light comes from things that glow.
 {{code: src/base/reference/CMakeLists.txt#reference-tests}}
 
 **How small a bias is found?** Tried out: 40 pictures of a scene, each
-made a little brighter, and counted how often that was noticed.
+made a little brighter, and counted how often that was noticed. Then the same with
+every region wrong, up here and down there.
 
-| Scene | Samples | Predicted | Noticed there | At half of it |
-|-------|---------|-----------|---------------|---------------|
-| corner | 512 | 0.161 % | 40 of 40 | 13 of 40 |
-| panel | 128 | 2.12 % | 39 of 40 | 4 of 40 |
+| Scene | Samples | Kind of error | Predicted | Noticed there | At half of it | There, by the worst region alone |
+|-------|---------|---------------|-----------|---------------|---------------|-------------------------------|
+| corner | 512 | everywhere the same | 0.161 % | 40 of 40 | 13 of 40 | |
+| | | up and down | 0.219 % | 40 of 40 | 0 of 40 | 14 of 40 |
+| panel | 128 | everywhere the same | 2.12 % | 39 of 40 | 4 of 40 | |
+| | | up and down | 3.10 % | 36 of 40 | 0 of 40 | 15 of 40 |
 
 Pictures without a bias were never refused. So the prediction can be
 trusted. (It is made for the noisiest colour alone. In `corner` the others are
-cleaner and find more.)
+cleaner and find more.) The last column is what was found before we looked at the spread.
 
 **The renderer**, on the RTX 2000 Ada, 4096 samples per pixel. The difference
 is that of the whole picture, in the colour where it is largest.
@@ -326,6 +362,11 @@ wrong*.
   *found*: in `metals` the largest z was 2.2. Smooth metals make it explode;
   among rough surfaces it is an honest error of up to 9 %, z 368, and the
   test now looks there.
+- For a day the comparison judged the whole picture and the worst region, and nothing between. Its own promise,
+  "0.5 % is found", was true for an error of one sign only. With half of the regions too bright and half too
+  dark by that much, made-up pictures passed in 914 of 1000 cases. With the look at the spread 7 of 1000 pass.
+  Nothing had slipped through: judged again, the 146 pictures our tests had left behind kept their
+  verdicts, and in the right ones the z of the spread was 0.2 at most.
 - The allowance for the texture units was given to the whole picture too. So
   `floor` and `sheet`, both darkened by 0.23 %, passed with a z of 2.4 and
   3.4, while this chapter promised to find 0.05 % and 0.04 %. Now they are
@@ -394,6 +435,9 @@ wrong*.
   1997: the mathematics of what is computed here.
 - Matt Pharr, Wenzel Jakob, Greg Humphreys, *Physically Based Rendering*:
   the white furnace and Russian roulette.
+- Alisa Jung, Johannes Hanika, Carsten Dachsbacher, "Detecting Bias in Monte Carlo Renderers using Welch's
+  t-test", Journal of Computer Graphics Techniques 9(2), 2020: regions, and how their answers are spread.
+- Edwin Wilson and Margaret Hilferty, "The Distribution of Chi-Square", 1931: the cube root.
 - Kartic Subr and James Arvo, "Statistical Hypothesis Testing for Assessing
   Monte Carlo Estimators", 2007: comparing renderers by tests like this.
 - Christopher Kulla and Alejandro Conty, "Revisiting Physically Based Shading
