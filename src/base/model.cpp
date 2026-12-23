@@ -125,7 +125,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
             .porosity = static_cast<uint8_t>(std::lround(std::clamp(m.porosity, 0.0f, 1.0f) * 255.0f)),
-            .grain = static_cast<uint8_t>(std::lround(std::clamp(m.grain / kCoarsestGrain, 0.0f, 1.0f) * 255.0f)),
+            .grain = m.sheltered ? kSheltered : static_cast<uint8_t>(std::min(std::lround(std::clamp(m.grain / kCoarsestGrain, 0.0f, 1.0f) * 255.0f), 254l)),
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }

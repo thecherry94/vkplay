@@ -47,6 +47,7 @@ struct MaterialData {
     // For rain, "extras": {"porosity": x, "grain": y}: how much of it water gets into, 0 to 1, otherwise a
     // guess; and the size in metres of stones that stick out of a film of water, too fine for its textures.
     float porosity = 0.0f, grain = 0.0f;
+    bool sheltered = false;                   // "sheltered": 1: rain never gets to it, wherever it goes: a face under a hood
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
     float alpha_cutoff = 0.5f;
     bool double_sided = false;

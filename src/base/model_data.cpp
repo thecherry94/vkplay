@@ -401,6 +401,7 @@ bool Loader::materials()
         // Without a word: what is rough and no metal is porous.
         m.porosity = std::clamp(number_in(source.extras.data, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
         m.grain = std::clamp(number_in(source.extras.data, "\"grain\"", 0.0f), 0.0f, 1.0f);
+        m.sheltered = number_in(source.extras.data, "\"sheltered\"", 0.0f) > 0.0f;
         const bool pane = pane_from(source, m);
         if (source.alpha_mode == cgltf_alpha_mode_blend && !pane) warnings.add("a transparent material is drawn opaque", source.name);
 

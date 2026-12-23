@@ -272,6 +272,21 @@ int main()
     const double foot = soaked({0, 0.05f, 0}, wall), above = soaked({0, 2, 0}, wall);
     expect(foot > 0.9 && above > 0.05 && above < 0.5 && std::abs(soaked({0, 1, 0}, -up)) < 1e-3, text("a wall: %.2f at its foot, %.2f above in streaks, nothing from below", foot, above));
     expect(soaked({0, 2, 0}, wall, 216) > 0.9, "walls as wet as the ground (216)");
+    // What is sheltered wherever it goes (grain below 0), such as a face under a hood, stays as it is; everything else does not.
+    const auto changed = [&](float grain, uint32_t mistake = 0) {
+        float most = 0;
+        for (const float porosity : {0.0f, 1.0f}) {
+            for (const float kind : {1.0f, 3.0f}) {
+                std::vector<Asked> patch;
+                for (int i = 0; i < 4000; ++i) patch.push_back({.position = {0.01f * static_cast<float>(i % 63), 1.6f, 0.01f * static_cast<float>(i / 63)}, .kind = kind, .facing = glm::normalize(glm::vec3(0, 1, 1)), .porosity = porosity, .grain = grain});
+                const std::vector<Answer> got = ask(wet(map, mistake), patch);
+                for (size_t i = 0; i < patch.size(); ++i) most = std::max({most, std::abs(got[i].color.r - 0.2f), std::abs(got[i].roughness - 0.5f), glm::length(got[i].normal - patch[i].facing)});
+            }
+        }
+        return most;
+    };
+    expect(changed(-1) < 1e-6f && changed(0) > 0.1f, text("under a hood rain changes %.6f, in the open %.2f", static_cast<double>(changed(-1)), static_cast<double>(changed(0))));
+    expect(changed(-1, 320) > 0.1f, "a hood that keeps nothing dry (320)");
     // The top of a roof is in the open.
     expect(std::abs(soaked({4, 3, 0}, up) - 1) < 1e-3, "on top of the roof it is wet");
 
