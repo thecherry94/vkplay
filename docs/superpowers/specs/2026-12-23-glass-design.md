@@ -115,9 +115,9 @@ It takes the models from there, because the lane has changed here. (Seen with th
 structures and the book (`tools/run/suite.py build/release cpu -R ...`), and all fourteen pictures of `same-pictures` are those of `next` 0ab557a, bit for bit.
 Glass that stands in the rain shows what the reference shows.
 
-**What was run**, on Windows before the sheets: 534 of the 697 tests that need no GPU, all passed. On Linux, with the sheets: 282 of 282 that touch
-paths, panes, denoiser, wet surfaces, rain, fog and moving things, before the test for the side of a pane's plane came into the shader; the 23 closest to it
-passed again afterwards, and all fourteen pictures of `same-pictures` are those of `main` a18249f.
+**What was run**, on Windows before the sheets: 534 of the 697 tests that need no GPU, all passed. On Linux, with the sheets and with `main` b810997 merged: all 402 that touch
+paths, panes, denoiser, moving shadows, wet surfaces, rain, fog, skins and moving things, the lane and the book.
+All fourteen pictures of `same-pictures` are those of `main` b810997.
 
 ### The cost
 
@@ -141,7 +141,9 @@ that one ray in ten takes is taken by every group of 32. Whoever adds something 
 
 1. **Merge into `main`.** `main` as of 2026-12-23, 20:45 (b810997), is in this branch, with mirrors for Ray Reconstruction, rooms for the rain and shadows of moving
    things. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and run `make_night_alley assets/models/night_alley`. All its files belong together.
-2. **The RTX 2000 Ada:** `python tools/measure/glass.py time --against <checkout without glass>`. All else on a GPU has run on the RTX 3080: GAP: which tests.
+2. **The RTX 2000 Ada:** `python tools/measure/glass.py time --against <checkout without glass>`. All else on a GPU has run on the RTX 3080:
+   `glass_gpu_*`, `pathtrace_panes*`, `pathtrace_glass*`, `gpu_accel*`, `realtime_gpu_*`, `moving_shadows_gpu_*`, `trails_gpu_shadow_*`, `trails_gpu_puddle_*`,
+   all passed; only the selftests, which open a window, have not.
 3. **Films against the reference** (`tools/films/films.py judge --scene lane`): its `truth` of the lane has to be made anew, since the lane has windows now.
    Done instead: panes with Ray Reconstruction and with our denoiser beside the reference path tracer, standing and walking past the workshop, with somebody
    behind the pane and mirrored in it, and a pane with only the sky behind. No trails were seen, so nothing was changed.
