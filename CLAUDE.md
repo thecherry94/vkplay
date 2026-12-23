@@ -236,8 +236,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   0.25-1), 2 DLSS with `quality` 0-4 (DLAA, quality, balanced, performance,
   ultra performance); without DLSS our own takes over and the log says why.
   3 DLSS Ray Reconstruction: denoises and enlarges in one, for `renderer=1` with
-  one fresh path per pixel and frame (`reflections=0` leaves out the mirror
-  distance). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
+  one fresh path per pixel and frame. `reflections` (2): what it is told of mirrors: 0 nothing, 1 how far away
+  things are, 2 depth and motion of the image in smooth mirrors, motion vectors for mirrored light elsewhere (mistakes 250, 251). Measured 2026-12-22, dyer's court, 1920x1080 output, `fast=1`:
   quality=1 15.2 ms, quality=3 9.2 ms; with `fast_roulette=1` as well 12.9 to
   13.6 and 8.0 to 8.4 ms. Only 1.5 ms are left at quality=1.
   `mip_bias` is added on top. Mistakes 40-48 belong to motion and TAA.
@@ -560,7 +560,8 @@ From step 2:
 
 From motion and TAA (step 5):
 
-- Mirrors do not know how the things seen in them move: mirror images of moving things are late.
+- Mirror images of moving things are late with our TAA and with DLSS, which get depth and motion of the mirror itself. Ray Reconstruction
+  gets those of the image; its lamps are 13 to 17 % too dark at 640x360, and leaves in front of lamps get a thin outline in puddles while one walks.
 - Soft-shadow noise is the same in every frame, so TAA does not average it.
 
 From the real-time paths (step 5):

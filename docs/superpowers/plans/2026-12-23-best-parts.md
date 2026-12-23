@@ -11,7 +11,7 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 | What | Taken from | Gate |
 |---|---|---|
 | Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | a third of the change missing after 15 frames, 0.25 ms |
-| Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | a fifth left after 15 frames instead of a third |
+| Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | **merged.** A fifth left after 15 frames instead of a third: 7 % at 640x360, 12 % at 1920x1080 (before: 35 and 20.5). The mask forgets nothing; only the guides helped |
 | Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
 | Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | **merged.** No part switched on that costs time: reached; groups of 32 threads are a fifth faster where lamps are chosen |
