@@ -1,15 +1,22 @@
-# What does each of the faster ways to trace paths bring? (base/fast_paths.h;
-# the book: docs/book/05-real-time/02-faster-paths.md)
+# What does each of the faster ways to trace paths bring on this card?
+# (base/fast_paths.h; the book: docs/book/05-real-time/02-faster-paths.md)
 #
 #   cmake -P scripts/measure-rays.cmake
 #   cmake -DREPEAT=1 -P scripts/measure-rays.cmake      half the time, less certain
 #
 # Needs a release build; Sponza is measured too if it was downloaded
-# (scripts/fetch-models.cmake). Runs one program at a time, about a minute in
-# all, and stops at the first that fails. Inside each run the choices take
-# turns from frame to frame (--set sweep=1), so they are measured under the
-# same conditions. Micromaps are built when the model is loaded: a second run
-# goes without. Close other programs that draw or compute.
+# (scripts/fetch-models.cmake). Runs one program at a time, stops at the first
+# that fails, and says at the end how long it took: 50 seconds on an RTX 3080, and
+# three minutes the first time, when the driver had to compile the shaders.
+#
+# Inside a run the choices take turns from frame to frame (--set sweep=1), so
+# they are measured under the same conditions. Micromaps are built when the
+# model is loaded: they get runs of their own.
+#
+# What counts is the quickest frame of each choice. Whatever else uses the card
+# meanwhile, be it only the desktop, makes frames slower and never faster, and
+# more than half of them may be hit: then a median is wrong, a minimum is not.
+# How far the two lie apart tells how busy the card was.
 cmake_minimum_required(VERSION 3.25)
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
 
@@ -31,60 +38,83 @@ endif()
 if(NOT SIZE)
     set(SIZE 1280x720)
 endif()
-set(frames 330)                         # 30 to warm up, 30 for each of the 10 choices
+set(choices 11)                         # in kSweep, model_scene.cpp
+set(turns 30)                           # frames of each
+math(EXPR sweep_frames "${choices} * ${turns}")
 
-set(views court)
+# The court twice: choosing lamps is nearly half of its time, and changes what pays.
+set(views court lampless)
 set(court --model ${root}/assets/models/showcase/showcase.gltf --camera 4.2,1.65,3.75,50,-3
     --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53)
+set(lampless ${court} --set lights=0)
 # A git worktree has no downloads of its own; the main checkout does.
 execute_process(COMMAND git -C ${root} rev-parse --path-format=absolute --git-common-dir OUTPUT_VARIABLE git
     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 foreach(place ${root} "${git}/..")
     set(sponza "${place}/assets/downloaded/Sponza/glTF/Sponza.gltf")
     if(EXISTS "${sponza}")
-        set(views nave plant court)
+        set(views nave court lampless)
         set(nave --model ${sponza} --camera -8,1.7,0.3,-90,5)
-        set(plant --model ${sponza} --camera 5.2,1.3,0.6,120,-2)
         break()
     endif()
 endforeach()
 
 file(MAKE_DIRECTORY ${OUT})
+
+# One run; every choice in it leaves its quickest frame, in microseconds, in
+# t_<view>_<name>, unless an earlier run was quicker.
 set(names "")
+set(quick 0)
+set(usual 0)
+set(sweep --set sweep=1 --set fast_micromaps=0 --frames ${sweep_frames})
+set(micromaps --set fast=1 --set fast_groups=1 --set fast_micromaps=1 --frames ${turns})
+macro(measure view kind turn)
+    set(file ${OUT}/${view}_${kind}_${turn}.json)
+    file(REMOVE ${file})
+    execute_process(COMMAND ${EXE} ${${view}} --size ${SIZE} --set renderer=1 ${${kind}} --benchmark ${file}
+        WORKING_DIRECTORY ${OUT} RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE output TIMEOUT 120)
+    if(NOT code EQUAL 0 OR NOT EXISTS ${file})
+        message(FATAL_ERROR "stopped: ${view}, ${kind} ended with ${code}\n${output}")
+    endif()
+    file(READ ${file} json)
+    string(JSON count LENGTH "${json}" passes)
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE ${last})
+        string(JSON name GET "${json}" passes ${i} name)
+        if(name STREQUAL "paths")
+            set(name "fast and micromaps")
+        elseif(NOT name MATCHES "^(reference|fast|only)")
+            continue()
+        endif()
+        microseconds(least "${json}" ${i} min_ms)
+        microseconds(median "${json}" ${i} median_ms)
+        math(EXPR quick "${quick} + ${least}")
+        math(EXPR usual "${usual} + ${median}")
+        list(APPEND names ${name})
+        set(key "t_${view}_${name}")
+        if(NOT DEFINED "${key}" OR least LESS "${${key}}")
+            set("${key}" ${least})
+        endif()
+    endforeach()
+endmacro()
+# CMake has whole numbers only.
+function(microseconds out json pass key)
+    string(JSON ms GET "${json}" passes ${pass} ${key})
+    string(REGEX MATCH "^([0-9]+)\\.?([0-9]*)" ms "${ms}")
+    string(SUBSTRING "${CMAKE_MATCH_2}000" 0 3 thousandths)
+    math(EXPR us "${CMAKE_MATCH_1} * 1000 + 1${thousandths} - 1000")
+    set(${out} ${us} PARENT_SCOPE)
+endfunction()
+
+string(TIMESTAMP start "%s")
 foreach(turn RANGE 1 ${REPEAT})
-    foreach(maps 1 0)
+    foreach(kind sweep micromaps)
         foreach(view ${views})
-            set(file ${OUT}/${view}_maps${maps}_${turn}.json)
-            file(REMOVE ${file})
-            execute_process(
-                COMMAND ${EXE} ${${view}} --size ${SIZE} --frames ${frames} --set renderer=1 --set sweep=1
-                        --set fast_micromaps=${maps} --benchmark ${file}
-                WORKING_DIRECTORY ${OUT} RESULT_VARIABLE code OUTPUT_VARIABLE output ERROR_VARIABLE output TIMEOUT 120)
-            if(NOT code EQUAL 0 OR NOT EXISTS ${file})
-                message(FATAL_ERROR "stopped: ${view} with micromaps ${maps} ended with ${code}\n${output}")
-            endif()
-            file(READ ${file} json)
-            string(JSON count LENGTH "${json}" passes)
-            math(EXPR last "${count} - 1")
-            foreach(i RANGE ${last})
-                string(JSON name GET "${json}" passes ${i} name)
-                string(JSON ms GET "${json}" passes ${i} median_ms)
-                if(NOT name MATCHES "^(reference|fast|only)")
-                    continue()
-                endif()
-                # CMake has whole numbers only: microseconds.
-                string(REGEX MATCH "^([0-9]+)\\.?([0-9]*)" ms "${ms}")
-                string(SUBSTRING "${CMAKE_MATCH_2}000" 0 3 thousandths)
-                math(EXPR us "${CMAKE_MATCH_1} * 1000 + 1${thousandths} - 1000")
-                list(APPEND names ${name})
-                set(key "t_${maps}_${view}_${name}")
-                if(NOT DEFINED "${key}" OR us LESS "${${key}}")
-                    set("${key}" ${us})          # the better of the repeats: disturbances only add
-                endif()
-            endforeach()
+            measure(${view} ${kind} ${turn})
         endforeach()
     endforeach()
 endforeach()
+string(TIMESTAMP end "%s")
 list(REMOVE_DUPLICATES names)
 if(NOT names)
     message(FATAL_ERROR "no choices in the results: is this program built from the right source?")
@@ -105,46 +135,49 @@ function(share out us base)
     endif()
 endfunction()
 
-message("Median GPU time of one sample per pixel at ${SIZE} in microseconds, and in per cent of the reference without micromaps")
-set(line "")
+message("GPU time of one sample per pixel at ${SIZE}, quickest frame, in microseconds and in per cent of the reference")
 cell(line "" 26)
 foreach(view ${views})
-    cell(with "${view}, micromaps" 19)
-    cell(without "${view}, none" 19)
-    string(APPEND line "${with}${without}")
+    cell(text "${view}" 16)
+    string(APPEND line "${text}")
 endforeach()
 message("${line}")
 foreach(name ${names})
     cell(line "${name}" 26)
     foreach(view ${views})
-        foreach(maps 1 0)
-            share(percent "${t_${maps}_${view}_${name}}" "${t_0_${view}_reference}")
-            cell(text "${t_${maps}_${view}_${name}} ${percent}" 19)
-            string(APPEND line "${text}")
-        endforeach()
+        share(percent "${t_${view}_${name}}" "${t_${view}_reference}")
+        cell(text "${t_${view}_${name}} ${percent}" 16)
+        string(APPEND line "${text}")
     endforeach()
     message("${line}")
 endforeach()
 
-message("\nTime with everything on, in per cent of the time with one thing off (less than 100%: it is worth having)")
-foreach(name ${names} micromaps)
+message("\nTime with a part, in per cent of the time without it (less than 100%: it is worth having)")
+foreach(name ${names})
     if(name MATCHES "^fast without (.*)")
         set(feature "${CMAKE_MATCH_1}")
-    elseif(name STREQUAL "micromaps")
+        set(with fast)
+        set(without ${name})
+    elseif(name STREQUAL "fast and micromaps")
         set(feature micromaps)
+        set(with ${name})
+        set(without fast)
     else()
         continue()
     endif()
     cell(line "${feature}" 26)
     foreach(view ${views})
-        set(off "${t_1_${view}_${name}}")
-        if(name STREQUAL "micromaps")
-            set(off "${t_0_${view}_fast}")
-        endif()
-        share(percent "${t_1_${view}_fast}" "${off}")
-        cell(text "${view} ${percent}" 19)
+        share(percent "${t_${view}_${with}}" "${t_${view}_${without}}")
+        cell(text "${percent}" 16)
         string(APPEND line "${text}")
     endforeach()
     message("${line}")
 endforeach()
 message("Early roulette is not part of fast. It doubles the noise in Sponza and adds 43 % in the court: compare fast with roulette against fast, times that.")
+
+math(EXPR took "${end} - ${start}")
+math(EXPR above "(${usual} - ${quick}) * 100 / ${quick}")
+message("\nTook ${took} seconds. The median frame was ${above} % slower than the quickest.")
+if(above GREATER 15)
+    message("That is much: something else used the card. Differences of a few per cent mean nothing now; close it and measure again.")
+endif()
