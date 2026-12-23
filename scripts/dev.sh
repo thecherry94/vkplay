@@ -15,7 +15,7 @@
 #   scripts/dev.sh models               downloads the test models from the internet
 #
 # The project is /vkplay in the container: give paths relative to its folder.
-# Only one of these at a time gets the graphics card; the next one waits. After
+# Only one of these at a time gets the graphics card; the others wait in line. After
 # each, the kernel's log is searched for faults of the graphics driver.
 #
 # Release builds unless "debug" is said. Environment variables:
@@ -88,7 +88,7 @@ find_gpu() {
         elif [ -z "$is_podman" ] && "$engine" info --format '{{json .Runtimes}}' | grep -q nvidia; then
             gpu=nvidia gpu_options=(--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all
                 -e NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility,ngx)
-        elif command -v nvidia-ctk > /dev/null; then
+        elif [ -x "$host/usr/bin/nvidia-ctk" ]; then
             gpu_problem="the NVIDIA Container Toolkit has not described the card yet: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
         else
             gpu_problem="the NVIDIA Container Toolkit is missing; docs/linux.md has the three commands that install it"
@@ -143,6 +143,10 @@ in_container() {
     local options=(--rm --init --security-opt label=disable -v "$root:/vkplay" -w /vkplay)
     [ -t 0 ] && [ -t 1 ] && options+=(-it)
     [ -n "$name" ] && options+=(--name "$name")
+    # Whoever has the card goes first on the processor as well: while a program
+    # waits for that, the card rests, and so does everybody in the line below.
+    # Podman needs a permission for it that not every computer gives.
+    [ -n "$name" ] && [ -z "$is_podman" ] && options+=(--cpu-shares 4096)
     if [ -n "$on_windows" ]; then
         options+=(-v vkplay-build:/vkplay/build --user vkplay)
     elif [ -n "$is_podman" ]; then
@@ -150,8 +154,9 @@ in_container() {
     elif ! "$engine" info --format '{{.SecurityOptions}}' | grep -q rootless; then
         options+=(--user "$(id -u):$(id -g)")  # rootless docker: its root is you already
     fi
-    # The drivers' caches of compiled shaders end up in here.
-    options+=(-e HOME=/vkplay/build/linux-home)
+    # The drivers' caches of compiled shaders end up in here. NVIDIA's keeps none
+    # in a container unless it is told where: 20 seconds at each start instead of 3.
+    options+=(-e HOME=/vkplay/build/linux-home -e __GL_SHADER_DISK_CACHE_PATH=/vkplay/build/linux-home)
     # shellcheck disable=SC2086  # several words on purpose
     "$engine" run "${options[@]}" ${gpu_options[@]+"${gpu_options[@]}"} ${screen_options[@]+"${screen_options[@]}"} \
         ${VKPLAY_OPTIONS:-} "$image" "$@" 9>&-   # 9 is the lock below; nothing that stays behind may keep it
@@ -163,14 +168,34 @@ in_container() {
 kernel_log() { journalctl --dmesg --boot --quiet --no-pager 2> /dev/null | grep . || dmesg 2> /dev/null; }
 faults() { kernel_log | grep -E 'NVRM: Xid|NVRM: .*fallen off|amdgpu.*(timeout|GPU reset)|GPU HANG' || true; }
 
+# First come, first served. With the lock alone, a dozen programs waited, each
+# gave up after ten minutes and began anew behind the others, some for an hour.
+# A ticket is an empty file, named after the time and the process that waits.
+line=${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.line
+ticket=
+stand_in_line() {
+    local first told=
+    mkdir -p "$line"
+    ticket=$line/$(date +%s%N).$$
+    : > "$ticket"
+    while [ -e "$ticket" ] && first=$(LC_ALL=C ls "$line" | head -n 1) && [ "$line/$first" != "$ticket" ]; do
+        [ -d "/proc/${first##*.}" ] || { rm -f "$line/$first"; continue; }   # killed while it waited
+        [ -n "$told" ] || say "dev.sh: waiting for the graphics card, $(($(ls "$line" | wc -l) - 1)) others in line"
+        told=1
+        sleep 1
+    done
+}
+
 # Runs a command that draws: alone, and with a look into that log afterwards.
 on_card() {
     if [ "$gpu" = none ]; then in_container "$@"; return; fi
+    stand_in_line
     exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
     if ! flock --nonblock 9; then
-        say "dev.sh: another vkplay program has the graphics card; waiting up to ten minutes"
-        flock --timeout 600 9 || fail "the graphics card is still taken (a window left open? see: $engine ps)"
+        say "dev.sh: another vkplay program has the graphics card; waiting up to half an hour"
+        flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
+    rm -f "$ticket"
     local before code=0
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
