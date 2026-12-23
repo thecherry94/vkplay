@@ -153,13 +153,12 @@ bool was_hidden<P : ITaaPictures>(P pictures, int2 pixel, float2 motion, TaaPara
 // shadows follow faster, larger ones calm light that wavers.
 static const float kGrain = 0.2;         // the mean of nine is this uncertain, in standard deviations of one,
 static const float kFlicker = 0.05;      // and light this unsteady, as a share of the brightness
-static const float kUsual = 7;           // light may go this many times further than its usual swing,
+static const float kUsual = 7;           // or this many times further than it usually swings,
 static const float kSwingFrames = 8;     // which is a mean of about so many frames
 
-// Light that is noisy goes up and down from what the past says, in every
-// frame. A shadow that comes goes one way, and the past is right again as soon
-// as it has been given up. So both ways are remembered apart, and the smaller
-// one is what is usual here.
+// Noisy light goes up and down from what the past says. A shadow goes one way,
+// and the past is right again as soon as it has been given up. So both ways are
+// remembered apart, and the smaller one is what is usual here.
 public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams p)
 {
     TaaChange o;
@@ -203,6 +202,8 @@ public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams
     const float most = min(max(size.x, max(size.y, size.z)), 100);
     const bool up = (size.x >= most ? off.x : size.y >= most ? off.y : off.z) > 0;
 
+    // Four neighbours tell more than one pixel. The smaller first and then the
+    // mean: at a shadow's edge one of them goes up and the next one down.
     const float2 swings = min(pictures.swings(clamp(int2(then), int2(0), last)), 100);
     float smaller = 0;
     for (int i = 0; i < 4; ++i) {
@@ -213,7 +214,7 @@ public TaaChange taa_compare<P : ITaaPictures>(P pictures, int2 pixel, TaaParams
     const float usual = p.mistake == kNoiseIsChange ? 0 : kUsual * smaller;
     o.known = 1 - saturate((most - max(usual, 1)) / 2);
     o.swings = lerp(swings, most * float2(up ? 1 : 0, up ? 0 : 1), 1 / kSwingFrames);
-    o.swings = lerp(min(o.swings.x, o.swings.y), o.swings, o.known);
+    o.swings = lerp(min(o.swings.x, o.swings.y), o.swings, o.known);        // what has been given up does not count
     return o;
 }
 // book-end: light-changed

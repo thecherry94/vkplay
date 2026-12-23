@@ -75,14 +75,28 @@ a shadow does not. So the mean of the nine is compared with the mean of
 the same place in the old picture. If the two differ by more than the grain and a
 little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
-a moving lamp. It costs four more reads per pixel, and only in scenes where
-something can move.
-
-What counts as "a little" is a compromise. Light from few paths wavers even
-after filtering, and the past is there to calm it. With the numbers we chose,
-light that wavers by 2.3 % still changes by 1.3 % from frame to frame, instead
-of 0.8 % without the comparison. Our denoiser does not need this: in the
+a moving lamp. Our denoiser does not need this: in the
 same shadow its light is within 7 % of the truth.
+
+**A shadow or only noise?** What counts as "a little"? Light from few paths wavers even
+after filtering, and the past is there to calm it. In a puddle that mirrors lamps the noise is
+many times the fixed limit. Whoever takes that for changed light forgets the past in every
+frame, and then nothing calms it any more. No single number is right for the puddle and for the
+plain wall beside it. But the two differ in *how* they change. Noise swings around the past, up
+in one frame and down in the next. A shadow goes one way, and when the past has been given up
+for it, all is quiet again. So each pixel remembers two numbers, how far the light has lately been above the past, and
+how far below, each as a mean of about eight frames. The *smaller* of the two is what is usual
+here: large in noise, nearly nothing after a shadow, however dark it was. The past is
+given up only for a change seven times as large, or beyond the fixed limit, whichever is more.
+
+Two details make it reliable. A mean of eight frames is itself uncertain, so four neighbours are
+asked, two pixels away, where the groups of nine hardly overlap. And the smaller number is taken
+in each of them *before* they are averaged: at the edge of a shadow one neighbour has gone up and
+another one down, which would look like noise.
+
+All of this belongs to a pixel of the rendered picture, not of the enlarged one. So it is a
+small pass of its own at that size, whose result the upscaler reads. It keeps four bytes per pixel, and it only runs
+in scenes where something can move.
 
 **Fog.** Its memory of up to 32 frames asks whether there was as much
 fog and whether sun, sky and lamps are still the same, but not what stands in their way. Where a moving thing cuts a beam of light, the dark part of the beam follows
@@ -175,9 +189,11 @@ exactly, with a post and a floor that move:
 | | right | mistake |
 |---|---|---|
 | `taa_on_cpu`: noise left inside a post that goes away | 4.8 % | 11.9 % (105) |
-| `taa_on_cpu`: light where a shadow has just come | 2.9 % off | 28.8 % off (105) |
-| `taa_on_cpu`: the same, rendered at half the size | 7.6 % off | 37.6 % off (105) |
+| `taa_on_cpu`: light where a shadow has just come | 3.0 % off | 28.8 % off (105) |
+| `taa_on_cpu`: the same, rendered at half the size | 7.5 % off | 37.6 % off (105) |
 | `taa_on_cpu`: a post slides past, half the size, worst place, in steps of 255 | 3.5 | 9.1 (108) |
+| `taa_on_cpu`: lamps met by chance, how much blocks of 8 x 8 pixels change from frame to frame (0.17 % where nothing can move) | 0.47 % | 1.66 % (176) |
+| `taa_on_cpu`: the same, rendered at half the size (0.27 %) | 0.73 % | 3.15 % (176) |
 | `denoiser_on_cpu`: noise left on a post that goes away, in units of light | 0.12 | 1.73 (106) |
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
@@ -255,6 +271,7 @@ worst is off by 0.0003 pixels, 10 km from the origin as well as at it.
 | 107 | the reference goes on adding up | `moving_gpu_sum_107` |
 | 108 | motion vectors with the wrong sign | `taa_on_cpu`, `moving_cpu_frames_108` |
 | 109 | lamps that move are in the list, at their first place | `path_cpu_moving_lamps_*`, `moving_cpu_lamps_109` |
+| 176 | the upscaler takes noise for changed light | `taa_on_cpu` |
 | 170 | still parts with holes are drawn after what moves | `moving_cpu_slat_170`, `moving_gpu_slat_170`; the order itself: `moving_things` |
 
 On the RTX 2000 Ada, 90 of the 92 tests of the first run passed. The two others
