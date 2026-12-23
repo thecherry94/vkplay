@@ -1,6 +1,8 @@
 """Tests of card.py and suite.py. Nothing here starts a program on the GPU."""
 import datetime
+import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +72,24 @@ class OneProgramAtATime(unittest.TestCase):
 class Running(unittest.TestCase):
     def test_code_is_passed_on(self):
         self.assertEqual(card.run([sys.executable, "-c", "raise SystemExit(7)"], limit=20, events=lambda since: []), 7)
+
+    def test_program_beside_us(self):
+        """build/release/vkplay.exe, as everybody writes it: Windows alone does not find that."""
+        here = pathlib.Path.cwd()
+        with tempfile.TemporaryDirectory() as folder:
+            os.chdir(folder)
+            try:
+                pathlib.Path("build").mkdir()
+                name = "build/program.exe" if card.WINDOWS else "build/program"
+                if card.WINDOWS:
+                    shutil.copy(r"C:\Windows\System32\whoami.exe", name)
+                else:
+                    pathlib.Path(name).write_text("#!/bin/sh\nexit 0\n")
+                    os.chmod(name, 0o755)
+                with open("out.txt", "w") as out:
+                    self.assertEqual(card.run([name], limit=20, out=out, events=lambda since: []), 0)
+            finally:
+                os.chdir(here)
 
     def test_stopped_when_too_slow(self):
         self.assertEqual(card.run([sys.executable, "-c", "import time; time.sleep(30)"], limit=0.5, events=lambda since: []), card.TOO_SLOW)

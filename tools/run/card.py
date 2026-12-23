@@ -137,6 +137,8 @@ def run(command, limit=600.0, out=None, events=driver_events, memory=free_memory
         time.sleep(10)
     environment = dict(os.environ, DISABLE_VULKAN_OBS_CAPTURE="1")
     since = datetime.datetime.now()
+    if pathlib.Path(command[0]).is_file():
+        command = [str(pathlib.Path(command[0]).resolve()), *command[1:]]       # Windows finds no build/release/x.exe
     process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT if out else None, env=environment, start_new_session=not WINDOWS)
     try:
         code = process.wait(limit)
