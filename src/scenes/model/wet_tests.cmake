@@ -43,6 +43,25 @@ set_tests_properties(wet_cpu_no_rain PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURE
 add_test(NAME wet_cpu_dry_is_no_rain COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/wet_cpu_no_rain.pfm ${TEST_OUT}/wet_cpu_reference_dry.pfm)
 set_tests_properties(wet_cpu_dry_is_no_rain PROPERTIES FIXTURES_REQUIRED wet_cpu)
 
+# It does not rain into houses: the umbrella mender's bench behind the window
+# hole, close by. If there were only roofs (230), it would be wet. The mean
+# decides: the bench is no more than a part of the picture.
+set(wet_workshop ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf)
+set(wet_workshop_pose 1.6,1.9,-6.3,-90,-28)
+set(wet_workshop_view --size 160x120 --set rain=1 --set rings=0 --set time=0 --set sun_size=0.53 --set samples=64 --set bounces=2)
+set(wet_indoors_right "")
+set(wet_indoors_break_230 --set break=230)
+foreach(way right break_230)
+    add_test(NAME wet_cpu_indoors_${way} COMMAND path_on_cpu ${wet_workshop} ${wet_workshop_pose} ${TEST_OUT}/wet_cpu_indoors_${way}.pfm ${wet_workshop_view} ${wet_indoors_${way}})
+    set_tests_properties(wet_cpu_indoors_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP wet_cpu_indoors)
+endforeach()
+add_test(NAME wet_cpu_indoors_is_not_break_230 COMMAND compare_light ${TEST_OUT}/wet_cpu_indoors_break_230.pfm ${TEST_OUT}/wet_cpu_indoors_right.pfm --at-most 3 --mean-within 0.006)
+set_tests_properties(wet_cpu_indoors_is_not_break_230 PROPERTIES FIXTURES_REQUIRED wet_cpu_indoors PASS_REGULAR_EXPRESSION "light WRONG")
+vkplay_run_test(wet_gpu_indoors CODE 0 ARGS --model ${wet_workshop} --camera ${wet_workshop_pose} --validate ${wet_workshop_view} --set renderer=1 --screenshot ${TEST_OUT}/wet_gpu_indoors.pfm)
+set_tests_properties(wet_gpu_indoors PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP wet_gpu_indoors)
+add_test(NAME wet_gpu_indoors_as_on_cpu COMMAND compare_light ${TEST_OUT}/wet_gpu_indoors.pfm ${TEST_OUT}/wet_cpu_indoors_right.pfm --at-most 3 --mean-within 0.006)
+set_tests_properties(wet_gpu_indoors_as_on_cpu PROPERTIES FIXTURES_REQUIRED "wet_cpu_indoors;wet_gpu_indoors")
+
 # The GPU: the reference, its faster version, the real-time paths, and the
 # rasterizer's G-buffer below them. Then what has no counterpart on the CPU: it
 # is wet after the rain as well, and leaves no trace when it is switched off.

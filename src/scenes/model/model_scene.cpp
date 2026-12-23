@@ -395,7 +395,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE}, animation_)) return false;
 
     plumes_ = plumes_of_model(file);
-    rain_map_ = rain_map_build(data);
+    rain_map_ = rain_map_build(data, static_cast<uint32_t>(break_));
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};

@@ -5,10 +5,14 @@ module rain_data;
 // Must match RainSquare in base/rain_map.h.
 public struct RainSquare {
     public float height;        // of the highest surface over it
-    public uint shelter_foot;   // two distances of 16 bits, see there
+    public uint packed;         // shelter: 16 bits, foot: 8, lid: 8, see there
 };
-public float square_shelter(RainSquare s) { return float(s.shelter_foot & 0xffff) * (1.5 / 65535); }
-public float square_foot(RainSquare s) { return float(s.shelter_foot >> 16) * (1.5 / 65535); }
+public float square_shelter(RainSquare s) { return float(s.packed & 0xffff) * (1.5 / 65535); }
+public float square_foot(RainSquare s) { return float(s.packed >> 16 & 0xff) * (0.4 / 255); }
+// The height of what keeps rain out below the roof: of a lintel, or of the
+// ceiling of a room, which no gust gets into.
+public float square_lid(RainSquare s) { return s.height - float(s.packed >> 24 & 0x7f) * 0.1; }
+public bool square_indoors(RainSquare s) { return s.packed >> 31 != 0; }
 // Must match RainData in base/rain_data.h.
 public struct Rain {
     public float amount;        // 0: none, 1: heavy

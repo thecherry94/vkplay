@@ -57,10 +57,28 @@ map at dozens of places around. Instead the map knows it: each square has a seco
 square where rain gets clearly lower. Four squares are read, and the border is soft. A slow noise shifts it,
 so that it is not as straight as the awning.
 
+**It does not rain into houses.** Seen from above, a house is a roof like any other, only a high one. By the rule above gusts
+would carry rain a metre deep into every room, through the wall. So each square under a roof looks around once, when the
+scene is loaded, to see how rain could get to it.
+
+{{diagram: diagrams/rain-rooms.svg}}
+
+It goes outwards in 16 directions, square by square, through what is free between floor and ceiling. A wall
+ends the way. So does a pane of glass, which is a wall to the rain. If there is a way to the open air, what counts is the lowest thing that
+the rain must pass below: the lintel of the door takes the place of the roof, and the rain gets 35 cm into a doorway
+2.1 m high instead of a metre. If there is none, the square is indoors, and dry up to the ceiling.
+If the wall ends below the roof, as in a shed, it is dry only up to the top of the wall.
+And if things in the way hold back less than a fifth of the rain, they are no wall: below awnings, umbrellas and a bridge all is as before.
+
+To know what is free, each square has 64 layers of 10 cm, one bit for each: something is in there, or not. Whole
+storeys are compared with a single `&`. The bits are thrown away when the map is done. What remains is one byte in each square, the
+height of the lintel or the ceiling and whether it is a room. That byte came from the distance to the kerb, for which
+8 bits are plenty. So a square still has 8 bytes, and the shader reads no more than before.
+
 **Water gathers.** Level ground is not equally wet. A slow noise makes patches of a few decimetres, damp here and running
 there. Close to puddles there is more, and the shader knows that they are close from the coarse
 [mip levels](../01-interactive-core/06-textures-and-mipmaps.md) of the roughness: in there, a puddle has already
-blurred into its surroundings. And there is more at the foot of a kerb. That is the third number of a square.
+blurred into its surroundings. And there is more at the foot of a kerb. How far that is, is the third number of a square.
 
 **Stones and drops.** Both are something round on a surface. Space is divided into cells of a few
 millimetres, and in each floats a ball, somewhere, of some size. Where a ball cuts the surface there is a disc, and
@@ -89,6 +107,8 @@ moves, like somebody below an umbrella, is as wet as without it.
 
 ## In our code
 
+{{code: src/base/shaders/wet.slang#blown-in}}
+
 {{code: src/base/shaders/wet.slang#wetness}}
 
 {{code: src/base/shaders/wet.slang#wetted}}
@@ -98,6 +118,14 @@ moves, like somebody below an umbrella, is as wet as without it.
 {{code: src/base/shaders/wet.slang#wetted-on-average}}
 
 {{code: src/base/rain_map.cpp#shelter}}
+
+What is free, the way out, and what follows from it for a square:
+
+{{code: src/base/rain_rooms.cpp#full}}
+
+{{code: src/base/rain_rooms.cpp#way-in}}
+
+{{code: src/base/rain_rooms.cpp#rooms}}
 
 With `rain` everything is wet that rain reaches; `wet=0` to `1` sets it alone, also without rain. A material's
 `extras` may have `porosity` (0 to 1) and `grain`, the size in metres of the stones that stick out of water; for the lane's
@@ -126,6 +154,24 @@ scenes stays as it was.
 | a highlight on drops from afar, compared with close by | 0.99 times as bright; on stones 1.00 to 1.05 |
 | the same drop on a thing in two poses, one of them mirrored | the same normal |
 | places far outside the map, or that are no numbers | nothing is read beside the map |
+
+{{figure: figures/05-wet-indoors.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 1.75,1.75,-6.2,-95,-20
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2 --set upscaler=3 --set quality=1
+        --set sun_strength=0 --set exposure=1.5 --set rain=1 --set time=3 --frames 60
+    left: --set break=230
+
+`rain_map` builds a street with one house and asks for places in it, at the strongest gust. On the
+sill of an open window it is wet, on the bench behind it dry; in the doorway wet, two steps further dry; before a pane wet, behind it
+dry; in a shed dry below the top of its wall and wet above. Under a bridge and an awning not one square differs. Then it asks for
+the sewing machine and the lamp in the mender's workshop of the real lane, and for the ground below the edge of the bar's awning.
+
+How good is that as a whole? Rays can tell: from 15 000 visible places under the roofs of the lane, in 48 directions, against gusts of
+16 strengths. The wetness of the map (0 to 1) was off by 0.46 on average (root of the mean square) and is now by 0.19; in the
+dyer's court, 9 000 places, by 0.33 and 0.20. What is left is mostly rain that the map lets in between closely
+packed things, as before. The other way round, 0.8 % of the places are dry though rain should reach them: the shelf of the vending
+machine, sills behind bars, the last centimetres before an iron fence.
 
 In a test yard the reference path tracer and its [fast version](02-faster-paths.md) are 0.11 of 255 apart, and the mean
 light of the real-time paths, which are wet on average after a bounce, is off by 0.38 %. With `wet=0` rain leaves the picture as it is, bit for bit.
@@ -200,6 +246,7 @@ sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade
 | 214 | drops finer than a pixel are drawn all the same | from afar a fifth of the surface is tilted, instead of nothing |
 | 215 | only what the camera sees is wet, not what light meets later | mean light 1.05 % off |
 | 216 | walls are as wet as the ground | over 0.9 where 0.27 is right |
+| 230 | walls keep no rain out, there are only roofs | the mender's bench is wet; mean light of a picture of it 4.8 % off |
 
 ## What went wrong
 
@@ -219,6 +266,15 @@ Where texture coordinates are missing or stand still there are only drops as rou
 each asks its neighbours what they know. That is quick, and the lane looked right. Only a comparison with asking all squares
 showed it: 7 cm off on average, over a metre in places. A neighbour under a higher roof knows where rain gets lower than *its*
 roof, and that need not be lower than mine. Now all squares within reach are asked, the closest first.
+
+**A sill that did more harm than good.** A wall that rain must get over seemed as important as a lintel that it must get under. So the map
+first had both heights. Against the rays it got worse: for places near openings the error rose from 0.21 to 0.30. Rain falls
+steeply, 12 cm aside for each metre at most. Behind a sill 1 m high only the first 12 cm are out of its reach, two squares, and the map was wrong about
+which two more often than right. Now a sill decides whether rain gets in at all, and is then forgotten.
+
+**The shed that stayed wet.** A shed with a wall of 1.5 m below a roof at 3 m was to be dry behind that wall, and in the first
+test it was not. The way out had led over the wall and down to the street, and the program took the street for the top of the wall. In
+the lane nothing showed it: no wall there ends below its roof. That is what made-up scenes are for.
 
 **A millisecond for what nobody sees.** The first version looked at every surface that any path met as closely as at the
 one before the camera: four squares of the map, 24 random corners of the noise, stones, drops, one more look into a texture. The paths took

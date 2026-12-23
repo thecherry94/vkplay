@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 338">
+<rect class="wash" x="0" y="314" width="440" height="24"/>
+<path class="line" d="M0 314L440 314"/>
+<rect class="wash" x="4" y="74" width="30" height="240"/>
+<rect class="line" x="4" y="74" width="30" height="240"/>
+<path class="line" d="M34 164L100 164"/>
+<rect class="wash" x="226" y="260" width="18" height="54"/>
+<rect class="line" x="226" y="260" width="18" height="54"/>
+<rect class="wash" x="226" y="14" width="18" height="168"/>
+<rect class="line" x="226" y="14" width="18" height="168"/>
+<path class="line" d="M244 158L440 158"/>
+<path class="line" d="M226 14L440 14"/>
+<path class="line" d="M244 266L388 266L388 314"/>
+<path class="line thin quiet" d="M106 14L139 310.4"/>
+<path class="line thin quiet" d="M133 14L166 310.4"/>
+<path class="line thin quiet" d="M160 14L193 310.4"/>
+<path class="line thin quiet" d="M187 14L220 310.4"/>
+<path class="line view" d="M100 164L76 314"/>
+<path class="line view" d="M226 182L241.4 260"/>
+<path class="line thin dash light" d="M226 14L262.2 266"/>
+<rect class="solid view" x="76" y="312" width="150" height="4"/>
+<rect class="solid view" x="226" y="258" width="15.4" height="4"/>
+<rect class="solid light" x="244" y="264" width="18.2" height="4"/>
+<text class="small" x="38" y="156">awning</text>
+<text class="small" x="252" y="187">lintel</text>
+<text class="small quiet" x="252" y="150">attic</text>
+<text class="small" x="252" y="32">roof</text>
+<text class="strong" x="340" y="212">dry</text>
+<text class="strong" x="139" y="332">wet</text>
+<text class="strong" x="42" y="306.8">dry</text>
+<text class="small light" x="268" y="258">wet, if there were</text>
+<text class="small light" x="268" y="283">only a roof</text>
+</svg>

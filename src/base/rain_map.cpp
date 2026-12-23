@@ -1,6 +1,7 @@
 #include "base/rain_map.h"
 
 #include "base/log.h"
+#include "base/rain_rooms.h"
 #include "base/share_work.h"
 
 #include <algorithm>
@@ -14,9 +15,9 @@ constexpr uint64_t kMostWork = uint64_t{1} << 26;
 
 bool plain(glm::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
-// Every square whose middle lies under the triangle. Returns how many it
-// had to look at.
-uint64_t put(RainMap& map, const glm::vec3 (&p)[3])
+// Every square whose middle lies under the triangle: the highest thing over it,
+// and the lowest. Returns how many it had to look at.
+uint64_t put(RainMap& map, std::vector<float>& lowest, const RainTriangle& p)
 {
     glm::vec2 q[3];
     for (int i = 0; i < 3; ++i) q[i] = (glm::vec2(p[i].x, p[i].z) - map.corner) * map.per_metre - 0.5f;
@@ -32,8 +33,10 @@ uint64_t put(RainMap& map, const glm::vec3 (&p)[3])
             const float b = ((at.x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (at.y - q[0].y)) / area;
             const float c = ((q[1].x - q[0].x) * (at.y - q[0].y) - (at.x - q[0].x) * (q[1].y - q[0].y)) / area;
             if (b < 0 || c < 0 || b + c > 1) continue;
-            float& height = map.squares[static_cast<size_t>(z) * map.size.x + static_cast<size_t>(x)].height;
-            height = std::max(height, p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y));
+            const size_t square = static_cast<size_t>(z) * map.size.x + static_cast<size_t>(x);
+            const float height = p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y);
+            map.squares[square].height = std::max(map.squares[square].height, height);
+            lowest[square] = std::min(lowest[square], height);
         }
     }
     return left <= right && top <= bottom ? uint64_t(right - left + 1) * uint64_t(bottom - top + 1) : 0;
@@ -67,7 +70,7 @@ void find_neighbours(RainMap& map)
 {
     const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
     // A cable is a roof of one square, under which gusts blow. But it is no kerb: a step ends at 40 cm.
-    const std::vector<Way> to_shelter = ways_within(kFarthest, map.per_metre), to_step = ways_within(0.4f, map.per_metre);
+    const std::vector<Way> to_shelter = ways_within(kFarthest, map.per_metre), to_step = ways_within(kStepEnds, map.per_metre);
     const auto height = [&](int x, int z) { return map.squares[static_cast<size_t>(z) * map.size.x + x].height; };
     const auto closest = [&](const std::vector<Way>& ways, int x, int z, const auto& fits) {
         const float here = height(x, z);
@@ -87,7 +90,7 @@ void find_neighbours(RainMap& map)
             along[z * map.size.x + x] = least;
         }
     });
-    const auto stored = [](float metres) { return static_cast<uint16_t>(std::lround(std::max(metres, 0.0f) / kFarthest * 65535.0f)); };
+    const auto stored = [](float metres, float most, float as) { return std::lround(std::clamp(metres / most, 0.0f, 1.0f) * as); };
     share_work(map.size.y, work_threads(), [&](size_t row) {
         const int z = static_cast<int>(row);
         float* least = &lowest[row * map.size.x];
@@ -98,8 +101,9 @@ void find_neighbours(RainMap& map)
         for (int x = 0; x < wide; ++x) {
             RainSquare& square = map.squares[row * map.size.x + x];
             const bool below = least[x] < square.height - 0.3f;
-            square.shelter = stored(below ? closest(to_shelter, x, z, [](float rise) { return rise < -0.3f; }) : kFarthest);
-            square.foot = stored(closest(to_step, x, z, [](float rise) { return rise > 0.05f && rise < 0.4f; }));
+            const float shelter = below ? closest(to_shelter, x, z, [](float rise) { return rise < -0.3f; }) : kFarthest;
+            square.shelter = static_cast<uint16_t>(stored(shelter, kFarthest, 65535.0f));
+            square.foot = static_cast<uint8_t>(stored(closest(to_step, x, z, [](float rise) { return rise > 0.05f && rise < 0.4f; }), kStepEnds, 255.0f));
         }
     });
 }
@@ -108,47 +112,47 @@ void find_neighbours(RainMap& map)
 }   // namespace
 
 // book-begin: rain-map
-RainMap rain_map_build(const ModelData& data)
+RainMap rain_map_build(const ModelData& data, uint32_t mistake)
 {
     std::vector<bool> bends(data.instances.size());
     for (const NodeData& node : data.nodes) {
         if (node.skin == kNoSkin) continue;
         for (uint32_t i = 0; i < data.meshes[node.mesh].primitive_count; ++i) bends[node.first_instance + i] = true;
     }
-    const auto each_triangle = [&](const auto& use) {
-        for (size_t number = 0; number < data.instances.size(); ++number) {
-            const Instance& instance = data.instances[number];
-            const Primitive& part = data.primitives[instance.primitive];
-            if (bends[number] || data.materials[part.material].alpha_mask) continue;
-            for (uint32_t i = 0; i + 2 < part.index_count; i += 3) {
-                glm::vec3 p[3];
-                for (uint32_t k = 0; k < 3; ++k) {
-                    p[k] = instance.world * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1.0f);
-                }
-                if (plain(p[0]) && plain(p[1]) && plain(p[2])) use(p);
+    std::vector<RainTriangle> triangles;
+    glm::vec2 lo(1e30f), hi(-1e30f);
+    for (size_t number = 0; number < data.instances.size(); ++number) {
+        const Instance& instance = data.instances[number];
+        const Primitive& part = data.primitives[instance.primitive];
+        if (bends[number] || data.materials[part.material].alpha_mask) continue;
+        for (uint32_t i = 0; i + 2 < part.index_count; i += 3) {
+            RainTriangle p;
+            for (uint32_t k = 0; k < 3; ++k) {
+                p[k] = instance.world * glm::vec4(data.vertices[part.first_vertex + data.indices[part.first_index + i + k]].position, 1.0f);
+            }
+            if (!plain(p[0]) || !plain(p[1]) || !plain(p[2])) continue;
+            triangles.push_back(p);
+            for (const glm::vec3& v : p) {
+                lo = glm::min(lo, glm::vec2(v.x, v.z));
+                hi = glm::max(hi, glm::vec2(v.x, v.z));
             }
         }
-    };
-    glm::vec2 lo(1e30f), hi(-1e30f);
-    each_triangle([&](const glm::vec3 (&p)[3]) {
-        for (const glm::vec3& v : p) {
-            lo = glm::min(lo, glm::vec2(v.x, v.z));
-            hi = glm::max(hi, glm::vec2(v.x, v.z));
-        }
-    });
+    }
     if (!(lo.x <= hi.x) || !(glm::length(hi - lo) < 1e6f)) return {};
     RainMap map = {.corner = lo};
     const float side = std::max(std::max(hi.x - lo.x, hi.y - lo.y) / static_cast<float>(kMaxRainSquares), 0.05f);
     map.per_metre = 1 / side;
     map.size = glm::clamp(glm::uvec2(glm::ceil((hi - lo) / side)), glm::uvec2(1), glm::uvec2(kMaxRainSquares));
     map.squares.assign(size_t{map.size.x} * map.size.y, {});
+    std::vector<float> lowest(map.squares.size(), kNothingBelow);
     uint64_t work = 0;
-    each_triangle([&](const glm::vec3 (&p)[3]) { work += work < kMostWork ? put(map, p) : 0; });
+    for (const RainTriangle& p : triangles) work += work < kMostWork ? put(map, lowest, p) : 0;
     if (work >= kMostWork) {
         log_warn("no rain: too many large surfaces lie above each other to find out where it could fall");
         return {};
     }
     find_neighbours(map);
+    if (mistake != kBreakNoWalls && !rain_find_rooms(map, lowest, triangles)) log_warn("rain gets into houses: they have too many large walls to look at them all");
     return map;
 }
 // book-end: rain-map
@@ -159,4 +163,13 @@ bool open_to_sky(const RainMap& map, glm::vec3 at)
     if (!(place.x >= 0 && place.y >= 0 && place.x < static_cast<float>(map.size.x) && place.y < static_cast<float>(map.size.y))) return false;
     // A little below the surface still counts: ground is not level within a square.
     return at.y > map.squares[static_cast<size_t>(place.y) * map.size.x + static_cast<size_t>(place.x)].height - 0.03f;
+}
+
+float rain_blown_in(const RainSquare& square, float y, float shift)
+{
+    const float lid = square.height - static_cast<float>(square.lid & (kIndoors - 1)) * kLayer;
+    if (y < lid && (square.lid & kIndoors) != 0) return 0;
+    const float reach = rain_reach((y < lid ? lid : square.height) - y), share = static_cast<float>(square.shelter) / 65535.0f * kFarthest / reach + shift;
+    const float x = std::clamp((share - 0.3f) / 0.7f, 0.0f, 1.0f);
+    return 1 - x * x * (3 - 2 * x);
 }

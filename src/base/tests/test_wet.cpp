@@ -34,7 +34,7 @@ std::string text(const char* format, auto... values)
 // As in wet_probe.slang.
 struct Asked {
     glm::vec3 position = {};
-    float kind = 0;                 // 0: a thing that stands still, 1: one that moves, 2: one that bends
+    float kind = 0;                 // 0: a thing that stands still, 1: one that moves, 2: one that bends, 3: as a path sees it after a bounce
     glm::vec3 facing = {0, 1, 0};
     float footprint = 0;
     glm::vec3 color = glm::vec3(0.2f);
@@ -156,6 +156,38 @@ Looks looks(const RainMap& map, glm::vec3 facing, float grain, uint32_t mistake 
     return out;
 }
 
+// How wet things are below lids of all kinds, against what the CPU makes of the
+// same squares. Returns the largest difference after a bounce, and how wet the
+// wettest place indoors is when looked at closely, where noise shifts all borders.
+struct Lids {
+    double after_a_bounce = 0, indoors = 0;
+};
+constexpr double kSoaked = 0.2 - 0.2 * 0.5281 / (1 - 0.4719 * 0.2);     // how much darker stones of colour 0.2 get
+Lids below_lids(bool ignored)
+{
+    std::mt19937 random(3);
+    RainMap map = {.corner = {-5, -5}, .per_metre = 10, .size = {100, 100}};
+    std::vector<Asked> bounced, close;
+    std::vector<double> right;
+    for (uint32_t i = 0; i < 10000; ++i) {
+        const float any = static_cast<float>(random() % 1000) / 1000.0f;
+        const RainSquare square = {.height = 3 + 6 * any, .shelter = static_cast<uint16_t>(random() % 40000), .lid = static_cast<uint8_t>(random() % 256)};
+        const glm::vec3 at(-4.95f + 0.1f * static_cast<float>(i % 100), 3.0f * static_cast<float>(random() % 1000) / 1000.0f - 0.1f, -4.95f + 0.1f * static_cast<float>(i / 100));
+        right.push_back(rain_blown_in(square, at.y));
+        bounced.push_back({.position = at, .kind = 3, .grain = 0.008f});
+        map.squares.push_back(square);
+    }
+    if (ignored) for (RainSquare& square : map.squares) square.lid = 0;
+    Lids out;
+    const std::vector<Answer> got = ask(wet(map), bounced);
+    for (size_t i = 0; i < right.size(); ++i) out.after_a_bounce = std::max(out.after_a_bounce, std::abs((0.2 - got[i].color.r) / kSoaked - right[i]));
+    // Just inside a room: 2 m below its ceiling, which hangs 5 m below the roof.
+    std::ranges::fill(map.squares, RainSquare{.height = 7, .shelter = 2000, .lid = static_cast<uint8_t>(ignored ? 0 : kIndoors | 50)});
+    for (uint32_t i = 0; i < 10000; ++i) close.push_back({.position = {-4.9f + 0.098f * static_cast<float>(i % 100), 0, -4.9f + 0.098f * static_cast<float>(i / 100)}, .grain = 0.008f});
+    for (size_t i = 0; const Answer& a : ask(wet(map), close)) out.indoors = std::max(out.indoors, i++ < close.size() ? (0.2 - a.color.r) / kSoaked : 0);
+    return out;
+}
+
 // The same place on a thing in two poses, turned back into its own space: how
 // far the two normals are apart.
 double apart(const RainMap& map, float kind, uint32_t mistake)
@@ -199,7 +231,7 @@ int main()
         std::vector<Asked> row;
         for (int i = 0; i < 400; ++i) row.push_back({.position = at + glm::vec3(0, 0, i * 0.03f - 6), .facing = facing, .grain = 0.008f});
         const std::vector<Answer> got = ask(wet(map, mistake), row);
-        for (int i = 0; i < 400; ++i) sum += (0.2 - got[i].color.r) / (0.2 - 0.2 * 0.5281 / (1 - 0.4719 * 0.2)) / 400;
+        for (int i = 0; i < 400; ++i) sum += (0.2 - got[i].color.r) / kSoaked / 400;
         return sum;
     };
     const glm::vec3 up(0, 1, 0), wall(1, 0, 0);
@@ -213,11 +245,16 @@ int main()
     // The top of a roof is in the open.
     expect(std::abs(soaked({4, 3, 0}, up) - 1) < 1e-3, "on top of the roof it is wet");
 
+    // Below the lids of rooms and doors.
+    const Lids lids = below_lids(false), no_lids = below_lids(true);
+    expect(lids.after_a_bounce < 1e-3 && no_lids.after_a_bounce > 0.5, text("below ceilings and lintels rain is %.5f off after a bounce; without them %.2f", lids.after_a_bounce, no_lids.after_a_bounce));
+    expect(std::abs(lids.indoors) < 1e-5 && no_lids.indoors > 0.9, text("the wettest place in a room: %.5f; if there were only the roof %.2f", lids.indoors, no_lids.indoors));
+
     // Nothing is read beside the map. It is dry everywhere, and around it lies one that is wet.
     RainMap inside = {.corner = {-1, -1}, .per_metre = 20, .size = {40, 40}};
     constexpr size_t kBeside = 200000;
     std::vector<RainSquare> memory(2 * kBeside + 1600, {-1e9f, 0, 0});
-    std::fill_n(memory.begin() + kBeside, 1600, RainSquare{100, 65535, 65535});
+    std::fill_n(memory.begin() + kBeside, 1600, RainSquare{100, 65535});
     std::vector<Asked> everywhere;
     const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
     for (const float x : {-1e30f, -1e6f, -1.1f, -1.0000001f, -1.0f, -0.99f, -0.975f, 0.0f, 0.974f, 0.976f, 0.99f, 0.9999999f, 1.0f, 1.1f, 1e6f, 1e30f, inf, -inf, nan}) {

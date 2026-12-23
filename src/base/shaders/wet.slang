@@ -143,6 +143,19 @@ public struct WetPlace {
     public float footprint;             // metres that a pixel, or the cone of a ray, covers here; 0: a point
 };
 
+// book-begin: blown-in
+// The share of the rain that gets to a place under a roof. Gusts carry it in,
+// the further the higher the roof is, or the lintel of the door that it has to
+// come through. `shift` moves the border, as a share of its distance.
+float blown_in(RainSquare square, float y, float shift)
+{
+    const float lid = square_lid(square);
+    if (y < lid && square_indoors(square)) return 0;
+    const float reach = 0.1 + DRIFT * min((y < lid ? lid : square.height) - y, 8);
+    return 1 - smoothstep(0.3 * reach, reach, square_shelter(square) + shift * reach);
+}
+// book-end: blown-in
+
 // book-begin: wetness
 Wetness wetness(Rain r, WetPlace p)
 {
@@ -165,9 +178,7 @@ Wetness wetness(Rain r, WetPlace p)
             reached += w;
             above_ground += w * max(height, 0);
         } else {
-            // Under a roof: gusts carry rain in, the further the higher the roof.
-            const float reach = 0.1 + DRIFT * min(-height, 8);
-            reached += w * (1 - smoothstep(0.3 * reach, reach, square_shelter(square) + (noise.x - 0.5) * reach));
+            reached += w * blown_in(square, p.position.y, noise.x - 0.5);
             above_ground += w;
         }
     }
@@ -270,8 +281,8 @@ public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 f
     if (!(all(place >= 0) && all(place < float2(r.size)))) return;
     const uint2 at = min(uint2(place), r.size - 1);
     const RainSquare square = r.squares[at.y * r.size.x + at.x];
-    const float height = position.y - square.height, reach = 0.1 + DRIFT * min(max(-height, 0), 8);
-    const float reached = r.wet * (height > -0.03 || r.mistake == kNoRoofs ? 1 : 1 - smoothstep(0.3 * reach, reach, square_shelter(square)));
+    const float height = position.y - square.height;
+    const float reached = r.wet * (height > -0.03 || r.mistake == kNoRoofs ? 1 : blown_in(square, position.y, 0));
     if (!(reached > 0)) return;
     const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, facing.y);
     const float spray = height > -0.03 ? 1 - smoothstep(0.1, 0.5, height) : 0;

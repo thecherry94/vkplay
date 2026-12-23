@@ -52,6 +52,7 @@ add_library(vkplay_base STATIC
     presenter.cpp
     rain.cpp
     rain_map.cpp
+    rain_rooms.cpp
     realtime_paths.cpp
     selftest.cpp
     shader.cpp
