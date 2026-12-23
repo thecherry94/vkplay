@@ -77,6 +77,7 @@
 10. [A street at night](05-real-time/10-a-street-at-night.md)
 11. [Light in the air](05-real-time/11-light-in-the-air.md)
 12. [Steam](05-real-time/12-steam.md)
+13. [Rain](05-real-time/13-rain.md)
 
 ## Part 6 — Moving worlds
 

@@ -3,6 +3,10 @@
 2026-12-23. `--set rain=0..1`, off by default. CPU-tested by the agent that builds
 it, run on the GPU by the main session.
 
+**As built:** the squares are not walked per pixel but once for each of 4096 directions
+(`cs_rain_rows`): 0.235 ms instead of 0.875. The rings are off by default (`rings=1`): in real
+time they are not yet as good as in the reference. Numbers: `docs/book/05-real-time/13-rain.md`.
+
 ## What one should see
 
 Fine streaks that light up near lamps and signs, rings that spread on puddles, and
@@ -21,7 +25,7 @@ it is when the clock is at 0.
 **Streaks** (`rain.slang`). A compute pass after the upscaler, at output size, before
 the bloom: no denoiser, no history sees them, so they cannot make anything restless. No
 particles: the ground is divided into squares with one vertical line of falling drops
-each, and a pixel follows its line of sight from square to square (at most 40, up to 12 m
+each, and a pixel follows its line of sight from square to square (at most 60, up to 12 m
 away) and asks how close it passes. Place and moment of every drop are calculated from
 the square's number and the clock, so the CPU and the GPU agree, and `time=` holds them.
 A streak thinner than a pixel is fainter, not absent.
