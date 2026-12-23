@@ -315,6 +315,29 @@ foreach(case one:0:1 filtered:1:12 mirror:1:12)
     set_tests_properties(realtime_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED realtime_signals_${name})
 endforeach()
 
+# In groups of 32 threads the picture is the same as in groups of 64, bit for
+# bit. 240: half as large, but not twice as many. Still the scene `mirror`, in
+# which both shaders have something to do.
+foreach(case 64:0:0 32:1:0 break_240:1:240)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 small)
+    list(GET case 2 mistake)
+    vkplay_run_test(realtime_gpu_groups_${name} CODE 0 ARGS --model ${REFERENCE_MODELS}/${scene_file}.gltf --validate --set renderer=2
+        --camera ${scene_pose} --size 160x93 --frames 2 --set denoise=0 --set fast_groups=${small} --set break=${mistake}
+        --screenshot ${TEST_OUT}/realtime_gpu_groups_${name}.pfm)
+    set_tests_properties(realtime_gpu_groups_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_groups)
+endforeach()
+foreach(case 32:agree break_240:is_caught)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 end)
+    add_test(NAME realtime_gpu_groups_${name}_${end} COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/realtime_gpu_groups_64.pfm
+        ${TEST_OUT}/realtime_gpu_groups_${name}.pfm)
+    set_tests_properties(realtime_gpu_groups_${name}_${end} PROPERTIES FIXTURES_REQUIRED realtime_gpu_groups)
+endforeach()
+set_tests_properties(realtime_gpu_groups_break_240_is_caught PROPERTIES WILL_FAIL ON)
+
 # Every debug view, every upscaler, through every resize: no validation errors.
 foreach(view RANGE 9 17)
     vkplay_run_test(realtime_gpu_view_${view} CODE 0 ARGS ${realtime_room} --camera ${realtime_room_pose} --size 320x180

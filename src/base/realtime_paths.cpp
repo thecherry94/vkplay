@@ -66,10 +66,11 @@ struct TracePipelines {
 };
 TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
 {
+    const bool small = (features & kSmallGroups) != 0;
     if (!paths.trace.contains(features)) {
         VkPipeline &trace = paths.trace[features], &mirrors = paths.mirrors[features];
-        if (!compute_pipeline_create(gpu, "realtime_paths.spv", "cs_paths", paths.layout, trace, features) ||
-            !compute_pipeline_create(gpu, "realtime_paths.spv", "cs_mirrors", paths.layout, mirrors, features)) {
+        if (!compute_pipeline_create(gpu, "realtime_paths.spv", small ? "cs_paths_small" : "cs_paths", paths.layout, trace, features) ||
+            !compute_pipeline_create(gpu, "realtime_paths.spv", small ? "cs_mirrors_small" : "cs_mirrors", paths.layout, mirrors, features)) {
             log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
         }
     }
@@ -312,12 +313,13 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
     // In portions, so that the GPU can be interrupted. They write different
     // rows, and the two shaders different pixels: none has to wait.
+    const uint32_t group_rows = (features & kSmallGroups) != 0 && s.mistake != kBreakRowsMissing ? 4 : 8;
     for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};
             vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + group_rows - 1) / group_rows, 1);
         }
     }
     compute_barrier(cmd);

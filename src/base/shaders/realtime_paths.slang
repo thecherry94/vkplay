@@ -363,15 +363,13 @@ float3 limited(RealtimeFrame* f, float3 light)
 }
 
 // book-begin: signals
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_paths(uint3 id : SV_DispatchThreadID)
+void trace_pixel(uint3 id)
 {
     RealtimeFrame* f = band.frame;
     const uint2 pixel = uint2(id.x, id.y + band.first_row);
     if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
 
-    const GSurface g = load_surface(pixel, f->paths.view);
+    GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists) {
         diffuse_light[pixel] = 0;
         specular_light[pixel] = 0;
@@ -403,8 +401,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
 
     // Everything else. A direction chosen for one part of the material tells
     // something about the other part too, so each path counts for both.
-    const Surface s = g.surface;
-    const MaterialShares shares = material_shares(s, v);
+    Surface s = g.surface;
     float3 diffuse = 0, specular = 0;
     float distance_to_hit = 0;
     // What a smooth mirror shows is the business of cs_mirrors; here is left what
@@ -412,10 +409,21 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     const bool mirror = f->paths.limits.w > 0 && is_mirror(s);
     const BrdfSample b = mirror ? scattered_sample(s, v, float2(u[2], u[3])) : brdf_sample(s, v, float3(u[2], u[3], u[4]));
     if (b.pdf > 0 && dot(g.geometric_normal, b.direction) > 0) {
-        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, distance_to_hit, gave_up)) * (dot(s.n, b.direction) / b.pdf);
-        diffuse = (brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * light;
-        specular = brdf_specular(s, v, b.direction) * light;
+        // book-begin: read-again
+        // A path is long, and what has to be remembered meanwhile costs time at every ray.
+        // So what the surface will make of the light is worked out before,
+        diffuse = brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction);
+        specular = brdf_specular(s, v, b.direction);
+        const float times = dot(s.n, b.direction) / b.pdf;
+        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, distance_to_hit, gave_up)) * times;
+        diffuse *= light;
+        specular *= light;
     }
+    // and for the lamps the surface is read once more. That is cheaper than to keep it.
+    g = load_surface(pixel, f->paths.view);
+    s = g.surface;
+    // book-end: read-again
+    const MaterialShares shares = material_shares(s, v);
     Lights lights = no_light_yet(has(f, kOneVisibleRay));
     // The shadows on something that moves come along with it, and stay as they are.
     lights.apart = has(f, kMovingShadows) && moved_image.Load(int3(int2(pixel), 0)).a == 0;
@@ -455,6 +463,14 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_paths(uint3 id : SV_DispatchThreadID) { trace_pixel(id); }
+// For kSmallGroups, see pathfast.slang.
+[shader("compute")]
+[numthreads(8, 4, 1)]
+void cs_paths_small(uint3 id : SV_DispatchThreadID) { trace_pixel(id); }
 // book-end: signals
 
 // book-begin: mirrors
@@ -465,9 +481,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
 // directly: its colour, its glow and the sun on it are exact, and only the
 // rest of its light is left to a random path and to the filter, which is told
 // where that surface lies (denoise.slang).
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_mirrors(uint3 id : SV_DispatchThreadID)
+void look_through_mirror(uint3 id)
 {
     RealtimeFrame* f = band.frame;
     const uint2 pixel = uint2(id.x, id.y + band.first_row);
@@ -486,8 +500,8 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     const float3 direction = mirror_direction(v, g.surface.n, g.geometric_normal);
     const SceneRef scene = f->paths.scene;
     uint gave_up = 0;
-    float3 light = 0, color = 0, direct = 0;
-    float4 place = float4(direction * SKY_DISTANCE, SKY_DISTANCE), normals = 0;
+    float3 light = 0, color = 0;
+    float4 place = float4(direction * SKY_DISTANCE, SKY_DISTANCE);
 
     bool too_many;
     const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
@@ -506,19 +520,25 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);
         const float3 back = -direction;
         place = float4(p.position - eye, distance(p.position, origin));
-        normals = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));
         const MaterialShares shares = material_shares(p.surface, back);
         color = shares.diffuse + shares.specular;
         const float3 leaving = p.position + p.geometric_normal * leaving_offset(p.position, origin);
+        // What is known is written at once, and not carried along the path that follows.
+        // This one only where there is something: nobody asks elsewhere, and most pixels are no mirrors.
+        if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(way_of(hit, scene, f->ways), 0);
+        mirror_place[pixel] = place;
+        mirror_normals[pixel] = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));
+        mirror_color[pixel] = float4(color, 0);
 
         // The sun's centre, so that its edge is not another source of noise.
         const float3 to_sun = f->paths.to_sun.xyz;
         const float height = dot(p.surface.n, to_sun);
-        direct = p.emission;
+        float3 direct = p.emission;
         const bool lit = f->paths.options.x > 1;    // else this surface is one too many
         if (lit && any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0 && !is_blocked(f, leaving, to_sun, gave_up)) {
             direct += brdf(p.surface, back, to_sun) * f->paths.sun_light.rgb * height;
         }
+        mirror_direct[pixel] = float4(usable(f, direct), 0);
 
         const float3 u = float3(random_next(random), random_next(random), random_next(random));
         const BrdfSample b = brdf_sample(p.surface, back, u);
@@ -538,16 +558,20 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
         if (lit) add_lamp(f, p.surface, p.position, p.geometric_normal, back, leaving, false, lights, random, gave_up);
         settle(f, lights, leaving, gave_up);
         light += lights.diffuse + lights.specular;
-    } else if (!too_many && f->paths.sun_light.w > 0) {
-        direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
+    } else {
+        mirror_place[pixel] = place;
+        mirror_normals[pixel] = mirror_color[pixel] = 0;
+        const bool sky = !too_many && f->paths.sun_light.w > 0;
+        mirror_direct[pixel] = sky ? float4(usable(f, environment_light(f->paths.environment, direction) * f->paths.sun_light.w), 0) : float4(0);
     }
-    // Only where there is something. Nobody asks elsewhere, and most pixels are no mirrors.
-    if (has(f, kMirrorsMove) && hit.found) mirror_came[pixel] = float4(way_of(hit, scene, f->ways), 0);
-    mirror_place[pixel] = place;
-    mirror_normals[pixel] = normals;
-    mirror_color[pixel] = float4(color, 0);
-    mirror_direct[pixel] = float4(usable(f, direct), 0);
     specular_light[pixel] = float4(hit.found ? usable(f, light / max(color, 1e-3)) : float3(0), place.w);
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_mirrors(uint3 id : SV_DispatchThreadID) { look_through_mirror(id); }
+[shader("compute")]
+[numthreads(8, 4, 1)]
+void cs_mirrors_small(uint3 id : SV_DispatchThreadID) { look_through_mirror(id); }
 // book-end: mirrors

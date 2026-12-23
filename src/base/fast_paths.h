@@ -46,10 +46,10 @@ enum FastFeature : uint32_t {
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And realtime_paths.slang. The other path tracers have nothing to share.
-constexpr uint32_t kFastInRealtime = (kFastInShader & ~kSmallGroups) | kOneLaterRay | kOneVisibleRay | kOneLamp;
+constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kOneLamp;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
 // a little more noise is hardly seen, and time counts.
-constexpr uint32_t kFastRealtime = (kFast & ~kSmallGroups) | kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp;
+constexpr uint32_t kFastRealtime = kFast | kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp;
 
 struct FastSwitch {
     FastFeature feature;
@@ -86,8 +86,9 @@ uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps
 // there or was never measured. Who asks for it by name still gets it.
 //   Micromaps: before Ada the driver reads them in a shader of its own, which
 //     takes longer than asking ours (RTX 3080: 11 to 16 % in Sponza).
-//   Small groups: 22 % less in the dyer's court on an RTX 3080. Nobody has
-//     looked on Ada or on other makers' cards yet.
+//   Small groups: 22 % less for the path tracer in the dyer's court on an RTX
+//     3080, 17 % for the real-time paths in the night lane. Nobody has looked on
+//     Ada or on other makers' cards yet.
 constexpr uint32_t fast_worth_it(bool rays_before_ada) { return kAllFast & ~uint32_t{rays_before_ada ? kMicromaps : kSmallGroups}; }
 const char* fast_why(bool rays_before_ada);     // the reason, for the log
 // book-end: worth-it

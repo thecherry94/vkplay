@@ -293,7 +293,7 @@ void check_switches()
     CHECK(!fast_set(choice, "fast_", 1) && !fast_set(choice, "rays", 1) && !fast_set(choice, "", 1));
     CHECK(fast_features(choice, false) == 0);
     // The real-time paths have a set of their own; single switches work on it as well.
-    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == (kFast & ~kSmallGroups));
+    CHECK(fast_features(choice, true, kFastRealtime) == kFastRealtime && (kFastRealtime & kEarlyRoulette) && (kFastRealtime & kOneLaterRay) && (kFastRealtime & kFast) == kFast);
     CHECK(fast_set(choice, "fast_roulette", 0) && fast_features(choice, true, kFastRealtime) == (kFastRealtime & ~kEarlyRoulette));
 
     // Whoever changes the renderer in the panel gets what `fast` stands for in the
