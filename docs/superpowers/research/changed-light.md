@@ -68,7 +68,10 @@ What we learned about estimating it (front of the bar; f: frames in its mean, p:
 | at most 8 times, **the memory follows the shadow**, f 10, p 4 | 33 % | 22 % | 0.48 |
 | the same, f 8, p 5 | 28 % | 24 % | 0.48 |
 | the same, f 16, p 4 | 53 % | 30 % | 0.44 |
-| **no limit, f 8, p 5: what `moving_shadows=1` does now** | **29 %** | **23 %** | **0.51** |
+| no limit, f 8, p 5 | 29 % | 23 % | 0.51 |
+| **the same, and as narrow as the shadow is sharp (below), 0.025** | **27 %** | **17 %** | **0.58** |
+| 0.04 | 28 % | 17 % | 0.54 |
+| 0.03, f 12 | 40 % | 22 % | 0.49 |
 
 *Follows the shadow*: the blocked ray also knows how the thing that blocks it has moved (`way_of`). The line from the lamp through
 the place where it was a frame ago meets the ground where the shadow was. That is a motion vector for shadows
@@ -85,17 +88,26 @@ answers. 32 lamp candidates instead of 4 hardly change that.
 | f 8, p 5, no limit | -7 % | 89 % | 0.45 |
 | f 6, p 4, no limit | -3 % | 61 % | 0.53 |
 | f 8, p 3, no limit | -8 % | 61 % | 0.64 |
+| **f 8, no limit, as narrow as the shadow is sharp, 0.025** | **-9 %** | **61 %** | **0.49** |
+| 0.04 | -8 % | 71 % | 0.47 |
+| 0.1 | -7 % | 88 % | 0.45 |
+| 0.03, f 12 | -15 % | 66 % | 0.45 |
 
 Light that comes is right as soon as nothing limits bright paths: they belong to the very lamps that the walker stands in front of.
-Where the shadow has just come (a small place near the feet) the wide average washes it out. Narrower ones are better there and swim.
+Where the shadow has just come the wide average washes it out. Narrower ones are better there and swim. The best of both is a width
+that fits each shadow: the blocked ray knows how far away the thing is that casts it, and the farther, the softer its edge. So
+each place is averaged over `moving_softness` metres for every metre to that thing, at most over what p passes reach. A lantern 15 cm
+in radius and 5 m away would call for 0.03, and that is the default now (`moving_shadows=1`: f 8, p 5, no limit, 0.03; measured are
+0.025 and 0.04).
 
 **Lanterns that sway, nobody walking:** swim 0.629 before, 0.640 after. No problem.
 
 ## What to do next
-1. Get the street right on the CPU: narrow averages where the shadow is small, wide ones where it is not, for example by how far away the
-   thing is that blocks the ray (a shadow near the feet is sharp, one from the umbrella is not; the ray knows that distance);
-   perhaps one motion vector per lamp instead of the mean of all. Goal: at most a third missing in both views, swim at most 5 % up. (39 %
-   is the bound for shadows that have come on the street, 1342 pixels; find out what the rest is.)
+1. Less noise in the share, so that narrow averages do not swim: the bar is at a third and less missing, but at 0.54 to 0.58 instead of 0.44. Not
+   tried yet: random numbers for the lamp rays that are spread evenly over neighbouring pixels (it took half of the swim off the mirrors,
+   see `even_noise` in `realtime_compose.slang`); the size of the chosen lamp in the width; one motion vector per lamp instead of the mean of all.
+   Goal: at most a third missing in both views, swim at most 5 % up. On the street 39 % is the bound for shadows that have come (1342 pixels);
+   find out what that rest is.
 2. Later surfaces: what a path loses on its further way counts in the share, but has no motion vector (8 % of the lost light).
 3. Then the renderer: `lost` as a written image of `cs_paths` (all of it is there, behind `MOVING_SHADOWS`), the share at a quarter of the size in
    each direction with its own history, multiplied in `cs_compose`. Reckoned, not measured: 0.15 to 0.2 ms at 1280x720.
@@ -110,7 +122,7 @@ Where the shadow has just come (a small place near the feet) the wide average wa
 ## How to measure
     realtime_on_cpu assets/models/night_alley/night_alley_walker.gltf 0.75,1.45,0.2,48,-15 --fov 16.4 --size 160x90 --frames 46
         --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3 --set from=7
-        --late 16 --noise 16 [--set moving_shadows=1 (moving_frames=8, moving_passes=5, moving_limit=0)] [--set detector=1..4]
+        --late 16 --noise 16 [--set moving_shadows=1 (moving_frames, moving_passes, moving_limit, moving_softness)] [--set detector=1..4]
 
 The front of the bar; the street is `0.75,1.45,0.2,24,-36`. `--late` prints what is missing, `--noise` the swim. One to three minutes each
 in a release build. The camera has to stand still. On the card: `tools/measure/measure.py shadow swim`.

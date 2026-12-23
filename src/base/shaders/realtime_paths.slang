@@ -41,9 +41,11 @@ struct PathsPush {
 // realtime_on_cpu defines this (docs/superpowers/research/changed-light.md).
 // rgb: light that would have arrived, were it not for something that can move;
 // a: how many pixels away that shadow was a frame ago, across and down.
+// lost_reach: how many metres away the thing is that casts it.
 #ifdef MOVING_SHADOWS
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lost_diffuse;
 [[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> lost_specular;
+[[vk::binding(25, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> lost_reach;
 static float3 lost_on_the_way;      // light that the path has missed for that reason which arriving_light has followed last
 #endif
 
@@ -369,6 +371,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
 #ifdef MOVING_SHADOWS
         lost_diffuse[pixel] = 0;
         lost_specular[pixel] = 0;
+        lost_reach[pixel] = 0;
 #endif
         return;
     }
@@ -431,6 +434,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     const float3 lost = followed ? lost_on_the_way * (dot(s.n, b.direction) / b.pdf) : float3(0);
     lost_diffuse[pixel] = float4(usable(f, ((brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * lost + lights.lost_diffuse) / shares.diffuse), came.x);
     lost_specular[pixel] = float4(mirror ? float3(0) : usable(f, (brdf_specular(s, v, b.direction) * lost + lights.lost_specular) / shares.specular), came.y);
+    lost_reach[pixel] = lights.lost ? length(lights.ray) * lights.blocker.t : 0;
 #endif
     if (!mirror) {
         const bool mirrored = u[4] < specular_share(s, dot(s.n, v));    // as brdf_sample decided

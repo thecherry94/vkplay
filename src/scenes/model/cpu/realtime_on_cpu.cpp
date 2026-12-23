@@ -40,7 +40,7 @@
 //     --late N              how much is missing in the last picture of a change of light over 15 frames? Against
 //                           N paths per pixel with the same random numbers then and now. The camera has to stand still
 //     --set moving_shadows=1    shadows of moving things apart from other light (moving_shadows.h); with
-//                           moving_frames, moving_passes, moving_limit. Not finished, and not in the renderer
+//                           moving_frames, moving_passes, moving_limit, moving_softness. Not finished, and not in the renderer
 //     --set detector=1..4   with --late: what a perfect detector would bring (Detector in moving_shadows.h)
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
@@ -107,7 +107,7 @@ struct Settings {
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
     bool moving_shadows = false;
-    float moving_frames = 8, moving_limit = 0;
+    float moving_frames = 8, moving_limit = 0, moving_softness = 0.03f;
     uint32_t moving_passes = 5;
 };
 
@@ -132,7 +132,7 @@ public:
         diffuse_light = specular_light = lost_diffuse = lost_specular = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
-        sun_visibility = full;
+        sun_visibility = lost_reach = full;
         sum = full;
     }
 
@@ -176,8 +176,8 @@ public:
                     share[0] = known_share(many_paths->diffuse_light, many_paths->lost_diffuse, seen);
                     share[1] = known_share(many_paths->specular_light, many_paths->lost_specular, seen);
                 } else {
-                    share[0] = share[1] = shadows_.share({&diffuse_light, &specular_light, &lost_diffuse, &lost_specular, denoiser_.kept(), &seen, since_cut == 0},
-                                                         s.moving_frames, static_cast<int>(s.moving_passes), s.moving_limit);
+                    share[0] = share[1] = shadows_.share({&diffuse_light, &specular_light, &lost_diffuse, &lost_specular, &lost_reach, denoiser_.kept(), &seen, since_cut == 0},
+                                                         s.moving_frames, static_cast<int>(s.moving_passes), s.moving_limit, s.moving_softness);
                 }
                 for (size_t i = 0; i < share[0].size(); ++i) {
                     r.diffuse->pixels[i] *= glm::vec4(1.0f - share[0][i], 1);
@@ -229,7 +229,7 @@ public:
     CpuDenoiser::Kept kept() { return denoiser_.kept(); }
     const CpuImage& depth() const { return gbuffer_.depth; }
     const Renderer* many_paths = nullptr;       // knows the share that moving things take away
-    CpuImage lost_diffuse, lost_specular;       // see realtime_paths.slang
+    CpuImage lost_diffuse, lost_specular, lost_reach;       // see realtime_paths.slang
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
     CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
@@ -344,11 +344,11 @@ private:
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_diffuse, *lost_specular;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *lost_diffuse, *lost_specular, *lost_reach;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_diffuse, &lost_specular,
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &lost_diffuse, &lost_specular, &lost_reach,
                          0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
@@ -515,7 +515,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"moving_shadows", 0.0f}, {"moving_frames", 8.0f}, {"moving_passes", 5.0f}, {"moving_limit", 0.0f}, {"detector", 0.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"moving_shadows", 0.0f}, {"moving_frames", 8.0f}, {"moving_passes", 5.0f}, {"moving_limit", 0.0f}, {"moving_softness", 0.03f}, {"detector", 0.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -607,6 +607,7 @@ int main(int argc, char** argv)
         .moving_shadows = set["moving_shadows"] != 0 || set["detector"] == 4,
         .moving_frames = std::max(set["moving_frames"], 1.0f),
         .moving_limit = set["moving_limit"],
+        .moving_softness = set["moving_softness"],
         .moving_passes = std::min(count("moving_passes"), 6u),
     };
 

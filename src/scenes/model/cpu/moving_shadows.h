@@ -20,9 +20,10 @@ inline float brightness(glm::vec4 c) { return 0.2126f * c.r + 0.7152f * c.g + 0.
 struct SeenSurfaces {
     VkExtent2D extent = {};
     std::vector<glm::vec3> points, normals;     // points: relative to the camera; 0: there is none
+    float pixel = 0;                            // how large one is at a distance of 1
     bool any(size_t i) const { return points[i] != glm::vec3(0); }
 
-    SeenSurfaces(const CpuGBuffer& g, const ViewRays& view, VkExtent2D e) : extent(e), points(g.depth.pixels.size()), normals(points.size())
+    SeenSurfaces(const CpuGBuffer& g, const ViewRays& view, VkExtent2D e) : extent(e), points(g.depth.pixels.size()), normals(points.size()), pixel(2 * glm::length(glm::vec3(view.down)) / float(e.height))
     {
         for (size_t i = 0; i < points.size(); ++i) {
             const float depth = g.depth.pixels[i].r;
@@ -45,31 +46,33 @@ struct SeenSurfaces {
 
 // Averages with like neighbours, `passes` times with twice the distance each
 // time, as cs_filter does, but without asking how different the light is.
-inline void average_widely(std::vector<glm::vec3>& light, const SeenSurfaces& s, int passes)
+inline void average_once(std::vector<glm::vec3>& light, const SeenSurfaces& s, int pass)
 {
     const int w = int(s.extent.width), h = int(s.extent.height);
-    for (int pass = 0; pass < passes; ++pass) {
-        std::vector<glm::vec3> next = light;
-        for (int y = 0; y < h; ++y) {
-            for (int x = 0; x < w; ++x) {
-                const size_t i = size_t(y) * size_t(w) + size_t(x);
-                if (!s.any(i)) continue;
-                glm::vec3 sum(0);
-                float total = 0;
-                for (int k = 0; k < 9; ++k) {
-                    const int px = x + (k % 3 - 1) * (1 << pass), py = y + (k / 3 - 1) * (1 << pass);
-                    if (px < 0 || py < 0 || px >= w || py >= h) continue;
-                    const size_t at = size_t(py) * size_t(w) + size_t(px);
-                    if (!s.any(at)) continue;
-                    const float weight = s.alike(i, at) * float(k == 4 ? 4 : k % 2 ? 2 : 1);
-                    sum += weight * light[at];
-                    total += weight;
-                }
-                next[i] = sum / total;
+    std::vector<glm::vec3> next = light;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const size_t i = size_t(y) * size_t(w) + size_t(x);
+            if (!s.any(i)) continue;
+            glm::vec3 sum(0);
+            float total = 0;
+            for (int k = 0; k < 9; ++k) {
+                const int px = x + (k % 3 - 1) * (1 << pass), py = y + (k / 3 - 1) * (1 << pass);
+                if (px < 0 || py < 0 || px >= w || py >= h) continue;
+                const size_t at = size_t(py) * size_t(w) + size_t(px);
+                if (!s.any(at)) continue;
+                const float weight = s.alike(i, at) * float(k == 4 ? 4 : k % 2 ? 2 : 1);
+                sum += weight * light[at];
+                total += weight;
             }
+            next[i] = sum / total;
         }
-        light = std::move(next);
     }
+    light = std::move(next);
+}
+inline void average_widely(std::vector<glm::vec3>& light, const SeenSurfaces& s, int passes)
+{
+    for (int pass = 0; pass < passes; ++pass) average_once(light, s, pass);
 }
 
 // The share of the light that moving things take away, pixel by pixel.
@@ -78,6 +81,7 @@ public:
     struct Frame {
         const CpuImage *diffuse, *specular;                 // what would arrive without moving things, one path per pixel
         const CpuImage *lost_diffuse, *lost_specular;       // what of it does not; a: how far the shadow has come
+        const CpuImage* reach;                              // metres to the thing in the way
         CpuDenoiser::Kept past;                             // the denoiser's means of such light
         const SeenSurfaces* seen;
         bool reset;
@@ -86,10 +90,12 @@ public:
     // limit: how many times brighter than usual here a path may be and still count
     // in full; 0: no limit. One makes it calmer, but the share too small where
     // moving things stand in front of a bright lamp.
-    std::vector<glm::vec3> share(const Frame& f, float frames, int passes, float limit)
+    // softness: a shadow is averaged over so many metres for each metre between it and
+    // the thing that casts it, but no wider than `passes` do; 0: always as wide as that.
+    std::vector<glm::vec3> share(const Frame& f, float frames, int passes, float limit, float softness)
     {
         const size_t count = f.diffuse->pixels.size();
-        std::vector<glm::vec3> gone(count, glm::vec3(0)), all(gone), way(gone);
+        std::vector<glm::vec3> gone(count, glm::vec3(0)), all(gone), way(gone), reach(gone);
         for (size_t i = 0; i < count; ++i) {
             for (int part = 0; part < 2; ++part) {
                 const glm::vec4 lost = (part ? f.lost_specular : f.lost_diffuse)->pixels[i], would = (part ? f.specular : f.diffuse)->pixels[i];
@@ -101,12 +107,39 @@ public:
             const glm::vec2 come(f.lost_diffuse->pixels[i].a, f.lost_specular->pixels[i].a);
             const float weight = come != glm::vec2(0) ? brightness(glm::vec4(gone[i], 0)) : 0;
             way[i] = {weight * come, weight};
+            reach[i] = {weight * f.reach->pixels[i].r, weight, 0};
         }
-        average_widely(gone, *f.seen, passes);
-        average_widely(all, *f.seen, passes);
         average_widely(way, *f.seen, passes + 1);
-
         since_ = f.reset ? 0 : since_ + 1;
+        if (softness > 0) {
+            average_widely(reach, *f.seen, 3);
+            if (reach_.size() != count || since_ == 0) reach_ = reach;
+            for (size_t i = 0; i < count; ++i) reach_[i] = glm::mix(reach_[i], reach[i], 1 / std::min(float(since_) + 1, frames));
+            // After k passes a bright dot has spread to sqrt(4^k / 6) pixels. Each pixel takes the
+            // pictures after the two numbers of passes that enclose what it wants.
+            std::vector<glm::vec3> gone_so_far = gone, all_so_far = all, gone_chosen(count, glm::vec3(0)), all_chosen(gone_chosen);
+            for (int k = 0; k <= passes; ++k) {
+                for (size_t i = 0; i < count; ++i) {
+                    if (!f.seen->any(i)) continue;
+                    float wanted = float(passes);
+                    if (reach_[i].y > 0) {
+                        const float pixels = softness * reach_[i].x / reach_[i].y / (f.seen->pixel * glm::length(f.seen->points[i]));
+                        wanted = glm::clamp(0.5f * std::log2(std::max(6 * pixels * pixels, 1.0f)), std::min(2.0f, float(passes)), float(passes));
+                    }
+                    const float part = std::max(1 - std::abs(wanted - float(k)), 0.0f);
+                    gone_chosen[i] += part * gone_so_far[i];
+                    all_chosen[i] += part * all_so_far[i];
+                }
+                if (k == passes) break;
+                average_once(gone_so_far, *f.seen, k);
+                average_once(all_so_far, *f.seen, k);
+            }
+            gone = gone_chosen, all = all_chosen;
+        } else {
+            average_widely(gone, *f.seen, passes);
+            average_widely(all, *f.seen, passes);
+        }
+
         if (gone_.size() != count) gone_ = gone, all_ = all;
         std::vector<glm::vec3> old[2] = {gone_, all_}, share(count);
         const int w = int(f.seen->extent.width), h = int(f.seen->extent.height);
@@ -137,7 +170,7 @@ public:
     }
 
 private:
-    std::vector<glm::vec3> gone_, all_;
+    std::vector<glm::vec3> gone_, all_, reach_;
     uint32_t since_ = 0;
 };
 
