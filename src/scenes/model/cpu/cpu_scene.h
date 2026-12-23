@@ -175,9 +175,9 @@ inline bool load(const char* file, Scene& scene, float animation = -1.0f)
 
     if (!vertices_pack(data, scene.vertices)) return false;
     scene.materials = gpu_materials(data, numbers);
-    for (const Instance& instance : data.instances) {
-        scene.instances.push_back(gpu_instance(data, scene.vertices, instance));
-        scene.worlds.push_back(instance.world);
+    for (size_t i = 0; i < data.instances.size(); ++i) {
+        scene.instances.push_back(gpu_instance(data, scene.vertices, data.instances[i], motion_flags(data, i)));
+        scene.worlds.push_back(data.instances[i].world);
         scene.shown.push_back(1);
     }
     const std::string problem = scene_data_problem(data, scene.vertices, scene.materials, scene.instances,

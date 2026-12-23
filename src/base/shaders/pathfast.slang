@@ -18,6 +18,7 @@ import sun_ray;         // leaving_offset
 // Must match FastFeature in fast_paths.h. The others concern the C++ side.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 1024, kDeformingHits = 2048;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
+static const uint kWetInShader = 8192;      // likewise: rain has made something wet
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.
@@ -79,11 +80,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
         } else {
-            p = surface_at(f->scene, hit, direction);
+            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
         }
-        rain_on(p, f->rain, direction, 0);
+        rain_on(p, f->rain, direction, 0, has(f, kWetInShader));
         if (f->options.w != 0) {
             p.surface.base_color = 1;
             p.surface.metallic = 1;

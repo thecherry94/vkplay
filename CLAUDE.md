@@ -28,6 +28,12 @@ dispatch in shaders.
 Every start with DLSS leaves up to ten `nvngx_update.exe` behind, which may hang for
 an hour with 27 MB each: before a long series of such runs, and during it, check that
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
+`python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
+at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them).
+
+First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
+Philipp likes to work.
 
 ## Decisions by Philipp (2026-12-22)
 
@@ -180,7 +186,13 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
   from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
   (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
-  out. While they spread, the reference starts again in every frame. Mistakes 200-208.
+  out. While they spread, the reference starts again in every frame. Mistakes 200-208. `splashes` (1): droplets
+  where drops have just landed, up to 8 m away, drawn with the streaks (`streaks`, 1). Mistakes 217, 218.
+- Rain makes wet what it reaches (`wet.slang`; `wet=0..1` alone, also without rain): darker where a material is
+  porous, smoother, with stones or drops on it, the same in all renderers, and nothing about it changes with time. What rays
+  meet after a bounce gets the mean of it (`rain_on_later`), at a third of the cost. Materials say
+  `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
+  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). Mistakes 210-216. Tests: `wet_*`.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
@@ -446,7 +458,9 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
-| `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles |
+| `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
+| `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
+| `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |
 | `src/base/assets.*` | Finding the assets folder and files in it |
 | `src/base/shader.*`, `vk_util.*` | `shader_load`; `image_barrier`, `set_viewport_scissor` |

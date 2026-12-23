@@ -52,7 +52,7 @@ foreach(way rain dry break_204)
         --set samples=16 --set bounces=4 ${settings})
     set_tests_properties(rings_cpu_reference_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
 endforeach()
-add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set rt_sum=1 --exact 1
+add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --set rt_sum=1 --exact 1
     --frames 16 --out ${TEST_OUT}/rings_cpu_realtime.pfm)
 set_tests_properties(rings_cpu_realtime PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
 add_test(NAME rings_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/rings_cpu_realtime.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.005)
@@ -64,7 +64,7 @@ endforeach()
 # While the rings spread, with our filter and its soft mirrors. As a matter of
 # the surfaces (rings=2): as sharp as in the reference, not taken apart by
 # neighbours who look elsewhere (206).
-set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set rain=1)
+set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set splashes=0 --set rain=1)
 foreach(way right break_206)
     set(settings "")
     if(way STREQUAL "break_206")
@@ -99,7 +99,7 @@ set_tests_properties(rings_cpu_leave_no_trail PROPERTIES FIXTURES_REQUIRED rings
 vkplay_run_test(rings_gpu_reference CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=1 ${rings_view} --set samples=16
     --set bounces=4 --set rain=1 --screenshot ${TEST_OUT}/rings_gpu_reference.pfm)
 vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_view} --set rain=1
-    --set streaks=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
+    --set streaks=0 --set splashes=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
 foreach(who reference realtime)
     set_tests_properties(rings_gpu_${who} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_gpu)
     add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.01)
@@ -107,7 +107,7 @@ foreach(who reference realtime)
 endforeach()
 
 # Rings over the finished picture, as on the CPU, and with an upscaler.
-set(rings_later ${rings_view} --set rain=1 --set streaks=0 --frames 9)
+set(rings_later ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --frames 9)
 add_test(NAME rings_cpu_after COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_later} --out ${TEST_OUT}/rings_cpu_after.pfm)
 set_tests_properties(rings_cpu_after PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP rings_after)
 vkplay_run_test(rings_gpu_after CODE 0 ARGS --model ${rings_pond} --camera ${rings_pose} --validate --set renderer=2 ${rings_later} --screenshot ${TEST_OUT}/rings_gpu_after.pfm)
