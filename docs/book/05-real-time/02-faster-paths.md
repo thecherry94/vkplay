@@ -87,8 +87,8 @@ solid or empty only if every texel that filtering could reach agrees. In
 Sponza 13 % of the triangles have holes. For 34 940 of them 3 775 different
 maps are enough, 0.6 MB, and 28.5 % of the points still have to ask.
 
-This is work for the hardware that follows the rays, and only NVIDIA's since the
-RTX 40 series (Ada) can do it. Older cards offer the same extension, but there the
+This is work for the hardware that follows the rays. Among NVIDIA's cards those since the
+RTX 40 series (Ada) can do it. Older ones offer the same extension, but there the
 driver looks the two bits up with a piece of shader of its own. That is no faster
 than asking ours.
 
@@ -313,6 +313,9 @@ fewer paths on their way the core waits more often. This part is a calculation t
 
 Groups of another shape settle the rest. 4x8 is as fast as 8x4, 16x4 and 16x8
 as slow as 8x8, and 4x4, half a bundle, is slow again, since half of every bundle has nothing to do.
+And how much work lies between two rays does not matter: whether a surface looks at 1, 4, 8 or 16 points on lamps before
+it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
+be sent, and nothing remembered for it.
 
 **To measure it again**, in about a minute on a release build (the first time in two or three, because the driver compiles the shaders):
 
@@ -343,7 +346,7 @@ of it was left:
   the quickest 11. The 18 % that micromaps seemed to cost were such a disturbance: the quickest frames differ
   by 3 % at most, in either direction.
 - *What was left was real.* With lamps, cones cost 8 to 12 % in the court. The driver's own numbers
-  gave the reason away: a path that has also chosen a lamp and carries a cone remembers more
+  suggest why: a path that has also chosen a lamp and carries a cone remembers more
   than the registers of a group of 64 hold, and at every ray the rest goes to memory and back.
   In groups of 32 cones help in the court as
   they do everywhere, and the whole is a fifth faster.
