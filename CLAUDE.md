@@ -177,7 +177,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   that was harmless in one doubled the swimming in the other.
 - `rt_mirrors` (1): smooth surfaces (roughness up to 0.1, `mirrors.slang`) are looked
   through, so the filter works on the light of what is seen in them; `rt_mirror_blur`
-  (16) is the number of looks aside for their softness. Off with `rt_sum=1` and with Ray
+  (16) is the number of looks aside for their softness, each the mean of the area it stands for (mistakes 177, 178). Off with `rt_sum=1` and with Ray
   Reconstruction, whose picture they made worse.
 - Its shaders also run without a GPU: `realtime_on_cpu` (options at the top of
   its source; `ctest -R "^realtime_cpu_|^denoiser_on_cpu$"`). Judge the filter
