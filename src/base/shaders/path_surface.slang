@@ -22,6 +22,15 @@ public struct PathSurface {
 
 // Puddles are painted into a material as places without roughness. Its mean over
 // a quarter of a metre says whether one is close.
+WetPlace plain_place(Material m, float3 position, float3 facing)
+{
+    WetPlace w = {};
+    w.position = position;
+    w.facing = facing;
+    w.porosity = m.porosity;
+    w.grain = m.grain;
+    return w;
+}
 WetPlace wet_place(Material m, float2 uv, float density, float3 position, float3 facing, Home home)
 {
     WetPlace w;
@@ -40,8 +49,9 @@ WetPlace wet_place(Material m, float2 uv, float density, float3 position, float3
 // draws the G-buffer, but the corners are blended here and textures are read
 // at full resolution. Many jittered samples per pixel do the filtering, and
 // filter the light rather than the texture.
-// `wet`: rain_on will want to know where drops and stones sit.
-public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, bool wet = false)
+// `wet`: what rain_on or rain_on_later will want to know of it.
+public static const uint kDry = 0, kWetOnAverage = 1, kWetCloseBy = 2;
+public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, uint wet = kDry)
 {
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
@@ -69,7 +79,8 @@ public PathSurface surface_at(SceneRef scene, Hit hit, float3 direction, bool we
     const Material m = load_material(scene.materials + instance.geometry.z);
     float3 n = normalize(normal);
     p.wet = {};
-    if (wet) {
+    if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
+    if (wet == kWetCloseBy) {
         const float2 u1 = corner_uv[1] - corner_uv[0], u2 = corner_uv[2] - corner_uv[0];
         const float density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(sqrt(length2), 1e-20));
         const float3 facing = hit.front ? n : -n;
@@ -105,14 +116,18 @@ public void rain_on(inout PathSurface p, Rain rain, float3 direction, float foot
     if (!(rain.amount > 0)) return;
     p.surface.n = seen_normal(ringed(rain, p.surface.n, p.surface.roughness, p.position, footprint), -direction, p.geometric_normal);
 }
-// The same for what the real-time paths see after a bounce: rings are too fine
-// for that.
+// The same for what the real-time paths meet after a bounce: rings are too fine
+// for that, and unless it is seen in a mirror, single drops are as well.
 static const uint kDryLater = 215;     // deliberate mistake: only what the camera sees is wet
-public void rain_on_later(inout PathSurface p, Rain rain, float3 direction)
+public void rain_on_later(inout PathSurface p, Rain rain, float3 direction, bool in_mirror)
 {
     if (rain.mistake == kDryLater) return;
-    rain.amount = 0;
-    rain_on(p, rain, direction, 0, true);
+    if (in_mirror) {
+        rain.amount = 0;
+        rain_on(p, rain, direction, 0, true);
+    } else {
+        wetted_on_average(p.surface, rain, p.wet.position, p.wet.facing, p.wet.porosity, p.wet.grain);
+    }
 }
 
 // book-begin: cones
@@ -143,7 +158,7 @@ public float cone_from(float pdf)
 // there are objects that move, and theirs has to be read after all. `deforms`:
 // some are bent by skins; of those only the vertices are right.
 public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, uint* first_triangles, Hit hit, float3 origin,
-                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone, bool wet = false)
+                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone, uint wet = kDry)
 {
     const CompactTriangle triangle = triangles[first_triangles[hit.instance] + hit.triangle];
     if (deforms && triangle.tangents.w == 2) {
@@ -168,7 +183,8 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
 
     float3 n = normalize(c.normal);
     p.wet = {};
-    if (wet) {
+    if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
+    if (wet == kWetCloseBy) {
         const float3 facing = hit.front ? n : -n;
         const bool here = moves && triangle.tangents.w != 0;
         p.wet = wet_place(m, c.uv, c.density, p.position, facing, here ? home_in_object(load_instance(scene.instances + hit.instance), p.position) : home_in_world(p.position));

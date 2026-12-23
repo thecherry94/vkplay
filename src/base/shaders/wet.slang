@@ -173,16 +173,18 @@ Wetness wetness(Rain r, WetPlace p)
     }
     if (r.mistake == kNoRoofs) reached = 1;
     reached *= r.wet;
+    if (!(reached > 0)) return wet;                         // most of a street under roofs, and all rooms
     // Walls: spray at the foot, and streaks where water runs down.
     const float spray = 1 - smoothstep(0.1, 0.25 + 0.5 * noise.y, above_ground);
-    const float streak = smoothstep(0.5, 0.75, wet_noise(p.home.at * float3(7, 0.45, 7)).x);
     const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, p.facing.y);
+    const float streak = level < 1 ? smoothstep(0.5, 0.75, wet_noise(p.home.at * float3(7, 0.45, 7)).x) : 0;
     // What soaks water up does so in blotches; stones of a street are wet all over.
     const float blotches = p.grain > 0 ? 1 : lerp(0.45, 1, smoothstep(0.35, 0.6, noise.y));
     wet.soaked = reached * lerp(max(spray, 0.8 * streak), blotches, level);
     // Level ground: water gathers in patches, by puddles, and at the foot of
     // kerbs and walls.
-    const float gathers = noise.z * 0.6 + 0.4 * wet_noise(p.home.at * 0.9 + 17).y + 0.5 * saturate(1 - p.smooth_around / 0.42) + 0.25 * (1 - smoothstep(0.05, 0.35, foot));
+    const float slow = level > 0 ? wet_noise(p.home.at * 0.9 + 17).y : 0;
+    const float gathers = noise.z * 0.6 + 0.4 * slow + 0.5 * saturate(1 - p.smooth_around / 0.42) + 0.25 * (1 - smoothstep(0.05, 0.35, foot));
     wet.water = reached * lerp(0.7 * streak, smoothstep(0.4, 0.8, gathers), level);
     wet.drops = reached * lerp(0.7, 1, level);
     return wet;
@@ -202,6 +204,15 @@ float seen_from_afar(float flat, float round, float share, float lean)
 }
 
 // book-begin: wetted
+// Light that comes back out of the material meets the surface of the water
+// from below, and part of it is sent down again and again: a geometric
+// series. (Angstrom 1925; Lekner and Dorf, "Why some things are darker when
+// wet", 1988.)
+float3 soaked_color(float3 color, uint mistake)
+{
+    return (1 - SENT_BACK) * color / (mistake == kLightLost ? float3(1) : 1 - SENT_BACK * color);
+}
+
 public void wetted(inout Surface s, Rain rain, WetPlace p)
 {
     if (rain.mistake == kDropsStayBehind) p.home = home_in_world(p.position);
@@ -209,12 +220,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     if (p.home.lost) p.footprint = 1;
     const Wetness wet = wetness(rain, p);
     const float into = rain.mistake == kEverythingSoaks ? 1 : p.porosity * (1 - s.metallic);
-    // Light that comes back out of the material meets the surface of the water
-    // from below, and part of it is sent down again and again: a geometric
-    // series. (Angstrom 1925; Lekner and Dorf, "Why some things are darker when
-    // wet", 1988.)
-    const float3 again = rain.mistake == kLightLost ? float3(1) : 1 / (1 - SENT_BACK * s.base_color);
-    s.base_color = lerp(s.base_color, (1 - SENT_BACK) * s.base_color * again, wet.soaked * into);
+    s.base_color = lerp(s.base_color, soaked_color(s.base_color, rain.mistake), wet.soaked * into);
     if (s.roughness <= 0.1) return;                         // a puddle, glass: as smooth as water already
 
     const float dry = s.roughness;
@@ -249,3 +255,39 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     }
 }
 // book-end: wetted
+
+// book-begin: wetted-on-average
+// The same for what a path meets after a bounce, where nobody sees single
+// drops or patches, but their light must be right: one look at the map, and
+// the mean of the noise instead of the noise. (BLOTCHES and STREAKS: of what
+// `wetness` makes of it; the mean of `gathers` is again nearly a smoothstep.)
+static const float BLOTCHES = 0.752, STREAKS = 0.272;
+
+public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 facing, float porosity, float grain)
+{
+    if (facing.y < -0.3) return;
+    const float2 place = (position.xz + 0.06 * facing.xz - r.corner) * r.per_metre;
+    if (!(all(place >= 0) && all(place < float2(r.size)))) return;
+    const uint2 at = min(uint2(place), r.size - 1);
+    const RainSquare square = r.squares[at.y * r.size.x + at.x];
+    const float height = position.y - square.height, reach = 0.1 + DRIFT * min(max(-height, 0), 8);
+    const float reached = r.wet * (height > -0.03 || r.mistake == kNoRoofs ? 1 : 1 - smoothstep(0.3 * reach, reach, square_shelter(square)));
+    if (!(reached > 0)) return;
+    const float level = r.mistake == kWallsLikeGround ? 1 : smoothstep(0.1, 0.6, facing.y);
+    const float spray = height > -0.03 ? 1 - smoothstep(0.1, 0.5, height) : 0;
+    const float soaked = reached * lerp(max(spray, 0.8 * STREAKS), grain > 0 ? 1 : BLOTCHES, level);
+    const float water = reached * lerp(0.7 * STREAKS, smoothstep(-0.24, 0.44, 0.05 + 0.25 * (1 - smoothstep(0.05, 0.35, square_foot(square)))), level);
+    const float into = r.mistake == kEverythingSoaks ? 1 : porosity * (1 - s.metallic);
+    s.base_color = lerp(s.base_color, soaked_color(s.base_color, r.mistake), soaked * into);
+    if (s.roughness <= 0.1) return;
+    const float dry = s.roughness;
+    if (grain > 0) {
+        const float share = saturate(2 * COVERED * (1 - 0.6 * water));
+        s.roughness = min(dry, seen_from_afar(lerp(dry, STANDING, water), lerp(dry, WET_STONE, soaked), share, STONES_LEAN));
+        return;
+    }
+    s.roughness = min(dry, lerp(dry, lerp(RUNNING, STANDING, water * smoothstep(0.5, 0.9, facing.y)), water * into));
+    const float on_top = reached * lerp(0.7, 1, level) * (1 - porosity);
+    if (on_top > 0) s.roughness = seen_from_afar(lerp(s.roughness, RINSED * s.roughness, on_top), STANDING, COVERED * (LARGE_CHANCE + SMALL_CHANCE) * on_top, DROPS_LEAN);
+}
+// book-end: wetted-on-average
