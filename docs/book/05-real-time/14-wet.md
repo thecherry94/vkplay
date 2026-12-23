@@ -178,13 +178,16 @@ picture cannot show that, so films are held against the reference, frame by fram
 | | ours | 12.4 -> 13.0 | 9.2 -> 10.2 | 1.63 -> 1.71 | 134 -> 136 |
 | the street between the puddles | Ray Reconstruction | 7.3 -> 8.3 | 5.8 -> 7.3 | 0.96 -> 1.09 | 88 -> 96 |
 | | ours | 10.0 -> 10.7 | 7.3 -> 8.7 | 1.42 -> 1.57 | 109 -> 114 |
+| the mender's shop | Ray Reconstruction | 7.2 -> 8.2 | 8.9 -> 10.2 | 2.05 -> 2.28 | 96 -> 101 |
+| | ours | 10.4 -> 11.0 | 12.6 -> 13.4 | 2.92 -> 3.06 | 149 -> 149 |
+| crates, cat and shutter | Ray Reconstruction | 7.3 -> 8.7 | 8.7 -> 10.7 | 1.58 -> 1.78 | 99 -> 105 |
+| | ours | 11.4 -> 12.3 | 12.8 -> 14.3 | 2.49 -> 2.64 | 152 -> 155 |
 
     python tools/measure/wet.py film truth
     python tools/measure/wet.py --report
 
-So glossy ground swims by 5 to 13 % more, and single pixels flicker by 12 to 26 % more. The last column would tell of
-sparkling, since only few pixels do it: it grows by 1 to 10 %. The drops fade early enough. (The films of the shop and the crates
-are still to be made; an hour for all of it.)
+So glossy ground swims by 5 to 13 % more, and single pixels flicker by 7 to 26 % more. The last column would tell of
+sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade early enough. (An hour for all of it.)
 
 **Mistakes made on purpose**, each caught:
 
