@@ -269,17 +269,20 @@ Pose pose_at(float time)
 
 // ---- Shapes ----------------------------------------------------------------------
 
-float boot(vec3 p)   // around its ankle, on the ground at y = -0.085
+}   // namespace
+
+vec3 way_place(float metres) { return way().place(metres); }
+float way_heading(float metres) { return way().heading(metres); }
+
+float boot(vec3 p, float top)
 {
-    float d = capsule(p, {0, 0.235f, 0.010f}, {0, 0.02f, 0.008f}, 0.064f, 0.050f);
-    d = std::max(d, p.y - 0.235f);
+    float d = capsule(p, {0, top, 0.010f}, {0, 0.02f, 0.008f}, 0.064f, 0.050f);
+    d = std::max(d, p.y - top);
     d = both(d, egg(p, {0, -0.045f, 0.028f}, {0.040f, 0.052f, 0.044f}), 0.03f);
     d = both(d, capsule(p, {0, -0.035f, -0.01f}, {0, -0.052f, -0.135f}, 0.046f, 0.041f), 0.03f);
     d = both(d, egg(p, {0, -0.055f, -0.150f}, {0.045f, 0.040f, 0.062f}), 0.02f);
     return std::max(d, -0.085f - p.y);
 }
-
-}   // namespace
 
 void walker()
 {

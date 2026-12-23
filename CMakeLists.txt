@@ -83,7 +83,15 @@ FetchContent_Declare(bc7enc
     GIT_TAG b9438627eef73a1157e84201b6fa6eb2ffd6d9f0
     SOURCE_SUBDIR does-not-exist)
 
-FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace bc7enc)
+# ufbx: a reader for FBX files in one C file, MIT or public domain. Only for the
+# tools: people made by others come in that format (scripts/fetch-person.cmake).
+FetchContent_Declare(ufbx
+    GIT_REPOSITORY https://github.com/ufbx/ufbx.git
+    GIT_TAG v0.25.0
+    GIT_SHALLOW ON
+    SOURCE_SUBDIR does-not-exist)
+
+FetchContent_MakeAvailable(volk glfw glm VulkanMemoryAllocator stb imgui cgltf mikktspace bc7enc ufbx)
 
 target_link_libraries(volk PUBLIC Vulkan::Headers)
 
@@ -100,6 +108,9 @@ target_include_directories(mikktspace SYSTEM PUBLIC ${mikktspace_SOURCE_DIR})
 target_compile_definitions(mikktspace PRIVATE NDEBUG)
 
 add_subdirectory(cmake/bc7enc)
+
+add_library(ufbx STATIC ${ufbx_SOURCE_DIR}/ufbx.c)
+target_include_directories(ufbx SYSTEM PUBLIC ${ufbx_SOURCE_DIR})
 
 # Dear ImGui with its GLFW and Vulkan backends. The Vulkan backend takes its
 # functions from volk, like the rest of the program.
