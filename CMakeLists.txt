@@ -317,6 +317,15 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
     # They take seconds, but over a minute where a container reads them from a Windows folder.
     set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 300)
+    # What an eye sees of a film, on films with known answers. The film tools
+    # need numpy and Pillow; without those this test is missing, too.
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, PIL" RESULT_VARIABLE no_numpy OUTPUT_QUIET ERROR_QUIET)
+    if(NOT no_numpy)
+        add_test(NAME eye_on_cpu COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/films/test_eye.py)
+        set_tests_properties(eye_on_cpu PROPERTIES TIMEOUT 300)
+    else()
+        message(STATUS "no numpy or no Pillow: the test eye_on_cpu is left out")
+    endif()
 else()
     message(STATUS "no Python 3.9 or newer: the tests book_converter, book_builds and test_runner are left out")
 endif()
