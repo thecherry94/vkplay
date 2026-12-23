@@ -25,8 +25,8 @@ dvec3 rain_random(int64_t x, int64_t z, uint32_t number)
 // Ground at height 0, 40 m wide, with a roof 3 m up over x > 1.
 RainMap yard(bool roof)
 {
-    RainMap map = {.corner = {-20, -20}, .per_metre = 10, .size = {400, 400}, .heights = std::vector<float>(160000, 0.0f)};
-    for (size_t i = 0; roof && i < map.heights.size(); ++i) map.heights[i] = i % 400 >= 210 ? 3.0f : 0.0f;
+    RainMap map = {.corner = {-20, -20}, .per_metre = 10, .size = {400, 400}, .squares = std::vector<RainSquare>(160000, {0})};
+    for (size_t i = 0; roof && i < map.squares.size(); ++i) map.squares[i].height = i % 400 >= 210 ? 3.0f : 0.0f;
     return map;
 }
 
@@ -73,6 +73,7 @@ struct Shot {
     float amount = 1, surface = 1;
     double clock = 12.34;
     uint32_t mistake = 0, frames = 1, lamps = 8;
+    uint32_t parts = kStreaks;
 };
 CpuImage draw(const Shot& s, CpuRain& rain)
 {
@@ -81,7 +82,9 @@ CpuImage draw(const Shot& s, CpuRain& rain)
     CpuImage picture;
     for (uint32_t f = 0; f < s.frames; ++f) {
         picture = filled(kPicture, s.surface);
-        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, rain.data(s.amount, s.clock, s.mistake));
+        RainData falls = rain.data(s.amount, s.clock, s.mistake);
+        falls.parts = s.parts;
+        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, falls);
     }
     return picture;
 }
@@ -121,6 +124,123 @@ World dark(double wall = 6)
     w.light.sun_light = {0, 0, 0, 0};
     w.distance = [wall](dvec3 p, dvec3 d) { return std::min({(d.x > 0 ? wall - p.x : -wall - p.x) / d.x, (d.z > 0 ? wall - p.z : -wall - p.z) / d.z, d.y < 0 ? -p.y / d.y : 1e9}); };
     return w;
+}
+
+// ---- Splashes ------------------------------------------------------------------
+// All droplets in the air, from all drops within reach of the camera, and what
+// a pixel sees of them.
+struct Droplet {
+    dvec3 middle;               // of its splash
+    dvec3 place;                // from there
+};
+std::vector<std::vector<Droplet>> droplets(const RainMap& map, double amount, double clock, dvec3 eye)
+{
+    std::vector<std::vector<Droplet>> out;
+    for (int64_t z = static_cast<int64_t>(std::floor(eye.z / 0.42)) - 22; z <= std::floor(eye.z / 0.42) + 22; ++z) {
+        for (int64_t x = static_cast<int64_t>(std::floor(eye.x / 0.42)) - 22; x <= std::floor(eye.x / 0.42) + 22; ++x) {
+            for (uint32_t which = 0; which < 3; ++which) {
+                const double turn = std::fmod(clock, 256.0) + rain_random(x, z, 5000 + which).x, t = turn - std::floor(turn);
+                const dvec3 drop = rain_random(x, z, 6000 + 256 * which + (static_cast<uint32_t>(std::floor(turn)) & 255));
+                if (t >= 0.26 || drop.z >= amount) continue;
+                const dvec2 at = (dvec2(x, z) + dvec2(drop)) * 0.42;
+                const auto square = [&](double p) { return static_cast<int64_t>(std::floor((p + 20) * 10)); };
+                if (square(at.x) < 0 || square(at.y) < 0 || square(at.x) >= 400 || square(at.y) >= 400) continue;
+                const double ground = map.squares[static_cast<size_t>(square(at.y) * 400 + square(at.x))].height;
+                const int own = (static_cast<int>(std::floor(static_cast<float>(at.x) * 977) + std::floor(static_cast<float>(at.y) * 1409))) & 255;
+                std::vector<Droplet> one;
+                for (int i = 0; i < 7; ++i) {
+                    const dvec3 r = rain_random(own, i, 70000);
+                    const double angle = 6.283185307 * r.x, outwards = 0.1 + 0.3 * r.y, up = 0.5 + 0.75 * r.z, height = up * t - 4.905 * t * t;
+                    if (height >= 0) one.push_back({{at.x, ground, at.y}, {std::cos(angle) * outwards * t, height, std::sin(angle) * outwards * t}});
+                }
+                if (!one.empty()) out.push_back(one);
+            }
+        }
+    }
+    return out;
+}
+Off splashes_off(const Shot& s)
+{
+    CpuRain rain(yard(s.roof), &s.world.box);
+    const CpuImage picture = draw(s, rain);
+    const ViewRays v = view_of(s.pose, kPicture);
+    const double pixel = 2 * glm::length(dvec3(v.down)) / kPicture.height;
+    const dvec3 eye(v.camera);
+    std::vector<std::vector<Droplet>> flying = droplets(rain.map(), s.amount, s.clock, eye);
+    // Only splashes whose middle is seen: straight ahead of the camera, in the picture, nothing before it.
+    std::erase_if(flying, [&](const std::vector<Droplet>& one) {
+        const dvec3 to = one[0].middle - eye;
+        const double ahead = glm::dot(to, dvec3(v.ahead));
+        if (ahead <= 0.1) return true;
+        const dvec3 across = to / ahead - dvec3(v.forward);
+        const double x = glm::dot(across, dvec3(v.right)) / glm::dot(dvec3(v.right), dvec3(v.right)), y = glm::dot(across, dvec3(v.down)) / glm::dot(dvec3(v.down), dvec3(v.down));
+        return std::abs(x) >= 1 || std::abs(y) >= 1 || seen(s.world, v, to) < glm::length(to) * 0.96 - 0.05;
+    });
+    Off o;
+    double touched = 0;
+    for (uint32_t y = 0; y < kPicture.height; ++y) {
+        for (uint32_t x = 0; x < kPicture.width; ++x) {
+            const dvec3 ray = ray_of(v, x, y), way = glm::normalize(ray);
+            const double until = seen(s.world, v, ray);
+            double clear = 1;
+            for (const std::vector<Droplet>& one : flying) {
+                const dvec3 to = one[0].middle - eye;
+                const double distance = glm::dot(to, way);
+                if (distance <= 0.4 || distance >= 8 || distance >= until + 0.03) continue;
+                const double width = std::max(pixel * distance, 0.003);
+                double share = 0;
+                for (const Droplet& d : one) {
+                    const dvec3 off = to + d.place - way * distance;        // seen along the line of sight
+                    const double miss = glm::length(off - way * glm::dot(off, way));
+                    if (miss < width) share += 0.003 * 0.003 / (width * width) * 1.5 * (1 - miss / width);
+                }
+                clear *= 1 - 0.8 * std::min(share, 1.0) * (1 - distance * distance / 64);
+            }
+            const double got = picture.pixels[size_t{y} * kPicture.width + x].r, wrong = std::abs(got - clear);
+            if (!(wrong <= o.worst)) o.worst = wrong;
+            o.covered += (1 - clear) / (kPicture.width * kPicture.height);
+            if (clear == 1 && got == 1) continue;
+            o.rms += wrong * wrong;
+            touched += 1;
+        }
+    }
+    o.rms = std::sqrt(o.rms / std::max(touched, 1.0));
+    return o;
+}
+void splashes()
+{
+    double worst = 0, rms = 0, covered = 0;
+    for (const CameraPose& pose : {CameraPose{.position = {0.3f, 0.5f, 0.2f}, .yaw = 20, .pitch = -25, .fov_y = 25}, {.position = {-2, 0.4f, 3}, .yaw = -130, .pitch = -20, .fov_y = 30}, {.position = {-3.3f, 1.4f, 0}, .yaw = 90, .pitch = -50, .fov_y = 40}}) {
+        for (const double clock : {0.0, 12.34, 255.9, 1e6 + 0.21}) {
+            const Off o = splashes_off({.world = dark(), .pose = pose, .clock = clock, .parts = kSplashes});
+            worst = std::max(worst, o.worst);
+            rms = std::max(rms, o.rms);
+            covered += o.covered / 12;
+        }
+    }
+    expect(rms < 0.01 && covered > 1e-4, text("every droplet of a splash where it should be: %.4f off (rms), %.3f at most; they hide %.3f %% of a view close to the ground", rms, worst, 100 * covered));
+    const Shot close = {.world = dark(), .pose = {.position = {0.3f, 0.5f, 0.2f}, .yaw = 20, .pitch = -25, .fov_y = 25}, .parts = kSplashes};
+    const auto wrong = [&](Shot s, uint32_t mistake) {
+        s.mistake = mistake;
+        return splashes_off(s).rms;
+    };
+    const double hangs = wrong(close, 217);
+    expect(hangs > 3 * rms, text("droplets that do not fall back (217): %.4f", hangs));
+    // A stage half a metre high was here when the map was made, and has been moved away since.
+    Shot gone = close;
+    gone.world.distance = [](dvec3 p, dvec3 d) { return d.y < 0 ? -(p.y + 0.5) / d.y : 6.0; };
+    const auto spoiled = [&](uint32_t mistake) {
+        gone.mistake = mistake;
+        CpuRain rain(yard(false), &gone.world.box);
+        const CpuImage picture = draw(gone, rain);
+        return std::count_if(picture.pixels.begin(), picture.pixels.end(), [](const glm::vec4& p) { return p.r != 1; });
+    };
+    expect(spoiled(0) == 0 && spoiled(218) > 20, text("no splashes on what is not there any more; else (218) %d pixels", static_cast<int>(spoiled(218))));
+    // Under a roof the drops hit the roof.
+    Shot under = {.world = dark(), .pose = {.position = {3, 0.5f, 0.2f}, .yaw = -90, .pitch = -25, .fov_y = 25}, .roof = true, .parts = kSplashes};
+    CpuRain rain(yard(true), &under.world.box);
+    const CpuImage picture = draw(under, rain);
+    expect(std::all_of(picture.pixels.begin(), picture.pixels.end(), [](const glm::vec4& p) { return p.r == 1; }), "no splashes on the ground below a roof");
 }
 
 void falls()
@@ -239,13 +359,13 @@ void bounds()
     CpuRain nowhere({}, nullptr);
     expect(nowhere.data(1, 0, 0).amount == 0 && nowhere.grid().cells.x == 0, "without a map there is no rain");
     for (const glm::uvec2 size : {glm::uvec2(1, 1), glm::uvec2(1024, 1), glm::uvec2(1024, 1024)}) {
-        const RainGrid grid = rain_grid({.corner = {0, 0}, .per_metre = 5, .size = size, .heights = std::vector<float>(size_t{size.x} * size.y, 1.0f)});
+        const RainGrid grid = rain_grid({.corner = {0, 0}, .per_metre = 5, .size = size, .squares = std::vector<RainSquare>(size_t{size.x} * size.y, {1.0f})});
         expect(uint64_t{grid.cells.x} * grid.cells.y * grid.cells.z <= kMaxRainCells && grid.cells.x * grid.cells.y * grid.cells.z > 0,
                text("light for %u x %u squares: %u x %u x %u cells", size.x, size.y, grid.cells.x, grid.cells.y, grid.cells.z));
     }
     // A shaft of one square metre beside the yard: the light belongs over the yard.
     RainMap shaft = yard(true);
-    for (size_t i = 0; i < 100; ++i) shaft.heights[i] = -20.0f;
+    for (size_t i = 0; i < 100; ++i) shaft.squares[i].height = -20.0f;
     expect(rain_grid(yard(true)).corner.y == 0 && rain_grid(shaft).corner.y == 0, text("a shaft does not pull the light down: it begins at %.1f m", rain_grid(shaft).corner.y));
     // Where things move, lamps may: old light is gone after about two seconds.
     for (const bool moves : {false, true}) {
@@ -267,6 +387,7 @@ void bounds()
 int main()
 {
     falls();
+    splashes();
     shines();
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));

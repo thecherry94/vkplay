@@ -46,3 +46,9 @@ target_link_libraries(test_rain_rings PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_rain_rings ${CMAKE_CURRENT_SOURCE_DIR}/rings_probe.slang cs_rings)
 vkplay_shader_on_cpu(test_rain_rings ${CMAKE_SOURCE_DIR}/src/base/shaders/rings_after.slang cs_rings_tiles cs_rings_look cs_rings_put)
 add_test(NAME rain_rings_on_cpu COMMAND test_rain_rings)
+
+# Wet surfaces are a function, too.
+add_executable(test_wet ../test_wet.cpp)
+target_link_libraries(test_wet PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_wet ${CMAKE_CURRENT_SOURCE_DIR}/wet_probe.slang cs_wet)
+add_test(NAME wet_on_cpu COMMAND test_wet)

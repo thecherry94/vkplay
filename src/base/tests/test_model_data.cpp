@@ -143,6 +143,33 @@ int main(int argc, char** argv)
     // No texture coordinates: the tangent is arbitrary but usable.
     if (!m.vertices.empty()) CHECK(std::abs(glm::length(glm::vec3(m.vertices[0].tangent)) - 1) < 1e-3f);
 
+    // What rain does to a material: "extras" may hold anything, and only numbers from 0 to 1 come out.
+    const auto material = [&](const std::string& inside) {
+        ModelData one;
+        CHECK(model_load(write_file("extras.gltf", replaced(triangle("AAABAAIA", "\"materials\":[{" + inside + "}],"), "\"indices\":1", "\"indices\":1,\"material\":0")), one));
+        return one.materials.empty() ? MaterialData{} : one.materials[0];
+    };
+    CHECK(material(R"("extras":{"porosity":0.25,"grain": 0.008})").porosity == 0.25f && material(R"("extras":{"porosity":0.25,"grain": 0.008})").grain == 0.008f);
+    CHECK(material(R"("pbrMetallicRoughness":{"metallicFactor":0,"roughnessFactor":1})").porosity == 1 && material(R"("pbrMetallicRoughness":{"roughnessFactor":1})").porosity == 0);
+    for (const char* odd : {"1e999", "-1e999", "nan", "\"0.5\"", "null", "[1]", "{}", "-3", "7", "true", "1e-999"}) {
+        const MaterialData m1 = material(std::string("\"extras\":{\"porosity\":") + odd + ",\"grain\":" + odd + "}");
+        const bool fine = m1.porosity >= 0 && m1.porosity <= 1 && m1.grain >= 0 && m1.grain <= 1;
+        if (!fine) std::printf("FAIL extras %s: porosity %g, grain %g\n", odd, m1.porosity, m1.grain), ++g_failures;
+    }
+    for (const char* cut : {"\"porosity\"", "7", "\"grain\":", "[]", "{\"porosity\":{\"grain\":0.5}}"}) {
+        const MaterialData m1 = material(std::string("\"extras\":") + (cut[0] == '{' || cut[0] == '[' || cut[0] == '7' ? cut : std::string("{") + cut + (cut[std::strlen(cut) - 1] == ':' ? "0" : ":0") + "}"));
+        CHECK(m1.porosity >= 0 && m1.porosity <= 1 && m1.grain >= 0 && m1.grain <= 1);
+    }
+    // The guess, from factors that are no numbers.
+    for (const char* odd : {"1e999", "-1e999"}) {
+        for (const char* name : {"metallicFactor", "roughnessFactor"}) {
+            ModelData one;
+            if (!model_load(write_file("factors.gltf", replaced(triangle("AAABAAIA", std::string("\"materials\":[{\"pbrMetallicRoughness\":{\"") + name + "\":" + odd + "}}],"), "\"indices\":1", "\"indices\":1,\"material\":0")), one)) continue;
+            const float porosity = one.materials[0].porosity;
+            if (!(porosity >= 0 && porosity <= 1)) std::printf("FAIL %s %s: porosity %g\n", name, odd, porosity), ++g_failures;
+        }
+    }
+
     // Broken files: refused, not crashed on.
     CHECK(!model_load("no-such-file.gltf", m));
     CHECK(!model_load(write_file("empty.gltf", ""), m));

@@ -9,8 +9,8 @@ import rain_data;
 // second, at new places each time, and their rings live for a while. Half a
 // square and the reach of a ring, LIVES * SPREADS + BAND, are together no more
 // than one square: nobody but the four closest squares has to be asked.
-static const float WATER_SQUARE = 0.42;
-static const uint DROPS = 3;
+public static const float WATER_SQUARE = 0.42;
+public static const uint DROPS = 3;
 static const float LIVES = 0.8, SPREADS = 0.22;
 static const float WAVE = 0.034, BAND = 0.032;      // length of its waves; half the width of the ring
 static const float STEEP = 0.16;                    // slope of a fresh ring's waves
@@ -33,6 +33,17 @@ bool ring_of(Rain r, int2 square, uint which, out Ring ring)
     const float3 drop = rain_random(square, 6000 + 256 * which + (uint(floor(turn)) & 255));
     ring.middle = (float2(square) + drop.xy) * WATER_SQUARE;
     return drop.z < r.amount;
+}
+// The same drop for whoever draws its splash: where it has fallen, how many
+// seconds ago, and a number of its own up to 255.
+public bool drop_landed(Rain r, int2 square, uint which, out float2 middle, out float seconds, out uint own)
+{
+    Ring ring;
+    const bool there = ring_of(r, square, which, ring);
+    middle = ring.middle;
+    seconds = ring.age * LIVES;
+    own = uint(int(floor(ring.middle.x * 977) + floor(ring.middle.y * 1409))) & 255;
+    return there;
 }
 bool falls_there(Rain r, Ring ring, float height) { return r.mistake == kRingsUnderRoofs || open_to_sky(r, float3(ring.middle.x, height, ring.middle.y)); }
 

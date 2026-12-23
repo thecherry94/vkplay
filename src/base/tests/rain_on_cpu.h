@@ -16,11 +16,11 @@ extern "C" void cs_rain(CpuGroups* groups, void* entry_parameters, void* globals
 class CpuRain {
 public:
     // world: what the stand-in for raytrace.slang follows its rays through.
-    CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)), rows_(size_t{kRainDirections} * kRainRows, glm::vec4(777)) {}
+    CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)), rows_(size_t{kRainDirections} * (kRainRows + kRainSplashes), glm::vec4(777)) {}
 
-    RainData data(float amount, double clock, uint32_t mistake) const
+    RainData data(float amount, double clock, uint32_t mistake, float wet = 0) const
     {
-        return rain_data(map_, reinterpret_cast<VkDeviceAddress>(map_.heights.data()), amount, clock, mistake);
+        return rain_data(map_, reinterpret_cast<VkDeviceAddress>(map_.squares.data()), amount, clock, mistake, wet);
     }
     void draw(CpuGBuffer& gbuffer, CpuImage& picture, const PathScene& scene, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain)
     {
@@ -29,6 +29,7 @@ public:
         RainFrame data = rain_frame(grid_, rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns);
         data.stored = reinterpret_cast<VkDeviceAddress>(cells_.data());
         data.rows = reinterpret_cast<VkDeviceAddress>(rows_.data());
+        data.splashes = reinterpret_cast<VkDeviceAddress>(rows_.data() + size_t{kRainDirections} * kRainRows);
         if (data.options.x == 0) std::fill(cells_.begin(), cells_.end(), glm::vec4(0));
         const RainFrame* push = &data;
         struct {

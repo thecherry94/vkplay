@@ -39,7 +39,8 @@ in the picture already, a little further on in the same puddle.
 ## The details
 
 **The map** holds the height of the highest surface over each square of 5 cm. A drop
-is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms;
+is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms
+(3 MB and 0.1 to 0.2 s since it also serves [wet things](14-wet.md));
 32 % of its ground lies open. Roofs, awnings and the passage are dry without a
 word about them in the scene. Leaves with holes are left out, and so is everything that
 bends, such as people. What moves in one piece counts where it stood at the start.
@@ -113,8 +114,15 @@ the answer down, one bit for each drop. The two passes that do the work are disp
 **indirectly**: the GPU itself has counted how many tiles there are to do, and reads the number from a buffer. At 1920×1080 a ring touches
 12 % of the tiles down the lane, and 26 % in the puddle close by. There a pixel asks only the drops of its tile.
 
-**What it leaves out.** Nothing gets wet or dries. Drops do not splash, and do not run down
-walls and glass. Mirrors show no falling rain, and neither does the reference path tracer, which has only
+**Splashes.** The drop that makes a ring also breaks into seven droplets, on water as on stone, crates and umbrellas: on
+whatever the map says is highest there. They fly up to 8 cm high and fall back within a quarter of a second, each on a parabola
+of its own. They are found like the streaks. For each direction of the compass the small pass also notes which drops
+have just landed close to it, at most six, and a pixel looks only at those. Before a splash is noted, the depth of the picture is
+asked whether there is still something: the map was made when the scene was loaded, and what has moved away
+since catches no drops.
+
+**What it leaves out.** What rain reaches is [wet](14-wet.md), but nothing gets wetter or dries. Drops do not run down
+walls and glass, and make no splashes on what moves. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
 
 ## In our code
@@ -124,6 +132,8 @@ the rings.
 {{code: src/base/shaders/rain.slang#rain-rows}}
 
 {{code: src/base/shaders/rain.slang#streak}}
+
+{{code: src/base/shaders/rain.slang#splashes}}
 
 {{code: src/base/shaders/rain.slang#rain-mix}}
 
@@ -140,7 +150,7 @@ the rings.
 {{code: src/base/rain.cpp#draw-rings}}
 
 `--set rain=1` is heavy rain, less is less; there is a slider in the panel. `streaks=0` leaves
-out what falls, `rings=0` the rings. `rings=2` makes them a matter of the surfaces in real time as well, as they
+out what falls, `splashes=0` the splashes, `rings=0` the rings. `rings=2` makes them a matter of the surfaces in real time as well, as they
 were at first. `time=3` holds the clock. The reference path tracer needs that to add up its picture: while
 rings spread, it starts again in every frame, and says so in the log.
 
@@ -157,6 +167,8 @@ squares per direction: every drop within reach against every pixel.
 | white rain in white light | 0.016 off |
 | lit by two lamps | 9.8 % darker than the exact light: that is how coarse the cells are |
 | no rain | the same picture, bit for bit |
+| every droplet of a splash, close to the ground | 0.004 off on average, 0.035 at most |
+| splashes on a stage that has been moved away since | none |
 
 `rain_rings_on_cpu` compares the slope of the water with its own calculation: 0.0001 off
 at most, also across the borders of the squares. In heavy rain 21 % of the water moves.
@@ -180,6 +192,8 @@ The pass "rings", with Ray Reconstruction, two runs each:
 
 With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
 the computer was doing at the time. Compare only what was measured in turns.
+
+GAP: what the splashes add to the pass "rain".
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
 moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are
@@ -242,6 +256,8 @@ another one, so some unrest comes with it.
 | 207 | rings shift the picture the wrong way | 0.27 instead of 0.007 off |
 | 208 | rings show what stands beside the puddle | the island is seen in them |
 | 209 | a tile asks only the square it lies in, not how far rings reach | 10 747 pixels stay level where a ring should be |
+| 217 | the droplets of a splash do not fall back | 0.047 instead of 0.004 off |
+| 218 | splashes on what is not there any more | 111 pixels where none should be |
 
 ## What went wrong
 
