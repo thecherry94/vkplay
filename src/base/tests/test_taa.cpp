@@ -604,7 +604,6 @@ void wavering_light_is_calmed()
     for (const bool others_move : {false, true}) {
         const std::unique_ptr<Filter> filter = make_filter(kOutput, kOutput, 0);
         std::vector<glm::vec4> out, last;
-        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};
         double sum = 0, pixels = 0;
         for (uint32_t i = 0; i < 48; ++i) {
             Frame f = render(kStart, kStart, kOutput, i);

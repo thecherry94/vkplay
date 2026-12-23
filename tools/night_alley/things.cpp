@@ -471,7 +471,7 @@ void stairs(const mat4& place)   // along x, from 6.55 up to a landing at 3.2 m
     Parts parts;
     const float x0 = 6.62f, x1 = 9.12f, top = 3.18f, foot = kFoot, in = 0.06f, out = 0.86f, mid = (in + out) / 2;
     const int count = 15;
-    const vec3 run(x1 - x0, top - foot, 0), dir = glm::normalize(run);
+    const vec3 run(x1 - x0, top - foot, 0);
     const float angle = glm::degrees(std::atan2(run.y, run.x));
     for (float z : {in, out}) put(parts, "stair paint", box({glm::length(run) + 0.12f, 0.20f, 0.035f}, 0.004f), at((x0 + x1) / 2, (foot + top) / 2 - 0.03f, z) * turn(angle, {0, 0, 1}));
     for (int i = 0; i < count; ++i) {
@@ -616,7 +616,7 @@ void posters()
         const float u = static_cast<float>(k) * 0.25f;
         MeshData sheet_of_paper = sheet(6, 8, [&](float a, float b) {   // corners that come off
             const vec2 c = glm::abs(vec2(a, b) - 0.5f) * 2.0f;
-            const float loose = std::pow(c.x * c.y, 6.0f) * 0.022f * (a > 0.5f == b > 0.5f ? 1.0f : 0.35f);
+            const float loose = std::pow(c.x * c.y, 6.0f) * 0.022f * ((a > 0.5f) == (b > 0.5f) ? 1.0f : 0.35f);
             return vec3((a - 0.5f) * 0.50f, (b - 0.5f) * 0.72f, loose + 0.002f * noise3({a * 4, b * 5, static_cast<float>(k)}, 71));
         }, [=](float a, float b) { return vec2(glm::mix(u + 0.002f, u + 0.248f, a), 1 - b); });
         put(parts, "posters", sheet_of_paper, wall * at(x, y, 0.010f + 0.0022f * static_cast<float>(parts.size() % 5)) * turn(lean, {0, 0, 1}));

@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+# vkplay in a Fedora container: build, test and see it without installing
+# compilers. Needs docker or podman; docs/linux.md says what else.
+#
+#   scripts/dev.sh check                what this computer has, and what is missing
+#   scripts/dev.sh build [debug]        the image (first time only) and the program
+#   scripts/dev.sh test [debug] [...]   build, then all tests; more words go to ctest
+#   scripts/dev.sh show [...]           the night lane in a window, like show.ps1:
+#                                       dry, flight, still, court, more options
+#   scripts/dev.sh run [debug] [...]    vkplay itself: run --screenshot out/a.png
+#   scripts/dev.sh gpu <command>        any command that draws, such as a measuring script
+#   scripts/dev.sh shell [command]      a shell in the container, without the graphics card
+#   scripts/dev.sh models               downloads the test models from the internet
+#
+# The project is /vkplay in the container: give paths relative to its folder.
+# Only one of these at a time gets the graphics card; the next one waits. After
+# each, the kernel's log is searched for faults of the graphics driver.
+#
+# Release builds unless "debug" is said. Environment variables:
+#   VKPLAY_ENGINE=podman     which of the two, if both are there
+#   VKPLAY_GPU=none          draw on the CPU although there is a GPU
+#   VKPLAY_WINDOW=x11        X11 (XWayland) although there is Wayland
+#   VKPLAY_OPTIONS="..."     more options for docker run, such as --cpus 6
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'dev.sh: %s\n' "$*" >&2; exit 1; }
+command=${1:-help}
+[ $# -gt 0 ] && shift
+case "$command" in
+    build | test | show | run | gpu | shell | models | check) ;;
+    help | --help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) fail "there is no '$command'. scripts/dev.sh help lists what there is" ;;
+esac
+
+# On Windows (Git Bash or WSL) there is neither a graphics driver nor a window
+# in the container, and the folder is mounted too slowly to build in.
+case "$(uname -sr)" in
+    MINGW* | MSYS* | *[Mm]icrosoft*) on_windows=1 ;;
+    *) on_windows= ;;
+esac
+export MSYS_NO_PATHCONV=1   # Git Bash must leave paths inside the container alone
+
+# ---- docker or podman --------------------------------------------------------
+engine=${VKPLAY_ENGINE:-}
+if [ -z "$engine" ]; then
+    if command -v docker > /dev/null; then engine=docker
+    elif command -v podman > /dev/null; then engine=podman
+    else fail "neither docker nor podman is installed. On Fedora and Nobara: sudo dnf install podman"
+    fi
+fi
+# Fedora's package podman-docker is podman under the name docker.
+is_podman=
+"$engine" --version | grep -qi podman && is_podman=1
+"$engine" info > /dev/null 2>&1 ||
+    fail "'$engine info' fails. Is the service running, and may you use it? (sudo systemctl start docker; sudo usermod -aG docker \$USER, then log in again)"
+
+# A new Dockerfile is a new image; the old one stays until somebody removes it.
+image=vkplay-dev:$(tr -d '\r' < docker/Dockerfile | sha256sum | cut -c1-12)
+need_image() {
+    "$engine" image inspect "$image" > /dev/null 2>&1 && return
+    say "building the image $image: ten to twenty minutes, only this once"
+    "$engine" build ${JOBS:+--build-arg JOBS=$JOBS} -t "$image" -f docker/Dockerfile docker
+}
+
+# ---- the graphics card ---------------------------------------------------------
+# Fills gpu (nvidia, mesa or none), gpu_options for docker run, and
+# gpu_problem: why there is none, in words.
+gpu=none gpu_options=() gpu_problem=
+host=${VKPLAY_HOST_ROOT:-}   # tests/dev_sh_test.sh pretends to be other computers
+nvidia_card() { cat "$host"/sys/bus/pci/devices/*/vendor 2> /dev/null | grep -qi 0x10de; }
+# CDI: descriptions of devices that both tools can read; docker since version 28.
+takes_cdi() { [ -n "$is_podman" ] || "$engine" info --format '{{json .CDISpecDirs}}' 2> /dev/null | grep -q cdi; }
+find_gpu() {
+    if [ -n "$on_windows" ]; then
+        gpu_problem="containers on Windows get no Vulkan driver for the graphics card (docs/linux.md)"
+    elif [ "${VKPLAY_GPU:-}" = none ]; then
+        gpu_problem="VKPLAY_GPU=none"
+    elif [ -e "$host/proc/driver/nvidia/version" ]; then
+        # The driver's files come from the host. Both ways below also bring the
+        # Vulkan driver's description; plain "--gpus all" does not.
+        if [ -n "$(ls "$host"/etc/cdi/*nvidia* "$host"/var/run/cdi/*nvidia* 2> /dev/null)" ] && takes_cdi; then
+            gpu=nvidia gpu_options=(--device nvidia.com/gpu=all)
+        elif [ -z "$is_podman" ] && "$engine" info --format '{{json .Runtimes}}' | grep -q nvidia; then
+            gpu=nvidia gpu_options=(--runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=all
+                -e NVIDIA_DRIVER_CAPABILITIES=graphics,display,compute,utility,ngx)
+        elif command -v nvidia-ctk > /dev/null; then
+            gpu_problem="the NVIDIA Container Toolkit has not described the card yet: sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+        else
+            gpu_problem="the NVIDIA Container Toolkit is missing; docs/linux.md has the three commands that install it"
+        fi
+    elif compgen -G "$host/dev/dri/renderD*" > /dev/null; then
+        gpu=mesa gpu_options=(--device /dev/dri)
+        nvidia_card && say "note: there is an NVIDIA card, but its driver is not loaded; using Mesa"
+        if [ -n "$is_podman" ]; then
+            gpu_options+=(--group-add keep-groups)
+        else
+            for node in "$host"/dev/dri/renderD*; do gpu_options+=(--group-add "$(stat -c %g "$node")"); done
+        fi
+    elif nvidia_card; then
+        gpu_problem="there is an NVIDIA card, but its driver is not loaded (nvidia-smi should list the card)"
+    else
+        gpu_problem="no graphics driver: /dev/dri is empty"
+    fi
+    # Nothing may fall back to drawing on the CPU without saying so.
+    if [ "$gpu" = none ]; then gpu_options=(-e VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json)
+    else gpu_options+=(-e 'VK_LOADER_DRIVERS_DISABLE=*lvp*')
+    fi
+}
+
+# ---- the screen ------------------------------------------------------------------
+# GLFW tries Wayland first and then X11, whatever it is given here.
+screen=none screen_options=()
+find_screen() {
+    [ -n "$on_windows" ] && return
+    if [ -n "${DISPLAY:-}" ] && [ -d "$host/tmp/.X11-unix" ]; then
+        screen=X11
+        # The X server knows its guests by a cookie that contains the computer's name.
+        screen_options+=(-e DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix:ro --hostname "$(uname -n)")
+        if [ -f "${XAUTHORITY:-$HOME/.Xauthority}" ]; then
+            screen_options+=(-e XAUTHORITY=/tmp/xauthority -v "${XAUTHORITY:-$HOME/.Xauthority}:/tmp/xauthority:ro")
+        fi
+    fi
+    local socket=${WAYLAND_DISPLAY:-}
+    [ -n "$socket" ] && [ "${socket#/}" = "$socket" ] && socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$socket
+    if [ "${VKPLAY_WINDOW:-${1:-}}" != x11 ] && [ -S "$socket" ]; then
+        [ "$screen" = X11 ] && screen="Wayland, or X11" || screen=Wayland
+        screen_options+=(-e XDG_RUNTIME_DIR=/tmp/run -e WAYLAND_DISPLAY=wayland-0 -v "$socket:/tmp/run/wayland-0")
+    fi
+}
+
+# ---- running something in the container ----------------------------------------------
+root=$PWD
+[ -n "$on_windows" ] && command -v cygpath > /dev/null && root=$(cygpath -m "$PWD")
+in_container() {
+    # SELinux keeps containers away from the project, the graphics card and the
+    # screen. Switched off for this container alone; nothing is relabelled.
+    local options=(--rm --init --security-opt label=disable -v "$root:/vkplay" -w /vkplay)
+    [ -t 0 ] && [ -t 1 ] && options+=(-it)
+    if [ -n "$on_windows" ]; then
+        options+=(-v vkplay-build:/vkplay/build --user vkplay)
+    elif [ -n "$is_podman" ]; then
+        options+=(--userns=keep-id --user "$(id -u):$(id -g)")   # files belong to you, not to root
+    elif ! "$engine" info --format '{{.SecurityOptions}}' | grep -q rootless; then
+        options+=(--user "$(id -u):$(id -g)")  # rootless docker: its root is you already
+    fi
+    # The drivers' caches of compiled shaders end up in here.
+    options+=(-e HOME=/vkplay/build/linux-home)
+    # shellcheck disable=SC2086  # several words on purpose
+    "$engine" run "${options[@]}" ${gpu_options[@]+"${gpu_options[@]}"} ${screen_options[@]+"${screen_options[@]}"} \
+        ${VKPLAY_OPTIONS:-} "$image" "$@" 9>&-   # 9 is the lock below; nothing that stays behind may keep it
+}
+
+# ---- the graphics card is shared ------------------------------------------------------
+# What a driver writes into the kernel's log when a program made the card stumble.
+# NVIDIA: https://docs.nvidia.com/deploy/xid-errors
+kernel_log() { journalctl --dmesg --boot --quiet --no-pager 2> /dev/null | grep . || dmesg 2> /dev/null; }
+faults() { kernel_log | grep -E 'NVRM: Xid|NVRM: .*fallen off|amdgpu.*(timeout|GPU reset)|GPU HANG' || true; }
+
+# Runs a command that draws: alone, and with a look into that log afterwards.
+on_card() {
+    if [ "$gpu" = none ]; then in_container "$@"; return; fi
+    exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
+    if ! flock --nonblock 9; then
+        say "dev.sh: another vkplay program has the graphics card; waiting up to ten minutes"
+        flock --timeout 600 9 || fail "the graphics card is still taken (a window left open? see: $engine ps)"
+    fi
+    local before code=0
+    [ -n "$(kernel_log | head -n 1)" ] ||
+        say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
+    before=$(faults | wc -l)
+    in_container "$@" || code=$?
+    if [ "$(faults | wc -l)" -gt "$before" ]; then
+        faults | tail -n "+$((before + 1))" >&2
+        fail "THE GRAPHICS DRIVER REPORTED A FAULT (above; numbers: https://docs.nvidia.com/deploy/xid-errors). Do not run this again before the cause is found"
+    fi
+    return $code
+}
+
+# Says in words why a container with the card would not work, before it fails in riddles.
+has_icd() { in_container sh -c 'ls /etc/vulkan/icd.d/nvidia_icd* /usr/share/vulkan/icd.d/nvidia_icd* 2> /dev/null | grep -q .'; }
+renew="sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
+ready_to_draw() {
+    if ! in_container true; then
+        [ "$gpu" = nvidia ] && fail "no container starts with the graphics card (message above). After an update of NVIDIA's driver its description is out of date: $renew"
+        fail "the container does not start (message above)"
+    fi
+    if [ "$gpu" = nvidia ] && ! has_icd; then
+        fail "NVIDIA's Vulkan driver (nvidia_icd*.json) did not get into the container. Describe the card again: $renew"
+    fi
+}
+
+# Takes "debug" or "release" off the front of the arguments.
+preset=linux-release
+take_preset() {
+    case "${1:-}" in
+        debug | release) preset=linux-$1; return 0 ;;
+        *) return 1 ;;
+    esac
+}
+build() {
+    need_image
+    mkdir -p build
+    in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset"
+}
+built() { in_container test -x "build/$preset/vkplay" || fail "build it first: scripts/dev.sh build"; }
+
+# In a function, because bash reads a file while it runs it: whoever edits or
+# pulls this script during a long test run must not change what comes next.
+main() {
+case "$command" in
+build)
+    take_preset "$@" && shift
+    build
+    ;;
+test)
+    take_preset "$@" && shift
+    build
+    find_gpu
+    [ "$gpu" = none ] && [ "${VKPLAY_GPU:-}" != none ] && [ -z "$on_windows" ] &&
+        fail "$gpu_problem. To test without a graphics card: VKPLAY_GPU=none scripts/dev.sh test"
+    if [ "$gpu" = none ]; then
+        # Drawing on the CPU, into a window on a screen that nobody sees.
+        in_container xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset "$preset" "$@"
+    else
+        # Self-tests minimise their window, which Wayland does not let them undo.
+        find_screen x11
+        [ "$screen" = none ] && fail "the self-tests need a window, and there is no X11 or XWayland screen (DISPLAY)"
+        ready_to_draw
+        on_card ctest --preset "$preset" --parallel 1 "$@"   # one program on the card at a time
+    fi
+    ;;
+show)
+    find_gpu
+    find_screen
+    [ "$gpu" = none ] && fail "$gpu_problem"
+    [ "$screen" = none ] && fail "no screen: neither WAYLAND_DISPLAY nor DISPLAY leads to one. Start this from the desktop, not over ssh"
+    need_image
+    ready_to_draw
+    built
+    on_card scripts/show.sh "$@"
+    ;;
+run | gpu)
+    if [ "$command" = run ]; then
+        take_preset "$@" && shift
+        set -- "build/$preset/vkplay" "$@"
+    fi
+    [ $# -gt 0 ] || fail "gpu needs a command"
+    find_gpu
+    find_screen
+    [ "$gpu" = none ] && say "dev.sh: drawing on the CPU: $gpu_problem"
+    need_image
+    ready_to_draw
+    built
+    on_card "$@"
+    ;;
+shell)
+    need_image
+    gpu_options=(-e VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json)
+    [ $# -gt 0 ] || set -- bash
+    in_container "$@"
+    ;;
+models)
+    need_image
+    in_container cmake -P scripts/fetch-models.cmake
+    ;;
+check)
+    say "container tool    $("$engine" --version)"
+    find_gpu
+    find_screen
+    if [ -e "$host/proc/driver/nvidia/version" ]; then
+        say "NVIDIA driver     $(sed -n 's/^NVRM.*  \([0-9][0-9.]*\)  .*/\1/p' "$host/proc/driver/nvidia/version")"
+    fi
+    if [ "$gpu" = none ]; then say "graphics card     NOT USABLE: $gpu_problem"; else say "graphics card     $gpu, handed over with ${gpu_options[*]}"; fi
+    if [ "$screen" = none ]; then say "screen            NONE: no window can open"; else say "screen            $screen"; fi
+    need_image
+    say "image             $image"
+    ready_to_draw
+    if [ "$gpu" = nvidia ]; then
+        say "Vulkan driver     NVIDIA's is in the container"
+        in_container sh -c 'ldconfig -p | grep -q libnvidia-ngx.so' &&
+            say "DLSS              the driver's part (libnvidia-ngx) is in the container" ||
+            say "DLSS              the driver's part (libnvidia-ngx) is MISSING; our own upscaler will take over"
+    fi
+    if [ "$gpu" != none ]; then
+        [ -n "$(kernel_log | head -n 1)" ] && say "kernel's log      readable; faults of the graphics driver since the start: $(faults | wc -l)" ||
+            say "kernel's log      NOT readable: sudo usermod -aG systemd-journal \$USER, then log in again"
+    fi
+    if in_container test -x "build/$preset/vkplay"; then
+        in_container "build/$preset/vkplay" --list-gpus || fail "vkplay finds no graphics card it can use (above)"
+    else
+        say "vkplay            not built yet (scripts/dev.sh build); Vulkan itself says:"
+        in_container vulkaninfo --summary 2> /dev/null | grep -E "deviceName|apiVersion|driverInfo" || say "no Vulkan device"
+    fi
+    ;;
+esac
+}
+main "$@"; exit
