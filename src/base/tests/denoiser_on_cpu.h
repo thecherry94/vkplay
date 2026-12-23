@@ -52,6 +52,12 @@ public:
         for (int i = 0; i < 2; ++i) diffuse_[i] = specular_[i] = rubbish;
     }
 
+    // What the next frame will find of the past.
+    struct Kept {
+        CpuImage *diffuse, *specular, *spread, *quick;
+    };
+    Kept kept() { return {&memory_[newest_].diffuse, &memory_[newest_].specular, &memory_[newest_].spread, &memory_[newest_].quick}; }
+
     Result denoise(const Inputs& in, const DenoiserSettings& settings)
     {
         const DenoiserSettings s = denoiser_settings_checked(settings);

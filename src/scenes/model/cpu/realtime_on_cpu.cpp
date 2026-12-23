@@ -194,6 +194,13 @@ public:
         return out;
     }
 
+    CpuDenoiser::Kept kept() { return denoiser_.kept(); }
+    const CpuGBuffer& gbuffer() const { return gbuffer_; }
+    glm::vec3 point(int x, int y, float depth) const    // relative to the camera; depth 0: none
+    {
+        const glm::vec2 at = (glm::vec2(x, y) + 0.5f) * 2.0f / glm::vec2(view_.size) - 1.0f;
+        return (glm::vec3(view_.forward) + at.x * glm::vec3(view_.right) + at.y * glm::vec3(view_.down)) * (0.1f / depth);
+    }
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
     CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
@@ -463,6 +470,308 @@ private:
     std::vector<glm::dvec3> before_, blocks_before_;
 };
 
+// TRIAL: a perfect detector of changes. `still` draws every frame with many
+// paths, and always with the same random numbers: what differs from the frame
+// before is change, and not noise.
+class Changes {
+public:
+    // How bright the light is around each pixel (3 x 3), diffuse and specular.
+    static std::vector<glm::vec2> around(const Renderer& r, VkExtent2D e)
+    {
+        std::vector<glm::vec2> out(size_t{e.width} * e.height, glm::vec2(0));
+        const auto bright = [](glm::vec4 c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; };
+        for (int y = 0; y < int(e.height); ++y) {
+            for (int x = 0; x < int(e.width); ++x) {
+                const float depth = r.gbuffer().depth.pixels[size_t(y) * e.width + size_t(x)].r;
+                for (int k = 0; k < 9; ++k) {
+                    const int px = x + k % 3 - 1, py = y + k / 3 - 1;
+                    if (px < 0 || py < 0 || px >= int(e.width) || py >= int(e.height)) continue;
+                    const size_t at = size_t(py) * e.width + size_t(px);
+                    if (std::abs(r.gbuffer().depth.pixels[at].r - depth) > 0.05f * depth) continue;
+                    out[size_t(y) * e.width + size_t(x)] += glm::vec2(bright(r.diffuse_light.pixels[at]), bright(r.specular_light.pixels[at]));
+                }
+            }
+        }
+        return out;
+    }
+    void see(const Renderer& still, VkExtent2D e)
+    {
+        before_ = std::move(now_);
+        now_ = around(still, e);
+    }
+    void tell(Renderer& r, int mode) const
+    {
+        if (mode == 0 || before_.empty()) return;
+        const CpuDenoiser::Kept k = r.kept();
+        for (size_t i = 0; i < now_.size(); ++i) {
+            for (int s = 0; s < 2; ++s) {
+                const float a = before_[i][s], b = now_[i][s];
+                if (a == b) continue;
+                CpuImage& light = s ? *k.specular : *k.diffuse;
+                glm::vec4& c = light.pixels[i];
+                const float change = std::abs(b - a) / std::max(std::max(a, b), 1e-6f);
+                if (mode == 1) c.a = std::min(c.a, 1 / change - 1);
+                if (mode == 2) c.a = std::min(c.a, 0.06f / change);
+                if (mode == 3 && a > 0) {
+                    const float ratio = std::min(b / a, 8.0f);
+                    c = glm::vec4(glm::vec3(c) * ratio, c.a);
+                    k.spread->pixels[i][s] *= ratio * ratio;
+                    k.quick->pixels[i][s] *= ratio;
+                    (s ? k.quick : k.spread)->pixels[i].w *= ratio;
+                }
+            }
+        }
+    }
+
+    // Without any more rays: the fast mean against the slow one, over a wide
+    // area. `from`, `to`: how many standard errors apart they must be for the past to
+    // be brought to the level of the fast one, a little and wholly.
+    static void compare_means(Renderer& r, VkExtent2D e, int tile, int passes, float from, float to)
+    {
+        struct Tile {
+            glm::dvec4 light = glm::dvec4(0);       // diffuse slow and fast, specular slow and fast
+            glm::dvec2 variance = glm::dvec2(0);    // of these means' difference
+            glm::vec3 point = glm::vec3(0), normal = glm::vec3(0);
+            bool any = false;
+        };
+        const CpuDenoiser::Kept k = r.kept();
+        const CpuGBuffer& g = r.gbuffer();
+        const int across = (int(e.width) + tile - 1) / tile, down = (int(e.height) + tile - 1) / tile;
+        const auto normal_of = [&](size_t at) {
+            const glm::vec2 f = glm::vec2(g.geometric_normal.pixels[at]);
+            glm::vec3 n(f.x, f.y, 1 - std::abs(f.x) - std::abs(f.y));
+            const float t = std::max(-n.z, 0.0f);
+            n.x += n.x >= 0 ? -t : t, n.y += n.y >= 0 ? -t : t;
+            return glm::normalize(n);
+        };
+        const auto alike = [](glm::vec3 p, glm::vec3 n, const Tile& o) {
+            const float off = std::abs(glm::dot(n, o.point - p)) / (0.01f * glm::length(p));
+            return double(std::exp(-off - 20 * (1 - glm::clamp(glm::dot(n, o.normal), 0.0f, 1.0f))));
+        };
+        std::vector<Tile> tiles(size_t(across) * size_t(down));
+        for (int ty = 0; ty < down; ++ty) {
+            for (int tx = 0; tx < across; ++tx) {
+                Tile& t = tiles[size_t(ty) * size_t(across) + size_t(tx)];
+                double total = 0;
+                for (int j = 0; j <= tile * tile; ++j) {        // the middle first: it says what counts
+                    const int c = j == 0 ? tile * tile / 2 : j - 1;
+                    const int x = tx * tile + c % tile, y = ty * tile + c / tile;
+                    if (x >= int(e.width) || y >= int(e.height)) continue;
+                    const size_t at = size_t(y) * e.width + size_t(x);
+                    const float depth = g.depth.pixels[at].r;
+                    if (depth <= 0 || r.mirror_place.pixels[at].w > 0) continue;
+                    if (!t.any) {
+                        t.point = r.point(x, y, depth), t.normal = normal_of(at), t.any = true;
+                        if (j == 0) continue;
+                    }
+                    const double w = std::min(alike(r.point(x, y, depth), normal_of(at), t), 1.0);
+                    const glm::vec4 spread = k.spread->pixels[at], quick = k.quick->pixels[at];
+                    t.light += w * glm::dvec4(spread.w, quick.x, quick.w, quick.y);
+                    t.variance += w * w * glm::dvec2(spread.x, spread.y) * (1 / 11.0 + 1 / 63.0);
+                    total += w;
+                }
+                if (total > 0) t.light /= total, t.variance /= total * total;
+                else t.any = false;
+            }
+        }
+        for (int pass = 0; pass < passes; ++pass) {
+            std::vector<Tile> next = tiles;
+            for (int y = 0; y < down; ++y) {
+                for (int x = 0; x < across; ++x) {
+                    const Tile& c = tiles[size_t(y) * size_t(across) + size_t(x)];
+                    if (!c.any) continue;
+                    glm::dvec4 sum(0);
+                    glm::dvec2 variance(0);
+                    double total = 0;
+                    for (int j = 0; j < 9; ++j) {
+                        const int px = x + ((j % 3) - 1) * (1 << pass), py = y + (j / 3 - 1) * (1 << pass);
+                        if (px < 0 || py < 0 || px >= across || py >= down) continue;
+                        const Tile& o = tiles[size_t(py) * size_t(across) + size_t(px)];
+                        if (!o.any) continue;
+                        const double w = alike(c.point, c.normal, o) * (j == 4 ? 4 : j % 2 ? 2 : 1);
+                        sum += w * o.light;
+                        variance += w * w * o.variance;
+                        total += w;
+                    }
+                    Tile& n = next[size_t(y) * size_t(across) + size_t(x)];
+                    n.light = sum / total, n.variance = variance / (total * total);
+                }
+            }
+            tiles = std::move(next);
+        }
+        for (int y = 0; y < int(e.height); ++y) {
+            for (int x = 0; x < int(e.width); ++x) {
+                const size_t i = size_t(y) * e.width + size_t(x);
+                const float depth = g.depth.pixels[i].r;
+                if (depth <= 0 || r.mirror_place.pixels[i].w > 0) continue;
+                const glm::vec3 p = r.point(x, y, depth), n = normal_of(i);
+                const float fx = (float(x) + 0.5f) / float(tile) - 0.5f, fy = (float(y) + 0.5f) / float(tile) - 0.5f;
+                const int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+                glm::dvec4 light(0);
+                glm::dvec2 variance(0);
+                double total = 0;
+                for (int c = 0; c < 4; ++c) {
+                    const int tx = x0 + (c & 1), ty = y0 + (c >> 1);
+                    if (tx < 0 || ty < 0 || tx >= across || ty >= down) continue;
+                    const Tile& o = tiles[size_t(ty) * size_t(across) + size_t(tx)];
+                    if (!o.any) continue;
+                    const double w = double(((c & 1) ? fx - float(x0) : 1 - fx + float(x0)) * ((c >> 1) ? fy - float(y0) : 1 - fy + float(y0))) * alike(p, n, o);
+                    light += w * o.light, variance += w * o.variance, total += w;
+                }
+                if (!(total > 1e-9)) continue;
+                light /= total, variance /= total;
+                for (int s = 0; s < 2; ++s) {
+                    const double slow = light[2 * s], fast = light[2 * s + 1], apart = std::abs(fast - slow) / std::sqrt(variance[s] + 1e-12);
+                    if (!(slow > 0)) continue;
+                    const double part = glm::clamp((apart - from) / std::max(to - from, 1e-6f), 0.0, 1.0);
+                    const float ratio = float(1 + part * (std::clamp(fast / slow, 0.1, 10.0) - 1));
+                    CpuImage& c = s ? *k.specular : *k.diffuse;
+                    if (c.pixels[i].a <= 6) continue;
+                    c.pixels[i] = glm::vec4(glm::vec3(c.pixels[i]) * ratio, c.pixels[i].a);
+                    (s ? k.quick : k.spread)->pixels[i].w *= ratio;
+                }
+            }
+        }
+    }
+
+    // The real thing: `replay` has traced, in this frame's scene, the paths of
+    // the frame before; r still holds what they brought then. One pixel of
+    // each tile is asked, tiles are averaged with like ones, several times
+    // with growing distance, and the past is brought to the new level.
+    static void carry(Renderer& r, const Renderer& replay, VkExtent2D e, uint32_t frame, int tile, int passes, float most)
+    {
+        struct Tile {
+            glm::dvec4 light = glm::dvec4(0);       // diffuse then and now, specular then and now
+            glm::vec3 point = glm::vec3(0), normal = glm::vec3(0);
+            bool any = false;
+        };
+        const int across = (int(e.width) + tile - 1) / tile, down = (int(e.height) + tile - 1) / tile;
+        std::vector<Tile> tiles(size_t(across) * size_t(down));
+        const auto bright = [](glm::vec4 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+        const int turn = int(frame * 5 % uint32_t(tile * tile));
+        const auto normal_of = [&](size_t at) {
+            const glm::vec2 f = glm::vec2(replay.gbuffer().geometric_normal.pixels[at]);
+            glm::vec3 n(f.x, f.y, 1 - std::abs(f.x) - std::abs(f.y));
+            const float t = std::max(-n.z, 0.0f);
+            n.x += n.x >= 0 ? -t : t, n.y += n.y >= 0 ? -t : t;
+            return glm::normalize(n);
+        };
+        for (int ty = 0; ty < down; ++ty) {
+            for (int tx = 0; tx < across; ++tx) {
+                const int x = std::min(tx * tile + turn % tile, int(e.width) - 1), y = std::min(ty * tile + turn / tile, int(e.height) - 1);
+                const size_t at = size_t(y) * e.width + size_t(x);
+                const float depth = replay.gbuffer().depth.pixels[at].r;
+                if (depth <= 0 || replay.mirror_place.pixels[at].w > 0 || r.gbuffer().depth.pixels[at].r != depth) continue;
+                Tile& t = tiles[size_t(ty) * size_t(across) + size_t(tx)];
+                t.light = {bright(r.diffuse_light.pixels[at]), bright(replay.diffuse_light.pixels[at]), bright(r.specular_light.pixels[at]), bright(replay.specular_light.pixels[at])};
+                t.point = replay.point(x, y, depth);
+                t.normal = normal_of(at);
+                t.any = true;
+            }
+        }
+        for (int pass = 0; pass < passes; ++pass) {
+            std::vector<Tile> next = tiles;
+            for (int y = 0; y < down; ++y) {
+                for (int x = 0; x < across; ++x) {
+                    const Tile& c = tiles[size_t(y) * size_t(across) + size_t(x)];
+                    if (!c.any) continue;
+                    glm::dvec4 sum(0);
+                    double total = 0;
+                    for (int k = 0; k < 9; ++k) {
+                        const int px = x + ((k % 3) - 1) * (1 << pass), py = y + (k / 3 - 1) * (1 << pass);
+                        if (px < 0 || py < 0 || px >= across || py >= down) continue;
+                        const Tile& o = tiles[size_t(py) * size_t(across) + size_t(px)];
+                        if (!o.any) continue;
+                        const float off = std::abs(glm::dot(c.normal, o.point - c.point)) / (0.01f * glm::length(c.point));
+                        const double w = std::exp(-off - 20 * (1 - glm::clamp(glm::dot(c.normal, o.normal), 0.0f, 1.0f))) * (k == 4 ? 4 : k % 2 ? 2 : 1);
+                        sum += w * o.light;
+                        total += w;
+                    }
+                    next[size_t(y) * size_t(across) + size_t(x)].light = sum / total;
+                }
+            }
+            tiles = std::move(next);
+        }
+        const CpuDenoiser::Kept k = r.kept();
+        for (int y = 0; y < int(e.height); ++y) {
+            for (int x = 0; x < int(e.width); ++x) {
+                const size_t i = size_t(y) * e.width + size_t(x);
+                const float depth = replay.gbuffer().depth.pixels[i].r;
+                if (depth <= 0 || replay.mirror_place.pixels[i].w > 0) continue;
+                const glm::vec3 p = replay.point(x, y, depth), n = normal_of(i);
+                // Between the four tiles around, those that show the same.
+                const float fx = (float(x) + 0.5f) / float(tile) - 0.5f, fy = (float(y) + 0.5f) / float(tile) - 0.5f;
+                const int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+                glm::dvec4 light(0);
+                for (int c = 0; c < 4; ++c) {
+                    const int tx = x0 + (c & 1), ty = y0 + (c >> 1);
+                    if (tx < 0 || ty < 0 || tx >= across || ty >= down) continue;
+                    const Tile& o = tiles[size_t(ty) * size_t(across) + size_t(tx)];
+                    if (!o.any) continue;
+                    const float off = std::abs(glm::dot(n, o.point - p)) / (0.01f * glm::length(p));
+                    light += double(((c & 1) ? fx - float(x0) : 1 - fx + float(x0)) * ((c >> 1) ? fy - float(y0) : 1 - fy + float(y0)) * std::exp(-off - 20 * (1 - glm::clamp(glm::dot(n, o.normal), 0.0f, 1.0f)))) * o.light;
+                }
+                for (int s = 0; s < 2; ++s) {
+                    const double a = light[2 * s], b = light[2 * s + 1];
+                    if (!(a > 0) || a == b) continue;
+                    const float ratio = float(std::clamp(b / a, 1 / double(most), double(most)));
+                    CpuImage& c = s ? *k.specular : *k.diffuse;
+                    c.pixels[i] = glm::vec4(glm::vec3(c.pixels[i]) * ratio, c.pixels[i].a);
+                    k.spread->pixels[i][s] *= ratio * ratio;
+                    k.quick->pixels[i][s] *= ratio;
+                    (s ? k.quick : k.spread)->pixels[i].w *= ratio;
+                }
+            }
+        }
+    }
+
+private:
+    std::vector<glm::vec2> before_, now_;
+};
+
+// How much of a change of light is missing in a picture? Where nothing has
+// moved but the light has changed by more than 5 % in 15 frames.
+struct Late {
+    std::vector<glm::dvec3> then;       // the light 15 frames ago
+    std::vector<glm::vec4> depth;
+
+    static std::vector<double> smooth(const std::vector<glm::dvec3>& v, VkExtent2D e)
+    {
+        std::vector<double> out(v.size(), 0);
+        for (int y = 2; y + 2 < int(e.height); ++y) {
+            for (int x = 2; x + 2 < int(e.width); ++x) {
+                for (int k = 0; k < 25; ++k) {
+                    out[size_t(y) * e.width + size_t(x)] += glm::dot(v[size_t(y + k / 5 - 2) * e.width + size_t(x + k % 5 - 2)], glm::dvec3(0.2126, 0.7152, 0.0722)) / 25;
+                }
+            }
+        }
+        return out;
+    }
+    void judge(const std::vector<glm::dvec3>& shown, const std::vector<glm::dvec3>& now, const Renderer& still, VkExtent2D e) const
+    {
+        const std::vector<double> a = smooth(then, e), b = smooth(now, e);
+        for (const int kind : {1, -1}) {
+            double was = 0, is = 0, seen = 0;
+            int count = 0;
+            for (size_t i = 0; i < a.size(); ++i) {
+                bool moved = still.mirror_place.pixels[i].w > 0;
+                for (int k = 0; k < 25; ++k) {
+                    const size_t at = i + size_t(k % 5) + size_t(k / 5) * e.width;
+                    if (at < 2 + 2 * size_t{e.width} || at - 2 - 2 * size_t{e.width} >= a.size()) continue;
+                    const size_t p = at - 2 - 2 * size_t{e.width};
+                    moved = moved || depth[p].r != still.gbuffer().depth.pixels[p].r;
+                }
+                if (moved || b[i] <= 0 || (b[i] - a[i]) * kind <= 0.05 * std::max(a[i], b[i])) continue;
+                ++count;
+                was += a[i], is += b[i];
+                seen += glm::dot(shown[i], glm::dvec3(0.2126, 0.7152, 0.0722));
+            }
+            std::printf("light %s: %d pixels, changed by %+.1f %% in 15 frames, %+.1f %% off, %.0f %% of the change is missing\n", kind > 0 ? "comes" : "goes ", count,
+                        100 * (is / was - 1), 100 * (seen / is - 1), 100 * (is - seen) / (is - was));
+        }
+    }
+};
+
 int usage(const char* why)
 {
     std::printf("%s\nusage: realtime_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]... (see the top of realtime_on_cpu.cpp)\n", why);
@@ -478,7 +787,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"lag", 0.0f}, {"lag_mode", 0.0f}, {"lag_tile", 3.0f}, {"lag_passes", 3.0f}, {"lag_most", 2.0f}, {"lag_from", 1.0f}, {"lag_to", 3.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -582,6 +891,16 @@ int main(int argc, char** argv)
     other_settings.paths.seed += 1337;
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
     Noise noise;
+    std::unique_ptr<Renderer> still;
+    Settings still_settings = settings;
+    still_settings.denoise = false;
+    still_settings.paths.mistake = 61;      // the same random numbers in every frame
+    still_settings.paths_per_pixel = count("lag");
+    if (count("lag") > 0) still = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
+    Changes changes;
+    Late late;
+    std::unique_ptr<Renderer> replay = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
+    const int lag_mode = static_cast<int>(count("lag_mode"));
     std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
     CameraPose before = start;
     uint32_t since_cut = 0;
@@ -595,6 +914,27 @@ int main(int argc, char** argv)
         // Once for both renderers: a second time, nothing would have moved.
         const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
+        if (lag_mode == 5 && since_cut > 0) {
+            for (Renderer* r : {&renderer, other.get()}) {
+                if (r) Changes::compare_means(*r, extent, static_cast<int>(count("lag_tile")), static_cast<int>(count("lag_passes")), set["lag_from"], set["lag_to"]);
+            }
+        }
+        if (lag_mode == 4 && since_cut > 0) {
+            for (Renderer* r : {&renderer, other.get()}) {
+                if (!r) continue;
+                Settings again = r == &renderer ? settings : other_settings;
+                again.denoise = false;
+                replay->draw(pose, before, since_cut - 1, clock, again);
+                Changes::carry(*r, *replay, extent, frame, static_cast<int>(count("lag_tile")), static_cast<int>(count("lag_passes")), set["lag_most"]);
+            }
+        }
+        if (still && ((lag_mode > 0 && lag_mode < 4) || frame + 1 == frames || frame + 16 == frames)) {
+            still->draw(pose, before, since_cut, clock, still_settings);
+            changes.see(*still, extent);
+            if (lag_mode < 4) changes.tell(renderer, lag_mode);
+            if (other && lag_mode < 4) changes.tell(*other, lag_mode);
+            if (frame + 16 == frames) late = {light_of(*still, still_settings), still->gbuffer().depth.pixels};
+        }
         if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;
         renderer.draw(pose, before, since_cut++, clock, settings);
@@ -607,6 +947,7 @@ int main(int argc, char** argv)
         before = pose;
     }
     const std::vector<glm::dvec3> picture = light_of(renderer, settings);
+    if (still && !late.then.empty()) late.judge(picture, light_of(*still, still_settings), *still, extent);
     const glm::dvec3 mean = mean_of(picture);
     std::printf("real-time paths on the CPU: %u frames, %u paths dropped, %u rays cut off, %u accesses outside a picture, mean light %.5f %.5f %.5f\n", frames,
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
