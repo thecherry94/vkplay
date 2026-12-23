@@ -1,6 +1,8 @@
 # Light that has changed: shadows of moving things come too late
 
-Date: 2026-12-23. State: the way is found and works in one of two views on the CPU. **Nothing of it is in the renderer yet.**
+Date: 2026-12-23. State: the way is found. On the CPU a shadow that glides over the front of the bar is in time to a quarter, but a quarter more noise
+crawls; on the street the shadow that has come is still two thirds late. **Nothing of it is in the renderer yet**, whose shaders are the same
+bytes as without this branch.
 Everything here is on the branch `changed-light`. Measured on the RTX 2000 Ada where it says "card", else with the
 renderer's own shaders on the CPU (`realtime_on_cpu`).
 
@@ -69,7 +71,8 @@ What we learned about estimating it (front of the bar; f: frames in its mean, p:
 | the same, f 8, p 5 | 28 % | 24 % | 0.48 |
 | the same, f 16, p 4 | 53 % | 30 % | 0.44 |
 | no limit, f 8, p 5 | 29 % | 23 % | 0.51 |
-| **the same, and as narrow as the shadow is sharp (below), 0.025** | **27 %** | **17 %** | **0.58** |
+| **the same, and as narrow as the shadow is sharp (below), 0.03: what `moving_shadows=1` does now** | **27 %** | **17 %** | **0.56** |
+| 0.025 | 27 % | 17 % | 0.58 |
 | 0.04 | 28 % | 17 % | 0.54 |
 | 0.03, f 12 | 40 % | 22 % | 0.49 |
 
@@ -88,7 +91,8 @@ answers. 32 lamp candidates instead of 4 hardly change that.
 | f 8, p 5, no limit | -7 % | 89 % | 0.45 |
 | f 6, p 4, no limit | -3 % | 61 % | 0.53 |
 | f 8, p 3, no limit | -8 % | 61 % | 0.64 |
-| **f 8, no limit, as narrow as the shadow is sharp, 0.025** | **-9 %** | **61 %** | **0.49** |
+| **f 8, p 5, no limit, as narrow as the shadow is sharp, 0.03** | **-9 %** | **64 %** | **0.48** |
+| 0.025 | -9 % | 61 % | 0.49 |
 | 0.04 | -8 % | 71 % | 0.47 |
 | 0.1 | -7 % | 88 % | 0.45 |
 | 0.03, f 12 | -15 % | 66 % | 0.45 |
@@ -97,15 +101,14 @@ Light that comes is right as soon as nothing limits bright paths: they belong to
 Where the shadow has just come the wide average washes it out. Narrower ones are better there and swim. The best of both is a width
 that fits each shadow: the blocked ray knows how far away the thing is that casts it, and the farther, the softer its edge. So
 each place is averaged over `moving_softness` metres for every metre to that thing, at most over what p passes reach. A lantern 15 cm
-in radius and 5 m away would call for 0.03, and that is the default now (`moving_shadows=1`: f 8, p 5, no limit, 0.03; measured are
-0.025 and 0.04).
+in radius and 5 m away would call for 0.03, and that is the default.
 
-**Lanterns that sway, nobody walking:** swim 0.629 before, 0.640 after. No problem.
+**Lanterns that sway, nobody walking:** swim 0.629 before, 0.640 after (f 10, p 4, limit 8). No problem.
 
 ## What to do next
-1. Less noise in the share, so that narrow averages do not swim: the bar is at a third and less missing, but at 0.54 to 0.58 instead of 0.44. Not
-   tried yet: random numbers for the lamp rays that are spread evenly over neighbouring pixels (it took half of the swim off the mirrors,
-   see `even_noise` in `realtime_compose.slang`); the size of the chosen lamp in the width; one motion vector per lamp instead of the mean of all.
+1. Less noise in the share, so that narrow averages do not swim: the bar is at a third and less missing, but at 0.56 instead of 0.44. Not
+   tried yet: random numbers for the lamp rays that are spread evenly over neighbouring pixels (in the softening of mirrors, `even_noise` in
+   `realtime_compose.slang`, that took swim from 1.73 to 1.25); the size of the chosen lamp in the width; one motion vector per lamp instead of the mean of all.
    Goal: at most a third missing in both views, swim at most 5 % up. On the street 39 % is the bound for shadows that have come (1342 pixels);
    find out what that rest is.
 2. Later surfaces: what a path loses on its further way counts in the share, but has no motion vector (8 % of the lost light).
