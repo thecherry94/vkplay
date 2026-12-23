@@ -63,6 +63,7 @@ void ModelFile::material(const Material& m)
         const auto known = porosity.find(m.name);
         s += std::format("\"extras\": {{\"porosity\": {:.4g}", known == porosity.end() ? 0.0f : known->second);
         if (const auto stones = grain.find(m.name); stones != grain.end()) s += std::format(", \"grain\": {:.4g}", stones->second);
+        if (m.sheltered) s += ", \"sheltered\": 1";
         s += "}, ";
     }
     const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
@@ -89,69 +90,91 @@ void ModelFile::material(const Material& m)
     material_index[m.name] = material_count++;
 }
 
+// One material's triangles; `holds`: empty, or one for each vertex.
+std::string ModelFile::primitive(const std::string& material_name, const MeshData& m, const std::vector<Hold>& holds)
+{
+    std::vector<vec3> p, n;
+    std::vector<vec2> t;
+    vec3 lo(1e9f), hi(-1e9f);
+    for (const Vertex& v : m.vertices) {
+        p.push_back(v.position), n.push_back(v.normal), t.push_back(v.uv);
+        lo = glm::min(lo, v.position), hi = glm::max(hi, v.position);
+    }
+    const int pa = accessor(view(p.data(), p.size() * 12), p.size(), "VEC3", 5126,
+                            std::format(", \"min\": [{}, {}, {}], \"max\": [{}, {}, {}]", lo.x, lo.y, lo.z, hi.x, hi.y, hi.z));
+    // Normals in fewer bits: 8 for rough things, 16 where a reflection would show the steps.
+    const bool fine = smooth_materials.contains(material_name);
+    std::vector<int8_t> n8;
+    std::vector<int16_t> n16;
+    for (const vec3& v : n) {
+        for (int k = 0; k < 4; ++k) {
+            const float x = k < 3 ? v[k] : 0.0f;
+            if (fine) n16.push_back(static_cast<int16_t>(std::lround(x * 32767.0f)));
+            else n8.push_back(static_cast<int8_t>(std::lround(x * 127.0f)));
+        }
+    }
+    const int na = fine ? accessor(view(n16.data(), n16.size() * 2, 8), n.size(), "VEC3", 5122, ", \"normalized\": true")
+                        : accessor(view(n8.data(), n8.size(), 4), n.size(), "VEC3", 5120, ", \"normalized\": true");
+    const int ta = accessor(view(t.data(), t.size() * 8), t.size(), "VEC2", 5126);
+    int ia;
+    if (m.vertices.size() <= 65535) {
+        const std::vector<uint16_t> small(m.indices.begin(), m.indices.end());
+        ia = accessor(view(small.data(), small.size() * 2), small.size(), "SCALAR", 5123);
+    } else {
+        ia = accessor(view(m.indices.data(), m.indices.size() * 4), m.indices.size(), "SCALAR", 5125);
+    }
+    std::string bent;
+    if (!holds.empty()) {
+        std::vector<uint8_t> joints;
+        std::vector<uint16_t> weights;
+        for (const Hold& h : holds) {
+            int left = 65535;
+            for (int k = 3; k >= 0; --k) {   // the first gets what rounding leaves
+                const int w = k ? static_cast<int>(std::lround(h.weights[k] * 65535.0f)) : left;
+                left -= w;
+                joints.insert(joints.begin() + static_cast<std::ptrdiff_t>(joints.size() / 4 * 4), static_cast<uint8_t>(w ? h.joints[k] : 0));
+                weights.insert(weights.begin() + static_cast<std::ptrdiff_t>(weights.size() / 4 * 4), static_cast<uint16_t>(w));
+            }
+        }
+        const int ja = accessor(view(joints.data(), joints.size(), 4), p.size(), "VEC4", 5121);
+        bent = std::format(", \"JOINTS_0\": {}, \"WEIGHTS_0\": {}", ja, accessor(view(weights.data(), weights.size() * 2, 8), p.size(), "VEC4", 5123, ", \"normalized\": true"));
+    }
+    const auto found = material_index.find(material_name);
+    if (found == material_index.end()) {
+        std::printf("no material '%s'\n", material_name.c_str());
+        std::exit(1);
+    }
+    return std::format("{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}}}, \"indices\": {}, \"material\": {}}}",
+                       pa, na, ta, bent, ia, found->second);
+}
+
 int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(vec3)>& hold)
 {
-    std::string primitives;
-    size_t triangles = 0;
     // Parts of the same material become one.
     std::map<std::string, MeshData> joined;
     for (const Part& part : parts) append(joined[part.material], part.mesh);
-    for (const auto& [material_name, m] : joined) {
-        std::vector<vec3> p, n;
-        std::vector<vec2> t;
-        vec3 lo(1e9f), hi(-1e9f);
-        for (const Vertex& v : m.vertices) {
-            p.push_back(v.position), n.push_back(v.normal), t.push_back(v.uv);
-            lo = glm::min(lo, v.position), hi = glm::max(hi, v.position);
-        }
-        const int pa = accessor(view(p.data(), p.size() * 12), p.size(), "VEC3", 5126,
-                                std::format(", \"min\": [{}, {}, {}], \"max\": [{}, {}, {}]", lo.x, lo.y, lo.z, hi.x, hi.y, hi.z));
-        // Normals in fewer bits: 8 for rough things, 16 where a reflection would show the steps.
-        const bool fine = smooth_materials.contains(material_name);
-        std::vector<int8_t> n8;
-        std::vector<int16_t> n16;
-        for (const vec3& v : n) {
-            for (int k = 0; k < 4; ++k) {
-                const float x = k < 3 ? v[k] : 0.0f;
-                if (fine) n16.push_back(static_cast<int16_t>(std::lround(x * 32767.0f)));
-                else n8.push_back(static_cast<int8_t>(std::lround(x * 127.0f)));
-            }
-        }
-        const int na = fine ? accessor(view(n16.data(), n16.size() * 2, 8), n.size(), "VEC3", 5122, ", \"normalized\": true")
-                            : accessor(view(n8.data(), n8.size(), 4), n.size(), "VEC3", 5120, ", \"normalized\": true");
-        const int ta = accessor(view(t.data(), t.size() * 8), t.size(), "VEC2", 5126);
-        int ia;
-        if (m.vertices.size() <= 65535) {
-            const std::vector<uint16_t> small(m.indices.begin(), m.indices.end());
-            ia = accessor(view(small.data(), small.size() * 2), small.size(), "SCALAR", 5123);
-        } else {
-            ia = accessor(view(m.indices.data(), m.indices.size() * 4), m.indices.size(), "SCALAR", 5125);
-        }
-        std::string bent;
-        if (hold) {
-            std::vector<uint8_t> joints;
-            std::vector<uint16_t> weights;
-            for (const vec3& v : p) {
-                const Hold h = hold(v);
-                int left = 65535;
-                for (int k = 3; k >= 0; --k) {   // the first gets what rounding leaves
-                    const int w = k ? static_cast<int>(std::lround(h.weights[k] * 65535.0f)) : left;
-                    left -= w;
-                    joints.insert(joints.begin() + static_cast<std::ptrdiff_t>(joints.size() / 4 * 4), static_cast<uint8_t>(w ? h.joints[k] : 0));
-                    weights.insert(weights.begin() + static_cast<std::ptrdiff_t>(weights.size() / 4 * 4), static_cast<uint16_t>(w));
-                }
-            }
-            const int ja = accessor(view(joints.data(), joints.size(), 4), p.size(), "VEC4", 5121);
-            bent = std::format(", \"JOINTS_0\": {}, \"WEIGHTS_0\": {}", ja, accessor(view(weights.data(), weights.size() * 2, 8), p.size(), "VEC4", 5123, ", \"normalized\": true"));
-        }
-        const auto found = material_index.find(material_name);
-        if (found == material_index.end()) {
-            std::printf("no material '%s'\n", material_name.c_str());
-            std::exit(1);
-        }
-        primitives += std::format("{}{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}}}, \"indices\": {}, \"material\": {}}}",
-                                  primitives.empty() ? "" : ", ", pa, na, ta, bent, ia, found->second);
-        triangles += m.indices.size() / 3;
+    std::vector<BentPart> all;
+    for (auto& [material_name, m] : joined) {
+        std::vector<Hold> holds;
+        if (hold) for (const Vertex& v : m.vertices) holds.push_back(hold(v.position));
+        all.push_back({material_name, std::move(m), std::move(holds)});
+    }
+    return bent_mesh(name, all);
+}
+
+int ModelFile::bent_mesh(const std::string& name, const std::vector<BentPart>& parts)
+{
+    std::map<std::string, BentPart> joined;
+    for (const BentPart& part : parts) {
+        BentPart& to = joined[part.material];
+        append(to.mesh, part.mesh);
+        to.holds.insert(to.holds.end(), part.holds.begin(), part.holds.end());
+    }
+    std::string primitives;
+    size_t triangles = 0;
+    for (const auto& [material_name, part] : joined) {
+        primitives += (primitives.empty() ? "" : ", ") + primitive(material_name, part.mesh, part.holds);
+        triangles += part.mesh.indices.size() / 3;
     }
     meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, primitives);
     mesh_triangles.push_back(triangles);
@@ -272,7 +295,7 @@ void ModelFile::next_file(const std::string& next)
     suffix = next;
 }
 
-std::string ModelFile::json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all) const
+std::string ModelFile::json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all, const std::string& shared) const
 {
     const bool still = file == 0;
     const auto has = [&](const Node& n) { return still ? !n.still.empty() : n.since <= file; };
@@ -288,9 +311,14 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
         if (!has(nodes[i])) continue;
         list += std::format("{}\n    {{{}{}}}", list.empty() ? "" : ",", still ? nodes[i].still : nodes[i].moving, children[i].empty() ? "" : ", \"children\": [" + children[i] + "]");
     }
-    for (size_t i = 0; i <= file; ++i) buffers += std::format("{}{{\"uri\": \"{}{}.bin\", \"byteLength\": {}}}", i ? ", " : "", name, all[i].suffix, bins[i].size());
+    for (size_t i = 0; i <= file; ++i) buffers += std::format("{}{{\"uri\": \"{}{}.bin\", \"byteLength\": {}}}", i ? ", " : "", (i < file ? shared : "") + name, all[i].suffix, bins[i].size());
     const End& e = all[file];
     const auto part = [](const std::string& text, size_t length) { return std::string_view(text).substr(0, length); };
+    // Pictures of the earlier files lie where those do.
+    std::string pictures = images.substr(0, e.images);
+    if (!shared.empty()) {
+        for (size_t at = pictures.rfind("\"textures/", all[file - 1].images); at != std::string::npos; at = at ? pictures.rfind("\"textures/", at - 1) : std::string::npos) pictures.insert(at + 1, shared);
+    }
     const auto optional = [&](const char* what, const std::string& text, size_t length) { return length ? std::format("  \"{}\": [{}\n  ],\n", what, part(text, length)) : ""; };
     return std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
@@ -299,7 +327,7 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
-        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), part(images, e.images),
+        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), pictures,
         part(textures, e.textures), part(meshes, e.meshes), part(accessors, e.accessors), part(views, e.views), buffers);
 }
 
@@ -312,4 +340,12 @@ bool ModelFile::write(const std::filesystem::path& dir, const std::string& name,
         if (!write_file(dir / (file + ".gltf"), text.data(), text.size()) || !write_file(dir / (file + ".bin"), bins[i].data(), bins[i].size())) return false;
     }
     return true;
+}
+
+bool ModelFile::write_last(const std::filesystem::path& dir, const std::string& shared, const std::string& name, const std::string& generator) const
+{
+    std::vector<End> all = ends;
+    all.push_back(end());
+    const std::string text = json(name, generator, all.size() - 1, all, shared), file = name + all.back().suffix;
+    return write_file(dir / (file + ".gltf"), text.data(), text.size()) && write_file(dir / (file + ".bin"), bins.back().data(), bins.back().size());
 }

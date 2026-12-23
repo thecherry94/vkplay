@@ -25,6 +25,7 @@ struct Material {
     const char* light = nullptr;        // emissive picture
     bool both_sides = false, holes = false;
     float pane = 0;                     // thin glass: its index of refraction; color is the tint
+    bool sheltered = false;             // rain does not get to it, wherever it goes
 };
 
 struct Part {
@@ -55,6 +56,13 @@ struct Hold {
     glm::vec4 weights = {1, 0, 0, 0};
 };
 
+// Part of a mesh that joints bend, if each vertex already knows what it hangs on.
+struct BentPart {
+    std::string material;
+    MeshData mesh;
+    std::vector<Hold> holds;
+};
+
 struct ModelFile {
     // In the first file, where nothing moves, every object stands by itself.
     // Those that follow say what hangs from what.
@@ -82,6 +90,7 @@ struct ModelFile {
     // Parts of the same material become one. Returns the mesh's number.
     // `hold`: for a mesh that joints bend, asked for each corner's place.
     int mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(glm::vec3)>& hold = nullptr);
+    int bent_mesh(const std::string& name, const std::vector<BentPart>& parts);
     // `at` is its place in the world, also if it hangs from another node, `above`.
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
@@ -100,6 +109,8 @@ struct ModelFile {
     // <dir>/<name>.gltf and <name>.bin and those of next_file; `generator`:
     // the program, for the files' headers.
     bool write(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const;
+    // Only the last file, into a folder of its own. What it shares with the others stays in `shared`, a way there from `dir` that ends with a slash.
+    bool write_last(const std::filesystem::path& dir, const std::string& shared, const std::string& name, const std::string& generator) const;
 
 private:
     // How far each of the lists went when a file was complete.
@@ -111,7 +122,8 @@ private:
     std::string suffix;                 // of the file being filled
     End end() const { return {suffix, views.size(), accessors.size(), meshes.size(), materials.size(), images.size(), textures.size(), skins.size(), animations.size()}; }
     int keys_accessor(const std::vector<float>& numbers, const char* type, size_t count, const std::string& extra = "");
-    std::string json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all) const;
+    std::string json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all, const std::string& shared = "") const;
+    std::string primitive(const std::string& material_name, const MeshData& mesh, const std::vector<Hold>& holds);
     glm::mat4 below(int above, const glm::mat4& at) const;   // a place in the world, seen from `above`
     int view(const void* data, size_t size, int stride = 0);
     int accessor(int v, size_t count, const char* type, int component, const std::string& extra = "");
