@@ -181,8 +181,8 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.compare);
         vkCmdDispatch(cmd, (render.width + 15) / 16, (render.height + 15) / 16, 1);     // at half the size
     }
-    image_barrier(cmd, taa.change[now].image, general, readable, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute,
-                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    // As wide as compute_barrier, and for the same reason.
+    image_barrier(cmd, taa.change[now].image, general, readable, compute, VK_ACCESS_2_MEMORY_WRITE_BIT, compute, VK_ACCESS_2_MEMORY_READ_BIT);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.resolve);
     vkCmdDispatch(cmd, (output.width + 7) / 8, (output.height + 7) / 8, 1);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.keep_depth);
