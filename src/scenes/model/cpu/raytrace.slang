@@ -8,7 +8,7 @@ module raytrace;
 import glass;
 import scene_data;
 
-public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3;
+public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
 
 public struct Hit {
     public bool found;
@@ -38,6 +38,7 @@ struct CpuScene {
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
     uint* rays;                 // counts them, unless it is 0
+    uint first_traveller;       // instances from this one on leave their place
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -161,7 +162,8 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
             const bool pane = (triangle.ids.z & kPane) != 0;
-            if ((kinds & (pane ? kPanes : kSolidThings)) == 0) continue;
+            const uint kind = pane ? kPanes : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
+            if ((kinds & kind) == 0) continue;
             if (pane && passing.asked && passing.mistake != kPanesBlock) {
                 if (++passing.panes > MAX_PANES) {
                     gave_up = true;
@@ -224,19 +226,26 @@ public PanesSeen panes_between(RaytracingAccelerationStructure scene, SceneRef d
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up)
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kSolidThings)
 {
     Passing passing = {};
-    return search(data, origin, direction, t_min, t_max, false, true, kSolidThings, passing, gave_up).found || gave_up;
+    blocker = search(data, origin, direction, t_min, t_max, false, true, kinds, passing, gave_up);
+    found_at = gave_up ? t_max : blocker.t;
+    return blocker.found || gave_up;
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up, out float found_at, uint kinds = kSolidThings)
+                                float t_min, float t_max, out bool gave_up, out float found_at)
 {
-    Passing passing = {};
-    const Hit hit = search(data, origin, direction, t_min, t_max, false, true, kinds, passing, gave_up);
-    found_at = gave_up ? t_max : hit.t;
-    return hit.found || gave_up;
+    Hit blocker;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at, blocker);
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up)
+{
+    float found_at;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at);
 }
 
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,

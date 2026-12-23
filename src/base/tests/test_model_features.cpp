@@ -514,7 +514,7 @@ static void test_glass()
     // only by rays that ask for them.
     AccelPlan plan;
     CHECK(window().load(m) && accel_plan(m, plan) && plan.instances.size() == 2 && plan.meshes.size() == 2);
-    CHECK(plan.instances[0].mask == kSolidThings && plan.instances[1].mask == kPanes && (kSolidThings & kPanes) == 0);
+    CHECK(plan.instances[0].mask == (kSolidThings | kStayingThings) && plan.instances[1].mask == kPanes && ((kSolidThings | kStayingThings) & kPanes) == 0);
     CHECK(plan.meshes[0].parts[0].opaque && !plan.meshes[1].parts[0].opaque && !plan.meshes[1].parts[1].opaque);
     const std::vector<AccelBlas> blas = accel_describe(plan, {});
     CHECK(blas[0].geometries[0].flags == VK_GEOMETRY_OPAQUE_BIT_KHR);

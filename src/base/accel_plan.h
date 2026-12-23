@@ -10,7 +10,9 @@
 #include <vector>
 
 // Which rays see an object: those that ask for its kind. As in shaders/raytrace.slang.
-constexpr uint32_t kSolidThings = 1, kPanes = 2;
+// Solid things that never leave their place (NodeData::travels) are of two kinds:
+// a ray that asks for kStayingThings goes through all others.
+constexpr uint32_t kSolidThings = 1, kPanes = 2, kStayingThings = 4;
 
 struct AccelPart {
     uint32_t first_index = 0, index_count = 0;

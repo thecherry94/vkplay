@@ -25,6 +25,7 @@ struct MovingScene {
     AnimationData animation;
     std::vector<MovingObject> objects;     // the last ones of ModelData::nodes, in the same order
     uint32_t first_instance = 0;           // all instances from this one on can move
+    uint32_t first_traveller = UINT32_MAX; // and those from this one on leave their place (NodeData::travels), if any do
     struct Part {
         glm::vec3 min = {}, max = {};      // bounds, before the object's transform
         uint32_t draw = 0;                 // in Model::draws
@@ -121,6 +122,7 @@ struct WaysRef {
     VkDeviceAddress bent = 0;              // three floats per deformed vertex
     VkDeviceAddress first_way = 0;         // uint32_t per deformed instance: where its vertices begin in `bent`
     uint32_t first_moving = UINT32_MAX, first_deformed = UINT32_MAX;
+    uint32_t first_traveller = UINT32_MAX, unused = 0;      // instances from this one on leave their place
 };
 // Where `movement` lies in Model::instances, in bytes.
 constexpr VkDeviceSize movement_offset(size_t instance_count) { return instance_count * sizeof(GpuInstance); }

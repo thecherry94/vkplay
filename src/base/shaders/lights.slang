@@ -142,6 +142,7 @@ public struct ChosenLight {
     public float3 ray;          // from the surface to just before the lamp: nothing may be between 0 and 1 times this
     public float3 light;        // what arrives if nothing is, times the cosine, divided by the chance. Still to be scattered: brdf()
     public float claim;         // light_claim for this point
+    public uint instance;       // the lamp
 };
 
 // What glows at this point. Holes do not.
@@ -264,6 +265,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     }
     if (!(sum > 0)) return chosen;
     const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
+    chosen.instance = lamp.instance;
     chosen.light = light_at(scene, lamp, where) * (dot(p.surface.n, chosen.direction) * sum / (share * chosen_target));
     return chosen;
 }

@@ -81,7 +81,7 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, 
     VkAccelerationStructureInstanceKHR instance = {};
     set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-    instance.mask = pane ? kPanes : kSolidThings;
+    instance.mask = pane ? kPanes : kSolidThings | (node.travels ? 0u : kStayingThings);
     // Front and back are told apart in the object's own space, where a
     // mirroring transform has no effect. A baked object has been
     // mirrored before it got here.
@@ -297,7 +297,8 @@ std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data
                 return "an object's number belongs to other triangles";
             }
         }
-        if (instance.mask != (parts.front().pane ? kPanes : kSolidThings)) return "rays take a pane for a wall, or a wall for a pane";
+        const bool leaves = moves && instance.mask == kSolidThings;     // only what can move leaves its place
+        if (instance.mask != (parts.front().pane ? kPanes : leaves ? kSolidThings : kSolidThings | kStayingThings)) return "rays take a pane for a wall, or a wall for a pane";
         // Added to row numbers of the shader binding table, which has one row.
         if (instance.instanceShaderBindingTableRecordOffset != 0) return "an object asks for a row of the shader binding table that does not exist";
         // Where a moving one is gets checked every frame.

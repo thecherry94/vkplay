@@ -169,3 +169,4 @@ include(wet_tests.cmake)
 # ---- Things that move ----------------------------------------------------------
 include(moving_tests.cmake)
 include(skin_tests.cmake)
+include(moving_shadow_tests.cmake)

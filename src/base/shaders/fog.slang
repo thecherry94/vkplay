@@ -270,6 +270,6 @@ void cs_apply(uint3 id : SV_DispatchThreadID)
         total += weight;
     }
     const float4 lit = hdr[pixel];
-    hdr[pixel] = round_to_half(float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a));
+    hdr[pixel] = round_to_half(float4(lit.rgb * (1 - hidden) + sum / total * hidden, lit.a * (1 - hidden)));     // alpha: how much of the surface is seen
 }
 // book-end: apply

@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -250,6 +251,7 @@ struct Loader {
     bool skins(const std::vector<uint32_t>& moving_of);
     bool animations(std::vector<uint32_t>& pose_of);
     void keep_what_shows();
+    void find_travellers();
     void moving_last();
     bool scene();
 };
@@ -1216,13 +1218,55 @@ void Loader::keep_what_shows()
     }
 }
 
+// book-begin: travellers
+// Most of what moves stays where it is: lanterns sway, leaves tremble, and their
+// shadows hardly change. A thing travels if its middle is ever more than half a
+// metre from where it was. Whatever has a skin is taken for somebody who walks.
+constexpr float kTravels = 0.5f;           // metres
+constexpr uint32_t kLooks = 240;           // at so many moments
+void Loader::find_travellers()
+{
+    float length = 0;
+    for (const AnimationClip& clip : out.animation.clips) length = std::max(length, clip.length);
+    struct Reach {
+        glm::vec3 middle, min, max;
+    };
+    std::vector<Reach> reach(out.nodes.size());
+    for (size_t i = 0; i < out.nodes.size(); ++i) {
+        const auto [first, count] = out.meshes[out.nodes[i].mesh];
+        glm::vec3 min(FLT_MAX), max(-FLT_MAX);
+        for (uint32_t p = first; p < first + count; ++p) {
+            min = glm::min(min, out.primitives[p].min);
+            max = glm::max(max, out.primitives[p].max);
+        }
+        reach[i] = {(min + max) * 0.5f, glm::vec3(FLT_MAX), glm::vec3(-FLT_MAX)};
+    }
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    for (uint32_t look = 0; look < kLooks; ++look) {
+        animation_worlds(out.animation, length * look / kLooks, poses, worlds);
+        for (size_t i = 0; i < out.nodes.size(); ++i) {
+            if (out.nodes[i].moving == kNoNode) continue;
+            const glm::vec3 at = worlds[out.nodes[i].moving] * glm::vec4(reach[i].middle, 1.0f);
+            reach[i].min = glm::min(reach[i].min, at);
+            reach[i].max = glm::max(reach[i].max, at);
+        }
+    }
+    for (size_t i = 0; i < out.nodes.size(); ++i) {
+        NodeData& node = out.nodes[i];
+        node.travels = node.moving != kNoNode && (node.skin != kNoSkin || glm::distance(reach[i].min, reach[i].max) > kTravels);
+    }
+}
+// book-end: travellers
+
 // book-begin: moving-last
 // Numbers the objects so that all that can move come last: whatever is kept
 // for moving things only is then one piece, and one comparison tells which
-// is which. Among them the deformed ones come last, for the same reason.
+// is which. Among them those that travel come last, and of these the deformed
+// ones, for the same reason.
 void Loader::moving_last()
 {
-    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : n.skin == kNoSkin ? 1 : 2; };
+    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : !n.travels ? 1 : n.skin == kNoSkin ? 2 : 3; };
     std::stable_sort(out.nodes.begin(), out.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
     out.instances.clear();
     for (NodeData& node : out.nodes) {
@@ -1230,6 +1274,7 @@ void Loader::moving_last()
         node.first_instance = static_cast<uint32_t>(out.instances.size());
         for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, node.world});
         if (node.moving != kNoNode) out.moving_instances += count;
+        if (node.travels) out.travelling_instances += count;
     }
 }
 // book-end: moving-last
@@ -1370,12 +1415,13 @@ bool Loader::scene()
     if (any_skin && !skins(moving_of)) return false;
     if (!out.animation.nodes.empty() || !out.animation.clips.empty()) {
         keep_what_shows();
-        moving_last();
         // The matrices of what stands above a moving node are not from a key.
         if (const std::string problem = animation_problem(out.animation); !problem.empty()) {
             log_error("cannot load '{}': {}", name, problem);
             return false;
         }
+        find_travellers();
+        moving_last();
     }
     return true;
 }
@@ -1463,7 +1509,7 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
              "{:.0f} ms more for the pictures", name, out.indices.size() / 3, out.instances.size(), data->materials_count,
              out.textures.size(), ms(start, parsed_at), ms(parsed_at, geometry_at), ms(geometry_at, images_at));
     for (const AnimationClip& clip : out.animation.clips) log_info("animation '{}': {:.2f} s, {} channels", clip.name, clip.length, clip.channels.size());
-    if (out.moving_instances > 0) log_info("{} of {} instances can move", out.moving_instances, out.instances.size());
+    if (out.moving_instances > 0) log_info("{} of {} instances can move, {} of them leave their place", out.moving_instances, out.instances.size(), out.travelling_instances);
     if (!out.skins.empty()) {
         size_t joints = 0;
         for (const SkinData& skin : out.skins) joints += skin.joints.size();

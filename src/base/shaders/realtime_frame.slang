@@ -22,4 +22,5 @@ public static const uint kColorForgotten = 60, kFrozenNoise = 61, kSunByPathToo 
                          kLaterForget = 197,     // only the eye sees panes, no later ray does
                          kRingsBlurred = 206,    // rings are softened by neighbours who look elsewhere
                          kLooksAtOnePixel = 177, // a look aside reads one pixel, whatever it stands for
-                         kLooksReachBack = 178;  // or so many that those far out reach back over the middle
+                         kLooksReachBack = 178,  // or so many that those far out reach back over the middle
+                         kLampInItsOwnLight = 223;   // a lamp that moves is said to cast a shadow wherever its far side was asked for light

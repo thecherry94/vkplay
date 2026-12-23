@@ -123,7 +123,15 @@ passed again afterwards, and all fourteen pictures of `same-pictures` are those 
 
 Limit: 0.4 ms at 1920x1080 on the RTX 2000 Ada, which is about 0.22 on the RTX 3080 (the same paths take it 0.55 of the time). Milliseconds, paths / whole frame:
 
-GAP: the series after `main` was merged.
+| RTX 3080, more than the same lane without glass (median of 4 runs in turns) | a second ray | sheets |
+|---|---|---|
+| lane, Ray Reconstruction quality 1 | 1.23 / 1.19 | 0.24 / 0.23 |
+| shop window, Ray Reconstruction | 1.04 / 1.11 | 0.32 / 0.27 |
+| lane, our denoiser | 1.42 / 1.42 | 0.35 / 0.43 |
+| shop window, our denoiser | 1.11 / 1.12 | 0.36 / 0.39 |
+
+So the limit is about reached in the lane with Ray Reconstruction, and missed by up to 0.2 ms with our denoiser. Known and not done: the tint in the sheet instead of a look
+into the material (0.02 ms, but texture numbers would have to go through three modules); groups of 32 threads for `cs_paths`, which helped the reference path tracer on this card.
 
 How it came to this, with the measurements that showed why rays were too expensive although hardly any was sent: *What went wrong* in the chapter.
 In short: the code of a search counts for the registers of a shader even where it never runs; what every ray reads belongs in a uniform buffer; and a branch

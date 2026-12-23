@@ -21,7 +21,8 @@ struct GBuffer {
     GpuImage rough_occlusion;    // R8G8_UNORM: roughness, occlusion
     GpuImage motion;             // R16G16_SFLOAT: previous minus current position in pixels, y down, without jitter
     GpuImage moved;              // R16G16B16A16_SFLOAT, only where things move: how far the point has come through the
-                                 //   world since the last frame, in metres. 0 where nothing that moves was drawn
+                                 //   world since the last frame, in metres. 0 where nothing that can move
+                                 //   was drawn; alpha tells that from things that rest, for which it is 1
 };
 
 constexpr VkFormat kGBufferDepthFormat = VK_FORMAT_D32_SFLOAT;

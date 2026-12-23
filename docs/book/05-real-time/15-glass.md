@@ -61,7 +61,8 @@ come. It is only asked inside the rectangles that the panes' boxes cover on the 
 
 A pass of its own asks this first, since the paths must know in which pixels a pane mirrors. While they wait for it the GPU has
 nothing else to do. So it only looks. What the panes mirror, which takes several rays one after the other, is worked out by a third
-shader, beside the paths. In the lane that saved most of what the eye's panes cost, because for 1 % of the pixels the whole GPU had been waiting.
+shader, beside the paths. In the lane that saved 0.1 ms: for 1 % of the pixels the whole GPU had been waiting. Before the shop window, where 6 % of the
+pixels show glass, it makes no difference that we could measure.
 
 **Sheets, not rays.** All other light must know as well which panes it went through: every ray to a lamp, every ray that bounced. That
 is several questions per pixel, and nearly always the answer is none. A ray would find out, but the code that such a search needs is
@@ -84,6 +85,11 @@ one that a skin bends has none. The eye still looks with a ray, so it sees all o
 lost light at glass, everything behind it would be too dark. So for light that comes from everywhere, a pane takes
 nothing but its tint: what it throws back is taken to be as bright as what it keeps out. The sun and lamps lose the exact
 share. The same rule holds for all panes but the nearest one that the eye looks through.
+
+**Shadows of what moves.** When [such shadows are kept apart](16-shadows-on-time.md), a path notes how much of a surface's light somebody takes away, and that
+share is taken off the picture at the end. Panes on the way to the lamp take the same part of the light whether somebody stands in it or not, so
+both sides of the share get it. And what a pane mirrors must not get darker with the ground behind it. If it is forgotten there
+(mistake 226), the picture is off by three times as much.
 
 **The order.** Glass comes after the filter and before fog and upscaling. Its edges need the upscaler, and
 the fog lies in front of it. Rain is drawn last, before everything.
@@ -169,6 +175,7 @@ looks where the pane was, and light from the floor sticks to the window:
 | 197 | rays after the first surface forget panes | `glass_cpu_mean_197` |
 | 198 | light finds only half of each pane | `glass_cpu_mean_198`, `panes` |
 | 199 | the sheet of a moving pane stays where it was | `glass_cpu_moves_199`, `panes` |
+| 226 | somebody's shadow darkens what a pane in front of it mirrors | `moving_shadows_cpu_pane_break_226_is_right` |
 
 **Glass that moves** lets light through in another place in every frame. Two moving things of our test scene are made of glass for this, by the test itself:
 
@@ -179,7 +186,8 @@ pictures, bit for bit: the lane, the shop window, the room by day with its paint
 gone, so this was checked once and is no test.
 
 **On the card,** an RTX 2000 Ada, all twenty validation runs of `tools/measure/glass.py` were clean at the first try, and the
-pictures were right, before the boxes and with them. **GAP:** the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`, and a version that is fast enough, see below.
+pictures were right. With the sheets, an RTX 3080 did the same, and passed the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`. Only
+`pathtrace_glass_night` refused at first: not because the picture was wrong, but because 4096 paths were too few to tell. It gets 12288 now.
 
 ## What went wrong
 
@@ -262,7 +270,16 @@ What did not help: four sheets at once, as vectors of four, which is what one le
 there are, 0.07 ms slower. Letting the ray that is sent anyway report that it met a pane, 0.2 ms slower, because it stops at every pane to tell us. And a function that
 the shader calls, instead of a copy in each place: the paths took twice as long, 5.9 ms instead of 2.9, since around a call everything is put aside in memory.
 
-**GAP:** the final table for both cards, with both ways to take out the noise.
+What is left, in milliseconds more than the same lane without glass, paths / whole frame, on the RTX 3080. Median of four runs in turns:
+
+| | a second ray | sheets |
+|---|---|---|
+| the lane, Ray Reconstruction | 1.23 / 1.19 | 0.24 / 0.23 |
+| the shop window, Ray Reconstruction | 1.04 / 1.11 | 0.32 / 0.27 |
+| the lane, our denoiser | 1.42 / 1.42 | 0.35 / 0.43 |
+| the shop window, our denoiser | 1.11 / 1.12 | 0.36 / 0.39 |
+
+The RTX 2000 Ada needs nearly twice as long for the same paths. It has not seen the sheets yet.
 
 Counting rays had told us nothing about any of that. Next time we time an empty branch first.
 

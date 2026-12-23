@@ -36,7 +36,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
 foreach(name pathtrace path_surface lights realtime_frame realtime_paths realtime_compose denoise fog fog_lamps
-        air_light steam rain rings_after ways mirror_image pane_sheets)
+        air_light steam rain rings_after ways mirror_image pane_sheets moving_shadows)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")
@@ -55,6 +55,8 @@ vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuff
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors cs_find_panes cs_panes)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_first_mirrors cs_shrink_mirrors cs_compose)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/moving_shadows.slang cs_shadow_tiles cs_shadow_ways cs_shadow_widen cs_shadow_remember
+    cs_shadow_left cs_shadow_even cs_shadow_lay)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/steam.slang cs_steam_light cs_steam_remember cs_steam)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/rain.slang cs_rain_light cs_rain_rows cs_rain)

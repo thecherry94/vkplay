@@ -80,6 +80,7 @@ struct NodeData {
     glm::mat4 world = glm::mat4(1.0f);     // before anything has moved
     uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
     uint32_t skin = kNoSkin;                 // of ModelData::skins, if it is deformed; its mesh is then its own, in the world
+    bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
 };
 
 struct ModelData {
@@ -92,6 +93,7 @@ struct ModelData {
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
     std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last, and of those the deformed ones
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
+    uint32_t travelling_instances = 0;     // how many of these leave their place; the last ones again
     AnimationData animation;               // empty if nothing moves
     // Meshes that are deformed. Skins whose joints never move are not here:
     // their meshes are ordinary ones, in the shape the joints give them.

@@ -242,6 +242,22 @@ static void test_file()
     CHECK(twice.load(m) && m.instances.size() == 8 && m.moving_instances == 6 && m.animation.nodes.size() == 6 && m.animation.rest.size() == 2);
 }
 
+// Who leaves their place, and who only sways there?
+static void test_travellers()
+{
+    // The first slides by 60 cm, the second by 40, the third hangs on the first and has no keys, the last stands still.
+    MovingFile f;
+    f.nodes = R"({"mesh":0,"children":[2]},{"mesh":0},{"mesh":0},{"mesh":0})";
+    f.scene = "0,1,3";
+    const int times = f.floats({0, 1, 2}, 1);
+    f.keys(0, "translation", times, f.floats({0, 0, 0, 0, 0.6f, 0, 0, 0, 0}, 3)).keys(1, "translation", times, f.floats({0, 0, 0, 0.4f, 0, 0, 0, 0, 0}, 3)).clip("slide");
+    ModelData m;
+    CHECK(f.load(m) && m.nodes.size() == 4 && m.moving_instances == 3 && m.travelling_instances == 2);
+    if (m.nodes.size() != 4) return;
+    // Those that leave come last, also here, where the file has one of them first.
+    CHECK(m.nodes[0].moving == kNoNode && !m.nodes[0].travels && !m.nodes[1].travels && m.nodes[1].moving != kNoNode && m.nodes[2].travels && m.nodes[3].travels);
+}
+
 static void test_choices()
 {
     ModelData m;
@@ -411,6 +427,7 @@ int main(int argc, char** argv)
     test_worlds();
     test_problems();
     test_file();
+    test_travellers();
     test_choices();
     test_damaged();
     std::printf(g_failures == 0 ? "animation tests passed\n" : "%d animation tests FAILED\n", g_failures);

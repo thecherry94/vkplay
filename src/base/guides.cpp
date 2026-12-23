@@ -20,7 +20,7 @@ struct Push {
     int32_t first[2] = {};
     uint32_t size[2] = {};
 };
-static_assert(offsetof(Push, first) == 88 && sizeof(Push) == 104);
+static_assert(offsetof(Push, first) == 96 && sizeof(Push) == 112);
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
 

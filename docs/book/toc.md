@@ -80,6 +80,7 @@
 13. [Rain](05-real-time/13-rain.md)
 14. [Wet things](05-real-time/14-wet.md)
 15. [Glass](05-real-time/15-glass.md)
+16. [Shadows on time](05-real-time/16-shadows-on-time.md)
 
 ## Part 6 — Moving worlds
 
