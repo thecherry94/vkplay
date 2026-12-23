@@ -248,11 +248,14 @@ the search and read back after it.
 The driver can be asked about that (`VK_KHR_pipeline_executable_properties`). On the RTX 3080 each of our path shaders gets 128 registers, the most there
 are, so anything more goes to memory:
 
-| `cs_paths` in the lane | put aside by each thread | size of the program |
+| `cs_paths` in the lane | put aside there by each thread | size of the program |
 |---|---|---|
 | no search for panes | nothing | 160 kB |
 | a search by rays, after hits and for shadows | 32 bytes | 232 kB |
 | sheets instead | 16 bytes | 172 kB |
+
+(Besides, each thread put 196 bytes aside in the memory that its group shares, in all three. We overlooked that here. It is
+[gone now](02-faster-paths.md#the-details).)
 
 So the cure is not to ask less often but to ask with less. The arithmetic for a sheet needs a handful of numbers, all of them only for a moment.
 
