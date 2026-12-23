@@ -129,7 +129,9 @@ On the Windows laptop on 2026-12-23, in the container, on the processor (lavapip
 
 - GCC 16.2 builds debug and release without a warning. All shaders compared (26) are the
   same, byte for byte, as those made on Windows.
-- Of 1488 tests, 451 ran and passed: 313 of the 657 without a graphics card (about 170 of them
+- A fresh checkout on a Linux file system, where upper and lower case differ, builds from nothing in
+  5.5 minutes with 6 threads, downloads included; 29 quick tests of all kinds pass there.
+- Of 1488 tests, 452 ran and passed: 314 of the 657 without a graphics card (about 170 of them
   before the wet surfaces came in), and 138 of the 831 with one. **No test showed a wrong
   number or a wrong picture.** Not passed, each for its time limit, which is meant for a graphics card or a
   whole computer:
