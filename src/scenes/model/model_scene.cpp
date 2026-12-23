@@ -21,6 +21,7 @@
 #include "base/model.h"
 #include "base/motion.h"
 #include "base/moving.h"
+#include "base/moving_shadows.h"
 #include "base/night_sky.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
@@ -79,7 +80,7 @@ struct LightingPush {
 };
 static_assert(sizeof(LightingPush) == 112);
 
-constexpr int kLastSurfaceView = 8, kLastView = 17;
+constexpr int kLastSurfaceView = 8, kShadowView = 18, kLastView = kShadowView;
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
 constexpr int kMaxShadowRays = 64;
 constexpr uint64_t kMaxRaysPerFrame = 600'000'000;   // 64 per pixel at 3840x2160
@@ -155,6 +156,8 @@ private:
     // Every frame a new picture for Ray Reconstruction, instead of one that
     // gets better the longer nothing changes.
     bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
+    bool travels() const { return moving_.first_traveller != UINT32_MAX; }  // and even leave its place
+    bool shadows_apart() const { return moving_shadows_ && travels() && realtime() && (view_ == 0 || view_ == kShadowView) && !adding_up(); }
     // Ray Reconstruction wants the noise and removes it itself.
     bool own_denoiser() const { return denoise_ && !adding_up() && kind_ != UpscalerKind::RayReconstruction; }
 
@@ -190,6 +193,8 @@ private:
     const GpuImage& upscale(const SceneFrame& frame);
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
     void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void find_shadows(const SceneFrame& frame, const ViewRays& view);
+    void lay_shadows(const SceneFrame& frame, const GpuImage& picture);
     // Drops need the depth of what is seen; the reference has none.
     bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.squares.empty(); }
     // For whoever asks a surface; with nothing in it unless it rains.
@@ -254,6 +259,8 @@ private:
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
+    FilteredLight filtered_;      // of this frame, if it is lit by real-time paths
+    MovingShadows shadows_;       // exist only if something can move
     CameraPose start_;
     SkyMotion sky_motion_;
     Taa taa_;
@@ -310,6 +317,8 @@ private:
     int renderer_ = 0;          // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
     RealtimeSettings realtime_settings_;       // of renderer 2, as is what follows
     DenoiserSettings denoiser_settings_;
+    MovingShadowSettings shadow_settings_;
+    bool moving_shadows_ = false;
     bool denoise_ = true;
     bool add_up_ = false;       // show the mean of all frames, without a filter: for tests
     int bounces_ = 8, samples_per_frame_ = 1;
@@ -422,7 +431,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) && sky_motion_create(gpu, sky_motion_, moves()) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
-           denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
+           denoiser_create(gpu, denoiser_) && (!travels() || moving_shadows_create(gpu, shadows_)) && guides_create(gpu, table_.layout, guides_);
 }
 
 // book-begin: surroundings
@@ -583,8 +592,9 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
-           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves()) &&
-           denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
+           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels()) &&
+           denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
+           moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -619,6 +629,7 @@ RealtimeSettings ModelScene::wanted_realtime() const
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
     settings.features = fast();
+    settings.moving_shadows = shadows_apart();
     if (!choose_lights_ || lights_.count == 0) settings.light_candidates = settings.later_candidates = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
@@ -834,6 +845,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         taa_evaluate(taa_, inputs, depth_terms_, {moves() ? &gbuffer_.moved : nullptr, depth_of_moved_});
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
+    lay_shadows(frame, upscaled_);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
                   written, kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     return upscaled_;
@@ -918,6 +930,24 @@ void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const Pa
                static_cast<uint32_t>(since_cut_), clock_, plumes_, steam_settings_, settings);
 }
 // book-end: fog
+
+// book-begin: moving-shadows
+// The shadows of moving things are not in the light that denoisers and upscalers
+// remember. How dark they are is found before the upscaler, and laid over what
+// comes out of it (base/moving_shadows.h).
+void ModelScene::find_shadows(const SceneFrame& frame, const ViewRays& view)
+{
+    shadow_settings_.mistake = static_cast<uint32_t>(break_);
+    shadow_settings_.show = view_ == kShadowView;
+    const MovingShadowNow now = {.frame = frame.index, .view = view, .jitter = jitter_, .output = output_size_, .reset = since_cut_ == 0};
+    moving_shadows_find(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, realtime_.signals, filtered_, hdr_, now, shadow_settings_);
+}
+
+void ModelScene::lay_shadows(const SceneFrame& frame, const GpuImage& picture)
+{
+    if (shadows_apart()) moving_shadows_lay(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
+}
+// book-end: moving-shadows
 
 // book-begin: rain
 // Rings on puddles and streaks in front of the finished picture, at its full
@@ -1014,9 +1044,11 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         rasterize(frame, view, light);
         add_fog(frame, view, light);
+        if (shadows_apart()) find_shadows(frame, view);
     }
     const GpuImage* lit = &hdr_;
     if (upscaler() == UpscalerKind::None) {
+        lay_shadows(frame, hdr_);
         image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                       kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -1061,7 +1093,8 @@ WaysRef ModelScene::ways()
 {
     if (!moves()) return {};
     const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
-    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance};
+    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance,
+                    .first_traveller = moving_.first_traveller};
     if (deforms()) {
         ways.bent = buffer_address(*gpu_, skinning_.ways);
         ways.first_way = buffer_address(*gpu_, skinning_.first_way);
@@ -1148,7 +1181,7 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
                         static_cast<uint32_t>(since_cut_), settings);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
-    FilteredLight filtered = unfiltered(realtime_);
+    filtered_ = unfiltered(realtime_);
     if (own_denoiser()) {
         const DenoiserInputs inputs = {
             .signals = &realtime_.signals,
@@ -1163,12 +1196,12 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
         };
         denoiser_settings_.mistake = settings.mistake;
         timer = gpu_timer_begin(frame.timers, frame.cmd, "denoise");
-        filtered = denoise(*gpu_, denoiser_, frame.cmd, frame.slot, frame.timers, inputs, denoiser_settings_);
+        filtered_ = denoise(*gpu_, denoiser_, frame.cmd, frame.slot, frame.timers, inputs, denoiser_settings_);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
 
     timer = gpu_timer_begin(frame.timers, frame.cmd, "compose");
-    if (!realtime_compose(*gpu_, realtime_, frame.cmd, frame.slot, gbuffer_, hdr_, filtered, static_cast<uint32_t>(view_), add_up_)) {
+    if (!realtime_compose(*gpu_, realtime_, frame.cmd, frame.slot, gbuffer_, hdr_, filtered_, view_ == kShadowView ? 0 : static_cast<uint32_t>(view_), add_up_)) {
         log_error("cannot put the picture together");
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -1316,6 +1349,7 @@ void ModelScene::ui()
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
         ImGui::Checkbox("look through mirrors", &realtime_settings_.mirrors);
         ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
+        if (travels()) ImGui::Checkbox("shadows of moving things apart", &moving_shadows_);
         if (lights_.count > 0) {
             ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
             ImGui::BeginDisabled(!choose_lights_);
@@ -1351,7 +1385,7 @@ void ModelScene::ui()
     ImGui::Combo("tone mapper", &tonemapper_, "neutral\0ACES\0none\0");
     ImGui::Combo("view", &view_, "lit\0base colour\0normals\0roughness\0metalness\0occlusion\0geometric normals\0sun visibility\0rays against raster\0"
                  "paths: diffuse\0paths: specular\0paths: sun\0filtered: diffuse\0filtered: specular\0filtered: sun\0"
-                 "frames in the mean\0remaining noise\0distance to what is mirrored\0");
+                 "frames in the mean\0remaining noise\0distance to what is mirrored\0left by moving things\0");
     ImGui::Combo("upscaler", &upscaler_, "none\0our own\0DLSS\0DLSS Ray Reconstruction\0");
     if (upscaler_ != 0) {
         const bool nvidia = (upscaler_ == 3 && !reconstruction_failed_) || (upscaler_ >= 2 && !dlss_failed_);
@@ -1506,6 +1540,10 @@ bool ModelScene::set_realtime(std::string_view name, float value)
     else if (name == "rt_later_candidates") realtime_settings_.later_candidates = count(0, kMaxLightCandidates);
     else if (name == "rt_clamp") realtime_settings_.most_light = value > 0.0f ? value : 0.0f;
     else if (name == "rt_sum") add_up_ = value != 0.0f;
+    else if (name == "moving_shadows") moving_shadows_ = value != 0.0f;
+    else if (name == "moving_frames") shadow_settings_.most_frames = count(1, kMaxShadowFrames);
+    else if (name == "moving_passes") shadow_settings_.passes = count(0, kMaxShadowPasses);
+    else if (name == "moving_softness") shadow_settings_.softness = value;
     else if (name == "denoise") denoise_ = value != 0.0f;
     else if (name == "denoise_steps") denoiser_settings_.stages = count(0, kAllDenoiseStages);
     else if (name == "denoise_frames") denoiser_settings_.most_frames = count(1, kMaxDenoiserFrames);
@@ -1534,6 +1572,7 @@ void ModelScene::destroy(Gpu& gpu)
     guides_destroy(gpu, guides_);
     realtime_paths_destroy(gpu, realtime_);
     denoiser_destroy(gpu, denoiser_);
+    moving_shadows_destroy(gpu, shadows_);
     tonemap_destroy(gpu, tonemap_);
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);

@@ -75,7 +75,7 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, 
     VkAccelerationStructureInstanceKHR instance = {};
     set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-    instance.mask = 0xff;
+    instance.mask = 0xff & (node.travels ? ~kStayingThings : ~0u);
     // Front and back are told apart in the object's own space, where a
     // mirroring transform has no effect. A baked object has been
     // mirrored before it got here.

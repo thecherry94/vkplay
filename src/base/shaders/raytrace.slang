@@ -51,6 +51,9 @@ public float4 sample_level(uint number, float2 uv, float level)
     return textures[NonUniformResourceIndex(number)].SampleLevel(uv, level);
 }
 
+// Which things a ray sees: a bit of the instances' masks, as in accel_plan.h.
+public static const uint kEverything = 0xff, kStayingThings = 4;
+
 // How often one ray may stop at masked parts. Far more than a real scene
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which
@@ -59,15 +62,16 @@ static const uint MAX_CANDIDATES = 4096;
 
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
-// Where that is goes to `found_at`; something nearer may be in the way too.
-// gave_up: MAX_CANDIDATES was reached, and the answer is "blocked".
+// What that is goes to `blocker` and where to `found_at`; something nearer may be in the way too.
+// gave_up: MAX_CANDIDATES was reached, and the answer is "blocked", by nothing in particular.
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up, out float found_at)
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kEverything)
 {
     gave_up = false;
     found_at = t_max;
+    blocker = {};
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kinds, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
     uint candidates = 0;
     while (q.Proceed()) {
@@ -84,7 +88,20 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
     }
     if (q.CommittedStatus() == COMMITTED_NOTHING) return false;
     found_at = q.CommittedRayT();
+    blocker.found = true;
+    blocker.instance = q.CommittedInstanceID() + q.CommittedGeometryIndex();
+    blocker.triangle = q.CommittedPrimitiveIndex();
+    blocker.bary = q.CommittedTriangleBarycentrics();
+    blocker.t = found_at;
+    blocker.front = q.CommittedTriangleFrontFace();
     return true;
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up, out float found_at)
+{
+    Hit blocker;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at, blocker);
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,

@@ -78,6 +78,15 @@ public GBufferTargets gbuffer_pack(Surface s, float3 geometric_normal, float occ
 // Where nothing is drawn it says anything: load_surface knows better.
 public float roughness_at(uint2 pixel) { return rough_occlusion_image.Load(int3(int2(pixel), 0)).x; }
 
+// For passes that only ask where a surface lies: how far away along the viewing
+// direction (0: nothing is there), and the normal of its triangle.
+public float distance_at(uint2 pixel, ViewRays view)
+{
+    const float depth = depth_image.Load(int3(int2(pixel), 0));
+    return depth > 0 ? view.camera.w / depth : 0;
+}
+public float3 geometric_normal_at(uint2 pixel) { return oct_decode(geometric_normal_image.Load(int3(int2(pixel), 0))); }
+
 // book-begin: load-surface
 // From the camera through the centre of a pixel. Not a unit vector: it
 // advances by 1 along the viewing direction.

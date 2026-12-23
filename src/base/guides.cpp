@@ -17,7 +17,7 @@ struct Push {
     WaysRef ways;
     uint32_t mistake, unused = 0;
 };
-static_assert(sizeof(Push) == 88);
+static_assert(sizeof(Push) == 96);
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
 

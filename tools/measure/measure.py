@@ -1,7 +1,7 @@
 """Compares versions of the real-time renderer: calm, late, right, fast.
 
     measure.py same --old <folder>          the court, with nothing that moves: is it the same bit for bit?
-    measure.py swim                         does noise crawl? nine views, camera at rest and walking
+    measure.py swim                         does noise crawl? ten views, camera at rest and walking
     measure.py shadow                       a shadow that glides over the street: how much of its change is missing?
     measure.py trails                       somebody's mirror image in a puddle: what is left of the old one?
     measure.py truth                        puddles against the reference: right, and as soft as they should be?
@@ -57,6 +57,8 @@ VIEWS = {
     "neonwalk": (WALKER, "-0.25,0.34,3.35,-4,-28", "move:0.01,0,0", ["time=2"]),
     "street": (WALKER, "0.1,1.15,4.9,0,-4", "move:0,0,-0.012", ["time=2"]),
     "shop": (WALKER, "-1.0,1.5,-2.9,-42,1", "turn:0.3", ["time=2"]),                # many lamps, glazed tiles
+    "bar": (WALKER, "0.75,1.45,0.2,48,-14", "", ["time=7", "time=-1@1"]),           # somebody walks by, as in `shadow`
+    "passer": (WALKER, "0.1,1.15,4.9,0,-4", "", ["time=7", "time=-1@1"]),           # the same walk from the end of the lane
     "wind": (EMPTY, "0.1,1.15,4.9,0,-4", "", []),                                   # the clock runs: lanterns sway
     "pool": (COURT, "0,0.75,3.3,0,-24", "move:0.02,0,0", ["exposure=1.4"]),
     "gallery": (COURT, "-4.3,1.6,-3.7,-125,-4", "turn:0.4", ["exposure=1.5"]),      # walls lit by small lamps
@@ -158,13 +160,25 @@ def blocks(file):
 
 
 # ---- The numbers -------------------------------------------------------------------
-def swim_of(film_a, film_b):
-    """Two films of the same with other random numbers differ by noise alone, and by that of both."""
+def swim_of(film_a, film_b, where=None):
+    """Two films of the same with other random numbers differ by noise alone, and by that of both. where: one bool per block."""
     differences = []
     for a, b in zip(film_a, film_b):
-        differences.append([(x - y) / math.sqrt(2) for p, q in zip(blocks(a), blocks(b)) for x, y in zip(p, q)])
+        differences.append([(x - y) / math.sqrt(2) for p, q in zip(blocks(a), blocks(b)) for x, y, counts in
+                            zip(p, q, where or [True] * len(p)) if counts])
     changes = [(x - y) ** 2 for before, now in zip(differences, differences[1:]) for x, y in zip(now, before)]
-    return math.sqrt(sum(changes) / len(changes))
+    return math.sqrt(sum(changes) / len(changes)) if changes else 0
+
+
+def blocks_near(with_it, without, columns):
+    """Blocks in which two films differ by more than 1.5 steps in their means, and those next to them: somebody is there, or their shadow."""
+    def mean(film):
+        frames = [blocks(file) for file in film]
+        return [[sum(values) / len(frames) for values in zip(*(frame[c] for frame in frames))] for c in range(3)]
+    a, b = mean(with_it), mean(without)
+    differs = [max(abs(a[c][i] - b[c][i]) for c in range(3)) > 1.5 for i in range(len(a[0]))]
+    return [any(differs[j * columns + i] for j in range(max(n // columns - 1, 0), min(n // columns + 2, len(differs) // columns))
+                for i in range(max(n % columns - 1, 0), min(n % columns + 2, columns))) for n in range(len(differs))]
 
 
 def figure_mask(with_it, without):
@@ -214,15 +228,20 @@ def step_swim(o):
     for name in o.view or VIEWS:
         scene, camera, path, settings = VIEWS[name]
         for u in o.upscaler:
+            def record(v, folder, scene, seed):
+                picture(folder, v, scene, camera, folder / f"f{seed}.png",
+                        [*settings, "renderer=2", f"upscaler={u}", "quality=1", f"seed={seed}"],
+                        ["--size", SIZE, "--frames", "64", "--record", "16", *(["--path", path] if path else [])])
+                return [folder / f"f{seed}_{i:04d}.png" for i in range(48, 64)]
+            near = None
             for v in o.variants:
-                folder = o.out / "swim" / f"{name}_{u}_{v.name}"
-                for seed in range(1, o.seeds + 1):
-                    picture(folder, v, scene, camera, folder / f"f{seed}.png",
-                            [*settings, "renderer=2", f"upscaler={u}", "quality=1", f"seed={seed}"],
-                            ["--size", SIZE, "--frames", "64", "--record", "16", *(["--path", path] if path else [])])
-                film = lambda seed: [folder / f"f{seed}_{i:04d}.png" for i in range(48, 64)]
-                pairs = [swim_of(film(s), film(s + 1)) for s in range(1, o.seeds, 2)]
-                print(f"{name:10} upscaler {u} {v.name:8} swim {statistics.mean(pairs):.3f}   (pairs: {' '.join(f'{p:.3f}' for p in pairs)})", flush=True)
+                films = [record(v, o.out / "swim" / f"{name}_{u}_{v.name}", scene, seed) for seed in range(1, o.seeds + 1)]
+                if near is None and scene is WALKER:    # the same for all variants: where the first differs from a lane with nobody in it
+                    near = blocks_near(films[0], record(v, o.out / "swim" / f"{name}_{u}_nobody", EMPTY, 1), int(SIZE.split("x")[0]) // 8)
+                pairs = list(zip(films[0::2], films[1::2]))
+                swim = lambda where: statistics.mean(swim_of(a, b, where) for a, b in pairs)
+                apart = f"   near the walker ({100 * sum(near) / len(near):.0f} %) {swim(near):.3f}, elsewhere {swim([not n for n in near]):.3f}" if near else ""
+                print(f"{name:10} upscaler {u} {v.name:8} swim {swim(None):.3f}{apart}   (pairs: {' '.join(f'{swim_of(a, b):.3f}' for a, b in pairs)})", flush=True)
 
 
 def step_shadow(o):
@@ -345,6 +364,15 @@ def step_selftest(o):
     films = [[folder / f"f{film}_{i}.png" for i in range(4)] for film in (1, 2)]
     check("swim", swim_of(*films), 16 / math.sqrt(2), 1e-3)
     check("swim of a film against itself", swim_of(films[0], films[0]), 0, 1e-6)
+    # Somebody in the upper left block of the first film's pictures: that block and its three neighbours count as near.
+    for file in films[0]:
+        with Image.open(file) as p:
+            p.load()
+        p.paste((200, 0, 0), (0, 0, 8, 8))
+        p.save(file.with_name(f"near_{file.name}"))
+    near = blocks_near([f.with_name(f"near_{f.name}") for f in films[0]], films[0], 4)
+    check("blocks near somebody", sum(near[i] for i in (0, 1, 4, 5)) - sum(near) + 4, 4, 0)
+    check("swim there alone", swim_of(*films, near), 16 / math.sqrt(2), 1e-3)
     if wrong:
         sys.exit(f"{wrong} wrong")
     print("all as it should be")
