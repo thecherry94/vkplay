@@ -1401,6 +1401,55 @@ def ring_shift():
     return d
 
 
+def rain_rooms():
+    """How far the strongest gust carries rain in (rain_reach in rain_map.h):
+    below an awning, below the lintel of a window, and below the roof if
+    there were no wall. A street from the side, cut open."""
+    d = Drawing(338)
+    scale, left, ground = 60.0, 226, 314        # the front wall stands at x = 0
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+    reach = lambda falls: 0.1 + 0.12 * min(falls, 8)
+    roof, ceiling, lintel, sill, wall, bench = 5.0, 2.6, 2.2, 0.9, 0.3, 0.8
+    awning, edge, opposite = 2.5, -2.1, -3.2
+
+    def solid(x0, y0, x1, y1):
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale, "wash")
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale)
+
+    d.box(0, ground, WIDTH, 24, "wash")
+    d.line(0, ground, WIDTH, ground)
+    solid(-3.7, 0, opposite, 4.0)
+    d.line(x(opposite), y(awning), x(edge), y(awning))
+    solid(0, 0, wall, sill)
+    solid(0, lintel, wall, roof)
+    d.line(x(wall), y(ceiling), WIDTH, y(ceiling))
+    d.line(x(0), y(roof), WIDTH, y(roof))
+    d.path([(x(wall), y(bench)), (x(2.7), y(bench)), (x(2.7), y(0))])
+    # Rain, and the last drops that get in below each edge.
+    for m in (-1.7, -1.25, -0.8, -0.35):
+        d.line(x(m - 0.12 * roof / 2), y(roof), x(m + 0.12 * roof / 2 - 0.05), y(0.06), "line thin quiet")
+    d.line(x(edge), y(awning), x(edge - reach(awning)), y(0), "line view")
+    d.line(x(0), y(lintel), x(reach(lintel - sill)), y(sill), "line view")
+    d.line(x(0), y(roof), x(reach(roof - bench)), y(bench), "line thin dash light")
+    # What gets wet.
+    d.box(x(edge - reach(awning)), y(0) - 2, x(0) - x(edge - reach(awning)), 4, "solid view")
+    d.box(x(0), y(sill) - 2, reach(lintel - sill) * scale, 4, "solid view")
+    d.box(x(wall), y(bench) - 2, (reach(roof - bench) - wall) * scale, 4, "solid light")
+    d.text(x(opposite) + 4, y(awning) - 8, "awning", "small")
+    d.text(x(wall) + 8, y(lintel) + 5, "lintel", "small")
+    d.text(x(wall) + 8, y(ceiling) - 8, "attic", "small quiet")
+    d.text(x(wall) + 8, y(roof) + 18, "roof", "small")
+    d.text(x(1.9), y(1.7), "dry", "strong")
+    d.text(x(-1.45), y(0) + 18, "wet", "strong")
+    d.text(x(opposite) + 8, y(0.12), "dry", "strong")
+    d.text(x(0.7), y(bench) - 8, "wet, if there were", "small light")
+    d.text(x(0.7), y(bench) + 17, "only a roof", "small light")
+    FACTS["rain-rooms: gusts reach under an awning of 2.5 m, metres"] = round(reach(awning), 2)
+    FACTS["rain-rooms: over a sill 1.3 m below its lintel, metres"] = round(reach(lintel - sill), 2)
+    FACTS["rain-rooms: at the height of the bench, if there were only the roof, metres"] = round(reach(roof - bench), 2)
+    return d
+
+
 def wet_film():
     """Why wet things are darker: light that leaves the ground below a film of
     water at a flat angle is sent down again (SENT_BACK in wet.slang)."""
@@ -1468,7 +1517,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

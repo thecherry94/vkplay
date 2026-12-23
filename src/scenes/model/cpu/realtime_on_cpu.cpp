@@ -104,8 +104,8 @@ struct Settings {
 
 class Renderer {
 public:
-    Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data), &cpu_scene_)
+    Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light, uint32_t mistake)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data, mistake), &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -581,11 +581,11 @@ int main(int argc, char** argv)
     }
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
                                                       address(region_data.slots));
-    static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
+    static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;
-    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
+    if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
     Noise noise;
     std::vector<uint8_t> mask;      // where something that moves was seen in a mirror
     CameraPose before = start;

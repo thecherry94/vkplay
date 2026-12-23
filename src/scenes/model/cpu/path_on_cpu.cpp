@@ -142,7 +142,7 @@ int main(int argc, char** argv)
                    checked.light_candidates, set["light_regions"] != 0 && !lights.lights.empty() ? reinterpret_cast<VkDeviceAddress>(&regions) : 0,
                    set["light_regions"] != 0 && !lights.lights.empty() ? 1u : 0u},
     };
-    const RainMap rain_map = rain_map_build(scene.data);
+    const RainMap rain_map = rain_map_build(scene.data, count("break"));
     frame.rain = rain_data(rain_map, address(rain_map.squares), set["rings"] != 0 ? set["rain"] : 0.0f, set["time"], count("break"), wet);
     const CpuScene cpu_scene = {scene.nodes.data(), scene.triangles.data(), scene.textures.data(), nullptr};
     CpuImage sum(extent);

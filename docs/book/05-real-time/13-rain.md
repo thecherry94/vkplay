@@ -40,7 +40,7 @@ in the picture already, a little further on in the same puddle.
 
 **The map** holds the height of the highest surface over each square of 5 cm. A drop
 is there if it is above that. The night lane has 573 × 685 squares, 1.5 MB, made in 34 ms
-(3 MB and 0.1 to 0.2 s since it also serves [wet things](14-wet.md));
+(3 MB and 0.1 to 0.2 s since it also serves [wet things](14-wet.md), and knows walls and rooms for them);
 32 % of its ground lies open. Roofs, awnings and the passage are dry without a
 word about them in the scene. Leaves with holes are left out, and so is everything that
 bends, such as people. What moves in one piece counts where it stood at the start.
