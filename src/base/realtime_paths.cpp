@@ -16,7 +16,7 @@
 namespace {
 
 static_assert(offsetof(RealtimeFrame, options) == sizeof(PathFrame) && sizeof(PathFrame) % 16 == 0 &&
-              sizeof(RealtimeFrame) == sizeof(PathFrame) + 64);
+              sizeof(RealtimeFrame) == sizeof(PathFrame) + 64 + sizeof(PaneBoxes));
 
 // Must match PathsPush in shaders/realtime_paths.slang.
 struct PathsPush {
@@ -261,6 +261,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         .ways = scene.ways,
+        .panes = scene.pane_boxes,
     };
     data.paths.lights.candidates = s.light_candidates;
     paths.soft_mirrors = s.mirrors && s.mirror_blur > 0;
@@ -326,10 +327,11 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     // book-end: draw-panes
     // In portions, so that the GPU can be interrupted. They write different
     // rows, and the two shaders different pixels: none has to wait. Except with
-    // panes: cs_paths writes the sun's colour into the image in which cs_mirrors
-    // looks for them.
+    // panes and a sun: cs_paths writes its colour into the image in which
+    // cs_mirrors looks for panes.
+    const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
     for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
-        if (panes && pipeline == trace.mirrors) compute_barrier(cmd);
+        if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};

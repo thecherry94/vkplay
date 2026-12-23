@@ -50,7 +50,59 @@ bool box_on_screen(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkE
 }
 // book-end: box-on-screen
 
+float surface_of(glm::vec3 lo, glm::vec3 hi)
+{
+    const glm::vec3 d = hi - lo;
+    return d.x * d.y + d.y * d.z + d.z * d.x;
+}
+
 }   // namespace
+
+PaneBoxes pane_boxes(std::span<const ModelDraw> draws, bool always_ask, uint32_t mistake)
+{
+    PaneBoxes out;
+    if (always_ask) {
+        out.lo[0] = glm::vec4(glm::vec3(-1e18f), 1.0f);
+        out.hi[0] = glm::vec4(1e18f);
+        return out;
+    }
+    struct Box {
+        glm::vec3 lo, hi;
+    };
+    std::vector<Box> boxes;
+    for (const ModelDraw& draw : draws) {
+        if (!draw.pane || draw.hidden) continue;
+        // A pane has no thickness. And what a shader works out from it and the
+        // ray is only as fine as 32-bit numbers of this size are.
+        const glm::vec3 most = glm::max(glm::abs(draw.min), glm::abs(draw.max));
+        const float spare = 1e-3f + 1e-5f * std::max({most.x, most.y, most.z});
+        boxes.push_back({draw.min - spare, draw.max + spare});
+        if (boxes.size() <= kMaxPaneBoxes) continue;
+        // One too many: those two become one that thereby grow the least. Rays meet a
+        // box as often as its surface is large.
+        size_t a = 0, b = 1;
+        float least = INFINITY;
+        for (size_t i = 0; i < boxes.size(); ++i) {
+            for (size_t k = i + 1; k < boxes.size(); ++k) {
+                const float more = surface_of(glm::min(boxes[i].lo, boxes[k].lo), glm::max(boxes[i].hi, boxes[k].hi)) -
+                                   surface_of(boxes[i].lo, boxes[i].hi) - surface_of(boxes[k].lo, boxes[k].hi);
+                if (more < least) least = more, a = i, b = k;
+            }
+        }
+        boxes[a] = {glm::min(boxes[a].lo, boxes[b].lo), glm::max(boxes[a].hi, boxes[b].hi)};
+        boxes.erase(boxes.begin() + static_cast<ptrdiff_t>(b));
+    }
+    for (size_t i = 0; i < boxes.size(); ++i) {
+        if (mistake == kBreakSmallBoxes) {
+            const glm::vec3 less = (boxes[i].hi - boxes[i].lo) * 0.2f;
+            boxes[i] = {boxes[i].lo + less, boxes[i].hi - less};
+        }
+        out.lo[i] = glm::vec4(boxes[i].lo, 0.0f);
+        out.hi[i] = glm::vec4(boxes[i].hi, 0.0f);
+    }
+    out.lo[0].w = static_cast<float>(boxes.size());
+    return out;
+}
 
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture)
 {

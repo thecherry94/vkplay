@@ -223,7 +223,9 @@ private:
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
-    std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame
+    std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
+    PaneBoxes pane_boxes_;                    //   and where in the world
+    bool ask_pane_boxes_ = true;              // --set pane_boxes=0: every ray looks for panes, for comparing
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
     Skinning skinning_;
@@ -1050,6 +1052,7 @@ PathScene ModelScene::path_scene()
         .deforms = deforms(),
         .panes = panes_,
         .pane_areas = pane_areas_,
+        .pane_boxes = pane_boxes_,
         .moves = moves(),
         .version = moving_.version,
         .ways = ways(),
@@ -1105,7 +1108,10 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .rain = rain_now(),
     };
     add_motion(frame, data);
-    if (panes_ && realtime()) pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
+    if (panes_ && realtime()) {
+        pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
+        pane_boxes_ = pane_boxes(model_.draws, !ask_pane_boxes_, static_cast<uint32_t>(break_));
+    }
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
 
@@ -1507,6 +1513,7 @@ bool ModelScene::set_realtime(std::string_view name, float value)
     if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
     else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
     else if (name == "rt_mirrors") realtime_settings_.mirrors = value != 0.0f;
+    else if (name == "pane_boxes") ask_pane_boxes_ = value != 0.0f;
     else if (name == "rt_mirror_blur") realtime_settings_.mirror_blur = count(0, 64);
     else if (name == "rt_later_sky") realtime_settings_.later_sky_rays = value != 0.0f;
     else if (name == "rt_light_candidates") realtime_settings_.light_candidates = count(0, kMaxLightCandidates);

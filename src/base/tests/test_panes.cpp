@@ -73,6 +73,43 @@ int main()
         }
     }
     CHECK(inside > 10000);
+    // Boxes in the world: each pane lies in one of them, with a little to spare on
+    // all sides, since a pane has no thickness and the shader computes in 32 bits.
+    double held_alone = 0;
+    for (int round = 0; round < 200; ++round) {
+        const float scale = round % 5 == 4 ? 1000.0f : 1.0f;             // also far from the origin
+        std::vector<ModelDraw> draws(static_cast<size_t>(round) % 40);
+        for (ModelDraw& d : draws) {
+            const glm::vec3 middle = glm::vec3(number(-15, 15), number(-3, 6), number(-15, 15)) * scale, size = {number(0, 2), number(0, 2), 0};
+            d.pane = true;
+            d.min = middle - size;
+            d.max = middle + size;
+        }
+        const PaneBoxes boxes = pane_boxes(draws);
+        const size_t count = static_cast<size_t>(boxes.lo[0].w);
+        CHECK(count <= kMaxPaneBoxes && count == std::min(draws.size(), kMaxPaneBoxes));
+        for (const ModelDraw& d : draws) {
+            bool inside_one = false, with_small_ones = false;
+            const PaneBoxes small = pane_boxes(draws, false, kBreakSmallBoxes);
+            const float spare = 0.0009f + 4e-6f * scale;
+            for (size_t i = 0; i < count; ++i) {
+                inside_one = inside_one || (glm::all(glm::lessThanEqual(glm::vec3(boxes.lo[i]), d.min - spare)) && glm::all(glm::greaterThanEqual(glm::vec3(boxes.hi[i]), d.max + spare)));
+                with_small_ones = with_small_ones || (glm::all(glm::lessThanEqual(glm::vec3(small.lo[i]), d.min)) && glm::all(glm::greaterThanEqual(glm::vec3(small.hi[i]), d.max)));
+            }
+            CHECK(inside_one);
+            held_alone += draws.size() <= kMaxPaneBoxes && !with_small_ones;
+        }
+        const PaneBoxes all = pane_boxes(draws, true);
+        CHECK(all.lo[0].w == 1 && all.lo[0].x < -1e15f && all.hi[0].z > 1e15f);
+    }
+    CHECK(held_alone > 0);                                               // the mistake is one
+    // A pane that has moved takes its box along; one that is hidden needs none.
+    ModelDraw moving = {.pane = true, .min = {0, 0, 0}, .max = {1, 1, 0}};
+    moving.min.x += 5, moving.max.x += 5;
+    CHECK(pane_boxes(std::vector{moving}).lo[0].x > 4.9f && pane_boxes(std::vector{moving}).hi[0].x > 6);
+    moving.hidden = true;
+    CHECK(pane_boxes(std::vector{moving}).lo[0].w == 0);
+
     // Only panes count, and only those that are shown.
     const CameraPose pose = {.position = {0, 0, 5}};
     const glm::mat4 view_proj = camera_projection(pose.fov_y, 1.0f) * camera_view(pose);

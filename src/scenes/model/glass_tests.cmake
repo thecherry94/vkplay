@@ -35,6 +35,32 @@ foreach(mistake 0 196)
 endforeach()
 set_tests_properties(glass_cpu_passing_196 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
 
+# book-begin: same-with-boxes
+# Most rays never come near a pane, and boxes around the panes tell which. That
+# must not change a picture: with pane_boxes=0 every ray asks. By day with the sun
+# through coloured glass, and lamps behind glass at night. 198: the boxes are
+# too small, and some rays do not ask although they should.
+set(boxes_day --size 160x96 --frames 8 --path move:0.02,0,0 --set sun_size=0.53)
+set(boxes_night --size 160x96 --frames 8 --set sun_strength=0 --set sky=0 --set fast=0)
+foreach(light day night)
+    foreach(case asked:0:0 boxes:1:0 break_198:1:198)
+        string(REPLACE ":" ";" case ${case})
+        list(GET case 0 name)
+        list(GET case 1 boxes)
+        list(GET case 2 mistake)
+        set(test glass_cpu_boxes_${light}_${name})
+        set(right ${TEST_OUT}/glass_cpu_boxes_${light}_asked.pfm)
+        add_test(NAME ${test} COMMAND realtime_on_cpu ${glass_room} ${glass_pose} ${boxes_${light}} --set pane_boxes=${boxes} --set break=${mistake} --out ${TEST_OUT}/${test}.pfm)
+        set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} PROCESSORS 4 TIMEOUT 600)
+        if(boxes)
+            add_test(NAME ${test}_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${test}.pfm ${right})
+            set_tests_properties(${test}_same_picture PROPERTIES FIXTURES_REQUIRED "${test};glass_cpu_boxes_${light}_asked")
+        endif()
+    endforeach()
+    set_tests_properties(glass_cpu_boxes_${light}_break_198_same_picture PROPERTIES WILL_FAIL ON)
+endforeach()
+# book-end: same-with-boxes
+
 # ---- The renderer ------------------------------------------------------------
 # None of these had run when they were written (2026-12-23): the numbers in them
 # are those of the CPU. From harmless to demanding: glass_gpu_plates,
@@ -63,6 +89,14 @@ foreach(case one:0:1 filtered:1:12)
         --better-than ${file}_other.pfm 0.4 --mean-within 0.01)
     set_tests_properties(glass_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED glass_signals_${name})
 endforeach()
+
+# The same boxes on the GPU.
+foreach(boxes 0 1)
+    vkplay_run_test(glass_gpu_boxes_${boxes} CODE 0 ARGS ${glass_scene} --set renderer=2 ${boxes_day} --set pane_boxes=${boxes} --screenshot ${TEST_OUT}/glass_gpu_boxes_${boxes}.png)
+    set_tests_properties(glass_gpu_boxes_${boxes} PROPERTIES FIXTURES_SETUP glass_gpu_boxes)
+endforeach()
+add_test(NAME glass_gpu_boxes_same_picture COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/glass_gpu_boxes_0.png ${TEST_OUT}/glass_gpu_boxes_1.png)
+set_tests_properties(glass_gpu_boxes_same_picture PROPERTIES FIXTURES_REQUIRED glass_gpu_boxes)
 
 # Every upscaler, the guides of Ray Reconstruction included, and every resize.
 set(glass_walk ${glass_scene} --size 640x360 --frames 16 --path move:0.02,0,0 --set renderer=2)

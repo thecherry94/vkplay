@@ -64,18 +64,57 @@ bool has(RealtimeFrame* f, uint feature)
     }
 }
 
+// book-begin: near-pane
+// Does the way from `origin` to `end` times the ray cross one of the boxes around
+// panes (panes.h)? If not, there is no pane on it, and no ray has to look for one.
+// That is so for most rays, and costs a few multiplications.
+static const uint MOST_PANE_BOXES = 8;      // kMaxPaneBoxes
+bool near_pane(RealtimeFrame* f, float3 origin, float3 ray, float end)
+{
+    // Along a side of a box the ray would never reach it, or be in it for ever:
+    // very late, instead of a division by 0.
+    const float3 once = 1 / select(abs(ray) > 1e-12, ray, float3(1e-12));
+    const uint count = min(uint(f->pane_lo[0].w), MOST_PANE_BOXES);
+    for (uint i = 0; i < count; ++i) {
+        const float3 a = (f->pane_lo[i].xyz - origin) * once, b = (f->pane_hi[i].xyz - origin) * once;
+        const float3 first = min(a, b), last = max(a, b);
+        const float enter = max(max(first.x, first.y), max(first.z, 0)), leave = min(min(last.x, last.y), min(last.z, end));
+        if (enter <= leave * 1.000002) return true;         // rather once too often: `once` is rounded
+    }
+    return false;
+}
+
+// The panes on a way whose end is known.
+PanesSeen panes_on(RealtimeFrame* f, float3 origin, float3 ray, float end, inout uint gave_up)
+{
+    if (near_pane(f, origin, ray, end)) return panes_between(scene_world, f->paths.scene, origin, ray, 0, end, f->paths.options.z, gave_up);
+    PanesSeen none = {};
+    none.passes = 1;
+    none.tints = 1;
+    return none;
+}
+// book-end: near-pane
+
+bool panes_count(RealtimeFrame* f) { return has(f, kPanesInShader) && f->paths.options.z != kLaterForget; }
+
 // The share of light that gets here from `end` times the ray: all or nothing, but for
-// panes on its way. from_sky: LightLeft::tints counts.
+// panes on its way, which are asked about only if nothing else is. from_sky:
+// PanesSeen::tints counts. blocked_at: where, as in ray_blocked_checked.
+float3 reaching(RealtimeFrame* f, float3 origin, float3 ray, float end, bool from_sky, inout uint gave_up, out float blocked_at)
+{
+    bool too_many;
+    const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many, blocked_at);
+    gave_up += too_many ? 1 : 0;
+    if (blocked) return 0;
+    if (!panes_count(f)) return 1;
+    const PanesSeen panes = panes_on(f, origin, ray, end, gave_up);
+    if (f->paths.options.z == kPanesBlock && panes.nearest.found) return 0;
+    return from_sky ? panes.tints : panes.passes;
+}
 float3 reaching(RealtimeFrame* f, float3 origin, float3 ray, float end, bool from_sky, inout uint gave_up)
 {
-    if (has(f, kPanesInShader) && f->paths.options.z != kLaterForget) {
-        const LightLeft left = light_left(scene_world, f->paths.scene, origin, ray, 0, end, f->paths.options.z, gave_up);
-        return from_sky ? left.tints : left.passes;
-    }
-    bool too_many;
-    const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many);
-    gave_up += too_many ? 1 : 0;
-    return blocked ? 0 : 1;
+    float blocked_at;
+    return reaching(f, origin, ray, end, from_sky, gave_up, blocked_at);
 }
 
 // book-begin: light-rays
@@ -224,11 +263,10 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         bool too_many;
         const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
         gave_up += too_many ? 1 : 0;
-        // Panes were not in its way. Now that its end is known, neither is
-        // anything else in the way of a second one that sees only them.
+        // Panes were not in its way. Now that its end is known, they are looked for.
         float3 lamp_through = 1;            // light of a lamp is no light from everywhere
-        if (has(f, kPanesInShader) && f->paths.options.z != kLaterForget) {
-            const PanesSeen panes = panes_between(scene_world, scene, origin, direction, 0, hit.found ? hit.t : 1e9, f->paths.options.z, gave_up);
+        if (panes_count(f)) {
+            const PanesSeen panes = panes_on(f, origin, direction, hit.found ? hit.t : 1e9, gave_up);
             lamp_through = panes.passes / max(panes.tints, 1e-6);
             through *= panes.tints;
         }
@@ -337,12 +375,10 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     float sun = 0;
     if (any(f->paths.sun_light.rgb > 0) && dot(g.geometric_normal, to_sun) > 0) {
         float blocked_at;
-        if (has(f, kPanesInShader) && f->paths.options.z != kLaterForget) {
+        if (panes_count(f)) {
             // There is one number per pixel for how much, and the filter smooths
             // that. The colour of a tinted pane stands where no pane is seen.
-            const LightLeft left = light_left(scene_world, f->paths.scene, origin, to_sun, 0, 1e9, f->paths.options.z, gave_up);
-            const float3 arrives = left.passes;
-            blocked_at = left.found_at;
+            const float3 arrives = reaching(f, origin, to_sun, 1e9, false, gave_up, blocked_at);
             const float bright = dot(arrives, float3(0.2126, 0.7152, 0.0722));
             sun = bright > 0 ? bright : -blocked_at;
             if (any(abs(arrives - bright) > 0.002 * bright) && !behind_pane(f, pixel)) pane_image[pixel] = float4(arrives / bright, 0);
@@ -479,8 +515,8 @@ MirrorPicture look_in_mirror(RealtimeFrame* f, float3 origin, float3 direction, 
     } else if (!too_many && f->paths.sun_light.w > 0) {
         m.direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
     }
-    if (has(f, kPanesInShader) && f->paths.options.z != kLaterForget) {
-        const float3 tints = panes_between(scene_world, scene, origin, direction, 0, hit.found ? hit.t : 1e9, f->paths.options.z, gave_up).tints;
+    if (panes_count(f)) {
+        const float3 tints = panes_on(f, origin, direction, hit.found ? hit.t : 1e9, gave_up).tints;
         m.direct *= tints;
         m.light *= tints;
     }

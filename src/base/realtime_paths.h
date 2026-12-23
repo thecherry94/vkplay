@@ -9,6 +9,7 @@
 #include "base/buffer.h"
 #include "base/gbuffer.h"
 #include "base/image.h"
+#include "base/panes.h"
 #include "base/pathtracer.h"   // PathScene, PathLight, PathFrame
 
 #include <cstdint>
@@ -133,6 +134,7 @@ struct RealtimeFrame {
     glm::uvec4 options = {};        // frame, sky ray, later sky rays, lamp candidates of later surfaces
     glm::uvec4 show = {};           // debug view, pictures in the sum
     WaysRef ways;
+    PaneBoxes panes;
 };
 
 struct RealtimePaths {

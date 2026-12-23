@@ -178,20 +178,10 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // the way, less than all of it for each pane. In which order those are found
 // does not matter, and none is reported twice (accel_plan.cpp). gave_up counts
 // rays that met more panes than MAX_PANES, or too many holes; for them all is dark.
-public struct LightLeft {
-    public float3 passes;
-    // The same, but panes take nothing for what they mirror. For light from
-    // everywhere: what a pane keeps out of the sky's light, it throws back of the light on this
-    // side. Whoever does not follow that takes it to be just as bright.
-    public float3 tints;
-    public float found_at;      // where the solid thing is
-};
-
-public LightLeft light_left(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                             float t_min, float t_max, uint mistake, inout uint gave_up)
 {
-    const LightLeft nothing = {float3(0), float3(0), t_max};
-    LightLeft left = {float3(1), float3(1), t_max};
+    float3 through = 1;
     uint panes = 0, candidates = 0;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, kEverything, make_ray(origin, direction, t_min, t_max));
@@ -199,15 +189,13 @@ public LightLeft light_left(RaytracingAccelerationStructure scene, SceneRef data
         if (++candidates > MAX_CANDIDATES) {
             ++gave_up;
             q.Abort();
-            return nothing;
+            return 0;
         }
         if (q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE) continue;
         const uint instance = q.CandidateInstanceID() + q.CandidateGeometryIndex();
         if (is_pane(data, instance) && mistake != kPanesBlock) {
             if (++panes <= MAX_PANES) {
-                const Pane pane = pane_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(), direction, mistake);
-                left.passes *= pane.passes;
-                left.tints *= pane.tint;
+                through *= pane_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(), direction, mistake).passes;
                 continue;
             }
             ++gave_up;
@@ -216,14 +204,7 @@ public LightLeft light_left(RaytracingAccelerationStructure scene, SceneRef data
             q.CommitNonOpaqueTriangleHit();
         }
     }
-    if (q.CommittedStatus() == COMMITTED_NOTHING) return left;
-    return {float3(0), float3(0), q.CommittedRayT()};
-}
-
-public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up)
-{
-    return light_left(scene, data, origin, direction, t_min, t_max, mistake, gave_up).passes;
+    return q.CommittedStatus() == COMMITTED_NOTHING ? through : float3(0);
 }
 // book-end: light-through
 
@@ -233,8 +214,11 @@ public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data
 public struct PanesSeen {
     public float3 passes;       // 1 if there is none
     public float mirrors;       // of the nearest; 0: there is none
-    // As in LightLeft. Also for whoever shows only what the nearest one mirrors:
-    // otherwise a box of glass would have black edges, where one looks along its walls.
+    // The same as `passes`, but panes take nothing for what they mirror. For light from
+    // everywhere: what a pane keeps out of the sky's light, it throws back of the light on
+    // this side. Whoever does not follow that takes it to be just as bright. Also for whoever
+    // shows only what the nearest one mirrors: otherwise a box of glass would have black
+    // edges, where one looks along its walls.
     public float3 tints;
     public Hit nearest;
 };

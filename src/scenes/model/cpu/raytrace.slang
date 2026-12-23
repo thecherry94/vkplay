@@ -195,26 +195,14 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
     return hit;
 }
 
-public struct LightLeft {
-    public float3 passes, tints;
-    public float found_at;
-};
-
-public LightLeft light_left(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                             float t_min, float t_max, uint mistake, inout uint gave_up)
 {
     Passing passing = {true, float3(1), 0, mistake, 0, float3(1)};
     bool too_many;
-    const Hit hit = search(data, origin, direction, t_min, t_max, false, true, kEverything, passing, too_many);
+    const bool found = search(data, origin, direction, t_min, t_max, false, true, kEverything, passing, too_many).found;
     gave_up += too_many ? 1 : 0;
-    if (hit.found || too_many) return {float3(0), float3(0), too_many ? t_max : hit.t};
-    return {passing.through, passing.tints, t_max};
-}
-
-public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up)
-{
-    return light_left(scene, data, origin, direction, t_min, t_max, mistake, gave_up).passes;
+    return found || too_many ? float3(0) : passing.through;
 }
 
 public struct PanesSeen {
