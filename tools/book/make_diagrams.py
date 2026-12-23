@@ -1533,6 +1533,7 @@ def sheet():
     d.text(128, 20, "in the world", "strong middle")
     d.text(left + side / 2, 20, "in the sheet’s own space", "strong middle")
     FACTS["sheet: the ray meets it at (across, up)"] = (round(x, 2), round(y, 2))
+    return d
 
 
 def rain_rooms():
