@@ -277,14 +277,17 @@ add_test(NAME book_check_rejects_broken_references
             -P ${CMAKE_SOURCE_DIR}/tests/book_check_selftest.cmake)
 
 # The book as pages (tools/book, scripts/book.ps1). Python is needed for
-# nothing else, so without it only these two tests are missing.
+# nothing else, so without it only these three tests are missing.
 find_package(Python3 3.9 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME book_converter
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/test_book.py)
     add_test(NAME book_builds
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/book/build_book.py --out ${TEST_OUT}/book)
-    set_tests_properties(book_converter book_builds PROPERTIES TIMEOUT 60)
+    # What starts all these tests, one program on the graphics card at a time.
+    add_test(NAME test_runner
+        COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
+    set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 60)
 else()
-    message(STATUS "no Python 3.9 or newer: the tests book_converter and book_builds are left out")
+    message(STATUS "no Python 3.9 or newer: the tests book_converter, book_builds and test_runner are left out")
 endif()

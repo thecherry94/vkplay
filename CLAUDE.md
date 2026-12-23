@@ -28,6 +28,12 @@ dispatch in shaders.
 Every start with DLSS leaves up to ten `nvngx_update.exe` behind, which may hang for
 an hour with 27 MB each: before a long series of such runs, and during it, check that
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
+`python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
+at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them).
+
+First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
+Philipp likes to work.
 
 ## Decisions by Philipp (2026-12-22)
 
@@ -177,7 +183,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   that was harmless in one doubled the swimming in the other.
 - `rt_mirrors` (1): smooth surfaces (roughness up to 0.1, `mirrors.slang`) are looked
   through, so the filter works on the light of what is seen in them; `rt_mirror_blur`
-  (16) is the number of looks aside for their softness. Off with `rt_sum=1` and with Ray
+  (16) is the number of looks aside for their softness, each the mean of the area it stands for (mistakes 177, 178). Off with `rt_sum=1` and with Ray
   Reconstruction, whose picture they made worse.
 - Its shaders also run without a GPU: `realtime_on_cpu` (options at the top of
   its source; `ctest -R "^realtime_cpu_|^denoiser_on_cpu$"`). Judge the filter
