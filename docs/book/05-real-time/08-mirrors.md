@@ -194,12 +194,11 @@ distance of a mirrored thing where its image was, as if only the camera moved. W
 things instead, which NVIDIA's guide allows (3.4.8) and `motion_on_cpu` found right to 0.0004 pixels.
 Then 30 to 31 % were left instead of 35: real, and hardly to be seen. We suspected that the network cannot know when a mirror
 shows something new, since the guides describe the puddle, and that one stays as it is. The guide has a mask for
-such places (3.4.14, "rain drops in puddles"). It brought nothing we could measure, 30 %. Whether the network took any notice of it we do not
-know. Was the mask read at all? A day later we asked that first, as we should have
-done before: with 1 everywhere the picture does change, so it is read. (Only the preset F reads it, which is the default.) But 31 % of
-the old image are left instead of 35. It is a hint and not an order. The presets D and E leave 78 and 68 %. The trials are in the branches `moving-mirrors-rr` and
-`rr-presets`; here Ray Reconstruction still gets the
-distance.
+such places (3.4.14, "rain drops in puddles"). It brought nothing we could measure, 30 %. Had the network taken any notice of
+it? That we should have asked first, and did a day later: with 1 everywhere the picture does change, so the mask is read. (Only the
+preset F reads it, which is the default.) But 31 % of the old image are left instead of 35. It is a hint and not an order. The presets D and E
+leave 78 and 68 %. The trials are in the branches `moving-mirrors-rr` and `rr-presets`; here Ray Reconstruction still
+gets the distance.
 
 **A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
 bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
