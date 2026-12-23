@@ -243,17 +243,41 @@ brightest tile gets 0.40 % of the picture's mean light; the test allows 0.5 %.
 With both sides of the wall in one cell it is 36 %. Cells twice as large leak
 2.2 %, four times as large 5.9 %.
 
-**What it saves.** Rays per path at 1280x720 with a table that is 16 frames old.
-Filling takes 0.26 more in Sponza and 0.37 in the court:
+**What it saves.** Rays per path at 1280x720 with a table that is 16 frames old,
+taken apart by the surface they start from. The first is what the camera sees
+and includes the camera's own ray. "To the end" and "with the table", up to 8
+bounces:
 
-| | 1 bounce | 2 bounces | 8 bounces | 8 with the table |
-|---|--:|--:|--:|--:|
-| Sponza | 2.68 | 4.35 | 6.46 | 3.17 |
-| The dyer's court | 4.04 | 6.44 | 10.06 | 4.94 |
+| Rays from | Sponza | The dyer's court | The lane at night |
+|---|--:|--:|--:|
+| the first surface | 2.68, 2.68 | 4.04, 4.04 | 2.87, 2.87 |
+| the second | 1.67, 0.34 | 2.40, 0.59 | 1.71, 0.96 |
+| the third | 1.43, 0.12 | 2.21, 0.23 | 1.55, 0.49 |
+| all later ones | 0.68, 0.03 | 1.41, 0.08 | 0.69, 0.13 |
+| filling the table | 0, 0.26 | 0, 0.37 | 0, 0.30 |
+| **together** | **6.46, 3.44** | **10.06, 5.30** | **6.82, 4.75** |
 
-So a path with the table lies between one and two bounces, as hoped. The noise
-of a single pixel falls as well. The variance of one sample, relative to the
-brightness:
+The first surface costs what it did. At the second, 80 % of the rays are saved
+in Sponza, 75 % in the court and 44 % in the lane, where many surfaces are too
+smooth to be read (without the limit for roughness it would be 73 %). Whatever
+saves rays at the same place leaves less for the table. Real-time paths see three surfaces and no more, and
+roulette ends many of them after the second:
+
+| Rays per path, filling included | Sponza | The dyer's court | The lane at night |
+|---|--:|--:|--:|
+| Three surfaces, to the end | 5.78 | 8.65 | 6.13 |
+| with the table | 3.40 | 5.23 | 4.62 |
+| with `fast_roulette` | 3.65 | 6.11 | 3.83 |
+| with both | 3.13 | 4.86 | 3.68 |
+
+So the table is worth most *instead of* roulette, which pays for its speed with
+noise. On top of it, the table saves 14 and 20 % of the rays in Sponza and the
+court, and 4 % in the lane. The real-time shader also lets sun and lamp share a
+ray after a bounce. GAP: what that leaves for the table has not been measured, and
+rays are not milliseconds.
+
+The noise of a single pixel falls as well. The variance of one sample, relative
+to the brightness:
 
 | | To the end | With the table |
 |---|--:|--:|
@@ -264,9 +288,10 @@ brightness:
 That proves less than it seems to. All pixels that end in the same cell share
 its error, and share it for many frames. Such an error is a patch and not
 grain, a filter does not remove it, and the variance of a pixel hardly shows it
-(Bitterli's thesis describes this for samples that are shared). GAP: whether the
-picture is calmer *behind the filter* has not been measured, since nothing on the
-processor reads the table and filters. The measurement is step 5 below.
+(Bitterli's thesis describes this for samples that are shared). So we count the
+table as a way to save time, and not as a cure for light that crawls. GAP: how the
+picture looks behind a filter has not been measured, since nothing on the
+processor reads the table and filters.
 
 After 40 frames 17 % of the million cells are in use in Sponza, 10 % in the
 court and 7 % in the lane.
@@ -304,11 +329,9 @@ step the kernel's log is read (`dev.sh` does it by itself); at the first fault s
    Compare `paths` + `cache fill` + `cache resolve` with `paths`. The gate is
    1 ms saved, in Sponza as well as in the court. `cache resolve` visits every
    place in every frame; if it is dear, try `cache_cells=524288`.
-5. Whether it is calm: two films of a camera that stands still, with other
-   random numbers (`seed`), behind Ray Reconstruction. How much they differ is
-   what a person would see crawl; `wrong_changes` in `tools/films/eye.py` weighs it as
-   the eye does. With the table it must not be more than without.
-6. Only then `renderer=2` with our own filter, and the same measurement again.
+5. Only then the real-time paths (`renderer=2`), behind Ray Reconstruction. Their
+   paths are shorter, so there is less to save (see *What it saves*). Measure it
+   with `fast_roulette` on and off.
 
 ## What went wrong
 
