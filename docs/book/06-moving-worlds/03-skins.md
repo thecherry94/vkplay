@@ -172,6 +172,18 @@ is one mesh. With skins it would have been forty, several gigabytes. Nobody had 
 else found the same kind of hole in the [loading of animations](01-things-that-move.md). Now two million
 vertices and 4096 parts are the limit, and whatever many skins share is read once.
 
+**A joint that carries a lamp.** Joints are ordinary nodes, so one may carry an ordinary mesh: a sword in a
+hand. The loader counted all joints among the things that move, because it needs their places. If
+the figure itself was not in the scene, nothing moved, and the animation was thrown away again. But the
+sword still said "I move". So nobody built a top level of the tree for good, because moving things get theirs in every
+frame, and nobody built it in a frame, because the scene knew of nothing that moved. The GPU would have been
+given no tree at all. A reader found it, no test had. Now an object moves only if a key moves it or
+something it hangs on. The plan for the trees refuses a model that contradicts itself, and without a tree nothing is
+drawn.
+
+**Asking the same skin thirty thousand times.** The joints were marked once for every node with a skin. 30 000 nodes that
+share a skin with 60 000 joints took 4.4 seconds to load, and now 0.04, because each skin is asked once.
+
 **The second figure would have been bent twice.** If only one object uses a mesh, its vertices can be
 used up; if there are two, each needs a copy. The first version made the copy for the second
 object from the first one's vertices, which were bent already. It was found by reading, before the first test ran.

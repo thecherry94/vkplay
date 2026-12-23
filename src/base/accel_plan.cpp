@@ -108,6 +108,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         return false;
     }
     std::vector<uint32_t> shared(data.meshes.size(), UINT32_MAX);   // the structure of each mesh, once there is one
+    uint64_t moving_parts = 0;
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
         if (range.primitive_count == 0) continue;
@@ -134,7 +135,15 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
             return false;
         }
         out.moving += moves;
+        moving_parts += moves ? range.primitive_count : 0;
         out.instances.push_back(place(number, node, baked));
+    }
+    // If something moves, the top level is built in every frame, by whoever
+    // moves it. Those who do that count parts. If they know of none, nobody
+    // would build it, and rays would be sent into nothing.
+    if (moving_parts != data.moving_instances) {
+        log_error("acceleration structures: {} parts of objects move, but the model says {}", moving_parts, data.moving_instances);
+        return false;
     }
     return true;
 }

@@ -182,6 +182,7 @@ constexpr size_t kMaxKeys = 1u << 22;              // of all animations together
 // a piece of work for the GPU in every frame.
 constexpr size_t kMaxBentVertices = 1u << 21;
 constexpr size_t kMaxBentParts = 4096;
+constexpr size_t kMaxJoints = 1u << 16;            // of one skin: a vertex names them with 16 bits
 
 // Which texture coordinates a texture uses, and how it moves them
 // (KHR_texture_transform). Our vertices carry one pair of coordinates, so
@@ -1027,7 +1028,7 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
                 needed.count = std::min(needed.count, source.joints_count);
                 if (!attribute(&needed, cgltf_type_mat4, matrices, "a skin's inverse bind matrix")) return false;
             }
-            if (source.joints_count == 0 || source.joints_count > 65536 || (!matrices.empty() && matrices.size() < source.joints_count * 16)) {
+            if (source.joints_count == 0 || source.joints_count > kMaxJoints || (!matrices.empty() && matrices.size() < source.joints_count * 16)) {
                 log_error("cannot load '{}': a skin with {} joints", name, source.joints_count);
                 return false;
             }
@@ -1120,11 +1121,6 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
             node.moving = in_world;
         }
     }
-    // Joints were taken for moving nodes so that their places are known. What
-    // hangs on one that never moves stands still.
-    for (NodeData& node : out.nodes) {
-        if (node.moving != kNoNode && node.moving < moves.size() && !moves[node.moving]) node.moving = kNoNode;
-    }
     return true;
 }
 // book-end: load-skins
@@ -1134,6 +1130,14 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
 void Loader::keep_what_shows()
 {
     AnimationData& a = out.animation;
+    // An object moves if a key moves it, or something it hangs on. Being a
+    // joint is not enough: those are all among the moving nodes, so that their
+    // places are known, also when no key ever touches them.
+    std::vector<bool> keyed(a.nodes.size());
+    for (size_t i = 0; i < a.nodes.size(); ++i) keyed[i] = a.nodes[i].pose != kNoNode || (a.nodes[i].parent != kNoNode && keyed[a.nodes[i].parent]);
+    for (NodeData& node : out.nodes) {
+        if (node.skin == kNoSkin && node.moving != kNoNode && !keyed[node.moving]) node.moving = kNoNode;
+    }
     std::vector<bool> shows(a.nodes.size()), moves(a.rest.size());
     for (const NodeData& node : out.nodes) {
         if (node.moving != kNoNode) shows[node.moving] = true;
@@ -1163,7 +1167,10 @@ void Loader::keep_what_shows()
     }
     for (AnimationClip& clip : a.clips) std::erase_if(clip.channels, [&](const AnimationChannel& c) { return !moves[c.pose]; });
     std::erase_if(a.clips, [](const AnimationClip& clip) { return clip.channels.empty(); });
-    if (a.clips.empty()) a = {};
+    if (a.clips.empty()) {
+        a = {};
+        for (NodeData& node : out.nodes) node.moving = kNoNode;      // of what is no longer there
+    }
 }
 
 // book-begin: moving-last
@@ -1204,11 +1211,19 @@ bool Loader::scene()
     out.indices.reserve(std::min(indices, bytes));
 
     skinned_mesh.resize(data->meshes_count);
-    std::vector<bool> is_joint(data->nodes_count);
+    std::vector<bool> is_joint(data->nodes_count), known_skin(data->skins_count);
     for (size_t i = 0; i < data->nodes_count; ++i) {
         const cgltf_node& node = data->nodes[i];
         if (!node.skin || !node.mesh) continue;
         skinned_mesh[cgltf_mesh_index(data, node.mesh)] = true;
+        // Many nodes may share a skin, and a skin may have many joints.
+        const size_t skin = cgltf_skin_index(data, node.skin);
+        if (known_skin[skin]) continue;
+        known_skin[skin] = true;
+        if (node.skin->joints_count > kMaxJoints) {
+            log_error("cannot load '{}': a skin with {} joints", name, node.skin->joints_count);
+            return false;
+        }
         for (size_t k = 0; k < node.skin->joints_count; ++k) is_joint[cgltf_node_index(data, node.skin->joints[k])] = true;
     }
     for (size_t i = 0; i < data->meshes_count; ++i) {
@@ -1292,7 +1307,7 @@ bool Loader::scene()
     if (any_skin && !skins(moving_of)) return false;
     if (!out.animation.nodes.empty() || !out.animation.clips.empty()) {
         keep_what_shows();
-        if (!out.animation.nodes.empty() || any_skin) moving_last();
+        moving_last();
         // The matrices of what stands above a moving node are not from a key.
         if (const std::string problem = animation_problem(out.animation); !problem.empty()) {
             log_error("cannot load '{}': {}", name, problem);

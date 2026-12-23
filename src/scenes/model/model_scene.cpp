@@ -916,6 +916,10 @@ bool ModelScene::draw(const SceneFrame& output)
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
     clock_runs_ = moves() || steams();
     if (moves() && !move_things(output)) return false;
+    if (tlas_ == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
+        log_error("there is no structure for rays to search");
+        return false;
+    }
     const SceneFrame frame = at_render_size(output);
     const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
     const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
