@@ -28,6 +28,7 @@
 #include <thread>
 #include <vector>
 
+extern "C" void compare_arrays(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void resolve_arrays(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
@@ -255,6 +256,8 @@ public:
         // Rubbish that must never be used.
         history_.assign(size_t{output.width} * output.height, glm::vec4(777));
         depth_.assign(size_t{render.width} * render.height, 777.0f);
+        change_.assign(depth_.size(), glm::vec4(777));
+        previous_change_ = change_;
     }
     bool frame(const Frame& in, std::vector<glm::vec4>& out) override
     {
@@ -269,22 +272,30 @@ public:
             glm::vec4* results;
             uint32_t* faults;
             const glm::vec4* came;
+            glm::vec4* change;
+            const glm::vec4* previous_change;
             glm::uvec4 size;
             glm::vec4 jitter, terms;
             float exposure;
             uint32_t has_history, mistake, things_move;
             glm::vec4 previous_ahead;
         } push = {in.color.data(), in.depth.data(), in.motion.data(), depth_.data(), history_.data(), out.data(), nullptr, in.came.data(),
+                  change_.data(), previous_change_.data(),
                   {render_.width, render_.height, output_.width, output_.height}, {in.jitter, jitter_}, in.previous_depth_terms,
                   in.exposure, !fresh_ && !in.reset, mistake_, !in.came.empty(), glm::vec4(in.previous_ahead, 0)};
-        const uint32_t rows = (output_.height + 7) / 8;
-        in_parallel([&](uint32_t part) {
-            Push mine = push;
-            mine.faults = &faults[part];
-            void* globals[] = {&mine};
-            CpuGroups groups = {{0, rows * part / kThreads, 0}, {(output_.width + 7) / 8, rows * (part + 1) / kThreads, 1}};
-            if (groups.first[1] < groups.end[1]) resolve_arrays(&groups, nullptr, globals);
-        });
+        const auto pass = [&](void (*shader)(CpuGroups*, void*, void*), VkExtent2D size) {
+            const uint32_t rows = (size.height + 7) / 8;
+            in_parallel([&](uint32_t part) {
+                Push mine = push;
+                mine.faults = &faults[part];
+                void* globals[] = {&mine};
+                CpuGroups groups = {{0, rows * part / kThreads, 0}, {(size.width + 7) / 8, rows * (part + 1) / kThreads, 1}};
+                if (groups.first[1] < groups.end[1]) shader(&groups, nullptr, globals);
+            });
+        };
+        if (push.things_move) pass(compare_arrays, render_);
+        pass(resolve_arrays, output_);
+        previous_change_.swap(change_);
         for (glm::vec4& v : out) v = {cut_to_half(v.x), cut_to_half(v.y), cut_to_half(v.z), cut_to_half(v.w)};
         history_ = out;
         depth_ = in.depth;
@@ -297,7 +308,7 @@ public:
 private:
     VkExtent2D render_, output_;
     uint32_t mistake_;
-    std::vector<glm::vec4> history_;
+    std::vector<glm::vec4> history_, change_, previous_change_;
     std::vector<float> depth_;
     glm::vec2 jitter_ = {};
     bool fresh_ = true;
@@ -514,10 +525,25 @@ void a_moving_thing_keeps_its_past(const CameraPose& pose, uint32_t frames, cons
     }
 }
 
+// Mirror images are softened by 16 looks aside, new in every frame. One in 16
+// meets a lamp here, by chance: half of the light in the mean, and far more
+// noise than a wavering patch.
+void light_by_chance(Frame& f, VkExtent2D size, uint32_t frame)
+{
+    for (uint32_t y = 0; y < size.height; ++y) {
+        for (uint32_t x = 0; x < size.width; ++x) {
+            int met = 0;
+            for (uint32_t look = 0; look < 16; ++look) met += noise(x * 16 + look, y, frame) < 1 / 16.0;
+            glm::vec4& c = f.color[size_t{y} * size.width + x];
+            c = as_half(glm::vec4(glm::vec3(c) * (0.5f + 0.5f * float(met)), 1));
+        }
+    }
+}
+
 // A shadow comes and goes at 1 m/s over ground that stands still. Its light
 // must be right soon after: compared where it has been for 3 to 15 frames,
 // and where it has been gone for as long.
-void a_shadow_keeps_up(const CameraPose& pose, float scale)
+void a_shadow_keeps_up(const CameraPose& pose, float scale, bool noisy = false)
 {
     constexpr uint32_t kFrames = 48;
     const auto edge = [](uint32_t i) { return -0.45 + i / 60.0; };
@@ -529,7 +555,9 @@ void a_shadow_keeps_up(const CameraPose& pose, float scale)
         const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};      // but something does move
         for (uint32_t i = 0; i < kFrames; ++i) {
             g_shadow = edge(i);
-            expect(filter->frame(render(pose, pose, size, i, true, &stays), out), "the filter runs");
+            Frame f = render(pose, pose, size, i, true, &stays);
+            if (noisy) light_by_chance(f, size, i);
+            expect(filter->frame(f, out), "the filter runs");
         }
         const Picture wanted = reference(pose);
         g_shadow = kNoShadow;
@@ -548,10 +576,12 @@ void a_shadow_keeps_up(const CameraPose& pose, float scale)
                 }
             }
             const double off = sum / right - 1;
-            std::printf("  a shadow %s, scale %.2f, mistake %3u: %d pixels, light off by %+.1f %%\n", comes ? "comes" : "goes ", scale, mistake, count, 100 * off);
+            std::printf("  a shadow %s%s, scale %.2f, mistake %3u: %d pixels, light off by %+.1f %%\n", comes ? "comes" : "goes ", noisy ? " in noise" : "",
+                        scale, mistake, count, 100 * off);
             expect(count > 100, "there is enough to judge");
-            if (mistake == 0) expect(std::abs(off) < (scale == 1 ? 0.05 : 0.1), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
-            else expect(std::abs(off) > 0.15, "without a word about movement it lags behind");
+            // Light that varies by half its size hides a shadow for a few frames more.
+            if (mistake == 0) expect(std::abs(off) < (noisy ? 0.18 : scale == 1 ? 0.05 : 0.1), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
+            else expect(std::abs(off) > (noisy ? 0.25 : 0.15), "without a word about movement it lags behind");
         }
     }
 }
@@ -586,6 +616,49 @@ void wavering_light_is_calmed()
     }
     std::printf("  light that wavers by 4 %% either way: %.2f %% from frame to frame, %.2f %% if something moves elsewhere\n", left[0], left[1]);
     expect(left[1] < 1.7 * left[0], "wavering light is calmed when something moves, too");      // 2.3 % come in
+}
+
+// That noise must be calmed no less when something moves elsewhere. Judged in
+// blocks of 8 x 8 pixels, whose noise is what a person sees crawl.
+void lamps_met_by_chance_are_calmed(const CameraPose& pose, glm::vec3 step, float scale)
+{
+    double left[3] = {};
+    const VkExtent2D size = scaled(scale);
+    const uint32_t across = kOutput.width / 8, down = kOutput.height / 8;
+    for (int run = 0; run < 3; ++run) {
+        const bool others_move = run > 0;
+        const std::unique_ptr<Filter> filter = make_filter(size, kOutput, run == 2 ? 176 : 0);
+        const PostMoves stays = {glm::dvec3(0), glm::dvec3(0)};
+        std::vector<glm::vec4> out, quiet_out;
+        const std::unique_ptr<Filter> quiet = make_filter(size, kOutput, 0);
+        std::vector<double> last(size_t{across} * down);
+        double sum = 0, blocks = 0;
+        CameraPose now = pose, before = pose;
+        for (uint32_t i = 0; i < 64; ++i) {
+            Frame f = render(now, before, size, i, true, others_move ? &stays : nullptr);
+            expect(quiet->frame(f, quiet_out), "the filter runs");
+            light_by_chance(f, size, i);
+            expect(filter->frame(f, out), "the filter runs");
+            // What the noise adds to the picture, and how that changes from frame to frame.
+            for (uint32_t b = 0; b < last.size(); ++b) {
+                double with = 0, without = 0;
+                for (uint32_t k = 0; k < 64; ++k) {
+                    const size_t at = size_t{b / across * 8 + k / 8} * kOutput.width + b % across * 8 + k % 8;
+                    with += double(out[at].g), without += double(quiet_out[at].g);
+                }
+                const double off = with / without - 1;
+                if (i >= 40) sum += (off - last[b]) * (off - last[b]), blocks += 1;
+                last[b] = off;
+            }
+            before = now;
+            now.position += step;
+        }
+        left[run] = 100 * std::sqrt(sum / blocks);
+    }
+    std::printf("  lamps met by chance%s, scale %.2f: blocks change by %.2f %% from frame to frame, %.2f %% if something moves elsewhere, %.2f %% with mistake 176\n",
+                step == glm::vec3(0) ? "" : ", walking", scale, left[0], left[1], left[2]);
+    expect(left[1] < 3.2 * left[0], "noise is no change of light, even if something moves elsewhere");
+    expect(left[2] > 5 * left[0], "and it shows if it is taken for one");
 }
 
 void a_cut_is_a_fresh_start()
@@ -778,7 +851,12 @@ void run_all()
     check("still, others move", 0.5f, 96, still, {0.35, 3}, {}, stays);
     a_shadow_keeps_up(kStart, 1.0f);
     a_shadow_keeps_up(kStart, 0.5f);
+    a_shadow_keeps_up(kStart, 1.0f, true);
+    a_shadow_keeps_up(kStart, 0.5f, true);
     wavering_light_is_calmed();
+    lamps_met_by_chance_are_calmed(kStart, {}, 1.0f);
+    lamps_met_by_chance_are_calmed(kStart, {}, 0.5f);
+    lamps_met_by_chance_are_calmed(kStart, {0.006f, 0, 0}, 1.0f);
 
     a_cut_is_a_fresh_start();
     even_light_stays_even();

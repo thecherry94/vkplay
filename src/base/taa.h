@@ -13,7 +13,7 @@
 struct Taa {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline resolve = VK_NULL_HANDLE, keep_depth = VK_NULL_HANDLE;
+    VkPipeline compare = VK_NULL_HANDLE, resolve = VK_NULL_HANDLE, keep_depth = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE;
 
     // Two of each, used in turn: one is read while the other is written. They
@@ -21,6 +21,7 @@ struct Taa {
     // what the one before it wrote.
     GpuImage history[2];      // output size: colour, and in alpha how many samples are in it
     GpuImage depth[2];        // render size
+    GpuImage change[2];       // render size: where the past still holds and how restless the light is, if anything moves
     uint32_t newest = 0;
     bool fresh = true;        // nothing was ever written
     glm::vec2 jitter = {};    // of the previous frame

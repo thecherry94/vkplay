@@ -10,6 +10,8 @@ struct Push {
     float4* results;
     uint* faults;           // pixels asked for that do not exist
     float4* came;
+    float4* change;         // of this frame: known, swings
+    float4* previous_change;
     TaaParams params;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
@@ -29,6 +31,8 @@ struct Arrays : ITaaPictures {
     float2 motion(int2 pixel) { return push.motion[index_of(pixel, push.params.size.xy)]; }
     float3 came(int2 pixel) { return push.came[index_of(pixel, push.params.size.xy)].xyz; }
     float previous_depth(int2 pixel) { return push.previous_depth[index_of(pixel, push.params.size.xy)]; }
+    float known(int2 pixel) { return push.change[index_of(pixel, push.params.size.xy)].x; }
+    float2 swings(int2 pixel) { return push.previous_change[index_of(pixel, push.params.size.xy)].yz; }
     float4 history(float2 position)
     {
         const uint2 size = push.params.size.zw;
@@ -39,6 +43,16 @@ struct Arrays : ITaaPictures {
                     lerp(push.history[index_of(int2(a.x, b.y), size)], push.history[index_of(b, size)], f.x), f.y);
     }
 };
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void compare_arrays(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= push.params.size.xy)) return;
+    Arrays arrays;
+    const TaaChange o = taa_compare(arrays, int2(id.xy), push.params);
+    push.change[id.y * push.params.size.x + id.x] = float4(o.known, o.swings, 0);
+}
 
 [shader("compute")]
 [numthreads(8, 8, 1)]

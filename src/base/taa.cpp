@@ -34,6 +34,9 @@ constexpr VkDescriptorType kBindings[] = {
     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // new history
     VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // depth, kept
     VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // how far things have moved
+    VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // where the past holds
+    VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,   // the same of the previous frame
+    VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,   // the same, being written
 };
 constexpr uint32_t kBindingCount = static_cast<uint32_t>(std::size(kBindings));
 
@@ -76,7 +79,8 @@ bool taa_create(Gpu& gpu, Taa& out)
         log_error("cannot create the pipeline layout of the anti-aliasing");
         return false;
     }
-    return compute_pipeline_create(gpu, "taa.spv", "cs_resolve", out.layout, out.resolve) &&
+    return compute_pipeline_create(gpu, "taa.spv", "cs_compare", out.layout, out.compare) &&
+           compute_pipeline_create(gpu, "taa.spv", "cs_resolve", out.layout, out.resolve) &&
            compute_pipeline_create(gpu, "taa.spv", "cs_keep_depth", out.layout, out.keep_depth);
 }
 
@@ -87,8 +91,10 @@ bool taa_resize(Gpu& gpu, VkExtent2D render_size, VkExtent2D output_size, Taa& t
     for (int i = 0; i < 2; ++i) {
         image_destroy(gpu, taa.history[i]);
         image_destroy(gpu, taa.depth[i]);
+        image_destroy(gpu, taa.change[i]);
         ok = ok && image_create(gpu, {.extent = output_size, .format = kHdrFormat, .usage = usage}, taa.history[i]) &&
-             image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, taa.depth[i]);
+             image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, taa.depth[i]) &&
+             image_create(gpu, {.extent = render_size, .format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, .usage = usage}, taa.change[i]);
     }
     taa.newest = 0;
     taa.fresh = true;
@@ -98,7 +104,7 @@ bool taa_resize(Gpu& gpu, VkExtent2D render_size, VkExtent2D output_size, Taa& t
 
 void taa_destroy(Gpu& gpu, Taa& taa)
 {
-    for (VkPipeline pipeline : {taa.resolve, taa.keep_depth}) {
+    for (VkPipeline pipeline : {taa.compare, taa.resolve, taa.keep_depth}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (taa.layout) vkDestroyPipelineLayout(gpu.device, taa.layout, nullptr);
@@ -107,6 +113,7 @@ void taa_destroy(Gpu& gpu, Taa& taa)
     for (int i = 0; i < 2; ++i) {
         image_destroy(gpu, taa.history[i]);
         image_destroy(gpu, taa.depth[i]);
+        image_destroy(gpu, taa.change[i]);
     }
     taa = {};
 }
@@ -121,14 +128,14 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
 
     // The older pair was last read by the previous frame, which may still be
     // running. Its contents are not needed any more.
-    for (const GpuImage* image : {&taa.history[now], &taa.depth[now]}) {
+    for (const GpuImage* image : {&taa.history[now], &taa.depth[now], &taa.change[now]}) {
         image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_UNDEFINED, general, compute, 0, compute,
                       VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     }
     // In the very first frame the other pair holds nothing, and the shader
     // is told so. It must still be in the layout the descriptors promise.
     if (taa.fresh) {
-        for (const GpuImage* image : {&taa.history[before], &taa.depth[before]}) {
+        for (const GpuImage* image : {&taa.history[before], &taa.depth[before], &taa.change[before]}) {
             image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_UNDEFINED, readable, VK_PIPELINE_STAGE_2_NONE, 0, compute,
                           VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         }
@@ -146,6 +153,9 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
         {.imageView = taa.depth[now].view, .imageLayout = general},
         // Something has to be bound; where nothing moves, nobody reads it.
         {.imageView = (moved.image ? moved.image : inputs.motion)->view, .imageLayout = readable},
+        {.imageView = taa.change[now].view, .imageLayout = readable},
+        {.imageView = taa.change[before].view, .imageLayout = readable},
+        {.imageView = taa.change[now].view, .imageLayout = general},
     };
     VkWriteDescriptorSet writes[kBindingCount];
     for (uint32_t i = 0; i < kBindingCount; ++i) {
@@ -166,6 +176,12 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
         .previous_ahead = glm::vec4(moved.previous_ahead, 0.0f),
     };
     vkCmdPushConstants(cmd, taa.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    if (moved.image) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.compare);
+        vkCmdDispatch(cmd, (render.width + 7) / 8, (render.height + 7) / 8, 1);
+    }
+    image_barrier(cmd, taa.change[now].image, general, readable, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute,
+                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.resolve);
     vkCmdDispatch(cmd, (output.width + 7) / 8, (output.height + 7) / 8, 1);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.keep_depth);
