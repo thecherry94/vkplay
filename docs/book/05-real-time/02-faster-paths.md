@@ -265,7 +265,8 @@ pass "paths", median of three runs that took turns, as the time with a part agai
 
 Each that is on pays in one of the two places at least. Micromaps would save 0.16 ms in the court, the one place we found on this card
 where they do. We leave them off all the same: they cost 11 to 16 % in Sponza, and seconds while loading. And
-small groups, a fifth of the time in one shader, bring nothing in the other.
+small groups, a fifth of the time in one shader, bring nothing in the other. The driver tells why: this shader remembers so much
+that it takes 128 registers in groups of either size, and puts the same 196 bytes per thread aside in both.
 
 **The noise.** Relative variance of one sample on the GPU, at 480x270 with
 32 samples, against a picture with 4096. The brightest hundredth of the
