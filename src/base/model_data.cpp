@@ -358,11 +358,23 @@ bool Loader::pane_from(const cgltf_material& source, MaterialData& m)
     // A tint takes light away. And a pane has no back.
     for (int c = 0; c < 3; ++c) m.base_color[c] = std::clamp(m.base_color[c], 0.0f, 1.0f);
     m.base_color.a = 1.0f;
-    m.metallic = 0.0f;
+    m.metallic = m.porosity = m.grain = 0.0f;
     m.double_sided = true;
     return true;
 }
 // book-end: load-pane
+// glTF has no words for what rain does to a material, so our own files use
+// "extras", which anybody may fill with anything.
+float number_in(const char* extras, std::string_view quoted_name, float otherwise)
+{
+    const char* at = extras ? std::strstr(extras, quoted_name.data()) : nullptr;
+    if (!at) return otherwise;
+    at += quoted_name.size();
+    at += std::strspn(at, " \t\r\n:");
+    char* end = nullptr;
+    const float value = std::strtof(at, &end);
+    return end != at && std::isfinite(value) ? value : otherwise;
+}
 
 bool Loader::materials()
 {
@@ -384,6 +396,9 @@ bool Loader::materials()
         m.alpha_mask = source.alpha_mode == cgltf_alpha_mode_mask;
         m.alpha_cutoff = source.alpha_cutoff;
         m.double_sided = source.double_sided != 0;
+        // Without a word: what is rough and no metal is porous.
+        m.porosity = std::clamp(number_in(source.extras.data, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
+        m.grain = std::clamp(number_in(source.extras.data, "\"grain\"", 0.0f), 0.0f, 1.0f);
         const bool pane = pane_from(source, m);
         if (source.alpha_mode == cgltf_alpha_mode_blend && !pane) warnings.add("a transparent material is drawn opaque", source.name);
 

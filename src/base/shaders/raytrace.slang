@@ -53,7 +53,7 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
         for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(data, instance, 3 * triangle + i);
         tint *= textures[NonUniformResourceIndex(m.textures.x)].SampleLevel(uv, 0).rgb;
     }
-    return pane_shares(cosine, m.more.z / PANE_STEPS, tint, mistake);
+    return pane_shares(cosine, -m.emissive_metallic.a, tint, mistake);
 }
 
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }

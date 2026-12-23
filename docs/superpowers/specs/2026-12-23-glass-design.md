@@ -1,7 +1,7 @@
 # Glass: thin panes
 
 Status: steps 1 to 5 are built and tested on the CPU, on the branch `glass`; nothing has run on a GPU, and nothing is
-merged. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
+merged into `next`. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
 the code asked for something else than the first plan.
 
 ## What a pane is
@@ -87,7 +87,7 @@ Written on 2026-12-23 for whoever goes on, on another machine, without the conve
 | 5 The lane | done: shop window, vending machine, three house windows |
 | 6 Measuring on the GPU | **not begun** |
 
-The chapter is `docs/book/05-real-time/14-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: the GPU's results.
+The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: the GPU's results.
 
 The tests that need no GPU, in a build folder:
 
@@ -113,20 +113,23 @@ the branch has not been built.
 
 ### What comes next, in this order
 
-1. **Merge.** Other branches change the same files: `changed-light` (`denoiser.*`, `taa*`, `realtime_paths.*`) and `wet` (all readers of a
-   material, and perhaps the lane). After merging, remake the lane with `make_night_alley assets/models/night_alley` instead of merging its
-   `.gltf` and `.bin` files by hand. Then the CPU tests above and `same-pictures`.
-2. **First runs on a GPU**, one program at a time (`ctest -j1`), and the system log looked at afterwards. From harmless to demanding:
+1. **Merge.** `next` as of 2026-12-23, 11:15, is in this branch: wet surfaces, splashes, Linux. Not in it is `changed-light`, which changes
+   `denoiser.*`, `taa*` and `realtime_paths.*` as this does. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and
+   run `make_night_alley assets/models/night_alley`. All three files belong together.
+2. **First runs on a GPU**, all through `tools/run/card.py`, which lets one program run at a time and reads the driver's log. From harmless to demanding:
 
-       ctest -j1 -R "^gpu_accel"                  # the structures have masks now
-       ctest -j1 -R "^glass_gpu_(plates|small)$"
-       ctest -j1 -R "^pathtrace_(panes|panes_metal|glass|glass_night)(_is_right)?$"
-       ctest -j1 -R "^glass_gpu_signals"          # the same picture as on the CPU, noise included
-       ctest -j1 -R "^glass_gpu_(taa|reconstruction|selftest)$"
+       python tools/measure/glass.py                       # small pictures with validation, then the lane, then the lane in the rain
+       python tools/run/suite.py <build> gpu -R "^(gpu_accel|shader_capabilities)"
+       python tools/run/suite.py <build> gpu -R "^glass_gpu_"
+       python tools/run/suite.py <build> gpu -R "^pathtrace_(panes|panes_metal|glass|glass_night)(_is_right)?$"
+       python tools/measure/glass.py still                 # and look at them
 
    Then the old ones for `renderer=2`, `realtime_gpu_*`: the descriptor set has one binding more (24 of at most 32), the push constants 8 bytes more.
-3. **Measure**, release build, in the lane at 1920x1080 with `--set renderer=2 --set upscaler=3 --set quality=1`, against the lane of 96baeee
-   (`--model` takes any path). The limit is 0.4 ms. Everything about panes is in the pass "paths". Also a scene without glass, where nothing may be slower.
+3. **Measure**, with a second checkout without glass (`next` before the merge) that has a release build:
+
+       python tools/measure/glass.py time dry --against <that checkout>
+
+   The limit is 0.4 ms in `time_lane_rr` and `time_shop_rr`. Everything about panes is in the pass "paths". The steps `dry_*` have no glass: the same pictures, and nothing slower.
    If it is too much: the rays of `cs_panes` run in rectangles around the panes' boxes, so a pane close to the camera that lies
    askew asks for many pixels in vain. Each piece of a path asks a second time for panes only (`panes_between`). And with panes `cs_mirrors`
    waits for `cs_paths`, which it does not do otherwise. On the CPU, `realtime_on_cpu` counts 5.9 rays per pixel in the lane instead of 3.4. One of the
@@ -142,6 +145,10 @@ the branch has not been built.
   the surface behind. `specular_light.a` is negative there: minus the distance to the pane. The denoiser learns of panes
   from that sign alone, and marks them in its guide with a roughness of -1, because its 32 bindings are all in use.
 - **`LightSignals::pane` has two meanings.** Alpha above 0: there is a pane. Alpha 0: rgb is the colour that tinted panes give the sun on this surface.
+- **Glass has no field of its own in the stored material.** Wet surfaces took the last 16 bits. A pane is never metal, so `metallic` holds minus its index of refraction.
+  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-197.
+- **Rain leaves panes dry**, in all renderers: no film of water, no drops, no rings on one that lies flat. What the pane mirrors is wet, and so is what is
+  behind it, unless a roof is above. The map of heights takes panes for roofs, so it is dry below one that lies flat, and splashes land on it.
 - **Panes must have `NO_DUPLICATE_ANY_HIT_INVOCATION`** in the structure. The hardware may otherwise report a triangle twice, and a pane
   would darken twice. And they must never get opacity micromaps, or the hardware would take them for walls without asking.
 - The stand-in for rays on the CPU (`src/scenes/model/cpu/raytrace.slang`) has the same functions as `shaders/raytrace.slang`. Change both.
@@ -160,11 +167,14 @@ the branch has not been built.
 - **The exact share for every pane and every ray:** glass boxes got black rims, and everything behind windows was up to 20 % too dark.
 - **Panes that show their picture by chance**, one of several per frame: more noise, for a case that is rare.
 - **An additional image for the denoiser:** no binding left.
+- **Drops on panes:** `wetted` could be asked in `cs_panes`, where the pane's surface is known. But then they would only mirror otherwise, and what one sees
+  through a drop is what makes it a drop. Not begun.
 - **Solid glass**, frosted glass in real time, panes that glow: not begun. `ior` is stored per material.
 
 ### Lines for CLAUDE.md, once this is merged
 
 - Thin glass (`KHR_materials_transmission`): `glass.slang`, `panes.*`. Panes have an instance mask of their own (`kPanes`); rays see them only if they ask.
   `renderer=0` draws them as plates. Mistakes 190-197.
+- `python tools/measure/glass.py`: glass on the card, soundness, stills, cost.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit? No GPU needed.
 - Known gaps: the list "What is missing" in the chapter on glass. And in the list of step 2, transmission is no longer among what is "named but not drawn".

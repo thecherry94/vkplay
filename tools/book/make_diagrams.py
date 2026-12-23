@@ -1433,6 +1433,66 @@ def pane():
     return d
 
 
+def wet_film():
+    """Why wet things are darker: light that leaves the ground below a film of
+    water at a flat angle is sent down again (SENT_BACK in wet.slang)."""
+    d = Drawing(236)
+    n, top, ground, dry, wet = 1.33, 92, 186, 74, 268            # the film is drawn thick
+    limit = math.degrees(math.asin(1 / n))
+    d.box(150, top, WIDTH - 150, ground - top, "wash view")
+    d.line(150, top, WIDTH, top, "line view")
+    d.line(150, top, 150, ground, "line view")
+    d.box(0, ground, WIDTH, 236 - ground, "wash")
+    d.line(0, ground, WIDTH, ground)
+
+    def leaves(x, y, degrees, length, kind="light"):
+        dx, dy = polar(degrees, length)
+        d.arrow(x, y, x + dx, y + dy, kind, head=7)
+
+    # Dry: whatever leaves the ground is seen.
+    dx, dy = polar(-35, 118)
+    d.arrow(dry + dx, ground + dy, dry, ground, "light", head=7)
+    for angle in (-66, -44, -22, 0, 22, 44, 66):
+        leaves(dry, ground, angle, 46)
+    # Wet: the same directions under water. Up to the limit they get out, bent.
+    inside = math.degrees(math.asin(math.sin(math.radians(35)) / n))
+    depth = ground - top
+    enter = wet - math.tan(math.radians(inside)) * depth
+    dx, dy = polar(-35, 70)
+    d.arrow(enter + dx, top + dy, enter, top, "light", head=7)
+    d.line(enter, top, wet, ground, "line light")
+    for angle in (-22, 0, 22, 44):
+        x = wet + math.tan(math.radians(angle)) * depth
+        d.line(wet, ground, x, top, "line thin light")
+        leaves(x, top, math.degrees(math.asin(n * math.sin(math.radians(angle)))), 40)
+    for angle in (58, 66):
+        half = math.tan(math.radians(angle)) * depth
+        d.path([(wet, ground), (min(wet + half, WIDTH), top if wet + half <= WIDTH else ground - (WIDTH - wet) / math.tan(math.radians(angle)))], "line thin light")
+        if wet + 2 * half < WIDTH + 170:
+            end = min(wet + 2 * half, WIDTH - 2)
+            d.arrow(wet + half, top, end, top + (end - wet - half) / math.tan(math.radians(angle)), "light", head=7) if wet + half < WIDTH else None
+    d.text(8, 20, "dry", "strong")
+    d.text(158, 20, "wet", "strong")
+    d.text(156, top + 16, "water", "small view")
+    d.text(8, ground + 32, "all of it is seen", "small")
+    d.text(WIDTH - 6, ground + 32, "beyond %.0f degrees it goes down again" % limit, "small end")
+    # The share of diffuse light that is sent back, by Fresnel's equations.
+    steps, out = 20000, 0.0
+    for i in range(steps):
+        c = (i + 0.5) / steps
+        s2 = n * n * (1 - c * c)
+        if s2 < 1:
+            t = math.sqrt(1 - s2)
+            rs, rp = (n * c - t) / (n * c + t), (c - n * t) / (c + n * t)
+            out += 2 * c * (1 - (rs * rs + rp * rp) / 2) / steps
+    back = 1 - out
+    FACTS["wet-film: angle beyond which nothing gets out, degrees"] = round(limit, 1)
+    FACTS["wet-film: share of the light that is sent back"] = round(back, 4)
+    for a in (0.05, 0.2, 0.5):
+        FACTS[f"wet-film: a surface of {a} returns when wet"] = round((1 - back) * a / (1 - back * a), 3)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1440,7 +1500,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "pane": pane,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

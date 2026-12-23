@@ -2,17 +2,24 @@
 // (rain.slang) and the rings on puddles (rain_rings.slang).
 module rain_data;
 
-// Must match RainData in base/rain.h.
+// Must match RainSquare in base/rain_map.h.
+public struct RainSquare {
+    public float height;        // of the highest surface over it
+    public uint shelter_foot;   // two distances of 16 bits, see there
+};
+public float square_shelter(RainSquare s) { return float(s.shelter_foot & 0xffff) * (1.5 / 65535); }
+public float square_foot(RainSquare s) { return float(s.shelter_foot >> 16) * (1.5 / 65535); }
+// Must match RainData in base/rain_data.h.
 public struct Rain {
     public float amount;        // 0: none, 1: heavy
     public float clock;         // seconds; starts again after 256
     public uint mistake;
-    public uint unused;
+    public uint parts;          // of what falls: 1 streaks, 2 splashes (rain.slang)
     public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
     public float per_metre;     // squares per metre
-    public float more;
+    public float wet;           // surfaces that rain reaches: 0: dry, 1: soaked (wet.slang)
     public uint2 size;          // squares along x and z
-    public float* heights;      // of the highest surface over each square
+    public RainSquare* squares; // rows along x, one after the other
 };
 
 // Whether a drop is still falling at this place, or has met something above it.
@@ -21,7 +28,16 @@ public bool open_to_sky(Rain r, float3 at)
     const float2 place = (at.xz - r.corner) * r.per_metre;
     if (!(all(place >= 0) && all(place < float2(r.size)))) return false;
     const uint2 square = min(uint2(place), r.size - 1);
-    return at.y > r.heights[square.y * r.size.x + square.x] - 0.03;
+    return at.y > r.squares[square.y * r.size.x + square.x].height - 0.03;
+}
+
+// How high the highest thing is there; far below everything if there is none.
+public float highest_at(Rain r, float2 at)
+{
+    const float2 place = (at - r.corner) * r.per_metre;
+    if (!(all(place >= 0) && all(place < float2(r.size)))) return -1e9;
+    const uint2 square = min(uint2(place), r.size - 1);
+    return r.squares[square.y * r.size.x + square.x].height;
 }
 
 // Three random numbers from 0 to 1 for a square of the ground and a number,

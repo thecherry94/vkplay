@@ -230,8 +230,8 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         if (!hit.found) break;
         // book-end: next-hit
 
-        PathSurface p = surface_at(f.scene, hit, direction);
-        rain_on(p, f.rain, direction, 0);
+        PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 ? kWetCloseBy : kDry);
+        if (!way.mirrored) rain_on(p, f.rain, direction, 0, f.rain.wet > 0);       // panes stay dry
         if (f.options.w != 0 || way.mirrored) {  // the furnace: every surface a white metal that does not glow
             p.surface.base_color = 1;
             p.surface.metallic = 1;

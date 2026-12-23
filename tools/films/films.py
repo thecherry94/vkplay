@@ -115,7 +115,7 @@ def main():
     parser.add_argument("--clip", action="append", choices=list(CLIPS), help="only this one (repeatable)")
     parser.add_argument("--scene", choices=list(SCENES), default="court", help="all clips of this one, unless --clip names some")
     parser.add_argument("--samples", type=int, default=3000, help="paths per pixel of the truth")
-    parser.add_argument("--exe", type=Path, default=ROOT / "build/release" / ("vkplay.exe" if os.name == "nt" else "vkplay"))
+    parser.add_argument("--exe", type=Path, default=ROOT / ("build/release/vkplay.exe" if os.name == "nt" else "build/linux-release/vkplay"))
     own, settings = sys.argv[1:], []
     if "--" in own:
         settings = own[own.index("--") + 1:]

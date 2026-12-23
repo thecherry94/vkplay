@@ -59,6 +59,12 @@ void ModelFile::material(const Material& m)
     std::string s = std::format("{}\n    {{\"name\": \"{}\", ", material_count ? "," : "", m.name);
     if (m.holes) s += "\"alphaMode\": \"MASK\", \"alphaCutoff\": 0.5, ";
     if (m.both_sides) s += "\"doubleSided\": true, ";
+    if (!porosity.empty()) {
+        const auto known = porosity.find(m.name);
+        s += std::format("\"extras\": {{\"porosity\": {:.4g}", known == porosity.end() ? 0.0f : known->second);
+        if (const auto stones = grain.find(m.name); stones != grain.end()) s += std::format(", \"grain\": {:.4g}", stones->second);
+        s += "}, ";
+    }
     const float strength = std::max({m.emissive.x, m.emissive.y, m.emissive.z});
     if (strength > 0) {
         const vec3 factor = m.emissive / strength;

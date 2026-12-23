@@ -1,20 +1,15 @@
 # Windows and Linux — one project, one loop
 
 Date: 2026-12-21
-Status: NOT approved; to be revised (see the decision below)
+Status: history. Built on 2026-12-23 in another shape; `docs/linux.md` and
+"Two systems" in `CLAUDE.md` describe what there is.
 
-> **Decision by Philipp, 2026-12-21, after reading the summary of this
-> design:** "we will port this project to work from a containerized
-> environment running Nobara."
->
-> This document was written before that decision and does not implement
-> it: it proposes native builds on Windows and Linux, with a Fedora
-> container used only to check Linux from the Windows laptop (its
-> approach 2; a container-first workflow is its rejected approach 3).
-> Revise it around the decision before planning. What "containerized
-> environment running Nobara" means in detail is not settled; the open
-> questions are listed in `CLAUDE.md` under "Where we are". The sections
-> "Where it stands" and the verified facts remain valid.
+> **Philipp's decision, 2026-12-23:** "make this a containerized docker project for a
+> Fedora based OS". Linux builds and runs in a container (approach 3), Windows stays
+> native (as in approach 2). Kept from this design: pinned inputs in CMake, platform
+> code in one file, lavapipe for checking Linux on the laptop. Left out: a native
+> setup script for Fedora and GitHub Actions. Screenshots without a window came with step 2.
+
 Builds on: steps 0 and 1 (tag `step-1-interactive-core`)
 
 ## Intent

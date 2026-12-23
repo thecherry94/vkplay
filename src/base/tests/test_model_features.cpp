@@ -534,7 +534,7 @@ static void test_glass()
     CHECK((gpu_instance(m, packed, m.instances[2]).material_flags >> 24 & kInstancePane) != 0 &&
           (gpu_instance(m, packed, m.instances[0]).material_flags >> 24 & kInstancePane) == 0);
     const std::vector<GpuMaterial> stored = gpu_materials(m, {});
-    CHECK(std::abs(stored[0].pane / kPaneSteps - 1.5f) < 1e-4f && stored[1].pane == 0);
+    CHECK(stored[0].metallic == -1.5f && stored[1].metallic == 1.0f && stored[0].porosity == 0 && stored[0].grain == 0);
     const std::vector<ModelDraw> draws = model_draws(m);
     CHECK(draws.size() == 3 && std::count_if(draws.begin(), draws.end(), [](const ModelDraw& d) { return d.pane; }) == 2);
 }

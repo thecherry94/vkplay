@@ -191,9 +191,15 @@ private:
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
     void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     // Drops need the depth of what is seen; the reference has none.
-    bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.heights.empty(); }
+    bool rains() const { return rain_amount_ > 0.0f && !rain_failed_ && !rain_map_.squares.empty(); }
     // For whoever asks a surface; with nothing in it unless it rains.
-    RainData rain_now() const { return rains() && rings_ != 0 && !rings_after() ? rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_)) : RainData{}; }
+    RainData rain_now() const
+    {
+        const float rings = rains() && rings_ != 0 && !rings_after() ? rain_amount_ : 0.0f;
+        return rings > 0.0f || wetness() > 0.0f ? rain_data(*gpu_, rain_, rings, clock_, static_cast<uint32_t>(break_), wetness()) : RainData{};
+    }
+    // Rain makes wet, unless --set wet says otherwise; and things may be wet after the rain.
+    float wetness() const { return rain_failed_ || rain_map_.squares.empty() ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_ > 0.0f ? 1.0f : 0.0f; }
     // Rings are drawn over the finished picture where it is known how far away
     // mirrored things are; elsewhere they are a matter of the surfaces.
     bool rings_after() const
@@ -277,12 +283,12 @@ private:
     FogSettings fog_settings_;
     SteamSettings steam_settings_;
     RainMap rain_map_;              // where it can fall; on the GPU once it has rained
-    float rain_amount_ = 0.0f;
+    float rain_amount_ = 0.0f, wet_ = -1.0f;    // wet: below 0: as the rain is
     bool rain_failed_ = false;
     // Which of the two when it rains: --set streaks, rings. 2: rings always as
     // a matter of the surfaces, as the reference has them.
     int rings_ = 1;
-    bool streaks_ = true;
+    bool streaks_ = true, splashes_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -923,7 +929,8 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
     const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
-    const RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0);
     if (rings_after()) {
         const MirrorDistance distance = kind_ == UpscalerKind::RayReconstruction
                                             ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
@@ -933,7 +940,7 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
             rings_ = 0;
         }
     }
-    if (streaks_) {
+    if (rain.parts != 0) {
         rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain);
     }
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
@@ -975,7 +982,7 @@ bool ModelScene::draw(const SceneFrame& output)
     // The first frame with something to see on it shows the clock's start.
     if (hold_ >= 0.0f) clock_ = hold_;
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
-    if (rains() && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
+    if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     clock_runs_ = moves() || steams() || rains();
     if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
         realtime_.in_sum = 0;               // no two frames have the same rings
@@ -1015,7 +1022,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && (streaks_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
+    if (rains() && (streaks_ || splashes_ || rings_after()) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -1397,8 +1404,9 @@ void ModelScene::lens_ui()
 
 void ModelScene::fog_ui()
 {
-    if (!rain_map_.heights.empty() && !rain_failed_) {
+    if (!rain_map_.squares.empty() && !rain_failed_) {
         ImGui::SliderFloat("rain", &rain_amount_, 0.0f, 1.0f, rain_amount_ > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
+        if (float wet = wetness(); ImGui::SliderFloat("wet", &wet, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) wet_ = wet;
     }
     if (!plumes_.empty()) {
         ImGui::SliderFloat("steam", &steam_settings_.amount, 0.0f, 3.0f, steam_settings_.amount > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
@@ -1440,7 +1448,9 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "fog") fog_settings_.density = fog_settings_checked({.density = value}).density;
     else if (name == "rain") rain_amount_ = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
     else if (name == "rings") rings_ = whole(value, 0, 2);
+    else if (name == "wet") wet_ = value >= 0.0f ? std::min(value, 1.0f) : -1.0f;
     else if (name == "streaks") streaks_ = value != 0.0f;
+    else if (name == "splashes") splashes_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "fog_height") fog_settings_.height = value;
     else if (name == "fog_forward") fog_settings_.forward = value;

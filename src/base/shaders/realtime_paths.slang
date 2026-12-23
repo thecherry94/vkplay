@@ -51,7 +51,8 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneLaterRay = 32, kOneVisibleRay = 64,
                   kMovingHits = 1024, kDeformingHits = 2048, kMirrorsMove = 4096;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
-static const uint kPanesInShader = 8192;    // pathtracer.h: there is thin glass
+static const uint kWetInShader = 8192;      // likewise: rain has made something wet
+static const uint kPanesInShader = 16384;   // likewise: there is thin glass
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
 bool has(RealtimeFrame* f, uint feature)
@@ -242,10 +243,11 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetOnAverage : kDry);
         } else {
-            p = surface_at(scene, hit, direction);
+            p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetOnAverage : kDry);
         }
+        if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
         if (i == behind) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission * lamp_through;
@@ -432,10 +434,11 @@ MirrorPicture look_in_mirror(RealtimeFrame* f, float3 origin, float3 direction, 
         PathSurface p;
         if (has(f, kCompactHits)) {
             p = compact_surface(scene, f->paths.triangles, f->paths.first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone);
+                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
         } else {
-            p = surface_at(scene, hit, direction);
+            p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
         }
+        if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);
         const float3 back = -direction;
         m.place = float4(p.position - f->paths.view.camera.xyz, distance(p.position, origin));
         m.normals = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));

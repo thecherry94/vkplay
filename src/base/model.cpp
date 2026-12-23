@@ -116,7 +116,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .alpha_cutoff = cutoff,
             .emissive = {m.emissive.r, m.emissive.g, m.emissive.b},
             .normal_scale = m.normal_scale,
-            .metallic = m.metallic,
+            .metallic = m.pane > 0.0f ? -m.pane : m.metallic,
             .roughness = m.roughness,
             .occlusion_strength = m.occlusion_strength,
             .tex_base_color = number(m.tex_base_color),
@@ -124,20 +124,28 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
-            .pane = static_cast<uint16_t>(m.pane * kPaneSteps + 0.5f),
+            .porosity = static_cast<uint8_t>(std::lround(std::clamp(m.porosity, 0.0f, 1.0f) * 255.0f)),
+            .grain = static_cast<uint8_t>(std::lround(std::clamp(m.grain / kCoarsestGrain, 0.0f, 1.0f) * 255.0f)),
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }
     return materials;
 }
 
-GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance)
+uint32_t motion_flags(const ModelData& data, size_t number)
+{
+    // The order of ModelData: what stands still, what moves in one piece, what bends.
+    if (number < data.instances.size() - data.moving_instances) return 0;
+    return number < data.instances.size() - data.skinned.size() ? kInstanceMoves : kInstanceBends;
+}
+
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags)
 {
     const Primitive& p = data.primitives[instance.primitive];
     const PackedPart& part = packed.parts[instance.primitive];
     const MaterialData& material = data.materials[p.material];
     const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
-                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) |
+                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) | more_flags |
                            (material.pane > 0.0f ? kInstancePane : 0u);
     const glm::mat4 rows = glm::transpose(instance.world);
     return {
@@ -197,7 +205,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
-    for (const Instance& instance : data.instances) instances.push_back(gpu_instance(data, packed, instance));
+    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], motion_flags(data, i)));
     const auto packed_at = Clock::now();
 
     // book-begin: upload

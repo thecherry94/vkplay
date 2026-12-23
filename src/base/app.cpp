@@ -194,7 +194,7 @@ bool save_screenshot(App& app, const std::string& file)
     std::vector<uint8_t> pixels;
     if (!display_image_read_pixels(app.gpu, app.display, pixels)) return false;
     const VkExtent2D size = app.display.extent;
-    if (!write_png(file, size.width, size.height, pixels.data())) return false;
+    if (!(file.ends_with(".ppm") ? write_ppm(path_from_text(file), size.width, size.height, pixels.data()) : write_png(file, size.width, size.height, pixels.data()))) return false;
     log_info("wrote {} ({}x{})", file, size.width, size.height);
     return true;
 }

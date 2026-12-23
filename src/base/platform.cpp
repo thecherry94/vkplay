@@ -1,9 +1,12 @@
 #include "base/platform.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <fstream>
 
+#ifdef _WIN32
 std::filesystem::path executable_dir()
 {
     wchar_t buffer[MAX_PATH * 4];
@@ -11,6 +14,14 @@ std::filesystem::path executable_dir()
     if (length == 0 || length == std::size(buffer)) return std::filesystem::current_path();
     return std::filesystem::path(buffer).parent_path();
 }
+#else
+std::filesystem::path executable_dir()
+{
+    std::error_code ec;
+    const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::filesystem::current_path() : self.parent_path();
+}
+#endif
 
 std::string path_text(const std::filesystem::path& path)
 {

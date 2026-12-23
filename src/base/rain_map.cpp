@@ -1,6 +1,7 @@
 #include "base/rain_map.h"
 
 #include "base/log.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,12 +32,78 @@ uint64_t put(RainMap& map, const glm::vec3 (&p)[3])
             const float b = ((at.x - q[0].x) * (q[2].y - q[0].y) - (q[2].x - q[0].x) * (at.y - q[0].y)) / area;
             const float c = ((q[1].x - q[0].x) * (at.y - q[0].y) - (at.x - q[0].x) * (q[1].y - q[0].y)) / area;
             if (b < 0 || c < 0 || b + c > 1) continue;
-            float& height = map.heights[static_cast<size_t>(z) * map.size.x + static_cast<size_t>(x)];
+            float& height = map.squares[static_cast<size_t>(z) * map.size.x + static_cast<size_t>(x)].height;
             height = std::max(height, p[0].y + b * (p[1].y - p[0].y) + c * (p[2].y - p[0].y));
         }
     }
     return left <= right && top <= bottom ? uint64_t(right - left + 1) * uint64_t(bottom - top + 1) : 0;
 }
+
+// book-begin: shelter
+// What lies close to each square: how far it is to the next one where rain gets
+// clearly lower, and to the next one that is a step higher. All squares within
+// reach are asked, the closest first, up to the first that fits. (Handing
+// distances on from neighbour to neighbour is quicker and wrong: what I need
+// to know may not concern the roof between us.)
+struct Way {
+    int x, z;
+    float metres;               // to the border of that square, not to its middle
+};
+std::vector<Way> ways_within(float metres, float per_metre)
+{
+    std::vector<Way> ways;
+    const int most = static_cast<int>(std::ceil(metres * per_metre + 0.5f));
+    for (int z = -most; z <= most; ++z) {
+        for (int x = -most; x <= most; ++x) {
+            const float away = (std::sqrt(static_cast<float>(x * x + z * z)) - 0.5f) / per_metre;
+            if ((x != 0 || z != 0) && away < metres) ways.push_back({x, z, away});
+        }
+    }
+    std::stable_sort(ways.begin(), ways.end(), [](const Way& a, const Way& b) { return a.metres < b.metres; });
+    return ways;
+}
+
+void find_neighbours(RainMap& map)
+{
+    const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
+    // A cable is a roof of one square, under which gusts blow. But it is no kerb: a step ends at 40 cm.
+    const std::vector<Way> to_shelter = ways_within(kFarthest, map.per_metre), to_step = ways_within(0.4f, map.per_metre);
+    const auto height = [&](int x, int z) { return map.squares[static_cast<size_t>(z) * map.size.x + x].height; };
+    const auto closest = [&](const std::vector<Way>& ways, int x, int z, const auto& fits) {
+        const float here = height(x, z);
+        for (const Way& w : ways) {
+            const int at_x = x + w.x, at_z = z + w.z;
+            if (at_x >= 0 && at_z >= 0 && at_x < wide && at_z < high && fits(height(at_x, at_z) - here)) return w.metres;
+        }
+        return kFarthest;
+    };
+    // Most squares have nothing lower around them. The lowest within reach, first along x, then along z, tells which.
+    const int reach = static_cast<int>(std::ceil(kFarthest * map.per_metre + 0.5f));
+    std::vector<float> along(map.squares.size()), lowest(map.squares.size());
+    share_work(map.size.y, work_threads(), [&](size_t z) {
+        for (int x = 0; x < wide; ++x) {
+            float least = 1e30f;
+            for (int k = std::max(x - reach, 0); k <= std::min(x + reach, wide - 1); ++k) least = std::min(least, height(k, static_cast<int>(z)));
+            along[z * map.size.x + x] = least;
+        }
+    });
+    const auto stored = [](float metres) { return static_cast<uint16_t>(std::lround(std::max(metres, 0.0f) / kFarthest * 65535.0f)); };
+    share_work(map.size.y, work_threads(), [&](size_t row) {
+        const int z = static_cast<int>(row);
+        float* least = &lowest[row * map.size.x];
+        std::fill_n(least, wide, 1e30f);
+        for (int k = std::max(z - reach, 0); k <= std::min(z + reach, high - 1); ++k) {
+            for (int x = 0; x < wide; ++x) least[x] = std::min(least[x], along[static_cast<size_t>(k) * map.size.x + x]);
+        }
+        for (int x = 0; x < wide; ++x) {
+            RainSquare& square = map.squares[row * map.size.x + x];
+            const bool below = least[x] < square.height - 0.3f;
+            square.shelter = stored(below ? closest(to_shelter, x, z, [](float rise) { return rise < -0.3f; }) : kFarthest);
+            square.foot = stored(closest(to_step, x, z, [](float rise) { return rise > 0.05f && rise < 0.4f; }));
+        }
+    });
+}
+// book-end: shelter
 
 }   // namespace
 
@@ -74,13 +141,14 @@ RainMap rain_map_build(const ModelData& data)
     const float side = std::max(std::max(hi.x - lo.x, hi.y - lo.y) / static_cast<float>(kMaxRainSquares), 0.05f);
     map.per_metre = 1 / side;
     map.size = glm::clamp(glm::uvec2(glm::ceil((hi - lo) / side)), glm::uvec2(1), glm::uvec2(kMaxRainSquares));
-    map.heights.assign(size_t{map.size.x} * map.size.y, kNoGround);
+    map.squares.assign(size_t{map.size.x} * map.size.y, {});
     uint64_t work = 0;
     each_triangle([&](const glm::vec3 (&p)[3]) { work += work < kMostWork ? put(map, p) : 0; });
     if (work >= kMostWork) {
         log_warn("no rain: too many large surfaces lie above each other to find out where it could fall");
         return {};
     }
+    find_neighbours(map);
     return map;
 }
 // book-end: rain-map
@@ -90,5 +158,5 @@ bool open_to_sky(const RainMap& map, glm::vec3 at)
     const glm::vec2 place = (glm::vec2(at.x, at.z) - map.corner) * map.per_metre;
     if (!(place.x >= 0 && place.y >= 0 && place.x < static_cast<float>(map.size.x) && place.y < static_cast<float>(map.size.y))) return false;
     // A little below the surface still counts: ground is not level within a square.
-    return at.y > map.heights[static_cast<size_t>(place.y) * map.size.x + static_cast<size_t>(place.x)] - 0.03f;
+    return at.y > map.squares[static_cast<size_t>(place.y) * map.size.x + static_cast<size_t>(place.x)].height - 0.03f;
 }

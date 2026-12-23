@@ -44,14 +44,13 @@ public float3 way_come(StoredMovement* movement, float3 p)
 public struct StoredMaterial {
     public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
     public float emissive_r, emissive_g, emissive_b, normal_scale;
-    public float metallic, roughness, occlusion_strength;
-    public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture;   // 16 bits each, lower half first; the last upper half: pane
+    public float metallic, roughness, occlusion_strength;      // metallic below 0: thin glass, minus its index of refraction
+    public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture_porosity;    // 16 bits each, lower half first
     public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
 // book-end: stored
 
-public static const float PANE_STEPS = 16384;     // kPaneSteps in model.h
-public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kPane = 16;   // InstanceFlags in model.h
+public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kMoves = 16, kBends = 32, kPane = 64;   // InstanceFlags in model.h
 
 // The buffers of a Model.
 public struct SceneRef {
@@ -71,10 +70,11 @@ public struct Vertex {
 
 public struct Material {
     public float4 base_color;          // a: 1, the alpha factor is worked into the cutoff
-    public float4 emissive_metallic;
+    public float4 emissive_metallic;   // a: clamp before use, see StoredMaterial
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
-    public uint4 more;                 // emissive texture, texture_sizes, thin glass: index of refraction in PANE_STEPS, 0 = none
+    public uint4 more;                 // emissive texture, texture_sizes
+    public float porosity, grain;      // how much of it water gets into, 0 to 1; size of its stones in metres (wet.slang)
 };
 
 public struct Instance {
@@ -206,10 +206,25 @@ public Material load_material(StoredMaterial* stored)
     m.params = float4(s.roughness, s.normal_scale, s.occlusion_strength, s.alpha_cutoff);
     m.textures = uint4(s.base_metal_rough_texture & 0xffff, s.base_metal_rough_texture >> 16,
                        s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);
-    m.more = uint4(s.emissive_texture & 0xffff, s.texture_sizes, s.emissive_texture >> 16, 0);
+    m.more = uint4(s.emissive_texture_porosity & 0xffff, s.texture_sizes, 0, 0);
+    m.porosity = float(s.emissive_texture_porosity >> 16 & 0xff) / 255;
+    m.grain = float(s.emissive_texture_porosity >> 24) * 0.0001;        // kCoarsestGrain / 255
     return m;
 }
 // book-end: material
+
+// book-begin: cone-level
+// The mip level in which a texel is as wide as something is. level_at_size_1:
+// that for a texture of one texel, log2(width * density).
+// `log_size`: log2 of the texture's side in sixteenths, 8 bits per texture.
+// At least 16 texels a side remain: coarser ones mix unrelated parts of
+// textures that hold several pictures.
+public float cone_level(float level_at_size_1, uint log_sizes, uint which)
+{
+    const float log_size = ((log_sizes >> (8 * which)) & 0xff) / 16.0;
+    return clamp(level_at_size_1 + log_size, 0, max(log_size - 4, 0));
+}
+// book-end: cone-level
 
 // book-begin: normal-from-map
 // The direction a normal map means, from its red and green. The third

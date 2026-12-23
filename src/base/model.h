@@ -15,20 +15,18 @@
 // Must match StoredMaterial in shaders/scene_data.slang: 11 floats,
 // the textures' numbers in 16 bits each (0 = none), and one of 32. The floats
 // are whole ones: as halves they made pictures up to 0.06 % wrong.
+constexpr float kCoarsestGrain = 0.0255f;    // metres
 struct GpuMaterial {
     float base_color[3];
     float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
     float emissive[3];
     float normal_scale;
-    float metallic, roughness, occlusion_strength;
+    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass, minus its index of refraction
     uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
-    uint16_t pane;                     // thin glass: its index of refraction times kPaneSteps; 0: anything else
+    uint8_t porosity, grain;           // 255: 1; 255: kCoarsestGrain
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);
-
-constexpr float kPaneSteps = 16384.0f; // PANE_STEPS in shaders/scene_data.slang
-static_assert(kMostRefraction * kPaneSteps < 65536.0f);
 
 // Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {
@@ -56,7 +54,9 @@ enum InstanceFlags : uint32_t {
     kInstanceDoubleSided = 2,
     kInstanceMirrored = 4,             // the transform turns the winding around
     kInstanceWideUv = 8,               // texture coordinates are floats
-    kInstancePane = 16,                // thin glass
+    kInstanceMoves = 16,               // in one piece
+    kInstanceBends = 32,               // by a skin
+    kInstancePane = 64,                // thin glass
 };
 
 // Whether a transform turns the winding of triangles around.
@@ -95,7 +95,9 @@ struct Model {
 // The data as the shaders read it. `numbers`: where each of the model's
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
-GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance);
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags = 0);
+// Whether instance `number` moves or bends, as InstanceFlags.
+uint32_t motion_flags(const ModelData& data, size_t number);
 std::vector<ModelDraw> model_draws(const ModelData& data);
 
 // Says why shaders must not be given this; empty = nothing found. Whatever a

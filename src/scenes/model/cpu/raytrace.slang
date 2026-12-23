@@ -111,7 +111,7 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
     const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
     const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
     const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
-    return pane_shares(cosine, m.more.z / PANE_STEPS, m.base_color.rgb * sample_finest(m.textures.x, uv).rgb, mistake);
+    return pane_shares(cosine, -m.emissive_metallic.a, m.base_color.rgb * sample_finest(m.textures.x, uv).rgb, mistake);
 }
 
 // What light_through and panes_between ask of a search: panes are counted and
@@ -160,7 +160,7 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float3 q = cross(s, triangle.edge1.xyz);
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
-            const bool pane = (triangle.ids.z & 16) != 0;
+            const bool pane = (triangle.ids.z & kPane) != 0;
             if ((kinds & (pane ? kPanes : kSolidThings)) == 0) continue;
             if (pane && passing.asked && passing.mistake != kPanesBlock) {
                 if (++passing.panes > MAX_PANES) {
