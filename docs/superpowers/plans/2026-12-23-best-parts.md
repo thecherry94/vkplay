@@ -10,7 +10,7 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 ## 0. Being built (2026-12-23)
 | What | Taken from | Gate |
 |---|---|---|
-| Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | a third of the change missing after 15 frames, 0.25 ms |
+| Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | **merged, off by default.** A third of the change missing after 15 frames: reached (19 to 31 %, before 44 to 113). 0.25 ms: missed (0.37). Swim + 5 %: reached with our upscaler, missed with Ray Reconstruction (+8 to 14 %) |
 | Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | **merged.** A fifth left after 15 frames instead of a third: 7 % at 640x360, 12 % at 1920x1080 (before: 35 and 20.5). The mask forgets nothing; only the guides helped |
 | Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |

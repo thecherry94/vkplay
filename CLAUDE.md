@@ -35,7 +35,7 @@ an hour with 27 MB each: before a long series of such runs, and during it, check
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
 `python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
 at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
-`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them).
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`).
 
 First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
 Philipp likes to work.
@@ -218,6 +218,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
+- `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
+  remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
+  `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
 - `trails_gpu_*` ask whether things that move leave trails; `cmake -P scripts/measure-moving.cmake`
   (`-DSKINS=1`) measures what movement costs: 0.06 ms for 20 things, 0.10 ms for one figure, 0.37 ms for 50.
 - `realtime_on_cpu --noise N` measures noise, flicker and swim without a GPU or a reference,
@@ -479,6 +482,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
