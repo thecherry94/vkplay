@@ -20,6 +20,9 @@ struct AccelMesh {
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
     bool bends = false;                   // a skin deforms it: refitted or built anew while running
 };
+// A bit of the instances' masks that only things have which never move. A ray
+// that asks for it (raytrace.slang) goes through all others.
+constexpr uint32_t kStillThings = 4;
 struct AccelPlan {
     std::vector<AccelMesh> meshes;        // one bottom-level structure each
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects
