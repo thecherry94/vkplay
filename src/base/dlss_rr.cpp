@@ -159,7 +159,7 @@ bool DlssRr::fits(const RayReconstructionInputs& in) const
                                   in.normal_roughness}) {
         if (!image || !same_size(image->extent, render_)) return false;
     }
-    for (const GpuImage* image : {in.specular_distance, in.specular_motion, in.responsive}) {
+    for (const GpuImage* image : {in.specular_distance, in.specular_motion}) {
         if (image && !same_size(image->extent, render_)) return false;
     }
     return ngx_.handle && in.frame.output && same_size(in.frame.output->extent, output_);
@@ -178,7 +178,8 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
         return image ? ngx_resource(*image, aspect, false) : NVSDK_NGX_Resource_VK{};
     };
     NVSDK_NGX_Resource_VK color = readable(in.frame.color);
-    NVSDK_NGX_Resource_VK depth = readable(in.frame.depth, VK_IMAGE_ASPECT_DEPTH_BIT);
+    const bool calculated = in.frame.depth->format == VK_FORMAT_R32_SFLOAT;     // rather than drawn
+    NVSDK_NGX_Resource_VK depth = readable(in.frame.depth, calculated ? VK_IMAGE_ASPECT_COLOR_BIT : VK_IMAGE_ASPECT_DEPTH_BIT);
     NVSDK_NGX_Resource_VK motion = readable(in.frame.motion);
     NVSDK_NGX_Resource_VK output = ngx_resource(*in.frame.output, VK_IMAGE_ASPECT_COLOR_BIT, true);
     NVSDK_NGX_Resource_VK diffuse = readable(in.diffuse_albedo);
@@ -186,7 +187,6 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
     NVSDK_NGX_Resource_VK normal_roughness = readable(in.normal_roughness);
     NVSDK_NGX_Resource_VK distance = readable(in.specular_distance);
     NVSDK_NGX_Resource_VK reflected_motion = readable(in.specular_motion);
-    NVSDK_NGX_Resource_VK responsive = readable(in.responsive);
     const DlssOffsets offsets = dlss_offsets(in.frame.jitter);
     std::array<float, 16> view = dlss_rr_matrix(in.view), proj = dlss_rr_projection(in.proj);
 
@@ -206,7 +206,6 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
         info.pInWorldToViewMatrix = view.data();
         info.pInViewToClipMatrix = proj.data();
     }
-    if (in.responsive) info.pInResponsivityMask = &responsive;
     info.InJitterOffsetX = offsets.jitter.x;
     info.InJitterOffsetY = offsets.jitter.y;
     info.InMVScaleX = offsets.motion_scale.x;

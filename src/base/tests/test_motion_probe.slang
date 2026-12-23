@@ -22,8 +22,7 @@ void motion_of_points(uint3 id : SV_DispatchThreadID)
     const MotionCamera camera = *push.camera;
     if (p.w == 2) {
         const float4 n = push.normals[id.x];
-        push.results[id.x] = float4(motion_in_mirror(p.xyz, n.xyz, n.w, 0, push.came[id.x].xyz, push.seen_came[id.x].xyz, camera),
-                                          length(way_before(p.xyz, n.xyz, n.w, push.came[id.x].xyz, push.seen_came[id.x].xyz, camera)), 1);
+        push.results[id.x] = float4(motion_in_mirror(p.xyz, n.xyz, n.w, 0, push.came[id.x].xyz, push.seen_came[id.x].xyz, camera), 0, 1);
         return;
     }
     const float3 before = p.w == 1 ? where_it_was(p.xyz, camera, push.came[id.x].xyz) : p.xyz;

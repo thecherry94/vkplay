@@ -58,11 +58,4 @@ public float2 motion_in_mirror(float3 surface, float3 n, float way, float bulge,
     const float3 image = surface + ahead * (way * smaller), image_came = 2 * dot(came, n) * n + reflect(seen_came, n) * smaller;
     return motion_vector(image, where_it_was(image, m, image_came), m);
 }
-
-// The way from the eye by the mirror to that thing a frame ago, as a line that
-// is not bent: its length is that of the way. For flat mirrors; in a ball, about.
-public float3 way_before(float3 surface, float3 n, float way, float3 came, float3 seen_came, MotionCamera m)
-{
-    return where_it_was(surface + normalize(surface) * way, m, 2 * dot(came, n) * n + reflect(seen_came, n));
-}
 // book-end: motion-in-mirror

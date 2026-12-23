@@ -261,10 +261,8 @@ private:
     std::unique_ptr<RayReconstruction> reconstruction_;   // the same
     bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
     Guides guides_;                    // its images exist while Ray Reconstruction is used
-    int reflections_ = 1;              // ReflectionGuide: what it is told about how mirrored things move
-    bool moved_ = false;               // something has, in this frame
-    // While everything rests the distance is all it needs, and stays what it gets.
-    ReflectionGuide reflection_guide() const { return static_cast<ReflectionGuide>(moved_ ? reflections_ : std::min(reflections_, 1)); }
+    int reflections_ = static_cast<int>(ReflectionGuide::ThroughMirrors);   // what it is told about mirrors
+    bool looks_through() const { return reflections_ == static_cast<int>(ReflectionGuide::ThroughMirrors); }
     Upscaling asked_;                  // what the images were made for
     bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
@@ -567,7 +565,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     gbuffer_destroy(gpu, gbuffer_);
     guides_free_images(gpu, guides_);
     rings_forget_size(gpu, rain_);
-    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_, moves())) return false;
+    if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
                        {.extent = output,
@@ -844,14 +842,15 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 {
     glm::mat4 proj = frame.proj;
     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+    UpscalerInputs seen = inputs;
+    if (looks_through()) seen.depth = &guides_.depth, seen.motion = &guides_.motion;
     return reconstruction_->evaluate({
-        .frame = inputs,
+        .frame = seen,
         .diffuse_albedo = &guides_.diffuse_albedo,
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
-        .specular_distance = reflection_guide() == ReflectionGuide::Distance ? &guides_.reflection_distance : nullptr,
-        .specular_motion = reflection_guide() >= ReflectionGuide::Motion ? &guides_.reflection_motion : nullptr,
-        .responsive = reflection_guide() >= ReflectionGuide::MotionUncovered ? &guides_.responsive : nullptr,
+        .specular_distance = reflections_ && !looks_through() ? &guides_.reflection_distance : nullptr,
+        .specular_motion = looks_through() ? &guides_.reflection_motion : nullptr,
         .view = frame.view,
         .proj = proj,
     });
@@ -868,8 +867,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
     moving_step(moving_, clock_, since_cut_ == 0, break_);
     moving_draws(moving_, model_.draws, break_);
-    moved_ = moving_.version != version;
-    if (moved_) {
+    if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
         if (path_tracing() && !fresh_paths() && since_cut_ > 0 && !told_about_clock_) {
             log_warn("things move, so the reference starts again in every frame; --set time=<seconds> stops the clock");
@@ -1118,7 +1116,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
     if (kind_ == UpscalerKind::RayReconstruction) {
         timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
         guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), path_scene(),
-                    reflection_guide(), since_cut_ == 0);
+                    static_cast<ReflectionGuide>(reflections_), static_cast<uint32_t>(break_));
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (fresh_paths()) {
@@ -1358,7 +1356,7 @@ void ModelScene::ui()
         if (nvidia) ImGui::Combo("quality", &quality_, "DLAA\0quality\0balanced\0performance\0ultra performance\0");
         else ImGui::SliderFloat("render scale", &scale_, 0.5f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         if (upscaler_ == 3 && reconstruction_failed_) ImGui::TextUnformatted("no Ray Reconstruction here (see the log)");
-        else if (upscaler_ == 3) ImGui::Combo("it is told of reflections", &reflections_, "nothing\0how far away they are\0how they move\0how they move, by roughness\0motion, and what is new\0the same, by roughness\0");
+        else if (upscaler_ == 3) ImGui::Combo("it is told of mirrors", &reflections_, "nothing\0how far away things are\0to look through them\0");
         if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
@@ -1485,7 +1483,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (fast_set(fast_choice_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
-    else if (name == "reflections") reflections_ = whole(value, 0, 5);
+    else if (name == "reflections") reflections_ = whole(value, 0, 2);
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);

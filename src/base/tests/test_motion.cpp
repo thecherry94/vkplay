@@ -508,7 +508,6 @@ void motion_in_mirrors_is_right(Gpu* gpu)
     const MotionCamera camera = motion_camera(state_of(now, kSize), state_of(before, kSize), kSize);
     std::vector<glm::vec4> points, came, normals, seen_came, results;
     std::vector<glm::dvec2> want;
-    std::vector<double> ways;           // from the eye by the mirror to the thing, a frame ago
     for (double x = 60; x < kSize.width; x += 150) {
         for (double y = 40; y < kSize.height; y += 125) {
             for (const double way : {0.4, 6.0, 1e9}) {
@@ -521,27 +520,24 @@ void motion_in_mirrors_is_right(Gpu* gpu)
                 seen_came.push_back(glm::vec4(way > 1e6 ? glm::vec3(0) : glm::vec3(0.05 * glm::dvec3(std::sin(x * y), std::cos(x), std::sin(y))), 0));
                 if (way > 1e6) {       // the sky stays where it is, unless the camera turns
                     want.push_back(pixel_of(d, ray, kSize) - pixel_of(c, ray, kSize));
-                    ways.push_back(0);
                     continue;
                 }
                 // Relative to the place of the camera now.
                 const glm::dvec3 thing = mirror + out * way - glm::dvec3(glm::vec3(seen_came.back())), plane = mirror - glm::dvec3(glm::vec3(came.back()));
                 const glm::dvec3 image = thing - 2 * glm::dot(thing - plane, n) * n;
                 want.push_back(pixel_of(d, image + c.position - d.position, kSize) - glm::dvec2(x, y));
-                ways.push_back(glm::length(image + c.position - d.position));
             }
         }
     }
     if (!run(gpu, camera, points, results, came, normals, seen_came)) return expect(false, "the motion probe runs");
-    double worst = 0, largest = 0, worst_way = 0;
+    double worst = 0, largest = 0;
     for (size_t i = 0; i < want.size(); ++i) {
-        if (ways[i] > 0) worst_way = std::max(worst_way, std::abs(results[i].z / ways[i] - 1));
         const double error = glm::length(glm::dvec2(results[i]) - want[i]);
         worst = std::max(worst, std::isfinite(error) ? error : 1e30);
         largest = std::max(largest, glm::length(want[i]));
     }
-    std::printf("  seen in mirrors: worst error %.5f pixels, largest motion %.1f; length of the way off by %.1e at most\n", worst, largest, worst_way);
-    expect(worst < 0.01 && largest > 20 && worst_way < 1e-5, "motion of what is seen in a mirror");
+    std::printf("  seen in mirrors: worst error %.5f pixels, largest motion %.1f\n", worst, largest);
+    expect(worst < 0.01 && largest > 20, "motion of what is seen in a mirror");
 }
 
 void run_all(Gpu* gpu)

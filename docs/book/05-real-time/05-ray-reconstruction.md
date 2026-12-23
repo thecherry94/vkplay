@@ -38,7 +38,7 @@ What it wants to know:
 | specular albedo | How much, and in which colour, does it mirror? |
 | normal | Which neighbours face the same way and get the same light? |
 | roughness | How sharp are its reflections? |
-| distance of the reflection | How does the thing in the mirror move? |
+| motion of the reflection, or its distance | How does the thing in the mirror move? |
 
 ## The details
 
@@ -48,7 +48,9 @@ a mirror 5 m away that shows something
 15 m from it: the image in it moves like a thing 20 m away, a quarter as far
 on the screen as the frame. With the wall's motion vector, the history of the
 reflection would be fetched from the wrong place and smeared. From the
-distance and the camera's matrices the network works out the right one.
+distance and the camera's matrices the network works out the right one, as long
+as the thing itself stands still. We began with that. By now it gets the motion
+itself, and in smooth mirrors even more: [Looking through mirrors](08-mirrors.md#the-details).
 
 We find that distance with one extra ray per pixel in the exact mirror
 direction. The path tracer has such a distance for free, but in a random
@@ -114,8 +116,8 @@ number of bounces is lowered, rather than a part of the picture left out.
 
 **What it costs.** From 960x540 to 1920x1080 it takes 4.05 ms on our GPU, against 2.32 ms for
 Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an RTX 4070, and 154 MB
-of memory. The guide images take 28 bytes per render
-pixel, 14.5 MB at 960x540.
+of memory. The guide images take 40 bytes per render
+pixel, 20.7 MB at 960x540.
 
 ## In our code
 
@@ -157,7 +159,7 @@ And the scene, which puts it together:
     vkplay --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --set renderer=1 --set upscaler=3 --set quality=3 --screenshot x.png
 
 `quality` goes from 0 (full size) to 4 (a third); 3 is half size.
-`reflections=0` leaves the distance of reflections out. With `renderer=0` the
+`reflections=0` says nothing about reflections, `1` how far away they are, `2` lets it look through mirrors. With `renderer=0` the
 rasterizer's light goes in instead of the path tracer's.
 
 Without a GPU:
@@ -230,8 +232,6 @@ and brightness are right (for the whole court within 2 % on average), and the
 grain is gone. What is lost is what the guides do not tell it: the vat is
 hammered, and the small flat dents, which show only in reflections, are
 smoothed away.
-
-GAP: figure: a moving mirror with and without the distance.
 
 ## What went wrong
 

@@ -93,6 +93,16 @@ ring rather than from one spot, and a square as large as that ring would reach b
 patch is too bright. *Interleaved gradient noise* gives any few pixels side by side numbers that are spread evenly. Where one looks to the
 left, the next one looks to the right, and together they have seen everything.
 
+**The same for Ray Reconstruction.** NVIDIA's [network](05-ray-reconstruction.md) filters the light itself and does not
+want our mirrors. But it asks for each pixel how deep it is and how it has moved, and for a puddle the honest answers are
+wrong. The water lies still, 0.6 metres away; the coat that is seen in it is three metres away and walks. Told of the water, the
+network finds the water again, sees that its light has changed, and takes that for noise of the old picture. So in a smooth mirror a pixel gets the depth and
+the motion of the *image*: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
+mirrored, by the same formula as above. All other guides stay those of the water.
+
+There is a second image of motion vectors, for mirrored light alone (guide, 3.4.8). It is filled for every surface, rough
+ones too, and takes the place of the distance, from which the network can work out a movement only if nothing but the camera moves.
+
 **How much does it return?** Water returns nearly all light at a very flat angle and next
 to none seen from above: 77 % at 3 degrees, 59 at 6, 34 at 12, 11 at 24. Everywhere else in
 this renderer that share is divided out before the filter and multiplied
@@ -115,6 +125,12 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 How far a point that a ray has hit has come by itself:
 
 {{code: src/base/shaders/ways.slang#way-of}}
+
+Where an image was, and what Ray Reconstruction gets of it:
+
+{{code: src/base/shaders/motion.slang#motion-in-mirror}}
+
+{{code: src/base/shaders/guides.slang#through-mirrors}}
 
 What counts as a mirror:
 
@@ -150,9 +166,8 @@ sixteen looks scatter by up to 3 %, most where the water is rough.
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
 
-Ray Reconstruction does not get these mirrors. It is told how the *water* lies
-and expects the noise that goes with it. With less noise its picture became
-worse, 9.4 instead of 8.1 (without the averaging over 4x4).
+Ray Reconstruction does not get the light of these mirrors. It expects the noise that goes
+with the water. With less noise its picture became worse, 9.4 instead of 8.1 (without the averaging over 4x4).
 
 **Somebody in the puddle.** The last picture of a film at real speed is held against the same moment held still
 for as long, which has the best past there can be. The mean of four films with different noise shows what
@@ -189,16 +204,48 @@ What is always wrong fell from 1.8 to 1.3 steps with our upscaler, from 2.3 to 1
 1920x1080. One has to enlarge the puddle to see any of this. What
 remains are places that the figure has just uncovered: they have no past, whatever one knows about movement.
 
-**Ray Reconstruction** smears the walker in the puddle until umbrella and coat are hardly a shape. It works out from the
-distance of a mirrored thing where its image was, as if only the camera moved. We gave it motion vectors of the mirrored
-things instead, which NVIDIA's guide allows (3.4.8) and `motion_on_cpu` found right to 0.0004 pixels.
-Then 30 to 31 % were left instead of 35: real, and hardly to be seen. We suspected that the network cannot know when a mirror
-shows something new, since the guides describe the puddle, and that one stays as it is. The guide has a mask for
-such places (3.4.14, "rain drops in puddles"). It brought nothing we could measure, 30 %. Had the network taken any notice of
-it? That we should have asked first, and did a day later: with 1 everywhere the picture does change, so the mask is read. (Only the
-preset F reads it, which is the default.) But 31 % of the old image are left instead of 35. It is a hint and not an order. The presets D and E
-leave 78 and 68 %. The trials are in the branches `moving-mirrors-rr` and `rr-presets`; here Ray Reconstruction still
-gets the distance.
+**The walker and Ray Reconstruction.** It used to smear the figure until umbrella and coat were hardly a shape:
+
+{{figure: figures/05-puddle-reconstruction.png}}
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+        --camera 0.05,0.34,3.35,9.7,-34 --size 1920x1080 --frames 46 --set time=4 --set time=-1@1
+        --set renderer=2 --set upscaler=3 --set quality=1 --set reflections=1 (middle: 2) --screenshot puddle.png
+
+The same measure as above, on the RTX 3080, for everything we tried to tell it. "Error" is that against the reference
+in the places in which the mirror shows something else than 15 frames ago, in steps of 255:
+
+| What it is told (640x360) | left of the old picture | error |
+|---|---|---|
+| how far away mirrored things are | 34.6 % | 33.0 |
+| how their image moves, as motion of the mirrored light | 25.0 % | 25.3 |
+| the same, and a mask "react faster" (3.4.14) where the mirror shows something new | 23.8 % | 24.8 |
+| the same, with another mask, "nothing here has a past", at 10, 100 or 10000 | 22 to 23 % | 23.5 to 24.1 |
+| the thing's colours, and the distance | 28.2 % | 29.9 |
+| the thing's colours, and the motion | 17.2 % | 20.5 |
+| its normal and roughness as well | 8.7 % | 15.1 |
+| **depth and motion of the image, else the water's own** | 6.9 % | 15.0 |
+| all of it | 6.4 % | 14.4 |
+
+(On the RTX 2000 Ada, some hours earlier: 35 % with the distance, 30 to 31 with the motion of the mirrored light, 30 with
+"react faster" as well. The presets D and E of the network left 78 and 68 %; F is the default. Those trials are in the branches
+`moving-mirrors-rr` and `rr-presets`.)
+
+What counts is to say where the image stands. With that alone the finished program leaves 7.1 %. At 1920x1080 20.5 % become 12.1 %, or, counted against the reference, 15.7
+become 3.6 %. Swim falls as well:
+
+| swim, 1920x1080 | distance | depth and motion of the image | all of it |
+|---|---|---|---|
+| puddle, camera at rest | 0.545 | 0.498 | 0.474 |
+| walking past the puddle under the lamps | 1.225 | 1.059 | 0.942 |
+| walking past the puddle under the neon sign | 1.194 | 0.996 | 0.900 |
+| walking up the street | 0.666 | 0.591 | 0.599 |
+
+Trust the first row most. While the camera walks, swim also counts errors that stick to the ground and glide over the screen with it, and an eye
+that follows the ground forgives those.
+
+It costs 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
 
 **A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
 bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
@@ -244,6 +291,8 @@ error would be 6.3 and 7.3, but the time 2.06 ms, so it stays at 16.
 | 175 | the light at the rim is taken along | `denoiser_on_cpu` |
 | 177 | a look aside reads one pixel, whatever it stands for | `realtime_cpu_glow_177` |
 | 178 | areas far out reach back over the middle | `realtime_cpu_glow_178_is_soft` |
+| 250 | Ray Reconstruction gets depth and motion of the mirror itself | `trails_gpu_puddle_reconstruction` (23 % are left) |
+| 251 | a mirrored thing is taken for one that stands still | the same (35 %) |
 
 ## What went wrong
 
@@ -309,6 +358,22 @@ decision, ask first what it cannot see.
 frame, each with its area, are a fixed filter: swim fell to 0.34, less than with exact mirrors. But the neon ring then stood in a square
 glow with hard edges, sixteen pale copies of itself, and was up to 4.5 steps off in whole blocks. No measure of noise says a word about that. The mean of many
 pictures, held against the slow and right way, does. So a little chance stays, evenly spread.
+
+**Sharper and yet worse, again.** "All of it" in the table above is what others do: Bevy's Solari replaces every guide in clean mirrors, NVIDIA's RTXPT mixes
+them, Alan Wake 2 replaces the two colours. In small pictures it was the best, and it is the calmest nearly everywhere. The puddle looked splendid: one
+could read the sign in it. In a large picture, held still, it was 10 % further from the reference than before (5.56 instead of 5.04),
+because one cannot read that sign in real water. Wet ground has a roughness, small as it is, and softens
+what it shows. The network trusts its guides, and guides from an exact mirror ray have sharp edges. Half of each was 4 %
+off. Depth and motion alone leave the picture at rest as it was. For a perfect mirror the rest might be right as well; we have not tried one.
+
+**A yardstick of the wrong length.** Does the mask "nothing here has a past" make the network forget? With 10000 everywhere the picture did change. How much would it
+change if the past were gone? A run of a single frame was to tell. But a run with Ray Reconstruction never has
+fewer than 32 frames, one for each jitter, and whoever asks for one gets 32. The log said so in its second line. Somebody
+else noticed. So the comparison was worth nothing. Done properly, with the past really cut off one frame before the end and everything else the same, the picture is 8.1 steps away from the settled one, and 4.1 after
+four frames. The mask, set in the same frames, moves it by 0.5 and 1.1, whether it says 1 or 10^30. It is read, and it forgets nothing.
+
+**The hint that calms nothing.** "React faster", 1 everywhere, brought the error down in every view, by 7 % in a puddle held still and by 2 to 4 % while walking. That looked like a gift. It is what the words
+say: less past in the picture, so it is closer to the truth in each frame and changes more from one to the next. Swim rose by 7 to 19 %.
 
 **A setting without effect.** Four films with four widths of the random
 directions came out the same to the last digit. The number was written into
