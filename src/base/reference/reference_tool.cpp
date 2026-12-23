@@ -5,9 +5,11 @@
 //                                                              or "one": exactly 1, as in the renderer's furnace
 //   reference exact   <name|all> <dir> [--precision <share>] [options]   scenes with a known answer, from <dir>
 //   reference catch   <N> <scene.gltf> <pose> <reference> [options]      would the comparison notice mistake N?
-//                                                              0: does a right picture pass?
+//                                                              0: does a right picture pass? 270: an error of
+//                                                              0.5 % in every region, up here and down there
 //   reference verify  <scene.gltf> <pose> <reference> [options]          recompute some of its pixels in full
-//   reference bias    <scene.gltf> <pose> <reference> [options]          smallest bias found, by trying
+//   reference bias    <scene.gltf> <pose> <reference> [options]          smallest bias found, by trying,
+//                                                              and the smallest error of every region
 //   reference mistakes                                         what the numbers mean
 //   reference png     <out.png> <a.pfm> [<b.pfm> ...]          pictures side by side to look at, cut off at 1
 // Options:
@@ -44,6 +46,11 @@ namespace {
 // The light of white.hdr: stb_image adds half a step to every .hdr mantissa,
 // so the renderer reads the 1 in it as 1 + 1/256.
 constexpr double kWhite = 257.0 / 256.0;
+
+// A mistake that is made in the finished picture, not while tracing: small, everywhere, and nothing on average.
+constexpr uint32_t kUnevenMistake = 270;
+constexpr double kUnevenShare = 0.005;
+constexpr const char* kUnevenName = "0.5 % in every region, up here and down there";
 
 struct Arguments {
     CompareRules rules;
@@ -209,24 +216,26 @@ int run_catch(const Arguments& a)
     uint32_t number_of_mistake = 0;
     Scene scene;
     Reference reference;
-    if (!number(a.plain[1], number_of_mistake) || number_of_mistake >= uint32_t(Mistake::Count)) {
+    if (!number(a.plain[1], number_of_mistake) || (number_of_mistake >= uint32_t(Mistake::Count) && number_of_mistake != kUnevenMistake)) {
         std::printf("no mistake number %s\n", a.plain[1].c_str());
         return 2;
     }
     if (!load(a.plain[2], scene) || !reference_read(path_from_text(a.plain[4]), reference)) return 1;
     Settings settings = a.settings;
-    settings.mistake = Mistake(number_of_mistake);
+    const bool uneven = number_of_mistake == kUnevenMistake;
+    settings.mistake = uneven ? Mistake::None : Mistake(number_of_mistake);
     settings.seed += 1000;   // not the random numbers the reference was made with
     View view = a.view;
     view.width = reference.mean.width;
     view.height = reference.mean.height;
-    const Comparison c = compare(to_image(trace_picture(scene, settings, view, a.samples)), reference, a.rules);
+    const FloatImage image = to_image(trace_picture(scene, settings, view, a.samples));
+    const Comparison c = compare(uneven ? wrong_in_every_region(image, kUnevenShare) : image, reference, a.rules);
     print(c);
     if (number_of_mistake == 0) {
         std::printf("a right picture %s\n", c.same ? "passes" : "is REFUSED");
         return c.same ? 0 : 1;
     }
-    std::printf("mistake %u (%s) is %s\n", number_of_mistake, mistake_name(settings.mistake), c.differs ? "caught" : "NOT NOTICED");
+    std::printf("mistake %u (%s) is %s\n", number_of_mistake, uneven ? kUnevenName : mistake_name(settings.mistake), c.differs ? "caught" : "NOT NOTICED");
     return c.differs ? 0 : 1;
 }
 
@@ -271,23 +280,34 @@ int run_bias(const Arguments& a)
     view.height = reference.mean.height;
     constexpr int kTries = 40;
     constexpr double kShares[] = {0.0, 0.25, 0.5, 0.75, 1.0, 1.25};
-    int found[std::size(kShares)] = {};
-    double detectable = 0.0;
+    struct Found {
+        int bias = 0, uneven = 0, stands_out = 0;
+    } found[std::size(kShares)];
+    double detectable = 0.0, detectable_uneven = 0.0;
     for (int t = 0; t < kTries; ++t) {
         Settings settings = a.settings;
         settings.seed = a.settings.seed + 2000 + uint64_t(t);
         const FloatImage image = to_image(trace_picture(scene, settings, view, a.samples));
-        if (t == 0) detectable = compare(image, reference, a.rules).detectable;
+        if (t == 0) {
+            const Comparison c = compare(image, reference, a.rules);
+            detectable = c.detectable;
+            detectable_uneven = c.detectable_uneven;
+        }
         for (size_t s = 0; s < std::size(kShares); ++s) {
             FloatImage biased = image;
             for (float& v : biased.rgb) v = float(v * (1.0 + kShares[s] * detectable));
-            found[s] += compare(biased, reference, a.rules).differs;
+            found[s].bias += compare(biased, reference, a.rules).differs;
+            const Comparison c = compare(wrong_in_every_region(image, kShares[s] * detectable_uneven), reference, a.rules);
+            found[s].uneven += c.differs;
+            found[s].stands_out += c.worst > c.limit;
         }
     }
-    std::printf("%llu samples per pixel; predicted: a bias of %.3f %% is found nine times in ten\n",
-                static_cast<unsigned long long>(a.samples), 100.0 * detectable);
+    std::printf("%llu samples per pixel; predicted: nine times in ten a bias of %.3f %% is found,\n"
+                "and an error of %.3f %% in every region, up here and down there\n",
+                static_cast<unsigned long long>(a.samples), 100.0 * detectable, 100.0 * detectable_uneven);
     for (size_t s = 0; s < std::size(kShares); ++s) {
-        std::printf("  bias %.3f %%: noticed in %d of %d pictures\n", 100.0 * kShares[s] * detectable, found[s], kTries);
+        std::printf("  bias %.3f %%: noticed in %d of %d pictures;  every region %.3f %%: in %d, by the worst region alone in %d\n",
+                    100.0 * kShares[s] * detectable, found[s].bias, kTries, 100.0 * kShares[s] * detectable_uneven, found[s].uneven, found[s].stands_out);
     }
     return 0;
 }
@@ -332,6 +352,7 @@ int main(int argc, char** argv)
     if (wants("catch", 5, 3)) return run_catch(a);
     if (wants("mistakes", 1, 0)) {
         for (uint32_t i = 0; i < uint32_t(Mistake::Count); ++i) std::printf("%2u %s\n", i, mistake_name(Mistake(i)));
+        std::printf("%u %s\n", kUnevenMistake, kUnevenName);
         return 0;
     }
     if (wants("verify", 4, 2)) return run_verify(a);

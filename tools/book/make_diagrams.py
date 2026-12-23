@@ -541,6 +541,30 @@ def ggx():
     return d
 
 
+def region_spread():
+    """How often the z of a region has which value: noise alone, and the same with every
+    region off by a little, half of them up and half down (compare.cpp)."""
+    d = Drawing(250)
+    c = Chart(d, 14, 34, 412, 160, (-5.4, 5.4), (0, 0.42))
+    c.axes((-4, -2, 0, 2, 4), (), str, str)
+    wrong, limit = 1.5, 4.35
+    bell = lambda z: math.exp(-z * z / 2) / math.sqrt(2 * math.pi)
+    c.curve(bell, "line view")
+    c.curve(lambda z: (bell(z - wrong) + bell(z + wrong)) / 2, "line light")
+    for side in (-1, 1):
+        d.line(c.x(side * limit), 28, c.x(side * limit), c.top + c.h, "line thin dash")
+        d.text(c.x(side * limit), 20, "limit", "small quiet middle")
+    d.text(c.x(0.85), c.y(0.36), "noise alone,", "view")
+    d.text(c.x(0.85), c.y(0.36) + 19, "spread 1", "view")
+    d.text(c.x(2.1), c.y(0.21), f"all {wrong} off,", "light")
+    d.text(c.x(2.1), c.y(0.21) + 19, f"spread {math.sqrt(1 + wrong ** 2):.1f}", "light")
+    d.text(WIDTH - 14, 242, "difference of a region, in standard errors", "small quiet end")
+    beyond = lambda z: math.erfc(z / math.sqrt(2)) / 2
+    one = beyond(limit - wrong) + beyond(limit + wrong)
+    FACTS["region-spread: chance that one of 64 such regions exceeds the limit"] = round(1 - (1 - one) ** 64, 3)
+    return d
+
+
 def hidden_facets():
     d = Drawing(236)
     slopes = (32, -38, 26, 34, -45, -20, 40, -30, 18, -30, 38, -28)
@@ -1467,6 +1491,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
+    "region-spread": region_spread,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}

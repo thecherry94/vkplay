@@ -44,6 +44,15 @@ bool reference_write(const std::filesystem::path& file, const Reference& r)
     return write_pfm(with_ending(file, ".pfm"), r.mean) && write_pfm(with_ending(file, "_variance.pfm"), r.variance);
 }
 
+FloatImage wrong_in_every_region(FloatImage picture, double share, uint32_t grid)
+{
+    for (size_t i = 0; i < picture.rgb.size(); ++i) {
+        const size_t x = i / 3 % picture.width * grid / picture.width, y = i / 3 / picture.width * grid / picture.height;
+        picture.rgb[i] = float(picture.rgb[i] * ((x + y) % 2 == 0 ? 1.0 + share : 1.0 - share));
+    }
+    return picture;
+}
+
 double limit_for(uint32_t questions)
 {
     // Chance that at least one of n independent values exceeds z is
@@ -57,6 +66,57 @@ double limit_for(uint32_t questions)
     }
     return high;
 }
+
+namespace {
+
+// A z that is exceeded once in ten times.
+constexpr double kOnceInTen = 1.2816;
+
+// book-begin: spread
+// The squares of n values that are noise alone add up to about n. How much is
+// too much? The cube root of such a sum is almost a normal value (Wilson and
+// Hilferty 1931), so it can be given in standard errors, as a z.
+double z_of_sum(double squares, double n)
+{
+    const double variance = 2.0 / (9.0 * n);
+    return (std::cbrt(squares / n) - (1.0 - variance)) / std::sqrt(variance);
+}
+
+// How many standard errors each of n regions has to be off, up or down, for
+// that z to exceed the limit nine times in ten. An error of d adds n d^2 to the
+// sum, and the sum scatters with a variance of 2 n (1 + 2 d^2). By halving.
+double error_that_shows(double n, double limit)
+{
+    double low = 0.0, high = 100.0;
+    for (int i = 0; i < 60; ++i) {
+        const double d = 0.5 * (low + high);
+        const double unlucky = n * (1.0 + d * d) - kOnceInTen * std::sqrt(2.0 * n * (1.0 + 2.0 * d * d));
+        (z_of_sum(std::max(unlucky, 0.0), n) > limit ? high : low) = d;
+    }
+    return high;
+}
+
+// Each colour on its own: a region that is too bright by chance is too bright
+// in all three, so together they are not three times as many questions.
+void judge_spread(Comparison& c, const CompareRules& rules)
+{
+    const double n = double(c.grid) * c.grid;
+    double squares[3] = {}, precision[3] = {};   // of z; of the reference in standard errors
+    for (const RegionResult& r : c.regions) {
+        squares[r.channel] += r.z * r.z;
+        precision[r.channel] += r.reference * r.reference / std::max(r.error * r.error, 1e-24);
+    }
+    c.spread_z = z_of_sum(std::max({squares[0], squares[1], squares[2]}), n);
+    for (int channel = 0; channel < 3; ++channel) {
+        c.spread[channel] = std::sqrt(squares[channel] / n);
+        if (precision[channel] == 0.0) continue;     // a colour that is black everywhere
+        const double found = rules.region_allowance + rules.faint + error_that_shows(n, c.limit) / std::sqrt(precision[channel] / n);
+        c.detectable_uneven = std::max(c.detectable_uneven, found);
+    }
+}
+// book-end: spread
+
+}   // namespace
 
 // book-begin: compare
 Comparison compare(const FloatImage& picture, const Reference& reference, const CompareRules& rules)
@@ -79,7 +139,7 @@ Comparison compare(const FloatImage& picture, const Reference& reference, const 
         const float* p = &picture.rgb[i * 3];
         c.broken_pixels += !(std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]) && p[0] >= 0 && p[1] >= 0 && p[2] >= 0);
     }
-    c.limit = limit_for((grid * grid + 1) * 3);
+    c.limit = limit_for((grid * grid + 2) * 3);   // every region, the whole and the spread, in three colours
     c.differs = c.broken_pixels > 0;
     if (c.differs) return c;
 
@@ -159,11 +219,12 @@ Comparison compare(const FloatImage& picture, const Reference& reference, const 
     for (int channel = 0; channel < 3; ++channel) {
         RegionResult& w = c.whole[channel];
         judge(w, whole_variance[channel], whole_reference_variance[channel], rules.allowance, 0.0);
-        // 1.28 more, so that noise the other way hides it only once in ten.
-        // The noisiest colour counts: a mistake may show in that one alone.
-        if (w.reference > 0.0) c.detectable = std::max(c.detectable, rules.allowance + (c.limit + 1.2816) * w.error / w.reference);
+        // A little more than the limit, so that noise the other way hides it only
+        // once in ten. The noisiest colour counts: a mistake may show in that one alone.
+        if (w.reference > 0.0) c.detectable = std::max(c.detectable, rules.allowance + (c.limit + kOnceInTen) * w.error / w.reference);
     }
-    c.differs = c.worst > c.limit;
+    judge_spread(c, rules);
+    c.differs = std::max(c.worst, c.spread_z) > c.limit;
     c.too_noisy = c.detectable > rules.must_find;
     c.same = !c.differs && !c.too_noisy;
     return c;
@@ -208,11 +269,14 @@ void print(const Comparison& c)
         std::snprintf(where, sizeof(where), "column %u row %u", worst[i].x, worst[i].y);
         line(where, worst[i]);
     }
-    std::printf("  smallest bias of the whole picture found nine times in ten: %.3f %%\n", 100.0 * c.detectable);
+    std::printf("  spread of all z, 1 if only noise is left: red %.2f  green %.2f  blue %.2f  (z of the widest %+.1f)\n", c.spread[0], c.spread[1],
+                c.spread[2], c.spread_z);
+    std::printf("  smallest bias of the whole picture found nine times in ten: %.3f %%, of every region, up here and down there: %.3f %%\n",
+                100.0 * c.detectable, 100.0 * c.detectable_uneven);
     // Too noisy is not a difference: a test that wants a mistake to be noticed
     // must not be content with it.
-    std::printf("pictures %s (largest |z| %.2f, limit %.2f)\n", c.differs ? "DIFFER" : c.too_noisy ? "TOO NOISY to judge" : "agree", c.worst,
-                c.limit);
+    std::printf("pictures %s (largest |z| %.2f, spread %.2f, limit %.2f)\n", c.differs ? "DIFFER" : c.too_noisy ? "TOO NOISY to judge" : "agree",
+                c.worst, c.spread_z, c.limit);
 }
 
 }   // namespace ref
