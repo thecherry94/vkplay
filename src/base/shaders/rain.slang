@@ -146,7 +146,9 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
     RainFrame* f = push.frame;
     if (id.x >= DIRECTIONS) return;
     const float2 o = upright(f->view.camera.xyz), d = of_compass((float(id.x) + 0.5) * (4.0 / DIRECTIONS));
-    Row* rows = f->rows + id.x * MOST_SQUARES;
+    // f->rows[first + i], not a pointer to the first row that is kept: at that
+    // Intel's compiler (Vulkan 1.4.348) crashes, and the program with it.
+    const uint first = id.x * MOST_SQUARES;
     // Two neighbouring directions are at most 2 * 4 / DIRECTIONS apart. A drop
     // is as wide as the widest pixel that may see it, which is the farthest.
     const float opens = 4.0 / DIRECTIONS, wide = max(pixel_angle(f) * TO, DROP);
@@ -162,8 +164,8 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
         const float2 line = (float2(square) + 0.1 + 0.8 * random.xy) * SQUARE - o;
         const float ahead = dot(line, d), beside = abs(line.x * d.y - line.y * d.x);
         if (random.z < f->rain.amount && ahead > 0 && beside < wide + opens * ahead) {
-            rows[count].line = line;
-            rows[count].square = (square.x & 0xffff) | (square.y << 16);
+            f->rows[first + count].line = line;
+            f->rows[first + count].square = (square.x & 0xffff) | (square.y << 16);
             ++count;
         }
         if (next.x < next.y) {
@@ -176,7 +178,7 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
             square.y += onward.y;
         }
     }
-    rows[0].count = count;
+    f->rows[first].count = count;
 }
 // book-end: rain-rows
 
@@ -227,14 +229,13 @@ void cs_rain(uint3 id : SV_DispatchThreadID)
     const float surface = stored > 0 && f->rain.mistake != kRainThroughWalls ? metres * f->view.camera.w / stored : TO, seen = min(surface, TO);
 
     const uint direction = min(uint(compass(d) * (DIRECTIONS / 4)), DIRECTIONS - 1);
-    Row* rows = f->rows + direction * MOST_SQUARES;
-    const uint count = min(rows[0].count, MOST_SQUARES);
+    const uint first = direction * MOST_SQUARES, count = min(f->rows[first].count, MOST_SQUARES);
     const float wide = pixel_angle(f);
     float3 light = 0;
     float through = 1;
     for (uint i = 0; i < count; ++i) {
         float distance;
-        const float hides = streak(f, rows[i], origin, way, d, wide, seen, distance);
+        const float hides = streak(f, f->rows[first + i], origin, way, d, wide, seen, distance);
         if (hides > 0) {
             light += through * hides * SHINES * light_at(f, origin + distance * way);
             through *= 1 - hides;

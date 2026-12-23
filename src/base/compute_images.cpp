@@ -45,8 +45,10 @@ bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLay
 void compute_barrier(VkCommandBuffer cmd)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    memory_barrier(cmd, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute,
-                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    // Storage writes, then storage and sampled reads would be all that is meant.
+    // But then Intel's GPU (Vulkan 1.4.348) does not see what a shader with
+    // ray queries has just written to a buffer. It does if any access is named.
+    memory_barrier(cmd, compute, VK_ACCESS_2_MEMORY_WRITE_BIT, compute, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
 }
 
 void memory_barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from_stage, VkAccessFlags2 written, VkPipelineStageFlags2 to_stage,
