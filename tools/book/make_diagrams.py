@@ -1708,6 +1708,68 @@ def shadow_way():
     return d
 
 
+def bent_way():
+    """One recorded stride after the other, on a straight street and on ours: where the feet stand, from above."""
+    scale, stride = 34.0, 1.214                        # units a metre; metres that the recorded stride covers
+    feet = ((0.59, 0.076), (1.18, -0.071))             # right and left foot within a stride, as recorded: metres ahead, and to the right
+    d = Drawing(300)
+    corners = [(-0.56, -9.2), (-1.20, -12.0), (-1.36, -14.0), (-1.50, -15.8), (-2.10, -17.0), (-3.5, -17.45), (-5.8, -17.5), (-10.8, -17.5)]   # x, z: walker.cpp
+
+    def spline(p, t):                                  # as in tools/mesh_builder.cpp
+        return tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - e) * t * t + (3 * b - a - 3 * c + e) * t ** 3) for a, b, c, e in zip(*p))
+
+    way = [spline([corners[max(i - 1, 0)], corners[i], corners[i + 1], corners[min(i + 2, len(corners) - 1)]], k / 60) for i in range(1, len(corners) - 2) for k in range(60)]
+    along = [0.0]
+    for a, b in zip(way, way[1:]):
+        along.append(along[-1] + math.dist(a, b))
+
+    def place(metres):
+        i = min(max(next((k for k, m in enumerate(along) if m >= metres), len(along) - 1), 1), len(along) - 1)
+        t = (metres - along[i - 1]) / (along[i] - along[i - 1])
+        return tuple(a + (b - a) * t for a, b in zip(way[i - 1], way[i]))
+
+    def heading(metres):                               # of the walk: a unit vector ahead
+        a, b = place(max(metres - 0.25, 0.0)), place(min(metres + 0.25, along[-1] - 0.01))
+        length = math.dist(a, b)
+        return (b[0] - a[0]) / length, (b[1] - a[1]) / length
+
+    def foot(x, y, ahead, kind):
+        """A sole 30 cm long, drawn twice as wide as it is for the eye."""
+        side, points = (-ahead[1], ahead[0]), []
+        for k in range(20):
+            a = 2 * math.pi * k / 20
+            f, w = 0.15 * math.cos(a) * scale * 1.2, (0.060 + 0.014 * math.cos(a)) * math.sin(a) * scale * 1.2
+            points.append((x + ahead[0] * f + side[0] * w, y + ahead[1] * f + side[1] * w))
+        d.path(points, kind, True)
+
+    total = min(along[-1] - 0.3, 5.3 * stride)
+    left, bottom = 70, 262
+    d.text(left, 20, "as recorded", "strong middle")
+    d.line(left, bottom, left, bottom - total * scale, "line dash quiet")
+    ours = lambda p: (416 + (p[0] - way[0][0]) * scale, bottom + (p[1] - way[0][1]) * scale)
+    d.text(300, 20, "along our way", "strong middle")
+    d.path([ours(place(total * k / 80)) for k in range(81)], "line dash quiet")
+    marked = 4 * stride + feet[1][0]
+    for n in range(6):
+        for ahead, across in feet:
+            m = n * stride + ahead
+            if m > total:
+                continue
+            kind = "solid view" if m == marked else "solid quiet"
+            foot(left + across * scale, bottom - m * scale, (0, -1), kind)
+            x, z = place(m)
+            fx, fz = heading(m)
+            foot(*ours((x - fz * across, z + fx * across)), (fx, fz), kind)
+    d.text(left + 14, bottom - marked * scale + 5, f"{marked:.2f} m", "small view")
+    x, y = ours(place(marked))
+    d.text(x, y + 34, f"{marked:.2f} m", "small view middle")
+    d.text(left, bottom + 24, "straight ahead", "small quiet middle")
+    d.text(300, bottom + 24, "around the corner", "small quiet middle")
+    turned = math.degrees(math.atan2(-heading(marked)[0], -heading(marked)[1]))
+    FACTS["bent-way: the marked step is turned by, degrees"] = round(turned)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1717,7 +1779,7 @@ DIAGRAMS = {
     "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
-    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend,
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
     "shadow-split": shadow_split, "shadow-way": shadow_way}
 
 

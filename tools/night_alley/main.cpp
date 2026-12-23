@@ -3,7 +3,7 @@
 //   make_night_alley <dir> [<sources>]
 // <sources>: the downloaded pictures (cmake -P scripts/fetch-night-alley-sources.cmake).
 // Without it everything but the pictures is written.
-//   make_night_alley --person <files> <dir> <out> [step=0.020] [joints=150] [round=1] [walk=0]
+//   make_night_alley --person <files> <dir> <out> [step=0.018] [joints=150] [walk=0]
 // writes <out>/night_alley_person.gltf instead: the same lane, taken from <dir>, but with a person made by others,
 // whose files scripts/fetch-person.cmake has put into <files>. It takes some minutes. <out> must not be committed.
 //
@@ -192,14 +192,13 @@ int main(int argc, char** argv)
             const auto value = [&](const char* name) { const size_t n = std::string(name).size(); return word.compare(0, n, name) == 0 ? word.c_str() + n : nullptr; };
             if (const char* v = value("step=")) options.step = std::clamp(static_cast<float>(std::atof(v)), 0.008f, 0.05f);
             else if (const char* j = value("joints=")) options.coat_joints = std::clamp(std::atoi(j), 8, 170);
-            else if (const char* r = value("round=")) options.round_face = std::atoi(r) != 0;
             else if (const char* o = value("walk=")) options.only_walk = std::atoi(o) != 0;
             else if (const char* m = value("mistake=")) options.mistake = static_cast<uint32_t>(std::atoi(m));
         }
         return with_person(argv[2], argv[3], argv[4], options);
     }
     if (argc != 2 && argc != 3) {
-        std::printf("usage: make_night_alley <dir> [<sources>]\n       make_night_alley --person <files> <dir> <out> [step=0.020] [joints=150] [round=1] [walk=0]\n");
+        std::printf("usage: make_night_alley <dir> [<sources>]\n       make_night_alley --person <files> <dir> <out> [step=0.018] [joints=150] [walk=0]\n");
         return 2;
     }
     const fs::path dir = argv[1];

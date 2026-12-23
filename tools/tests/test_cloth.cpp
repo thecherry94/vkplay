@@ -115,6 +115,21 @@ Kicked kicked(uint32_t mistake = 0)
     return k;
 }
 
+// A sheet falls a metre onto a thin rod and hangs over it: how deep it gets into the rod, at worst.
+float into_a_rod()
+{
+    Cloth cloth(sheet(30, 6, 0.015f, {-0.225f, 1.05f, -0.045f}), {.weight = 1.5f, .grip = 0.8f});
+    const std::vector<Rod> rod = {{vec3(0, 0, -0.3f), vec3(0, 0, 0.3f), 0.04f, 0.04f}};
+    float deepest = 0;
+    for (int f = 0; f < 45; ++f) {
+        cloth.go_on(rod, rod, kFrame);
+        for (const vec3& p : cloth.points()) deepest = std::max(deepest, 0.04f - std::hypot(p.x, p.y));
+    }
+    float highest = -1e9f;
+    for (const vec3& p : cloth.points()) highest = std::max(highest, p.y);
+    return highest > 0.03f ? deepest : 1.0f;            // 1: it is not on the rod any more
+}
+
 // A mesh that four known joints have moved: the fit has to find a movement that puts every point where it was.
 float found_again(uint32_t mistake = 0)
 {
@@ -190,6 +205,10 @@ int main()
         const Kicked k = kicked(), wrong = kicked(327);
         expect(k.flies < 0.010f && k.trembles < 0.012f, std::format("pushed out of a ball it stays on it ({:.1f} mm above) and comes to rest ({:.1f} mm/s)", 1000 * k.flies, 1000 * k.trembles));
         expect(wrong.flies > 0.03f, std::format("a push that becomes speed (327): it flies {:.0f} mm high", 1000 * wrong.flies));
+    }
+    {
+        const float deep = into_a_rod();
+        expect(deep < 0.003f, std::format("heavy cloth that falls onto a thin rod gets {:.1f} mm into it", 1000 * deep));
     }
     {
         const float off = found_again(), wrong = found_again(324);

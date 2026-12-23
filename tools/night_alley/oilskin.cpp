@@ -167,6 +167,14 @@ ClothCut cut_coat(float step)
         }
         out.triangles.push_back(t);
     }
+    // And the grid has put the others where it met the rim, here close, there far apart, which shows as corners in the hood.
+    // So each moves towards the middle between its neighbours, along the rim.
+    std::map<uint32_t, std::vector<uint32_t>> beside;
+    for (const auto& [edge, uses] : edge_uses(out.triangles)) if (uses == 1) beside[edge.first].push_back(edge.second), beside[edge.second].push_back(edge.first);
+    for (int round = 0; round < 40; ++round) {
+        const std::vector<vec3> before = out.points;
+        for (const auto& [i, two] : beside) if (two.size() == 2) out.points[i] = onto(open_at, onto(shell, glm::mix(before[i], (before[two[0]] + before[two[1]]) * 0.5f, 0.4f)));
+    }
     return out;
 }
 // book-end: coat-cut
@@ -241,8 +249,9 @@ Chart chart_of(vec3 p)
 vec2 on_chart(Chart chart, vec3 p)
 {
     switch (chart) {
-        case Front: return body_table().look(0, p) * vec2(1, 1);
-        case Back: return body_table().look(1, p) * vec2(-1, 1);            // seen from behind
+        // Seen from outside, so that whatever is sewn on lies with its right side up: from the front his right is at the left.
+        case Front: return body_table().look(0, p) * vec2(-1, 1);
+        case Back: return body_table().look(1, p);
         case RightSleeve:
         case LeftSleeve: {
             const OnSleeve on = on_sleeve(p);
@@ -291,6 +300,7 @@ struct Tailor {
         for (uint32_t i = 0; i < coat.cut.points.size(); ++i) {
             const vec3 p = coat.cut.points[i];
             if (std::abs(p.x) < 0.055f && ((p.y > 1.76f && p.z < -0.06f) || (p.y > 1.80f && p.z < 0.03f))) coat.crown.push_back(i);
+            if (std::abs(beyond_cuff(p)) < 0.002f) coat.cuffs[p.x > 0].push_back(i);
         }
     }
 
@@ -363,7 +373,7 @@ struct Tailor {
 
     void cord(Chart c, const std::vector<vec3>& path, float radius)   // path: place in the pattern, height of its middle
     {
-        CoatPiece piece{"cord", {}, {}};
+        CoatPiece piece{"cord", {}, {}, 0};
         constexpr uint32_t kSides = 6;
         const std::vector<vec3> smooth_path = curve(path, 5);
         for (size_t k = 0; k < smooth_path.size(); ++k) {
@@ -379,7 +389,7 @@ struct Tailor {
         for (uint32_t k = 0; k + 1 < smooth_path.size(); ++k) {
             for (uint32_t i = 0; i < kSides; ++i) {
                 const uint32_t a = k * kSides + i, b = k * kSides + (i + 1) % kSides;
-                piece.indices.insert(piece.indices.end(), {a, b, b + kSides, a, b + kSides, a + kSides});
+                piece.indices.insert(piece.indices.end(), {a, b + kSides, b, a, a + kSides, b + kSides});
             }
         }
         coat.pieces.push_back(std::move(piece));
@@ -389,7 +399,7 @@ struct Tailor {
     // Rims are turned in: the cloth goes round the edge, 2.5 mm thick, and ends as a blue band inside.
     void turn_in_rims()
     {
-        CoatPiece edge{"oilskin", {}, {}}, band{"lining", {}, {}};
+        CoatPiece edge{"oilskin", {}, {}, 0}, band{"lining", {}, {}, -1};
         std::map<std::pair<uint32_t, uint32_t>, int> uses = edge_uses(coat.cut.triangles);
         std::map<uint32_t, std::vector<std::pair<Chart, vec2>>> inwards;   // of each point of a rim: which way the cloth lies, by chart
         std::map<uint32_t, std::pair<Chart, vec2>> spot;
@@ -437,7 +447,7 @@ struct Tailor {
 
     void line_hood()                   // blue inside, where one looks into it
     {
-        CoatPiece lining{"lining", {}, {}};
+        CoatPiece lining{"lining", {}, {}, -1};
         std::map<uint32_t, uint32_t> number;
         for (size_t i = 0; i < flat.size(); ++i) {
             const glm::uvec3& t = coat.cut.triangles[i];
@@ -458,7 +468,7 @@ struct Patch {
     int x, y, w, h;
     vec2 at(float u, float v) const { return vec2(static_cast<float>(x) + 3 + u * static_cast<float>(w - 6), static_cast<float>(y) + 3 + (1 - v) * static_cast<float>(h - 6)) / static_cast<float>(kPixels); }
 };
-constexpr Patch kPlacket{1970, 1090, 72, 956}, kFlaps[] = {{40, 1900, 190, 84}, {260, 1900, 190, 84}};
+constexpr Patch kPlacket{1970, 1112, 72, 934}, kFlaps[] = {{40, 1900, 190, 84}, {260, 1900, 190, 84}};
 constexpr float kPlacketWide = 0.062f, kPlacketLow = -0.462f, kPlacketHigh = 0.500f;
 constexpr vec2 kPocket(0.150f, -0.030f);                      // the middle of its flap's upper edge
 constexpr float kFlapWide = 0.178f, kFlapHigh = 0.072f, kFlapTilt = 0.10f;
@@ -477,7 +487,7 @@ Oilskin sew_oilskin(float step)
         const float* o = outline[std::lround(u * 6)];
         return vec3(o[0] * kPlacketWide, glm::mix(kPlacketLow, kPlacketHigh, v), o[1]);
     }, [&](float u, float v) { return kPlacket.at(outline[std::lround(u * 6)][0] + 0.5f, v); });
-    for (int i = 0; i < 7; ++i) tailor.snap(Front, {0.006f, glm::mix(0.455f, -0.330f, static_cast<float>(i) / 6)}, 0.0044f);
+    for (int i = 0; i < 7; ++i) tailor.snap(Front, {-0.006f, glm::mix(0.455f, -0.330f, static_cast<float>(i) / 6)}, 0.0044f);
     // Two pockets under flaps, a little askew, each with a stud.
     for (int side = 0; side < 2; ++side) {
         const float s = side ? 1.0f : -1.0f;

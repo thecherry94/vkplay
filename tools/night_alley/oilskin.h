@@ -26,10 +26,12 @@ struct CoatPiece {
     std::string material;
     std::vector<Sewn> corners;
     std::vector<uint32_t> indices;
+    int looks = 1;                     // 1: outwards, -1: inwards, 0: to all sides
 };
 struct Oilskin {
     ClothCut cut;                      // around somebody with the arms half raised, as people in files stand
     std::vector<uint32_t> crown;       // points that sit firmly on the head
+    std::array<std::vector<uint32_t>, 2> cuffs;   // the rims of the left and the right sleeve
     std::vector<CoatPiece> pieces;     // what is seen; the first is the cloth itself
 };
 // `step`: about how far its points lie apart, in metres.

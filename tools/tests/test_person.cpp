@@ -26,7 +26,7 @@ void expect(bool right, const std::string& what)
 void write(const fs::path& file, const std::string& bytes) { std::ofstream(file, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size())); }
 
 struct Words {                         // what a test may change
-    std::string arm_name = "arm", arm_at = "0.5,0,0", weight = "1", tip = "1,1,0", uv = "1";
+    std::string arm_name = "arm", cloth = "cloth", arm_at = "0.5,0,0", weight = "1", tip = "1,1,0", uv = "1";
     bool mesh = true, last_corner_held = true;
 };
 // Centre: the hips at (0, 1, 0), the arm at (0.5, 1, 0), a plank of four corners from there to x = 1. In one second the
@@ -56,7 +56,7 @@ Objects:  {
         s += " Geometry: 20, \"Geometry::plank\", \"Mesh\" {\n  Vertices: *12 { a: 0.5,0.9,0,1,0.9,0," + w.tip + ",0.5,1,0 }\n  PolygonVertexIndex: *4 { a: 0,1,2,-4 }\n  GeometryVersion: 124\n"
              "  LayerElementUV: 0 { Version: 101\n   Name: \"map\"\n   MappingInformationType: \"ByPolygonVertex\"\n   ReferenceInformationType: \"Direct\"\n   UV: *8 { a: 0,0," + w.uv + ",0,1,1,0,1 } }\n"
              "  Layer: 0 { Version: 100\n   LayerElement:  { Type: \"LayerElementUV\"\n    TypedIndex: 0 } } }\n"
-             " Model: 21, \"Model::plank\", \"Mesh\" { Version: 232 }\n Material: 22, \"Material::cloth\", \"\" { Version: 102 }\n"
+             " Model: 21, \"Model::plank\", \"Mesh\" { Version: 232 }\n Material: 22, \"Material::" + w.cloth + "\", \"\" { Version: 102 }\n"
              " Deformer: 30, \"Deformer::skin\", \"Skin\" { Version: 101 }\n";
         const std::string one = "Transform: *16 { a: 1,0,0,0,0,1,0,0,0,0,1,0,";
         s += " Deformer: 31, \"SubDeformer::a\", \"Cluster\" { Version: 100\n  Indexes: *2 { a: 0,3 }\n  Weights: *2 { a: 1,1 }\n  " + one + "0,-1,0,1 }\n  TransformLink: *16 { a: 1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,1 } }\n";
@@ -120,6 +120,8 @@ int main(int argc, char** argv)
     expect(refused({.last_corner_held = false}) && refused({.weight = "0"}), "a corner that hangs from nothing");
     expect(refused({.tip = "1e30,1,0"}) && refused({.tip = "nan,1,0"}) && refused({.uv = "1e9"}) && refused({.arm_at = "1e30,0,0"}) && refused({.arm_at = "nan,0,0"}), "useless numbers");
     expect(refused({.arm_name = "hips"}) && refused({.mesh = false}), "two joints of one name, and nothing that bends");
+    // Names become names of files and stand in ours.
+    expect(refused({.arm_name = "../arm"}) && refused({.cloth = "../cloth"}) && refused({.cloth = "c:\\cloth"}) && refused({.arm_name = std::string(300, 'a')}), "names that lead somewhere else, or do not end");
     const auto unfit = [&](const Words& w) { write(walk, fbx(w)); return !read_recording(walk, *person).has_value(); };
     expect(unfit({.arm_name = "wing", .mesh = false}) && unfit({.arm_at = "0.6,0,0", .mesh = false}) && !unfit({.mesh = false}), "a walk of somebody with other joints, or longer bones");
     expect(!read_person(dir / "nobody.fbx") && !read_tga(dir / "nothing.tga"), "files that are not there");

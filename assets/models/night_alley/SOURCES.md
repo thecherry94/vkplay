@@ -10,6 +10,23 @@ The shop window of the mender, the vending machine and three windows of houses a
 `night_alley_walker.gltf` adds somebody who walks through it, figure and walk made by
 `tools/night_alley/walker.cpp` and `raincoat.cpp`, without any recording; it shares the other two .bin files.
 
+## Somebody real, who is not in this repository
+
+A person made by others can walk there instead. Nothing of theirs is committed; `scripts/fetch-person.cmake` downloads it into the
+git-ignored `assets/downloaded/rocketbox`, checks it against `scripts/person.sha256`, and lets `make_night_alley --person` write
+`assets/downloaded/night_alley_person/night_alley_person.gltf`, which shares the files of this folder.
+
+| What | From | Licence |
+|------|------|---------|
+| Head, hands, trousers, skeleton and their pictures | "Male_Adult_03" of the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), commit `0943055` | MIT, Copyright (c) 2020 Microsoft |
+| One stride of his walk | `m_walk_neutral_01.max.fbx`, from the same library | the same |
+
+Changed by us: only what the coat leaves to be seen is used, trousers are narrower below the knee, roughness is made from their pictures of
+shine, the right arm holds an umbrella, eyes and lids move. Ours are the raincoat (`tools/night_alley/oilskin.cpp`) and how it falls
+(`tools/cloth.cpp`), the rubber boots, the umbrella and the way. The book's picture `docs/book/figures/06-person.png` shows him.
+
+## The files here
+
 Make it again (the photographs are only needed for the textures):
 
     cmake -P scripts/fetch-night-alley-sources.cmake

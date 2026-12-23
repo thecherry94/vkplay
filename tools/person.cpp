@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <memory>
+#include <string_view>
 
 using glm::mat3, glm::mat4, glm::vec2, glm::vec3;
 
@@ -68,6 +70,12 @@ std::optional<mat4> to_place(const ufbx_matrix& m)
     return place;
 }
 
+// Names go into paths and into our own files: letters, digits, spaces and a few signs, and not without end.
+bool harmless(std::string_view name)
+{
+    return name.size() <= 100 && name.find("..") == std::string_view::npos && std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) || c == ' ' || c == '_' || c == '-' || c == '.'; });
+}
+
 // The strongest four of a vertex, adding up to 1. Empty: there is none.
 std::optional<Hold> hold_of(const ufbx_skin_deformer& skin, uint32_t vertex, const std::vector<int>& joint_of)
 {
@@ -111,6 +119,7 @@ std::optional<Person> read_person(const std::filesystem::path& file)
         if (!wanted.contains(node)) continue;
         const auto place = to_place(node->node_to_world);
         if (!place) return refuse(file, "the joint '{}' has no usable place", node->name.data);
+        if (!harmless(node->name.data)) return refuse(file, "a joint has a strange name");
         if (person.joint(node->name.data) >= 0) return refuse(file, "two joints are called '{}'", node->name.data);
         const auto above = number.find(node->parent);
         number[node] = static_cast<int>(person.joints.size());
@@ -131,6 +140,7 @@ std::optional<Person> read_person(const std::filesystem::path& file)
         for (size_t f = 0; f < mesh->faces.count; ++f) {
             const uint32_t material = mesh->face_material.count ? mesh->face_material.data[f] : 0;
             const std::string name = material < mesh->materials.count ? mesh->materials.data[material]->name.data : "";
+            if (!harmless(name)) return refuse(file, "a material has a strange name");
             PersonPart& part = parts[name];
             part.material = name;
             const uint32_t triangles = ufbx_triangulate_face(corners.data(), corners.size(), mesh, mesh->faces.data[f]);

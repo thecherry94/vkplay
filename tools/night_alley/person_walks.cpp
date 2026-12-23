@@ -368,7 +368,7 @@ JointPlaces between(const Walker& w, const JointPlaces& a, const JointPlaces& b,
 }
 
 // book-begin: wear-the-coat
-// Where every point of the coat is at every key, seen from the hips.
+// Where every point of the coat is at every key, seen from the hips. Empty: it has slipped off.
 Moments wear(const Walker& w, const Oilskin& coat, const std::vector<Moment>& run_up, const std::vector<Moment>& way)
 {
     const Mannequin mannequin(w);
@@ -397,6 +397,15 @@ Moments wear(const Walker& w, const Oilskin& coat, const std::vector<Moment>& ru
     for (const Moment& m : way) {
         go_on(m.joints);
         const mat4 seen = w.person.joints[hips].bind * glm::inverse(m.joints[hips]);
+        // Is it still on? The middle of each cuff must be near the wrist.
+        for (const Side side : {Left, Right}) {
+            vec3 middle(0);
+            for (const uint32_t p : coat.cuffs[side]) middle += cloth.points()[p] / static_cast<float>(coat.cuffs[side].size());
+            if (const float away = glm::distance(middle, vec3(m.joints[w.joint(side, "Hand")][3])); away > 0.09f) {
+                std::printf("after %.1f s the %s sleeve has slipped off: its cuff is %.0f cm from the wrist\n", static_cast<double>(moments.size()) / kRate, side == Left ? "left" : "right", 100 * away);
+                return {};
+            }
+        }
         std::vector<vec3>& points = moments.emplace_back();
         for (const vec3 p : cloth.points()) points.push_back(vec3(seen * glm::vec4(p, 1)));
         if (moments.size() % 150 == 1) std::printf("  the coat at %.0f s: longest edge %.2f times as cut\n", static_cast<double>(moments.size()) / kRate, cloth.longest_stretch()), std::fflush(stdout);
@@ -425,38 +434,6 @@ PersonPart visible(const Walker& w, const PersonPart& part, Seen what)
             if (number[t[k]] == ~0u) number[t[k]] = static_cast<uint32_t>(out.mesh.vertices.size()), out.mesh.vertices.push_back(part.mesh.vertices[t[k]]), out.holds.push_back(part.holds[t[k]]);
             out.mesh.indices.push_back(number[t[k]]);
         }
-    }
-    return out;
-}
-
-// Each triangle becomes four, and the new corners move out to where the normals say the surface is round (Boubekeur and Alexa 2008).
-PersonPart rounder(const PersonPart& part)
-{
-    PersonPart out = part;
-    out.mesh.indices.clear();
-    std::map<std::pair<uint32_t, uint32_t>, uint32_t> known;
-    const auto between = [&](uint32_t a, uint32_t b) {
-        const auto [it, added] = known.try_emplace(std::minmax(a, b), static_cast<uint32_t>(out.mesh.vertices.size()));
-        if (!added) return it->second;
-        const Vertex &u = part.mesh.vertices[a], &v = part.mesh.vertices[b];
-        const vec3 flat = (u.position + v.position) * 0.5f;
-        const auto on_plane = [&](const Vertex& of) { return flat - of.normal * glm::dot(flat - of.position, of.normal); };
-        out.mesh.vertices.push_back({glm::mix(flat, (on_plane(u) + on_plane(v)) * 0.5f, 0.75f), glm::normalize(u.normal + v.normal), (u.uv + v.uv) * 0.5f});
-        std::map<int, float> sum;
-        for (const uint32_t of : {a, b}) for (int k = 0; k < 4; ++k) sum[part.holds[of].joints[k]] += 0.5f * part.holds[of].weights[k];
-        std::vector<std::pair<float, int>> best;
-        for (const auto& [joint, weight] : sum) best.push_back({weight, joint});
-        std::sort(best.rbegin(), best.rend());
-        Hold hold;
-        hold.weights = glm::vec4(0);
-        for (size_t k = 0; k < std::min<size_t>(best.size(), 4); ++k) hold.joints[static_cast<int>(k)] = best[k].second, hold.weights[static_cast<int>(k)] = best[k].first;
-        hold.weights /= hold.weights.x + hold.weights.y + hold.weights.z + hold.weights.w;
-        out.holds.push_back(hold);
-        return it->second;
-    };
-    for (size_t i = 0; i < part.mesh.indices.size(); i += 3) {
-        const uint32_t a = part.mesh.indices[i], b = part.mesh.indices[i + 1], c = part.mesh.indices[i + 2], x = between(a, b), y = between(b, c), z = between(c, a);
-        out.mesh.indices.insert(out.mesh.indices.end(), {a, x, z, x, b, y, z, y, c, x, y, z});
     }
     return out;
 }
@@ -589,6 +566,7 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
     if (options.only_walk) return soles_hold(w, way) && short_by < 0.001f;
     const Oilskin coat = sew_oilskin(options.step);
     const Moments worn = wear(w, coat, run_up, way);
+    if (worn.empty()) return false;
     const size_t rest_at = 3 * kRate;  // the coat is stored as it is after three seconds, folds and all
     const std::vector<vec3>& rest = worn[rest_at];
     const JointFit fit = fit_joints(rest, worn, options.coat_joints);
@@ -660,6 +638,13 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
         for (size_t i = 0; i < places.size(); ++i) part.mesh.vertices.push_back({places[i], cloth ? rest_normals[piece.corners[i].points.x] : vec3(0), piece.corners[i].uv});
         part.mesh.indices = piece.indices;
         if (!cloth) set_normals(part.mesh);
+        // What is sewn on outside must look outwards, a lining inwards.
+        float looks = 0;
+        for (size_t i = 0; i < part.mesh.indices.size(); i += 3) {
+            const Vertex &a = part.mesh.vertices[part.mesh.indices[i]], &b = part.mesh.vertices[part.mesh.indices[i + 1]], &c = part.mesh.vertices[part.mesh.indices[i + 2]];
+            looks += glm::dot(glm::cross(b.position - a.position, c.position - a.position), rest_normals[piece.corners[part.mesh.indices[i]].points.x]);
+        }
+        if (looks * static_cast<float>(piece.looks) < 0) { std::printf("a piece of '%s' is sewn on the wrong way round\n", piece.material.c_str()); return false; }
         parts.push_back(std::move(part));
     }
     file.bent_node("raincoat", file.bent_mesh("raincoat", parts), skeleton);
@@ -687,7 +672,6 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
     file.bent_node("legs", file.bent_mesh("legs", parts), skeleton);
     face = visible(w, face, Seen::Face);
     const PersonPart hands = visible(w, body, Seen::Hands);
-    if (options.round_face) face = rounder(face);
     file.bent_node("head", file.bent_mesh("head", {{"skin", face.mesh, face.holds}, {"suit", hands.mesh, hands.holds}}), skeleton);
 
     // ---- The umbrella in the right hand.

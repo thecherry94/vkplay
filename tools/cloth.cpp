@@ -119,8 +119,9 @@ void Cloth::go_on(const std::vector<Rod>& from, const std::vector<Rod>& to, floa
             const vec3 d = at[b] - at[a];
             const float length = glm::length(d), sum = light[a] + light[b];
             if (length >= stuff.thick || length < 1e-9f || sum == 0) continue;
-            const float deep = std::min(stuff.thick - length, stuff.mistake == 327 ? 1.0f : kComesOut * h);
-            const vec3 out = d / length, slide = (at[b] - before[b]) - (at[a] - before[a]), along = slide - out * glm::dot(slide, out);
+            const vec3 out = d / length, slide = (at[b] - before[b]) - (at[a] - before[a]);
+            const float deep = std::min(stuff.thick - length, stuff.mistake == 327 ? 1.0f : std::max(-glm::dot(slide, out), 0.0f) + kComesOut * h);
+            const vec3 along = slide - out * glm::dot(slide, out);
             const vec3 by = out * deep - along * std::min(1.0f, stuff.grip * deep / std::max(glm::length(along), 1e-9f));
             at[a] -= light[a] / sum * by, at[b] += light[b] / sum * by;
             // Layers do not bounce off each other: they part no faster than they came.
@@ -138,10 +139,11 @@ void Cloth::go_on(const std::vector<Rod>& from, const std::vector<Rod>& to, floa
             const float away = glm::length(d), all = glm::mix(r0.radius_a, r0.radius_b, t) + 0.5f * stuff.thick - away;
             if (all <= 0 || away < 1e-9f) continue;
             const vec3 out = d / away, body = glm::mix(a, b, t) - glm::mix(glm::mix(r0.a, r1.a, t0), glm::mix(r0.b, r1.b, t0), t);
-            // As far as the body has moved towards it, and gently for what is left: pushed out at once, the edges around it
-            // would be stretched and throw the cloth away.
-            const float deep = std::min(all, stuff.mistake == 327 ? 1.0f : std::max(glm::dot(body, out), 0.0f) + kComesOut * h);
-            const vec3 slide = p - before[touch.point] - (stuff.mistake == 322 ? vec3(0) : body), along = slide - out * glm::dot(slide, out);
+            const vec3 slide = p - before[touch.point] - (stuff.mistake == 322 ? vec3(0) : body);
+            // What has moved into it in this step goes back at once. What was inside before comes out gently: otherwise the
+            // edges around it would be stretched and throw the cloth away.
+            const float deep = std::min(all, stuff.mistake == 327 ? 1.0f : std::max(-glm::dot(slide, out), 0.0f) + kComesOut * h);
+            const vec3 along = slide - out * glm::dot(slide, out);
             at[touch.point] += out * deep - along * std::min(1.0f, stuff.grip * deep / std::max(glm::length(along), 1e-9f));
             // Where it was pushed out it goes on as fast as the body, not faster: what is moved here must not become speed.
             const float faster = glm::dot(at[touch.point] - before[touch.point] - body, out);
