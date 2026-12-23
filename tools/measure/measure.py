@@ -58,6 +58,7 @@ VIEWS = {
     "street": (WALKER, "0.1,1.15,4.9,0,-4", "move:0,0,-0.012", ["time=2"]),
     "shop": (WALKER, "-1.0,1.5,-2.9,-42,1", "turn:0.3", ["time=2"]),                # many lamps, glazed tiles
     "bar": (WALKER, "0.75,1.45,0.2,48,-14", "", ["time=7", "time=-1@1"]),           # somebody walks by, as in `shadow`
+    "passer": (WALKER, "0.1,1.15,4.9,0,-4", "", ["time=7", "time=-1@1"]),           # the same walk from the end of the lane
     "wind": (EMPTY, "0.1,1.15,4.9,0,-4", "", []),                                   # the clock runs: lanterns sway
     "pool": (COURT, "0,0.75,3.3,0,-24", "move:0.02,0,0", ["exposure=1.4"]),
     "gallery": (COURT, "-4.3,1.6,-3.7,-125,-4", "turn:0.4", ["exposure=1.5"]),      # walls lit by small lamps
