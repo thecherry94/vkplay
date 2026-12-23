@@ -150,8 +150,9 @@ in_container() {
     elif ! "$engine" info --format '{{.SecurityOptions}}' | grep -q rootless; then
         options+=(--user "$(id -u):$(id -g)")  # rootless docker: its root is you already
     fi
-    # The drivers' caches of compiled shaders end up in here.
-    options+=(-e HOME=/vkplay/build/linux-home)
+    # The drivers' caches of compiled shaders end up in here. NVIDIA's keeps none
+    # in a container unless it is told where: 20 seconds at each start instead of 3.
+    options+=(-e HOME=/vkplay/build/linux-home -e __GL_SHADER_DISK_CACHE_PATH=/vkplay/build/linux-home)
     # shellcheck disable=SC2086  # several words on purpose
     "$engine" run "${options[@]}" ${gpu_options[@]+"${gpu_options[@]}"} ${screen_options[@]+"${screen_options[@]}"} \
         ${VKPLAY_OPTIONS:-} "$image" "$@" 9>&-   # 9 is the lock below; nothing that stays behind may keep it
