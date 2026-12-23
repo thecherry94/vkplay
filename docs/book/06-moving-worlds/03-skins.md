@@ -148,6 +148,17 @@ are forgotten (`skins_cpu_frames_162`).
 | 163 | trees are not refitted: rays see the first pose | `skins_gpu_rays_break_163` |
 | 164 | boxes stay as they were loaded | `skin` |
 | 165 | triangles in one piece are used as they were loaded | `path_cpu_skins_break_165` |
+| 166 | one list of joints for all frames | `frames_in_flight`, `skins_gpu_flight_late_break_166` |
+
+**Two frames at once.** While the GPU draws one frame, the CPU already writes the joints of the next. Each
+frame therefore has a list of its own. If they shared one, it would go wrong only now and then: the skins are the
+first thing the GPU does in a frame, so it has mostly read the list before it is overwritten. Two tests make "now and
+then" into "always". `frames_in_flight` needs no GPU: it replaces the Vulkan functions with some that only write down what
+they are asked to do, and looks at which list each frame is told to read and who waits for whom. And with `--late`
+the program sends a frame to the GPU only when the next one is recorded. The picture must be the same to the
+last bit.
+
+{{code: src/scenes/model/skin_tests.cmake#in-flight}}
 
 On the RTX 2000 Ada the compute pass, builds, refits, rays and path traced pictures passed all their
 tests in the first run, with validation and in this order; DLSS and Ray Reconstruction passed later that
@@ -183,6 +194,11 @@ drawn.
 
 **Asking the same skin thirty thousand times.** The joints were marked once for every node with a skin. 30 000 nodes that
 share a skin with 60 000 joints took 4.4 seconds to load, and now 0.04, because each skin is asked once.
+
+**Nobody had looked at two frames at once.** The same reader put `joints[0]` where `joints[slot]` belongs, and
+in a second try left out the wait before the vertices are written. All tests passed both times. The first idea,
+to draw a scene once as usual and once with a pause after every frame, would have found the wrong list only
+if the GPU happened to be slow. Now `frames_in_flight` fails for both.
 
 **The second figure would have been bent twice.** If only one object uses a mesh, its vertices can be
 used up; if there are two, each needs a copy. The first version made the copy for the second

@@ -97,6 +97,38 @@ vkplay_run_test(skins_gpu_sum CODE 0 ARGS ${skin_sum} --set time=1.3 --screensho
 vkplay_run_test(skins_gpu_sum_later CODE 0 ARGS ${skin_sum} --set time=0.4 --set time=1.3@3 --set refits=1 --screenshot ${TEST_OUT}/skins_gpu_sum_later.png)
 moving_same(skins_gpu_sum_later skins_gpu_sum 0)
 
+# book-begin: in-flight
+# Two frames in flight: the CPU writes the next one while the GPU draws this one.
+# --late sends each frame only when the next is recorded, so if they shared any
+# memory, every frame would show it. The picture must stay the same to the last
+# bit. `again` is the same run twice: if that differs already, the machine does
+# not repeat itself and the others say nothing. 166: one list of joints for all
+# frames; it reads the right kind of numbers, only those of the next frame.
+# What the skins wait for on the GPU is checked without one: frames_in_flight.
+set(skin_flight ${skin_scene} --size 640x360 --frames 12 --set renderer=2 --set upscaler=1)
+foreach(case "usual;0" "again;0" "late;0;--late" "late_break_166;166;--late")
+    list(POP_FRONT case name mistake)
+    vkplay_run_test(skins_gpu_flight_${name} CODE 0 ARGS ${skin_flight} ${case} --set break=${mistake} --screenshot ${TEST_OUT}/skins_gpu_flight_${name}.png)
+    if(NOT name STREQUAL "usual")
+        moving_same(skins_gpu_flight_${name} skins_gpu_flight_usual ${mistake})
+    endif()
+endforeach()
+# And everything at once that writes something in every frame: a walker, lamps
+# that sway, steam, fog, bloom, an eye that adapts; and the reference.
+set(lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
+set(lane_flight --model ${lane}/night_alley_walker.gltf --environment ${lane}/night_sky.hdr --validate --camera 0.1,1.15,4.9,0,-4 --size 640x360
+    --set sun_strength=0 --set exposure=1.3 --set steam=1 --set fog=0.02 --set bloom=0.05 --set auto_exposure=1)
+foreach(renderer 1 2)
+    foreach(case "usual" "late;--late")
+        list(POP_FRONT case name)
+        set(name lane_gpu_flight_${renderer}_${name})
+        vkplay_run_test(${name} CODE 0 ARGS ${lane_flight} ${case} --frames 8 --set renderer=${renderer} --set samples=8 --screenshot ${TEST_OUT}/${name}.png)
+        set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+    endforeach()
+    moving_same(lane_gpu_flight_${renderer}_late lane_gpu_flight_${renderer}_usual 0)
+endforeach()
+# book-end: in-flight
+
 if(VKPLAY_DLSS)
     foreach(upscaler 2 3)
         set(name skins_gpu_dlss)
@@ -116,7 +148,7 @@ set_tests_properties(skins_gpu_selftest PROPERTIES RUN_SERIAL ON)
 # Never before everything that can be checked without a GPU has been found right.
 get_property(tests DIRECTORY PROPERTY TESTS)
 foreach(test ${tests})
-    if(test MATCHES "^(skins_gpu_|path_gpu_skins)" AND NOT test MATCHES "(_content|_same_picture|_as_posed)$")
+    if(test MATCHES "^(skins_gpu_|path_gpu_skins|lane_gpu_flight)" AND NOT test MATCHES "(_content|_same_picture|_as_posed)$")
         set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
     endif()
 endforeach()

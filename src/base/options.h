@@ -18,6 +18,7 @@ struct Options {
     uint32_t frames = 3;            // rendered before a screenshot, or measured by a benchmark (then 300)
     std::string screenshot_path;    // empty = not screenshot mode
     uint32_t record = 0;            // --record: a numbered picture of each of the last n frames
+    bool late = false;              // --late: a test, see headless_run
     std::string benchmark_path;     // JSON file; empty = not benchmark mode
     uint32_t pace_frames = 0;       // --pace: frames to time in a real window with a moving camera; 0 = no
     std::string trace_path;         // --trace: CSV of what the controls delivered in each frame

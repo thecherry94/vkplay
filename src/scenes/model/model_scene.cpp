@@ -172,7 +172,8 @@ private:
             return *this == other;
         }
     };
-    bool make_effect_images(Gpu& gpu);
+    bool make_bloom_images(Gpu& gpu) { return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_); }
+    bool make_fog_images(Gpu& gpu) { return fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, fog_); }
     Upscaling wanted_upscaling() const;
     UpscalerKind upscaler() const { return kind_; }
     VkExtent2D render_size() const { return hdr_.extent; }
@@ -546,14 +547,9 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .format = kHdrFormat,
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
-           make_effect_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
+           make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
            realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
-}
-
-bool ModelScene::make_effect_images(Gpu& gpu)
-{
-    return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_) && fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, fog_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -651,6 +647,7 @@ constexpr int kBreakJitterInMotion = 41, kBreakIgnoreCut = 43, kBreakRaysNotJitt
               kBreakDenoiserIgnoresCut = 66;
 constexpr int kBreakOldStructure = 100;     // rays meet things where they were a frame ago
 constexpr int kBreakDrawOrder = 170;        // still parts with holes drawn after what moves
+constexpr int kBreakFogBeginsAnew = 172;    // whenever the bloom comes or goes
 constexpr int kBreakNoRefit = 163;          // and bent ones as they were in the first frame. Structures stay valid, only old
 
 ModelScene::Upscaling ModelScene::wanted_upscaling() const
@@ -704,8 +701,12 @@ bool ModelScene::prepare_upscaling(const SceneFrame& output)
     if (const Upscaling wanted = wanted_upscaling(); wanted != asked_) {
         vkDeviceWaitIdle(gpu_->device);
         if (images_ready_ && wanted.only_effects_differ(asked_)) {
+            // The fog remembers earlier frames. The bloom coming or going is
+            // no reason to forget them.
+            const Upscaling had = asked_;
             asked_ = wanted;
-            images_ready_ = make_effect_images(*gpu_);
+            if (wanted.glow != had.glow) images_ready_ = make_bloom_images(*gpu_);
+            if (wanted.fog != had.fog || break_ == kBreakFogBeginsAnew) images_ready_ = make_fog_images(*gpu_) && images_ready_;
         } else {
             resize(*gpu_, output.extent);
         }

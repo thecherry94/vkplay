@@ -356,7 +356,7 @@ bool run_headless(App& app)
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
-    });
+    }, app.options.late);
     return ok && save(frames - 1) && !app.failed;
 }
 

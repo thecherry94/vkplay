@@ -50,6 +50,8 @@ The windowless loop:
 
 {{code: src/base/headless.cpp#headless-run}}
 
+(`late` is for a test, which [Skins](../06-moving-worlds/03-skins.md) explains.)
+
 ## Checking it
 
 `screenshot_is_not_vsynced` renders 1200 frames and must finish within

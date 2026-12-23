@@ -263,6 +263,7 @@ All 24 tests of the fog pass on the RTX 2000 Ada.
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
 | 171 | light that has changed is remembered | 94 % of the old light in the first frame, instead of none |
+| 172 | the fog begins anew when the bloom comes or goes | `change_fog_beside_bloom_172` |
 
 ## What went wrong
 
@@ -311,6 +312,11 @@ restart them in every frame, or the air would never be calm. So the memory gets 
 frames is about n − 1 frames old, and in that time the light may change by 5 %. A sun that takes a
 day around the sky, sixty times faster than ours, leaves all of the memory. One that is dragged
 about in the panel leaves none.
+
+**Touch the bloom, and the fog flickers.** Images for the bloom and the fog exist only while they are needed. One function
+made both of them, so switching on the glow of the lens threw away the fog's memory too, and one noisy
+frame followed. A review found it by reading. Now each is made only when it is asked for or goes away itself
+(`change_fog_beside_bloom`; mistake 172 brings the old behaviour back).
 
 ## Further reading
 
