@@ -19,13 +19,28 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 ## 1. Repairs, small
 | | What one will see | Part, note | Gate |
 |---|---|---|---|
-| 1.1 | **the shelved light cache comes back**: shorter paths, more speed | light, 3: divide by a number without the view. On the CPU first, then its first run on a card | Sponza within 0.5 % instead of 1.4 %; at least 1 ms saved |
+| 1.1 | **the shelved light cache comes back**: shorter paths, more speed | light, 3: divide by a number without the view, or do not divide at all, as Cyberpunk's cache does. On the CPU first, then its first run on a card | Sponza within 0.5 % instead of 1.4 %; at least 1 ms saved |
 | 1.2 | water **drips from awnings and roofs**; streets **dry** after the rain | air, 5 (drying: Wicked Engine, MIT) | none for dripping; two numbers for the scene, no more |
 | 1.3 | steam that does not flicker while one walks | air, 1 (a): light keeps its direction | error while walking under 8 % (12 today) |
 | 1.4 | **light of moving lamps** on time, with our denoiser | light, 7 (Epic, idea) | under 8 frames behind (16 today) |
 | 1.5 | **joints between bricks** stay dark, with our denoiser | light, 4 (idea of NRD; maths: BakingLab, MIT) | half of the lost contrast back; swim + 5 % at most |
 
+1.1 goes first: every finished path tracer whose makers have told how it works follows one or two bounces and reads the rest from such a cache (007 First Light: 24.2 to
+8.3 ms on their card). Cyberpunk 2077's is built like ours: 4 % of the paths fill it, two surfaces longer than the others, and end in it. Two refinements after that: a cell that also holds
+the start of the ray is not read (007), and a path ends when the noise it has gathered asks for it, not always at the same surface (Dittebrandt 2025, ch. 7).
+
 1.4 and 1.5 both change `denoise.slang`, as the shadows do: one after the other, and after the shadows are merged.
+
+### Smaller still: a few lines each, from the library
+Each is one number or one line behind a switch, with a measurement. Sources: the catalogue in [library.md](../research/library.md).
+| | What | Why | Gate |
+|---|---|---|---|
+| a | `swim` judged over 60 frames, each speed weighted by what the eye sees (castleCSF) | today it compares neighbouring frames of short clips: patches that crawl slowly are hardly counted, and those the eye sees best. **Before the next change to the denoiser**, since every gate above uses it | the order of our known settings, old against new measure, beside each other |
+| b | running means rounded up or down by chance instead of to the nearest step (Croci 2022) | a calm pixel that started 5 % off stays about 1 % off for ever (calculated) | that per cent gone in `denoiser_on_cpu`, no more noise |
+| c | drops fall as fast as their size says: drizzle 2 m/s, heavy rain 8 (Stull 2017) | light rain is only thinner today, it does not look lighter | the look |
+| d | fog dims the lamps on surfaces, and gives back the light that arrives through it (Sun 2005); both or neither | surfaces are lit as if the air were clear | the reference, once it has fog |
+| e | the narrow glow of real droplets (Jendersie and d'Eon 2023) beside our 0.6 | halos round lamps; seen from the side real fog is far darker | the look; ours may stay right for haze |
+| f | `compare` also looks at how all regions differ, not only the worst (Jung 2020) | an error that is small everywhere passes today | finds a deliberate error of 0.5 % that passes now; the reference against itself does not fail |
 
 ## 2. One store of light in the air
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
@@ -47,6 +62,10 @@ Time of day from small tables (Hillaire, MIT), then clouds painted into the sky 
 ## Trials, on the CPU, whenever there is time
 - **ORCA** (light, 5): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.
 - **More paths where there is no past** (light, 6). Dropped below 25 % less error in the first 8 frames behind the walker.
+- **Leaves without holes for bounce rays**: each triangle shrunk by its mean opacity and taken as solid (Leblanc and Conte 2025: 60 % of the time). For the RTX 3080, where
+  micromaps cost time. Dropped if the reference shows more than 1 % of light too much or too little.
+- **Lamps in real units** (Lagarde and de Rousiers 2014; a measured street in Gran Turismo 7, 2025): one number says how many cd/m² our 1 is. First only a table of our lamps
+  beside real ones; large flat signs look too bright by it. A chapter for the book either way, and the base for HDR output, for which our present curve does not serve.
 - **Glints** (light, 8): only after the flat stones, and only if wet ground is calm by then.
 
 ## Decided against, so that nobody looks again
