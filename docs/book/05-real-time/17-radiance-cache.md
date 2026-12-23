@@ -195,9 +195,9 @@ out: two pictures with the table and two without give two differences for
 each block, and their product is on average the square of what they have in
 common. What stays wrong in a block however long one waits is 2.3 % of its
 light in the lane and 3.2 % in Sponza (the square root of the mean square;
-chance allows anything from 0 to 3.9 and 4.7 %). For the court we took four times as many
-samples: 1.7 % (1.3 to 2.1). The court as a whole is then 0.24 % (0.07)
-too dark, so a small error is real there, and not chance.
+chance allows anything from 0 to 3.9 and 4.7 %). For the court we took four
+times as many samples: 1.7 % (1.3 to 2.1) in the frames 24 to 88, and at most
+1.1 % in the frames 200 to 264.
 
 **What the table cannot know.** Looking into Sponza's dark aisle the picture as
 a whole is right, but the underside of an arch is 10 % too dark (1.4), and
@@ -212,11 +212,17 @@ of 2.7 rays. A limit of 0.85 costs 4.1 rays and gains nothing more. We left it
 at 0.4: `cache_roughness` is the setting to turn if one ever sees the
 difference.
 
-**What waiting changes.** An empty table knows light of a few bounces only, and
-each frame adds more. The table above rests on the frames 24 to 40. In the test
-room 0.07 % (0.02) are missing after 25 frames, and nothing (+0.01 %, 0.02)
-after 100. That the error does not grow matters as well: the table reads
-itself, and an error that passed from cell to cell would add up.
+**Does it get worse with time?** The table reads itself: the paths that fill it
+end in it. Whatever error passed from cell to cell that way would add up. It
+does not. In the test room 0.07 % (0.02) are missing after 25 frames, when light
+of many bounces is still arriving, and nothing (+0.01 %, 0.02) after 100. In the
+court it is 0.24 % (0.07) in the frames 24 to 88 and 0.25 % (0.06) in the frames
+200 to 264. One reason is that no cell ever takes light from its neighbours. Whoever
+wants to calm the table by averaging neighbours should do so when reading: done
+when writing, each frame spreads the error of the one before a little further.
+
+GAP: these 0.25 % are four times what chance allows, so they are real, and we do
+not know where they come from.
 
 **A furnace.** If every surface reflects all light and the sky is equally
 bright everywhere, nothing can be seen: all is as bright as the sky. The right
