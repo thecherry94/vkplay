@@ -1,13 +1,16 @@
 # Does a change leave alone what it should not touch? Renders a dozen pictures on
 # the CPU, with the shaders of two builds, and compares them bit for bit:
-#   cmake -DBASE=<checkout before the change> [-DSCENES=<regex>] -P scripts/same-pictures.cmake
-# Both checkouts need a release build of path_on_cpu and realtime_on_cpu. The
+#   cmake -DBASE=<checkout before the change> [-DSCENES=<regex>] [-DBUILD=<folder>] -P scripts/same-pictures.cmake
+# Both checkouts need path_on_cpu and realtime_on_cpu in build/release, or in BUILD. The
 # models are those of BASE, so that changed scenes do not count. No GPU needed; a few minutes.
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR} DIRECTORY)
 if(NOT BASE)
     message(FATAL_ERROR "usage: cmake -DBASE=<checkout before the change> -P scripts/same-pictures.cmake")
 endif()
 get_filename_component(BASE ${BASE} ABSOLUTE)
+if(NOT BUILD)
+    set(BUILD build/release)
+endif()
 set(models ${BASE}/assets/models)
 set(out ${root}/build/same-pictures)
 file(REMOVE_RECURSE ${out})
@@ -24,7 +27,7 @@ function(same name program model pose)
         if(build STREQUAL "before")
             set(checkout ${BASE})
         endif()
-        find_program(tool_${program}_${build} ${program}_on_cpu PATHS ${checkout}/build/release NO_DEFAULT_PATH REQUIRED)
+        find_program(tool_${program}_${build} ${program}_on_cpu PATHS ${checkout}/${BUILD} NO_DEFAULT_PATH REQUIRED)
         set(file ${out}/${name}_${build}.pfm)
         if(program STREQUAL "path")
             set(arguments ${models}/${model} ${pose} ${file} --size 160x96 ${ARGN})
