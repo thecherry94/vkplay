@@ -205,6 +205,30 @@ foreach(mistake 0 71)
 endforeach()
 set_tests_properties(realtime_cpu_puddles_71 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
 
+# Lamps in a puddle, softened by looks aside. Two questions, because each can be
+# had at the cost of the other: is the picture calm, and is it as soft as the
+# water is rough? Measured on 2026-12-23: swim 1.29, and 2.18 if a look reads
+# one pixel only (177). The mean of 48 pictures is 2.6 from what 64 such
+# looks give, and 3.4 if the looks reach back over the middle (178).
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(night_lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
+    foreach(case looks:177:64 0:0:16 177:177:16 178:178:16)
+        string(REPLACE ":" ";" case ${case})
+        list(POP_FRONT case name mistake looks)
+        add_test(NAME realtime_cpu_glow_${name} COMMAND realtime_on_cpu ${night_lane}/night_alley_walker.gltf 0.05,0.34,3.35,9.7,-15
+            --size 96x64 --fov 9 --frames 28 --noise 24 --environment ${night_lane}/night_sky.hdr --set sun_strength=0 --set exposure=1.3 --set time=2
+            --set break=${mistake} --set rt_mirror_blur=${looks} --mean ${TEST_OUT}/realtime_cpu_glow_${name}.pfm --swim-at-most 1.65)
+        set_tests_properties(realtime_cpu_glow_${name} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP realtime_cpu_glow)
+    endforeach()
+    set_tests_properties(realtime_cpu_glow_177 PROPERTIES PASS_REGULAR_EXPRESSION "picture RESTLESS")
+    foreach(mistake 0 178)
+        add_test(NAME realtime_cpu_glow_${mistake}_is_soft COMMAND compare_light ${TEST_OUT}/realtime_cpu_glow_${mistake}.pfm
+            ${TEST_OUT}/realtime_cpu_glow_looks.pfm --exposure 1.3 --at-most 3 --mean-within 0.01)
+        set_tests_properties(realtime_cpu_glow_${mistake}_is_soft PROPERTIES FIXTURES_REQUIRED realtime_cpu_glow)
+    endforeach()
+    set_tests_properties(realtime_cpu_glow_178_is_soft PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+endif()
+
 # ---- The renderer ------------------------------------------------------------
 set(realtime_room --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --validate --set renderer=2)
 set(realtime_room_pose 0,1.5,3.5,0,0)
