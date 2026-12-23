@@ -12,6 +12,10 @@ a film of today's picture and one without the fault (the reference, or perfect l
 that save time without changing the picture; those go first. Rows that must pass it before anybody starts: 1.3, 1.4, 1.5, 1.6, all of "Calmer or truer" in 1b, and of our own faults the mirror images on curved
 things and the filter's guess of the noise. Already seen by somebody, or wrong at a glance: light that crawls over walls, the pool that is a mosaic (to be looked at once more, in motion).
 
+**NVIDIA's denoiser is the standard, ours rests** (Philipp, 2026-12-23). So these rest as well, with everything found out about them: 1.4 and 1.5; in 1b the soft edges of sun shadows, the filter's guess of the
+noise, the arithmetic in `denoise.slang`, and calmer light as an end in itself; in 1c gathering before filtering, old rays traced again, neighbours by likeness. Rows about light itself stay if they
+save time or show something with Ray Reconstruction. Every gate that says `swim` or `seen` now means: with `upscaler=3`.
+
 ## 0. Being built (2026-12-23)
 | What | Taken from | Gate |
 |---|---|---|

@@ -52,6 +52,9 @@ Philipp likes to work.
 - **DLSS** "as soon as possible and when it makes sense". Before or
   alongside our own denoiser, not after it. It stays optional: other GPUs
   and builds without the SDK must work.
+- **NVIDIA's denoiser is the standard** (2026-12-23, after a blind test: "Yes, use NVIDIA's"). `upscaler=3`, Ray Reconstruction, is what the
+  picture is tuned for and judged with. Our own denoiser and TAA stay as the fallback, must go on working, and rest otherwise: no work on
+  their calm or sharpness until Philipp takes them up again (then as a small network of our own, see the plan).
 - **Performance: "60 FPS is the minimum we aim for. More is better."**
   This replaces the older target of 30 path-traced, measured at 1920x1080
   output on the RTX 2000 Ada with upscaling allowed.
