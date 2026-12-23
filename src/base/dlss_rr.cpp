@@ -59,12 +59,7 @@ std::unique_ptr<RayReconstruction> dlss_rr_create(Gpu&, std::string& why_not, bo
     return nullptr;
 }
 
-std::vector<std::string> dlss_rr_instance_extensions()
-{
-    return {};
-}
-
-std::vector<std::string> dlss_rr_device_extensions(VkInstance, VkPhysicalDevice)
+std::vector<std::string> dlss_rr_device_extensions(VkPhysicalDevice)
 {
     return {};
 }
@@ -252,14 +247,9 @@ std::unique_ptr<RayReconstruction> dlss_rr_create(Gpu& gpu, std::string& why_not
     return rr;
 }
 
-std::vector<std::string> dlss_rr_instance_extensions()
+std::vector<std::string> dlss_rr_device_extensions(VkPhysicalDevice device)
 {
-    return ngx_instance_extensions(kRayReconstruction);
-}
-
-std::vector<std::string> dlss_rr_device_extensions(VkInstance instance, VkPhysicalDevice device)
-{
-    return ngx_device_extensions(kRayReconstruction, instance, device);
+    return ngx_device_extensions(kRayReconstruction, device);
 }
 
 #endif

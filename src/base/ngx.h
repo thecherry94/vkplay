@@ -56,8 +56,7 @@ private:
 
 // For gpu_create, without what Vulkan 1.4 rules out. Empty when the library
 // is not there or the GPU is not NVIDIA's.
-std::vector<std::string> ngx_instance_extensions(const NgxFeature& feature);
-std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkInstance instance, VkPhysicalDevice device);
+std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkPhysicalDevice device);
 
 std::string ngx_result_text(NVSDK_NGX_Result result);
 NVSDK_NGX_PerfQuality_Value ngx_quality(UpscalerQuality quality);

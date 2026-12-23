@@ -197,6 +197,13 @@ vkplay_run_test(screenshot_is_not_vsynced CODE 0
     ARGS --scene triangle --size 640x360 --frames 1200 --screenshot ${TEST_OUT}/no_vsync.png)
 set_tests_properties(screenshot_is_not_vsynced PROPERTIES TIMEOUT 10 RUN_SERIAL ON)
 
+# A program that does not want DLSS leaves NVIDIA's library alone (base/ngx.cpp).
+if(WIN32 AND VKPLAY_DLSS)
+    add_test(NAME gpu_wakes_no_updater COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_SOURCE_DIR}/tests/no_updater.ps1
+        $<TARGET_FILE:vkplay> ${TEST_OUT}/no_updater)
+    set_tests_properties(gpu_wakes_no_updater PROPERTIES RUN_SERIAL ON TIMEOUT 120 ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1)
+endif()
+
 # --record: the numbered pictures are those that shorter runs would end with.
 set(record_scene --scene shapes --size 320x180 --path orbit:2 --screenshot)
 vkplay_run_test(record CODE 0 ARGS ${record_scene} ${TEST_OUT}/record.png --frames 4 --record 2)

@@ -5,6 +5,7 @@
 #include "base/log.h"
 #include "base/platform.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <string_view>
@@ -189,6 +190,18 @@ bool NgxSession::start(std::string& why_not, bool verbose)
         }
     }
 
+    uint32_t count = 0;
+    VkExtensionProperties* asked = nullptr;
+    if (NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements(gpu_.instance, gpu_.physical, &about, &count, &asked) ==
+            NVSDK_NGX_Result_Success && asked) {
+        const std::vector<std::string> enabled = ngx_device_extensions(feature_, gpu_.physical);
+        for (const std::string& name : usable_names(asked, count)) {
+            if (std::ranges::find(enabled, name) != enabled.end()) continue;
+            why_not = std::format("this version of {} needs {}, which is missing in ngx_device_extensions", feature_.library, name);
+            return false;
+        }
+    }
+
     if (g_users > 0 && g_device != gpu_.device) {
         why_not = "NGX is already in use on another device";
         return false;
@@ -279,38 +292,20 @@ VkExtent2D NgxSession::render_size(VkExtent2D output, UpscalerQuality quality)
     return {width, height};
 }
 
-std::vector<std::string> ngx_instance_extensions(const NgxFeature& feature)
-{
-    // Without the library the feature will not be there, so nothing is asked for.
-    if (!library_present(feature)) return {};
-    const NVSDK_NGX_FeatureDiscoveryInfo about = discovery(feature);
-    uint32_t count = 0;
-    VkExtensionProperties* extensions = nullptr;
-    if (NVSDK_NGX_VULKAN_GetFeatureInstanceExtensionRequirements(&about, &count, &extensions) !=
-            NVSDK_NGX_Result_Success ||
-        !extensions) {
-        return {};   // everything NGX is known to ask of the instance is part of Vulkan 1.1
-    }
-    return usable_names(extensions, count);
-}
-
-std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkInstance instance, VkPhysicalDevice device)
+// book-begin: ngx-extensions
+// What the pinned library needs of the device; of the instance it needs
+// nothing beyond Vulkan 1.1. NGX could be asked, but whoever asks wakes
+// NVIDIA's updater: five programs for each feature, at every start, whether
+// DLSS is wanted or not. They may outlive ours, and once 5000 of them ate all
+// memory during a night of tests. NgxSession::start, which wakes it anyway,
+// asks whether this list is still right.
+std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkPhysicalDevice device)
 {
     VkPhysicalDeviceProperties properties = {};
     vkGetPhysicalDeviceProperties(device, &properties);
     if (properties.vendorID != kNvidia || !library_present(feature)) return {};
-
-    const ValidationOrigin origin("NGX requirements");
-    const NVSDK_NGX_FeatureDiscoveryInfo about = discovery(feature);
-    uint32_t count = 0;
-    VkExtensionProperties* extensions = nullptr;
-    if (NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements(instance, device, &about, &count,
-                                                               &extensions) == NVSDK_NGX_Result_Success &&
-        extensions && count > 0) {
-        return usable_names(extensions, count);
-    }
-    // The names contained in the NGX library 310.9.16, less the one ruled out above.
     return {"VK_NVX_binary_import", "VK_NVX_image_view_handle", "VK_KHR_push_descriptor"};
 }
+// book-end: ngx-extensions
 
 #endif

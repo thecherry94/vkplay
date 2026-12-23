@@ -56,6 +56,13 @@ Derivation of the signs: comment `signs` in `src/base/dlss.cpp`.
 - **No online updates.** `NVSDK_NGX_UpdateFeature` is never called: results
   should not change under our image tests. The driver has its own override
   settings, which can still replace the model [I].
+  All the same the driver starts `nvngx_update.exe` whenever anybody asks NGX
+  anything, five for each feature, and no switch for that is known (others ask
+  the same in NVIDIA's forum, topic 312497, without an answer). Usually they end
+  at once. In the night of 2026-12-23 they hung for more than an hour each: after
+  500 starts in a row, 5000 of them held 138 GB, and a shader then lost the
+  device because the driver found no memory for it. So NGX is asked nothing
+  unless DLSS is wanted (`ngx_device_extensions`, test `gpu_wakes_no_updater`).
 - **Project ID.** Without an application number from NVIDIA one uses a GUID of
   one's own with engine type CUSTOM [G 5.2.1].
 - **Files.** NGX demands a writable folder and may fail silently without
