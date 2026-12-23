@@ -89,7 +89,7 @@ scripts/dev.sh shell [command]       # everything that needs no card: ctest -R _
 **On Linux** Claude Code runs on the computer itself, not in the container; the programs run
 only in the container. Paths are relative to the project (`/vkplay` in there), pictures go to
 the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`: it hands the
-card to one program at a time, reads the kernel's log every five seconds and ends the run at the first
+card to one program at a time, first come, first served, reads the kernel's log every five seconds and ends the run at the first
 fault (`NVRM: Xid`). After such a message stop and find the cause. Never start a container with
 the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
 
@@ -201,7 +201,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   porous, smoother, with stones or drops on it, the same in all renderers, and nothing about it changes with time. What rays
   meet after a bounce gets the mean of it (`rain_on_later`), at a third of the cost. Materials say
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
-  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). Mistakes 210-216. Tests: `wet_*`.
+  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
+  lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
@@ -468,6 +469,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
+| `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
 | `src/base/shaders/wet.slang` | What rain makes of a surface; where it is wet comes from `rain_map.*` (height, distance to the edge of a roof, distance to a kerb) |
 | `tools/run/`, `tools/films/showreel.py` | One program on the card at a time, all tests in two commands; the film of our scenes |
 | `src/base/ui.*` | Dear ImGui: setup, the base panel, drawing over the scene |

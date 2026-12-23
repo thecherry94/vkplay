@@ -13,7 +13,7 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 | Shadows of moving things on time (`changed-light`) | our own trial; Zeng and others 2021 for following shadows | a third of the change missing after 15 frames, 0.25 ms |
 | Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | a fifth left after 15 frames instead of a third |
 | Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
-| No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | swim no more than dry ground + 5 % |
+| No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
 | Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | no part switched on that costs time |
 | The light cache, step 1.1, on the processor only (`light-cache`) | our shelved branch; Cyberpunk 2077 (idea) | as in 1.1; the card comes after the merges |
 | Better yardsticks, a and f of "Smaller still" (`yardsticks`) | castleCSF; Jung 2020 | they order what we know correctly, or go |
