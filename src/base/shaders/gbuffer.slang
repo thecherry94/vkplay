@@ -74,6 +74,10 @@ public GBufferTargets gbuffer_pack(Surface s, float3 geometric_normal, float occ
     return o;
 }
 
+// The one image that tells a pass for smooth surfaces to leave a pixel alone.
+// Where nothing is drawn it says anything: load_surface knows better.
+public float roughness_at(uint2 pixel) { return rough_occlusion_image.Load(int3(int2(pixel), 0)).x; }
+
 // book-begin: load-surface
 // From the camera through the centre of a pixel. Not a unit vector: it
 // advances by 1 along the viewing direction.
