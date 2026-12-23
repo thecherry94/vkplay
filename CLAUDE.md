@@ -6,6 +6,11 @@ of Cyberpunk 2077, Crimson Desert", rendering capabilities first. We climb
 there from a triangle, one step at a time, in plain Vulkan. Mostly built
 by Claude; Philipp steers.
 
+On 2026-12-23 Philipp raised it: "We want a super high quality engine that might surpass the
+state-of-the-art at some point", "a complete custom rendering and ultimately game engine [...]
+capable of producing photorealistic real time graphics". And on research: "we are digging for
+gold here", so the best practices of today, nothing obsolete.
+
 ## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
