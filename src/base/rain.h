@@ -57,10 +57,23 @@ struct RingsFrame {
     ViewRays view;                          // at output size, without jitter
     ViewRays drawn;                         // as the G-buffer was drawn
     RainData rain;
-    VkDeviceAddress kept = 0;               // 8 bytes for each pixel of the output
+    VkDeviceAddress work = 0, tiles = 0, kept = 0;  // see RingsMemory
     uint32_t distance_in_x = 0;             // where the image of distances has them: in x, otherwise in w
     uint32_t unused = 0;
 };
+
+// What the passes for rings tell each other, in one buffer: how many tiles of
+// 8 x 8 pixels have rings (also for vkCmdDispatchIndirect), which ones, and
+// what their pixels will show.
+struct RingsMemory {
+    VkDeviceSize tiles = 16, kept = 0, size = 0;    // where it begins, in bytes
+};
+constexpr glm::uvec4 kNoRingsYet = {64, 0, 1, 0};
+constexpr RingsMemory rings_memory(VkExtent2D output)
+{
+    const VkDeviceSize count = VkDeviceSize{(output.width + 7) / 8} * ((output.height + 7) / 8);
+    return {.tiles = 16, .kept = 16 + 16 * count, .size = 16 + 16 * count + 512 * count};
+}
 
 struct RainPass {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
@@ -73,9 +86,9 @@ struct RainPass {
     RainPast past;
     VkDescriptorSetLayout rings_set_layout = VK_NULL_HANDLE;
     VkPipelineLayout rings_layout = VK_NULL_HANDLE;
-    VkPipeline rings_look = VK_NULL_HANDLE, rings_put = VK_NULL_HANDLE;
+    VkPipeline rings_tiles = VK_NULL_HANDLE, rings_look = VK_NULL_HANDLE, rings_put = VK_NULL_HANDLE;
     GpuBuffer ring_frames[kFramesInFlight]; // RingsFrame
-    GpuBuffer kept;                         // made when it is first needed
+    GpuBuffer rings;                        // RingsMemory; made when it is first needed
 };
 bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out);
 // For a model; before the first frame with rain. False: no memory, and no rain.

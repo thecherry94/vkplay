@@ -107,6 +107,12 @@ puddle 6 % of the looks into rings find nothing. The denoiser's grain in the pud
 light. And where nobody knows the distance, without mirrors or with the rasterizer, rings
 are a matter of the surface as in the reference.
 
+**Only where a ring is.** Most of a picture is dry, and most water is level at any moment. So a first small
+pass looks at tiles of 8×8 pixels: is there water, and which drops around have a ring that touches it? It writes
+the answer down, one bit for each drop. The two passes that do the work are dispatched
+**indirectly**: the GPU itself has counted how many tiles there are to do, and reads the number from a buffer. At 1920×1080 a ring touches
+12 % of the tiles down the lane, and 26 % in the puddle close by. There a pixel asks only the drops of its tile.
+
 **What it leaves out.** Nothing gets wet or dries. Drops do not splash, and do not run down
 walls and glass. Mirrors show no falling rain, and neither does the reference path tracer, which has only
 the rings.
@@ -125,9 +131,13 @@ the rings.
 
 {{code: src/base/shaders/rain_rings.slang#rings}}
 
+{{code: src/base/shaders/rings_after.slang#rings-tiles}}
+
 {{code: src/base/shaders/rings_after.slang#rings-shift}}
 
 {{code: src/base/shaders/rings_after.slang#rings-look}}
+
+{{code: src/base/rain.cpp#draw-rings}}
 
 `--set rain=1` is heavy rain, less is less; there is a slider in the panel. `streaks=0` leaves
 out what falls, `rings=0` the rings. `rings=2` makes them a matter of the surfaces in real time as well, as they
@@ -160,7 +170,16 @@ Reconstruction, in ms:
 | every pixel walks | 0.875 | 0.067 | |
 | one walk per direction | 0.235, 0.236 | 0.067 | 15.64, 15.68 |
 
-The pass "rings" took 0.40 to 0.43 ms in its first version, with either denoiser. GAP: the time of the present one.
+The pass "rings", with Ray Reconstruction, two runs each:
+
+| ms | down the lane | puddle close by, nearly all water |
+|---|---|---|
+| everything asked for every pixel | 0.40, 0.43 | |
+| dry pixels leave, each drop asked once | 0.32, 0.33 | 0.65, 0.66 |
+| only tiles that a ring touches | 0.17, 0.17 | 0.32, 0.32 |
+
+With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
+the computer was doing at the time. Compare only what was measured in turns.
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
 moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are
@@ -184,7 +203,8 @@ A truth with one point per pixel is 20.1 off in the lane, so little is left to g
 
 `rain_rings_on_cpu` has a pond before an endless wall whose colours are a formula, so that it is known
 exactly what each ring must show: 0.007 off where rings change the light by 0.178. An island
-in that pond stays as it is, and no ring shows it.
+in that pond stays as it is, and no ring shows it. The same holds if the G-buffer is smaller than the picture, as
+it is with an upscaler.
 
 **Do they trail, are they calm?** Nothing in this pass remembers anything. A film with spreading rings ends
 with the same picture as one with the clock held at its last moment (`rings_cpu_leave_no_trail`). On
@@ -221,6 +241,7 @@ another one, so some unrest comes with it.
 | 206 | rings in the surface are softened by neighbours who look elsewhere | error 3.9 instead of 2.2 |
 | 207 | rings shift the picture the wrong way | 0.27 instead of 0.007 off |
 | 208 | rings show what stands beside the puddle | the island is seen in them |
+| 209 | a tile asks only the square it lies in, not how far rings reach | 10 747 pixels stay level where a ring should be |
 
 ## What went wrong
 
@@ -258,6 +279,12 @@ is to know about the surface of every pixel, twice, though most of a picture is 
 a pixel of water it asked the twelve drops around anew. Now one image says at once that a pixel is not smooth, and the
 twelve drops are asked once, for four looks side by side.
 
+**Two grids.** With an upscaler the picture has more pixels than the G-buffer. A ring asked the G-buffer whether
+there is water at the place it had found, and then fetched the light from the nearest pixel of the picture. At
+1280×720 to 1920×1080 the middle of that pixel can lie on dry ground already. In the test's pond 70 pixels
+of rings showed the bright island. The test on the CPU had not seen it, because there both grids were the same.
+Now the question is asked at the middle of the pixel from which the light comes.
+
 **Noise that hid.** To [measure noise](04-denoising.md#checking-it) we calculate a film twice with
 different random numbers. We did so for the rings, and found puddles calm. But
 that same step with the 16 neighbours took its random numbers from the frame alone. They were the same in
@@ -282,6 +309,14 @@ the settings of a sum over many frames, which look at another point of every pix
 up to half a pixel beside the picture: an error of 13 instead of under 10 at the rim of a pool, and nothing
 wrong with the pool. If many tests fail at once and all of them share a yardstick, look
 at the yardstick first.
+
+**It never rained on the other GPU.** All 1451 tests were green, and on the laptop's second GPU, Intel's, the
+program crashed at every start, rain or no rain. All pipelines are made at the start, and Intel's
+compiler could not digest one of them: a shader that kept a pointer to the first row of its
+direction and counted on from there. Asking for `rows[first + i]` instead is the same arithmetic, and runs. We
+do not know the exact rule, since other shaders count with pointers and are fine. So the guard is
+not a rule but a try: `gpu_every` starts every GPU of the machine and lets it rain. Green tests say
+something about the machine that they ran on, and about no other.
 
 ## Further reading
 

@@ -155,6 +155,16 @@ were 12 % too bright. Now the cells fill the cone, and it is less than 1 %.
 nothing at first. In evenly lit air fog and steam are equally bright, and then it makes no
 difference which is in front. The test now has fog in the shade before steam in the sun.
 
+**Black steam on the other GPU.** On Intel's GPU the steam was black in the very first picture, and a frame
+late in all others. Two steps work on its light: many rays are written down, then their mean is taken. The
+second did not see what the first had just written, only what was there from the frame before. Between them was a
+barrier, and by the specification it named the right things: writes to storage, then reads from it. The
+validation had no objection. With "any memory access" instead, at the same place, the first picture is as bright
+as NVIDIA's (143.8 and 143.9 of 255 in the plume, 106.7 before). It looks like a gap in the driver for shaders that
+trace rays. All our compute passes share one function for this, so the wider barrier is there now. On NVIDIA it costs
+nothing that we could measure (13.9 to 14.2 ms per frame, before and after). The test that found it asks for
+the same picture bit for bit after a cut as after a start.
+
 ## Further reading
 
 - Ken Perlin, *An Image Synthesizer*, SIGGRAPH 1985: where noise as a building

@@ -156,7 +156,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
-        if (after) cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, rain_.data(s.rain, clock, s.paths.mistake));
+        if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         if (s.streaks) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, rain_.data(s.rain, clock, s.paths.mistake));
     }
 
@@ -193,6 +193,7 @@ public:
     CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
+    uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
 
 private:
     bool moves() const { return !objects_.moving.objects.empty(); }
@@ -585,6 +586,9 @@ int main(int argc, char** argv)
                 renderer.dropped.load(), renderer.cut_off.load(), CpuImage::faults.load(), mean.r, mean.g, mean.b);
     std::printf("%.3f rays per pixel and frame, %zu lights\n", static_cast<double>(renderer.rays) / (static_cast<double>(extent.width) * extent.height * frames),
                 lights.lights.size());
+    if (renderer.ring_tiles > 0) {
+        std::printf("rings touch %u of %u tiles of 8x8 pixels\n", renderer.ring_tiles, (extent.width + 7) / 8 * ((extent.height + 7) / 8));
+    }
     if (noise.changes > 0) {
         std::printf("noise: pixels %.3f, flicker %.3f, swim %.3f\n", std::sqrt(noise.pixels / noise.pictures), std::sqrt(noise.flicker / noise.changes),
                     std::sqrt(noise.swim / noise.changes));
