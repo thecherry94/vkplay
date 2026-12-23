@@ -23,10 +23,10 @@
 <path class="line view" d="M46 40.6L50.8 40.6L55.6 40.6L60.4 40.6L65.2 40.6L70 40.6L74.8 40.6L79.6 40.6L84.4 40.6L89.2 40.6L94 40.6L98.8 41.3L103.6 43.8L108.4 48.6L113.2 55.8L118 65.2L122.8 76L127.6 87.3L132.4 97.9L137.2 107.2L142 115.3L146.8 122.4L151.6 128.6L156.4 134.1L161.2 138.8L166 143L170.8 146.6L175.6 149.8L180.4 152.6L185.2 155.1L190 157.2L194.8 158.4L199.6 157.5L204.4 154.1L209.2 148.2L214 139.9L218.8 130.1L223.6 119.6L228.4 109.7L233.2 101.1L238 93.5L242.8 86.9L247.6 81.1L252.4 76.1L257.2 71.6L262 67.8L266.8 64.4L271.6 61.4L276.4 58.8L281.2 56.5L286 54.5L290.8 52.8L295.6 51.3L300.4 49.9L305.2 48.8L310 47.8L314.8 46.9L319.6 46.1L324.4 45.4L329.2 44.8L334 44.3L338.8 43.8L343.6 43.4L348.4 43.1L353.2 42.8L358 42.5L362.8 42.3L367.6 42.1L372.4 41.9L377.2 41.7L382 41.6L386.8 41.5L391.6 41.4L396.4 41.3L401.2 41.2L406 41.1L410.8 41L415.6 41L420.4 40.9L425.2 40.9L430 40.9"/>
 <path class="line dash normal" d="M46 34.8L430 34.8"/>
 <text class="small normal" x="50.8" y="29.8">without the shadow: nothing changes</text>
-<text class="small light" x="295.6" y="99.1">all light in one</text>
-<text class="small light" x="295.6" y="115.1">mean of 24 frames</text>
-<text class="small view" x="295.6" y="151.7">only the share of</text>
-<text class="small view" x="295.6" y="167.7">the shadow, of 8</text>
+<text class="small light" x="295.6" y="121">all light in one</text>
+<text class="small light" x="295.6" y="137">mean of 24 frames</text>
+<text class="small view" x="295.6" y="179.5">only the share of</text>
+<text class="small view" x="295.6" y="195.5">the shadow, of 8</text>
 <text class="small" x="50.8" y="169.2">as it is</text>
 <text class="small quiet end" x="430" y="258">frames</text>
 <text class="small quiet" x="46" y="14">light at one place</text>
