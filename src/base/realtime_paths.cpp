@@ -230,6 +230,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                                       scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
     if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
     if (s.mirrors && scene.moves && out.mirror_came.image) features |= kMirrorsMove;
+    if (scene.rain.wet > 0.0f) features |= kWetInShader;
     const TracePipelines trace = trace_pipelines(gpu, paths, features);
 
     RealtimeFrame data = {

@@ -103,7 +103,8 @@ int main(int argc, char** argv)
             float u = unit(random), v = unit(random);
             if (u + v > 1) u = 1 - u, v = 1 - v;
             const glm::vec3 d = glm::normalize(glm::vec3(both(random), both(random), both(random)) + glm::vec3(0, 0, 1e-3f));
-            asked.push_back({glm::vec4(d, 1), {u, v}, n, static_cast<uint32_t>(random() % triangles), random() % 2, {}});
+            asked.push_back({glm::vec4(d, 1), {u, v}, n, static_cast<uint32_t>(random() % triangles),
+                             static_cast<uint32_t>(random() % 2), {}});
         }
         const auto add = [](Worst& to, const Worst& w) {
             to = {std::max(to.position, w.position), std::max(to.geometric, w.geometric), std::max(to.normal, w.normal),

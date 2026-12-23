@@ -8,15 +8,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # All executables next to each other; compiled shaders go to shaders/ there.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
-# Vulkan headers come from the SDK. We never link vulkan-1.lib: volk loads
-# the functions at run time.
-find_package(Vulkan REQUIRED)
+# Vulkan headers and slangc come from the installed SDK on Windows and are
+# downloaded on Linux, at the same versions. We never link the Vulkan library:
+# volk loads the functions at run time.
+if(WIN32)
+    find_package(Vulkan REQUIRED)
+else()
+    include(cmake/LinuxInputs.cmake)
+endif()
 
 # ---- Third-party code, pinned -------------------------------------------
 include(FetchContent)
 
 set(VOLK_PULL_IN_VULKAN OFF CACHE BOOL "" FORCE)
-set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_WIN32_KHR CACHE STRING "" FORCE)
+if(WIN32)
+    set(VOLK_STATIC_DEFINES VK_USE_PLATFORM_WIN32_KHR CACHE STRING "" FORCE)
+endif()
 FetchContent_Declare(volk
     GIT_REPOSITORY https://github.com/zeux/volk.git
     GIT_TAG vulkan-sdk-1.4.370.0   # keep in step with the installed Vulkan SDK
@@ -106,12 +113,24 @@ add_library(imgui STATIC
 target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
 target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK VK_NO_PROTOTYPES)
 target_link_libraries(imgui PUBLIC volk glfw)
+if(NOT WIN32)
+    target_compile_definitions(imgui PRIVATE GLFW_INCLUDE_NONE)   # or GLFW asks for OpenGL's header
+endif()
 
 # ---- Shared build helpers --------------------------------------------------
 add_library(vkplay_warnings INTERFACE)
-target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
-target_compile_definitions(vkplay_warnings INTERFACE
-    _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+if(MSVC)
+    target_compile_options(vkplay_warnings INTERFACE /W4 /permissive- /utf-8)
+    target_compile_definitions(vkplay_warnings INTERFACE
+        _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    # Not -Wextra: it objects to `condition ? SOME_BIT : 0` and to structs of
+    # which only some members are named, both everywhere in Vulkan code. Unused
+    # functions: tests share helpers in headers, and none uses all of them.
+    target_compile_options(vkplay_warnings INTERFACE -Wall -Wunused-parameter -Wno-unused-function)
+    # An index past the end stops a debug build, as with MSVC's library.
+    target_compile_definitions(vkplay_warnings INTERFACE $<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>)
+endif()
 
 # Compressed textures are kept here, so that only the first start with a model
 # compresses them. Outside the preset's folder: debug and release share them.
@@ -249,6 +268,15 @@ endforeach()
 add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/benchmark_compare
     -P ${CMAKE_SOURCE_DIR}/tests/benchmark_compare_test.cmake)
 
+# scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
+add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
+    -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
+
+# scripts/dev.sh on computers that nobody here has.
+if(UNIX)
+    add_test(NAME dev_sh_finds_the_gpu COMMAND bash ${CMAKE_SOURCE_DIR}/tests/dev_sh_test.sh ${TEST_OUT})
+endif()
+
 # Visible window that resizes, minimises, restores and closes itself.
 vkplay_run_test(selftest CODE 0 ARGS --scene shapes --validate --selftest)
 set_tests_properties(selftest PROPERTIES RUN_SERIAL ON)   # a visible window, one at a time
@@ -287,7 +315,8 @@ if(Python3_Interpreter_FOUND)
     # What starts all these tests, one program on the graphics card at a time.
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
-    set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 60)
+    # They take seconds, but over a minute where a container reads them from a Windows folder.
+    set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 300)
     # The measuring script, on pictures with known answers. It reads PNG files with Pillow.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PIL" RESULT_VARIABLE without_pillow OUTPUT_QUIET ERROR_QUIET)
     if(without_pillow)
@@ -295,7 +324,7 @@ if(Python3_Interpreter_FOUND)
     else()
         add_test(NAME measure_selftest
             COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/measure.py selftest --out ${TEST_OUT}/measure)
-        set_tests_properties(measure_selftest PROPERTIES TIMEOUT 60)
+        set_tests_properties(measure_selftest PROPERTIES TIMEOUT 300)
     endif()
 else()
     message(STATUS "no Python 3.9 or newer: the tests book_converter, book_builds and test_runner are left out")

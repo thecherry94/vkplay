@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<rect class="wash view" x="150" y="92" width="290" height="94"/>
+<path class="line view" d="M150 92L440 92"/>
+<path class="line view" d="M150 92L150 186"/>
+<rect class="wash" x="0" y="186" width="440" height="50"/>
+<path class="line" d="M0 186L440 186"/>
+<path class="line light" d="M6.3 89.3L70 180.3"/>
+<path class="solid light" d="M74 186L67.6 182L72.4 178.6Z"/>
+<path class="line light" d="M74 186L38.4 170.1"/>
+<path class="solid light" d="M32 167.3L39.6 167.5L37.2 172.8Z"/>
+<path class="line light" d="M74 186L46.9 157.9"/>
+<path class="solid light" d="M42 152.9L49 155.9L44.8 160Z"/>
+<path class="line light" d="M74 186L59.4 149.8"/>
+<path class="solid light" d="M56.8 143.3L62.1 148.7L56.7 150.9Z"/>
+<path class="line light" d="M74 186L74 147"/>
+<path class="solid light" d="M74 140L76.9 147L71.1 147Z"/>
+<path class="line light" d="M74 186L88.6 149.8"/>
+<path class="solid light" d="M91.2 143.3L91.3 150.9L85.9 148.7Z"/>
+<path class="line light" d="M74 186L101.1 157.9"/>
+<path class="solid light" d="M106 152.9L103.2 160L99 155.9Z"/>
+<path class="line light" d="M74 186L109.6 170.1"/>
+<path class="solid light" d="M116 167.3L110.8 172.8L108.4 167.5Z"/>
+<path class="line light" d="M182.9 34.7L219.1 86.3"/>
+<path class="solid light" d="M223.1 92L216.6 88L221.5 84.6Z"/>
+<path class="line light" d="M223.1 92L268 186"/>
+<path class="line thin light" d="M268 186L230 92"/>
+<path class="line light" d="M230 92L213.6 63.4"/>
+<path class="solid light" d="M210.1 57.3L216.1 61.9L211 64.9Z"/>
+<path class="line thin light" d="M268 186L268 92"/>
+<path class="line light" d="M268 92L268 59"/>
+<path class="solid light" d="M268 52L270.9 59L265.1 59Z"/>
+<path class="line thin light" d="M268 186L306 92"/>
+<path class="line light" d="M306 92L322.4 63.4"/>
+<path class="solid light" d="M325.9 57.3L325 64.9L319.9 61.9Z"/>
+<path class="line thin light" d="M268 186L358.8 92"/>
+<path class="line light" d="M358.8 92L389.3 79.4"/>
+<path class="solid light" d="M395.7 76.7L390.4 82.1L388.1 76.7Z"/>
+<path class="line thin light" d="M268 186L418.4 92"/>
+<path class="line light" d="M418.4 92L432.1 100.5"/>
+<path class="solid light" d="M438 104.2L430.5 103L433.6 98Z"/>
+<path class="line thin light" d="M268 186L440 109.4"/>
+<text class="strong" x="8" y="20">dry</text>
+<text class="strong" x="158" y="20">wet</text>
+<text class="small view" x="156" y="108">water</text>
+<text class="small" x="8" y="218">all of it is seen</text>
+<text class="small end" x="434" y="218">beyond 49 degrees it goes down again</text>
+</svg>

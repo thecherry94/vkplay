@@ -1,0 +1,227 @@
+# Wet things
+
+## Why
+
+It [pours](13-rain.md) in the lane, and nothing is wet. The puddles have rings, drops fall past the
+lamps, and between them lies dry asphalt, stands a dry bicycle, sits a dry cat. Nobody could say
+at once what is wrong, but everybody sees that something is.
+
+{{figure: figures/05-wet-lane.png}}
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf --camera 0.1,1.15,4.9,0,-4
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set rain=1 --set time=5
+
+## The idea
+
+Three questions, and one place in the code for each.
+
+*How wet is a point?* The map of the [rain](13-rain.md) says where drops arrive. What faces up
+gets wet, walls only at their foot and in streaks, and under a roof it is dry, with a soft border.
+
+*What does water do to a material?* It makes it darker, and it makes it smoother.
+
+*What stands on it?* Drops on paint and plastic, stones that stick out of the water on asphalt.
+
+All of it happens where a renderer reads a surface: the rasterizer, and every ray at every bounce. So
+the wet street is wet in the puddle that mirrors it, too, and the reference path tracer shows the same
+lane. Nothing of it changes with time, so no denoiser has to follow anything.
+
+## The details
+
+**Why wet things are darker.** The light that comes back out of a stone has been scattered in all directions. Below
+a film of water it does not get out so easily: beyond 49 degrees the surface of the water mirrors all of it,
+and of the rest a little.
+
+{{diagram: diagrams/wet-film.svg}}
+
+Summed over all directions, p = 0.472 of the light is sent down again. There it meets the stone a second time,
+loses a part to it again, and comes back, and so on. If the stone returns a share a of the light, then after all these
+turns
+
+    wet = a · (1 − p) / (1 − p · a)
+
+gets out. Dark asphalt with a = 0.05 keeps 54 % of its brightness, plaster with 0.5 keeps 69 %. That is also why wet
+colours are richer: in brick, green and blue are the dark channels and lose more than red. No number here was
+chosen. It follows from how much water bends light, 1.33. (Ångström found the effect in 1925; Lekner
+and Dorf worked it out in 1988.)
+
+**Only what is porous.** Paint, glaze and glass have such a boundary already when they are dry. Water on
+top of them changes little. So a material must say how much water gets into it, its **porosity**. glTF has no word for
+that. Games guess it from the roughness, and we tried: but red brick in our lane has a roughness of 0.36, enamel
+0.38. So our own files say it, as `"extras": {"porosity": 0.9}`, and only for files that do not is it guessed.
+
+**How deep under the roof?** Rain does not end at the edge of an awning like a curtain. Gusts carry it in, the
+further the higher the roof is, by about 12 cm for each metre. To find out how close the edge is, one could ask the
+map at dozens of places around. Instead the map knows it: each square has a second number, how far it is to the next
+square where rain gets clearly lower. Four squares are read, and the border is soft. A slow noise shifts it,
+so that it is not as straight as the awning.
+
+**Water gathers.** Level ground is not equally wet. A slow noise makes patches of a few decimetres, damp here and running
+there. Close to puddles there is more, and the shader knows that they are close from the coarse
+[mip levels](../01-interactive-core/06-textures-and-mipmaps.md) of the roughness: in there, a puddle has already
+blurred into its surroundings. And there is more at the foot of a kerb. That is the third number of a square.
+
+**Stones and drops.** Both are something round on a surface. Space is divided into cells of a few
+millimetres, and in each floats a ball, somewhere, of some size. Where a ball cuts the surface there is a disc, and
+that is the drop, or the top of a stone. It needs no texture coordinates and has no seams, works on a floor as on a
+handlebar, and costs one look at one cell. How much of the surface the discs cover is known as well:
+as large a share as the balls fill of space. (Delesse found that in 1847, for minerals in cut rock.) The grid of cells stands
+askew, so that no wall runs along it.
+
+**Where a drop stays.** On what moves, a drop must stay where it is. So each surface has a *home*, in which cells are
+counted: the world for what stands still, the space of its object for what moves in one piece, and the texture
+coordinates for what a [skin](../06-moving-worlds/03-skins.md) bends. Where those are missing, there are no single drops.
+
+**Finer than a pixel.** At three metres a pixel is 3 mm wide, and drops are 4 to 14. Drawn all the same they would
+sparkle with every step of the camera. So they fade into the roughness when they get finer than a pixel, or finer than
+the [cone](02-faster-paths.md) of a ray. But which roughness? The flat paint between the drops still makes a sharp highlight, only
+there is less of it. We take the roughness whose highlight is as bright in its middle as both together. From near and far it
+is the same to 1 %.
+
+**After a bounce** nobody sees single drops, stones or patches. What counts there is how much light comes back. So what a path of
+the real-time renderer meets after its first surface is wet *on average*: one look at the map instead of four, and
+the mean of the noise instead of the noise. Only in a [mirror](08-mirrors.md) one does look, and the reference always looks
+closely.
+
+**What it leaves out.** Nothing gets wet or dries as time passes. Drops do not run. What stands below a roof that
+moves, like somebody below an umbrella, is as wet as without it.
+
+## In our code
+
+{{code: src/base/shaders/wet.slang#wetness}}
+
+{{code: src/base/shaders/wet.slang#wetted}}
+
+{{code: src/base/shaders/wet.slang#round}}
+
+{{code: src/base/shaders/wet.slang#wetted-on-average}}
+
+{{code: src/base/rain_map.cpp#shelter}}
+
+With `rain` everything is wet that rain reaches; `wet=0` to `1` sets it alone, also without rain. A material's
+`extras` may have `porosity` (0 to 1) and `grain`, the size in metres of the stones that stick out of water; for the lane's
+asphalt 0.008. `tools/model_file.h` writes them.
+
+The path tracers have a variant of their shader for wet scenes, made when it is first needed. The one for dry
+scenes stays as it was.
+
+## Checking it
+
+{{figure: figures/05-wet-crates.png}}
+
+    realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.1,1.15,4.9,-33,-9 --fov 34 --size 960x540
+        --frames 12 --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0
+        --set light_regions=1 --set rt_light_candidates=4 --set time=3
+    above: --set rain=0     below: --set rain=1
+
+`wet_on_cpu` asks the shader for single places:
+
+| What | Result |
+|------|--------|
+| colours of wet things, against the light followed bounce by bounce | 0.00002 off |
+| 25 cm under the edge of a roof 3 m high, and of one 1 m high | 0.61 and 0.06 of the wetness outside; 2 m under it none |
+| a wall: at its foot, and above | 1.00, and 0.27 in streaks |
+| drops cover, on floors and slopes | 0.215 of the surface, as calculated |
+| a highlight on drops from afar, compared with close by | 0.99 times as bright; on stones 1.00 to 1.05 |
+| the same drop on a thing in two poses, one of them mirrored | the same normal |
+| places far outside the map, or that are no numbers | nothing is read beside the map |
+
+In a test yard the reference path tracer and its [fast version](02-faster-paths.md) are 0.11 of 255 apart, and the mean
+light of the real-time paths, which are wet on average after a bounce, is off by 0.38 %. With `wet=0` rain leaves the picture as it is, bit for bit.
+
+**Does the lane get darker?** The street, as a mean of 48 frames without a filter, before drops had their final size:
+
+| | dry | wet | |
+|---|---|---|---|
+| whole picture | 0.0246 | 0.0247 | |
+| far down the street, seen flat | 0.0721 | 0.0800 | +11 % |
+| asphalt before the camera | 0.0142 | 0.0134 | −6 % |
+| brick wall | 0.0071 | 0.0066 | −7 % |
+
+So as much light comes back as before. It only comes from elsewhere: less from the stones, more from the
+lamps, mirrored in the water between them.
+
+**What it costs.** The lane with somebody who walks, on the RTX 2000 Ada, 1920×1080 from 1280×720 with Ray
+Reconstruction, median of three runs, in ms:
+
+| | G-buffer | guides | paths | whole frame |
+|---|---|---|---|---|
+| rain, but nothing wet | 0.45 | 0.72 | 6.65 | 16.14 |
+| everything looked at closely | 0.58 | 0.69 | 7.80 | 17.0 |
+| wet on average after a bounce | 0.59 | 0.72 | 6.90 | 16.49 |
+
+So wet things cost 0.35 ms of the frame. We had hoped for 0.25.
+
+With our own denoiser and upscaler (1280×720 to 1920×1080), before and after the same change:
+
+| | G-buffer | paths | denoiser | whole frame |
+|---|---|---|---|---|
+| rain, but nothing wet | 0.38 | 7.48 | 3.30 | 14.27 |
+| everything looked at closely | | 8.84 | | 15.3 |
+| wet on average after a bounce | 0.51 | 8.13 | 3.40 | 15.19 |
+
+The paths take 0.65 ms longer here, not 0.25. That is probably the [mirrors](08-mirrors.md): only our own denoiser looks through them, and what is
+seen there is still looked at closely. It has not been measured apart (`rt_mirrors=0` would tell).
+
+Dry scenes give the same pictures as before, bit for bit, with every renderer. Their paths have a shader without any of this.
+The rasterizer only has a branch more: 0.72 ms instead of 0.69 in the dyer's court, where 0.03 ms is also what two runs differ by.
+
+    python tools/measure/wet.py
+
+GAP: whether it is calm. Glossy ground is hard for a denoiser, and drops as fine as a pixel may sparkle when the camera moves. The still
+pictures from the card look right, but a still picture cannot show that. The films and their truth take an hour or more and have not been made:
+
+    python tools/measure/wet.py film truth
+    python tools/measure/wet.py --report
+
+They cover the lane, the street between the puddles, the shop and the crates, wet and not, with both denoisers. Besides swim
+and flicker look at the last column, the pixels that change most: sparkling shows there first. If it does, drops
+have to fade earlier, in the two `smoothstep` of `wetted`.
+
+**Mistakes made on purpose**, each caught:
+
+| `break=` | Mistake | How it shows |
+|---|---|---|
+| 210 | light that the water sends down is lost | colours up to 0.47 off |
+| 211 | metal and paint soak water up, too | 0.16 |
+| 212 | roofs keep nothing dry | 2 m under a roof it is wet |
+| 213 | drops stay behind when a thing moves | normals 0.18 apart |
+| 214 | drops finer than a pixel are drawn all the same | from afar a fifth of the surface is tilted, instead of nothing |
+| 215 | only what the camera sees is wet, not what light meets later | mean light 1.05 % off |
+| 216 | walls are as wet as the ground | over 0.9 where 0.27 is right |
+
+## What went wrong
+
+**A lacquered floor.** The first wet street shone like a gymnasium. The film had filled the bumps, we thought, and filled fewer
+of them; it still shone. The bumps were never there: the lane's asphalt has 5 mm between two texels, and its normal map leans
+by 0.044 on average. When it is dry nobody notices, because its roughness stands in for the stones. The film took the
+roughness away, and nothing was left. Now the stones are put back, but only where there is water between them.
+
+**Drops like dust.** The first drops were as large as real ones, 4 to 9 mm. In a picture of the bicycle they looked like
+noise. As with the [streaks](13-rain.md), more than the truth is needed: there is now a second, larger size.
+
+**One drop as large as a sleeve.** On what bends, the cells are counted in texture coordinates. A reviewer asked what
+happens to a skin without any. All of it lies in one cell then: in the test, 608 of 4000 places tilted together like a single drop.
+Where texture coordinates are missing or stand still there are only drops as roughness now.
+
+**A shortcut that was wrong by a metre.** How far it is to the edge of the roof was first handed on from square to square:
+each asks its neighbours what they know. That is quick, and the lane looked right. Only a comparison with asking all squares
+showed it: 7 cm off on average, over a metre in places. A neighbour under a higher roof knows where rain gets lower than *its*
+roof, and that need not be lower than mine. Now all squares within reach are asked, the closest first.
+
+**A millisecond for what nobody sees.** The first version looked at every surface that any path met as closely as at the
+one before the camera: four squares of the map, 24 random corners of the noise, stones, drops, one more look into a texture. The paths took
+1.1 ms longer, four times what we wanted to spend on all of it, and the lane fell below 60 frames per second. Now it is a quarter of a
+millisecond, for the same light: 0.06 % less in the lane.
+
+**A test that changed nothing.** Mistake 215 made no difference at all, to the last digit. The mistake was fine; the
+program that was asked had been built before it was written.
+
+## Further reading
+
+- Anders Ångström, *The Albedo of Various Surfaces of Ground*, Geografiska Annaler, 1925: the formula above
+- John Lekner and Michael Dorf, *Why some things are darker when wet*, Applied Optics, 1988
+- Henrik Wann Jensen, Justin Legakis and Julie Dorsey, *Rendering of Wet Materials*, 1999: also with light that wanders
+  below the surface
+- Sébastien Lagarde, *Water drop*, a series of articles from 2012 and 2013: how games do it

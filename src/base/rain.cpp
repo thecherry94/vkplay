@@ -12,7 +12,7 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && sizeof(RainFrame) == 384);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && sizeof(RainFrame) == 384);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
@@ -21,17 +21,21 @@ constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT
 
 }   // namespace
 
-RainData rain_data(const RainMap& map, VkDeviceAddress heights, float amount, double clock, uint32_t mistake)
+RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, double clock, uint32_t mistake, float wet)
 {
-    const bool some = std::isfinite(amount) && amount > 0 && map.size.x > 0 && heights != 0;
+    const bool known = map.size.x > 0 && squares != 0;
+    const auto share = [&](float x) { return known && std::isfinite(x) ? std::clamp(x, 0.0f, 1.0f) : 0.0f; };
     return {
-        .amount = some ? std::min(amount, 1.0f) : 0.0f,
-        .clock = static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)),
+        .amount = share(amount),
+        // Wet things do not change with time, and whoever adds up frames wants to see that.
+        .clock = amount > 0 ? static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)) : 0.0f,
         .mistake = mistake,
+        .parts = kStreaks | kSplashes,
         .corner = map.corner,
         .per_metre = map.per_metre,
+        .wet = share(wet),
         .size = map.size,
-        .heights = heights,
+        .squares = squares,
     };
 }
 
@@ -44,8 +48,8 @@ RainGrid rain_grid(const RainMap& map)
     // the rest is left out, or all of the light could end up below the street.
     constexpr float kHigh = 8.0f, kPit = 1.0f;
     std::vector<float> ground;
-    for (const float h : map.heights) {
-        if (h > kNoGround) ground.push_back(h);
+    for (const RainSquare& square : map.squares) {
+        if (square.height > kNoGround) ground.push_back(square.height);
     }
     if (ground.empty()) return {};
     float lowest = *std::min_element(ground.begin(), ground.end());
@@ -133,11 +137,11 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
         log_warn("no rain: nothing in this scene can be seen from above, or it is far too large");
         return false;
     }
-    if (!buffer_create_with_data(gpu, usage, map.heights.data(), map.heights.size() * sizeof(float), rain.heights) ||
+    if (!buffer_create_with_data(gpu, usage, map.squares.data(), map.squares.size() * sizeof(RainSquare), rain.squares) ||
         !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
-        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * kRainRows, usage, false, rain.rows)) {
+        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * (kRainRows + kRainSplashes), usage, false, rain.rows)) {
         log_warn("no memory for the rain, doing without");
-        for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
+        for (GpuBuffer* buffer : {&rain.squares, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
         return false;
     }
     rain.map = {.corner = map.corner, .per_metre = map.per_metre, .size = map.size};
@@ -150,7 +154,7 @@ void rain_destroy(Gpu& gpu, RainPass& rain)
 {
     for (GpuBuffer& frame : rain.frames) buffer_destroy(gpu, frame);
     for (GpuBuffer& frame : rain.ring_frames) buffer_destroy(gpu, frame);
-    for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows, &rain.rings}) buffer_destroy(gpu, *buffer);
+    for (GpuBuffer* buffer : {&rain.squares, &rain.cells, &rain.rows, &rain.rings}) buffer_destroy(gpu, *buffer);
     for (VkPipeline pipeline : {rain.shine, rain.look, rain.fall, rain.rings_tiles, rain.rings_look, rain.rings_put}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
@@ -163,9 +167,9 @@ void rain_destroy(Gpu& gpu, RainPass& rain)
     rain = {};
 }
 
-RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake)
+RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet)
 {
-    return rain_data(rain.map, rain.heights.buffer ? buffer_address(gpu, rain.heights) : 0, amount, clock, mistake);
+    return rain_data(rain.map, rain.squares.buffer ? buffer_address(gpu, rain.squares) : 0, amount, clock, mistake, wet);
 }
 
 // book-begin: draw-rain
@@ -177,6 +181,7 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns);
     data.stored = buffer_address(gpu, pass.cells);
     data.rows = buffer_address(gpu, pass.rows);
+    data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;
     buffer_write(gpu, pass.frames[slot], &data, sizeof(data));
 
     compute_barrier(cmd);                   // the previous frame's cells, and the picture

@@ -140,6 +140,7 @@ struct PathFrame {
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.
 constexpr uint32_t kLampsInShader = 256;
+constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

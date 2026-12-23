@@ -6,7 +6,7 @@
 # (reference png out.png a.pfm b.pfm ...) before committing them.
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR} DIRECTORY)
 include(${root}/src/base/reference/scenes.cmake)
-find_program(tool reference PATHS ${root}/build/release NO_DEFAULT_PATH REQUIRED)
+find_program(tool reference PATHS ${root}/build/release ${root}/build/linux-release NO_DEFAULT_PATH REQUIRED)
 if(NOT OUT)
     set(OUT ${root}/tests/references)
 endif()
