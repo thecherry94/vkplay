@@ -199,9 +199,9 @@ know. Who takes this up again should first set the mask to 1 everywhere: if the 
 it never arrives. The trial is in the branch `moving-mirrors-rr`; here Ray Reconstruction still gets the
 distance.
 
-**Open: the softened mirror image swims while one walks** (2026-12-23). Sixteen looks aside, new in every frame, meet a small
-bright lamp or miss it. Behind an upscaler that is hardly seen as long as the camera rests: 0.14 steps with DLSS. (Ours
-did not calm it for [another reason](01-motion-and-history.md#checking-it).) Walking past the puddle under the lamps it is half of all swim:
+**A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
+bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
+did not calm it for [another reason](01-motion-and-history.md#checking-it).) Walking past the puddle under the lamps it was half of all swim:
 
 | swim, camera walking | no upscaler | ours | DLSS |
 |---|---|---|---|
@@ -210,18 +210,34 @@ did not calm it for [another reason](01-motion-and-history.md#checking-it).) Wal
 | the court's pool, softened | 0.85 | 0.57 | 0.77 |
 | the court's pool, exact mirrors | | 0.54 | 0.69 |
 
-What did not help, at no extra cost: looks that fill the gaps of the frames before (0.84 instead of 0.85 behind our upscaler, at
+What did not help: looks that fill the gaps of the frames before (0.84 instead of 0.85 behind our upscaler, at
 rest); one even pattern shared by eight frames, which was noisier and 2.5 % darker; every other look as if the water were rougher, with
-less weight, which showed that the noise does not come from the few wide looks but from near by; the same looks in every
-frame, whose grain then never goes away. 64 looks instead of 16 bring 0.70 instead of 0.85. Two ways are
-left to try: to add up the nearest pixels completely instead of choosing among them, or to keep the result and
-move it along with the mirror image. Ray Reconstruction does not use this step.
+less weight; the same looks in every frame, whose grain then never goes away. What did, one after the other, on the CPU in the puddle under the lamps, without an
+upscaler. "Too soft" is how far the mean of many pictures is from that of 64 looks of the old kind, in blocks of 8 x 8 pixels:
+
+| 16 looks per pixel | swim | too soft, steps of 255 |
+|---|---|---|
+| one pixel each, by dice | 3.13 | 0.4 |
+| the same, neighbours turned evenly | 2.83 | 0.7 |
+| the mean over the area each stands for, by dice | 1.73 | 1.5 |
+| both | 1.25 | 1.5 |
+| both, areas no wider than 0.7 times their distance | 1.55 | 0.7 |
+| the same with smaller pictures instead of adding up: what we do | 1.50 | 0.8 |
+| the same with 32 looks | 1.04 | 0.6 |
+| no softening at all | 0.49 | |
+
+(A mean of so many pictures still has some noise of its own, so 0.4 to 0.7 is as good as nothing.)
+At the neon sign it is 3.49 before and 1.66 after. All in all the picture gets neither darker nor brighter, 0.25 % at most, nor do its
+brightest pixels. `realtime_cpu_glow_*` asks for both, calm *and* soft, because each is easily had at the cost of the other.
+Ray Reconstruction does not use this step.
 
 | N | Mistake | Noticed by |
 |---|---|---|
 | 172 | things seen in mirrors are taken for still | `denoiser_on_cpu`, `moving_cpu_puddle_172` |
 | 173 | a ball is taken for flat | `denoiser_on_cpu` |
 | 175 | the light at the rim is taken along | `denoiser_on_cpu` |
+| 177 | a look aside reads one pixel, whatever it stands for | `realtime_cpu_glow_177` |
+| 178 | areas far out reach back over the middle | `realtime_cpu_glow_178_is_soft` |
 
 ## What went wrong
 
@@ -282,6 +298,11 @@ with different seeds had the same noise there, and in the difference that is mea
 largest source of noise in the puddle was invisible to our measure of noise. By that measure the swim had fallen from 1.01 to
 0.65, and that was the reason why following mirrored things was built at all. It is 3.18 and 3.15. When a number makes a
 decision, ask first what it cannot see.
+
+**A halo with corners.** If chance makes the noise, why not do without it? The same sixteen looks for every pixel in every
+frame, each with its area, are a fixed filter: swim fell to 0.34, less than with exact mirrors. But the neon ring then stood in a square
+glow with hard edges, sixteen pale copies of itself, and was up to 4.5 steps off in whole blocks. No measure of noise says a word about that. The mean of many
+pictures, held against the slow and right way, does. So a little chance stays, evenly spread.
 
 **A setting without effect.** Four films with four widths of the random
 directions came out the same to the last digit. The number was written into
