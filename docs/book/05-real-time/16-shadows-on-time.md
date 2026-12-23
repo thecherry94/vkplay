@@ -145,6 +145,9 @@ is missing? An RTX 3080, 640x360, four films each:
 More than 100 % means that the place was even a little brighter than before the shadow came. An RTX 2000 Ada showed the same delays without the feature: 67 and 82 %, 80 and
 102 %, 46 and 111 %.
 
+In frames, looking at the front of the bar alone (`trails_gpu_shadow_*`): with our own upscaler its light was 11.3 frames late and is 2.7, with Ray
+Reconstruction 9.7 and 3.7. Without a memory that follows the shadow (mistake 220) it would be 6.2 and 6.5.
+
 **Is it calm?** `measure.py swim` films the same twice with other random numbers and asks how much the difference changes from frame to
 frame. The camera stands still, as it must for this number, at the bar and at the end of the lane (`--view bar passer`). "Near": the blocks that
 look different with the walker and without.
