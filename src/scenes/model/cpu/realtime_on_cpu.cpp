@@ -61,6 +61,7 @@
 #include "base/tests/fog_on_cpu.h"
 #include "base/tests/moving_shadows_on_cpu.h"
 #include "base/tests/picture_error.h"
+#include "base/tests/pane_drops_on_cpu.h"
 #include "base/tests/rain_on_cpu.h"
 #include "base/tests/rings_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
@@ -111,7 +112,7 @@ struct Settings {
     std::vector<Plume> plumes;
     float rain = 0, wet = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
-    bool streaks = true, splashes = true;
+    bool streaks = true, splashes = true, drips = true, pane_drops = true;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
@@ -142,6 +143,8 @@ public:
         pane = half;
         panes_ = model_has_panes(scene.data);
         pane_shapes_ = pane_shapes(scene.data);
+        rained_panes_ = rained_panes(pane_shapes_, objects_.moving.instances, rain_.map(), mistake);
+        drips_ = drips_find(scene.data, rain_.map(), mistake);
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
@@ -187,8 +190,12 @@ public:
         }
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
-        falls.parts = (s.streaks ? kStreaks : 0) | (s.splashes ? kSplashes : 0);
-        if (falls.parts != 0) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, falls);
+        if (s.pane_drops) {
+            const glm::mat4 view_proj = camera_projection(pose.fov_y, static_cast<float>(extent_.width) / static_cast<float>(extent_.height)) * camera_view(pose);
+            cpu_pane_drops_draw(rained_panes_, gbuffer_, hdr, view_, view_proj, objects_.moving.instances, falls);
+        }
+        falls.parts = (s.streaks ? kStreaks : 0) | (s.splashes ? kSplashes : 0) | (s.drips && !drips_.empty() ? kDrips : 0);
+        if (falls.parts != 0) rain_.draw(gbuffer_, hdr, scene_, view_, light_, s.fog.lamps, falls, s.drips ? drips_near(drips_, pose.position, view_.ahead) : DripsNear());
     }
 
     // The mean of many unfiltered pictures of what draw() has drawn last,
@@ -415,6 +422,8 @@ private:
     CpuFog fog_;
     CpuSteam steam_;
     CpuRain rain_;
+    std::vector<RainedPane> rained_panes_;
+    std::vector<Drip> drips_;
     PathScene scene_;
     CpuImage emission_;
     ViewRays view_;
@@ -563,7 +572,7 @@ int main(int argc, char** argv)
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
-                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -643,6 +652,8 @@ int main(int argc, char** argv)
         .rings = count("rings"),
         .streaks = set["streaks"] != 0,
         .splashes = set["splashes"] != 0,
+        .drips = set["drips"] != 0,
+        .pane_drops = set["pane_drops"] != 0,
         .denoise = set["denoise"] != 0,
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
