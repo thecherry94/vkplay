@@ -108,9 +108,9 @@ paths](03-real-time-paths.md) (`renderer=2`) or from the reference path tracer
 (`renderer=1`), with which everything in this chapter was measured. That one adds up samples as
 long as nothing changes. For Ray Reconstruction it starts anew every frame, with one
 sample through the middle of each pixel, since the whole picture is shifted by
-the jitter already. The limit on work per frame still holds. At 960x540 and
-1920x1080 one sample with 8 bounces fits; at 3840x2160 only 3 bounces do, and
-the number is lowered rather than a part of the picture left out.
+the jitter already. The limit on work per frame still holds. One sample with 8 bounces
+fits up to 3840x2160; from there on lamps are found by chance, and only then the
+number of bounces is lowered, rather than a part of the picture left out.
 
 **What it costs.** From 960x540 to 1920x1080 it takes 4.05 ms on our GPU, against 2.32 ms for
 Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an RTX 4070, and 154 MB

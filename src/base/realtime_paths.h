@@ -61,6 +61,9 @@ struct LightSignals {
     GpuImage mirror_color;      // rgb: its diffuse and specular share together; 0: sky
     GpuImage mirror_direct;     // rgb: what it sends by itself and of the sun; or the sky. No noise in it
     GpuImage past_mirror_place, past_mirror_normals;    // the previous frame's
+    // rgb: how far that surface has come by itself since then, in metres. The
+    // image only exists where something can move; other pixels hold rubbish.
+    GpuImage mirror_came;
 };
 constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.slang
 // book-end: signals
@@ -78,6 +81,9 @@ struct RealtimeSettings {
     uint32_t mistake = 0;           // a deliberate one, see realtime_frame.slang
     uint32_t features = 0;          // FastFeature; of these kFastInShader, see fast_paths.h
 };
+
+// Told to the shader besides FastFeature: mirrors may show things that move.
+constexpr uint32_t kMirrorsMove = 4096;
 
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
@@ -115,6 +121,7 @@ struct RealtimeFrame {
     PathFrame paths;
     glm::uvec4 options = {};        // frame, sky ray, later sky rays, lamp candidates of later surfaces
     glm::uvec4 show = {};           // debug view, pictures in the sum
+    WaysRef ways;
 };
 
 struct RealtimePaths {
@@ -134,7 +141,8 @@ struct RealtimePaths {
 
 bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePaths& out);
 // The GPU must be idle. 0x0: only frees the images, while nothing is drawn.
-bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths);
+// moves: something in the scene can (PathScene::moves).
+bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves);
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only

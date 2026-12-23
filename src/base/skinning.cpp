@@ -6,6 +6,7 @@
 namespace {
 
 constexpr VkDeviceSize kWayBytes = 3 * sizeof(float);
+constexpr uint32_t kBreakOneList = 166;    // a mistake: the next frame's joints overwrite those of the last
 
 void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access)
 {
@@ -27,7 +28,12 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     if (model.skins.empty()) return true;
     const VkDeviceSize vertices = model.rest.size / (kRestWords * sizeof(uint32_t));
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    if (!buffer_create(gpu, vertices * kWayBytes, shader, false, out.ways)) return false;
+    std::vector<uint32_t> first;
+    for (const SkinJob& job : model.skins) first.push_back(job.first_rest);
+    if (!buffer_create(gpu, vertices * kWayBytes, shader, false, out.ways) ||
+        !buffer_create_with_data(gpu, shader, first.data(), first.size() * sizeof(uint32_t), out.first_way)) {
+        return false;
+    }
     for (GpuBuffer& joints : out.joints) {
         if (!buffer_create(gpu, scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
@@ -47,6 +53,7 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
 void skinning_destroy(Gpu& gpu, Skinning& skinning)
 {
     buffer_destroy(gpu, skinning.ways);
+    buffer_destroy(gpu, skinning.first_way);
     for (GpuBuffer& joints : skinning.joints) buffer_destroy(gpu, joints);
     if (skinning.pipeline) vkDestroyPipeline(gpu.device, skinning.pipeline, nullptr);
     if (skinning.layout) vkDestroyPipelineLayout(gpu.device, skinning.layout, nullptr);
@@ -60,7 +67,7 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
     changed = !skinning.written || skinning.bent != scene.bent;
     // One more round after the last movement: then all ways are 0.
     if (!changed && skinning.resting) return true;
-    GpuBuffer& joints = skinning.joints[slot];
+    GpuBuffer& joints = skinning.joints[mistake == kBreakOneList ? 0 : slot];
     if (!buffer_write(gpu, joints, scene.joints.data(), scene.joints.size() * sizeof(JointMatrix))) return false;
 
     // The vertices exist once. Whoever read them in the frame before must be

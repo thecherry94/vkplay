@@ -242,6 +242,60 @@ static void test_damaged()
     }
 }
 
+// A joint may carry an ordinary mesh, and the mesh that hangs on the skin may
+// not be there at all. Then nothing moves, and nobody may say that something
+// does: the renderer would wait for a top level that no frame ever builds.
+static void test_joint_with_mesh()
+{
+    const auto stands_still = [](const char* name, const SkinFile& f, size_t objects) {
+        ModelData m;
+        AccelPlan plan;
+        const bool loaded = f.load(m);
+        bool still = loaded && m.moving_instances == 0 && m.skins.empty() && m.animation.nodes.empty() && m.nodes.size() == objects;
+        for (const NodeData& n : m.nodes) still = still && n.moving == kNoNode && n.skin == kNoSkin;
+        const bool planned = loaded && accel_plan(m, plan) && plan.moving == 0 && plan.instances.size() == objects;
+        if (still && planned) return;
+        std::printf("FAIL %s: loaded %d, still %d, planned %d (%zu move)\n%s", name, loaded, still, planned, plan.moving, g_log.c_str());
+        ++g_failures;
+    };
+    SkinFile outside;
+    outside.nodes = R"({"mesh":0,"skin":0},{"mesh":0,"children":[2],"translation":[1,0,0]},{"translation":[0,0.5,0]})";
+    outside.scene = "1";
+    stands_still("the skinned node is outside the scene", outside.finish(), 1);
+    SkinFile before = outside;
+    before.nodes += R"(,{"mesh":0})";
+    before.scene = "1,3";
+    stands_still("and a still object comes after the joint", before, 2);
+    // The body is made of lines, which we do not draw; the joint carries the rest.
+    SkinFile lines;
+    lines.nodes = outside.nodes;
+    lines.finish();
+    lines.primitives += "]},{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":1}";
+    lines.nodes = R"({"mesh":1,"skin":0},{"mesh":0,"children":[2],"translation":[1,0,0]},{"translation":[0,0.5,0]},{"mesh":0})";
+    lines.scene = "0,1,3";
+    stands_still("the body is made of lines", lines, 2);
+
+    // Keys for something else do not make the joint's mesh move either.
+    SkinFile other = before;
+    other.nodes += R"(,{"mesh":0})";
+    other.scene = "1,3,4";
+    other.keys(4, "translation", other.floats({0, 1}, 1), other.floats({0, 0, 0, 1, 0, 0}, 3));
+    other.clip("slide");
+    other.top = other.skins + other.top;
+    ModelData m;
+    CHECK(other.load(m) && m.moving_instances == 1 && m.nodes.size() == 3 && m.nodes[0].moving == kNoNode && m.nodes[1].moving == kNoNode && m.nodes[2].moving != kNoNode);
+
+    // Whatever the loader does: a plan that disagrees with the model is refused.
+    AccelPlan plan;
+    ModelData lies = m;
+    CHECK(accel_plan(m, plan) && plan.moving == 1);
+    lies.moving_instances = 0;
+    CHECK(!accel_plan(lies, plan));
+    lies = m;
+    lies.nodes[1].moving = 0;
+    CHECK(!accel_plan(lies, plan));
+}
+
 // Small in the file, large in memory or time: refused, or no work at all.
 static void test_greedy()
 {
@@ -287,6 +341,29 @@ static void test_greedy()
     const double boxes = seconds([&] { CHECK(moving_scene(m, std::vector<GpuInstance>(m.moving_instances), model_draws(m)).boxes.size() == 2001); });
     std::printf("greedy files: refused after %.2f s; 2000 skins read in %.2f s, checked in %.3f s, boxes in %.3f s\n", refused, read, checked, boxes);
     CHECK(refused < 10 && read < 10 && checked < 2 && boxes < 2);
+
+    // Many nodes that share a skin with many joints: looked at once, not once
+    // for each. (An outside reader measured 20.6 s for 100000 times 100000.)
+    const auto time_for = [&](int nodes) {
+        SkinFile f;
+        f.inverse = false;
+        std::string joints = "1,2";
+        for (int i = 0; i < 30000; ++i) joints += ",1,2";
+        for (int i = 0; i < nodes; ++i) f.nodes += R"(,{"mesh":0,"skin":0})";      // outside the scene
+        f.bend();
+        f.finish(joints);
+        return seconds([&] { CHECK(f.load(m) && m.skinned.size() == 1); });
+    };
+    const double few = time_for(1), many = time_for(30000);
+    std::printf("60000 joints: named by 1 node %.2f s, by 30000 %.2f s\n", few, many);
+    CHECK(many < 5 * few + 1);
+    SkinFile crowded;
+    std::string joints = "1,2";
+    for (int i = 0; i < 40000; ++i) joints += ",1,2";
+    crowded.inverse = false;
+    crowded.bend();
+    crowded.finish(joints);
+    CHECK(!crowded.load(m) && says("a skin with 80002 joints"));
 
     SkinFile parts;
     parts.bend();
@@ -577,6 +654,7 @@ int main(int argc, char** argv)
     test_mirrored();
     test_damaged();
     test_jobs();
+    test_joint_with_mesh();
     test_greedy();
     test_shader();
     test_structures();

@@ -37,7 +37,7 @@ std::string text(const char* format, auto... values)
 float luminance(glm::vec3 c) { return glm::dot(c, glm::vec3(0.2126f, 0.7152f, 0.0722f)); }
 
 // ---- The world ------------------------------------------------------------------
-enum class Thing { Sky, Floor, Wall, Post };
+enum class Thing { Sky, Floor, Wall, Post, Ball };
 struct Seen {
     Thing thing = Thing::Sky;
     glm::vec3 position = {}, normal = {};
@@ -49,6 +49,8 @@ struct Seen {
 };
 
 constexpr float kWall = -6, kPost = -1.5f;
+constexpr float kBall = 0.7f;                                   // radius; it shows a wall behind the camera, at z = -kWall
+const glm::vec3 kBallAt = {0.5f, 1.0f, 0.5f};
 constexpr float kSunRadius = 0.0046f, kHalfShadow = 0.8f;       // of the sun, a tangent; of the shadow on the floor, metres
 
 glm::vec3 wall_light(float x, float y)          // stripes, a metre wide, brighter upwards
@@ -61,6 +63,8 @@ struct Places {
     float post = kPost, floor = 0;              // z, y
     bool water = false;                         // the floor is so smooth that the denoiser looks through it,
                                                 //   and shows stripes that lie: it moves across them
+    float slide = 0;                            // how far those stripes have come upwards
+    bool ball = false;                          // a polished ball, looked through like the water
     bool operator==(const Places&) const = default;
 };
 
@@ -77,7 +81,7 @@ Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances 
             s = {Thing::Floor, p, {0, 1, 0}, t, places.water ? 0.05f : 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
             const float to_wall = (kWall - p.z) / ray.z;
             const glm::vec3 there = p + glm::vec3(ray.x, -ray.y, ray.z) * to_wall;      // the post is left out
-            s.specular = there.y < 3 ? wall_light(places.water ? there.y : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
+            s.specular = there.y < 3 ? wall_light(places.water ? there.y - places.slide : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
             s.mirrored = to_wall * glm::length(ray);
             s.there = there;
             s.sun = std::clamp((p.x + 1) / kHalfShadow, 0.0f, 1.0f);
@@ -96,6 +100,21 @@ Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances 
         const glm::vec3 p = eye + ray * t;
         if (std::abs(p.x) < 0.25f && p.y > 0 && p.y < 2) s = {Thing::Post, p, {0, 0, 1}, t, 0.6f, glm::vec3(9.0f, 1.2f, 0.3f), glm::vec3(1.5f), 2.0f, 0.0f};
     }
+    if (places.ball) {
+        const glm::vec3 from = eye - kBallAt;
+        const float a = glm::dot(ray, ray), b = glm::dot(from, ray), c = glm::dot(from, from) - kBall * kBall, root = b * b - a * c;
+        if (const float t = root > 0 ? (-b - std::sqrt(root)) / a : 0; nearer(t)) {
+            const glm::vec3 p = eye + ray * t, n = (p - kBallAt) / kBall, out = glm::reflect(glm::normalize(ray), n);
+            const float way = out.z > 0.05f ? (-kWall - p.z) / out.z : 1e9f;
+            s = {Thing::Ball, p, n, t, 0.05f, glm::vec3(0.1f)};
+            s.there = p + out * way;
+            s.mirrored = way;
+            // Wider stripes: a ball shows things small.
+            const bool wall = way < 40 && std::abs(s.there.y) < 20;
+            s.specular = wall ? wall_light((s.there.y - places.slide) * 0.25f, 0) : glm::vec3(0.3f, 0.4f, 0.6f);
+            if (!wall) s.mirrored = 60000;
+        }
+    }
     return s;
 }
 
@@ -103,7 +122,8 @@ struct Frame {
     ViewRays view;
     CpuGBuffer gbuffer{kSize};
     CpuImage diffuse{kSize, CpuFormat::Half}, specular{kSize, CpuFormat::Half}, sun{kSize};
-    CpuImage mirror_place{kSize, CpuFormat::Half}, mirror_normals{kSize, CpuFormat::Half};  // as cs_mirrors leaves them; only for water
+    CpuImage mirror_place{kSize, CpuFormat::Half}, mirror_normals{kSize, CpuFormat::Half};  // as cs_mirrors leaves them; only for water and the ball
+    CpuImage mirror_came{kSize, CpuFormat::Half};
     std::vector<Seen> seen;
     glm::vec2 jitter = {};
 };
@@ -156,6 +176,14 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
             if (places.water && s.thing == Thing::Floor) {
                 // The wall, which faces +z: (0, 0) in both octahedral normals. Or the sky.
                 f.mirror_place.pixels[i] = s.there.y < 3 ? glm::vec4(s.there - pose.position, s.mirrored) : glm::vec4(0, 60000, 0, 60000);
+                f.mirror_came.pixels[i] = glm::vec4(0, s.there.y < 3 ? places.slide - places_before.slide : 0, 0, 0);
+            }
+            if (s.thing == Thing::Ball) {
+                // The wall behind the camera faces -z: the corners of the octahedral square.
+                const bool wall = s.mirrored < 50000;
+                f.mirror_place.pixels[i] = wall ? glm::vec4(s.there - pose.position, s.mirrored) : glm::vec4(0, 60000, 0, 60000);
+                f.mirror_normals.pixels[i] = glm::vec4(1);
+                f.mirror_came.pixels[i] = glm::vec4(0, wall ? places.slide - places_before.slide : 0, 0, 0);
             }
             f.sun.pixels[i].x = noisy ? (sun_number < s.sun ? 1.0f : -s.shade_from) : s.sun > 0 ? s.sun : -s.shade_from;
         }
@@ -165,6 +193,7 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
     f.diffuse.store();
     f.specular.store();
     f.mirror_place.store();
+    f.mirror_came.store();
     return f;
 }
 
@@ -217,10 +246,10 @@ void play(Film& film, const Path& path, uint32_t frames, const DenoiserSettings&
         film.last = render(path(n), path(n > 0 ? n - 1 : 0), n, noisy, change(n), jittered, now, then);
         film.result = film.denoiser.denoise({.gbuffer = &film.last.gbuffer, .diffuse = &film.last.diffuse, .specular = &film.last.specular,
                                              .sun = &film.last.sun,
-                                             .now = {.frame = n, .view = film.last.view, .jitter = film.last.jitter, .mirrors = now.water, .sun_radius = kSunRadius, .reset = n == 0},
+                                             .now = {.frame = n, .view = film.last.view, .jitter = film.last.jitter, .mirrors = now.water || now.ball, .sun_radius = kSunRadius, .reset = n == 0},
                                              .things_move = places != nullptr,
-                                             .mirror_place = now.water ? &film.last.mirror_place : nullptr, .mirror_normals = &film.last.mirror_normals,
-                                             .past_mirror_place = &past_place, .past_mirror_normals = &past_normals}, settings);
+                                             .mirror_place = now.water || now.ball ? &film.last.mirror_place : nullptr, .mirror_normals = &film.last.mirror_normals,
+                                             .past_mirror_place = &past_place, .past_mirror_normals = &past_normals, .mirror_came = &film.last.mirror_came}, settings);
     }
 }
 
@@ -334,6 +363,34 @@ double sinking_mirror_error(uint32_t mistake, bool water)
     play(film, kStill, 24, water ? alone : all, !water, [](uint32_t) { return 1.0f; }, false,
          [&](uint32_t n) { return Places{.floor = -0.02f * float(n), .water = water}; });
     return error_of(*film.result.specular, film.last, &Seen::specular, water ? kWallInFloor : kFloor).rms;
+}
+
+// The mirror rests, and what it shows moves: a wall whose stripes rise by 3 cm
+// per frame. Without noise and neighbours, as above. In the ball the wall looks
+// ten times smaller, and so does the way it has come.
+double seen_moving_error(uint32_t mistake, bool ball, float walks = 0)
+{
+    Film film;
+    play(film, [&](uint32_t n) {
+             CameraPose p = kStart;
+             p.position.x += walks * (float(n) - 23);
+             return p;
+         }, 24, {.stages = kMirrorMotion | kSharpPast, .mistake = mistake}, false, [](uint32_t) { return 1.0f; }, false,
+         [&](uint32_t n) { return Places{.post = kWall - 1, .water = !ball, .slide = 0.03f * float(n), .ball = ball}; });
+    const Region in_ball = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Ball && s.mirrored < 50000; };
+    return error_of(*film.result.specular, film.last, &Seen::specular, ball ? in_ball : kWallInFloor).rms;
+}
+
+void test_seen_moving()
+{
+    for (const float walks : {0.0f, 0.02f}) {
+        const char* how = walks > 0 ? "walking past" : "standing";
+        const double water = seen_moving_error(0, false, walks), water_still = seen_moving_error(172, false, walks);
+        const double ball = seen_moving_error(0, true, walks), ball_still = seen_moving_error(172, true, walks), ball_flat = seen_moving_error(173, true, walks);
+        expect(water < 0.7 * water_still, text("%s, a moving wall seen in water: error %.3f, 172, taken for still: %.3f", how, water, water_still));
+        expect(ball < ball_still, text("%s, seen in a ball: error %.3f, 172, taken for still: %.3f", how, ball, ball_still));
+        expect(ball_flat > ball_still && ball_flat > 1.2 * ball, text("%s, 173, the ball taken for flat: %.3f", how, ball_flat));
+    }
 }
 
 void test_moving_things()
@@ -501,6 +558,7 @@ int main(int argc, char** argv)
     test_sharp_shadows();
     test_moving();
     test_moving_things();
+    test_seen_moving();
     test_change();
     test_hostile();
     expect(uncovered_error(0) < 0.1, text("uncovered: error %.4f", uncovered_error(0)));

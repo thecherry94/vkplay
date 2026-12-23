@@ -87,6 +87,20 @@ static void record_is_parsed()
     CHECK(!parse({"--screenshot", "a.png", "--record", "0"}).error.empty());
 }
 
+static void late_is_parsed()
+{
+    CHECK(parse({"--screenshot", "a.png", "--late"}).options.late);
+    CHECK(!parse({"--screenshot", "a.png"}).options.late);
+    CHECK(!parse({"--late"}).error.empty());
+    // These make or destroy things in the middle of a run, or wait for a frame
+    // that has not been sent.
+    CHECK(!parse({"--screenshot", "a.png", "--late", "--record", "2"}).error.empty());
+    CHECK(!parse({"--screenshot", "a.png", "--late", "--ui"}).error.empty());
+    CHECK(!parse({"--screenshot", "a.png", "--late", "--inject-error", "memory"}).error.empty());
+    CHECK(!parse({"--screenshot", "a.png", "--late", "--set", "scale=0.5@3"}).error.empty());
+    CHECK(parse({"--screenshot", "a.png", "--late", "--set", "scale=0.5"}).error.empty());
+}
+
 static void several_options_combine()
 {
     const ParseResult r = parse({"--validate", "--screenshot", "a.png", "--frames", "5", "--size", "640x480"});
@@ -254,6 +268,7 @@ int main()
     model_and_settings_are_parsed();
     pace_present_and_trace_are_parsed();
     record_is_parsed();
+    late_is_parsed();
     error_names_the_offending_argument();
 
     if (g_failures == 0) std::printf("all option tests passed\n");

@@ -146,6 +146,12 @@ target_link_libraries(test_skin PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_skin shaders/skin.slang cs_skin)
 add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 
+# Commands of two frames in flight, looked at without a GPU.
+add_executable(test_frames tests/test_frames.cpp)
+target_link_libraries(test_frames PRIVATE vkplay_base)
+add_test(NAME frames_in_flight COMMAND test_frames)
+set_tests_properties(frames_in_flight PROPERTIES FIXTURES_SETUP accel_plan)
+
 add_executable(test_moving tests/test_moving.cpp)
 target_link_libraries(test_moving PRIVATE vkplay_base)
 add_test(NAME moving_things COMMAND test_moving ${TEST_OUT}/runs/moving_things)

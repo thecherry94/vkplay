@@ -378,9 +378,15 @@ wrong*.
   texture units", and it was nearly printed here. Then we looked at the picture.
   The texture asks for hard edges (nearest neighbour), but our sampler always
   had anisotropic filtering switched on, and with it Vulkan lets the GPU filter
-  as it likes: NVIDIA kept the edges, Intel blended them. Now textures that want
-  hard edges do without. An explanation that fits a number is not
-  yet the cause.
+  as it likes: NVIDIA kept the edges, Intel blended them. An explanation that fits
+  a number is not yet the cause.
+- The first repair switched that filter off for textures with hard edges, on every
+  GPU. Then nine tests that had been green failed on NVIDIA. Their pictures were
+  right on average, but too noisy to judge: in `sheet` the smallest error the test
+  could have found rose from 0.5 to 1.7 %. NVIDIA's filter keeps such edges hard and
+  still looks at several places in a pixel, or so the numbers suggest. Now
+  only Intel's GPU does without. A repair for one GPU has to be tested on
+  the others, too.
 
 ## Further reading
 

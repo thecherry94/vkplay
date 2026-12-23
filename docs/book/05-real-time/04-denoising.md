@@ -95,7 +95,7 @@ neighbours, a sharp one gets a single frame and none.
 
 {{code: src/base/shaders/denoise.slang#mirror-motion}}
 
-{{code: src/base/shaders/denoise.slang#curvature}}
+{{code: src/base/shaders/mirror_image.slang#curvature}}
 
 {{code: src/base/shaders/denoise.slang#anti-lag}}
 

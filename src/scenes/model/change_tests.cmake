@@ -54,6 +54,19 @@ foreach(mistake 0 171)
 endforeach()
 set_tests_properties(change_fog_sunset_171_content PROPERTIES WILL_FAIL ON)
 
+# The bloom comes and goes beside the fog, which must not forget its earlier
+# frames for that: the last picture is that of a run without any bloom. 174: it
+# begins anew, and one noisy frame follows.
+vkplay_run_test(change_fog_undisturbed CODE 0 ARGS ${change_fog} --set fog=0.15 --screenshot ${TEST_OUT}/change_fog_undisturbed.png)
+foreach(mistake 0 174)
+    set(name change_fog_beside_bloom_${mistake})
+    vkplay_run_test(${name} CODE 0 ARGS ${change_fog} --set fog=0.15 --set bloom=0.05@6 --set bloom=0@8 --set break=${mistake} --screenshot ${TEST_OUT}/${name}.png)
+    add_test(NAME ${name}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/${name}.png ${TEST_OUT}/change_fog_undisturbed.png)
+    set_tests_properties(${name} change_fog_undisturbed PROPERTIES FIXTURES_SETUP change_fog_bloom)
+    set_tests_properties(${name}_content PROPERTIES FIXTURES_REQUIRED change_fog_bloom)
+endforeach()
+set_tests_properties(change_fog_beside_bloom_174_content PROPERTIES WILL_FAIL ON)
+
 # A denoiser that was switched off for a while begins again: in the last frame
 # it is the first one for both runs. Meanwhile the camera has walked on.
 set(change_denoiser ${change_scene} --frames 10 --path move:0.02,0,0 --set renderer=2)

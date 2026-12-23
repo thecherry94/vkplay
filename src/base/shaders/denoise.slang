@@ -16,6 +16,7 @@
 // second, faster mean against lag).
 import gbuffer;
 import half_float;
+import mirror_image;
 import mirrors;
 import pbr;
 
@@ -69,12 +70,14 @@ struct Push {
 // cs_accumulate alone, which does not read in_quick: a set like this one can
 // be relied on to hold 32 images, and no more.
 [[vk::binding(14, 1)]] Texture2D<float4> moved_image;
+// The same for what is seen in a smooth surface, in place of in_spread.
+[[vk::binding(13, 1)]] Texture2D<float4> mirror_came;
 
 // Must match DenoiseStage in denoiser.h.
 static const uint kRepairShort = 2, kAntiLag = 4, kMirrorMotion = 8, kByPixel = 16, kSharpPast = 32;
 // Deliberate mistakes (--set break=N); 66 is made in model_scene.cpp.
 static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69,
-                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106;
+                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106, kMirroredStill = 172, kMirroredFlat = 173;
 
 static const float kQuickFrames = 6;        // in the fast mean
 static const float kPull = 0.2;             // of the way from the slow mean to the fast one, per frame
@@ -226,23 +229,6 @@ float2 place_before(float3 point, ViewRays view)
     return (at + 1) * 0.5 * float2(view.size.xy);
 }
 
-// book-begin: curvature
-// How fast the surface turns away, per metre, along the line on which its
-// pixel moves: 1 / radius for a ball, 0 for a floor, negative for a hollow.
-// Read a few pixels apart, so that a normal map does not count as a shape.
-float curvature_along(int2 pixel, float2 motion, ViewRays view)
-{
-    const float far = length(motion);
-    if (!(far > 0.01)) return 0;
-    const int2 step = int2(round(motion / far * 3));
-    if (!inside(pixel - step) || !inside(pixel + step)) return 0;
-    const GSurface a = load_surface(uint2(pixel - step), view), b = load_surface(uint2(pixel + step), view);
-    if (!a.exists || !b.exists) return 0;
-    const float3 along = b.position - a.position;
-    return dot(b.surface.n - a.surface.n, along) / max(dot(along, along), 1e-8);
-}
-// book-end: curvature
-
 // book-begin: running-mean
 // One more number for a mean of `count` numbers so far, and for the spread of
 // the single numbers around it. Counting makes it the exact mean of all
@@ -335,13 +321,30 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         }
         if (mirrored.w > 0 && mirrored.w < kNothingMirrored) {
             const float4 facing = mirror_normals.Load(here);
-            const float curvature = max(curvature_along(int2(pixel), motion, f->view), 0);
+            const float3 thing_came = f->moved.w != 0 && mistake != kMovementIgnored && mistake != kMirroredStill ? mirror_came.Load(here).xyz : 0;
+            const bool goes = any(thing_came != 0);
+            // The thing itself has come some way. Its image did the same,
+            // mirrored, and as much smaller as a ball shows the world. How much
+            // that is, the surface tells along the way that the image takes
+            // over it; were it flat, the image would come from `flat`.
+            float2 along = motion;
+            const float3 image_way = reflect(thing_came, g.surface.n);
+            if (goes) {
+                const float3 flat = point + normalize(point) * mirrored.w + f->moved.xyz - image_came - image_way;
+                along = place_before(flat, f->previous) - (float2(pixel) + 0.5);
+            }
+            const float curvature = goes && mistake == kMirroredFlat ? 0 : max(curvature_along(int2(pixel), along, f->view), 0);
             const float behind = mirrored.w / (1 + 2 * curvature * mirrored.w);
-            const float2 image_place = place_before(point + normalize(point) * behind + f->moved.xyz - image_came, f->previous) + (by_pixel ? f->jitter.xy - f->jitter.zw : float2(0));
+            float3 image = point + normalize(point) * behind + f->moved.xyz - image_came, seen = mirrored.xyz + f->moved.xyz;
+            if (goes) {
+                image -= image_way * (behind / mirrored.w);
+                seen -= thing_came;
+            }
+            const float2 image_place = place_before(image, f->previous) + (by_pixel ? f->jitter.xy - f->jitter.zw : float2(0));
             const float2 places[2] = {image_place, place};
             for (int i = 0; i < 2; ++i) {
                 int2 image_corner;
-                float4 w = past_mirror_weights(places[i], image_corner, mirrored.xyz + f->moved.xyz, oct_decode(facing.zw), oct_decode(facing.xy), length(point) + mirrored.w);
+                float4 w = past_mirror_weights(places[i], image_corner, seen, oct_decode(facing.zw), oct_decode(facing.xy), length(point) + mirrored.w);
                 const float total = dot(w, 1);
                 if (!(total > 0.05)) continue;
                 bool alike;
@@ -367,8 +370,7 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
             // Hollow mirrors can turn the image around; those are taken as flat.
             const float curvature = max(curvature_along(int2(pixel), motion, f->view), 0);
             const float behind = thing / (1 + 2 * curvature * thing);
-            const float smooth = 1 - ggx_alpha(roughness);
-            const float share = smooth * (sqrt(smooth) + ggx_alpha(roughness));      // of the way to the mirror's image
+            const float share = image_share(roughness);
             const float3 seen_came = lerp(came, image_came, share);
             const float2 image_place = place_before(point + normalize(point) * (behind * share) + f->moved.xyz - seen_came, f->previous) + (by_pixel ? f->jitter.xy - f->jitter.zw : float2(0));
             const float apart = length(image_place - place);

@@ -101,8 +101,11 @@ still passed, without a validation message. The validation layers
 cannot see the CPU writing through mapped memory, and in a screenshot
 the camera does not move, so both frames hold the same data anyway. On
 a real GPU the symptom would be an occasional one-frame camera jump
-while flying. The rule is kept by reading the code, which is the
-weakest kind of check; it is listed as a known gap.
+while flying. In this scene the rule is kept by reading the code, which is
+the weakest kind of check. For scenes that remember earlier frames there is
+a better one since then: `--late`, in
+[Skins](../06-moving-worlds/03-skins.md). It does not help here, because the
+last frame, the only one in the picture, has no next one to overwrite it.
 
 ## What went wrong
 

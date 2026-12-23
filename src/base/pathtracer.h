@@ -10,8 +10,9 @@
 #include "base/environment.h"
 #include "base/fast_paths.h"
 #include "base/light_list.h"
-#include "base/rain_data.h"
+#include "base/moving.h"      // WaysRef
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/rain_data.h"
 
 #include <glm/glm.hpp>
 
@@ -116,6 +117,7 @@ struct PathScene {
     bool deforms = false;                                // something in it has a skin that moves
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
+    WaysRef ways;                                        // how far things have come that rays meet
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point

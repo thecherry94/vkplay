@@ -114,6 +114,14 @@ struct MovingBuffers {
     GpuBuffer upload[kFramesInFlight];
     GpuBuffer lamps[kFramesInFlight];      // empty if nothing that moves glows
 };
+// For rays: where to find how far the point they hit has come. All 0 where
+// nothing can move. Must match WaysRef in shaders/ways.slang.
+struct WaysRef {
+    VkDeviceAddress movement = 0;          // GpuMovement of the instances from first_moving on
+    VkDeviceAddress bent = 0;              // three floats per deformed vertex
+    VkDeviceAddress first_way = 0;         // uint32_t per deformed instance: where its vertices begin in `bent`
+    uint32_t first_moving = UINT32_MAX, first_deformed = UINT32_MAX;
+};
 // Where `movement` lies in Model::instances, in bytes.
 constexpr VkDeviceSize movement_offset(size_t instance_count) { return instance_count * sizeof(GpuInstance); }
 

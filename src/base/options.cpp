@@ -76,6 +76,8 @@ ParseResult parse_options(std::span<const char* const> args)
                 result.error = "invalid --record value '" + std::string(v) + "' (expected a number of frames)";
                 return result;
             }
+        } else if (arg == "--late") {
+            o.late = true;
         } else if (arg == "--benchmark") {
             if (!value(v)) return result;
             o.benchmark_path = v;
@@ -182,6 +184,12 @@ ParseResult parse_options(std::span<const char* const> args)
         result.error = "--flight cannot be combined with --path, --selftest or --pace";
     } else if (o.record > 0 && o.screenshot_path.empty()) {
         result.error = "--record needs --screenshot";
+    } else if (o.late && o.screenshot_path.empty()) {
+        result.error = "--late needs --screenshot";
+    } else if (o.late && (o.record > 0 || o.ui || !o.inject_error.empty() ||
+                          std::any_of(o.settings.begin(), o.settings.end(), [](const Setting& s) { return s.frame > 0; }))) {
+        // These wait for the GPU, or destroy what a frame that is not sent yet still uses.
+        result.error = "--late cannot be combined with --record, --ui, --inject-error or settings that change on the way";
     }
     return result;
 }
@@ -220,6 +228,8 @@ const char* usage_text()
            "                       (<file>.pfm: the light itself, in linear floating point)\n"
            "  --record <n>         a picture of each of the last n frames of a screenshot run:\n"
            "                       shot.png becomes shot_0057.png and so on (frames count from 0)\n"
+           "  --late               a test: each frame of a screenshot run is sent to the GPU only when\n"
+           "                       the next one is recorded; the picture must stay the same\n"
            "  --frames <n>         frames rendered before the screenshot (default 3) or\n"
            "                       measured by the benchmark (default 300)\n"
            "  --benchmark <file>   render without a window as fast as possible, report the GPU\n"
