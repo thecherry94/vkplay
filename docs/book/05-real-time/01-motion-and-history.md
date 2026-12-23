@@ -263,21 +263,32 @@ with a moving camera, one shadow ray per pixel, RTX 2000 Ada):
 Upscaling pays when the light is expensive. Here it is cheap, and DLSS costs
 more than it saves; with path-traced light it is the other way round.
 
-**Open: noise taken for changed light** (2026-12-23). In the [night lane](10-a-street-at-night.md) the lamps in the
+**Noise taken for changed light.** In the [night lane](10-a-street-at-night.md) the lamps in the
 puddles are noisy, since what [softens a mirror image](08-mirrors.md#the-details) meets them by chance. Averaging frames is what our
 filter is there for, and in the court it does: swim, the noise that crawls, falls from 0.27 to 0.05 steps of 255. In the
-lane it does nothing at all, even while everything is held still:
+lane it did nothing at all, even while everything was held still:
 
 | swim, camera at rest | no upscaler | ours | ours, without the second question (105) | DLSS |
 |---|---|---|---|---|
 | puddle under the lamps | 1.01 | 0.85 | 0.09 | 0.14 |
 | puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
 
-The culprit is the second question, the one for shadows of moving things. It is asked wherever something in the scene can move:
+The culprit was the second question, the one for shadows of moving things. It is asked wherever something in the scene can move:
 is the mean of these nine pixels still what it was? Its limit allows for fine grain and for light that wavers by a few
 per cent. A lamp that is met in this frame and missed in the next is far beyond it, so the past is
 forgotten there every time. `test_taa` had asked for wavering light of 4 % only. The question needs to know how
-noisy a place usually is.
+noisy a place usually is. How it learned that is told [where the shadows of moving things are](../06-moving-worlds/02-the-past-of-moving-things.md#the-details).
+At the same time the softened mirror images themselves [became calmer](08-mirrors.md#checking-it). Both together:
+
+| swim behind our upscaler | before | after |
+|---|---|---|
+| puddle under the lamps, camera at rest | 0.85 | 0.25 |
+| puddle with the neon sign, camera at rest | 0.96 | 0.38 |
+| walking past the puddle under the lamps | 1.17 | 0.86 |
+| walking up the lane | 1.09 | 0.75 |
+| turning towards the mender's shop | 1.08 | 0.91 |
+
+It costs 0.16 ms where the picture is rendered at full size (0.57 before, 0.73 after, at 1920x1080) and 0.06 ms at two thirds of it.
 
 (`vkplay` with the walker's lane, 640x360, `renderer=2`, `time=2`, pairs of films with different seeds, 16 frames after 48.)
 
