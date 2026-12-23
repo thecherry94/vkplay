@@ -96,6 +96,7 @@ Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Windows Erro
     ? { $_.Message -match 'LiveKernelEvent' } |
     ? { -not ($_.Message -match '-(\d{8}-\d{4})[^\\]*\.dmp') -or [datetime]::ParseExact($Matches[1],'yyyyMMdd-HHmm',$null) -ge $t.AddMinutes(-1) } |
     %% { "$($_.TimeCreated) LiveKernelEvent" }
+exit 0      # "nothing found" counts as an error otherwise
 """
 
 
