@@ -77,15 +77,24 @@ for a Fedora based OS", because he "will probably switch between" the two. So:
   under WSL2 there is no Vulkan driver of NVIDIA's.
 
 ```bash
-scripts/dev.sh check               # what this computer has and what is missing, in words
-scripts/dev.sh build [debug]       # image (once), program; build/linux-release or -debug
-scripts/dev.sh test [debug] [-R x] # further words go to ctest
-scripts/dev.sh show [court ...]    # the lane in a window, like show.ps1
-scripts/dev.sh shell               # then cmake --preset linux-debug, ctest --preset ...
-VKPLAY_OPTIONS="--cpus 6 --memory 12g" scripts/dev.sh test debug   # beside other work
+scripts/dev.sh check                 # what this computer has and what is missing, in words
+scripts/dev.sh build [debug]         # the image (once) and the program: build/linux-release, -debug
+scripts/dev.sh test [debug] [-R x]   # all tests by tools/run/suite.py, or those named by ctest's words
+scripts/dev.sh run [debug] --validate --screenshot out/shot.png    # wherever this file says vkplay.exe
+scripts/dev.sh gpu cmake -P scripts/measure-rays.cmake             # any other command that draws
+scripts/dev.sh show [court ...]      # the lane in a window (Philipp's, never start it yourself)
+scripts/dev.sh shell [command]       # everything that needs no card: ctest -R _on_cpu, book, gdb
 ```
 
-On Windows these run in Git Bash and build into the docker volume `vkplay-build`.
+**On Linux** Claude Code runs on the computer itself, not in the container; the programs run
+only in the container. Paths are relative to the project (`/vkplay` in there), pictures go to
+the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`: it hands the
+card to one program at a time, reads the kernel's log every five seconds and ends the run at the first
+fault (`NVRM: Xid`). After such a message stop and find the cause. Never start a container with
+the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
+
+**On Windows** `dev.sh` runs in Git Bash, draws on the CPU and builds into the docker volume
+`vkplay-build`: `VKPLAY_OPTIONS="--cpus 6 --memory 12g" scripts/dev.sh test debug -R _on_cpu`.
 
 What keeps both alive:
 

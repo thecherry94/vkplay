@@ -169,15 +169,25 @@ The rasterizer only has a branch more: 0.72 ms instead of 0.69 in the dyer's cou
 
     python tools/measure/wet.py
 
-GAP: whether it is calm. Glossy ground is hard for a denoiser, and drops as fine as a pixel may sparkle when the camera moves. The still
-pictures from the card look right, but a still picture cannot show that. The films and their truth take an hour or more and have not been made:
+**Is it calm?** Glossy ground is hard for a denoiser, and drops as fine as a pixel may sparkle when the camera moves. A still
+picture cannot show that, so films are held against the reference, frame by frame (steps of 255, RTX 2000 Ada):
+
+| | denoiser | error, dry -> wet | flicker | swim | the 0.1 % of pixels that change most |
+|---|---|---|---|---|---|
+| the lane | Ray Reconstruction | 8.5 -> 9.5 | 6.9 -> 8.2 | 1.09 -> 1.18 | 106 -> 112 |
+| | ours | 12.4 -> 13.0 | 9.2 -> 10.2 | 1.63 -> 1.71 | 134 -> 136 |
+| the street between the puddles | Ray Reconstruction | 7.3 -> 8.3 | 5.8 -> 7.3 | 0.96 -> 1.09 | 88 -> 96 |
+| | ours | 10.0 -> 10.7 | 7.3 -> 8.7 | 1.42 -> 1.57 | 109 -> 114 |
+| the mender's shop | Ray Reconstruction | 7.2 -> 8.2 | 8.9 -> 10.2 | 2.05 -> 2.28 | 96 -> 101 |
+| | ours | 10.4 -> 11.0 | 12.6 -> 13.4 | 2.92 -> 3.06 | 149 -> 149 |
+| crates, cat and shutter | Ray Reconstruction | 7.3 -> 8.7 | 8.7 -> 10.7 | 1.58 -> 1.78 | 99 -> 105 |
+| | ours | 11.4 -> 12.3 | 12.8 -> 14.3 | 2.49 -> 2.64 | 152 -> 155 |
 
     python tools/measure/wet.py film truth
     python tools/measure/wet.py --report
 
-They cover the lane, the street between the puddles, the shop and the crates, wet and not, with both denoisers. Besides swim
-and flicker look at the last column, the pixels that change most: sparkling shows there first. If it does, drops
-have to fade earlier, in the two `smoothstep` of `wetted`.
+So glossy ground swims by 5 to 13 % more, and single pixels flicker by 7 to 26 % more. The last column would tell of
+sparkling, since only few pixels do it: it grows by 10 % at most. The drops fade early enough. (An hour for all of it.)
 
 **Mistakes made on purpose**, each caught:
 
