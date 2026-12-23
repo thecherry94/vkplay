@@ -35,6 +35,7 @@ struct CpuScene {
     CpuTriangle* triangles;
     CpuTexture* textures;       // 0 is white
     uint* rays;                 // counts them, unless it is 0
+    uint first_traveller;       // instances from this one on leave their place
 };
 [[vk::binding(9, 9)]] ConstantBuffer<CpuScene> cpu_scene;
 
@@ -92,7 +93,7 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 }
 
 static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
-public static const uint kEverything = 0xff, kStillThings = 4;
+public static const uint kEverything = 0xff, kStayingThings = 4;
 
 Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up, uint kinds = kEverything)
 {
@@ -129,7 +130,7 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float3 q = cross(s, triangle.edge1.xyz);
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
-            if (kinds == kStillThings && (triangle.ids.z & (kMoves | kBends)) != 0) continue;
+            if (kinds == kStayingThings && triangle.ids.x >= cpu_scene.first_traveller) continue;
             // The hardware asks about masked parts, and for the camera about every one.
             if ((as_camera || (triangle.ids.z & 1) != 0) && ++candidates > MAX_CANDIDATES) {
                 gave_up = true;

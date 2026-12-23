@@ -12,6 +12,7 @@ public struct WaysRef {
     public float* bent;                 // the way of every deformed vertex, three numbers each
     public uint* first_way;             // where in `bent` those of an instance begin, from first_deformed on
     public uint first_moving, first_deformed;
+    public uint first_traveller, unused;    // instances from this one on leave their place, the others only sway or turn there
 };
 
 // book-begin: way-of

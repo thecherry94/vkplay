@@ -16,7 +16,7 @@
 namespace {
 
 static_assert(offsetof(RealtimeFrame, options) == sizeof(PathFrame) && sizeof(PathFrame) % 16 == 0 &&
-              sizeof(RealtimeFrame) == sizeof(PathFrame) + 64);
+              sizeof(RealtimeFrame) == sizeof(PathFrame) + 32 + sizeof(WaysRef));
 
 // Must match PathsPush in shaders/realtime_paths.slang.
 struct PathsPush {
@@ -42,7 +42,7 @@ std::array<GpuImage*, 9> signal_images(LightSignals& s)
             &s.mirror_direct, &s.past_mirror_place, &s.past_mirror_normals};
 }
 
-// Those that exist only where something can move.
+// Those that exist only where something can move; all but the first only where something leaves its place.
 std::array<GpuImage*, 4> images_of_movement(LightSignals& s) { return {&s.mirror_came, &s.lost_light, &s.whole_light, &s.shadow_way}; }
 
 void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
@@ -173,7 +173,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
            compute_pipeline_create(gpu, "realtime_compose.spv", "cs_compose", out.layout, out.compose);
 }
 
-bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves)
+bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels)
 {
     for (GpuImage* image : signal_images(paths.signals)) image_destroy(gpu, *image);
     for (GpuImage* image : images_of_movement(paths.signals)) image_destroy(gpu, *image);
@@ -189,7 +189,7 @@ bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bo
         ok = ok && image_create(gpu, {.extent = extent, .format = format, .usage = usage}, *image);
     }
     for (GpuImage* image : images_of_movement(paths.signals)) {
-        if (moves) ok = ok && image_create(gpu, {.extent = extent, .format = kHdrFormat, .usage = usage}, *image);
+        if (image == &paths.signals.mirror_came ? moves : travels) ok = ok && image_create(gpu, {.extent = extent, .format = kHdrFormat, .usage = usage}, *image);
     }
     // Halves are rounded up, so that together they may be a few pixels higher than the first.
     const VkExtent2D levels = {extent.width + (extent.width + 1) / 2, extent.height + kMirrorLevels};

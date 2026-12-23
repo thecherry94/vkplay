@@ -60,6 +60,7 @@ struct Push {
 
 static const int kTile = 4;     // kShadowTile in base/moving_shadows.h
 static const float kMost = 65000;
+static const float kUnseen = 0.002;     // half a step of the 255 on a screen
 
 // Deliberate mistakes (--set break=N).
 static const uint kShadowStays = 220,       // the memory of a shadow does not follow it
@@ -311,10 +312,12 @@ void cs_shadow_left(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= f->view.size.xy)) return;
     const int3 here = int3(int2(id.xy), 0);
     float3 left = 1;
-    const GSurface g = load_surface(id.xy, f->view);
-    if (g.exists && moved_image.Load(here).a == 0) {
-        const float3 share = share_at(f, here.xy, g.position - f->view.camera.xyz);
-        if (any(share > 0)) {
+    const float ahead = distance_at(id.xy, f->view);
+    if (ahead > 0 && moved_image.Load(here).a == 0) {
+        const float3 share = share_at(f, here.xy, view_ray(id.xy, f->view) * ahead);
+        // Mostly nothing is taken away, and then the material need not be read.
+        if (any(share > kUnseen)) {
+            const GSurface g = load_surface(id.xy, f->view);
             const MaterialShares shares = material_shares(g.surface, normalize(f->view.camera.xyz - g.position));
             float3 light = diffuse_image.Load(here).rgb * shares.diffuse;
             if (!is_mirror(g.surface)) light += specular_image.Load(here).rgb * shares.specular;

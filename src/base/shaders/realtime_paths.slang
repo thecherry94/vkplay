@@ -43,7 +43,7 @@ struct PathsPush {
 [[vk::binding(27, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> whole_light;
 [[vk::binding(26, 1)]] Texture2D<float4> moved_image;        // a: 1 = the surface belongs to something that can move
 static bool told_apart;             // light that something moving stops is not simply gone, but `lost`
-static uint seen_things;            // by all rays of a path: kEverything, or kStillThings, as if nothing else were there
+static uint seen_things;            // by all rays of a path: kEverything, or kStayingThings, as if nothing else were there
 static float3 lost_on_the_way;      // by the path that arriving_light has followed last
 static bool met_something_moving;   // that path did, before anything else
 
@@ -106,46 +106,41 @@ Lights no_light_yet(bool one)
     return l;
 }
 
-bool is_free(RealtimeFrame* f, float3 origin, float3 ray, float end, inout uint gave_up)
-{
-    bool too_many;
-    float unused;
-    Hit blocker;
-    const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many, unused, blocker, seen_things);
-    gave_up += too_many ? 1 : 0;
-    return !blocked;
-}
-
 // book-begin: arrives
 // Adds light that comes along `ray`, if it gets here. If something is in its way
 // that can move, and nothing else, it is lost. Not if that is the lamp itself, of
 // which only the near side is seen: without it there would be no light either.
 void arrive(RealtimeFrame* f, inout Lights l, float3 origin, float3 ray, float end, uint lamp, float3 diffuse, float3 specular, inout uint gave_up)
 {
-    if (!has(f, kMovingShadows) || !told_apart) {
-        if (!is_free(f, origin, ray, end, gave_up)) return;
+    // A loop, because a second copy of the ray's code would cost time in every
+    // pixel, also where no second ray is needed.
+    uint things = seen_things;
+    bool lost = false;
+    Hit mover;
+    for (uint rays = 0; rays < (has(f, kMovingShadows) ? 2 : 1); ++rays) {
+        bool too_many;
+        float unused;
+        Hit blocker;
+        const bool blocked = ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many, unused, blocker, things);
+        gave_up += too_many ? 1 : 0;
+        if (!blocked) break;
+        // The ray has stopped at whatever it found first.
+        if (!has(f, kMovingShadows) || !told_apart || lost || !blocker.found || blocker.instance < f->ways.first_traveller) return;
+        if (blocker.instance == lamp && f->paths.options.z != kLampInItsOwnLight) return;
+        lost = true;
+        mover = blocker;
+        things = kStayingThings;
+    }
+    if (lost) {
+        l.lost_diffuse += diffuse;
+        l.lost_specular += specular;
+        l.lost_ray = ray;
+        l.lost_end = end;
+        l.blocker = mover;
+    } else {
         l.diffuse += diffuse;
         l.specular += specular;
-        return;
     }
-    bool too_many;
-    float unused;
-    Hit blocker, other;
-    if (!ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many, unused, blocker)) {
-        l.diffuse += diffuse;
-        l.specular += specular;
-        return;
-    }
-    gave_up += too_many ? 1 : 0;
-    // The ray has stopped at whatever it found first.
-    if (!blocker.found || blocker.instance < f->ways.first_moving) return;
-    if (blocker.instance == lamp && f->paths.options.z != kLampInItsOwnLight) return;
-    if (ray_blocked_checked(scene_world, f->paths.scene, origin, ray, 0, end, too_many, unused, other, kStillThings)) return;
-    l.lost_diffuse += diffuse;
-    l.lost_specular += specular;
-    l.lost_ray = ray;
-    l.lost_end = end;
-    l.blocker = blocker;
 }
 // book-end: arrives
 
@@ -268,7 +263,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         bool too_many;
         const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many, seen_things);
         gave_up += too_many ? 1 : 0;
-        if (i == behind) met_something_moving = hit.found && hit.instance >= f->ways.first_moving;
+        if (i == behind) met_something_moving = hit.found && hit.instance >= f->ways.first_traveller;
         if (!hit.found && !too_many) {
             if (i == behind) distance_to_hit = SKY_DISTANCE;
             float weight = 1;
@@ -350,20 +345,6 @@ float2 shadow_came(RealtimeFrame* f, GSurface g, float3 origin, Lights l)
 }
 // book-end: shadow-came
 
-// What would come along a path that has met something moving at once, if that were
-// not there: the lamps, the sky and the walls behind it.
-float3 light_behind(RealtimeFrame* f, float3 origin, BrdfSample b, inout Random random, inout uint gave_up)
-{
-    const bool apart = told_apart;
-    told_apart = false;
-    seen_things = kStillThings;
-    float unused;
-    const float3 light = arriving_light(f, origin, b.direction, b.pdf, 1, random, unused, gave_up);
-    seen_things = kEverything;
-    told_apart = apart;
-    return light;
-}
-
 // Damaged numbers count as darkness: a filter would carry a NaN to all
 // neighbours and into all later frames.
 float3 usable(RealtimeFrame* f, float3 light)
@@ -433,16 +414,35 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     const bool mirror = f->paths.limits.w > 0 && is_mirror(s);
     const BrdfSample b = mirror ? scattered_sample(s, v, float2(u[2], u[3])) : brdf_sample(s, v, float3(u[2], u[3], u[4]));
     if (b.pdf > 0 && dot(g.geometric_normal, b.direction) > 0) {
-        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, distance_to_hit, gave_up)) * (dot(s.n, b.direction) / b.pdf);
-        diffuse = (brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * light;
-        specular = brdf_specular(s, v, b.direction) * light;
-        if (has(f, kMovingShadows)) {
-            float3 lost = lost_on_the_way;
-            if (told_apart && met_something_moving) lost += light_behind(f, origin, b, random, gave_up);
-            lost *= dot(s.n, b.direction) / b.pdf;
-            lost_diffuse = (brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction)) * lost;
-            lost_specular = brdf_specular(s, v, b.direction) * lost;
+        const float weight = dot(s.n, b.direction) / b.pdf;
+        const float3 as_diffuse = brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction), as_specular = brdf_specular(s, v, b.direction);
+        float3 light = 0, lost = 0;
+        // book-begin: behind
+        // A path that meets something moving at once is followed again as if that
+        // were not there, to the lamps, the sky and the walls behind it. That light
+        // is lost, too. A loop for the same reason as in arrive().
+        const bool apart = told_apart;
+        for (uint paths = 0; paths < (has(f, kMovingShadows) ? 2 : 1); ++paths) {
+            float met_at;
+            const float3 found = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, met_at, gave_up));
+            if (paths == 0) {
+                light = found;
+                lost = lost_on_the_way;
+                distance_to_hit = met_at;
+            } else {
+                lost += found;
+            }
+            if (!told_apart || !met_something_moving) break;
+            seen_things = kStayingThings;
+            told_apart = false;
         }
+        seen_things = kEverything;
+        told_apart = apart;
+        // book-end: behind
+        diffuse = as_diffuse * (light * weight);
+        specular = as_specular * (light * weight);
+        lost_diffuse = as_diffuse * (lost * weight);
+        lost_specular = as_specular * (lost * weight);
     }
     Lights lights = no_light_yet(has(f, kOneVisibleRay));
     if (f->options.y > 0 && f->paths.sun_light.w > 0) {

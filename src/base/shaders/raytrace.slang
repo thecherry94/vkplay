@@ -52,7 +52,7 @@ public float4 sample_level(uint number, float2 uv, float level)
 }
 
 // Which things a ray sees: a bit of the instances' masks, as in accel_plan.h.
-public static const uint kEverything = 0xff, kStillThings = 4;
+public static const uint kEverything = 0xff, kStayingThings = 4;
 
 // How often one ray may stop at masked parts. Far more than a real scene
 // needs; it keeps a mistake from occupying the GPU until the system resets

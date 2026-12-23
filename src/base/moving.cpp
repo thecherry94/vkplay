@@ -40,6 +40,7 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
     if (data.moving_instances == 0) return scene;
     scene.animation = std::move(data.animation);
     scene.first_instance = static_cast<uint32_t>(data.instances.size()) - data.moving_instances;
+    if (data.travelling_instances > 0) scene.first_traveller = static_cast<uint32_t>(data.instances.size()) - data.travelling_instances;
     for (const NodeData& node : data.nodes) {
         if (node.moving == kNoNode) continue;
         scene.objects.push_back({node.moving, node.first_instance - scene.first_instance, data.meshes[node.mesh].primitive_count});

@@ -7,6 +7,7 @@
 #   trails_gpu_shadow_*       the renderer, is the light in time? (trails.cmake)
 set(walker ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf)
 set(walker_night --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr)
+list(JOIN walker_night " " walker_night_words)
 
 # moving_shadow_on_cpu(<name> <what the program says: ok|WRONG|in time|LATE> <arguments>...)
 function(moving_shadow_on_cpu name says)
@@ -78,3 +79,12 @@ vkplay_run_test(moving_shadows_gpu_switched CODE 0 ARGS --model ${walker} --vali
     --screenshot ${TEST_OUT}/moving_shadows_gpu_switched.png)
 set_tests_properties(moving_shadows_gpu_still_0 moving_shadows_gpu_still_1 moving_shadows_gpu_switched PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 set_property(TEST moving_shadows_gpu_switched APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
+
+# Only the front of the bar can be seen, while somebody's shadow glides over it.
+# How many frames is its light late? 220: the memory does not follow the shadow.
+set(trails_shadow_place -DMODEL=${walker} -DPOSE=-0.6,0.8,-0.9,60,-5 -DFROM=7 "-DOPTIONS=${walker_night_words}")
+set(trails_shadow_light "sun_strength=0 exposure=1.3 renderer=2")
+trails(gpu_shadow_ours shadow 640x360 100 100 "upscaler=1 moving_shadows=1" SPEED 1 LATE 6 MISTAKES 220)
+if(VKPLAY_DLSS_RR)
+    trails(gpu_shadow_reconstruction shadow 640x360 100 100 "upscaler=3 quality=1 moving_shadows=1" SPEED 1 LATE 6 MISTAKES 220)
+endif()

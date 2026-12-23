@@ -141,7 +141,7 @@ public:
         const RainData rings = rain_.data(s.rings != 0 ? s.rain : 0, clock, s.paths.mistake, s.wet);
         scene_.rain = after ? rain_.data(0, clock, s.paths.mistake, s.wet) : rings;
         last_ = {pose, before, since_cut, rings, after};
-        cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
+        cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
         draw_gbuffer(pose, before, since_cut, s);
@@ -166,7 +166,7 @@ public:
         const bool foggy = s.fog.density > 0;
         if (foggy) fog_.draw(gbuffer_, hdr, scene_, view_, light_, since_cut, s.fog);
         steam_.draw(gbuffer_, hdr, foggy ? fog_.light() : nullptr, scene_, view_, light_, since_cut, clock, s.plumes, s.steam, s.fog);
-        if (s.paths.moving_shadows && moves()) {
+        if (s.paths.moving_shadows && travels()) {
             shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .diffuse = r.diffuse, .specular = r.specular,
                            .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0}}, hdr, s.shadows);
         }
@@ -214,12 +214,13 @@ public:
 
 private:
     bool moves() const { return !objects_.moving.objects.empty(); }
+    bool travels() const { return objects_.moving.first_traveller != UINT32_MAX; }
     WaysRef ways() const
     {
         if (!moves()) return {};
         const uint32_t first = objects_.moving.first_instance;
         return {address(objects_.moving.movement), address(objects_.ways), address(objects_.first_way), first,
-                objects_.jobs.empty() ? UINT32_MAX : first + objects_.moving.first_deformed};
+                objects_.jobs.empty() ? UINT32_MAX : first + objects_.moving.first_deformed, objects_.moving.first_traveller};
     }
 
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)
@@ -299,7 +300,7 @@ private:
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
-        if (s.moving_shadows && moves()) s.features |= kMovingShadows;
+        if (s.moving_shadows && travels()) s.features |= kMovingShadows;
         frame_ = {
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,

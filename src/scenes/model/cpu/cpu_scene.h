@@ -37,6 +37,7 @@ struct CpuScene {
     const CpuTriangle* triangles;
     const CpuTexture* textures;
     uint32_t* rays = nullptr;       // counts them, if it is there
+    uint32_t first_traveller = UINT32_MAX;      // instances from this one on leave their place
 };
 
 struct Scene {

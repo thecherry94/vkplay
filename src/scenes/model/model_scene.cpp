@@ -155,7 +155,8 @@ private:
     // Every frame a new picture for Ray Reconstruction, instead of one that
     // gets better the longer nothing changes.
     bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
-    bool shadows_apart() const { return moving_shadows_ && moves() && realtime() && (view_ == 0 || view_ == kShadowView) && !adding_up(); }
+    bool travels() const { return moving_.first_traveller != UINT32_MAX; }  // and even leave its place
+    bool shadows_apart() const { return moving_shadows_ && travels() && realtime() && (view_ == 0 || view_ == kShadowView) && !adding_up(); }
     // Ray Reconstruction wants the noise and removes it itself.
     bool own_denoiser() const { return denoise_ && !adding_up() && kind_ != UpscalerKind::RayReconstruction; }
 
@@ -428,7 +429,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) && sky_motion_create(gpu, sky_motion_, moves()) &&
            taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
-           denoiser_create(gpu, denoiser_) && (!moves() || moving_shadows_create(gpu, shadows_)) && guides_create(gpu, table_.layout, guides_);
+           denoiser_create(gpu, denoiser_) && (!travels() || moving_shadows_create(gpu, shadows_)) && guides_create(gpu, table_.layout, guides_);
 }
 
 // book-begin: surroundings
@@ -588,9 +589,9 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
-           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves()) &&
+           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), travels()) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_) &&
-           moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && moves() ? extent : VkExtent2D{}, shadows_);
+           moving_shadows_resize(gpu, asked_.realtime && !asked_.sum && travels() ? extent : VkExtent2D{}, shadows_);
 }
 
 PathSettings ModelScene::path_settings() const
@@ -1086,7 +1087,8 @@ WaysRef ModelScene::ways()
 {
     if (!moves()) return {};
     const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
-    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance};
+    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance,
+                    .first_traveller = moving_.first_traveller};
     if (deforms()) {
         ways.bent = buffer_address(*gpu_, skinning_.ways);
         ways.first_way = buffer_address(*gpu_, skinning_.first_way);
@@ -1340,7 +1342,7 @@ void ModelScene::ui()
         ImGui::Checkbox("sky ray", &realtime_settings_.sky_ray);
         ImGui::Checkbox("look through mirrors", &realtime_settings_.mirrors);
         ImGui::Checkbox("sky rays from later surfaces", &realtime_settings_.later_sky_rays);
-        if (moves()) ImGui::Checkbox("shadows of moving things apart", &moving_shadows_);
+        if (travels()) ImGui::Checkbox("shadows of moving things apart", &moving_shadows_);
         if (lights_.count > 0) {
             ImGui::Checkbox("choose lamps on purpose", &choose_lights_);
             ImGui::BeginDisabled(!choose_lights_);

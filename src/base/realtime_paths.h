@@ -159,8 +159,8 @@ struct RealtimePaths {
 
 bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePaths& out);
 // The GPU must be idle. 0x0: only frees the images, while nothing is drawn.
-// moves: something in the scene can (PathScene::moves).
-bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves);
+// moves: something in the scene can (PathScene::moves). travels: and leaves its place, so its shadows may be kept apart.
+bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels);
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
