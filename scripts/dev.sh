@@ -23,6 +23,7 @@
 #   VKPLAY_GPU=none          draw on the CPU although there is a GPU
 #   VKPLAY_WINDOW=x11        X11 (XWayland) although there is Wayland
 #   VKPLAY_OPTIONS="..."     more options for docker run, such as --cpus 6
+#   JOBS=6                   compile only so many files at a time (memory runs out)
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -174,7 +175,7 @@ on_card() {
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
     before=$(faults | wc -l)
-    # Whoever was killed leaves the lock behind, but perhaps also a container that still draws.
+    # The lock of a run that was killed is free, but its container may still be drawing.
     name=vkplay-on-the-card
     [ -z "$("$engine" ps --quiet --filter "name=^$name\$")" ] ||
         fail "a run that was killed still has the graphics card. End it: $engine stop $name"
@@ -223,7 +224,7 @@ take_preset() {
 build() {
     need_image
     mkdir -p build
-    in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset"
+    in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset ${JOBS:+--parallel $JOBS}"
 }
 
 # In a function, because bash reads a file while it runs it: whoever edits or
