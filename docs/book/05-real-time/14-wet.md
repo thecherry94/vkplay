@@ -142,18 +142,34 @@ light of the real-time paths, which are wet on average after a bounce, is off by
 So as much light comes back as before. It only comes from elsewhere: less from the stones, more from the
 lamps, mirrored in the water between them.
 
-**What it costs.** The lane with somebody who walks, on the RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction, in ms:
+**What it costs.** The lane with somebody who walks, on the RTX 2000 Ada, 1920×1080 from 1280×720 with Ray
+Reconstruction, median of three runs, in ms:
 
-| | G-buffer | paths | whole frame |
-|---|---|---|---|
-| dry | 0.45 | 6.66 | 16.1 |
-| everything looked at closely | 0.58 | 7.78 | 16.9 |
+| | G-buffer | guides | paths | whole frame |
+|---|---|---|---|---|
+| rain, but nothing wet | 0.45 | 0.72 | 6.65 | 16.14 |
+| everything looked at closely | 0.58 | 0.69 | 7.80 | 17.0 |
+| wet on average after a bounce | 0.59 | 0.72 | 6.90 | 16.49 |
 
-Dry scenes give the same pictures as before, bit for bit.
+So wet things cost 0.35 ms of the frame. We had hoped for 0.25. With our own denoiser the close look at everything took 1.4 ms in the
+paths (7.48 to 8.84).
 
-GAP: the same table with wetness on average after a bounce, and the time of dry scenes against the version before.
+Dry scenes give the same pictures as before, bit for bit, with every renderer. Their paths have a shader without any of this.
+The rasterizer only has a branch more: 0.72 ms instead of 0.69 in the dyer's court, where 0.03 ms is also what two runs differ by.
 
-GAP: swim, flicker and sparkling against the reference on the lane, the street, the shop and the crates, with both denoisers.
+    python tools/measure/wet.py
+
+GAP: the time with our own denoiser and wetness on average (`tools/measure/wet.py time_own`).
+
+GAP: whether it is calm. Glossy ground is hard for a denoiser, and drops as fine as a pixel may sparkle when the camera moves. The still
+pictures from the card look right, but a still picture cannot show that. The films and their truth take an hour or more and have not been made:
+
+    python tools/measure/wet.py film truth
+    python tools/measure/wet.py --report
+
+They cover the lane, the street between the puddles, the shop and the crates, wet and not, with both denoisers. Besides swim
+and flicker look at the last column, the pixels that change most: sparkling shows there first. If it does, drops
+have to fade earlier, in the two `smoothstep` of `wetted`.
 
 **Mistakes made on purpose**, each caught:
 
@@ -188,7 +204,8 @@ roof, and that need not be lower than mine. Now all squares within reach are ask
 
 **A millisecond for what nobody sees.** The first version looked at every surface that any path met as closely as at the
 one before the camera: four squares of the map, 24 random corners of the noise, stones, drops, one more look into a texture. The paths took
-1.1 ms longer, four times what we wanted to spend on all of it, and the lane fell below 60 frames per second.
+1.1 ms longer, four times what we wanted to spend on all of it, and the lane fell below 60 frames per second. Now it is a quarter of a
+millisecond, for the same light: 0.06 % less in the lane.
 
 **A test that changed nothing.** Mistake 215 made no difference at all, to the last digit. The mistake was fine; the
 program that was asked had been built before it was written.
