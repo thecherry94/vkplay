@@ -11,11 +11,23 @@
 struct Guides {
     // All at render size.
     GpuImage diffuse_albedo, specular_albedo, normal_roughness;   // R16G16B16A16_SFLOAT
-    GpuImage reflection_distance;                                 // R32_SFLOAT, metres
+    GpuImage reflection_distance;                                 // R32_SFLOAT, metres from a surface to what it mirrors
+    // Only with ReflectionGuide::ThroughMirrors. In place of the G-buffer's own
+    // where a surface is a mirror; everywhere else the same.
+    GpuImage depth;                                               // R32_SFLOAT, as the depth buffer
+    GpuImage motion, reflection_motion;                           // R16G16_SFLOAT, as GBuffer::motion
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE;
+    VkPipeline through_mirrors = VK_NULL_HANDLE, through_mirrors_moving = VK_NULL_HANDLE;
+};
+
+// What Ray Reconstruction is told about what is seen in mirrors.
+enum class ReflectionGuide {
+    None,              // nothing
+    Distance,          // how far away it is; enough to find it again while only the camera moves
+    ThroughMirrors,    // how its image moves; in smooth mirrors also where it stands, as if one looked through a window
 };
 
 // `textures`: the layout of the TextureTable.
@@ -26,8 +38,9 @@ void guides_destroy(Gpu& gpu, Guides& guides);
 
 // Between gbuffer_end and the first pass that adds light: `hdr` still holds
 // what the surfaces emit. `view` is the address of the ViewRays the G-buffer
-// was drawn with. Leaves all images in SHADER_READ_ONLY_OPTIMAL for compute
-// shaders. With `reflections` it traces one ray per pixel for
-// reflection_distance; without, that image must not be used.
-void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr,
-                 VkDeviceAddress view, const PathScene& scene, bool reflections);
+// was drawn with, `motion` that of its MotionCamera. Leaves all images in
+// SHADER_READ_ONLY_OPTIMAL for compute shaders. Unless `reflections` is None it
+// traces one ray per pixel; with None reflection_distance must not be used.
+// mistake: 250 and 251, see guides.slang.
+void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, VkDeviceAddress view,
+                 VkDeviceAddress motion, const PathScene& scene, ReflectionGuide reflections, uint32_t mistake = 0);

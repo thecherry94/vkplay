@@ -273,7 +273,8 @@ add_executable(check_trails check_trails.cpp)
 target_link_libraries(check_trails PRIVATE vkplay_base)
 add_test(NAME trails_checker COMMAND check_trails --self-test)
 
-# trails(<name> <place> <size> <per cent> <per cent in a tile> <settings> [SPEED <n>] [LATE <frames>] [MISTAKES <n>...])
+# trails(<name> <place> <size> <per cent> <per cent in a tile> <settings> [SPEED <n>] [FROM <seconds>] [LATE <frames>]
+#        [MASK <picture>] [MISTAKES <n>...])
 # How much of what was seen 15 frames ago still shines through where something
 # has moved since, and how many frames is the light late? trails.cmake compares
 # films with the same moment held still. <settings> are separated by spaces.
@@ -284,15 +285,17 @@ set(trails_lamps_light "sky=0 sun_strength=0 exposure=1")
 set(lane ${CMAKE_SOURCE_DIR}/assets/models/night_alley)
 set(trails_lane_place -DMODEL=${lane}/night_alley_moving.gltf -DPOSE=0.2,3.0,-5.2,8,48 "-DOPTIONS=--environment ${lane}/night_sky.hdr")
 set(trails_lane_light "sun_strength=0 exposure=1.3")
+set(trails_puddle_place -DMODEL=${lane}/night_alley_walker.gltf -DPOSE=0.05,0.34,3.35,9.7,-34 "-DOPTIONS=--environment ${lane}/night_sky.hdr")
+set(trails_puddle_light ${trails_lane_light})
 function(trails name place size all tile settings)
-    cmake_parse_arguments(T "" "SPEED;LATE" "MISTAKES" ${ARGN})
+    cmake_parse_arguments(T "" "SPEED;FROM;LATE;MASK" "MISTAKES" ${ARGN})
     list(JOIN T_MISTAKES " " mistakes)
     set(program vkplay)
     if(name MATCHES "^cpu_")
         set(program realtime_on_cpu)
     endif()
     add_test(NAME trails_${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${program}> -DCHECK=$<TARGET_FILE:check_trails>
-        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} -DSPEED=${T_SPEED} -DLATE=${T_LATE}
+        ${trails_${place}_place} -DSIZE=${size} -DALL=${all} -DTILE=${tile} -DSPEED=${T_SPEED} -DFROM=${T_FROM} -DLATE=${T_LATE} -DMASK=${T_MASK}
         "-DSETTINGS=${trails_${place}_light} ${settings}" "-DMISTAKES=${mistakes}"
         -DOUT=${TEST_OUT}/trails_${name} -P ${CMAKE_CURRENT_SOURCE_DIR}/trails.cmake)
     set_tests_properties(trails_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 900)
@@ -327,6 +330,10 @@ if(VKPLAY_DLSS)
         trails(gpu_room_reconstruction room 640x360 2.2 55 "renderer=2 upscaler=3 quality=1" MISTAKES 101)
         trails(gpu_lane_reconstruction lane 640x360 6.5 35 "renderer=2 upscaler=3 quality=1")
         trails(gpu_lamps_reconstruction lamps 640x360 15 60 "renderer=2 upscaler=3 quality=1" SPEED 1 LATE 14)
+        # Somebody walks by and is seen in a puddle; the mask is where. On the RTX 3080 (2026-12-23) 7 % of the old image
+        # are left, and 35 % if Ray Reconstruction only knows how far away mirrored things are.
+        trails(gpu_puddle_reconstruction puddle 640x360 15 95 "renderer=2 upscaler=3 quality=1" SPEED 1 FROM 4
+            MASK ${CMAKE_SOURCE_DIR}/tools/measure/puddle_mask.png MISTAKES 250 251)
     endif()
 endif()
 

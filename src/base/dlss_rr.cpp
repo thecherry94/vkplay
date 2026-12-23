@@ -178,7 +178,8 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
         return image ? ngx_resource(*image, aspect, false) : NVSDK_NGX_Resource_VK{};
     };
     NVSDK_NGX_Resource_VK color = readable(in.frame.color);
-    NVSDK_NGX_Resource_VK depth = readable(in.frame.depth, VK_IMAGE_ASPECT_DEPTH_BIT);
+    const bool calculated = in.frame.depth->format == VK_FORMAT_R32_SFLOAT;     // rather than drawn
+    NVSDK_NGX_Resource_VK depth = readable(in.frame.depth, calculated ? VK_IMAGE_ASPECT_COLOR_BIT : VK_IMAGE_ASPECT_DEPTH_BIT);
     NVSDK_NGX_Resource_VK motion = readable(in.frame.motion);
     NVSDK_NGX_Resource_VK output = ngx_resource(*in.frame.output, VK_IMAGE_ASPECT_COLOR_BIT, true);
     NVSDK_NGX_Resource_VK diffuse = readable(in.diffuse_albedo);
