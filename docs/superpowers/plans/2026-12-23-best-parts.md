@@ -67,7 +67,7 @@ calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %
 
 | Calmer or truer | Where | Gate |
 |---|---|---|
-| **Shine made wider after a rough bounce** instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
+| **Shine made wider after a rough bounce** (not the cure for the specks on the tiles: a limit on light changed nothing there) instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
 | **DLSS and our TAA** get depth and motion of mirror images too, as Ray Reconstruction does | from the guides | walking past the puddle as calm as without an upscaler |
 | Textures seen in water are read 3 to 4 levels too fine with Ray Reconstruction: a ray's cone must begin as wide as its pixel | `realtime_paths.slang`, one line | `realtime_gpu_converges_*` unchanged, `seen` and time not up |
 | **Bumps in low sun are too bright** (a plane under a sun at 5 degrees: 42 %, with the factor 14 %; Gems, ch. 12) | with 1.6, in both path tracers | mean light against the sine of the sun's height, within 0.02 |
