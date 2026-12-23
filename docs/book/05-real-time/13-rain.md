@@ -193,7 +193,8 @@ The pass "rings", with Ray Reconstruction, two runs each:
 With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
 the computer was doing at the time. Compare only what was measured in turns.
 
-GAP: what the splashes add to the pass "rain" (`python tools/measure/wet.py splash_time`).
+Splashes are part of the pass "rain". They add 0.12 ms down the lane (0.25 to 0.37) and 0.14 ms low over the large
+puddle (0.21 to 0.35), a little more than the tenth of a millisecond we had set aside (`python tools/measure/wet.py splash_time`).
 
 **Are the rings right?** The last picture of a film in which they spread, against the truth of the same
 moment. The truth is the mean of 128 frames, each shifted by a part of a pixel, so that its edges are

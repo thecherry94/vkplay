@@ -151,15 +151,23 @@ Reconstruction, median of three runs, in ms:
 | everything looked at closely | 0.58 | 0.69 | 7.80 | 17.0 |
 | wet on average after a bounce | 0.59 | 0.72 | 6.90 | 16.49 |
 
-So wet things cost 0.35 ms of the frame. We had hoped for 0.25. With our own denoiser the close look at everything took 1.4 ms in the
-paths (7.48 to 8.84).
+So wet things cost 0.35 ms of the frame. We had hoped for 0.25.
+
+With our own denoiser and upscaler (1280×720 to 1920×1080), before and after the same change:
+
+| | G-buffer | paths | denoiser | whole frame |
+|---|---|---|---|---|
+| rain, but nothing wet | 0.38 | 7.48 | 3.30 | 14.27 |
+| everything looked at closely | | 8.84 | | 15.3 |
+| wet on average after a bounce | 0.51 | 8.13 | 3.40 | 15.19 |
+
+The paths take 0.65 ms longer here, not 0.25. That is probably the [mirrors](08-mirrors.md): only our own denoiser looks through them, and what is
+seen there is still looked at closely. It has not been measured apart (`rt_mirrors=0` would tell).
 
 Dry scenes give the same pictures as before, bit for bit, with every renderer. Their paths have a shader without any of this.
 The rasterizer only has a branch more: 0.72 ms instead of 0.69 in the dyer's court, where 0.03 ms is also what two runs differ by.
 
     python tools/measure/wet.py
-
-GAP: the time with our own denoiser and wetness on average (`tools/measure/wet.py time_own`).
 
 GAP: whether it is calm. Glossy ground is hard for a denoiser, and drops as fine as a pixel may sparkle when the camera moves. The still
 pictures from the card look right, but a still picture cannot show that. The films and their truth take an hour or more and have not been made:
