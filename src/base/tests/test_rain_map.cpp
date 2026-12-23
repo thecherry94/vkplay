@@ -45,6 +45,36 @@ void check_yard()
     CHECK(open_to_sky(map, {0.93f, 1, 2}) && !open_to_sky(map, {1.07f, 1, 2}));
 }
 
+// How far it is to the next square that is lower, or a step higher, by asking all of them.
+void check_neighbours()
+{
+    ModelData data;
+    add(data, {0, 0, 0}, {4, 0, 0}, {0, 0, 4});
+    uint32_t seed = 9;
+    const auto any = [&](float most) { return static_cast<float>((seed = seed * 1664525u + 1013904223u) >> 16) / 65536.0f * most; };
+    for (int i = 0; i < 25; ++i) add(data, {any(3.5f), any(4) < 1 ? any(0.4f) : any(3), any(3.5f)}, {0.05f + any(0.8f), 0, 0}, {0, 0, 0.05f + any(0.8f)});
+    const RainMap map = rain_map_build(data);
+    const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
+    CHECK(wide == 80 && high == 80);
+    double worst = 0, sum = 0;
+    int sheltered = 0;
+    for (int i = 0; i < wide * high; ++i) {
+        float lower = kFarthest, step = kFarthest;
+        for (int j = 0; j < wide * high; ++j) {
+            const float away = (glm::length(glm::vec2(i % wide - j % wide, i / wide - j / wide)) - 0.5f) / map.per_metre;
+            const float rise = map.squares[j].height - map.squares[i].height;
+            if (rise < -0.3f) lower = std::min(lower, away);
+            if (rise > 0.05f && rise < 0.4f && away < 0.4f) step = std::min(step, away);
+        }
+        const double off = std::max(std::abs(map.squares[i].shelter * kFarthest / 65535.0f - lower), std::abs(map.squares[i].foot * kFarthest / 65535.0f - step));
+        worst = std::max(worst, off);
+        sum += off / (wide * high);
+        sheltered += lower < kFarthest;
+    }
+    std::printf("shelter and foot: %.4f m off on average, %.3f m at most; %d of %d squares lie higher than one close by\n", sum, worst, sheltered, wide * high);
+    CHECK(worst < 1e-4 && sheltered > 500);
+}
+
 void check_odd_models()
 {
     CHECK(rain_map_build({}).squares.empty() && !open_to_sky({}, {0, 0, 0}));
@@ -78,6 +108,7 @@ void check_odd_models()
 int main(int argc, char** argv)
 {
     check_yard();
+    check_neighbours();
     check_odd_models();
     if (argc == 2) {
         ModelData data;

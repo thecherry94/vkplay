@@ -126,7 +126,8 @@ double d_ggx(double cosine, double roughness)
 }
 
 struct Looks {
-    double near_by = 0, far_away = 0, covered = 0;      // brightness of a highlight; share of the surface under drops
+    double near_by = 0, far_away = 0;                   // brightness of a highlight
+    double covered = 0, too_fine = 0;                   // share of the surface under drops, close by and from afar
 };
 // `grain`: stones on porous ground instead of drops on paint.
 Looks looks(const RainMap& map, glm::vec3 facing, float grain, uint32_t mistake = 0)
@@ -142,16 +143,16 @@ Looks looks(const RainMap& map, glm::vec3 facing, float grain, uint32_t mistake 
         distant.push_back(one);
     }
     Looks out;
-    const auto mean = [&](const std::vector<Asked>& asked, double& light, double* covered) {
+    const auto mean = [&](const std::vector<Asked>& asked, double& light, double& covered) {
         const std::vector<Answer> got = ask(wet(map, mistake), asked);
         for (size_t i = 0; i < asked.size(); ++i) {
             const double cosine = glm::dot(got[i].normal, facing);
             light += d_ggx(cosine, got[i].roughness) / double(asked.size());
-            if (covered) *covered += (cosine < 0.99999 ? 1.0 : 0.0) / double(asked.size());
+            covered += (cosine < 0.99999 ? 1.0 : 0.0) / double(asked.size());
         }
     };
-    mean(close, out.near_by, &out.covered);
-    mean(distant, out.far_away, nullptr);
+    mean(close, out.near_by, out.covered);
+    mean(distant, out.far_away, out.too_fine);
     return out;
 }
 
@@ -234,6 +235,8 @@ int main()
         expect(std::abs(drops.covered - 0.215) < 0.02 && std::abs(drops.far_away / drops.near_by - 1) < 0.15 && std::abs(stones.far_away / stones.near_by - 1) < 0.25,
                text("drops cover %.3f; a highlight from afar is %.2f times as bright as close by, on stones %.2f", drops.covered, drops.far_away / drops.near_by, stones.far_away / stones.near_by));
     }
+    const double faded = looks(map, up, 0).too_fine, drawn = looks(map, up, 0, 214).too_fine;
+    expect(faded == 0 && drawn > 0.1, text("drops finer than a pixel tilt %.3f of the surface; drawn all the same (214) %.3f", faded, drawn));
     const double moves = apart(map, 1, 0), bends = apart(map, 2, 0), behind = apart(map, 1, 213);
     expect(moves < 2e-3 && bends < 2e-3 && behind > 0.05, text("drops stick to what moves (%.5f) and bends (%.5f); left behind (213) %.3f", moves, bends, behind));
 
