@@ -15,7 +15,7 @@ struct Guides {
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE;
+    VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE, panes = VK_NULL_HANDLE;
 };
 
 // `textures`: the layout of the TextureTable.
@@ -31,3 +31,6 @@ void guides_destroy(Gpu& gpu, Guides& guides);
 // reflection_distance; without, that image must not be used.
 void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr,
                  VkDeviceAddress view, const PathScene& scene, bool reflections);
+// Once cs_panes has found the panes (LightSignals::pane): their share in both
+// albedos. Only in scene.pane_areas, and leaves the images as guides_draw does.
+void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage& pane, const PathScene& scene);

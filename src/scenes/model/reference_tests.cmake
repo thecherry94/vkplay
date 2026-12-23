@@ -38,6 +38,7 @@ endfunction()
 # 0.041 % in sheet. (On another GPU the 0.05 % are still to be confirmed.)
 set(PATHTRACE_ALLOWANCE_floor --region-allowance 0.0025)
 set(PATHTRACE_ALLOWANCE_sheet --allowance 0.0005 --region-allowance 0.0025)
+set(PATHTRACE_ALLOWANCE_glass --allowance 0.0005 --region-allowance 0.0025)      # one of its panes has a picture
 
 # Each scene: the renderer's picture must be the reference but for noise.
 foreach(name ${REFERENCE_SCENES})
@@ -63,6 +64,8 @@ set(PATH_CPU_FEW_squares --must-find 0.01)
 set(PATH_CPU_FEW_squares2 --must-find 0.01)
 set(PATH_CPU_FEW_panel --must-find 0.01)
 set(PATH_CPU_FEW_bumps --must-find 0.01)
+set(PATH_CPU_FEW_glass --must-find 0.01)
+set(PATH_CPU_FEW_glass_night --must-find 0.015)
 # path_cpu_reference(<name of the test> <scene> <samples> [name=value ...])
 function(path_cpu_reference which name samples)
     reference_scene(scene ${name})
@@ -82,12 +85,20 @@ function(path_cpu_reference which name samples)
     set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED ${test})
 endfunction()
 foreach(case floor:256 corner:256 corner2:256 mirror:256 sheet:256 relief:256 bumps:1024 metals:256 rough:256 furnace_rough:512
-        sphere:1024 sphere1:1024 squares:1024 squares2:1024 panel:1024)
+        sphere:1024 sphere1:1024 squares:1024 squares2:1024 panel:1024 panes:256 panes_metal:256)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     foreach(fast 0 1)
         path_cpu_reference(${name}_fast_${fast} ${case} fast=${fast} lights=0)
     endforeach()
+endforeach()
+
+# Glass with lamps chosen on purpose: is one behind a pane weighed right? In
+# the reference and in its fast twin.
+foreach(fast 0 1)
+    path_cpu_reference(panes_metal_lamps_fast_${fast} panes_metal 256 fast=${fast})
+    path_cpu_reference(glass_fast_${fast} glass 1024 fast=${fast})
+    path_cpu_reference(glass_night_fast_${fast} glass_night 1024 fast=${fast})
 endforeach()
 
 # In white light nothing may be seen. That needs no reference picture, and so
@@ -114,7 +125,7 @@ endforeach()
 # the shader's own numbers; src/base/reference/CMakeLists.txt shows which
 # scene is best at which kind of mistake. A picture that is merely too noisy
 # to judge does not count as caught: smooth metals make mistake 21 explode.
-set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner)
+set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal)
 foreach(pair ${PATHTRACE_MISTAKES})
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)

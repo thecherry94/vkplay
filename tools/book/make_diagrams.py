@@ -1401,6 +1401,38 @@ def ring_shift():
     return d
 
 
+def pane_shares(index, cosine):
+    """What a pane mirrors: exactly (pane_shares in glass.slang), with one mean
+    share for both halves of the light, and with Schlick's fit for that mean."""
+    t = math.sqrt(1 - (1 - cosine * cosine) / (index * index))
+    halves = [((cosine - index * t) / (cosine + index * t)) ** 2, ((t - index * cosine) / (t + index * cosine)) ** 2]
+    both = lambda f: 2 * f / (1 + f)
+    return sum(both(f) for f in halves) / 2, both(sum(halves) / 2), both(f_schlick(0.04, cosine)), sum(halves) / 2
+
+
+def pane():
+    """How much light one face of glass throws back, and how much a pane does."""
+    d = Drawing(290)
+    c = Chart(d, 50, 26, 380, 212, (0, 90), (0, 1))
+    c.axes((0, 30, 60, 90), (0, 0.25, 0.5, 0.75, 1), lambda v: f"{v}°", lambda v: f"{100 * v:.0f} %")
+    at = lambda v: pane_shares(1.5, max(math.cos(math.radians(v)), 1e-6))
+    c.curve(lambda v: at(v)[0], "line view")
+    c.curve(lambda v: at(v)[3], "line light")
+    d.text(c.x(60), c.y(0.36), "a pane, both faces", "view end")
+    d.line(c.x(61), c.y(0.35), c.x(71), c.y(at(71)[0]) - 3, "line thin quiet")
+    d.text(c.x(68), c.y(0.03) - 2, "one face", "light")
+    d.text(50, 14, "share of the light that is thrown back", "small quiet")
+    d.text(430, 280, "angle between the line of sight and the pane’s normal", "small quiet end")
+    for v in (0, 45, 65, 75, 85):
+        exact, mean, fit, face = at(v)
+        FACTS[f"pane at {v} deg, percent: exact, one mean for both halves, Schlick's fit, one face"] = tuple(round(100 * x, 1) for x in (exact, mean, fit, face))
+    tenths = [v / 10 for v in range(900)]
+    FACTS["pane: Schlick's fit of one face against the exact share, least and most, percent"] = tuple(
+        round(100 * f(f_schlick(0.04, math.cos(math.radians(v))) / f_exact(1.5, math.cos(math.radians(v))) - 1 for v in tenths), 1) for f in (min, max))
+    FACTS["pane: one mean for both halves is too high by at most, percent of the share"] = round(100 * max(at(v)[1] / at(v)[0] - 1 for v in tenths), 1)
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1408,7 +1440,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "pane": pane,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

@@ -9,10 +9,14 @@
 #include <string>
 #include <vector>
 
+// Which rays see an object: those that ask for its kind. As in shaders/raytrace.slang.
+constexpr uint32_t kSolidThings = 1, kPanes = 2;
+
 struct AccelPart {
     uint32_t first_index = 0, index_count = 0;
     uint32_t first_vertex = 0, vertex_count = 0;
-    bool opaque = true;                   // false: has holes, the shader decides
+    bool opaque = true;                   // false: has holes, or is a pane; the shader decides
+    bool pane = false;
     uint32_t primitive = 0;               // its number in the model
 };
 struct AccelMesh {

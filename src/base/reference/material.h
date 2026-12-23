@@ -55,6 +55,10 @@ dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules);
 bool sample_direction(const Surface& s, dvec3 v, dvec3 u, const MaterialRules& rules, dvec3& l);
 double sample_density(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules);
 
+// Thin glass: the share of light its two faces throw back, all bounces between
+// them included. The rest goes straight on. By Snell's law, unlike glass.slang.
+double pane_mirrors(double cosine, double refraction, bool one_face = false);
+
 // Two directions that form a right-handed system with n.
 void frame_of(dvec3 n, dvec3& x, dvec3& y);
 

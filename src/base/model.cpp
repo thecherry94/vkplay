@@ -81,6 +81,7 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
             .masked = data.materials[p.material].alpha_mask,
             .double_sided = data.materials[p.material].double_sided,
             .mirrored = is_mirrored(instance.world),
+            .pane = data.materials[p.material].pane > 0.0f,
         };
         world_box(instance.world, p.min, p.max, draw.min, draw.max);
         draws.push_back(draw);
@@ -92,6 +93,11 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
     std::stable_partition(draws.begin(), draws.end(), [](const ModelDraw& d) { return !d.masked; });
     std::stable_partition(draws.begin(), draws.end(), [&](const ModelDraw& d) { return d.instance < first_moving; });
     return draws;
+}
+
+bool model_has_panes(const ModelData& data)
+{
+    return std::ranges::any_of(data.instances, [&](const Instance& i) { return data.materials[data.primitives[i.primitive].material].pane > 0.0f; });
 }
 
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers)
@@ -118,7 +124,7 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
             .tex_normal = number(m.tex_normal),
             .tex_occlusion = number(m.tex_occlusion),
             .tex_emissive = number(m.tex_emissive),
-            .unused = 0,
+            .pane = static_cast<uint16_t>(m.pane * kPaneSteps + 0.5f),
             .texture_sizes = pack_texture_sizes(data, m),
         });
     }
@@ -131,7 +137,8 @@ GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, co
     const PackedPart& part = packed.parts[instance.primitive];
     const MaterialData& material = data.materials[p.material];
     const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
-                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u);
+                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) |
+                           (material.pane > 0.0f ? kInstancePane : 0u);
     const glm::mat4 rows = glm::transpose(instance.world);
     return {
         .world = {rows[0], rows[1], rows[2]},

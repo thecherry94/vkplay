@@ -122,7 +122,7 @@ DenoiseFrame denoise_frame(const DenoiserSettings& s, const DenoiserPast& past, 
         .moved = glm::vec4(glm::vec3(now.view.camera) - glm::vec3(before.camera), things_move ? 1.0f : 0.0f),
         .jitter = {now.jitter, past.jitter},
         .options = {denoiser_remembers(past, now) ? 1u : 0u, s.most_frames, s.mistake, s.stages},
-        .strength = {s.difference, s.old_light, now.sun_radius, now.mirrors ? 1.0f : 0.0f},
+        .strength = {s.difference, s.old_light, now.sun_radius, now.mirrors ? 1.0f : now.panes ? 0.5f : 0.0f},
     };
 }
 

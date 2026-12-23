@@ -115,6 +115,8 @@ struct PathScene {
     LightListRef lights;                                 // may be empty
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
+    bool panes = false;                                  // there is thin glass,
+    std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h); for real-time paths
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet
@@ -140,6 +142,7 @@ struct PathFrame {
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.
 constexpr uint32_t kLampsInShader = 256;
+constexpr uint32_t kPanesInShader = 8192;                // there is thin glass (shaders/glass.slang)
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

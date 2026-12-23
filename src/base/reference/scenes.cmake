@@ -44,6 +44,15 @@ set(REFERENCE_relief relief sun+sky 0,1.3,2.6,0,-14 ${as_rendered})
 # what a bump throws into the ground is lost, unless bumps that lean too far are
 # straightened (seen_normal in pbr.slang).
 set(REFERENCE_bumps bumps white 0,0.5,1.5,0,-12 ${as_rendered})
+# Thin glass: smooth panes before a glowing wall, by the edge of the second one;
+# one between a lamp and metal that finds that lamp by itself as well as anybody
+# who looks for it, so that both ways have to be weighed rightly;
+# a room with tinted panes, one with a picture, two in a row, a lamp under a hood
+# of glass, by day and by night.
+set(REFERENCE_panes panes dark 100,0.6,0.8,4,-14 ${as_rendered})
+set(REFERENCE_panes_metal panes dark 400,0.9,1.6,0,-32 ${as_rendered})
+set(REFERENCE_glass glass sun+sky 0.3,1.25,2.7,6,-14 ${as_rendered})
+set(REFERENCE_glass_night glass dark 0.3,1.25,2.7,6,-14 ${as_rendered})
 # Light from everywhere: whatever does not vanish in it gains or loses energy.
 # Smooth metals in the first, rough ones in the second. The reference for the
 # second is not quite white, because it uses the same fitted polynomials as
@@ -52,7 +61,7 @@ set(REFERENCE_bumps bumps white 0,0.5,1.5,0,-12 ${as_rendered})
 # test_pbr compares the fit with its integral.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
 set(REFERENCE_furnace_rough furnace_rough white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough furnace furnace_rough)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough panes panes_metal glass glass_night furnace furnace_rough)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

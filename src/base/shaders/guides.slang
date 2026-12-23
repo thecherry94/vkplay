@@ -15,6 +15,7 @@ import sun_ray;
 struct Push {
     ViewRays* view;
     SceneRef scene;
+    uint2 first, size;          // cs_guides_panes: this rectangle only
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> hdr;
@@ -23,6 +24,7 @@ struct Push {
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specular_image;
 [[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> normal_roughness_image;
 [[vk::binding(10, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> distance_image;
+[[vk::binding(11, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;      // cs_guides_panes: LightSignals::pane
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -38,6 +40,24 @@ void cs_guides(uint3 id : SV_DispatchThreadID)
     specular_image[pixel] = float4(guides.specular_albedo, 1);
     normal_roughness_image[pixel] = guides.normal_roughness;
 }
+
+// book-begin: guides-panes
+// Where glass stands before a surface, the colour has the light of both in it.
+// Depth, normal and distance to what is mirrored go on describing the surface
+// behind, all three: the guide wants them to agree (3.4.1). The shares may be
+// blended: less comes from behind, and what the pane mirrors is mirrored light.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_guides_panes(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 pixel = id.xy + push.first;
+    if (any(id.xy >= push.size)) return;
+    const float4 pane = pane_image[pixel];
+    if (!(pane.a > 0)) return;
+    diffuse_image[pixel] = float4(diffuse_image[pixel].rgb * pane.rgb, 1);
+    specular_image[pixel] = float4(specular_image[pixel].rgb * pane.rgb + pane.a, 1);
+}
+// book-end: guides-panes
 
 // book-begin: reflection-distance
 // How far away the thing is that a surface mirrors. One ray per pixel, along

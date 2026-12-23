@@ -72,7 +72,7 @@ float sun_visibility(GSurface g, uint2 pixel)
         const float3 direction = radius > 0 ? towards_sun(centre, radius, ray_sample(pixel, i, frame.options.w)) : centre;
         const bool turned_away = dot(n, direction) <= 0;
         if (turned_away && mistake != kTurnedAwayLit) continue;
-        if (mistake == kNoRays || turned_away || !ray_blocked(world, push.scene, origin, direction, start, 1e9)) ++reached;
+        if (mistake == kNoRays || turned_away || !ray_blocked(world, push.scene, origin, direction, start, 1e9, kEverything)) ++reached;
     }
     return float(reached) / count;
 }
@@ -89,7 +89,7 @@ float3 compare_with_ray(GSurface g, uint2 pixel)
     const float3 ray = view_ray(pixel, frame.view);        // 1 long along the viewing direction, so t is that distance
     const float3 camera = frame.view.camera.xyz;
     bool gave_up;
-    const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9, gave_up);
+    const Hit hit = trace_drawn(world, push.scene, camera, ray, frame.view.camera.w, 1e9, gave_up, kEverything);   // panes are drawn as plates here
     if (gave_up) return 0;
     if (!g.exists || !hit.found) return g.exists == hit.found ? float3(0.2159) : float3(0);
 

@@ -22,6 +22,7 @@
 #include "base/motion.h"
 #include "base/moving.h"
 #include "base/night_sky.h"
+#include "base/panes.h"
 #include "base/pathtracer.h"
 #include "base/pipeline.h"
 #include "base/skinning.h"
@@ -215,6 +216,8 @@ private:
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
     FastTriangles triangles_;                 // only if asked for at the start
+    bool panes_ = false;                      // there is thin glass
+    std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
     Skinning skinning_;
@@ -390,6 +393,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
 
     plumes_ = plumes_of_model(file);
     rain_map_ = rain_map_build(data);
+    panes_ = model_has_panes(data);
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -574,7 +578,7 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
                          .usage = kGBufferHdrUsage | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT},
                         hdr_) &&
            make_bloom_images(gpu) && make_fog_images(gpu) && gbuffer_create(gpu, extent, gbuffer_, moves()) && pathtracer_resize(gpu, extent, paths_) &&
-           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves()) &&
+           realtime_paths_resize(gpu, asked_.realtime ? extent : VkExtent2D{}, realtime_, moves(), panes_) &&
            denoiser_resize(gpu, asked_.realtime && !asked_.sum && kind_ != UpscalerKind::RayReconstruction ? extent : VkExtent2D{}, denoiser_);
 }
 
@@ -610,6 +614,7 @@ RealtimeSettings ModelScene::wanted_realtime() const
     settings.seed = static_cast<uint32_t>(std::max(seed_, 0));
     settings.mistake = static_cast<uint32_t>(break_);
     settings.features = fast();
+    settings.panes = panes_;
     if (!choose_lights_ || lights_.count == 0) settings.light_candidates = settings.later_candidates = 0;
     // The mean of many frames is to be exact. And Ray Reconstruction is told of
     // the mirror, not of what stands in it; with less noise than it expects its
@@ -1036,6 +1041,8 @@ PathScene ModelScene::path_scene()
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
         .deforms = deforms(),
+        .panes = panes_,
+        .pane_areas = pane_areas_,
         .moves = moves(),
         .version = moving_.version,
         .ways = ways(),
@@ -1091,6 +1098,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
         .rain = rain_now(),
     };
     add_motion(frame, data);
+    if (panes_ && realtime()) pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
 
@@ -1134,6 +1142,8 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
                         static_cast<uint32_t>(since_cut_), settings);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 
+    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
+
     FilteredLight filtered = unfiltered(realtime_);
     if (own_denoiser()) {
         const DenoiserInputs inputs = {
@@ -1144,6 +1154,7 @@ void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, c
                     .view = view,
                     .jitter = jitter_,
                     .mirrors = settings.mirrors,
+                    .panes = panes_,
                     .sun_radius = light.to_sun.w,
                     .reset = since_cut_ == 0 && break_ != kBreakDenoiserIgnoresCut},
         };
@@ -1198,7 +1209,11 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     };
     std::vector<const ModelDraw*> visible;
+    // Light is traced through panes, and then they do not belong into the
+    // G-buffer. Where it is not, they are plates.
+    const bool see_through = path_tracing() || realtime();
     for (const ModelDraw& draw : model_.draws) {
+        if (draw.pane && see_through) continue;
         if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());

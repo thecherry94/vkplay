@@ -224,9 +224,19 @@ Hit closest_hit_slow(const Scene& scene, dvec3 origin, dvec3 direction, bool bac
     return best;
 }
 
-bool is_blocked(const Scene& scene, dvec3 origin, dvec3 direction, const SceneRules& rules)
+dvec3 light_through(const Scene& scene, dvec3 origin, dvec3 direction, const SceneRules& rules)
 {
-    return search<true>(scene, make_ray(origin, direction), true, rules).triangle != kNothing;
+    // One thing after the other. No scene here has more than a few panes in a row.
+    dvec3 share(1.0);
+    for (int panes = 0; panes < 64; ++panes) {
+        const Hit hit = closest_hit(scene, origin, direction, true, rules);
+        if (hit.triangle == kNothing) return share;
+        if (scene.materials[scene.triangles[hit.triangle].material].pane == 0.0f || rules.panes_block) return dvec3(0.0);
+        const SurfacePoint p = surface_at(scene, hit, origin, direction, rules);
+        share *= (1.0 - pane_mirrors(glm::dot(p.plane_normal, direction), p.pane, rules.one_face)) * p.surface.base;
+        origin = p.position;
+    }
+    return dvec3(0.0);
 }
 
 // book-begin: surface
@@ -248,6 +258,7 @@ SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 
     const glm::dvec4 metal_rough = sample(scene, m.tex_metal_rough, uv);
     p.surface.metallic = std::clamp(m.metallic * metal_rough.b, 0.0, 1.0);
     p.surface.roughness = std::clamp(m.roughness * metal_rough.g, 0.0, 1.0);
+    p.pane = double(m.pane);
     p.emission = dvec3(m.emissive) * dvec3(sample(scene, m.tex_emissive, uv));
 
     dvec3 n = glm::normalize(blend(&Corner::normal));

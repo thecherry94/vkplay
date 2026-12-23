@@ -21,10 +21,14 @@ struct GpuMaterial {
     float emissive[3];
     float normal_scale;
     float metallic, roughness, occlusion_strength;
-    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive, unused;
+    uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
+    uint16_t pane;                     // thin glass: its index of refraction times kPaneSteps; 0: anything else
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);
+
+constexpr float kPaneSteps = 16384.0f; // PANE_STEPS in shaders/scene_data.slang
+static_assert(kMostRefraction * kPaneSteps < 65536.0f);
 
 // Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {
@@ -52,6 +56,7 @@ enum InstanceFlags : uint32_t {
     kInstanceDoubleSided = 2,
     kInstanceMirrored = 4,             // the transform turns the winding around
     kInstanceWideUv = 8,               // texture coordinates are floats
+    kInstancePane = 16,                // thin glass
 };
 
 // Whether a transform turns the winding of triangles around.
@@ -60,12 +65,16 @@ bool is_mirrored(const glm::mat4& world);
 // The box around a box that was moved by `world`.
 void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& out_min, glm::vec3& out_max);
 
+// Whether there is thin glass anywhere.
+bool model_has_panes(const ModelData& data);
+
 // One draw call.
 struct ModelDraw {
     uint32_t first_index = 0, index_count = 0;
     uint32_t instance = 0, material = 0;
     bool masked = false, double_sided = false;
     bool mirrored = false;
+    bool pane = false;                 // thin glass: not for the G-buffer, see panes.h
     bool hidden = false;               // not to be drawn at the moment
     glm::vec3 min = {}, max = {};      // bounds in the world
 };

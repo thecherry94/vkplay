@@ -73,6 +73,7 @@
 
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
 ENTRY(cs_gbuffer);
+ENTRY(cs_panes);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
 ENTRY(cs_first_mirrors);
@@ -122,6 +123,8 @@ public:
         hdr = half;
         diffuse_light = specular_light = half;
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
+        pane = half;
+        panes_ = model_has_panes(scene.data);
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
@@ -146,10 +149,10 @@ public:
         if (s.denoise && !s.add_up) {
             const CpuDenoiser::Result r = denoiser_.denoise({.gbuffer = &gbuffer_, .diffuse = &diffuse_light, .specular = &specular_light,
                                                              .sun = &sun_visibility,
-                                                             .now = {.frame = drawn_++, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors,
+                                                             .now = {.frame = drawn_++, .view = view_, .jitter = jitter_, .mirrors = s.paths.mirrors, .panes = panes_,
                                                                      .sun_radius = light_.to_sun.w, .reset = since_cut == 0 && s.paths.mistake != 66},
                                                              .things_move = moves(),
-                                                             .mirror_place = s.paths.mirrors ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
+                                                             .mirror_place = s.paths.mirrors || panes_ ? &mirror_place : nullptr, .mirror_normals = &mirror_normals,
                                                              .past_mirror_place = &past_mirror_place, .past_mirror_normals = &past_mirror_normals,
                                                              .mirror_came = &mirror_came}, s.denoiser);
             // View 17 shows a distance, which the filter's picture does not have (as in realtime_compose).
@@ -195,7 +198,7 @@ public:
     }
 
     CpuImage hdr, diffuse_light, specular_light, sun_visibility, sum;
-    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came;
+    CpuImage mirror_place, mirror_normals, mirror_color, mirror_direct, past_mirror_place, past_mirror_normals, mirror_came, pane;
     std::atomic<uint32_t> dropped = 0, cut_off = 0;
     std::atomic<uint64_t> rays = 0;     // but for those of the G-buffer
     uint32_t ring_tiles = 0;            // of 8 x 8 pixels in the last picture
@@ -283,7 +286,9 @@ private:
     {
         RealtimeSettings s = settings.paths;
         if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
+        s.panes = panes_;
         s = realtime_settings_checked(s, extent_);
+        if (panes_) s.features |= kPanesInShader;
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
         frame_ = {
@@ -295,7 +300,10 @@ private:
             .ways = ways(),
         };
         frame_.paths.lights.candidates = s.light_candidates;
-        for (const CpuEntry entry : {cs_paths, cs_mirrors}) cpu_dispatch(entry, extent_, [&](const auto& go) {
+        std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
+        std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
+        if (panes_) passes.insert(passes.begin(), cs_panes);
+        for (const CpuEntry entry : passes) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {}, my_rays = 0;
             CpuScene my_scene = cpu_scene_;
@@ -303,23 +311,23 @@ private:
             mine.paths.counters = reinterpret_cast<VkDeviceAddress>(counters);
             const struct {
                 const RealtimeFrame* frame;
-                uint32_t first_row, row_count;
-            } push = {&mine, 0, extent_.height};
+                uint32_t first_row, row_count, first_column, column_count;
+            } push = {&mine, 0, extent_.height, 0, extent_.width};
             struct {
                 const void* push;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came;
+                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came,
+            } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane,
                          0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
         });
-        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came}) image->store();
+        for (CpuImage* image : {&diffuse_light, &specular_light, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane}) image->store();
     }
 
     void compose(CpuImage& diffuse, CpuImage& specular, CpuImage& sun, CpuImage& history, const Settings& s)
@@ -331,11 +339,11 @@ private:
         } push = {&frame_, 0};
         struct {
             const void* push;
-            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *levels, *levels_read;
+            CpuImage *lit, *diffuse, *specular, *sun, *history, *sum, *mirror_place, *mirror_color, *mirror_direct, *pane, *levels, *levels_read;
             void* sampler;
             CpuGBufferImages gbuffer;
             ImportedGlobals imported;
-        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &mirror_levels_, &mirror_levels_, nullptr,
+        } globals = {&push, &hdr, &diffuse, &specular, &sun, &history, &sum, &mirror_place, &mirror_color, &mirror_direct, &pane, &mirror_levels_, &mirror_levels_, nullptr,
                      CpuGBufferImages(gbuffer_), {{}, &cpu_scene_}};
         for (; push.level < 6; ++push.level) {
             const auto shader = push.level == 0 ? cs_first_mirrors : cs_shrink_mirrors;
@@ -355,6 +363,7 @@ private:
         bool rings_missing;
     } last_ = {};               // what draw() was asked for
     CpuImage mirror_levels_;
+    bool panes_ = false;        // there is thin glass
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     uint64_t drawn_ = 0;

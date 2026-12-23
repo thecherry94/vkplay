@@ -92,7 +92,7 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
     if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
-    const uint32_t in_shader = features & (kFastInShader | kLampsInShader);
+    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kPanesInShader);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
@@ -262,7 +262,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
                                             scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
-                              (s.light_candidates > 0 ? kLampsInShader : 0);
+                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.panes ? kPanesInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
 
     // Every member is four bytes wide or fills its place, so there are no

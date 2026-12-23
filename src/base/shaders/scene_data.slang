@@ -45,12 +45,13 @@ public struct StoredMaterial {
     public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
     public float emissive_r, emissive_g, emissive_b, normal_scale;
     public float metallic, roughness, occlusion_strength;
-    public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture;   // 16 bits each, lower half first
+    public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture;   // 16 bits each, lower half first; the last upper half: pane
     public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
 // book-end: stored
 
-public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8;   // InstanceFlags in model.h
+public static const float PANE_STEPS = 16384;     // kPaneSteps in model.h
+public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kPane = 16;   // InstanceFlags in model.h
 
 // The buffers of a Model.
 public struct SceneRef {
@@ -73,7 +74,7 @@ public struct Material {
     public float4 emissive_metallic;
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
-    public uint4 more;                 // emissive texture, texture_sizes
+    public uint4 more;                 // emissive texture, texture_sizes, thin glass: index of refraction in PANE_STEPS, 0 = none
 };
 
 public struct Instance {
@@ -205,7 +206,7 @@ public Material load_material(StoredMaterial* stored)
     m.params = float4(s.roughness, s.normal_scale, s.occlusion_strength, s.alpha_cutoff);
     m.textures = uint4(s.base_metal_rough_texture & 0xffff, s.base_metal_rough_texture >> 16,
                        s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);
-    m.more = uint4(s.emissive_texture & 0xffff, s.texture_sizes, 0, 0);
+    m.more = uint4(s.emissive_texture & 0xffff, s.texture_sizes, s.emissive_texture >> 16, 0);
     return m;
 }
 // book-end: material

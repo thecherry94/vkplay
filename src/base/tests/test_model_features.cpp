@@ -1,12 +1,15 @@
 // Unit tests for what the glTF loader computes and for what it says it
 // cannot do: tangents, texture transforms, vertex colours, material
 // extensions, warnings. On small files written here, honest and hostile.
+#include "base/accel_plan.h"
 #include "base/load_warnings.h"
 #include "base/log.h"
 #include "base/mesh.h"
 #include "base/tangents.h"
 #include "base/tests/gltf_file.h"
+#include "base/vertex_pack.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -362,7 +365,8 @@ static void test_material_extensions()
         {"KHR_materials_specular", "{}", R"({"specularColorFactor":[1,0.5,1]})", false},
         {"KHR_materials_specular", "{}", R"({"specularTexture":{"index":0}})", false},
         {"KHR_materials_clearcoat", R"({"clearcoatRoughnessFactor":0.5})", R"({"clearcoatFactor":1})", true},
-        {"KHR_materials_transmission", R"({"transmissionFactor":0})", R"({"transmissionFactor":0.9})", false},
+        {"KHR_materials_transmission", R"({"transmissionFactor":0})", R"({"transmissionFactor":0.4})", false},
+        {"KHR_materials_transmission", "{}", R"({"transmissionFactor":1,"transmissionTexture":{"index":0}})", false},
         {"KHR_materials_diffuse_transmission", "{}", R"({"diffuseTransmissionFactor":0.5})", false},
         {"KHR_materials_volume", R"({"thicknessFactor":0})", R"({"thicknessFactor":1})", false},
         {"KHR_materials_sheen", "{}", R"({"sheenColorFactor":[0,0,1]})", true},
@@ -437,6 +441,104 @@ static void test_warnings()
     CHECK(!missing.load(m) && count_of(g_log, "[error]") >= 2 && count_of(g_log, "[error]") <= 33);
 }
 
+// Thin glass: which materials are panes, and that they get meshes and placed
+// nodes of their own, because rays tell whole objects apart, not their parts.
+static void test_glass()
+{
+    ModelData m;
+    const auto material = [](const std::string& extensions, const std::string& more = "", const std::string& pbr = R"("metallicFactor":0)") {
+        return R"({"name":"glass",)" + more + R"("pbrMetallicRoughness":{)" + pbr + R"(},"extensions":{)" + extensions + "}}";
+    };
+    const std::string clear = R"("KHR_materials_transmission":{"transmissionFactor":1})";
+    const auto pane = [&](const std::string& text) { return square(text).load(m) && !m.materials.empty() ? m.materials[0].pane : -1.0f; };
+
+    CHECK(pane(material(clear)) == 1.5f && m.materials[0].double_sided && !says("[warn]"));
+    CHECK(pane(material(clear + R"(,"KHR_materials_ior":{"ior":1.33})")) == 1.33f && !says("[warn]"));
+    CHECK(pane(material(R"("KHR_materials_transmission":{"transmissionFactor":0.9})")) == 1.5f && says("as clear as glass"));
+    CHECK(pane(material(clear + R"(,"KHR_materials_volume":{"thicknessFactor":0.1})")) == 1.5f && count_of(g_log, "a thin pane") == 1);
+    CHECK(pane(material(clear, R"("alphaMode":"BLEND",)")) == 1.5f && !says("[warn]"));
+    // A file may insist on glass now.
+    File insists = square(material(clear));
+    insists.top = R"("extensionsRequired":["KHR_materials_transmission"],"extensionsUsed":["KHR_materials_transmission"],)";
+    CHECK(insists.load(m) && m.materials[0].pane == 1.5f);
+    // The tint takes light away and never adds any; nothing else of the surface counts.
+    CHECK(pane(material(clear, "", R"("baseColorFactor":[0.5,7,-1,0.2],"metallicFactor":0.3)")) == 1.5f);
+    CHECK(m.materials[0].base_color == glm::vec4(0.5f, 1, 0, 1) && m.materials[0].metallic == 0.0f);
+
+    // As solid as before, and said.
+    CHECK(pane(material(clear, R"("emissiveFactor":[1,1,1],)")) == 0.0f && says("KHR_materials_transmission"));
+    CHECK(pane(material(clear, R"("alphaMode":"MASK",)")) == 0.0f && says("KHR_materials_transmission"));
+    CHECK(pane(material(clear, "", R"("metallicFactor":1)")) == 0.0f && !says("[warn]"));       // metal is never clear
+    CHECK(pane(R"({"alphaMode":"BLEND"})") == 0.0f && says("transparent material is drawn opaque"));
+    CHECK(pane(material(R"("KHR_materials_unlit":{},)" + clear)) == 0.0f);
+    // Numbers that are none, or none of glass.
+    for (const char* ior : {"0", "0.5", "-1", "1e999", "50"}) {
+        CHECK(pane(material(clear + R"(,"KHR_materials_ior":{"ior":)" + ior + "}")) == 1.5f && says("index of refraction"));
+    }
+    CHECK(pane(material(R"("KHR_materials_transmission":{"transmissionFactor":1e999})")) <= 1.5f);
+
+    // One mesh: glass, wood, glass. The panes come after the rest, in a node of
+    // their own, and all numbers still fit together.
+    const auto window = [&] {
+        File f;
+        f.materials = material(clear) + ",{}";
+        for (int i = 0; i < 3; ++i) {
+            const float x = static_cast<float>(i);
+            f.attribute("POSITION", f.floats({x, 0, 0, x + 1, 0, 0, x, 1, 0}, 3)).primitive({0, 1, 2}, i == 1 ? 1 : 0);
+        }
+        return f;
+    };
+    const auto fits = [&] {
+        uint32_t next = 0;
+        for (const NodeData& n : m.nodes) {
+            const MeshRange r = m.meshes[n.mesh];
+            if (n.first_instance != next || r.primitive_count == 0) return false;
+            const bool glass = m.materials[m.primitives[r.first_primitive].material].pane > 0.0f;
+            for (uint32_t i = 0; i < r.primitive_count; ++i, ++next) {
+                if (next >= m.instances.size() || m.instances[next].primitive != r.first_primitive + i) return false;
+                if ((m.materials[m.primitives[r.first_primitive + i].material].pane > 0.0f) != glass) return false;
+            }
+        }
+        return next == m.instances.size();
+    };
+    CHECK(window().load(m) && m.meshes.size() == 2 && m.nodes.size() == 2 && m.instances.size() == 3 && fits());
+    CHECK(m.meshes[0].primitive_count == 1 && m.meshes[1].primitive_count == 2 && m.nodes[1].mesh == 1);
+    File twice = window();
+    twice.nodes = R"({"mesh":0,"children":[1],"translation":[0,0,1]},{"mesh":0,"rotation":[0,1,0,0]})";
+    CHECK(twice.load(m) && m.nodes.size() == 4 && m.instances.size() == 6 && fits());
+    CHECK(m.nodes[0].world == m.nodes[1].world && m.nodes[2].world == m.nodes[3].world && m.nodes[0].world != m.nodes[2].world);
+    // Nothing but glass: no empty node beside it.
+    CHECK(square(material(clear)).load(m) && m.nodes.size() == 1 && fits());
+
+    // What the structures are told: panes are asked about, each once, and seen
+    // only by rays that ask for them.
+    AccelPlan plan;
+    CHECK(window().load(m) && accel_plan(m, plan) && plan.instances.size() == 2 && plan.meshes.size() == 2);
+    CHECK(plan.instances[0].mask == kSolidThings && plan.instances[1].mask == kPanes && (kSolidThings & kPanes) == 0);
+    CHECK(plan.meshes[0].parts[0].opaque && !plan.meshes[1].parts[0].opaque && !plan.meshes[1].parts[1].opaque);
+    const std::vector<AccelBlas> blas = accel_describe(plan, {});
+    CHECK(blas[0].geometries[0].flags == VK_GEOMETRY_OPAQUE_BIT_KHR);
+    CHECK(blas[1].geometries[0].flags == VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR);
+    const std::vector<VkDeviceAddress> addresses = {0x1000, 0x2000};
+    for (size_t i = 0; i < 2; ++i) plan.instances[i].accelerationStructureReference = addresses[i];
+    CHECK(accel_instances_problem(plan, m, addresses).empty());
+    plan.instances[1].mask = 0xff;         // all rays would run into it
+    CHECK(accel_instances_problem(plan, m, addresses).find("pane") != std::string::npos);
+    ModelData mixed = m;
+    mixed.meshes[0].primitive_count = 2;   // a wooden part and a pane in one
+    mixed.nodes.resize(1);
+    CHECK(!accel_plan(mixed, plan));
+    // To the shaders: a flag for rays, and the index of refraction.
+    PackedVertices packed;
+    CHECK(vertices_pack(m, packed));
+    CHECK((gpu_instance(m, packed, m.instances[2]).material_flags >> 24 & kInstancePane) != 0 &&
+          (gpu_instance(m, packed, m.instances[0]).material_flags >> 24 & kInstancePane) == 0);
+    const std::vector<GpuMaterial> stored = gpu_materials(m, {});
+    CHECK(std::abs(stored[0].pane / kPaneSteps - 1.5f) < 1e-4f && stored[1].pane == 0);
+    const std::vector<ModelDraw> draws = model_draws(m);
+    CHECK(draws.size() == 3 && std::count_if(draws.begin(), draws.end(), [](const ModelDraw& d) { return d.pane; }) == 2);
+}
+
 static void test_pictures_and_areas()
 {
     ModelData m;
@@ -475,6 +577,7 @@ int main(int argc, char** argv)
     test_texture_coordinates();
     test_vertex_colours();
     test_material_extensions();
+    test_glass();
     test_warnings();
     test_pictures_and_areas();
     if (g_failures == 0) std::printf("all model feature tests passed\n");
