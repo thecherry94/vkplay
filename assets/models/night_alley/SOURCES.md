@@ -5,6 +5,8 @@ letters and the file `night_alley.gltf` are written by `tools/night_alley`;
 nothing was modelled after an existing place, brand, game or film. Camera
 poses: `poses.txt`. `night_alley_moving.gltf` is the same scene with a little
 wind; it shares all but the keys (`night_alley_moving.bin`) with the first.
+The shop window of the mender, the vending machine and three windows of houses are thin glass (`KHR_materials_transmission`).
+
 `night_alley_walker.gltf` adds somebody who walks through it, figure and walk made by
 `tools/night_alley/walker.cpp` and `raincoat.cpp`, without any recording; it shares the other two .bin files.
 

@@ -58,6 +58,7 @@ struct DenoiserNow {
     ViewRays view = {};
     glm::vec2 jitter = {};                 // of the projection, in pixels
     bool mirrors = false;                  // the signals hold what smooth surfaces show
+    bool panes = false;                    // and what thin glass does
     float sun_radius = 0;                  // tangent of the angle; 0: its shadows are exact and stay as they are
     bool reset = false;                    // nothing of the frames before may be used
 };

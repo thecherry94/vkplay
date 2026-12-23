@@ -235,6 +235,7 @@ void mender(const mat4& place)
     // Bars of the window.
     for (int i = 0; i <= 4; ++i) put(parts, green, box({i % 4 ? 0.032f : 0.064f, 1.71f, 0.05f}, 0.004f), at(-7.575f + 0.6375f * static_cast<float>(i), 1.49f, -0.10f));
     put(parts, green, box({2.56f, 0.032f, 0.046f}, 0.004f), at(-6.30f, 1.90f, -0.10f));
+    put(parts, "pane", picture(2.54f, 1.70f), at(-6.30f, 1.49f, -0.10f));       // held by the bars
     // The door stands open, folded back against the inside.
     file.object("mender's front", parts, place);
     parts.clear();

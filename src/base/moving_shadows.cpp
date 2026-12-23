@@ -22,8 +22,8 @@ struct Push {
 // Bindings as in shaders/moving_shadows.slang.
 constexpr uint32_t kMotion = 6, kMoved = 7, kDiffuse = 8, kSpecular = 9, kLostLight = 10, kShadowWay = 11, kInGuide = 12, kInLost = 13,
                    kInWhole = 14, kInWays = 15, kPastGuide = 16, kPastLost = 17, kPastWhole = 18, kOutGuide = 19, kOutLost = 20,
-                   kOutWhole = 21, kOutWays = 22, kInLeft = 23, kOutLeft = 24, kBetween = 25, kWholeLight = 26;
-static_assert(kWholeLight < kMostPushDescriptors);
+                   kOutWhole = 21, kOutWays = 22, kInLeft = 23, kOutLeft = 24, kBetween = 25, kWholeLight = 26, kPane = 27;
+static_assert(kPane < kMostPushDescriptors);
 
 VkDescriptorType type_of(uint32_t binding)
 {
@@ -74,14 +74,14 @@ MovingShadowFrame moving_shadow_frame(const MovingShadowSettings& s, const Movin
         .previous = before,
         .moved = glm::vec4(glm::vec3(now.view.camera) - glm::vec3(before.camera), s.softness),
         .jitter = {now.jitter, now.output.width, now.output.height},
-        .options = {(remembers ? 1u : 0u) | (s.show ? 2u : 0u), s.most_frames, s.mistake, s.passes},
+        .options = {(remembers ? 1u : 0u) | (s.show ? 2u : 0u) | (now.panes ? 4u : 0u), s.most_frames, s.mistake, s.passes},
     };
 }
 
 bool moving_shadows_create(Gpu& gpu, MovingShadows& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = kMotion; i <= kWholeLight; ++i) {
+    for (uint32_t i = kMotion; i <= kPane; ++i) {
         bindings.push_back({.binding = i, .descriptorType = type_of(i), .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
     }
     // The G-buffer is always set 1; nothing is needed from set 0.
@@ -186,7 +186,8 @@ void moving_shadows_find(Gpu& gpu, MovingShadows& s, VkCommandBuffer cmd, uint32
         {{kInGuide, &kept.guide}, {kInWays, ways}, {kInLost, &s.lost[from]}, {kInWhole, &s.whole[from]}, {kPastGuide, &past.guide},
          {kPastLost, &past.lost}, {kPastWhole, &past.whole}, {kOutLost, &kept.lost, true}, {kOutWhole, &kept.whole, true}});
     run(gpu, s, cmd, slot, s.find_left, pixels, 0,
-        {{kDiffuse, light.diffuse}, {kSpecular, light.specular}, {kInLost, &kept.lost}, {kInWhole, &kept.whole}, {kOutLeft, &s.left[0], true}});
+        {{kDiffuse, light.diffuse}, {kSpecular, light.specular}, {kInLost, &kept.lost}, {kInWhole, &kept.whole},
+         {kPane, now.panes ? &signals.pane : &signals.lost_light}, {kOutLeft, &s.left[0], true}});      // something has to be bound
     run(gpu, s, cmd, slot, s.even, pixels, 0, {{kInLeft, &s.left[0]}, {kOutLeft, &s.left[1], true}});
     gpu_timer_end(timers, cmd, timer);
 

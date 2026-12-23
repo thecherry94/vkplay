@@ -24,6 +24,10 @@ void problem(std::format_string<Args...> fmt, Args&&... args)
 }
 int problems();
 
+// Damage, to see whether the checks notice: this object is gone. It stays in the
+// list without a triangle, because nodes find their objects by number.
+void take_away(ModelData& model, Instance& instance);
+
 struct SceneLimits {
     glm::vec3 lowest, highest;    // cameras stay inside
     size_t triangles;

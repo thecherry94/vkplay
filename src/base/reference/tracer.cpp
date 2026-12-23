@@ -36,7 +36,9 @@ SceneRules scene_rules(Mistake m)
     return {.colour_squared = m == Mistake::ColourSquared,
             .back_not_flipped = m == Mistake::BackNotFlipped,
             .normal_map_ignored = m == Mistake::NormalMapIgnored,
-            .holes_filled = m == Mistake::HolesFilled};
+            .holes_filled = m == Mistake::HolesFilled,
+            .one_face = m == Mistake::PaneOfOneFace,
+            .panes_block = m == Mistake::PanesBlockTheSun};
 }
 
 // What stays the same for all paths.
@@ -64,6 +66,7 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
 {
     const Settings& set = job.settings;
     const bool limited = set.bounces > 0 || set.mistake == Mistake::SixteenBounces;
+    uint32_t panes = 0;
     dvec3 light(0.0), throughput(1.0);   // collected; share of what is found next that reaches the eye
     for (uint32_t scattered = 0;; ++scattered) {
         const Hit hit = closest_hit(job.scene, origin, direction, scattered > 0, job.rules);
@@ -71,18 +74,30 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
             if (set.mistake == Mistake::SkyFromBelow) direction.y = -direction.y;
             return light + throughput * surroundings_light(set.surroundings, direction);
         }
-        const SurfacePoint p = surface_at(job.scene, hit, origin, direction, job.rules);
+        SurfacePoint p = surface_at(job.scene, hit, origin, direction, job.rules);
+        if (p.pane > 0.0) {
+            // Thin glass: chance decides between its two shares of the light.
+            if (random.next() >= pane_mirrors(glm::dot(p.plane_normal, direction), p.pane, job.rules.one_face)) {
+                throughput *= p.surface.base;
+                origin = p.position;
+                --scattered;      // straight on: that was no scattering
+                if (++panes > 64) return light;
+                continue;
+            }
+            p.surface.base = dvec3(1.0);        // what comes back does so as from white, smooth metal
+            p.surface.metallic = 1.0;
+        }
         light += throughput * p.emission;
         if (limited && scattered >= job.bounces) return light;
 
         const Surface& s = p.surface;
         const dvec3 v = -direction;
         // The sun. The triangle's plane decides whether it is above the surface.
-        if (glm::dot(p.plane_normal, job.sun) > 0.0 && glm::dot(s.n, job.sun) > 0.0 && set.sun_light != dvec3(0.0) &&
-            (set.mistake == Mistake::SunNotBlocked || !is_blocked(job.scene, p.position, job.sun, job.rules))) {
+        if (glm::dot(p.plane_normal, job.sun) > 0.0 && glm::dot(s.n, job.sun) > 0.0 && set.sun_light != dvec3(0.0)) {
+            const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, p.position, job.sun, job.rules);
             const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : glm::dot(s.n, job.sun);
             const double times = set.mistake == Mistake::SunTwice ? 2.0 : 1.0;
-            light += throughput * brdf(s, v, job.sun, job.material) * set.sun_light * (cosine * times);
+            light += throughput * brdf(s, v, job.sun, job.material) * set.sun_light * arriving * (cosine * times);
         }
 
         // Onwards in a random direction. Dividing by how likely it was to be
@@ -162,6 +177,7 @@ const char* mistake_name(Mistake mistake)
         "none",           "missing cosine",     "wrong pdf",          "no roulette compensation", "sun twice",
         "colour squared", "one bounce too few", "sky from below",     "back not flipped",         "sun not blocked",
         "no normal map",  "holes filled",       "roughness not squared", "at most 16 bounces",
+        "a pane of one face", "panes block the sun",
     };
     static_assert(std::size(kNames) == size_t(Mistake::Count));
     return kNames[size_t(mistake)];

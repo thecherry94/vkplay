@@ -53,6 +53,7 @@ add_library(vkplay_base STATIC
     presenter.cpp
     rain.cpp
     rain_map.cpp
+    panes.cpp
     rain_rooms.cpp
     realtime_paths.cpp
     selftest.cpp
@@ -152,6 +153,10 @@ add_executable(test_skin tests/test_skin.cpp)
 target_link_libraries(test_skin PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_skin shaders/skin.slang cs_skin)
 add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
+
+add_executable(test_panes tests/test_panes.cpp)
+target_link_libraries(test_panes PRIVATE vkplay_base)
+add_test(NAME panes COMMAND test_panes)
 
 # Commands of two frames in flight, looked at without a GPU.
 add_executable(test_frames tests/test_frames.cpp)

@@ -36,7 +36,13 @@ bool needs_baking(const glm::mat4& world)
 bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, AccelPlan& plan, AccelMesh& mesh)
 {
     const Primitive& p = data.primitives[primitive];
-    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, primitive};
+    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, false, primitive};
+    part.pane = data.materials[p.material].pane > 0.0f;
+    if (part.pane) part.opaque = false;
+    if (!mesh.parts.empty() && mesh.parts.back().pane != part.pane) {
+        log_error("acceleration structures: a mesh is partly a pane");       // rays tell only whole objects apart
+        return false;
+    }
     if (node) {
         if (plan.baked.size() + p.vertex_count > kMaxBakedVertices) {
             log_error("acceleration structures: flattened objects with more than {} vertices", kMaxBakedVertices);
@@ -70,12 +76,12 @@ glm::mat4 transform_of(const VkAccelerationStructureInstanceKHR& instance)
 
 // book-begin: instances
 // Structure `number`, placed once.
-VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, bool baked)
+VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, bool baked, bool pane)
 {
     VkAccelerationStructureInstanceKHR instance = {};
     set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-    instance.mask = 0xff & (node.travels ? ~kStayingThings : ~0u);
+    instance.mask = pane ? kPanes : kSolidThings | (node.travels ? 0u : kStayingThings);
     // Front and back are told apart in the object's own space, where a
     // mirroring transform has no effect. A baked object has been
     // mirrored before it got here.
@@ -136,7 +142,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         }
         out.moving += moves;
         moving_parts += moves ? range.primitive_count : 0;
-        out.instances.push_back(place(number, node, baked));
+        out.instances.push_back(place(number, node, baked, out.meshes[number].parts.front().pane));
     }
     // If something moves, the top level is built in every frame, by whoever
     // moves it. Those who do that count parts. If they know of none, nobody
@@ -169,8 +175,13 @@ std::vector<AccelBlas> accel_describe(const AccelPlan& plan, const AccelInputs& 
                                      .indexData = {.deviceAddress = inputs.indices.address},
                                  }},
                 // Opaque: a hit counts without asking the shader. Masked
-                // parts have holes, so the shader must look.
-                .flags = part.opaque ? VkGeometryFlagsKHR(VK_GEOMETRY_OPAQUE_BIT_KHR) : VkGeometryFlagsKHR(0),
+                // parts have holes, so the shader must look. A pane is
+                // never a hit for a shadow ray, which counts it and goes on:
+                // no pane may be reported twice, as the hardware is
+                // otherwise free to do.
+                .flags = part.opaque ? VkGeometryFlagsKHR(VK_GEOMETRY_OPAQUE_BIT_KHR)
+                         : part.pane ? VkGeometryFlagsKHR(VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR)
+                                     : VkGeometryFlagsKHR(0),
             });
             blas.ranges.push_back({
                 .primitiveCount = part.index_count / 3,
@@ -286,6 +297,8 @@ std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data
                 return "an object's number belongs to other triangles";
             }
         }
+        const bool leaves = moves && instance.mask == kSolidThings;     // only what can move leaves its place
+        if (instance.mask != (parts.front().pane ? kPanes : leaves ? kSolidThings : kSolidThings | kStayingThings)) return "rays take a pane for a wall, or a wall for a pane";
         // Added to row numbers of the shader binding table, which has one row.
         if (instance.instanceShaderBindingTableRecordOffset != 0) return "an object asks for a row of the shader binding table that does not exist";
         // Where a moving one is gets checked every frame.

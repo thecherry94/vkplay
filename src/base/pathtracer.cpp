@@ -83,7 +83,8 @@ uint64_t rows_per_frame(VkExtent2D extent, const PathSettings& s)
 
 uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 {
-    const uint64_t rows = kMaxPathSegmentsPerDispatch / (uint64_t{std::max(extent.width, 1u)} * path_segments(s.bounces, s.light_candidates));
+    const uint64_t segments = uint64_t{path_segments(s.bounces, s.light_candidates)} * (s.panes ? kPanesInARow : 1);
+    const uint64_t rows = kMaxPathSegmentsPerDispatch / (std::max(extent.width, 1u) * segments);
     return static_cast<uint32_t>(rows >= 8 ? rows / 8 * 8 : std::max<uint64_t>(rows, 1));   // whole groups of 8x8 if possible
 }
 
@@ -92,7 +93,7 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
     if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
-    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader);
+    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader | kPanesInShader);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", features & kSmallGroups ? "cs_fast_small" : "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
@@ -258,11 +259,12 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 {
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
+    s.panes = scene.panes;
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
                                             scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
-                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0);
+                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.panes ? kPanesInShader : 0);
     const VkPipeline fast = fast_pipeline(gpu, tracer, features);
     const uint32_t group_rows = fast && (features & kSmallGroups) ? 4 : 8;
 

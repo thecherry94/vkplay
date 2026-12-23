@@ -20,11 +20,11 @@ endfunction()
 
 # book-begin: tests
 # Somebody walks past the front of the bar. How much of the change of the last 15
-# frames is missing in the picture? 35 % with this, 54 % without, and 49 % if the
+# frames is missing in the picture? 25 % with this, 45 % without, and 36 % if the
 # memory of the shadow does not follow it (220).
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(shadow_at_bar --fov 16.4 --size 160x90 ${walker_night} --set sun_strength=0 --set exposure=1.3)
-    set(in_time ${walker} 0.75,1.45,0.2,48,-15 ${shadow_at_bar} --frames 46 --set from=7 --late 16 --late-at-most 42)
+    set(in_time ${walker} 0.75,1.45,0.2,48,-15 ${shadow_at_bar} --frames 46 --set from=7 --late 16 --late-at-most 30)
     moving_shadow_on_cpu(in_time "in time" ${in_time} --set moving_shadows=1)
     moving_shadow_on_cpu(off_is_late LATE ${in_time} --set moving_shadows=0)
     moving_shadow_on_cpu(break_220 LATE ${in_time} --set moving_shadows=1 --set break=220)
@@ -64,6 +64,37 @@ set(shadow_of_lamps ${moving_lamps_model} 0,1.1,1,0,-10 --size 160x96 --frames 4
 moving_shadow_on_cpu(lamps ok ${shadow_of_lamps})
 moving_shadow_on_cpu(break_223 WRONG ${shadow_of_lamps} --set break=223)
 # book-end: tests
+
+# A shadow seen through a pane that lies above it, green glass that mirrors as much as
+# it lets through. Nothing moves, so the picture must be the one without this feature. 226: what the
+# pane mirrors gets darker with the ground behind it, and the picture is wrong by 3 times as much.
+set(shadow_pane ${TEST_OUT}/shadow_pane.gltf)
+file(READ ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf shadow_file)
+string(JSON shadow_file SET "${shadow_file}" materials 6 "{\"name\": \"pane\", \"pbrMetallicRoughness\": {\"baseColorFactor\": [0.5, 0.9, 0.6, 1], \"metallicFactor\": 0, \"roughnessFactor\": 0},
+    \"extensions\": {\"KHR_materials_transmission\": {\"transmissionFactor\": 1}, \"KHR_materials_ior\": {\"ior\": 2.5}}}")
+string(JSON shadow_ground GET "${shadow_file}" meshes 0)
+string(JSON shadow_ground SET "${shadow_ground}" primitives 0 material 6)
+string(JSON shadow_file SET "${shadow_file}" meshes 8 "${shadow_ground}")
+string(JSON shadow_file SET "${shadow_file}" nodes 8 "{\"name\": \"pane\", \"mesh\": 8, \"translation\": [0, 1.4, 0]}")
+string(JSON shadow_file SET "${shadow_file}" nodes 4 scale "[4, 1, 3]")       # the slider: large enough for a dark shadow
+string(JSON shadow_file SET "${shadow_file}" scenes 0 nodes 7 8)
+file(WRITE ${shadow_pane} "${shadow_file}")
+file(COPY ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.bin DESTINATION ${TEST_OUT})
+foreach(case together:0:0 apart:1:0 break_226:1:226)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 on)
+    list(GET case 2 mistake)
+    moving_shadow_on_cpu(pane_${name} ok ${shadow_pane} 0.4,2.2,-0.4,0,-48 --size 160x96 --frames 20 --paths 8 --set sun_strength=0 --set sky=0.3 --set time=1.3
+        --set moving_shadows=${on} --set break=${mistake} --out ${TEST_OUT}/moving_shadows_pane_${name}.pfm)
+    set_tests_properties(moving_shadows_cpu_pane_${name} PROPERTIES PASS_REGULAR_EXPRESSION " 0 accesses outside a picture" FIXTURES_SETUP moving_shadows_pane)
+endforeach()
+foreach(name apart break_226)
+    add_test(NAME moving_shadows_cpu_pane_${name}_is_right COMMAND compare_light ${TEST_OUT}/moving_shadows_pane_${name}.pfm ${TEST_OUT}/moving_shadows_pane_together.pfm
+        --at-most 0.08)
+    set_tests_properties(moving_shadows_cpu_pane_${name}_is_right PROPERTIES FIXTURES_REQUIRED moving_shadows_pane)
+endforeach()
+set_tests_properties(moving_shadows_cpu_pane_break_226_is_right PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 
 # ---- The renderer --------------------------------------------------------------------
 # Where nothing can move, nothing changes, to the last bit.

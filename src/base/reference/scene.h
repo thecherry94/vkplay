@@ -49,10 +49,12 @@ struct SurfacePoint {
     dvec3 plane_normal;        // of the triangle
     Surface surface;           // with the shading normal
     dvec3 emission;
+    double pane = 0.0;         // thin glass: its index of refraction; surface.base is the tint then
 };
 
 struct SceneRules {            // deliberate mistakes, see tracer.h
     bool colour_squared = false, back_not_flipped = false, normal_map_ignored = false, holes_filled = false;
+    bool one_face = false, panes_block = false;
 };
 
 void scene_from_model(const ModelData& model, Scene& out);
@@ -63,8 +65,9 @@ bool scene_from_file(const std::filesystem::path& file, Scene& out);
 Hit closest_hit(const Scene& scene, dvec3 origin, dvec3 direction, bool backs, const SceneRules& rules);
 // The same without the tree, to test the tree.
 Hit closest_hit_slow(const Scene& scene, dvec3 origin, dvec3 direction, bool backs, const SceneRules& rules);
-// Is there anything that way?
-bool is_blocked(const Scene& scene, dvec3 origin, dvec3 direction, const SceneRules& rules);
+// The share of light that arrives from that way: none if there is anything but
+// thin glass. Each pane takes what it throws back, and its tint.
+dvec3 light_through(const Scene& scene, dvec3 origin, dvec3 direction, const SceneRules& rules);
 
 SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 direction, const SceneRules& rules);
 

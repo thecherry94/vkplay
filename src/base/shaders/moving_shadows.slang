@@ -24,7 +24,7 @@ struct ShadowFrame {
     ViewRays view, previous;
     float4 moved;               // xyz: camera position now minus before; w: metres a shadow is averaged over per metre to what casts it
     float4 jitter;              // xy: of this frame, in pixels; zw: size of the finished picture
-    uint4 options;              // x: 1 = there is a past, + 2 = show what is left, y: most frames in the mean, z: deliberate mistake, w: passes of cs_shadow_widen
+    uint4 options;              // x: kRemembers and so on, y: most frames in the mean, z: deliberate mistake, w: passes of cs_shadow_widen
 };
 struct Push {
     ShadowFrame* frame;
@@ -41,6 +41,7 @@ struct Push {
 [[vk::binding(10, 1)]] Texture2D<float4> lost_light;         // rgb: lost, diffuse and specular
 [[vk::binding(26, 1)]] Texture2D<float4> whole_light;        // rgb: what would arrive without them
 [[vk::binding(11, 1)]] Texture2D<float4> shadow_way;         // xy: where the shadow was a frame ago, in pixels from here; z: metres to what casts it
+[[vk::binding(27, 1)]] Texture2D<float4> pane_image;         // LightSignals::pane; only with kPanes
 // Of tiles.
 [[vk::binding(12, 1)]] Texture2D<float4> in_guide;           // xy: normal, z: distance along the viewing direction, 0 = nothing; w: which pixel
 [[vk::binding(13, 1)]] Texture2D<float4> in_lost;            // rgb
@@ -68,7 +69,10 @@ static const uint kShadowStays = 220,       // the memory of a shadow does not f
                   kCameraForgotten = 221,   // nor the camera
                   kNoEvenEdges = 222,       // edges are left to the finished picture
                   kBlackStaysLit = 224,     // where no light was found, none can be taken away. 223: realtime_frame.slang
-                  kOnlyAlike = 225;         // what is close by does not count
+                  kOnlyAlike = 225,         // what is close by does not count
+                  kPaneForgotten = 226;     // what a pane mirrors is taken for light on the surface behind it
+
+static const uint kRemembers = 1, kShow = 2, kPanes = 4;    // in options.x
 
 float brightness(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 int2 tiles(ShadowFrame* f) { return (int2(f->view.size.xy) + kTile - 1) / kTile; }
@@ -271,7 +275,7 @@ void cs_shadow_remember(uint3 id : SV_DispatchThreadID)
     float frames = 0;
     if (guide.z > 0) {
         frames = 1;
-        if ((f->options.x & 1) != 0) {
+        if ((f->options.x & kRemembers) != 0) {
             // The ground has moved in the picture, if the camera has; and the shadow over the ground.
             const float2 ground = f->options.z == kCameraForgotten ? float2(0) : motion_image.Load(int3(pixel_of(tile, guide.w, f), 0));
             const float2 shadow = ways.w > 0 && f->options.z != kShadowStays ? ways.xy / ways.w : float2(0);
@@ -312,7 +316,7 @@ float3 share_at(ShadowFrame* f, int2 pixel, float3 point)
 }
 
 // In the picture stands more than the light in question: what glows, the sun,
-// mirrors, and fog in front of everything. That does not get darker.
+// mirrors, panes, and fog in front of everything. That does not get darker.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_shadow_left(uint3 id : SV_DispatchThreadID)
@@ -328,8 +332,10 @@ void cs_shadow_left(uint3 id : SV_DispatchThreadID)
         if (any(share > kUnseen)) {
             const GSurface g = load_surface(id.xy, f->view);
             const MaterialShares shares = material_shares(g.surface, normalize(f->view.camera.xyz - g.position));
+            const float4 pane = (f->options.x & kPanes) != 0 && f->options.z != kPaneForgotten ? pane_image.Load(here) : float4(0);
             float3 light = diffuse_image.Load(here).rgb * shares.diffuse;
-            if (!is_mirror(g.surface)) light += specular_image.Load(here).rgb * shares.specular;
+            if (pane.a > 0) light = diffuse_image.Load(here).rgb * (shares.diffuse + shares.specular) * pane.rgb;    // as realtime_compose does it
+            else if (!is_mirror(g.surface)) light += specular_image.Load(here).rgb * shares.specular;
             const float4 lit = picture[id.xy];      // a: how much of it fog and steam let through
             // Asked for the others' part, not for this light's: where a path has found
             // nothing, and nobody has filtered that yet, both are 0 and all of it gets darker.
@@ -378,7 +384,7 @@ void cs_shadow_lay(uint3 id : SV_DispatchThreadID)
     if (any(float2(id.xy) >= size)) return;
     const float2 at = (float2(id.xy) + 0.5) / size + f->jitter.xy / float2(f->view.size.xy);
     const float3 left = in_left.SampleLevel(between, at, 0).rgb;
-    const bool show = (f->options.x & 2) != 0;
+    const bool show = (f->options.x & kShow) != 0;
     if (all(left == 1) && !show) return;
     const float4 lit = show ? float4(1) : picture[id.xy];
     picture[id.xy] = round_to_half(float4(lit.rgb * left, lit.a));

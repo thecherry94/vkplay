@@ -25,6 +25,12 @@ void problem(const std::string& text)
 }
 int problems() { return g_problems; }
 
+void take_away(ModelData& model, Instance& instance)
+{
+    model.primitives.push_back({.material = model.primitives[instance.primitive].material});
+    instance.primitive = static_cast<uint32_t>(model.primitives.size() - 1);
+}
+
 vec3 random_direction(Rng& rng)
 {
     const float y = rng.in(-1, 1), a = rng.in(0, 6.2831853f), r = std::sqrt(std::max(1 - y * y, 0.0f));
@@ -126,6 +132,7 @@ void check_materials(const ModelData& model, float glow_limit)
             mean *= sum / static_cast<float>(count);
         }
         const float low = std::max({mean.x, mean.y, mean.z}), high = std::max({brightest.x, brightest.y, brightest.z});
+        if (m.pane > 0.0f) continue;        // its colour is a tint: light that passes
         if (low < 0.02f) problem("material {} reflects only {:.3f} of the light", i, low);
         if (high > (m.metallic > 0.5f ? 1.0f : 0.90f)) problem("material {} reflects {:.3f} of the light", i, high);
         const float glow = std::max({m.emissive.x, m.emissive.y, m.emissive.z});

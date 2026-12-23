@@ -77,7 +77,8 @@ struct Push {
 static const uint kRepairShort = 2, kAntiLag = 4, kMirrorMotion = 8, kByPixel = 16, kSharpPast = 32;
 // Deliberate mistakes (--set break=N); 66 is made in model_scene.cpp.
 static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69,
-                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106, kMirroredStill = 172, kMirroredFlat = 173, kRimFollowed = 175;
+                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106, kMirroredStill = 172, kMirroredFlat = 173, kRimFollowed = 175,
+                  kPictureSticks = 196;     // what a pane mirrors is looked for where the pane was
 
 static const float kQuickFrames = 6;        // in the fast mean
 static const float kPull = 0.2;             // of the way from the slow mean to the fast one, per frame
@@ -132,7 +133,10 @@ float4 past_weights(float2 place, out int2 corner, float3 point, float3 plane, f
 }
 // book-end: same-surface
 
-bool looks_through(float roughness) { return push.frame->strength.w > 0 && is_mirror(roughness); }
+// Roughness as in the guide: kPaneThere stands for a pane before the surface, whose
+// mirror picture is in the pixel then. strength.w: 1: mirrors and panes, 0.5: only panes.
+static const float kPaneThere = -1;
+bool looks_through(float roughness) { return roughness < 0 || (push.frame->strength.w >= 1 && is_mirror(roughness)); }
 
 // book-begin: own-kind
 // Specular light means two things: that of the surface, or, on a mirror, the
@@ -272,7 +276,10 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         return;
     }
     const float3 point = g.position - f->view.camera.xyz;
-    const float roughness = g.surface.roughness, ahead = dot(point, f->view.ahead.xyz);
+    // The mirror stands where the surface is, or a pane does in front of it, `glass` metres away.
+    const float glass = max(-noisy_specular.Load(here).a, 0);
+    const float3 mirror_point = glass > 0 ? normalize(point) * glass : point;
+    const float roughness = glass > 0 ? kPaneThere : g.surface.roughness, ahead = dot(point, f->view.ahead.xyz);
     const uint mistake = f->options.z;
     out_guide[pixel] = float4(oct_encode(g.surface.n), roughness, min(ahead, kMost));
 
@@ -313,8 +320,12 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         // where it is in the world, like one seen directly.
         // A mirror that moves takes its picture along twice as far, but only
         // towards or away from its surface: along it, nothing changes.
-        const float3 image_came = 2 * dot(came, g.surface.n) * g.surface.n;
         const float4 mirrored = mirror ? mirror_place.Load(here) : float4(0);
+        float3 mirror_normal = g.surface.n;
+        // A pane faces halfway between the eye and what is seen in it. Whether it
+        // moves by itself is not told: its picture then lags behind.
+        if (glass > 0) mirror_normal = normalize(normalize(mirrored.xyz - mirror_point) - normalize(point));
+        const float3 image_came = glass > 0 ? 0 : 2 * dot(came, mirror_normal) * mirror_normal;
         if (mirror) {
             specular = 0;
             spread.y = 0;
@@ -325,30 +336,31 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
             float3 thing_came = f->moved.w != 0 && mistake != kMovementIgnored && mistake != kMirroredStill ? mirror_came.Load(here).xyz : 0;
             // Except at its rim. Seen at a flat angle most things shine, and that
             // light stays at the rim while the thing moves on below it.
-            if (abs(dot(oct_decode(facing.xy), normalize(point - mirrored.xyz))) < kRim && mistake != kRimFollowed) thing_came = 0;
+            if (abs(dot(oct_decode(facing.xy), normalize(mirror_point - mirrored.xyz))) < kRim && mistake != kRimFollowed) thing_came = 0;
             const bool goes = any(thing_came != 0);
             // The thing itself has come some way. Its image did the same,
             // mirrored, and as much smaller as a ball shows the world. How much
             // that is, the surface tells along the way that the image takes
             // over it; were it flat, the image would come from `flat`.
             float2 along = motion;
-            const float3 image_way = reflect(thing_came, g.surface.n);
+            const float3 image_way = reflect(thing_came, mirror_normal);
             if (goes) {
-                const float3 flat = point + normalize(point) * mirrored.w + f->moved.xyz - image_came - image_way;
+                const float3 flat = mirror_point + normalize(point) * mirrored.w + f->moved.xyz - image_came - image_way;
                 along = place_before(flat, f->previous) - (float2(pixel) + 0.5);
             }
-            const float curvature = goes && mistake == kMirroredFlat ? 0 : max(curvature_along(int2(pixel), along, f->view), 0);
+            const float curvature = glass > 0 || (goes && mistake == kMirroredFlat) ? 0 : max(curvature_along(int2(pixel), along, f->view), 0);
             const float behind = mirrored.w / (1 + 2 * curvature * mirrored.w);
-            float3 image = point + normalize(point) * behind + f->moved.xyz - image_came, seen = mirrored.xyz + f->moved.xyz;
+            float3 image = mirror_point + normalize(point) * (glass > 0 && mistake == kPictureSticks ? 0 : behind) + f->moved.xyz - image_came, seen = mirrored.xyz + f->moved.xyz;
             if (goes) {
                 image -= image_way * (behind / mirrored.w);
                 seen -= thing_came;
             }
-            const float2 image_place = place_before(image, f->previous) + (by_pixel ? f->jitter.xy - f->jitter.zw : float2(0));
-            const float2 places[2] = {image_place, place};
+            const float2 shift = by_pixel ? f->jitter.xy - f->jitter.zw : float2(0);
+            const float2 image_place = place_before(image, f->previous) + shift;
+            const float2 places[2] = {image_place, glass > 0 ? place_before(mirror_point + f->moved.xyz, f->previous) + shift : place};
             for (int i = 0; i < 2; ++i) {
                 int2 image_corner;
-                float4 w = past_mirror_weights(places[i], image_corner, seen, oct_decode(facing.zw), oct_decode(facing.xy), length(point) + mirrored.w);
+                float4 w = past_mirror_weights(places[i], image_corner, seen, oct_decode(facing.zw), oct_decode(facing.xy), length(mirror_point) + mirrored.w);
                 const float total = dot(w, 1);
                 if (!(total > 0.05)) continue;
                 bool alike;

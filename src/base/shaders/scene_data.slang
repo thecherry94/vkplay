@@ -44,13 +44,13 @@ public float3 way_come(StoredMovement* movement, float3 p)
 public struct StoredMaterial {
     public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
     public float emissive_r, emissive_g, emissive_b, normal_scale;
-    public float metallic, roughness, occlusion_strength;
+    public float metallic, roughness, occlusion_strength;      // metallic below 0: thin glass, minus its index of refraction
     public uint base_metal_rough_texture, normal_occlusion_texture, emissive_texture_porosity;    // 16 bits each, lower half first
     public uint texture_sizes;         // four times 8 bits: pack_texture_sizes in compact_triangles.h
 };
 // book-end: stored
 
-public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kMoves = 16, kBends = 32;   // InstanceFlags in model.h
+public static const uint kMasked = 1, kDoubleSided = 2, kMirrored = 4, kWideUv = 8, kMoves = 16, kBends = 32, kPane = 64;   // InstanceFlags in model.h
 
 // The buffers of a Model.
 public struct SceneRef {
@@ -70,7 +70,7 @@ public struct Vertex {
 
 public struct Material {
     public float4 base_color;          // a: 1, the alpha factor is worked into the cutoff
-    public float4 emissive_metallic;
+    public float4 emissive_metallic;   // a: clamp before use, see StoredMaterial
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
     public uint4 more;                 // emissive texture, texture_sizes

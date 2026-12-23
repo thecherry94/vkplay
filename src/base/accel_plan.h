@@ -9,10 +9,16 @@
 #include <string>
 #include <vector>
 
+// Which rays see an object: those that ask for its kind. As in shaders/raytrace.slang.
+// Solid things that never leave their place (NodeData::travels) are of two kinds:
+// a ray that asks for kStayingThings goes through all others.
+constexpr uint32_t kSolidThings = 1, kPanes = 2, kStayingThings = 4;
+
 struct AccelPart {
     uint32_t first_index = 0, index_count = 0;
     uint32_t first_vertex = 0, vertex_count = 0;
-    bool opaque = true;                   // false: has holes, the shader decides
+    bool opaque = true;                   // false: has holes, or is a pane; the shader decides
+    bool pane = false;
     uint32_t primitive = 0;               // its number in the model
 };
 struct AccelMesh {
@@ -20,9 +26,6 @@ struct AccelMesh {
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
     bool bends = false;                   // a skin deforms it: refitted or built anew while running
 };
-// A bit of the instances' masks that things lack which leave their place
-// (NodeData::travels). A ray that asks for it (raytrace.slang) goes through those.
-constexpr uint32_t kStayingThings = 4;
 struct AccelPlan {
     std::vector<AccelMesh> meshes;        // one bottom-level structure each
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects

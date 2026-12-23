@@ -461,10 +461,89 @@ void add_mirror_probes(ExactScene& scene)
     }
 }
 
+// A third way to say what glass does: by the angles outside and inside, and by
+// adding up the bounces between the two faces one by one.
+double pane_share(double cosine, double refraction)
+{
+    const double out = std::acos(std::min(std::abs(cosine), 1.0)), in = std::asin(std::sin(out) / refraction);
+    double all = 0.0;
+    for (const bool along : {true, false}) {
+        double f = std::pow((refraction - 1.0) / (refraction + 1.0), 2.0);       // straight on
+        if (out > 1e-6) f = std::pow(along ? std::sin(out - in) / std::sin(out + in) : std::tan(out - in) / std::tan(out + in), 2.0);
+        double sum = f, inside = (1.0 - f) * f;
+        for (int bounce = 0; bounce < 200; ++bounce) {
+            sum += inside * (1.0 - f);
+            inside *= f * f;
+        }
+        all += 0.5 * sum;
+    }
+    return all;
+}
+
+// book-begin: pane-probes
+void add_pane_probes(ExactScene& scene, const std::string& which)
+{
+    const dvec3 tint = {0.9, 0.6, 0.3};
+    const Look ground = {{0.5, 0.4, 0.3}, 0.0, 1.0};
+    if (which == "sun") {
+        // Direct light only: the sun, once through the pane; seen from below
+        // it, and from above through the pane once more.
+        scene.settings.sun_light = {3.0, 2.88, 2.7};
+        scene.settings.bounces = 1;
+        const dvec3 sun = to_sun(scene.settings);
+        const dvec3 falls = tint * (1.0 - pane_share(sun.y, 1.5));
+        for (const dvec3 eye : {dvec3(0.5, 0.6, 0.7), dvec3(-0.9, 0.3, 0.2), dvec3(0.4, 2.5, 1.0), dvec3(-2.0, 1.8, -0.5)}) {
+            const dvec3 v = glm::normalize(eye);
+            const dvec3 seen = eye.y > 1.0 ? tint * (1.0 - pane_share(v.y, 1.5)) : dvec3(1.0);
+            const dvec3 light = brdf_by_angles(ground, v.y, sun.y, glm::dot(v, sun)) * scene.settings.sun_light * sun.y * falls * seen;
+            scene.probes.push_back({std::format("from height {}", eye.y), eye, -v, light, 2e-5});
+        }
+    } else if (which == "wall") {
+        // Between two panes light goes back and forth: (1 - a) (1 - b) (1 + a b + ...).
+        const dvec3 glow = {2.0, 1.0, 0.5};
+        for (const dvec3 d : {dvec3(0, 0, -1), dvec3(0.1, 0.3, -1), dvec3(0.0, -0.6, -1)}) {
+            const dvec3 way = glm::normalize(d);
+            const double a = pane_share(way.z, 1.5), b = pane_share(way.z, 1.8);
+            for (const bool both : {false, true}) {
+                const double passes = both ? (1.0 - a) * (1.0 - b) / (1.0 - a * b) : 1.0 - a;
+                const dvec3 at = {both ? 99.0 : 101.0, 0.0, -1.5};
+                // Black metal mirrors a little of what the panes throw back at it.
+                scene.probes.push_back({std::format("{}, cosine {:.2f}", both ? "two panes" : "one pane", -way.z), at - way * 2.0, way, glow * passes, 5e-4});
+            }
+        }
+    } else if (which == "white") {
+        scene.settings.surroundings = {true, dvec3(1.0)};
+        for (const dvec3 d : {dvec3(0, 0, -1), dvec3(0, 0.5, 1), dvec3(0, -2, -1), dvec3(0, 6, 1)}) {
+            const dvec3 way = glm::normalize(d);
+            const double mirrors = pane_share(way.z, 1.33);
+            // Seen as flat as in the last one, a mirror this smooth still loses a little.
+            scene.probes.push_back({std::format("alone, cosine {:.2f}", std::abs(way.z)), dvec3(200, 0, 0) - way * 3.0, way, mirrors + (1.0 - mirrors) * tint, 2e-4});
+        }
+    } else {
+        // The lamp's square as seen from a point of the ground, piece by piece.
+        scene.settings.bounces = 1;
+        const Rule rule = gauss(24);
+        for (const dvec3 at : {dvec3(300, 0, 0), dvec3(299.6, 0, 0.3)}) {
+            const dvec3 eye = {300.3, 0.7, 0.9}, v = glm::normalize(eye - at);
+            dvec3 light(0.0);
+            for (size_t i = 0; i < rule.x.size(); ++i) {
+                for (size_t k = 0; k < rule.x.size(); ++k) {
+                    const dvec3 to = dvec3(299.5 + rule.x[i], 2.0, rule.x[k] - 0.5) - at, l = glm::normalize(to);
+                    light += brdf_by_angles(ground, v.y, l.y, glm::dot(v, l)) * dvec3(8, 6, 4) * tint *
+                             ((1.0 - pane_share(l.y, 1.5)) * l.y * l.y / glm::dot(to, to) * rule.w[i] * rule.w[k]);
+                }
+            }
+            scene.probes.push_back({std::format("ground at {}", at.x), eye, -v, light, 2e-5});
+        }
+    }
+}
+// book-end: pane-probes
+
 }   // namespace
 
 const std::vector<std::string> kExactScenes = {"floor",          "floor_uniform", "floor_corrected", "furnace",         "sphere",
-                                               "sphere_lambert", "squares",       "squares_lambert", "mirror"};
+                                               "sphere_lambert", "squares",       "squares_lambert", "mirror",
+                                               "panes_sun",      "panes_wall",    "panes_white",     "panes_lamp"};
 
 bool exact_scene(const std::string& name, ExactScene& out)
 {
@@ -490,6 +569,8 @@ bool exact_scene(const std::string& name, ExactScene& out)
         add_sphere_probes(out, out.settings.material.lambert);
     } else if (out.file == "squares") {
         add_square_probes(out, out.settings.material.lambert);
+    } else if (out.file == "panes") {
+        add_pane_probes(out, name.substr(6));
     } else {
         add_mirror_probes(out);
     }

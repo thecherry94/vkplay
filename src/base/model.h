@@ -21,7 +21,7 @@ struct GpuMaterial {
     float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
     float emissive[3];
     float normal_scale;
-    float metallic, roughness, occlusion_strength;
+    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass, minus its index of refraction
     uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
     uint8_t porosity, grain;           // 255: 1; 255: kCoarsestGrain
     uint32_t texture_sizes;            // compact_triangles.h
@@ -56,6 +56,7 @@ enum InstanceFlags : uint32_t {
     kInstanceWideUv = 8,               // texture coordinates are floats
     kInstanceMoves = 16,               // in one piece
     kInstanceBends = 32,               // by a skin
+    kInstancePane = 64,                // thin glass
 };
 
 // Whether a transform turns the winding of triangles around.
@@ -64,12 +65,16 @@ bool is_mirrored(const glm::mat4& world);
 // The box around a box that was moved by `world`.
 void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& out_min, glm::vec3& out_max);
 
+// Whether there is thin glass anywhere.
+bool model_has_panes(const ModelData& data);
+
 // One draw call.
 struct ModelDraw {
     uint32_t first_index = 0, index_count = 0;
     uint32_t instance = 0, material = 0;
     bool masked = false, double_sided = false;
     bool mirrored = false;
+    bool pane = false;                 // thin glass: not for the G-buffer, see panes.h
     bool hidden = false;               // not to be drawn at the moment
     glm::vec3 min = {}, max = {};      // bounds in the world
 };

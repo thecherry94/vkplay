@@ -19,7 +19,8 @@ add_test(NAME reference_parts COMMAND test_reference ${scenes} ${TEST_OUT}/runs/
 # The tracer on scenes whose answer is known without it. --precision: too few
 # samples must not count as "right".
 foreach(case floor:200000:0.0025 floor_uniform:200000:0.0025 floor_corrected:200000:0.0025 furnace:200000:0.004
-        sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:4000000:0.0002)
+        sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:4000000:0.0002
+        panes_sun:400000:0.0008 panes_wall:1000000:0.0006 panes_white:400000:0.0012 panes_lamp:4000000:0.0025)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 samples)
@@ -34,6 +35,13 @@ endforeach()
 # These answers notice mistakes too.
 add_test(NAME reference_exact_notices COMMAND reference exact sphere_lambert ${scenes} --mistake 3 --samples 20000)
 set_tests_properties(reference_exact_notices PROPERTIES PASS_REGULAR_EXPRESSION "sphere_lambert: WRONG")
+foreach(pair 14:panes_wall 14:panes_white 15:panes_sun)
+    string(REPLACE ":" ";" pair ${pair})
+    list(GET pair 0 mistake)
+    list(GET pair 1 name)
+    add_test(NAME reference_exact_notices_${mistake}_${name} COMMAND reference exact ${name} ${scenes} --mistake ${mistake} --samples 100000)
+    set_tests_properties(reference_exact_notices_${mistake}_${name} PROPERTIES PASS_REGULAR_EXPRESSION "${name}: WRONG")
+endforeach()
 
 # book-begin: reference-tests
 # reference_check(<test> <command> <scene> <samples> [number of a mistake])
@@ -58,12 +66,15 @@ set(REFERENCE_FEW_lamps --must-find 0.025)
 set(REFERENCE_FEW_lamps1 --must-find 0.025)
 set(REFERENCE_FEW_lamps_day --must-find 0.025)
 set(REFERENCE_FEW_lamps_day2 --must-find 0.025)
+set(REFERENCE_FEW_panes_metal --must-find 0.01)
+set(REFERENCE_FEW_glass --must-find 0.025)
+set(REFERENCE_FEW_glass_night --must-find 0.08)
 foreach(name ${REFERENCE_SCENES} ${REFERENCE_PLAIN_SCENES})
     reference_check(reference_passes_${name} catch ${name} 128 0)
 endforeach()
 # ... and one with a mistake must not, in the scene where it shows most.
 # `reference mistakes` lists what the numbers mean.
-foreach(pair 1:sphere 2:corner 3:sphere 4:floor 5:corner 6:corner2 7:sheet 8:sheet 9:sheet 10:sheet 11:sheet 12:floor)
+foreach(pair 1:sphere 2:corner 3:sphere 4:floor 5:corner 6:corner2 7:sheet 8:sheet 9:sheet 10:sheet 11:sheet 12:floor 14:panes 15:glass)
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)
     list(GET pair 1 name)

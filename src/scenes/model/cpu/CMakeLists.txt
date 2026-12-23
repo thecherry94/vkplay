@@ -36,7 +36,7 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/pathtrace_on_cpu.cpp ${C
 set(realtime_dir ${CMAKE_CURRENT_BINARY_DIR}/realtime_shaders)
 set(realtime_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang ${CMAKE_CURRENT_SOURCE_DIR}/draw_gbuffer.slang)
 foreach(name pathtrace path_surface lights realtime_frame realtime_paths realtime_compose denoise fog fog_lamps
-        air_light steam rain rings_after ways mirror_image moving_shadows)
+        air_light steam rain rings_after ways mirror_image pane_sheets moving_shadows)
     list(APPEND realtime_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
 endforeach()
 set(realtime_copies "")
@@ -52,7 +52,7 @@ add_executable(realtime_on_cpu realtime_on_cpu.cpp)
 target_link_libraries(realtime_on_cpu PRIVATE vkplay_base)
 vkplay_shader_on_cpu(realtime_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/draw_gbuffer.slang cs_gbuffer)
-vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors)
+vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_paths.slang cs_paths cs_mirrors cs_find_panes cs_panes)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/realtime_compose.slang cs_first_mirrors cs_shrink_mirrors cs_compose)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/denoise.slang cs_accumulate cs_repair cs_filter cs_sun)
 vkplay_shader_on_cpu(realtime_on_cpu ${realtime_dir}/moving_shadows.slang cs_shadow_tiles cs_shadow_ways cs_shadow_widen cs_shadow_remember

@@ -28,6 +28,13 @@ struct ComposePush {
 [[vk::binding(17, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_color;
 [[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
 
+// Thin glass: what light passes it, and in alpha how much it mirrors.
+[[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
+static const uint kPanesInShader = 16384;   // pathtracer.h
+float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
+// Where there is none, the image holds the colour that other panes give the sun here.
+float3 sun_tint(float4 pane) { return pane.a > 0 || all(pane.rgb == 0) ? float3(1) : pane.rgb; }
+
 float3 seen_in_mirror(uint2 pixel)
 {
     return mirror_direct[pixel].rgb + specular_image.Load(int3(int2(pixel), 0)).rgb * mirror_color[pixel].rgb;
@@ -57,7 +64,7 @@ void cs_first_mirrors(uint3 id : SV_DispatchThreadID)
 {
     RealtimeFrame* f = compose.frame;
     if (any(id.xy >= f->paths.view.size.xy)) return;
-    bool mirror = mirror_place[id.xy].w > 0;
+    bool mirror = mirror_place[id.xy].w > 0 && !(pane_here(f, id.xy).a > 0);      // a pane is no neighbour of the water behind it
     if (mirror && f->paths.rain.amount > 0 && f->paths.options.z != kRingsBlurred) {
         // The rings of raindrops look elsewhere than the water around them.
         const Surface s = load_surface(id.xy, f->paths.view).surface;
@@ -200,6 +207,14 @@ float3 single_part(uint view, uint2 pixel, float3 diffuse, float4 specular, floa
     }
 }
 
+// book-begin: through-pane
+// Glass is laid over the finished light of what is behind it.
+float3 through_pane(RealtimeFrame* f, uint2 pixel, float4 pane, float3 behind)
+{
+    return behind * (f->paths.options.z == kPaneAdds ? float3(1) : pane.rgb) + pane.a * seen_in_mirror(pixel);
+}
+// book-end: through-pane
+
 // book-begin: compose
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -211,19 +226,23 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, f->paths.view);
     const float4 sun_light = f->paths.sun_light;
     float3 light;
+    const float4 pane = pane_here(f, pixel);
     if (!g.exists) {
         light = f->show.x != 0 ? float3(0) : sun_light.w * environment_light(f->paths.environment, view_ray(pixel, f->paths.view));
+        if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);
         const float4 diffuse = diffuse_image.Load(at), specular = specular_image.Load(at);
         const float visible = saturate(sun_image.Load(at));     // negative: how far away the thing in front of it is
         const float3 v = normalize(f->paths.view.camera.xyz - g.position), l = f->paths.to_sun.xyz;
         const MaterialShares shares = material_shares(g.surface, v);
-        // In a mirror stands a surface with a colour and a light of its own.
-        const float3 mirrored = mirror_place[pixel].w > 0 ? mirrored_light(pixel, g, v, f) : specular.rgb * shares.specular;
+        // In a mirror stands a surface with a colour and a light of its own. Behind
+        // a pane, all light of the surface is in the diffuse image.
+        const float3 mirrored = pane.a > 0 ? diffuse.rgb * shares.specular : mirror_place[pixel].w > 0 ? mirrored_light(pixel, g, v, f) : specular.rgb * shares.specular;
         light = lit[pixel].rgb;
         light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored;
-        light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1));
+        light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }
     light = min(light, 65000);

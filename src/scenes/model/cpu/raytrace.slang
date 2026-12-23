@@ -5,7 +5,10 @@
 // where the texture says; and a ray that meets too many of them gives up.
 module raytrace;
 
+import glass;
 import scene_data;
+
+public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
 
 public struct Hit {
     public bool found;
@@ -93,9 +96,37 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 }
 
 static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
-public static const uint kEverything = 0xff, kStayingThings = 4;
 
-Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, out bool gave_up, uint kinds = kEverything)
+public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+
+public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, float3 direction, uint mistake)
+{
+    StoredInstance* s = data.instances + instance;
+    float3 corners[3];
+    float2 uv = 0;
+    const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
+    for (uint i = 0; i < 3; ++i) {
+        corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
+        uv += weights[i] * load_uv(data, instance, 3 * triangle + i);
+    }
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
+    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    return pane_shares(cosine, -m.emissive_metallic.a, m.base_color.rgb * sample_finest(m.textures.x, uv).rgb, mistake);
+}
+
+// What light_through and panes_between ask of a search: panes are counted and
+// passed.
+struct Passing {
+    bool asked;
+    float3 through;
+    uint panes, mistake;
+    float mirrors;              // of the nearest pane
+    float3 tints;
+    Hit nearest;
+};
+
+Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, uint kinds, inout Passing passing, out bool gave_up)
 {
     if (cpu_scene.rays != nullptr) *cpu_scene.rays += 1;
     gave_up = false;
@@ -130,7 +161,23 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float3 q = cross(s, triangle.edge1.xyz);
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
-            if (kinds == kStayingThings && triangle.ids.x >= cpu_scene.first_traveller) continue;
+            const bool pane = (triangle.ids.z & kPane) != 0;
+            const uint kind = pane ? kPanes : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
+            if ((kinds & kind) == 0) continue;
+            if (pane && passing.asked && passing.mistake != kPanesBlock) {
+                if (++passing.panes > MAX_PANES) {
+                    gave_up = true;
+                    return {};
+                }
+                const Pane shares = pane_at(data, triangle.ids.x, triangle.ids.y, float2(u, v), direction, passing.mistake);
+                passing.through *= shares.passes;
+                passing.tints *= shares.tint;
+                if (!passing.nearest.found || t < passing.nearest.t) {
+                    passing.mirrors = shares.mirrors;
+                    passing.nearest = {true, triangle.ids.x, triangle.ids.y, float2(u, v), t, front};
+                }
+                continue;
+            }
             // The hardware asks about masked parts, and for the camera about every one.
             if ((as_camera || (triangle.ids.z & 1) != 0) && ++candidates > MAX_CANDIDATES) {
                 gave_up = true;
@@ -150,16 +197,39 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
     return hit;
 }
 
-public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up)
+public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                            float t_min, float t_max, uint mistake, inout uint gave_up)
 {
-    return search(data, origin, direction, t_min, t_max, false, true, gave_up).found || gave_up;
+    Passing passing = {true, float3(1), 0, mistake, 0, float3(1)};
+    bool too_many;
+    const bool found = search(data, origin, direction, t_min, t_max, false, true, kEverything, passing, too_many).found;
+    gave_up += too_many ? 1 : 0;
+    return found || too_many ? float3(0) : passing.through;
+}
+
+public struct PanesSeen {
+    public float3 passes;
+    public float mirrors;
+    public float3 tints;
+    public Hit nearest;
+};
+
+public PanesSeen panes_between(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                               float t_min, float t_max, uint mistake, inout uint gave_up)
+{
+    Passing passing = {true, float3(1), 0, mistake == kPanesBlock ? 0 : mistake, 0, float3(1)};
+    bool too_many;
+    search(data, origin, direction, t_min, t_max, false, false, kPanes, passing, too_many);
+    gave_up += too_many ? 1 : 0;
+    if (too_many) return {float3(0), 0, float3(0), {}};
+    return {passing.through, passing.mirrors, passing.tints, passing.nearest};
 }
 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kEverything)
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kSolidThings)
 {
-    blocker = search(data, origin, direction, t_min, t_max, false, true, gave_up, kinds);
+    Passing passing = {};
+    blocker = search(data, origin, direction, t_min, t_max, false, true, kinds, passing, gave_up);
     found_at = gave_up ? t_max : blocker.t;
     return blocker.found || gave_up;
 }
@@ -167,19 +237,27 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
                                 float t_min, float t_max, out bool gave_up, out float found_at)
 {
-    const Hit hit = search(data, origin, direction, t_min, t_max, false, true, gave_up);
-    found_at = gave_up ? t_max : hit.t;
-    return hit.found || gave_up;
+    Hit blocker;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at, blocker);
+}
+
+public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                                float t_min, float t_max, out bool gave_up)
+{
+    float found_at;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at);
 }
 
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                 float t_min, float t_max, out bool gave_up)
+                                 float t_min, float t_max, out bool gave_up, uint kinds = kSolidThings)
 {
-    return search(data, origin, direction, t_min, t_max, false, false, gave_up);
+    Passing passing = {};
+    return search(data, origin, direction, t_min, t_max, false, false, kinds, passing, gave_up);
 }
 
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                       float t_min, float t_max, out bool gave_up)
+                       float t_min, float t_max, out bool gave_up, uint kinds = kSolidThings)
 {
-    return search(data, origin, direction, t_min, t_max, true, false, gave_up);
+    Passing passing = {};
+    return search(data, origin, direction, t_min, t_max, true, false, kinds, passing, gave_up);
 }

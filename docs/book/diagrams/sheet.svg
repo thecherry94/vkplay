@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 212">
+<path class="wash view" d="M47.1 159.6L168 153L168 28L47.1 67.7Z"/>
+<path class="line thin quiet" d="M47.1 159.6L168 153L168 28L47.1 67.7Z"/>
+<path class="line normal" d="M47.1 159.6L159 153.5"/>
+<path class="solid normal" d="M168 153L159.2 157.3L158.8 149.7Z"/>
+<path class="line normal" d="M47.1 159.6L47.1 76.7"/>
+<path class="solid normal" d="M47.1 67.7L50.9 76.7L43.3 76.7Z"/>
+<path class="line light" d="M217.3 178L127.9 93.4"/>
+<path class="line dash light" d="M127.9 93.4L109.4 75.8"/>
+<path class="solid light" d="M102.8 69.6L112 73.1L106.8 78.6Z"/>
+<circle class="solid light" cx="217.3" cy="178" r="4"/>
+<circle class="solid light" cx="127.9" cy="93.4" r="4"/>
+<text class="small light middle" x="219.3" y="198">origin</text>
+<rect class="wash view" x="270" y="48" width="130" height="130"/>
+<rect class="line thin quiet" x="270" y="48" width="130" height="130"/>
+<path class="line dash quiet" d="M270 48L400 178"/>
+<path class="line normal" d="M270 178L391 178"/>
+<path class="solid normal" d="M400 178L391 181.8L391 174.2Z"/>
+<path class="line normal" d="M270 178L270 57"/>
+<path class="solid normal" d="M270 48L273.8 57L266.2 57Z"/>
+<circle class="solid light" cx="365.2" cy="107.5" r="4"/>
+<text class="light middle" x="365.2" y="96.5">0.73, 0.54</text>
+<text class="small quiet middle" x="264" y="196">0</text>
+<text class="small quiet middle" x="400" y="196">1</text>
+<text class="small quiet middle" x="258" y="54">1</text>
+<text class="small normal middle" x="335" y="196">across</text>
+<text class="small normal end" x="262" y="117">up</text>
+<text class="strong middle" x="128" y="20">in the world</text>
+<text class="strong middle" x="335" y="20">in the sheet’s own space</text>
+</svg>

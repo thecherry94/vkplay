@@ -9,6 +9,7 @@
 #include "base/buffer.h"
 #include "base/gbuffer.h"
 #include "base/image.h"
+#include "base/panes.h"
 #include "base/pathtracer.h"   // PathScene, PathLight, PathFrame
 
 #include <cstdint>
@@ -61,6 +62,14 @@ struct LightSignals {
     GpuImage mirror_color;      // rgb: its diffuse and specular share together; 0: sky
     GpuImage mirror_direct;     // rgb: what it sends by itself and of the sun; or the sky. No noise in it
     GpuImage past_mirror_place, past_mirror_normals;    // the previous frame's
+    // Only if there is thin glass. rgb: how much light passes all panes in front of the
+    // surface; a: how much of what it shows the nearest one mirrors, 0: no pane here.
+    // Where there is one, it takes the mirror's place in the images above:
+    // specular_light.a is minus the metres from the camera to it, diffuse_light holds all
+    // light of the surface behind, divided by both shares together, and
+    //     seen = pane.rgb * (all that light) + pane.a * (mirror_direct + specular_light.rgb * mirror_color).
+    // Where there is none, rgb is the colour of the sun behind tinted panes, 0: as ever.
+    GpuImage pane;
     // rgb: how far that surface has come by itself since then, in metres. The
     // image only exists where something can move; other pixels hold rubbish.
     GpuImage mirror_came;
@@ -81,6 +90,7 @@ constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.sla
 struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
+    bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
@@ -104,11 +114,12 @@ constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realti
 // Rays per pixel at most: to the sun, the sky and a lamp from the visible
 // surface; then per bounce one onwards and one to three to lights, where the
 // last bounce only looks for the sky and what glows. Looking at lamps counts
-// too, see lamp_rays. In a mirror the same again.
+// too, see lamp_rays. In a mirror the same again; and a pane is one, for which
+// two shaders have to look with a ray of their own.
 constexpr uint32_t realtime_rays(const RealtimeSettings& s)
 {
     return (2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates))) *
-           (s.mirrors ? 2 : 1);
+               (s.mirrors || s.panes ? 2 : 1) + (s.panes ? 2 : 0);
 }
 // Pieces of path per pixel in one dispatch, counted as more where lamps are
 // chosen, as in path_segments. Mirrors have dispatches of their own.
@@ -141,11 +152,12 @@ struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
-    std::map<uint32_t, VkPipeline> mirrors;
+    std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
+    GpuBuffer sheets[kFramesInFlight];     // PaneSheets; a uniform buffer, because every ray reads it
     GpuBuffer counters[kFramesInFlight];   // PathCounters
     LightSignals signals;
     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose
@@ -160,7 +172,8 @@ struct RealtimePaths {
 bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePaths& out);
 // The GPU must be idle. 0x0: only frees the images, while nothing is drawn.
 // moves: something in the scene can (PathScene::moves). travels: and leaves its place, so its shadows may be kept apart.
-bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels);
+// panes: PathScene::panes.
+bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels, bool panes);
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only

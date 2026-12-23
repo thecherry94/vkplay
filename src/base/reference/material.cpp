@@ -169,6 +169,21 @@ dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules)
 }
 // book-end: brdf
 
+// book-begin: pane
+double pane_mirrors(double cosine, double refraction, bool one_face)
+{
+    // The cosine inside, where the light is bent towards the normal.
+    const double c = std::min(std::abs(cosine), 1.0), inside = std::sqrt(1.0 - (1.0 - c * c) / (refraction * refraction));
+    const double along = (c - refraction * inside) / (c + refraction * inside), across = (refraction * c - inside) / (refraction * c + inside);
+    double sum = 0.0;
+    for (const double amplitude : {along, across}) {        // the two ways in which light can swing, half of it each
+        const double f = amplitude * amplitude;
+        sum += one_face ? f : 2.0 * f / (1.0 + f);
+    }
+    return 0.5 * sum;
+}
+// book-end: pane
+
 void frame_of(dvec3 n, dvec3& x, dvec3& y)
 {
     x = glm::normalize(glm::cross(std::abs(n.x) < 0.7 ? dvec3(1, 0, 0) : dvec3(0, 0, 1), n));

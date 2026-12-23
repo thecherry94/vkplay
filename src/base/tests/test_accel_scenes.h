@@ -152,7 +152,7 @@ inline void check_plan(const char* name, const ModelData& data)
         const auto& m = placed.transform.matrix;
         const bool moves = static_cast<size_t>(&placed - plan.instances.data()) >= plan.instances.size() - plan.moving;
         const bool travels = data.nodes[static_cast<size_t>(&placed - plan.instances.data())].travels;
-        CHECK((moves || !travels) && placed.mask == (travels ? 0xff - kStayingThings : 0xff));
+        CHECK((moves || !travels) && placed.mask == (kSolidThings | (travels ? 0u : kStayingThings)));
         CHECK(placed.flags & VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR);
         for (size_t g = 0; g < blas[mesh].ranges.size(); ++g) {
             const auto& range = blas[mesh].ranges[g];

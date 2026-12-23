@@ -38,7 +38,7 @@ void follow(VkExtent2D extent, PathSettings settings, uint32_t samples)
             }
             const uint64_t pixels = uint64_t{extent.width} * band.row_count;
             rays += pixels * path_rays(bounces, candidates);
-            most_segments = std::max(most_segments, pixels * path_segments(bounces, candidates));
+            most_segments = std::max(most_segments, pixels * path_segments(bounces, candidates) * (settings.panes ? kPanesInARow : 1));
         }
         most_rays = std::max(most_rays, rays);
         expect(!bands.empty(), "every frame adds something until all samples are there");
@@ -78,7 +78,9 @@ int main()
 {
     for (const VkExtent2D extent : {VkExtent2D{1, 1}, VkExtent2D{960, 540}, VkExtent2D{1283, 717}, VkExtent2D{1920, 1080}, VkExtent2D{7680, 4320}}) {
         for (const uint32_t bounces : {0u, 1u, 3u, 8u, 4000000000u}) {
-            for (const bool more : {false, true}) follow_realtime(extent, {.bounces = bounces, .later_sky_rays = more});
+            for (const bool more : {false, true}) {
+                for (const bool panes : {false, true}) follow_realtime(extent, {.bounces = bounces, .panes = panes, .later_sky_rays = more});
+            }
         }
     }
     // book-begin: large-pictures
@@ -91,6 +93,8 @@ int main()
         std::printf("%5ux%-5u in real time: %u surfaces per path, mirrors %s, %u and %u candidates\n", extent.width, extent.height, s.bounces,
                     s.mirrors ? "looked through" : "as they are", s.light_candidates, s.later_candidates);
         expect(same(s, {}) && realtime_settings_less({}, s).empty(), "real time: nothing is taken away up to 3840x2160");
+        const RealtimeSettings glass = {.panes = true};
+        expect(same(realtime_settings_checked(glass, extent), glass), "nor with thin glass in the scene");
         // The same for the path tracer when an upscaler wants a new picture in every frame.
         const PathSettings wanted = {.light_candidates = 8}, one = path_settings_one_frame(wanted, extent);
         std::printf("            one frame of the path tracer: %u surfaces per path, %u candidates\n", one.bounces, one.light_candidates);
@@ -112,6 +116,7 @@ int main()
         follow(extent, {.bounces = 4'000'000'000u, .samples_per_frame = 4'000'000'000u}, 5);
         follow(extent, {.bounces = 1, .samples_per_frame = 7}, 20);
         follow(extent, {.light_candidates = 8}, 3);
+        follow(extent, {.light_candidates = 8, .panes = true}, 3);
         follow(extent, {.bounces = 16, .light_candidates = 4'000'000'000u}, 3);
     }
     // One frame shows every pixel at least once at the working size.

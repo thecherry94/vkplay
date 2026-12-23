@@ -19,7 +19,7 @@ struct Guides {
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE;
+    VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE, panes = VK_NULL_HANDLE;
     VkPipeline through_mirrors = VK_NULL_HANDLE, through_mirrors_moving = VK_NULL_HANDLE;
 };
 
@@ -44,3 +44,6 @@ void guides_destroy(Gpu& gpu, Guides& guides);
 // mistake: 250 and 251, see guides.slang.
 void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, VkDeviceAddress view,
                  VkDeviceAddress motion, const PathScene& scene, ReflectionGuide reflections, uint32_t mistake = 0);
+// Once cs_find_panes has found the panes (LightSignals::pane): their share in both
+// albedos. Only in scene.pane_areas, and leaves the images as guides_draw does.
+void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage& pane, const PathScene& scene);

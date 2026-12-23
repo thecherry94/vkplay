@@ -234,7 +234,8 @@ struct Loader {
 
     int texture(const cgltf_texture_view& view, bool srgb, TextureUse use);
     void texture_roles();
-    void unsupported_extensions(const cgltf_material& source);
+    void unsupported_extensions(const cgltf_material& source, bool pane);
+    bool pane_from(const cgltf_material& source, MaterialData& m);
     bool materials();
     void decode_pictures();
     bool bake(size_t number, uint32_t cores);
@@ -307,7 +308,7 @@ UvMapping uv_mapping(const cgltf_texture_view& view)
 
 // Extensions that make a material look different from what we draw. Values
 // that change nothing (a clear coat of strength 0) are fine.
-void Loader::unsupported_extensions(const cgltf_material& m)
+void Loader::unsupported_extensions(const cgltf_material& m, bool pane)
 {
     const auto lack = [&](bool used, const char* extension, const char* effect) {
         if (!used) return;
@@ -322,15 +323,15 @@ void Loader::unsupported_extensions(const cgltf_material& m)
         return colour[0] != neutral || colour[1] != neutral || colour[2] != neutral;
     };
     const cgltf_specular& s = m.specular;
-    lack(m.has_ior && !all_metal && m.ior.ior != 1.5f, "KHR_materials_ior", "drawn with the usual index of refraction 1.5");
+    lack(m.has_ior && !all_metal && !pane && m.ior.ior != 1.5f, "KHR_materials_ior", "drawn with the usual index of refraction 1.5");
     lack(m.has_specular && !all_metal &&
              (s.specular_factor != 1.0f || any(s.specular_color_factor, 1.0f) || s.specular_texture.texture || s.specular_color_texture.texture),
          "KHR_materials_specular", "drawn with the usual reflection of 4 %");
     lack(m.has_clearcoat && m.clearcoat.clearcoat_factor != 0.0f, "KHR_materials_clearcoat", "drawn without the coat");
-    lack(m.has_transmission && !all_metal && m.transmission.transmission_factor != 0.0f, "KHR_materials_transmission", "drawn opaque");
+    lack(m.has_transmission && !all_metal && !pane && m.transmission.transmission_factor != 0.0f, "KHR_materials_transmission", "drawn opaque");
     lack(m.has_diffuse_transmission && !all_metal && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
          "KHR_materials_diffuse_transmission", "drawn opaque");
-    lack(m.has_volume && !all_metal && m.volume.thickness_factor != 0.0f, "KHR_materials_volume", "drawn as a surface");
+    lack(m.has_volume && !all_metal && m.volume.thickness_factor != 0.0f, "KHR_materials_volume", pane ? "drawn as a thin pane" : "drawn as a surface");
     lack(m.has_sheen && any(m.sheen.sheen_color_factor, 0.0f), "KHR_materials_sheen", "drawn without it");
     lack(m.has_iridescence && m.iridescence.iridescence_factor != 0.0f, "KHR_materials_iridescence", "drawn without it");
     lack(m.has_anisotropy && m.anisotropy.anisotropy_strength != 0.0f, "KHR_materials_anisotropy", "drawn equally rough in all directions");
@@ -339,6 +340,31 @@ void Loader::unsupported_extensions(const cgltf_material& m)
          "drawn as if nothing were said about the surface");
 }
 
+// book-begin: load-pane
+// Glass that is thin and clear, all of it: light goes straight through. What
+// else a file may do with it (a picture that says where it is clear, holes,
+// a glow) leaves it as solid as it would be without the extension.
+bool Loader::pane_from(const cgltf_material& source, MaterialData& m)
+{
+    const cgltf_transmission& t = source.transmission;
+    if (!source.has_transmission || source.unlit || !(t.transmission_factor >= 0.5f) || t.transmission_texture.texture || m.alpha_mask ||
+        m.metallic >= 1.0f || m.emissive != glm::vec3(0.0f)) {
+        return false;
+    }
+    if (t.transmission_factor < 1.0f) warnings.add("glass that lets only part of the light through is drawn as clear as glass can be", source.name);
+    m.pane = source.has_ior ? source.ior.ior : 1.5f;
+    if (!(m.pane >= 1.0f && m.pane <= kMostRefraction)) {
+        warnings.add("glass has an index of refraction that no glass has; 1.5 is used", source.name);
+        m.pane = 1.5f;
+    }
+    // A tint takes light away. And a pane has no back.
+    for (int c = 0; c < 3; ++c) m.base_color[c] = std::clamp(m.base_color[c], 0.0f, 1.0f);
+    m.base_color.a = 1.0f;
+    m.metallic = m.porosity = m.grain = 0.0f;
+    m.double_sided = true;
+    return true;
+}
+// book-end: load-pane
 // glTF has no words for what rain does to a material, so our own files use
 // "extras", which anybody may fill with anything.
 float number_in(const char* extras, std::string_view quoted_name, float otherwise)
@@ -375,7 +401,8 @@ bool Loader::materials()
         // Without a word: what is rough and no metal is porous.
         m.porosity = std::clamp(number_in(source.extras.data, "\"porosity\"", (1.0f - m.metallic) * glm::smoothstep(0.4f, 0.8f, m.roughness)), 0.0f, 1.0f);
         m.grain = std::clamp(number_in(source.extras.data, "\"grain\"", 0.0f), 0.0f, 1.0f);
-        if (source.alpha_mode == cgltf_alpha_mode_blend) warnings.add("a transparent material is drawn opaque", source.name);
+        const bool pane = pane_from(source, m);
+        if (source.alpha_mode == cgltf_alpha_mode_blend && !pane) warnings.add("a transparent material is drawn opaque", source.name);
 
         // The first texture there is decides about the coordinates. One that
         // needs others would land in the wrong places: better none.
@@ -409,7 +436,7 @@ bool Loader::materials()
             m.base_color = glm::vec4(0, 0, 0, m.base_color.a);
             m.metallic = m.roughness = m.normal_scale = m.occlusion_strength = 1.0f;
         } else {
-            unsupported_extensions(source);
+            unsupported_extensions(source, pane);
             if (source.has_pbr_metallic_roughness && pbr.metallic_roughness_texture.texture) {
                 if (fits_in(pbr.metallic_roughness_texture, "roughness")) {
                     m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false, kUseMetalRough);
@@ -1287,12 +1314,20 @@ bool Loader::scene()
         }
         for (size_t k = 0; k < node.skin->joints_count; ++k) is_joint[cgltf_node_index(data, node.skin->joints[k])] = true;
     }
+    std::vector<MeshRange> panes;
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
         const uint32_t first = static_cast<uint32_t>(out.primitives.size());
         const std::string mesh_name = printable(mesh.name);
-        for (size_t k = 0; k < mesh.primitives_count; ++k) {
-            const cgltf_primitive& source = mesh.primitives[k];
+        // Panes come last, as a mesh of their own.
+        const auto is_pane = [&](const cgltf_primitive& p) { return p.material && out.materials[cgltf_material_index(data, p.material)].pane > 0.0f; };
+        std::vector<const cgltf_primitive*> parts(mesh.primitives_count);
+        for (size_t k = 0; k < parts.size(); ++k) parts[k] = &mesh.primitives[k];
+        const auto first_pane = std::stable_partition(parts.begin(), parts.end(), [&](const cgltf_primitive* p) { return !is_pane(*p); });
+        size_t solid = SIZE_MAX;             // so many primitives came before the panes
+        for (size_t k = 0; k < parts.size(); ++k) {
+            const cgltf_primitive& source = *parts[k];
+            if (parts.begin() + static_cast<ptrdiff_t>(k) == first_pane) solid = out.primitives.size() - first;
             if (source.type != cgltf_primitive_type_triangles || !find_attribute(source, cgltf_attribute_type_position)) {
                 warnings.add("a part of a mesh is not made of triangles and is skipped", mesh_name.c_str());
                 continue;
@@ -1300,7 +1335,16 @@ bool Loader::scene()
             if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
             if (!primitive(source, mesh_name.c_str(), skinned_mesh[i])) return false;
         }
-        out.meshes.push_back({first, static_cast<uint32_t>(out.primitives.size()) - first});
+        const uint32_t all = static_cast<uint32_t>(out.primitives.size()) - first, before = static_cast<uint32_t>(std::min<size_t>(solid, all));
+        out.meshes.push_back({first, before});
+        panes.push_back({first + before, all - before});
+    }
+    // Behind the meshes of the file, whose numbers stay as they are.
+    std::vector<uint32_t> panes_of(panes.size(), UINT32_MAX);
+    for (size_t i = 0; i < panes.size(); ++i) {
+        if (panes[i].primitive_count == 0) continue;
+        panes_of[i] = static_cast<uint32_t>(out.meshes.size());
+        out.meshes.push_back(panes[i]);
     }
 
     std::vector<uint32_t> pose_of;
@@ -1348,16 +1392,19 @@ bool Loader::scene()
                     return false;
                 }
             }
-            const uint32_t mesh = static_cast<uint32_t>(cgltf_mesh_index(data, node->mesh));
-            const auto [first, count] = out.meshes[mesh];
-            if (out.instances.size() + count > kMaxInstances) {
-                log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
-                return false;
-            }
+            const size_t in_file = cgltf_mesh_index(data, node->mesh);
             const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
-            any_skin = any_skin || (skin != kNoSkin && count > 0);
-            if (count > 0) out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
-            for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
+            for (const uint32_t mesh : {static_cast<uint32_t>(in_file), panes_of[in_file]}) {
+                if (mesh == UINT32_MAX || out.meshes[mesh].primitive_count == 0) continue;
+                const auto [first, count] = out.meshes[mesh];
+                if (out.instances.size() + count > kMaxInstances) {
+                    log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
+                    return false;
+                }
+                any_skin = any_skin || skin != kNoSkin;
+                out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
+                for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
+            }
         }
         for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world, moving});
     }

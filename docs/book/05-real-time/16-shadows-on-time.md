@@ -189,8 +189,8 @@ same as before, and its pictures are the same to the last bit.
 Few pixels follow a path twice, and yet it costs most. That fits the way the card works: on 32 pixels at a time, all of which wait for the one that
 is not done.
 
-**The tests** plant five mistakes. The memory does not follow the shadow (220): 49 % of all changes are missing in a small picture on the CPU instead of 35,
-and 54 without the feature. It does not know that the camera turns (221): the share is wrong by 14 steps of 255 instead of 8. A lamp shades itself (223), and
+**The tests** plant five mistakes. The memory does not follow the shadow (220): 36 % of all changes are missing in a small picture on the CPU instead of 25,
+and 45 without the feature. It does not know that the camera turns (221): the share is wrong by 14 steps of 255 instead of 8. A lamp shades itself (223), and
 pixels without light stay as they are (224), see below. Only surfaces in one plane count, also among bottles (225): the
 share is wrong by 3.3 steps instead of 2.2.
 Mistake 222 leaves the edges to the finished picture. It has no test, because a jagged seam is easy to see and

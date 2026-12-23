@@ -7,6 +7,7 @@
 // declared here.
 import compact;
 import environment;
+import glass;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 __exported import path_surface;
 import pbr;
@@ -85,12 +86,10 @@ float3 surroundings(PathFrame f, float3 direction)
     return f.sun_light.w * (f.options.w != 0 ? float3(1) : environment_light(f.environment, direction));
 }
 
-bool blocked(SceneRef scene, float3 origin, float3 direction, inout uint gave_up)
+// The share of light that arrives here from far away in `direction`.
+float3 arriving(PathFrame f, float3 origin, float3 direction, inout uint gave_up)
 {
-    bool too_many;
-    const bool result = ray_blocked_checked(world, scene, origin, direction, 0, 1e9, too_many);
-    gave_up += too_many ? 1 : 0;
-    return result;
+    return light_through(world, f.scene, origin, direction, 0, 1e9, f.options.z, gave_up);
 }
 
 // Light that reaches a surface straight from the sun and the surroundings,
@@ -108,9 +107,9 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     const float2 at = float2(random_next(random), random_next(random));
     if (f.to_sun.w > 0) l = towards_sun(l, f.to_sun.w, at);
     float cosine = dot(s.n, l);
-    if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0) &&
-        !blocked(f.scene, origin, l, gave_up)) {
-        light += brdf(s, v, l) * f.sun_light.rgb * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1);
+    if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0)) {
+        const float3 share = arriving(f, origin, l, gave_up);
+        if (any(share > 0)) light += brdf(s, v, l) * f.sun_light.rgb * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
     }
     // book-end: sun
 
@@ -120,11 +119,11 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
         const float2 u = float2(random_next(random), random_next(random));
         const EnvironmentSample e = environment_sample(f.environment, u);
         cosine = dot(s.n, e.direction);
-        if (e.pdf > 0 && cosine > 0 && dot(p.geometric_normal, e.direction) > 0 &&
-            !blocked(f.scene, origin, e.direction, gave_up)) {
+        if (e.pdf > 0 && cosine > 0 && dot(p.geometric_normal, e.direction) > 0) {
+            const float3 share = arriving(f, origin, e.direction, gave_up);
             const float weight = mistake == kNoMisWeight ? 1 : mis_weight(e.pdf, brdf_pdf(s, v, e.direction));
-            const float3 arriving = f.options.w != 0 ? surroundings(f, e.direction) : f.sun_light.w * e.light;
-            light += brdf(s, v, e.direction) * arriving * ((mistake == kNoCosine ? 1 : cosine) * weight / e.pdf);
+            const float3 sky = f.options.w != 0 ? surroundings(f, e.direction) : f.sun_light.w * e.light;
+            if (any(share > 0)) light += brdf(s, v, e.direction) * sky * ((mistake == kNoCosine ? 1 : cosine) * weight / e.pdf) * share;
         }
     }
     // book-end: surroundings
@@ -140,11 +139,9 @@ float3 lamp_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Ran
 {
     const ChosenLight chosen = choose_light(f.lights, f.scene, p, v, origin, f.options.z, random);
     if (!any(chosen.light > 0)) return 0;
-    bool too_many;
-    const bool blocked = ray_blocked_checked(world, f.scene, origin, chosen.ray, 0, 1, too_many);
-    gave_up += too_many ? 1 : 0;
-    if (blocked) return 0;
-    return chosen.light * brdf(p.surface, v, chosen.direction) *
+    const float3 share = light_through(world, f.scene, origin, chosen.ray, 0, 1, f.options.z, gave_up);
+    if (!any(share > 0)) return 0;
+    return share * chosen.light * brdf(p.surface, v, chosen.direction) *
            (f.options.z == kNoLampWeight ? 1 : mis_weight(chosen.claim, brdf_pdf(p.surface, v, chosen.direction)));
 }
 
@@ -156,6 +153,48 @@ float lamp_weight(LightListRef lights, Hit hit, PathSurface p, float3 origin, fl
     return mis_weight(found, light_claim(lights, hit, p, origin, mistake));
 }
 // book-end: lamps
+
+// book-begin: next-thing
+// The next thing in a path's way. At a pane chance decides: as often as the
+// pane mirrors, the path is thrown back there, and else it goes on as if
+// nothing had been. So the shares need no weights, and only the tint is left to
+// pay for. To go on is no bounce: the ray stays the one that left `origin`,
+// which is what lamps are weighed by. Whoever gets a pane back (`mirrored`)
+// treats it as white, smooth metal: then sun, sky and lamps are seen in it as
+// in any other mirror. tint: false in the furnace, where all must stay white.
+struct Way {
+    float3 through;             // times this, whatever is found
+    bool mirrored;
+    bool lost;                  // too much in the way: nothing found does not mean the sky
+};
+
+Hit next_thing(SceneRef scene, bool camera, inout float3 origin, float3 ray, float from, bool tint, uint mistake, inout Random random, out Way way)
+{
+    way = {float3(1), false, false};
+    for (uint panes = 0; panes <= MAX_PANES; ++panes) {
+        Hit hit;
+        // The camera sees what the rasterizer would draw: nothing before
+        // the near plane, no backs of one-sided surfaces.
+        // Light is stopped by both sides, as for shadows.
+        if (camera) hit = trace_drawn(world, scene, origin, ray, from, 1e9, way.lost, kEverything);
+        else hit = trace_closest_checked(world, scene, origin, ray, from, 1e9, way.lost, kEverything);
+        if (!hit.found || !is_pane(scene, hit.instance)) return hit;
+        const Pane pane = pane_at(scene, hit.instance, hit.triangle, hit.bary, ray, mistake);
+        if (random_next(random) < pane.mirrors) {
+            way.mirrored = true;
+            return hit;
+        }
+        if (tint) way.through *= pane.passes / max(1 - pane.mirrors, 1e-6);
+        from = hit.t + max(1e-4, 1e-5 * hit.t);
+        if (mistake == kWeighedFromPane && !camera) {
+            origin += ray * from;
+            from = 0;
+        }
+    }
+    way.lost = true;            // one pane too many: a wall
+    return {};
+}
+// book-end: next-thing
 
 // book-begin: path
 // The light that one random path brings to a pixel. At most `bounces`
@@ -179,18 +218,11 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
 
     for (uint i = 0; i <= bounces; ++i) {
         // book-begin: next-hit
-        Hit hit = {};
-        bool too_many;           // holes in the way: the ray was cut off, and did not find the sky
-        if (i == 0) {
-            // The camera sees what the rasterizer would draw: nothing before
-            // the near plane, no backs of one-sided surfaces.
-            hit = trace_drawn(world, f.scene, origin, ray, f.view.camera.w, 1e9, too_many);
-        } else {
-            // Light is stopped by both sides, as for shadows.
-            hit = trace_closest_checked(world, f.scene, origin, direction, 0, 1e9, too_many);
-        }
-        gave_up += too_many ? 1 : 0;
-        if (!hit.found && !too_many) {
+        Way way;
+        const Hit hit = next_thing(f.scene, i == 0, origin, i == 0 ? ray : direction, i == 0 ? f.view.camera.w : 0, f.options.w == 0, mistake, random, way);
+        gave_up += way.lost ? 1 : 0;
+        through *= way.through;
+        if (!hit.found && !way.lost) {
             float weight = 1;    // from the camera there was no other way to find it
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
             if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
@@ -199,8 +231,8 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         // book-end: next-hit
 
         PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 ? kWetCloseBy : kDry);
-        rain_on(p, f.rain, direction, 0, f.rain.wet > 0);
-        if (f.options.w != 0) {  // the furnace: every surface a white metal that does not glow
+        if (!way.mirrored) rain_on(p, f.rain, direction, 0, f.rain.wet > 0);       // panes stay dry
+        if (f.options.w != 0 || way.mirrored) {  // the furnace: every surface a white metal that does not glow
             p.surface.base_color = 1;
             p.surface.metallic = 1;
             p.emission = 0;

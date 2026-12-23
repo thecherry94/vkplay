@@ -2,6 +2,7 @@
 // shader stage. Whoever imports this binds the texture table as set 0.
 module raytrace;
 
+import glass;
 import scene_data;
 
 [[vk::binding(0, 0)]] Sampler2D textures[];
@@ -30,6 +31,35 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 }
 // book-end: alpha-test
 
+// Which things a ray sees: a bit of the instances' masks, as in accel_plan.h.
+// Rays that do not ask for panes pass them without a stop, as if there were none.
+// Solid things that never leave their place are also kStayingThings.
+public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
+
+// book-begin: pane-at
+// What a pane does with light that meets this point of it. Not bent by any
+// normal map: light that goes on is not, and shares must add up to all.
+public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, float3 direction, uint mistake)
+{
+    StoredInstance* s = data.instances + instance;
+    float3 corners[3];
+    for (uint i = 0; i < 3; ++i) corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
+    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    float3 tint = m.base_color.rgb;
+    if (m.textures.x != 0) {
+        const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
+        float2 uv = 0;
+        for (uint i = 0; i < 3; ++i) uv += weights[i] * load_uv(data, instance, 3 * triangle + i);
+        tint *= textures[NonUniformResourceIndex(m.textures.x)].SampleLevel(uv, 0).rgb;
+    }
+    return pane_shares(cosine, -m.emissive_metallic.a, tint, mistake);
+}
+
+public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+// book-end: pane-at
+
 RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
 {
     RayDesc ray;
@@ -51,9 +81,6 @@ public float4 sample_level(uint number, float2 uv, float level)
     return textures[NonUniformResourceIndex(number)].SampleLevel(uv, level);
 }
 
-// Which things a ray sees: a bit of the instances' masks, as in accel_plan.h.
-public static const uint kEverything = 0xff, kStayingThings = 4;
-
 // How often one ray may stop at masked parts. Far more than a real scene
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which
@@ -65,7 +92,7 @@ static const uint MAX_CANDIDATES = 4096;
 // What that is goes to `blocker` and where to `found_at`; something nearer may be in the way too.
 // gave_up: MAX_CANDIDATES was reached, and the answer is "blocked", by nothing in particular.
 public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kEverything)
+                                float t_min, float t_max, out bool gave_up, out float found_at, out Hit blocker, uint kinds = kSolidThings)
 {
     gave_up = false;
     found_at = t_max;
@@ -114,12 +141,12 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
 // The nearest hit between t_min and t_max. gave_up: MAX_CANDIDATES was
 // reached, and the answer is "nothing found".
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                 float t_min, float t_max, out bool gave_up)
+                                 float t_min, float t_max, out bool gave_up, uint kinds = kSolidThings)
 {
     gave_up = false;
     Hit hit = {};
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kinds, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
     uint candidates = 0;
     while (q.Proceed()) {
@@ -147,10 +174,12 @@ public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef
 // book-end: trace
 
 public bool ray_blocked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                        float t_min, float t_max)
+                        float t_min, float t_max, uint kinds = kSolidThings)
 {
     bool gave_up;
-    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up);
+    float found_at;
+    Hit blocker;
+    return ray_blocked_checked(scene, data, origin, direction, t_min, t_max, gave_up, found_at, blocker, kinds);
 }
 
 public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
@@ -160,6 +189,92 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
     return trace_closest_checked(scene, data, origin, direction, t_min, t_max, gave_up);
 }
 
+// book-begin: light-through
+// The share of light that gets from t_max to t_min: 0 if something solid is in
+// the way, less than all of it for each pane. In which order those are found
+// does not matter, and none is reported twice (accel_plan.cpp). gave_up counts
+// rays that met more panes than MAX_PANES, or too many holes; for them all is dark.
+public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                            float t_min, float t_max, uint mistake, inout uint gave_up)
+{
+    float3 through = 1;
+    uint panes = 0, candidates = 0;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kEverything, make_ray(origin, direction, t_min, t_max));
+    while (q.Proceed()) {
+        if (++candidates > MAX_CANDIDATES) {
+            ++gave_up;
+            q.Abort();
+            return 0;
+        }
+        if (q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE) continue;
+        const uint instance = q.CandidateInstanceID() + q.CandidateGeometryIndex();
+        if (is_pane(data, instance) && mistake != kPanesBlock) {
+            if (++panes <= MAX_PANES) {
+                through *= pane_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(), direction, mistake).passes;
+                continue;
+            }
+            ++gave_up;
+            q.CommitNonOpaqueTriangleHit();
+        } else if (solid_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) {
+            q.CommitNonOpaqueTriangleHit();
+        }
+    }
+    return q.CommittedStatus() == COMMITTED_NOTHING ? through : float3(0);
+}
+// book-end: light-through
+
+// book-begin: panes-between
+// The panes alone between t_min and t_max: what light passes all of them, and
+// which is the nearest. Rays that ask for nothing else never look at a wall.
+public struct PanesSeen {
+    public float3 passes;       // 1 if there is none
+    public float mirrors;       // of the nearest; 0: there is none
+    // The same as `passes`, but panes take nothing for what they mirror. For light from
+    // everywhere: what a pane keeps out of the sky's light, it throws back of the light on
+    // this side. Whoever does not follow that takes it to be just as bright. Also for whoever
+    // shows only what the nearest one mirrors: otherwise a box of glass would have black
+    // edges, where one looks along its walls.
+    public float3 tints;
+    public Hit nearest;
+};
+
+public PanesSeen panes_between(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
+                               float t_min, float t_max, uint mistake, inout uint gave_up)
+{
+    PanesSeen seen = {};
+    seen.passes = 1;
+    seen.tints = 1;
+    seen.nearest.t = t_max;
+    uint panes = 0;
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kPanes, make_ray(origin, direction, t_min, t_max));
+    while (q.Proceed()) {
+        if (q.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE) continue;
+        if (++panes > MAX_PANES) {
+            ++gave_up;
+            q.Abort();
+            seen.passes = 0;
+            seen.tints = 0;
+            return seen;
+        }
+        const uint instance = q.CandidateInstanceID() + q.CandidateGeometryIndex();
+        const Pane pane = pane_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics(), direction, mistake);
+        seen.passes *= pane.passes;
+        seen.tints *= pane.tint;
+        if (q.CandidateTriangleRayT() >= seen.nearest.t) continue;
+        seen.mirrors = pane.mirrors;
+        seen.nearest.found = true;
+        seen.nearest.instance = instance;
+        seen.nearest.triangle = q.CandidatePrimitiveIndex();
+        seen.nearest.bary = q.CandidateTriangleBarycentrics();
+        seen.nearest.t = q.CandidateTriangleRayT();
+        seen.nearest.front = q.CandidateTriangleFrontFace();
+    }
+    return seen;
+}
+// book-end: panes-between
+
 // The nearest thing the rasterizer would draw: like trace_closest, but the
 // backs of one-sided parts are not there. Decided during the search, because
 // models contain triangles twice, front to back in the same place, and after
@@ -167,12 +282,12 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // gave_up: as above. The answer is then "nothing found", which is not the
 // same as "nothing there": whoever asks must not take it for the sky.
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                       float t_min, float t_max, out bool gave_up)
+                       float t_min, float t_max, out bool gave_up, uint kinds = kSolidThings)
 {
     gave_up = false;
     Hit hit = {};
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kinds, make_ray(origin, direction, t_min, t_max));
     uint candidates = 0;
     while (q.Proceed()) {
         if (++candidates > MAX_CANDIDATES) {
