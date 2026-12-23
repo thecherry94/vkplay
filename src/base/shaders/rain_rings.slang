@@ -19,39 +19,94 @@ public static const float kWaterRoughness = 0.1;    // smoother than this and le
 static const uint kRingsStand = 204, kRingsUnderRoofs = 205;     // deliberate mistakes
 
 // book-begin: rings
-// The slope of the water along x and z at four places close to each other,
-// all at one height: each drop is asked for once. False: no ring is there.
-public bool ring_slopes(Rain r, float4 x, float4 z, float height, out float4 slope_x, out float4 slope_z)
+// One of the drops of a square, and how old its ring is. False: it has none now.
+struct Ring {
+    float2 middle;
+    float age;                  // 0: the drop falls in, 1: the ring is gone
+};
+bool ring_of(Rain r, int2 square, uint which, out Ring ring)
 {
-    slope_x = slope_z = 0;
-    const int2 low = int2(floor(float2(dot(x, 0.25), dot(z, 0.25)) / WATER_SQUARE - 0.5));
-    bool any_ring = false;
-    for (uint i = 0; i < 4 * DROPS; ++i) {
-        const int2 square = low + int2(i & 1, i >> 1 & 1);
-        const uint which = i >> 2;
-        const float turn = (r.mistake == kRingsStand ? 0 : r.clock) + rain_random(square, 5000 + which).x;
-        const float age = frac(turn) / LIVES;                   // 0: it falls, 1: the ring is gone
-        if (age >= 1) continue;
-        const float3 drop = rain_random(square, 6000 + 256 * which + (uint(floor(turn)) & 255));
-        if (drop.z >= r.amount) continue;
-        const float2 middle = (float2(square) + drop.xy) * WATER_SQUARE;
-        const float4 away_x = x - middle.x, away_z = z - middle.y;
-        const float4 distance = max(sqrt(away_x * away_x + away_z * away_z), 1e-4), behind = distance - age * LIVES * SPREADS;
-        const float4 inside = max(1 - behind * behind / (BAND * BAND), 0);
-        if (!any(inside > 0)) continue;
-        if (r.mistake != kRingsUnderRoofs && !open_to_sky(r, float3(middle.x, height, middle.y))) continue;
-        const float4 steep = STEEP * inside * inside * (1 - age) * sin(2 * 3.14159265 / WAVE * behind) / distance;
-        slope_x += away_x * steep;
-        slope_z += away_z * steep;
-        any_ring = true;
-    }
-    return any_ring;
+    ring = {};
+    const float turn = (r.mistake == kRingsStand ? 0 : r.clock) + rain_random(square, 5000 + which).x;
+    ring.age = frac(turn) / LIVES;
+    if (ring.age >= 1) return false;
+    const float3 drop = rain_random(square, 6000 + 256 * which + (uint(floor(turn)) & 255));
+    ring.middle = (float2(square) + drop.xy) * WATER_SQUARE;
+    return drop.z < r.amount;
 }
+bool falls_there(Rain r, Ring ring, float height) { return r.mistake == kRingsUnderRoofs || open_to_sky(r, float3(ring.middle.x, height, ring.middle.y)); }
+
+// The slope of the water along x and z at four places close to each other.
+struct Slopes {
+    float4 x, z;
+    // False: the ring does not reach them.
+    [mutating] bool add(Ring ring, float4 at_x, float4 at_z)
+    {
+        const float4 away_x = at_x - ring.middle.x, away_z = at_z - ring.middle.y;
+        const float4 distance = max(sqrt(away_x * away_x + away_z * away_z), 1e-4), behind = distance - ring.age * LIVES * SPREADS;
+        const float4 inside = max(1 - behind * behind / (BAND * BAND), 0);
+        if (!any(inside > 0)) return false;
+        const float4 steep = STEEP * inside * inside * (1 - ring.age) * sin(2 * 3.14159265 / WAVE * behind) / distance;
+        x += away_x * steep;
+        z += away_z * steep;
+        return true;
+    }
+};
 public float2 ring_slope(Rain r, float3 at)
 {
-    float4 x, z;
-    ring_slopes(r, at.xxxx, at.zzzz, at.y, x, z);
-    return float2(x.x, z.x);
+    const int2 low = int2(floor(at.xz / WATER_SQUARE - 0.5));
+    Slopes slopes = {};
+    for (uint i = 0; i < 4 * DROPS; ++i) {
+        Ring ring;
+        if (!ring_of(r, low + int2(i & 1, i >> 1 & 1), i >> 2, ring)) continue;
+        Slopes more = slopes;
+        if (more.add(ring, at.xxxx, at.zzzz) && falls_there(r, ring, at.y)) slopes = more;
+    }
+    return float2(slopes.x.x, slopes.z.x);
+}
+
+// The same for many places close to each other: first which drops have a ring
+// that touches the rectangle in which they lie, one bit for each; then only
+// those are asked. 4 x 4 squares are more than such a rectangle can reach while
+// its rings are coarse enough to be seen.
+public uint2 rings_near(Rain r, float2 low, float2 high, float height, out int2 first)
+{
+    const float reach = LIVES * SPREADS + BAND;
+    first = int2(floor((low - reach) / WATER_SQUARE));
+    const int2 count = min(int2(floor((high + reach) / WATER_SQUARE)) - first + 1, 4);
+    const float2 middle = (low + high) / 2, half = (high - low) / 2;
+    uint2 near_by = 0;
+    for (int z = 0; z < count.y; ++z) {
+        for (int x = 0; x < count.x; ++x) {
+            for (uint which = 0; which < DROPS; ++which) {
+                Ring ring;
+                if (!ring_of(r, first + int2(x, z), which, ring)) continue;
+                const float2 away = abs(ring.middle - middle);
+                const float radius = ring.age * LIVES * SPREADS;
+                if (length(max(away - half, 0)) >= radius + BAND || length(away + half) <= radius - BAND || !falls_there(r, ring, height)) continue;
+                near_by[z >> 1] |= 1u << (((z & 1) * 4 + x) * DROPS + which);
+            }
+        }
+    }
+    return near_by;
+}
+public bool slopes_of(Rain r, int2 first, uint2 near_by, float4 x, float4 z, out float4 slope_x, out float4 slope_z)
+{
+    Slopes slopes = {};
+    bool any_ring = false;
+    for (uint i = 0; i < 2; ++i) {
+        uint left = near_by[i];
+        for (uint k = 0; k < 8 * DROPS && left != 0; ++k) {
+            const uint bit = firstbitlow(left);
+            left &= left - 1;
+            const uint number = bit / DROPS;
+            Ring ring;
+            if (ring_of(r, first + int2(number & 3, 2 * i + (number >> 2)), bit % DROPS, ring) && slopes.add(ring, x, z)) any_ring = true;
+        }
+    }
+    slope_x = slopes.x;
+    slope_z = slopes.z;
+    return any_ring;
 }
 
 // Waves finer than what a pixel covers must fade, as they would in a mip level.
