@@ -90,7 +90,9 @@ struct Model {
 // The data as the shaders read it. `numbers`: where each of the model's
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
-GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, size_t number);
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags = 0);
+// Whether instance `number` moves or bends, as InstanceFlags.
+uint32_t motion_flags(const ModelData& data, size_t number);
 std::vector<ModelDraw> model_draws(const ModelData& data);
 
 // Says why shaders must not be given this; empty = nothing found. Whatever a

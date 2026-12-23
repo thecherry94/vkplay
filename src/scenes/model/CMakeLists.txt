@@ -163,6 +163,7 @@ include(night_tests.cmake)
 include(fog_tests.cmake)
 include(steam_tests.cmake)
 include(rain_tests.cmake)
+include(wet_tests.cmake)
 
 # ---- Things that move ----------------------------------------------------------
 include(moving_tests.cmake)

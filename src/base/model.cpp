@@ -126,16 +126,20 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
     return materials;
 }
 
-GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, size_t number)
+uint32_t motion_flags(const ModelData& data, size_t number)
 {
-    const Instance& instance = data.instances[number];
-    const size_t still = data.instances.size() - data.moving_instances, whole = data.instances.size() - data.skinned.size();   // the order of ModelData
+    // The order of ModelData: what stands still, what moves in one piece, what bends.
+    if (number < data.instances.size() - data.moving_instances) return 0;
+    return number < data.instances.size() - data.skinned.size() ? kInstanceMoves : kInstanceBends;
+}
+
+GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags)
+{
     const Primitive& p = data.primitives[instance.primitive];
     const PackedPart& part = packed.parts[instance.primitive];
     const MaterialData& material = data.materials[p.material];
     const uint32_t flags = (material.alpha_mask ? kInstanceMasked : 0u) | (material.double_sided ? kInstanceDoubleSided : 0u) |
-                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) |
-                           (number < still ? 0u : number < whole ? kInstanceMoves : kInstanceBends);
+                           (is_mirrored(instance.world) ? kInstanceMirrored : 0u) | (part.wide_uv ? kInstanceWideUv : 0u) | more_flags;
     const glm::mat4 rows = glm::transpose(instance.world);
     return {
         .world = {rows[0], rows[1], rows[2]},
@@ -194,7 +198,7 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
-    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, i));
+    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], motion_flags(data, i)));
     const auto packed_at = Clock::now();
 
     // book-begin: upload
