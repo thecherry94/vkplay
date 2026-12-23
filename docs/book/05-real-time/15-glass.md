@@ -154,7 +154,7 @@ looks where the pane was, and light from the floor sticks to the window:
 {{code: src/scenes/model/glass_tests.cmake#same-with-boxes}}
 
 **On the card,** an RTX 2000 Ada, all twenty validation runs of `tools/measure/glass.py` were clean at the first try, and the
-pictures were right. **GAP:** the time with the boxes, see below, and the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`.
+pictures were right, before the boxes and with them. **GAP:** the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`, and a version that is fast enough, see below.
 
 ## What went wrong
 
@@ -180,6 +180,13 @@ panes and without:
 It was not the windows in the picture. Every later ray searched twice, and every shadow ray stopped at each pane to ask what it was. We had
 counted that on the processor before, 2.5 rays more for each pixel, and taken it for cheap, because nearly all of them search among so few things. With the
 boxes, 4.07 rays per pixel are left besides that of the eye. Without any glass it is 4.01.
+
+**Nobody asks, and it costs the same.** So the boxes had to bring the time back. They did not: the lane took 7.85 ms for its paths, more than before.
+The rays had never been the problem. The *code* for them was. A shader gets registers for the largest thing it might ever do, for every pixel and all
+of the time, and a search with a ray query, a triangle and a material in it is large. We compiled the shader without that code, place by place. In the still lane:
+6.99 ms with it, 6.29 where only shadow rays may ask, 5.87 where only the others may, 5.69 where nobody may, and 5.40 in a lane without
+glass. An `if` that is never true can cost more than a millisecond. Counting rays had told us nothing about that; next time we time an empty
+branch first. What is to be done about it is not done yet: a few flat panes need no search at all, only some arithmetic.
 
 **Noise that looked like a mistake.** At night the two path tracers differed by 0.57 %, 2.9 times the expected error. With
 eight times as many paths the difference was 0.12 %: chance. The test now asks only for what its number of paths can tell.

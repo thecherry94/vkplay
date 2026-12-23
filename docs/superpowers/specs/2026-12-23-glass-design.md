@@ -86,7 +86,7 @@ Written on 2026-12-23 for whoever goes on, on another machine, without the conve
 | 3 Real-time rays | done, tested on the CPU |
 | 4 What the eye sees, denoiser, guides for Ray Reconstruction | done; denoiser tested on the CPU, the guides ran on a GPU without complaints |
 | 5 The lane | done: shop window, vending machine, three house windows |
-| 6 Measuring on the GPU | begun: see point 3 of "What comes next" |
+| 6 Measuring on the GPU | right, but 1.7 to 2.0 ms where 0.4 are allowed: point 3 of "What comes next" |
 
 The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: what is still to be measured.
 
@@ -122,7 +122,7 @@ the branch has not been built.
    `denoiser.*`, `taa*` and `realtime_paths.*` as this does. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and
    run `make_night_alley assets/models/night_alley`. All three files belong together.
 2. **The tests on a GPU.** `python tools/measure/glass.py` has run on the RTX 2000 Ada on 2026-12-23: all 20 validation runs clean, no driver events,
-   the pictures right. That was before the boxes of point 3, so once more after them. Then:
+   the pictures right. Once more with the boxes of point 3: all clean again. Then:
 
        python tools/run/suite.py <build> gpu -R "^(gpu_accel|shader_capabilities)"
        python tools/run/suite.py <build> gpu -R "^glass_gpu_"
@@ -140,14 +140,34 @@ the branch has not been built.
    So 1.3 to 1.6 ms, and not from the panes in the picture (`cs_panes`) but from every later ray: a second search after each hit, and shadow rays that
    stopped at panes. **Since then** a ray looks for panes only if its way crosses one of at most eight boxes around them (`pane_boxes` in `panes.cpp`,
    `near_pane` in `realtime_paths.slang`), and shadow rays ask for solid things as ever. On the CPU the lane needs 5.07 rays per pixel, 4.07 without that of the eye;
-   it was 7.45, and is 4.01 without glass. The pictures are the same bit for bit. **The time with the boxes has not been taken:**
+   it was 7.45, and is 4.01 without glass. The pictures are the same bit for bit.
 
-       python tools/measure/glass.py time dry --against <checkout of next without glass, with a release build>
+   **With the boxes it is no faster, although hardly any ray is asked for** (`tools/measure/glass.py time`, median of three, with panes / without):
 
-   `--set pane_boxes=0` makes every ray ask, which is the old cost. If it is still too much, in this order: `panes_between` stands in several
-   places of `cs_paths`, and a ray search in a shader costs registers even where it is not taken, so compare `cs_paths` with `panes_count` always false;
-   then the rays of `cs_panes`, which run in rectangles around the boxes on the screen, so a pane close to the camera that lies askew asks for many
-   pixels in vain; then clearing the image `pane` in every frame. By day `cs_mirrors` also waits for `cs_paths`.
+   | | paths | frame |
+   |---|---|---|
+   | lane, Ray Reconstruction quality 1 | 7.85 / 5.83 | 14.48 / 12.75 |
+   | lane, our denoiser | 8.46 / 6.48 | 12.87 / 10.97 |
+   | shop, Ray Reconstruction | 7.71 / 5.72 | 14.38 / 12.57 |
+   | shop, our denoiser | 8.02 / 6.15 | 12.33 / 10.43 |
+
+   So it is not the rays. It is the code: `panes_between` with its ray query, the triangle and the material it reads, stands in the shader of every
+   path, and a GPU keeps registers for the largest thing a shader *might* do. Proven by compiling `realtime_paths.slang` without it, place by place
+   (the still lane, Ray Reconstruction quality 1, "paths" in ms, median of three, the picture's own panes still there):
+
+   | the code looks for panes | paths |
+   |---|---|
+   | after each hit and on shadow rays (as it is) | 6.99 |
+   | on shadow rays only (`reaching`) | 6.29 |
+   | after each hit only (`arriving_light`, `look_in_mirror`) | 5.87 |
+   | nowhere: only the eye sees panes | 5.69 |
+   | the same lane without glass | 5.40 |
+
+   **What to do, in this order.** (a) No search in these places at all: the panes of a scene are few, flat and mostly without a texture. Put them into the frame
+   data as parallelograms (corner, two edges, tint, index), as the boxes are now, and intersect the ray with them by arithmetic; a few dot products need
+   no ray query and no material. Panes that are no parallelograms, or have a texture: their mean tint, or the old way in a shader of its own. (b) If that is
+   not enough, move the question out of `cs_paths`: write down the few pixels whose rays cross a box, and ask for those in a pass of its own (`vkCmdDispatchIndirect`, as
+   the rings do). (c) A smaller `panes_between` for light alone, without the nearest hit. The limit stays 0.4 ms, and what the eye sees takes 0.3 of it.
 4. **Look at films** of the lane, with our denoiser and with Ray Reconstruction (`tools/films/films.py`; its `truth` of the lane must be made anew).
    Ray Reconstruction gets blended albedos, and depth, normals and mirror distance of the surface behind. If mirrored pictures drag or
    blur in windows, its guide (3.4.8) says what else to try: give it those three from the pane, but then all three.
