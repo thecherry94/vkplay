@@ -249,13 +249,18 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
             const ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, has(f, kOneLamp), random);
             if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(p.surface, v, lamp.direction) * lamp.light, 0, random, gave_up);
         }
-        settle(f, lights, origin, gave_up);
-        light += through * lights.diffuse;
-        sky_ray_too = f->options.z > 0;
-
+        // book-begin: way-on-first
+        // The way on is drawn before the ray to the lights is sent. That takes the
+        // whole surface, and nobody needs the surface afterwards: so it need not
+        // be remembered while the ray is under way.
         const float3 u = float3(random_next(random), random_next(random), random_next(random));
         const BrdfSample b = brdf_sample(p.surface, v, u);
-        if (!(b.pdf > 0) || dot(p.geometric_normal, b.direction) <= 0) break;
+        const bool ends = !(b.pdf > 0) || dot(p.geometric_normal, b.direction) <= 0;
+        settle(f, lights, origin, gave_up);
+        light += through * lights.diffuse;
+        if (ends) break;
+        // book-end: way-on-first
+        sky_ray_too = f->options.z > 0;
         through *= b.weight;
         found = b.pdf;
         direction = b.direction;
