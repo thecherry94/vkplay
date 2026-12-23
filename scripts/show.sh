@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Opens one of our own scenes in a window: the same as show.ps1, with the same
+# words and settings (the test show_scripts_agree compares them). Runs inside
+# the container; from outside: scripts/dev.sh show [dry|flight|still|court]
+set -eu
+cd "$(dirname "$0")/.."
+
+scene=lane
+case "${1:-}" in lane | dry | flight | still | court) scene=$1; shift ;; esac
+
+# One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
+# DLSS the program takes our own denoiser and says so.
+options=(--set renderer=2 --set upscaler=3 --set quality=1 --size 1920x1080)
+if [ "$scene" = court ]; then
+    options+=(--model assets/models/showcase/showcase.gltf --camera 4.2,1.65,3.75,50,-3
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5)
+else
+    folder=assets/models/night_alley
+    file=night_alley_walker.gltf
+    [ "$scene" = still ] && file=night_alley.gltf
+    options+=(--model "$folder/$file" --environment "$folder/night_sky.hdr"
+        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
+        --set steam=1)
+    case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
+    case "$scene" in
+        lane | dry) options+=(--camera 0.1,1.15,4.9,0,-4) ;;
+        *) options+=(--flight "$folder/flight.txt") ;;
+    esac
+fi
+exec build/linux-release/vkplay "${options[@]}" "$@"

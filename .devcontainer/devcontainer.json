@@ -1,0 +1,22 @@
+// Opens the project in VS Code inside the container of docker/Dockerfile. For
+// editing, building and the tests without a graphics card. Windows and the
+// graphics card: scripts/dev.sh, from a terminal outside (docs/linux.md).
+{
+    "name": "vkplay",
+    "build": { "dockerfile": "../docker/Dockerfile", "context": "../docker" },
+    "workspaceFolder": "/vkplay",
+    "workspaceMount": "source=${localWorkspaceFolder},target=/vkplay,type=bind",
+    // The same options as in scripts/dev.sh. With podman add "--userns=keep-id".
+    "runArgs": ["--init", "--security-opt", "label=disable"],
+    // Gets the number of the person outside, so files stay theirs.
+    "remoteUser": "vkplay",
+    "updateRemoteUserUID": true,
+    // Without a graphics card everything is drawn by lavapipe, on the CPU.
+    "containerEnv": { "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" },
+    "customizations": {
+        "vscode": {
+            "extensions": ["ms-vscode.cpptools", "ms-vscode.cmake-tools", "shader-slang.slang-language-extension"],
+            "settings": { "cmake.useCMakePresets": "always" }
+        }
+    }
+}
