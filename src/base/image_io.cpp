@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <climits>
 #include <cstring>
+#include <fstream>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -145,6 +146,23 @@ bool write_png(const std::filesystem::path& file, uint32_t width, uint32_t heigh
                                   static_cast<int>(width) * 4);
     if (!ok) {
         log_error("cannot write '{}'", file.string());
+        return false;
+    }
+    return true;
+}
+
+bool write_ppm(const std::filesystem::path& file, uint32_t width, uint32_t height, const uint8_t* rgba)
+{
+    const size_t count = static_cast<size_t>(width) * height;
+    std::vector<char> rgb(3 * count);
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t c = 0; c < 3; ++c) rgb[3 * i + c] = static_cast<char>(rgba[4 * i + c]);
+    }
+    std::ofstream out(file, std::ios::binary);
+    out << "P6\n" << width << ' ' << height << "\n255\n";
+    out.write(rgb.data(), static_cast<std::streamsize>(rgb.size()));
+    if (!out.flush()) {
+        log_error("cannot write '{}'", path_text(file));
         return false;
     }
     return true;

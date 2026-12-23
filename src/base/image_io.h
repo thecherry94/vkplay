@@ -26,3 +26,7 @@ bool read_hdr_memory(const uint8_t* data, size_t size, const char* name, uint32_
 // Writes tightly packed 8-bit RGBA pixels as a PNG. Logs and returns false
 // if the file cannot be written.
 bool write_png(const std::filesystem::path& file, uint32_t width, uint32_t height, const uint8_t* rgba);
+
+// The same without compression and without alpha (a binary .ppm). Large, but
+// written in a hundredth of the time: for films, whose frames are soon deleted.
+bool write_ppm(const std::filesystem::path& file, uint32_t width, uint32_t height, const uint8_t* rgba);
