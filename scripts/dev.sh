@@ -205,7 +205,8 @@ on_card() {
     [ -z "$("$engine" ps --quiet --filter "name=^$name\$")" ] ||
         fail "a run that was killed still has the graphics card. End it: $engine stop $name"
     # A long run must not go on after a fault: look every few seconds, and end it.
-    while sleep "${VKPLAY_WATCH:-5}"; do
+    # If this script is killed, the watching ends too; it would stop the next one's run.
+    while sleep "${VKPLAY_WATCH:-5}" && [ -d "/proc/$$" ]; do
         [ "$(faults | wc -l)" -gt "$before" ] || continue
         "$engine" stop -t 2 "$name" > /dev/null 2>&1 || true
         break

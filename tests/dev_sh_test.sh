@@ -78,6 +78,16 @@ expect "a run after which the driver complains" "FAULT" "Xid (PCI:0000:01:00): 1
     -- VKPLAY_ENGINE=podman STUMBLES=1 $wayland "$dev" show
 expect "a long run is stopped at the first fault" "FAULT" -- VKPLAY_ENGINE=podman STUMBLES=1 GOES_ON=2 VKPLAY_WATCH=0.3 $wayland "$dev" show
 grep -q "stop -t 2 vkplay-on-the-card" "$work/stopped.log" 2> /dev/null || { echo "FAIL the long run went on"; failures=$((failures + 1)); }
+# Killed while its run is on the card; the fault after that belongs to somebody else.
+: > "$work/stopped.log"
+env PATH="$work/bin:$PATH" HOME="$work" VKPLAY_HOST_ROOT="$host" XDG_RUNTIME_DIR="$work/run" VKPLAY_ENGINE=podman VKPLAY_WATCH=0.3 TURN=killed WAYLAND_DISPLAY=wayland-0 \
+    "$dev" gpu true > /dev/null 2>&1 &
+killed=$!
+sleep 1.5; kill -9 $killed; wait $killed 2> /dev/null; sleep 0.6
+echo "kernel: NVRM: Xid (PCI:0000:01:00): 31, pid=8" >> "$work/kernel.log"
+sleep 1.5
+[ ! -s "$work/stopped.log" ] || { echo "FAIL a killed dev.sh still watches: $(cat "$work/stopped.log")"; failures=$((failures + 1)); }
+rm -f "$work/turns.log"
 expect "a killed run still has the card" "podman stop vkplay-on-the-card" "!show.sh" -- VKPLAY_ENGINE=podman LEFT_OVER=1 $wayland "$dev" show
 flock "$work/run/vkplay-gpu.lock" sleep 3 &
 sleep 0.5
