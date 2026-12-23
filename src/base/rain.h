@@ -4,10 +4,14 @@
 // rain_data.slang). Where it falls: rain_map.h. The rings are a matter of the
 // surfaces: shaders/rain_rings.slang.
 //
-// What it leaves out: nothing gets wet or dry, drops do not splash or run
-// down walls, and what moves keeps the roof it had when the clock was at 0.
+// Water that drips from edges is drawn with it (drips.h); drops on window panes
+// are a pass of their own (pane_drops.h).
+//
+// What it leaves out: nothing gets wetter or drier, water does not run down walls,
+// and what moves keeps the roof it had when the clock was at 0.
 #pragma once
 
+#include "base/drips.h"
 #include "base/fog.h"
 #include "base/rain_data.h"
 #include "base/rain_map.h"
@@ -17,7 +21,8 @@ RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, do
 constexpr uint32_t kMaxRainCells = 16384;   // of light
 constexpr uint32_t kRainCellsPerFrame = 2048, kRainTries = 2;   // TRIES in rain.slang; up to three rays each
 constexpr uint32_t kRainDirections = 4096, kRainRows = 60;      // DIRECTIONS and MOST_SQUARES in rain.slang; 16 bytes each
-constexpr uint32_t kRainSplashes = 6;       // MOST_SPLASHES; likewise
+constexpr uint32_t kRainSplashes = 10;      // MOST_SPLASHES; likewise
+constexpr uint32_t kDripRows = 4;           // MOST_DRIPS / 4: numbers of drips in each direction, 16 bytes for four
 constexpr uint32_t kRainMemory = 64;        // turns of a cell in the mean of its light
 
 // Must match RainFrame in shaders/rain.slang.
@@ -32,6 +37,8 @@ struct RainFrame {
     LightListRef lights;
     RainData rain;
     VkDeviceAddress rows = 0, splashes = 0; // of all directions, one after the other
+    VkDeviceAddress drips = 0, drip_sectors = 0;    // DripsNear of this frame
+    VkDeviceAddress drip_rows = 0;          // which of them are in each direction
 };
 
 // The grid of light over the ground that the map knows: cubes, as small as
@@ -101,7 +108,7 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 // Into `picture`, of the output's size, in GENERAL and written by compute
 // shaders, before and after. output: the view at that size, without jitter.
 void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain);
+               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {});
 
 // How far from a mirror the thing is that a pixel sees in it, at render size.
 struct MirrorDistance {

@@ -74,6 +74,7 @@ struct Shot {
     double clock = 12.34;
     uint32_t mistake = 0, frames = 1, lamps = 8;
     uint32_t parts = kStreaks;
+    std::vector<Drip> drips = {};
 };
 CpuImage draw(const Shot& s, CpuRain& rain)
 {
@@ -84,7 +85,7 @@ CpuImage draw(const Shot& s, CpuRain& rain)
         picture = filled(kPicture, s.surface);
         RainData falls = rain.data(s.amount, s.clock, s.mistake);
         falls.parts = s.parts;
-        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, falls);
+        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, falls, drips_near(s.drips, s.pose.position, v.ahead));
     }
     return picture;
 }
@@ -295,6 +296,111 @@ void falls()
     expect(draw(none, rain).pixels == filled(kPicture, 1).pixels, "no rain, no difference");
 }
 
+// ---- Strings of drops from edges ----------------------------------------------------------
+// Every drop that has let go in the last three seconds, asked one after the other.
+double hidden_by(const std::vector<Drip>& drips, double amount, double clock, dvec3 eye, dvec3 way, double seen, double pixel)
+{
+    double clear = 1;
+    for (const Drip& d : drips) {
+        const dvec2 along = {way.x, way.z}, line = dvec2(d.from.x, d.from.z) - dvec2(eye.x, eye.z);
+        const double distance = glm::dot(line, along) / glm::dot(along, along), miss = glm::length(distance * along - line);
+        if (distance <= 0.2 || distance >= std::min(seen, 14.0)) continue;
+        const double y = eye.y + distance * way.y, fallen = d.from.y - y;
+        if (fallen < 0 || y < d.lands) continue;
+        const double arrives = std::sqrt(2 * fallen / 9.81), speed = 9.81 * arrives;
+        const double before = 256 * d.rate, first = rain_random(d.own, 0, 80000).x;     // drops are numbered from 256 s before the clock's start
+        const double now = std::fmod(clock, 256.0) + 256;
+        for (int64_t n = static_cast<int64_t>((now - 3) * d.rate); n <= static_cast<int64_t>(now * d.rate) + 1; ++n) {
+            const dvec3 r = rain_random(d.own, 1 + n % static_cast<int64_t>(before), 80001);
+            const double lets_go = (static_cast<double>(n) + 0.5 * r.x - first) / d.rate, since = now - lets_go - arrives, lasts = 1.0 / 36 + 0.0048 / std::max(speed, 0.1);
+            if (r.y >= amount || since <= 0 || since >= lasts) continue;
+            const double drop = 0.0048 * (0.8 + 0.4 * r.z), width = std::max(pixel * distance, drop);
+            const double close = std::clamp((distance - 0.2) / 0.6, 0.0, 1.0);
+            if (miss < width) clear *= 1 - 0.8 * 4 * since / lasts * (1 - since / lasts) * drop / width * (1 - miss / width) * close * close * (3 - 2 * close) * (1 - distance * distance / 196);
+        }
+    }
+    return 1 - clear;
+}
+Off strings_off(const Shot& s)
+{
+    CpuRain rain(yard(false), &s.world.box);
+    const CpuImage picture = draw(s, rain);
+    const ViewRays v = view_of(s.pose, kPicture);
+    const double pixel = 2 * glm::length(dvec3(v.down)) / kPicture.height;
+    Off o;
+    double touched = 0;
+    for (uint32_t y = 0; y < kPicture.height; ++y) {
+        for (uint32_t x = 0; x < kPicture.width; ++x) {
+            const dvec3 ray = ray_of(v, x, y);
+            const double hides = hidden_by(s.drips, s.amount, s.clock, dvec3(v.camera), glm::normalize(ray), seen(s.world, v, ray), pixel);
+            const double got = 1 - picture.pixels[size_t{y} * kPicture.width + x].r, wrong = std::abs(got - hides);
+            o.worst = std::max(o.worst, wrong);
+            o.covered += hides / (kPicture.width * kPicture.height);
+            if (hides == 0 && got == 0) continue;
+            o.rms += wrong * wrong;
+            touched += 1;
+        }
+    }
+    o.rms = std::sqrt(o.rms / std::max(touched, 1.0));
+    return o;
+}
+void strings()
+{
+    // The edge of an awning 2 m before the camera, 2.4 m up; under a part of it something 0.8 m high.
+    std::vector<Drip> edge;
+    for (uint32_t i = 0; i < 16; ++i) edge.push_back({.from = {-1.2f + 0.15f * static_cast<float>(i), 2.4f, -2}, .lands = i < 6 ? 0.8f : 0.0f, .rate = i % 3 == 0 ? 2.5f : 11.0625f, .own = i});
+    Shot s = {.world = dark(), .pose = {.position = {0, 1.4f, 0}, .fov_y = 60}, .parts = kDrips, .drips = edge};
+    s.world.distance = [](dvec3 p, dvec3 d) { return std::min(d.z < 0 ? (-6 - p.z) / d.z : 1e9, d.y < 0 ? -p.y / d.y : 1e9); };
+    double worst = 0, rms = 0, covered = 0;
+    for (const float pitch : {0.0f, 25.0f}) {               // without the ground, where splashes are
+        for (const double clock : {0.0, 12.34, 255.97, 1e6 + 0.21}) {
+            s.pose.pitch = pitch;
+            s.clock = clock;
+            const Off o = strings_off(s);
+            worst = std::max(worst, o.worst);
+            rms = std::max(rms, o.rms);
+            covered += o.covered / 8;
+        }
+    }
+    expect(rms < 0.004 && worst < 0.04 && covered > 0.0005, text("every drop of a string where it should be: %.4f off (rms), %.3f at most; they hide %.2f %% of the picture", rms, worst, 100 * covered));
+    s.pose.pitch = 0;
+    s.clock = 12.34;
+    const auto wrong = [&](uint32_t mistake) {
+        Shot other = s;
+        other.mistake = mistake;
+        return strings_off(other).rms;
+    };
+    const double floats = wrong(312), falls_on = wrong(313), in_step = wrong(314);
+    expect(floats > 5 * rms, text("drops that do not get faster (312): %.4f", floats));
+    expect(falls_on > 5 * rms, text("drops that fall through what is below (313): %.4f", falls_on));
+    expect(in_step > 5 * rms, text("all strings in step (314): %.4f", in_step));
+    Shot light = s;
+    light.amount = 0.3f;
+    const double some = strings_off(light).covered / strings_off(s).covered;
+    expect(some > 0.1 && some < 0.5 && strings_off(light).rms < 0.004, text("in light rain (0.3) %.2f times as many", some));
+
+    // Where they land they splash, on the ground and not at 0.8 m, where nothing is seen.
+    Shot down = s;
+    down.pose.pitch = -38;
+    down.drips.erase(down.drips.begin(), down.drips.begin() + 6);
+    for (Drip& d : down.drips) d.from.y = 0.001f, d.rate = 11;     // the drops themselves out of sight
+    CpuRain rain(yard(false), &down.world.box);
+    const auto splashed = [&](const Shot& shot) {
+        const CpuImage picture = draw(shot, rain);
+        return std::count_if(picture.pixels.begin(), picture.pixels.end(), [](const glm::vec4& p) { return p.r < 0.999f; });
+    };
+    Shot above = down;
+    for (Drip& d : above.drips) d.lands = 0.8f, d.from.y = 0.801f;
+    const auto on_ground = splashed(down), in_the_air = splashed(above);
+    expect(on_ground > 30 && in_the_air < on_ground / 4, text("they splash: %d pixels; where nothing is there %d", static_cast<int>(on_ground), static_cast<int>(in_the_air)));
+    Shot none = s;
+    none.drips.clear();
+    none.parts = kStreaks | kDrips;
+    Shot streaks = s;
+    streaks.parts = kStreaks;
+    expect(draw(none, rain).pixels == draw(streaks, rain).pixels, "without edges the rain is as it was, bit for bit");
+}
+
 // ---- Light ----------------------------------------------------------------------------
 
 void shines()
@@ -388,6 +494,7 @@ int main()
 {
     falls();
     splashes();
+    strings();
     shines();
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));

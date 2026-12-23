@@ -18,7 +18,7 @@ public struct Rain {
     public float amount;        // 0: none, 1: heavy
     public float clock;         // seconds; starts again after 256
     public uint mistake;
-    public uint parts;          // of what falls: 1 streaks, 2 splashes (rain.slang)
+    public uint parts;          // of what falls: 1 streaks, 2 splashes, 4 drips (rain.slang)
     public float2 corner;       // the map from above (base/rain_map.h): x and z of its first square
     public float per_metre;     // squares per metre
     public float wet;           // surfaces that rain reaches: 0: dry, 1: soaked (wet.slang)
