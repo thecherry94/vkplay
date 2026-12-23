@@ -1,0 +1,46 @@
+# tools/measure: is a new version calmer, faster to react, and still right?
+
+One script for the questions that a single picture cannot answer. It compares
+*variants*: folders with the programs of a release build, each with settings if
+wanted. Python 3.9 and Pillow, Windows and Linux; results go to `build/measure`.
+
+    python tools/measure/measure.py selftest
+    python tools/measure/measure.py same swim shadow trails truth time --old ../before/build/release
+    python tools/measure/measure.py swim shadow --view street wind --upscaler 1 2 --variant plain=build/release:denoise_steps=59
+
+Everything but `selftest` and `mask` needs the graphics card. All programs are
+started through `tools/run/card.py`: one at a time, with a time limit and a look
+at the driver's log afterwards. The first failure ends the series; that is on purpose.
+All steps with two variants and one upscaler take about half an hour.
+
+| Step | Question | How | Good is |
+|---|---|---|---|
+| `same` | Is a change without effect where it should have none? | four flights through the court, where nothing moves, compared byte by byte | `the same, bit for bit` |
+| `swim` | Does noise crawl over walls and water? | two films with other random numbers differ by noise alone; means of 8 x 8 pixels, their change from frame to frame, in steps of 255 | small. 5 % more is just about measurable |
+| `shadow` | Is light late? | somebody walks past the bar. The reference says where their shadow was 15 frames ago and is no more, and where it has come. There a film is compared with the same moment held still, in per cent of the change | 0 % missing; 100 %: nothing of it has arrived |
+| `trails` | Do moving things leave pale copies in mirrors? | `trails.cmake` in the puddle, only where `puddle_mask.png` is white | few per cent left |
+| `truth` | Are the puddles right, and as soft as the water is rough? | against the reference with 4000 paths per pixel | the error; `mean light off` near 0 |
+| `time` | What does it cost? | 1920x1080, 200 frames, three times in turns, the middle of the medians | |
+
+**Reference pictures** are made by the first run of `shadow` and `truth` and used again. After any
+change to the scenes, the materials or the path tracer they are wrong: `--again`. For `shadow`
+these are four pictures with 2000 paths per pixel (the lane with the walker and without, `night_alley_walker.gltf` and
+`night_alley_moving.gltf`, 7.5 and 7.75 seconds after the start) and four of base colours alone, which tell where the figure is.
+`places.png` beside them shows what is judged: white where the shadow has gone, grey where it has come. Look at it before
+believing a number.
+
+`puddle_mask.png` is white where the walker, or anything else that moves, was seen in the puddle between 4 and
+4.75 seconds. The step `mask` makes it on the CPU; needed after a change of the figure or of the pose.
+
+**Numbers to compare with** (RTX 2000 Ada, 2026-12-23, 640x360, `shadow`: how much of the change is missing after 15 frames):
+
+| | shadow gone (light +17.5 %) | shadow come (-14.8 %) |
+|---|---|---|
+| our denoiser and our upscaler | 67 % | 82 % |
+| our denoiser and DLSS | 80 % | 102 % |
+| Ray Reconstruction | 46 % | 111 % |
+
+What is being done about it: `docs/superpowers/research/changed-light.md`.
+
+Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures; see the top of its source.
+`tools/films` compares films with the reference frame by frame; use it for changes of the paths themselves.

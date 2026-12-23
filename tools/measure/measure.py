@@ -17,9 +17,9 @@ the programs of a release build, and settings if wanted.
     --upscaler 1 2 3   default 1 (ours); 2 is DLSS, 3 Ray Reconstruction; 0 none
     --seeds 4 --view lamps street --out build/measure --again (make reference pictures anew)
 
-Needs a GPU but for the last two, Python 3.9 and Pillow. It starts one program
-after the other, never two, and stops at the first that fails. What the numbers
-mean: tools/measure/README.md.
+Needs a GPU but for the last two, Python 3.9 and Pillow. One program at a time
+runs on the card (tools/run/card.py), and the first that fails ends it all. What
+the numbers mean: tools/measure/README.md.
 """
 import argparse
 import json
@@ -40,6 +40,9 @@ except ImportError:
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "tools/run"))
+import card     # noqa: E402    one program on the card at a time, and a look at the driver's log afterwards
+
 LANE_FOLDER = ROOT / "assets/models/night_alley"
 NIGHT = ["--environment", str(LANE_FOLDER / "night_sky.hdr"), "--set", "sun_strength=0", "--set", "exposure=1.3"]
 WALKER = ["--model", str(LANE_FOLDER / "night_alley_walker.gltf"), *NIGHT]      # the lane, and somebody walks through it
@@ -80,17 +83,21 @@ class Variant:
         return path
 
 
-def run(folder, command, seconds=90):
-    """One program at a time. A failure ends everything: a GPU in trouble should not get the next one."""
+def run(folder, command, seconds=90, on_card=True):
+    """What it says. A failure ends everything: a GPU in trouble should not get the next program."""
     folder.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, DISABLE_VULKAN_OBS_CAPTURE="1")
-    try:
-        done = subprocess.run([str(c) for c in command], cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=seconds)
-    except subprocess.TimeoutExpired:
-        sys.exit(f"stopped after {seconds} s: {' '.join(map(str, command))}")
-    said = done.stdout + done.stderr
-    if done.returncode:
-        sys.exit(f"exit code {done.returncode}: {' '.join(map(str, command))}\n{said[-2000:]}")
+    os.chdir(folder)        # programs leave their log where they are started; all paths here are absolute
+    command = [str(c) for c in command]
+    with open(folder / "said.txt", "w+b") as out:
+        if on_card:
+            with card.Lock():
+                code = card.run(command, seconds, out)
+        else:
+            code = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=seconds).returncode
+        out.seek(0)
+        said = out.read().decode("utf-8", "replace")
+    if code:
+        sys.exit(f"exit code {code}: {' '.join(command)}\n{said[-2000:]}")
     return said
 
 
@@ -275,7 +282,7 @@ def step_truth(o):
             for seed in range(1, o.seeds + 1):
                 file = folder / f"{name}_{v.name}_{seed}.pfm"
                 picture(folder, v, scene, camera, file, [*settings, "renderer=2", "upscaler=0", f"seed={seed}"], ["--size", SIZE, "--frames", "40"])
-                said = run(folder, [v.program("compare_light"), file, reference, "--exposure", "1.3", "--at-most", "1000"])
+                said = run(folder, [v.program("compare_light"), file, reference, "--exposure", "1.3", "--at-most", "1000"], on_card=False)
                 print(f"{name:6} {v.name:8} seed {seed}: {next(l for l in said.splitlines() if 'error' in l)}", flush=True)
 
 
@@ -301,7 +308,7 @@ def step_time(o):
 
 def step_mask(o):
     run(o.out / "mask", [o.variants[0].program("realtime_on_cpu"), LANE_FOLDER / "night_alley_walker.gltf", "0.05,0.34,3.35,9.7,-34", "--size", SIZE, "--frames", "46",
-                         "--environment", LANE_FOLDER / "night_sky.hdr", *sets("from=4", "sun_strength=0"), "--mirrored-mask", HERE / "puddle_mask.png"], 3600)
+                         "--environment", LANE_FOLDER / "night_sky.hdr", *sets("from=4", "sun_strength=0"), "--mirrored-mask", HERE / "puddle_mask.png"], 3600, on_card=False)
     print(HERE / "puddle_mask.png")
 
 

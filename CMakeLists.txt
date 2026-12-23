@@ -288,6 +288,15 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME test_runner
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
     set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 60)
+    # The measuring script, on pictures with known answers. It reads PNG files with Pillow.
+    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import PIL" RESULT_VARIABLE without_pillow OUTPUT_QUIET ERROR_QUIET)
+    if(without_pillow)
+        message(STATUS "no Pillow (python -m pip install pillow): the test measure_selftest is left out")
+    else()
+        add_test(NAME measure_selftest
+            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/measure.py selftest --out ${TEST_OUT}/measure)
+        set_tests_properties(measure_selftest PROPERTIES TIMEOUT 60)
+    endif()
 else()
     message(STATUS "no Python 3.9 or newer: the tests book_converter, book_builds and test_runner are left out")
 endif()
