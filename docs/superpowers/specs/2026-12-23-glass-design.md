@@ -139,12 +139,12 @@ that one ray in ten takes is taken by every group of 32. Whoever adds something 
 
 ### What comes next, in this order
 
-1. **Merge.** `next` as of 2026-12-23, 11:15, is in this branch: wet surfaces, splashes, Linux. Not in it is `changed-light`, which changes
-   `denoiser.*`, `taa*` and `realtime_paths.*` as this does. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and
-   run `make_night_alley assets/models/night_alley`. All three files belong together.
+1. **Merge into `main`.** `main` as of 2026-12-23, 20:45 (b810997), is in this branch, with mirrors for Ray Reconstruction, rooms for the rain and shadows of moving
+   things. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and run `make_night_alley assets/models/night_alley`. All its files belong together.
 2. **The RTX 2000 Ada:** `python tools/measure/glass.py time --against <checkout without glass>`. All else on a GPU has run on the RTX 3080: GAP: which tests.
 3. **Films against the reference** (`tools/films/films.py judge --scene lane`): its `truth` of the lane has to be made anew, since the lane has windows now.
-   GAP: panes against the reference, standing still and walking past.
+   Done instead: panes with Ray Reconstruction and with our denoiser beside the reference path tracer, standing and walking past the workshop, with somebody
+   behind the pane and mirrored in it, and a pane with only the sky behind. No trails were seen, so nothing was changed.
 
 ### What the code does not show
 
@@ -153,7 +153,8 @@ that one ray in ten takes is taken by every group of 32. Whoever adds something 
   from that sign alone, and marks them in its guide with a roughness of -1, because its 32 bindings are all in use.
 - **`LightSignals::pane` has two meanings.** Alpha above 0: there is a pane. Alpha 0: rgb is the colour that tinted panes give the sun on this surface.
 - **Glass has no field of its own in the stored material.** Wet surfaces took the last 16 bits. A pane is never metal, so `metallic` holds minus its index of refraction.
-  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-199.
+  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), instance mask 2,
+  bindings 23 and 28 of the real-time paths, 16 of the guides, 27 of the moving shadows, mistakes 190-199 and 226.
 - **Rain leaves panes dry**, in all renderers: no film of water, no drops, no rings on one that lies flat. What the pane mirrors is wet, and so is what is
   behind it, unless a roof is above. The map of heights takes panes for roofs, so it is dry below one that lies flat, and splashes land on it.
 - **Panes must have `NO_DUPLICATE_ANY_HIT_INVOCATION`** in the structure. The hardware may otherwise report a triangle twice, and a pane
@@ -188,7 +189,7 @@ that one ray in ten takes is taken by every group of 32. Whoever adds something 
 
 - Thin glass (`KHR_materials_transmission`): `glass.slang`, `panes.*`. Panes have an instance mask of their own (`kPanes`); rays see them only if they ask.
   `renderer=0` draws them as plates. In real time only the eye looks for them with a ray; light asks a list of at most 16 flat pieces (`pane_sheets.slang`).
-  Mistakes 190-199.
+  Mistakes 190-199, 226.
 - `python tools/measure/glass.py`: glass on the card, soundness, stills, cost.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit? No GPU needed.
 - Known gaps: the list "What is missing" in the chapter on glass. And in the list of step 2, transmission is no longer among what is "named but not drawn".

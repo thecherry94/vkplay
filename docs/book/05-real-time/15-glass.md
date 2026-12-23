@@ -55,6 +55,15 @@ of the [mirror](08-mirrors.md): one ray finds what is seen in it, and the filter
 distance, not by that of the glass. What the surface behind sends out goes into the other image, all of it. At
 the end the glass is laid over: what passes times what is behind it, plus what is mirrored.
 
+**What Ray Reconstruction is told.** It gets one picture and one set of [guides](05-ray-reconstruction.md) for it: depth, movement, normal, colours. Two pictures in one
+pixel cannot both be described. Ours describe the surface behind the pane, as NVIDIA's guide asks, which wants
+all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. *Alan Wake 2* does it
+the other way round and gives the depth and the movement of the pane. That is better where a window mirrors more than it shows. Ours are lit rooms at night, seen from
+the front, and there nine tenths of the light come from behind. We looked at our way beside the reference: standing and walking, with somebody
+behind the pane, with somebody mirrored in it, and at a pane with nothing but the night sky behind it. We saw neither trails nor smears, and left it at that.
+
+{{code: src/base/shaders/guides.slang#guides-panes}}
+
 **Finding the panes.** A ray from the eye that sees nothing but panes, and ends at the surface of the G-buffer, meets
 all of them. One search gives the nearest and the product of all tints, in whatever order they
 come. It is only asked inside the rectangles that the panes' boxes cover on the screen.
@@ -295,3 +304,4 @@ about equally often. A place was added for it: rough metal close below a large l
   with the sum over the bounces between the faces
 - Khronos Group, `KHR_materials_transmission` and `KHR_materials_ior`: what a glTF file says about glass
 - NVIDIA, *DLSS-RR Integration Guide*, sections 3.4.1 and 3.4.8: what Ray Reconstruction wants to be told about windows
+- Remedy and NVIDIA, *Alan Wake 2: A Deep Dive into Path Tracing Technology*, GDC 2024: see-through things in a game, told the other way round
