@@ -40,7 +40,7 @@
 //     --late N              how much is missing in the last picture of a change of light over 15 frames? Against
 //                           N paths per pixel with the same random numbers then and now. The camera has to stand still
 //     --set moving_shadows=1    shadows of moving things apart from other light (moving_shadows.h); with
-//                           moving_frames, moving_passes. Not finished, and not in the renderer
+//                           moving_frames, moving_passes, moving_limit. Not finished, and not in the renderer
 //     --set detector=1..4   with --late: what a perfect detector would bring (Detector in moving_shadows.h)
 // With --set rt_sum=1 the picture is the mean of all frames, unfiltered and
 // without fog; --truth knows no fog either.
@@ -107,8 +107,8 @@ struct Settings {
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
     bool moving_shadows = false;
-    float moving_frames = 10;
-    uint32_t moving_passes = 4;
+    float moving_frames = 8, moving_limit = 0;
+    uint32_t moving_passes = 5;
 };
 
 class Renderer {
@@ -177,7 +177,7 @@ public:
                     share[1] = known_share(many_paths->specular_light, many_paths->lost_specular, seen);
                 } else {
                     share[0] = share[1] = shadows_.share({&diffuse_light, &specular_light, &lost_diffuse, &lost_specular, denoiser_.kept(), &seen, since_cut == 0},
-                                                         s.moving_frames, static_cast<int>(s.moving_passes));
+                                                         s.moving_frames, static_cast<int>(s.moving_passes), s.moving_limit);
                 }
                 for (size_t i = 0; i < share[0].size(); ++i) {
                     r.diffuse->pixels[i] *= glm::vec4(1.0f - share[0][i], 1);
@@ -515,7 +515,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"moving_shadows", 0.0f}, {"moving_frames", 10.0f}, {"moving_passes", 4.0f}, {"detector", 0.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"moving_shadows", 0.0f}, {"moving_frames", 8.0f}, {"moving_passes", 5.0f}, {"moving_limit", 0.0f}, {"detector", 0.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -606,6 +606,7 @@ int main(int argc, char** argv)
         .view = count("view"),
         .moving_shadows = set["moving_shadows"] != 0 || set["detector"] == 4,
         .moving_frames = std::max(set["moving_frames"], 1.0f),
+        .moving_limit = set["moving_limit"],
         .moving_passes = std::min(count("moving_passes"), 6u),
     };
 

@@ -83,16 +83,18 @@ public:
         bool reset;
     };
 
-    std::vector<glm::vec3> share(const Frame& f, float frames, int passes)
+    // limit: how many times brighter than usual here a path may be and still count
+    // in full; 0: no limit. One makes it calmer, but the share too small where
+    // moving things stand in front of a bright lamp.
+    std::vector<glm::vec3> share(const Frame& f, float frames, int passes, float limit)
     {
         const size_t count = f.diffuse->pixels.size();
         std::vector<glm::vec3> gone(count, glm::vec3(0)), all(gone), way(gone);
         for (size_t i = 0; i < count; ++i) {
             for (int part = 0; part < 2; ++part) {
                 const glm::vec4 lost = (part ? f.lost_specular : f.lost_diffuse)->pixels[i], would = (part ? f.specular : f.diffuse)->pixels[i];
-                // Paths far brighter than usual here count as if they were 8 times as bright.
                 const float usual = part ? f.past.quick->pixels[i].w : f.past.spread->pixels[i].w, now = brightness(would);
-                const float weight = now > 0 ? std::min(1.0f, 8 * std::max(usual, 1e-4f) / now) : 0;
+                const float weight = limit > 0 && now > 0 ? std::min(1.0f, limit * std::max(usual, 1e-4f) / now) : 1;
                 gone[i] += weight * glm::vec3(lost);
                 all[i] += weight * glm::vec3(would);
             }
