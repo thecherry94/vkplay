@@ -77,13 +77,14 @@ struct Push {
 static const uint kRepairShort = 2, kAntiLag = 4, kMirrorMotion = 8, kByPixel = 16, kSharpPast = 32;
 // Deliberate mistakes (--set break=N); 66 is made in model_scene.cpp.
 static const uint kMotionBackwards = 64, kNeverRejected = 65, kWeightsNotSummed = 67, kEdgesIgnored = 68, kFixedShare = 69,
-                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106, kMirroredStill = 172, kMirroredFlat = 173;
+                  kEdgeWidthUnknown = 70, kKindsMixed = 71, kMovementIgnored = 106, kMirroredStill = 172, kMirroredFlat = 173, kRimFollowed = 175;
 
 static const float kQuickFrames = 6;        // in the fast mean
 static const float kPull = 0.2;             // of the way from the slow mean to the fast one, per frame
 static const float kSunFrames = 24;
 static const float kShortHistory = 4;       // frames; with fewer, neighbours have to help
 static const float kNothingMirrored = 50000;     // metres; further away is the sky
+static const float kRim = 0.35;            // cosine of the angle at which a mirrored thing is seen
 static const float kMost = 65000;           // nearly the largest 16-bit float
 
 float brightness(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -321,7 +322,10 @@ void cs_accumulate(uint3 id : SV_DispatchThreadID)
         }
         if (mirrored.w > 0 && mirrored.w < kNothingMirrored) {
             const float4 facing = mirror_normals.Load(here);
-            const float3 thing_came = f->moved.w != 0 && mistake != kMovementIgnored && mistake != kMirroredStill ? mirror_came.Load(here).xyz : 0;
+            float3 thing_came = f->moved.w != 0 && mistake != kMovementIgnored && mistake != kMirroredStill ? mirror_came.Load(here).xyz : 0;
+            // Except at its rim. Seen at a flat angle most things shine, and that
+            // light stays at the rim while the thing moves on below it.
+            if (abs(dot(oct_decode(facing.xy), normalize(point - mirrored.xyz))) < kRim && mistake != kRimFollowed) thing_came = 0;
             const bool goes = any(thing_came != 0);
             // The thing itself has come some way. Its image did the same,
             // mirrored, and as much smaller as a ball shows the world. How much

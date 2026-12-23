@@ -55,11 +55,11 @@ something is fast.
 **In a mirror** the image of a thing moves in its own way. If the mirror
 itself moves, only the part of its movement along its normal counts: a mirror
 that slides within its own plane shows the same picture, one that comes
-nearer by 1 cm brings the image nearer by 2. The movement of the things *seen* in a
-mirror is not known to us. Their history is found where a still thing's
-would be, and refused if it does not fit. In water and other smooth surfaces
-that costs little: colour, glow and sun of what they show are new in every
-frame, and only the rest of its light comes from the past.
+nearer by 1 cm brings the image nearer by 2. Things *seen* in a mirror move as
+well, and their image with them, mirrored. For water and other smooth surfaces the ray that finds them tells how far
+they have come ([Looking through mirrors](../05-real-time/08-mirrors.md#the-details)). In rougher ones, brushed metal or a
+wet road, no single ray says what is seen, so there their past is still looked for where a still thing's would be, and refused
+if it does not fit.
 
 **The reference starts again.** Its sum is only right if every sample shows
 the same scene. As soon as one matrix has changed, the sum is thrown away.
@@ -238,8 +238,8 @@ of sun shadows on the ground. They have no motion vector and are about two frame
 
 Two lamps in the dark, one of which glides past the other: in the renderer its light on the
 walls is 16.0 frames late with our denoiser and our upscaler, 22.1 without the pull (106), and 6.2 with Ray
-Reconstruction. Worst is a metal ball in this scene. A mirror does not know how the things
-seen in it move, so the lamp's mirror image follows late: a quarter of a second later, up to
+Reconstruction. Worst is a metal ball in this scene. Its roughness is 0.3, so it is not looked
+through, and nobody knows how the things seen in it move. The lamp's mirror image follows late: a quarter of a second later, up to
 80 % of the old one are still there.
 
 `motion_on_cpu` compares motion vectors with double precision, half of the

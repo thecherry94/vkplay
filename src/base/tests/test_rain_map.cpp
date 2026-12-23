@@ -64,6 +64,13 @@ void check_odd_models()
     add(huge, {-1e4f, 0, -10}, {2e4f, 0, 0}, {0, 0, 20});
     const RainMap map = rain_map_build(huge);
     CHECK(map.size.x == kMaxRainSquares && map.size.y >= 1 && open_to_sky(map, {5000, 1, 0}));
+    // A small file can ask for a lot of work: one large floor, placed again and again.
+    ModelData pile;
+    add(pile, {-50, 0, -50}, {100, 0, 0}, {0, 0, 100});
+    pile.instances.resize(300, pile.instances[0]);
+    CHECK(rain_map_build(pile).heights.empty());
+    pile.instances.resize(20);
+    CHECK(open_to_sky(rain_map_build(pile), {1, 1, 1}));
 }
 
 }   // namespace

@@ -211,6 +211,15 @@ both films, so its noise cancelled out. Counted properly, swim in the puddle wit
 are as calm as we thought.
 Two films show only the noise that is allowed to differ.
 
+**A shaft in the yard.** The light in the air is kept up to eight metres above the lowest ground. A
+reviewer dug a shaft of one square metre and 20 metres deep beside a yard: now all the light
+was kept below the street, and the rain in the lamplight was dark, up to 31 % darker than what stood behind it.
+A fiftieth of the ground may lie deeper now and is left out. The same review found rain that
+glowed for eight seconds where a lamp had been (now two, if things move), and a file of a few
+kilobytes, one floor placed a thousand times, that took 24 seconds to load. Our own scenes had none of
+this. That is what a review by somebody who does not love the scene is for. Not solved: on a slope
+of more than eight metres, rain high above the lowest ground gets the light of the highest layer.
+
 ## Further reading
 
 - John Amanatides and Andrew Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing*,

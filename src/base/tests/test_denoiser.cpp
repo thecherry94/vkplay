@@ -64,6 +64,7 @@ struct Places {
     bool water = false;                         // the floor is so smooth that the denoiser looks through it,
                                                 //   and shows stripes that lie: it moves across them
     float slide = 0;                            // how far those stripes have come upwards
+    bool rim = false;                           // the wall is seen at a flat angle and shines: its stripes stay, although it slides
     bool ball = false;                          // a polished ball, looked through like the water
     bool operator==(const Places&) const = default;
 };
@@ -81,7 +82,7 @@ Seen look(glm::vec3 eye, glm::vec3 ray, const Places& places)   // ray advances 
             s = {Thing::Floor, p, {0, 1, 0}, t, places.water ? 0.05f : 0.15f, glm::vec3(0.4f + 0.25f * std::sin(p.x) * std::cos(p.z * 0.7f))};
             const float to_wall = (kWall - p.z) / ray.z;
             const glm::vec3 there = p + glm::vec3(ray.x, -ray.y, ray.z) * to_wall;      // the post is left out
-            s.specular = there.y < 3 ? wall_light(places.water ? there.y - places.slide : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
+            s.specular = there.y < 3 ? wall_light(places.water ? there.y - (places.rim ? 0 : places.slide) : there.x, there.y) : glm::vec3(0.3f, 0.4f, 0.6f);
             s.mirrored = to_wall * glm::length(ray);
             s.there = there;
             s.sun = std::clamp((p.x + 1) / kHalfShadow, 0.0f, 1.0f);
@@ -177,6 +178,11 @@ Frame render(const CameraPose& pose, const CameraPose& before, uint32_t number, 
                 // The wall, which faces +z: (0, 0) in both octahedral normals. Or the sky.
                 f.mirror_place.pixels[i] = s.there.y < 3 ? glm::vec4(s.there - pose.position, s.mirrored) : glm::vec4(0, 60000, 0, 60000);
                 f.mirror_came.pixels[i] = glm::vec4(0, s.there.y < 3 ? places.slide - places_before.slide : 0, 0, 0);
+                if (places.rim) {       // as at the edge of something round: turned across the ray, but for 6 degrees
+                    const glm::vec3 to = glm::normalize(s.position - s.there), n = glm::normalize(glm::cross(glm::vec3(0, 1, 0), to) + 0.1f * to);
+                    const glm::vec2 flat = glm::vec2(n) / (std::abs(n.x) + std::abs(n.y) + std::abs(n.z)), sides = {n.x < 0 ? -1 : 1, n.y < 0 ? -1 : 1};
+                    f.mirror_normals.pixels[i] = glm::vec4(n.z >= 0 ? flat : (1.0f - glm::abs(glm::vec2(flat.y, flat.x))) * sides, 0, 0);
+                }
             }
             if (s.thing == Thing::Ball) {
                 // The wall behind the camera faces -z: the corners of the octahedral square.
@@ -368,7 +374,7 @@ double sinking_mirror_error(uint32_t mistake, bool water)
 // The mirror rests, and what it shows moves: a wall whose stripes rise by 3 cm
 // per frame. Without noise and neighbours, as above. In the ball the wall looks
 // ten times smaller, and so does the way it has come.
-double seen_moving_error(uint32_t mistake, bool ball, float walks = 0)
+double seen_moving_error(uint32_t mistake, bool ball, float walks = 0, bool rim = false)
 {
     Film film;
     play(film, [&](uint32_t n) {
@@ -376,7 +382,7 @@ double seen_moving_error(uint32_t mistake, bool ball, float walks = 0)
              p.position.x += walks * (float(n) - 23);
              return p;
          }, 24, {.stages = kMirrorMotion | kSharpPast, .mistake = mistake}, false, [](uint32_t) { return 1.0f; }, false,
-         [&](uint32_t n) { return Places{.post = kWall - 1, .water = !ball, .slide = 0.03f * float(n), .ball = ball}; });
+         [&](uint32_t n) { return Places{.post = kWall - 1, .water = !ball, .slide = 0.03f * float(n), .rim = rim, .ball = ball}; });
     const Region in_ball = [](const Seen& s, uint32_t, uint32_t) { return s.thing == Thing::Ball && s.mirrored < 50000; };
     return error_of(*film.result.specular, film.last, &Seen::specular, ball ? in_ball : kWallInFloor).rms;
 }
@@ -389,6 +395,8 @@ void test_seen_moving()
         const double ball = seen_moving_error(0, true, walks), ball_still = seen_moving_error(172, true, walks), ball_flat = seen_moving_error(173, true, walks);
         expect(water < 0.7 * water_still, text("%s, a moving wall seen in water: error %.3f, 172, taken for still: %.3f", how, water, water_still));
         expect(ball < ball_still, text("%s, seen in a ball: error %.3f, 172, taken for still: %.3f", how, ball, ball_still));
+        const double rim = seen_moving_error(0, false, walks, true), rim_followed = seen_moving_error(175, false, walks, true);
+        expect(rim < 0.7 * rim_followed, text("%s, light at the rim, which stays: error %.3f, 175, taken along: %.3f", how, rim, rim_followed));
         expect(ball_flat > ball_still && ball_flat > 1.2 * ball, text("%s, 173, the ball taken for flat: %.3f", how, ball_flat));
     }
 }

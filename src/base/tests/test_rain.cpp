@@ -243,6 +243,23 @@ void bounds()
         expect(uint64_t{grid.cells.x} * grid.cells.y * grid.cells.z <= kMaxRainCells && grid.cells.x * grid.cells.y * grid.cells.z > 0,
                text("light for %u x %u squares: %u x %u x %u cells", size.x, size.y, grid.cells.x, grid.cells.y, grid.cells.z));
     }
+    // A shaft of one square metre beside the yard: the light belongs over the yard.
+    RainMap shaft = yard(true);
+    for (size_t i = 0; i < 100; ++i) shaft.heights[i] = -20.0f;
+    expect(rain_grid(yard(true)).corner.y == 0 && rain_grid(shaft).corner.y == 0, text("a shaft does not pull the light down: it begins at %.1f m", rain_grid(shaft).corner.y));
+    // Where things move, lamps may: old light is gone after about two seconds.
+    for (const bool moves : {false, true}) {
+        const RainGrid grid = rain_grid(yard(false));
+        const uint32_t count = grid.cells.x * grid.cells.y * grid.cells.z;
+        PathScene scene;
+        scene.moves = moves;
+        RainPast past;
+        RainFrame frame;
+        uint32_t turns = 0;
+        for (int i = 0; i < 1000; ++i) frame = rain_frame(grid, rain_data(yard(false), 1, 1, 0, 0), {}, {16, 16}, {}, scene, 0, past, turns);
+        const float seconds = static_cast<float>(frame.options.y) * static_cast<float>(count) / static_cast<float>(turns) / 60.0f;
+        expect(moves ? seconds > 0.5f && seconds < 2.5f : frame.options.y == kRainMemory, text("light is kept for %u turns, %.1f s, if things %s", frame.options.y, seconds, moves ? "move" : "rest"));
+    }
 }
 
 }   // namespace

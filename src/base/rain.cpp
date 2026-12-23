@@ -38,12 +38,20 @@ RainData rain_data(const RainMap& map, VkDeviceAddress heights, float amount, do
 RainGrid rain_grid(const RainMap& map)
 {
     if (map.size.x == 0) return {};
-    constexpr float kHigh = 8.0f;           // metres above the lowest ground in which rain is lit by more than the sky
-    float lowest = 1e30f;
+    // So many metres above the lowest ground the light in the air is kept.
+    // Above, it counts as that of the highest layer. A shaft or a pit may lie
+    // deeper: a fiftieth of the ground that is more than a metre lower than
+    // the rest is left out, or all of the light could end up below the street.
+    constexpr float kHigh = 8.0f, kPit = 1.0f;
+    std::vector<float> ground;
     for (const float h : map.heights) {
-        if (h > kNoGround) lowest = std::min(lowest, h);
+        if (h > kNoGround) ground.push_back(h);
     }
-    if (lowest == 1e30f) return {};
+    if (ground.empty()) return {};
+    float lowest = *std::min_element(ground.begin(), ground.end());
+    const auto usual = ground.begin() + static_cast<ptrdiff_t>(ground.size() / 50);
+    std::nth_element(ground.begin(), usual, ground.end());
+    if (*usual - lowest > kPit) lowest = *usual;
     const glm::vec3 space = {static_cast<float>(map.size.x) / map.per_metre, kHigh, static_cast<float>(map.size.y) / map.per_metre};
     float side = std::max(std::cbrt(space.x * space.y * space.z / static_cast<float>(kMaxRainCells)), 0.25f);
     const auto cells = [&] { return glm::max(glm::ceil(space / side), glm::vec3(1)); };
@@ -57,7 +65,10 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
 {
     const uint32_t count = grid.cells.x * grid.cells.y * grid.cells.z;
     const AirLit lit = air_lit({.lamps = lamps}, light, scene);
-    const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, kRainMemory);
+    // Where things move, lamps may, too. Then light is kept for two seconds
+    // at 60 frames per second, not for the eight that a large scene takes.
+    const uint32_t most = scene.moves ? std::clamp(120 * kRainCellsPerFrame / std::max(count, 1u), 8u, kRainMemory) : kRainMemory;
+    const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, most);
     if (memory == 1) past.turns = 0;        // other light: from the beginning
     // Eight frames for everybody, so that there is light at once; after that a
     // few cells at a time.
@@ -117,7 +128,10 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
 {
     const VkBufferUsageFlags usage = kReadByAddress;
     rain.grid = rain_grid(map);
-    if (rain.grid.cells.x == 0) return false;
+    if (rain.grid.cells.x == 0) {
+        log_warn("no rain: nothing in this scene can be seen from above, or it is far too large");
+        return false;
+    }
     if (!buffer_create_with_data(gpu, usage, map.heights.data(), map.heights.size() * sizeof(float), rain.heights) ||
         !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
         !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * kRainRows, usage, false, rain.rows)) {
@@ -166,6 +180,8 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
 
     compute_barrier(cmd);                   // the previous frame's cells, and the picture
     if (data.options.x == 0) {
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                       VK_ACCESS_2_TRANSFER_WRITE_BIT);
         vkCmdFillBuffer(cmd, pass.cells.buffer, 0, VK_WHOLE_SIZE, 0);
         memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);

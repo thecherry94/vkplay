@@ -57,6 +57,10 @@ distance d in a ball of radius R. For a lamp two metres away in a ball of 10 cm 
 round a surface is the filter reads from the normals a few pixels to either side, and it has to look along the
 line on which the *image* moves.
 
+One place is left to the old way: the rim of the thing. Seen at a flat angle nearly everything shines, and
+what shines at the rim of a wet coat is the teal sign behind it. That light belongs to the rim and stays there,
+while the cloth moves on below. Below a cosine of 0.35 the filter looks for it on the spot.
+
 **Neighbours** are compared in the same way, by the planes and normals of the
 surfaces they see and not of the water, which is the same everywhere.
 
@@ -132,6 +136,57 @@ Ray Reconstruction does not get these mirrors. It is told how the *water* lies
 and expects the noise that goes with it. With less noise its picture became
 worse, 9.4 instead of 8.1 (without the averaging over 4x4).
 
+**Somebody in the puddle.** The last picture of a film at real speed is held against the same moment held still
+for as long, which has the best past there can be. The mean of four films with different noise shows what
+is wrong in every one of them, in steps of 255, counted where something that moves is seen in the puddle
+(`realtime_on_cpu`, 240x135 pixels as fine as in a large picture; 172 is the old way):
+
+| | | always wrong | on the thing | at its edges | noise |
+|---|---|---|---|---|---|
+| the walker, close | before | 3.8 | 3.4 | 4.9 | 2.9 |
+| | now | 3.3 | 2.5 | 5.0 | 2.5 |
+| the walker and umbrellas, further off | before | 3.1 | 3.0 | 3.2 | 3.0 |
+| | now | 3.1 | 2.4 | 4.4 | 2.8 |
+
+The folds of the coat, which had been smeared to a brown surface, are back. The edges further off are worse than before. The map of
+the differences shows most of it on a leg that swings. We think that its past used to be refused, because it is so fast, and its light was new
+in every frame: noisy, but right. Now it is followed, and light that has changed on the way comes late, as on everything that
+moves and is seen directly.
+
+The noise in this table is that of the light alone: the sixteen looks aside had the same random numbers in all films.
+With other ones the swim of the puddle, the noise that crawls, is 3.2 before and after (`--noise 24`, four pairs of films): nearly all
+of it comes from those looks, which meet a bright lamp or miss it. So the mirror image is truer now, and not calmer. The dyer's
+court, where nothing moves, stays the same bit for bit.
+
+On the RTX 2000 Ada, a quarter of a second after the walker has moved on (`check_trails` with a mask of what moves in
+mirrors, 640x360):
+
+| left of the old picture | before | now |
+|---|---|---|
+| our denoiser and our upscaler | 2.1 % | 1.7 % |
+| our denoiser and DLSS | 7.8 % | 7.6 % |
+| Ray Reconstruction | 35.2 % | 35.2 % |
+
+What is always wrong fell from 1.8 to 1.3 steps with our upscaler, from 2.3 to 1.9 with DLSS. It costs 0.13 ms of 15 at
+1920x1080. One has to enlarge the puddle to see any of this. What
+remains are places that the figure has just uncovered: they have no past, whatever one knows about movement.
+
+**Ray Reconstruction** smears the walker in the puddle until umbrella and coat are hardly a shape. It works out from the
+distance of a mirrored thing where its image was, as if only the camera moved. We gave it motion vectors of the mirrored
+things instead, which NVIDIA's guide allows (3.4.8) and `motion_on_cpu` found right to 0.0004 pixels.
+Then 30 to 31 % were left instead of 35: real, and hardly to be seen. We suspected that the network cannot know when a mirror
+shows something new, since the guides describe the puddle, and that one stays as it is. The guide has a mask for
+such places (3.4.14, "rain drops in puddles"). It brought nothing we could measure, 30 %. Whether the network took any notice of it we do not
+know. Who takes this up again should first set the mask to 1 everywhere: if the picture does not change clearly then,
+it never arrives. The trial is in the branch `moving-mirrors-rr`; here Ray Reconstruction still gets the
+distance.
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 172 | things seen in mirrors are taken for still | `denoiser_on_cpu`, `moving_cpu_puddle_172` |
+| 173 | a ball is taken for flat | `denoiser_on_cpu` |
+| 175 | the light at the rim is taken along | `denoiser_on_cpu` |
+
 ## What went wrong
 
 **Sharper and yet worse.** The first version looked much better and was
@@ -168,6 +223,29 @@ the same puddle was up to 16 % too dark or 18 % too bright. Each pixel looks in 
 exact direction, only a few of them meet a lantern, and *how many* is chance. Over
 24 places the mean is 0.2 % off, give or take 1.9 %. A single picture cannot tell
 a wrong mean from bad luck.
+
+**A ball at rest.** The first version that followed mirrored things measured how round a surface is along the way that the
+*camera* had taken over it, as was right for still things. A camera at rest takes no way, so the ball counted as flat, the
+image was looked for much too far away, and the ball became worse than before: error 0.44 instead of 0.29. It is 0.22 with
+the right line. The question "and if the camera stands still?" came from somebody who had not written it.
+
+**The wrong pixels.** The first numbers for the walker in the puddle were 3.6 before and 3.2 after, hardly worth the work. To
+pick the pixels in whose mirror something moves, we had asked for those whose mirrored distance (view 17) had changed
+since the frame before. But behind the filter the program on the CPU showed the filter's variance in that view, and that changes wherever any
+path has touched something that moves: 57 % of the picture instead of 23 %. Counted in the right places it was 4.4 and 3.6, with
+nearly half of the noise gone. It was found when the distances were to be written down here and all came out as zero. What a mask selects has to be
+looked at before anything is averaged over it.
+
+**Another coat.** Then one view seemed to get much worse, 5.7 instead of 3.7, with a dark line along every seam. The films held still were an
+hour older than the others, and in that hour the walker had been given a new coat, with seams. Pictures that are compared must
+come from one program and one model. Measured again like that the area was better, but the *rim* was
+worse all the same, 5.7 instead of 3.2. That was the shine of the sign, and it is how the exception above came to be.
+
+**The same dice.** The sixteen looks aside drew their random numbers from the number of the frame, not from the seed. Two films
+with different seeds had the same noise there, and in the difference that is meant to show noise it cancelled out. So the
+largest source of noise in the puddle was invisible to our measure of noise. By that measure the swim had fallen from 1.01 to
+0.65, and that was the reason why following mirrored things was built at all. It is 3.18 and 3.15. When a number makes a
+decision, ask first what it cannot see.
 
 **A setting without effect.** Four films with four widths of the random
 directions came out the same to the last digit. The number was written into
