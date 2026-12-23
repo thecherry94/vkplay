@@ -57,7 +57,7 @@ void house(const char* name, const House& h)
     file.object(name, parts, h.place);
 }
 
-void window(const mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill)
+void window(const mat4& where, const Hole& hole, Pane pane, const char* frame, int columns, int rows, bool sill, bool clear)
 {
     const float w = hole.x1 - hole.x0, h = hole.y1 - hole.y0;
     Parts parts;
@@ -65,11 +65,25 @@ void window(const mat4& where, const Hole& hole, Pane pane, const char* frame, i
     for (float x : {-1.0f, 1.0f}) put(parts, frame, box({0.06f, h - 0.03f, 0.066f}, 0.005f), at(x * (w / 2 - 0.022f), 0, -0.115f));
     for (int i = 1; i < columns; ++i) put(parts, frame, box({0.034f, h - 0.04f, 0.05f}, 0.004f), at(w * (static_cast<float>(i) / static_cast<float>(columns) - 0.5f), 0, -0.113f));
     for (int i = 1; i < rows; ++i) put(parts, frame, box({w - 0.04f, 0.030f, 0.046f}, 0.004f), at(0, h * (static_cast<float>(i) / static_cast<float>(rows) - 0.5f), -0.112f));
-    put(parts, "glass dark", box({w + 0.04f, h + 0.04f, 0.02f}, 0.002f), at(0, 0, -0.165f));
+    const float back = clear ? -0.302f : -0.165f;             // the house itself is solid from 0.32 m on
+    put(parts, "glass dark", box({w + 0.04f, h + 0.04f, 0.02f}, 0.002f), at(0, 0, back));
+    if (clear) {
+        put(parts, "pane", picture(w - 0.03f, h - 0.03f), at(0, 0, -0.120f));
+        // Between the glass and the light: what people put on their window sills.
+        const float sill_at = -h / 2 + 0.012f, z = -0.215f;
+        put(parts, "wood dark", box({w - 0.01f, 0.024f, 0.14f}, 0.003f), at(0, -h / 2 + 0.006f, z));
+        put(parts, "clay", turned({{0, 0, true}, {0.034f, 0, true}, {0.046f, 0.082f, true}, {0.049f, 0.084f}, {0.049f, 0.098f, true}, {0, 0.094f}}, 16, 1, 1, 0.2f), at(-w * 0.31f, sill_at, z));
+        for (int i = 0; i < 9; ++i) {
+            const float turn_by = 40.0f * static_cast<float>(i) + 13.0f * static_cast<float>(i % 3), lean = 14.0f + 6.0f * static_cast<float>(i % 4);
+            put(parts, "leaf", box({0.020f, 0.15f - 0.008f * static_cast<float>(i % 5), 0.0016f}, 0.0005f), at(-w * 0.31f, sill_at + 0.085f, z) * turn_y(turn_by) * turn(lean, {1, 0, 0}) * at(0, 0.075f, 0));
+        }
+        put(parts, "porcelain blue", turned({{0, 0, true}, {0.030f, 0, true}, {0.045f, 0.05f}, {0.040f, 0.10f}, {0.017f, 0.15f}, {0.022f, 0.19f, true}, {0, 0.185f}}, 18, 2, 1, 0.2f), at(w * 0.12f, sill_at, z + 0.01f));
+        put(parts, "glass green", turned({{0, 0, true}, {0.032f, 0, true}, {0.033f, 0.01f}, {0.033f, 0.14f}, {0.012f, 0.19f}, {0.012f, 0.24f, true}, {0, 0.24f}}, 14, 2, 1, 0.2f), at(w * 0.29f, sill_at, z - 0.01f));
+    }
     if (pane != Pane::Dark) {
         const int k = static_cast<int>(pane) - 1;
         const vec2 corner(static_cast<float>(k % 2) * 0.5f, static_cast<float>(k / 2) * 0.5f);
-        put(parts, pane == Pane::Blind ? "window cold" : "window warm", picture(w - 0.05f, h - 0.05f, corner + 0.008f, corner + 0.492f), at(0, 0, -0.1535f));
+        put(parts, pane == Pane::Blind ? "window cold" : "window warm", picture(w - 0.05f, h - 0.05f, corner + 0.008f, corner + 0.492f), at(0, 0, back + 0.0115f));
     }
     if (sill) put(parts, "kerb", box({w + 0.18f, 0.055f, 0.20f}, 0.008f, 2.0f), at(0, -h / 2 - 0.020f, 0.005f));
     file.object("window", parts, where * at((hole.x0 + hole.x1) / 2, (hole.y0 + hole.y1) / 2, 0));
@@ -84,12 +98,13 @@ struct Opening {
     Hole hole;
     Pane pane;
     int columns = 2, rows = 2;
+    bool clear = false;
 };
 void house_with_windows(const char* name, House h, const std::vector<Opening>& openings, const char* frame)
 {
     for (const Opening& o : openings) h.holes.push_back(o.hole);
     house(name, h);
-    for (const Opening& o : openings) window(h.place, o.hole, o.pane, frame, o.columns, o.rows);
+    for (const Opening& o : openings) window(h.place, o.hole, o.pane, frame, o.columns, o.rows, true, o.clear);
 }
 
 void bars(const mat4& place, const Hole& h)   // before a window at the height of passers-by
@@ -109,11 +124,11 @@ void left_side()
 {
     bars(on_wall(-1, 0), along(-1, 3.55f, 4.75f, 1.25f, 2.35f));
     house_with_windows("plaster house", {on_wall(-1, 0), -kNearEnd - 0.1f, 0.82f, 9.4f, "plaster", 2.6f, {}, "plaster foot"},
-                       {{along(-1, 3.55f, 4.75f, 1.25f, 2.35f), Pane::Curtain, 3, 2}, {along(-1, 3.0f, 3.9f, 3.5f, 4.8f), Pane::Dark}, {along(-1, 0.4f, 1.3f, 3.5f, 4.8f), Pane::Lamp}, {along(-1, 0.4f, 1.3f, 6.3f, 7.6f), Pane::Dark}, {along(-1, 3.0f, 3.9f, 6.3f, 7.6f), Pane::Dark}},
+                       {{along(-1, 3.55f, 4.75f, 1.25f, 2.35f), Pane::Curtain, 3, 2, true}, {along(-1, 3.0f, 3.9f, 3.5f, 4.8f), Pane::Dark}, {along(-1, 0.4f, 1.3f, 3.5f, 4.8f), Pane::Lamp}, {along(-1, 0.4f, 1.3f, 6.3f, 7.6f), Pane::Dark}, {along(-1, 3.0f, 3.9f, 6.3f, 7.6f), Pane::Dark}},
                        "wood dark");
     // The bar: its lower holes belong to shops.cpp.
     house_with_windows("bar house", {on_wall(-1, 0, 0, 0.12f), 0.76f, 6.34f, 7.7f, "render", 3.0f, {{1.25f, 4.75f, 1.013f, 2.25f}, {5.02f, 5.90f, 0.06f, 2.25f}}},
-                       {{along(-1, -2.75f, -1.35f, 3.75f, 4.95f), Pane::Paper, 4, 3}, {along(-1, -5.45f, -4.05f, 3.75f, 4.95f), Pane::Dark, 4, 3}, {along(-1, -3.0f, -1.9f, 5.95f, 6.85f), Pane::Dark}, {along(-1, -5.3f, -4.2f, 5.95f, 6.85f), Pane::Dark}},
+                       {{along(-1, -2.75f, -1.35f, 3.75f, 4.95f), Pane::Paper, 4, 3, true}, {along(-1, -5.45f, -4.05f, 3.75f, 4.95f), Pane::Dark, 4, 3}, {along(-1, -3.0f, -1.9f, 5.95f, 6.85f), Pane::Dark}, {along(-1, -5.3f, -4.2f, 5.95f, 6.85f), Pane::Dark}},
                        "wood dark");
     house_with_windows("stair house", {on_wall(-1, 0, 0, 0.02f), 6.26f, 11.34f, 10.4f, "brick red", 1.25f, {{9.30f, 10.20f, 3.20f, 5.25f}}, "brick red foot", kAdvert, "advert"},
                        {{along(-1, -8.3f, -7.3f, 3.9f, 5.3f), Pane::Dark}, {along(-1, -8.3f, -7.3f, 6.7f, 8.1f), Pane::Dark}, {along(-1, -10.6f, -9.6f, 6.7f, 8.1f), Pane::Curtain}}, "steel dark");
@@ -127,7 +142,7 @@ void right_side()
                        {{along(1, -3.2f, -2.2f, 3.7f, 5.1f), Pane::Dark}, {along(1, -0.6f, 0.4f, 3.7f, 5.1f), Pane::Dark}, {along(1, 2.4f, 3.4f, 3.7f, 5.1f), Pane::Dark}, {along(1, -3.2f, -2.2f, 6.4f, 7.7f), Pane::Dark}, {along(1, -0.6f, 0.4f, 6.4f, 7.7f), Pane::Blind}, {along(1, 2.4f, 3.4f, 6.4f, 7.7f), Pane::Dark}},
                        "steel dark");
     house_with_windows("mender's house", {on_wall(1, 0, 0, 0.10f), -9.64f, -3.86f, 7.6f, "render", 3.0f, {{-7.60f, -5.00f, 0.62f, 2.35f}, {-8.95f, -8.00f, 0.06f, 2.32f}}},
-                       {{along(1, -5.9f, -5.0f, 3.9f, 5.2f), Pane::Curtain}, {along(1, -8.6f, -7.7f, 3.9f, 5.2f), Pane::Dark}, {along(1, -5.9f, -5.0f, 6.0f, 7.0f), Pane::Dark}, {along(1, -8.6f, -7.7f, 6.0f, 7.0f), Pane::Dark}}, "wood dark");
+                       {{along(1, -5.9f, -5.0f, 3.9f, 5.2f), Pane::Curtain, 2, 2, true}, {along(1, -8.6f, -7.7f, 3.9f, 5.2f), Pane::Dark}, {along(1, -5.9f, -5.0f, 6.0f, 7.0f), Pane::Dark}, {along(1, -8.6f, -7.7f, 6.0f, 7.0f), Pane::Dark}}, "wood dark");
     house_with_windows("tiled house", {on_wall(1, 0, 0, 0.0f), -15.96f, -9.56f, 11.2f, "tiles", 1.27f, {{-11.60f, -10.60f, 0.06f, 2.30f}, {-15.20f, -12.60f, 0.06f, 2.60f}}},
                        {{along(1, -11.6f, -10.4f, 3.7f, 5.0f), Pane::Blind}, {along(1, -14.6f, -13.4f, 3.7f, 5.0f), Pane::Dark}, {along(1, -11.6f, -10.4f, 6.4f, 7.7f), Pane::Dark}, {along(1, -14.6f, -13.4f, 6.4f, 7.7f), Pane::Dark}, {along(1, -11.6f, -10.4f, 9.0f, 10.2f), Pane::Dark}},
                        "steel dark");

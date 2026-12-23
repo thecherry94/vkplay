@@ -24,6 +24,7 @@ struct Material {
     glm::vec3 emissive = glm::vec3(0);  // factor times strength
     const char* light = nullptr;        // emissive picture
     bool both_sides = false, holes = false;
+    float pane = 0;                     // thin glass: its index of refraction; color is the tint
 };
 
 struct Part {
@@ -71,6 +72,7 @@ struct ModelFile {
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;
+    bool has_panes = false;
 
     void material(const Material& m);
     // Parts of the same material become one. Returns the mesh's number.

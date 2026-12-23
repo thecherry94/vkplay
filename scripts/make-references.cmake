@@ -1,6 +1,6 @@
 # Renders the committed references of the path tracer tests, on the CPU:
-#   cmake [-DONLY=<scene>] [-DSAMPLES=<n>] [-DOUT=<dir>] -P scripts/make-references.cmake
-# About 23 minutes with 8 threads. Needs a release build
+#   cmake [-DONLY=<scene>] [-DSAMPLES=<n>] [-DOUT=<dir>] [-DTHREADS=<n>] -P scripts/make-references.cmake
+# About half an hour with 8 threads. Needs a release build
 # (scripts/build.ps1 -Preset release). Run it when a reference scene, its
 # pose or the reference tracer's results change; look at the pictures
 # (reference png out.png a.pfm b.pfm ...) before committing them.
@@ -14,7 +14,9 @@ if(SAMPLES)   # fewer, for a quick look
     set(REFERENCE_SAMPLES ${SAMPLES})
 endif()
 file(MAKE_DIRECTORY ${OUT})
-cmake_host_system_information(RESULT THREADS QUERY NUMBER_OF_LOGICAL_CORES)
+if(NOT THREADS)
+    cmake_host_system_information(RESULT THREADS QUERY NUMBER_OF_LOGICAL_CORES)
+endif()
 foreach(name ${REFERENCE_SCENES} ${REFERENCE_PLAIN_SCENES})
     if(ONLY AND NOT ONLY STREQUAL name)
         continue()

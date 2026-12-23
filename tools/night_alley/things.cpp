@@ -259,6 +259,7 @@ void vending_machine(const mat4& place)   // its back at z = 0
         }
         for (int i = 0; i < 9; ++i) put(parts, i % 4 == 1 ? "button red" : "button green", picture(0.045f, 0.012f), at(-0.40f + 0.10f * static_cast<float>(i), y - 0.001f, face - 0.0435f));
     }
+    put(parts, "pane", picture(w - 0.14f, 0.90f), at(0, 1.31f, face - 0.022f));
     // Its sides: a picture as large as the machine, and a bent plate.
     for (float s : {-1.0f, 1.0f}) put(parts, "vending side", picture(d - 0.18f, h - 0.10f), at(s * (w / 2 - 0.0015f), h / 2, (d - 0.16f) / 2) * turn_y(90.0f * s));
     // Lower half: slot, coin panel, flap.
