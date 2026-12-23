@@ -161,8 +161,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
-  from above (`rain_map.*`). `rings=1`: rings on puddles, off by default because both denoisers
-  smear them. Mistakes 200-206.
+  from above (`rain_map.*`). `rings=1` (on with rain): rings on puddles, drawn after the upscaler as well
+  (`rings_after.slang`), so that no denoiser smears them; 2 puts them into the surface, 0 leaves them
+  out. While they spread, the reference starts again in every frame. Mistakes 200-208.
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
