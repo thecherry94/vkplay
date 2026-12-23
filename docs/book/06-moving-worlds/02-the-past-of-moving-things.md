@@ -189,11 +189,11 @@ exactly, with a post and a floor that move:
 | | right | mistake |
 |---|---|---|
 | `taa_on_cpu`: noise left inside a post that goes away | 4.8 % | 11.9 % (105) |
-| `taa_on_cpu`: light where a shadow has just come | 3.0 % off | 28.8 % off (105) |
-| `taa_on_cpu`: the same, rendered at half the size | 7.5 % off | 37.6 % off (105) |
+| `taa_on_cpu`: light where a shadow has just come | 2.9 % off | 28.8 % off (105) |
+| `taa_on_cpu`: the same, rendered at half the size | 7.4 % off | 37.6 % off (105) |
 | `taa_on_cpu`: a post slides past, half the size, worst place, in steps of 255 | 3.5 | 9.1 (108) |
-| `taa_on_cpu`: lamps met by chance, how much blocks of 8 x 8 pixels change from frame to frame (0.17 % where nothing can move) | 0.47 % | 1.66 % (176) |
-| `taa_on_cpu`: the same, rendered at half the size (0.27 %) | 0.73 % | 3.15 % (176) |
+| `taa_on_cpu`: lamps met by chance, how much blocks of 8 x 8 pixels change from frame to frame (0.17 % where nothing can move) | 0.54 % | 1.67 % (176) |
+| `taa_on_cpu`: the same, rendered at half the size (0.27 %) | 0.83 % | 3.17 % (176) |
 | `denoiser_on_cpu`: noise left on a post that goes away, in units of light | 0.12 | 1.73 (106) |
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
@@ -335,6 +335,13 @@ and 0.5. All the rest was texture: the rasterizer reads it filtered, the
 stand-in on the CPU does not. For still scenes the same test uses a room
 without textures, and a comment there says so. Now the light is compared before
 it meets the material.
+
+**A limit missed by a hair.** The test for noise passed on the CPU, 0.47 % with 0.54 allowed, and failed on the card, at
+0.54. It was tempting to raise the limit and be done. But a filter that is a formula must give the same on both. The
+difference was the image in which the two swings are kept: four bytes for three numbers, so 6 or 5 bits each, and the
+card cuts off the rest. A mean that is renewed by an eighth in every frame loses a little each time, and comes out
+some per cent too small. The CPU had kept them exactly. Since its test cuts off the same bits, both give the same numbers to
+the last digit shown, and *then* the limit was given room.
 
 **A mistake that made the picture better.** The first test for 105 compared
 whole pictures of a post that goes away. With the mistake the error was 4.37,

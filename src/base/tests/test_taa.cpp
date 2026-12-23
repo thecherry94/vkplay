@@ -249,6 +249,15 @@ public:
     virtual bool frame(const Frame& in, std::vector<glm::vec4>& out) = 0;
 };
 
+// What an image of B10G11R11 keeps: exponents like a 16-bit float's, but 6 or
+// 5 bits of the number itself, and the rest is cut off. A mean over frames that
+// is kept that way comes out some per cent too small, so this is not left out.
+float short_float(float x, int bits)
+{
+    const int kept = 0xffff << (10 - bits) & 0xffff;
+    return glm::unpackHalf1x16(static_cast<glm::uint16>(glm::packHalf1x16(cut_to_half(x)) & kept));
+}
+
 class CpuFilter final : public Filter {
 public:
     CpuFilter(VkExtent2D render, VkExtent2D output, uint32_t mistake) : render_(render), output_(output), mistake_(mistake)
@@ -294,6 +303,7 @@ public:
             });
         };
         if (push.things_move) pass(compare_arrays, render_);
+        for (glm::vec4& v : change_) v = {short_float(v.x, 6), short_float(v.y, 6), short_float(v.z, 5), 0};
         pass(resolve_arrays, output_);
         previous_change_.swap(change_);
         for (glm::vec4& v : out) v = {cut_to_half(v.x), cut_to_half(v.y), cut_to_half(v.z), cut_to_half(v.w)};
@@ -657,8 +667,11 @@ void lamps_met_by_chance_are_calmed(const CameraPose& pose, glm::vec3 step, floa
     }
     std::printf("  lamps met by chance%s, scale %.2f: blocks change by %.2f %% from frame to frame, %.2f %% if something moves elsewhere, %.2f %% with mistake 176\n",
                 step == glm::vec3(0) ? "" : ", walking", scale, left[0], left[1], left[2]);
-    expect(left[1] < 3.2 * left[0], "noise is no change of light, even if something moves elsewhere");
-    expect(left[2] > 5 * left[0], "and it shows if it is taken for one");
+    // Not quite as calm: whoever keeps an eye open for shadows is fooled now
+    // and then. 2.2 to 3.2 times on the CPU and on an RTX 2000 Ada, 6.6 to 12
+    // times with the mistake.
+    expect(left[1] < 4.5 * left[0], "noise is no change of light, even if something moves elsewhere");
+    expect(left[2] > 5.5 * left[0], "and it shows if it is taken for one");
 }
 
 void a_cut_is_a_fresh_start()
