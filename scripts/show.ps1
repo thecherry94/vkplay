@@ -20,8 +20,12 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 $options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=1", "--size", "1920x1080")
 if ($Scene -ne "court") {
     $folder = Join-Path $root "assets/models/night_alley"
-    $file = if ($Scene -eq "still") { "night_alley.gltf" } else { "night_alley_walker.gltf" }
-    $options += @("--model", "$folder/$file", "--environment", "$folder/night_sky.hdr",
+    $model = "$folder/night_alley_walker.gltf"
+    # A real person walks there once scripts/fetch-person.cmake has fetched him.
+    $person = Join-Path $root "assets/downloaded/night_alley_person/night_alley_person.gltf"
+    if (Test-Path $person) { $model = $person }
+    if ($Scene -eq "still") { $model = "$folder/night_alley.gltf" }
+    $options += @("--model", $model, "--environment", "$folder/night_sky.hdr",
                   "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
                   "--set", "steam=1")
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
