@@ -5,7 +5,7 @@
 // the way through the lane wants it, stays there, rolls over its ball and
 // swings to its next place. The hips follow the way, the knees follow from hips
 // and feet, and the coat is pushed out wherever a leg needs the room.
-#include "alley.h"
+#include "walker.h"
 
 #include <algorithm>
 #include <array>
@@ -18,35 +18,11 @@ using glm::mat3, glm::mat4, glm::quat, glm::vec2, glm::vec3;
 
 namespace {
 
-// ---- The skeleton ---------------------------------------------------------------
-// Standing, looking along -Z, the right side at +X, feet on y = 0.
-enum Bone { Hips, Spine, Chest, Head, RightArm, RightHand, LeftArm, LeftHand, LeftThigh, LeftShin, LeftFoot, LeftToes, RightThigh, RightShin, RightFoot, RightToes, CoatFrontLeft, CoatFrontRight, CoatBackLeft, CoatBackRight, HemFrontLeft, HemFrontRight, HemBackLeft, HemBackRight, kBones };
-
-struct Rest {
-    const char* name;
-    int above;
-    vec3 at;
-};
-constexpr float kLegApart = 0.088f;
-const std::array<Rest, kBones> kRest = {{
-    {"hips", -1, {0, 0.905f, 0}}, {"spine", Hips, {0, 1.03f, 0.005f}}, {"chest", Spine, {0, 1.20f, 0.01f}}, {"head", Chest, {0, 1.47f, 0.005f}},
-    {"right arm", Chest, {0.175f, 1.385f, 0.005f}}, {"right hand", RightArm, {0.250f, 1.135f, -0.020f}},       // from the elbow on
-    {"left arm", Chest, {-0.175f, 1.385f, 0.005f}}, {"left hand", LeftArm, {-0.262f, 1.130f, 0.066f}},
-    {"left thigh", Hips, {-kLegApart, 0.905f, 0}}, {"left shin", LeftThigh, {-kLegApart, 0.485f, 0}}, {"left foot", LeftShin, {-kLegApart, 0.085f, 0}}, {"left toes", LeftFoot, {-kLegApart, 0, -0.125f}},
-    {"right thigh", Hips, {kLegApart, 0.905f, 0}}, {"right shin", RightThigh, {kLegApart, 0.485f, 0}}, {"right foot", RightShin, {kLegApart, 0.085f, 0}}, {"right toes", RightFoot, {kLegApart, 0, -0.125f}},
-    {"coat, front left", Hips, {0, 0.93f, 0}}, {"coat, front right", Hips, {0, 0.93f, 0}}, {"coat, back left", Hips, {0, 0.93f, 0}}, {"coat, back right", Hips, {0, 0.93f, 0}},
-    {"hem, front left", CoatFrontLeft, {0, 0.61f, 0}}, {"hem, front right", CoatFrontRight, {0, 0.61f, 0}}, {"hem, back left", CoatBackLeft, {0, 0.61f, 0}}, {"hem, back right", CoatBackRight, {0, 0.61f, 0}},
-}};
-const vec3 kGrip(0.115f, 1.275f, -0.235f), kPocket(-0.215f, 0.935f, -0.055f);   // the hands
-const vec3 kHeel(0, -0.085f, 0.062f);                                           // seen from the ankle: where it touches the ground
-constexpr float kHem = 0.365f;
-
 struct Pose {
     vec3 at[kBones];
     quat turn[kBones];                 // out of the pose above, seen from the world
 };
 
-float smooth(float a, float b, float x) { const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 quat about(vec3 axis, float degrees) { return glm::angleAxis(glm::radians(degrees), axis); }
 const vec3 kUp(0, 1, 0), kRight(1, 0, 0), kAhead(0, 0, -1);
 float hermite(float a, float slope_a, float b, float slope_b, float t) { const float t2 = t * t, t3 = t2 * t; return a * (2 * t3 - 3 * t2 + 1) + slope_a * (t3 - 2 * t2 + t) + b * (3 * t2 - 2 * t3) + slope_b * (t3 - t2); }
@@ -158,25 +134,6 @@ void reach(Pose& p, Bone upper, Bone lower, vec3 end, vec3 goal, vec3 towards, v
     p.turn[lower] = facing(p.at[upper] + d * span - middle, towards) * glm::inverse(facing(b, towards_at_rest));
 }
 // book-end: reach
-
-// How wide the coat is, to the side and to the front, below the waist.
-vec2 coat_size(float y)
-{
-    const float down = smooth(1.02f, 0.80f, y), low = std::clamp((0.86f - y) / (0.86f - kHem), 0.0f, 1.0f);
-    return glm::mix(vec2(0.186f, 0.142f), vec2(0.212f, 0.176f), down) + vec2(0.056f, 0.100f) * low;
-}
-// How much of it hangs on the four coat bones instead of the hips, and how
-// much of that on the lower four: a knee pushes the cloth away, and below the
-// knee it hangs down again.
-float loose_coat(float y) { return smooth(0.90f, 0.68f, y); }
-float lower_coat(float y) { return smooth(0.68f, 0.54f, y); }
-// The share of one of them in a direction: 1 at its own corner, 0 at the next.
-float corner_share(int corner, vec2 d)
-{
-    const vec2 own = vec2(corner % 2 ? 1 : -1, corner / 2 ? 1 : -1) * std::sqrt(0.5f);   // x right, y back
-    const float c = std::max(glm::dot(own, d), 0.0f);
-    return c * c;
-}
 
 // Where it swings to: legs need room before and behind, hardly beside.
 vec3 corner_way(int corner) { return glm::normalize(vec3(corner % 2 ? 0.35f : -0.35f, 0, corner / 2 ? 1 : -1)); }
@@ -312,99 +269,6 @@ Pose pose_at(float time)
 
 // ---- Shapes ----------------------------------------------------------------------
 
-float coat(vec3 p)
-{
-    // From the waist down: an oval that gets wider, with folds that get deeper.
-    const float around = std::atan2(p.x, p.z), y = std::clamp(p.y, kHem, 1.25f);
-    const auto fold = [&](float count, float start) { return 1 - 2 * std::abs(std::sin(0.5f * (count * around + start))); };   // round outside, sharp inside
-    const float folds = smooth(1.00f, 0.50f, y) * (0.0130f * fold(7, 0.6f + 0.9f * y) + 0.0075f * fold(12, 2.1f - 1.5f * y)) + 0.004f * smooth(0.97f, 1.0f, y) * fold(9, 1.0f);
-    const vec2 size = coat_size(y) + folds, flat(p.x, p.z);
-    float skirt = (glm::length(flat / size) - 1) * std::min(size.x, size.y);
-    skirt = std::max({skirt, p.y - 1.22f, kHem - p.y});
-    float d = both(skirt, egg(p, {0, 1.225f, 0.005f}, {0.194f, 0.225f, 0.140f}), 0.06f);
-    d = both(d, capsule(p, {-0.140f, 1.392f, 0.008f}, {0.140f, 1.392f, 0.008f}, 0.066f, 0.066f), 0.07f);
-    // The hood: round, with a little point behind, and its cape around the neck.
-    d = both(d, capsule(p, {0, 1.40f, 0.022f}, {0, 1.50f, 0.020f}, 0.122f, 0.090f), 0.06f);
-    float hood = both(egg(p, {0, 1.580f, 0.000f}, {0.118f, 0.138f, 0.138f}), egg(p, {0, 1.605f, 0.080f}, {0.072f, 0.086f, 0.092f}), 0.07f);
-    d = both(d, hood, 0.028f);
-    d = std::max(d, -both(egg(p, {0, 1.572f, -0.115f}, {0.082f, 0.108f, 0.100f}), 1.0f, 0.01f));   // open in front
-    // Sleeves: one bent up to the umbrella, one down into the pocket.
-    const vec3 shoulder(0.168f, 1.380f, 0.005f), elbow = kRest[RightHand].at, wrist = glm::mix(elbow, kGrip, 0.80f), end = glm::normalize(kGrip - elbow);
-    float sleeve = both(capsule(p, shoulder, elbow, 0.066f, 0.060f), std::max(capsule(p, elbow, kGrip, 0.060f, 0.056f), glm::dot(p - wrist, end)), 0.02f);
-    d = both(d, sleeve, 0.030f);
-    const vec3 left(-0.168f, 1.380f, 0.005f);
-    sleeve = both(capsule(p, left, kRest[LeftHand].at, 0.066f, 0.060f), capsule(p, kRest[LeftHand].at, kPocket + vec3(0.03f, -0.02f, 0), 0.060f, 0.054f), 0.02f);
-    d = both(d, sleeve, 0.030f);
-    // Creases: across the sleeves where they bend, and everywhere a little.
-    for (const vec3 bend : {elbow, kRest[LeftHand].at}) {
-        const vec3 q = p - bend;
-        d += 0.0045f * std::exp(-glm::dot(q, q) / 0.012f) * std::sin(150 * q.y + 60 * q.z);
-    }
-    // On the back they run from the shoulders down to the belt.
-    d += 0.0055f * smooth(1.42f, 1.32f, p.y) * smooth(1.00f, 1.10f, p.y) * std::sin(46 * p.x * (1.9f - p.y) + 1.2f) * smooth(0.02f, 0.10f, std::abs(p.z));
-    return d + 0.0060f * noise3(p * vec3(8, 5, 8), 31) + 0.0025f * noise3(p * vec3(19, 9, 19), 32);
-}
-
-// Where the back of the coat is, seen from behind.
-float back(float x, float y)
-{
-    float z = 0.30f;
-    while (z > 0 && coat({x, y, z}) > 0.0005f) z -= std::max(coat({x, y, z}) * 0.5f, 0.0005f);
-    return z;
-}
-// A strip of cloth sewn onto it: `above` says how far it stands off, for u, v in 0..1.
-MeshData sewn_on(vec2 low, vec2 high, int across, int up, const std::function<float(float, float)>& above)
-{
-    return sheet(across, up, [&](float u, float v) {
-        const float x = glm::mix(low.x, high.x, u), y = glm::mix(low.y, high.y, v);
-        return vec3(x, y, back(x, y) + above(u, v));
-    }, [](float u, float v) { return vec2(u, v); });
-}
-
-Hold hold_coat(vec3 p)
-{
-    std::array<float, kBones> w{};
-    const auto share = [&](Bone a, Bone b, float t, float all) { w[a] += all * (1 - t), w[b] += all * t; };
-    // Arms first: how much nearer to the sleeve than to the rest.
-    float left = 1;
-    for (int side = 0; side < 2; ++side) {
-        const Bone arm = side ? RightArm : LeftArm, hand = side ? RightHand : LeftHand;
-        const vec3 a = kRest[arm].at, b = kRest[hand].at, c = side ? kGrip : kPocket;
-        const float upper = capsule(p, a, b, 0.066f, 0.060f), lower = capsule(p, b, c, 0.060f, 0.055f), body = std::min(egg(p, {0, 1.225f, 0.005f}, {0.190f, 0.225f, 0.132f}), (glm::length(vec2(p.x, p.z) / coat_size(p.y)) - 1) * 0.15f + (p.y > 1.2f ? 1.0f : 0.0f));
-        float mine = smooth(-0.030f, 0.030f, body - std::min(upper, lower));
-        if (upper < lower) mine *= smooth(-0.02f, 0.09f, glm::dot(p - a, glm::normalize(b - a)));   // the shoulder belongs to both
-        if (!side) mine *= smooth(0.0f, 0.10f, glm::length(p - c) - 0.02f);                           // the pocket to the coat
-        const float bend = smooth(-0.05f, 0.05f, glm::dot(p - b, glm::normalize(glm::normalize(b - a) + glm::normalize(c - b))));
-        share(arm, hand, bend, mine * left);
-        left *= 1 - mine;
-    }
-    if (p.y < 0.90f) {
-        const float loose = loose_coat(p.y) * left;
-        w[Hips] += left - loose;
-        const vec2 d = glm::normalize(vec2(p.x, p.z) / coat_size(p.y) + 1e-6f);
-        for (int c = 0; c < 4; ++c) {
-            const float here = loose * corner_share(c, d), low = lower_coat(p.y);
-            w[static_cast<size_t>(CoatFrontLeft + c)] += here * (1 - low);
-            w[static_cast<size_t>(HemFrontLeft + c)] += here * low;
-        }
-    } else if (p.y < 1.115f) {
-        share(Hips, Spine, smooth(0.92f, 1.08f, p.y), left);
-    } else if (p.y < 1.35f) {
-        share(Spine, Chest, smooth(1.12f, 1.28f, p.y), left);
-    } else {
-        share(Chest, Head, smooth(1.44f, 1.54f, p.y), left);
-    }
-    Hold h;
-    float sum = 0;
-    for (int k = 0; k < 4; ++k) {   // the four strongest
-        const auto best = std::max_element(w.begin(), w.end());
-        h.joints[k] = static_cast<int>(best - w.begin()), h.weights[k] = *best, sum += *best;
-        *best = 0;
-    }
-    h.weights /= sum;
-    return h;
-}
-
 float boot(vec3 p)   // around its ankle, on the ground at y = -0.085
 {
     float d = capsule(p, {0, 0.235f, 0.010f}, {0, 0.02f, 0.008f}, 0.064f, 0.050f);
@@ -415,30 +279,12 @@ float boot(vec3 p)   // around its ankle, on the ground at y = -0.085
     return std::max(d, -0.085f - p.y);
 }
 
-// Pictures wrapped around the body, eight times.
-void wrap(MeshData& m)
-{
-    const auto uv = [](vec3 p) { return vec2((std::atan2(p.x, -p.z) / (2 * kPi) + 0.5f) * 8, p.y / 0.25f); };
-    for (Vertex& v : m.vertices) v.uv = uv(v.position);
-    for (size_t i = 0; i < m.indices.size(); i += 3) {   // the seam: behind
-        float most = 0;
-        for (size_t k = 0; k < 3; ++k) most = std::max(most, m.vertices[m.indices[i + k]].uv.x);
-        for (size_t k = 0; k < 3; ++k) {
-            Vertex v = m.vertices[m.indices[i + k]];
-            if (most - v.uv.x < 4) continue;
-            v.uv.x += 8;
-            m.indices[i + k] = static_cast<uint32_t>(m.vertices.size());
-            m.vertices.push_back(v);
-        }
-    }
-}
-
 }   // namespace
 
 void walker()
 {
     file.next_file("_walker");
-    file.material({.name = "raincoat", .color = vec3(0.60f, 0.33f, 0.040f), .roughness = 0.27f, .normal = "drops_normal.jpg", .normal_scale = 0.30f, .both_sides = true});
+    file.material({.name = "raincoat", .color = vec3(0.60f, 0.33f, 0.040f) / kCoatTone, .base = "coat_base.jpg", .normal = "coat_normal.jpg", .orm = "coat_orm.jpg", .both_sides = true});
     file.material({.name = "boots", .color = vec3(0.050f, 0.095f, 0.080f), .roughness = 0.20f});
     file.material({.name = "face", .color = vec3(0.34f, 0.175f, 0.105f), .roughness = 0.5f});
     file.material({.name = "trousers", .color = vec3(0.030f, 0.032f, 0.042f), .roughness = 0.8f});
@@ -480,21 +326,8 @@ void walker()
     for (size_t b = 0; b < kBones; ++b) joints.push_back({nodes[b], glm::translate(mat4(1), kRest[b].at)});
     const int skeleton = file.skin(joints);
     Parts parts;
-    MeshData cloth = grown(coat, {-0.42f, 0.33f, -0.42f}, {0.42f, 1.78f, 0.42f}, 0.0262f);
-    std::vector<uint32_t> open;   // no lid below
-    for (size_t i = 0; i < cloth.indices.size(); i += 3) {
-        const auto p = [&](size_t k) { return cloth.vertices[cloth.indices[i + k]].position; };
-        if (glm::normalize(glm::cross(p(1) - p(0), p(2) - p(0))).y < -0.6f && p(0).y < kHem + 0.02f) continue;
-        open.insert(open.end(), {cloth.indices[i], cloth.indices[i + 1], cloth.indices[i + 2]});
-    }
-    cloth.indices = open;
-    // A flap over the shoulders, loose below, half a belt with two buttons, and the slit behind.
-    append(cloth, sewn_on({0.000f, kHem + 0.012f}, {0.050f, 0.84f}, 4, 18, [](float u, float v) { return 0.014f * u * smooth(1, 0.9f, v) * smooth(1.0f, 0.93f, u) - 0.002f; }));
-    append(cloth, sewn_on({-0.150f, 1.215f}, {0.150f, 1.385f}, 14, 6, [](float u, float v) { return glm::mix(0.013f, -0.003f, v) * smooth(0, 0.12f, std::min(u, 1 - u)) - 0.002f; }));
-    append(cloth, sewn_on({-0.125f, 0.985f}, {0.125f, 1.035f}, 10, 4, [](float u, float v) { return 0.011f * smooth(0, 0.2f, std::min(v, 1 - v)) * smooth(0, 0.06f, std::min(u, 1 - u)) - 0.002f; }));
-    wrap(cloth);
-    put(parts, "raincoat", cloth, mat4(1), 85);
-    for (float x : {-0.095f, 0.095f}) put(parts, "boots", turned({{0.013f, 0}, {0.013f, 0.004f, true}, {0.010f, 0.005f}, {0, 0.004f}}, 10, 1, 1, 1), at(x, 1.010f, back(x, 1.010f) + 0.007f) * turn(90, {1, 0, 0}) * turn(x * -350, {0, 0, 1}));
+    put(parts, "raincoat", raincoat(), mat4(1), 85);
+    for (float x : {-0.095f, 0.095f}) put(parts, "boots", turned({{0.013f, 0}, {0.013f, 0.004f, true}, {0.010f, 0.005f}, {0, 0.004f}}, 10, 1, 1, 1), at(x, 1.010f, coat_back(x, 1.010f) + 0.007f) * turn(90, {1, 0, 0}) * turn(x * -350, {0, 0, 1}));
     file.bent_node("raincoat", file.mesh("raincoat", parts, hold_coat), skeleton);
 
     parts.clear();

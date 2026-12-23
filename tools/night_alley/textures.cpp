@@ -611,6 +611,7 @@ bool write_textures(const fs::path& sources, const fs::path& out)
     windows();
     shop_front();
     lantern();
+    raincoat_pictures();
     struct Source {
         const char *from, *to;
         std::function<vec3(vec3)> color;

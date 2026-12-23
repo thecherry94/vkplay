@@ -145,6 +145,7 @@ struct Stop {
 void turns(const std::string& name, int mesh, const glm::mat4& place, glm::vec3 axis, const std::vector<Stop>& stops);
 void write_movements();
 void walker();   // last: starts a third file
+void raincoat_pictures();
 
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
