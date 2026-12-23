@@ -26,6 +26,7 @@
 #include "base/pipeline.h"
 #include "base/skinning.h"
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/radiance_cache.h"
 #include "base/realtime_paths.h"
 #include "base/taa.h"
 #include "base/tonemap.h"
@@ -142,6 +143,9 @@ private:
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
+    VkDeviceAddress update_cache(const SceneFrame& frame, const PathScene& scene, const ViewRays& view, const PathLight& light,
+                                 const PathSettings& settings);
+    void cache_ui();
     WaysRef ways();
     bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
@@ -253,6 +257,8 @@ private:
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
+    RadianceCache cache_;             // made when first asked for
+    bool cache_failed_ = false;       // then all paths go to their end
     CameraPose start_;
     SkyMotion sky_motion_;
     Taa taa_;
@@ -323,6 +329,9 @@ private:
     bool fast_by_itself_ = false;   // if nobody has said anything
     FastBuilt fast_built_;      // what was made for it: decided before create
     uint32_t fast() const { return fast_now(fast_choice_, fast_by_itself_ || (renderer_ == 2 && !add_up_), renderer_ == 2, fast_built_); }
+    bool use_cache_ = false;    // paths may end in the radiance cache; not the reference then
+    CacheSettings cache_settings_;   // --set cache_...=..., before the cache is made
+    int cache_view_ = 0;        // CacheView
     bool sweep_ = false;
     void fast_ui();
     void lens_ui();
@@ -1076,9 +1085,29 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
         settings.features = step.features;
         name = step.name;
     }
+    PathScene scene = path_scene();
+    scene.cache = update_cache(frame, scene, view, light, settings);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, name);
-    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light, settings, hdr_);
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, scene, view, light, settings, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
+    if (scene.cache && cache_view_ > 0) {
+        radiance_cache_show(*gpu_, cache_, frame.cmd, frame.slot, scene, static_cast<CacheView>(cache_view_), hdr_);
+    }
+}
+
+// 0: there is none, or it is switched off.
+VkDeviceAddress ModelScene::update_cache(const SceneFrame& frame, const PathScene& scene, const ViewRays& view, const PathLight& light,
+                                         const PathSettings& settings)
+{
+    if (!use_cache_ || cache_failed_) return 0;
+    if (!cache_.layout) {
+        cache_failed_ = !radiance_cache_create(*gpu_, table_.layout, cache_settings_, cache_);
+        if (cache_failed_) {
+            log_error("no radiance cache, all paths go to their end");
+            return 0;
+        }
+    }
+    return radiance_cache_update(*gpu_, cache_, frame.cmd, frame.slot, frame.timers, scene, view, light, settings);
 }
 
 void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light_in)
@@ -1295,6 +1324,7 @@ void ModelScene::ui()
             ImGui::EndDisabled();
         }
         fast_ui();
+        cache_ui();
     } else {
         ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
         ImGui::Checkbox("skip objects out of view", &culling_);
@@ -1424,6 +1454,17 @@ void ModelScene::fast_ui()
 }
 // book-end: fast-panel
 
+void ModelScene::cache_ui()
+{
+    ImGui::Checkbox("end paths in the radiance cache", &use_cache_);
+    if (cache_failed_) ImGui::TextUnformatted("no radiance cache (see the log)");
+    if (!use_cache_ || cache_failed_) return;
+    ImGui::Indent();
+    ImGui::TextWrapped("%s", radiance_cache_text(cache_).c_str());
+    ImGui::Combo("show", &cache_view_, "picture\0cells\0their light\0");
+    ImGui::Unindent();
+}
+
 bool ModelScene::set(std::string_view name, float value)
 {
     if (name == "exposure") exposure_ = value;
@@ -1476,6 +1517,9 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "light_candidates") light_candidates_ = whole(value, 1, static_cast<int>(kMaxLightCandidates));
     else if (name == "sweep") sweep_ = value != 0.0f;
     else if (fast_set(fast_choice_, name, value)) return true;
+    else if (name == "cache") use_cache_ = value != 0.0f;
+    else if (name == "cache_view") cache_view_ = whole(value, 0, 2);
+    else if (cache_set(cache_settings_, name, value)) return true;
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
     else if (name == "reflections") reflections_ = value != 0.0f;
@@ -1524,6 +1568,7 @@ void ModelScene::destroy(Gpu& gpu)
     if (lighting_set_layout_) vkDestroyDescriptorSetLayout(gpu.device, lighting_set_layout_, nullptr);
     lighting_set_layout_ = VK_NULL_HANDLE;
     pathtracer_destroy(gpu, paths_);
+    radiance_cache_destroy(gpu, cache_);
     guides_destroy(gpu, guides_);
     realtime_paths_destroy(gpu, realtime_);
     denoiser_destroy(gpu, denoiser_);

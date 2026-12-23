@@ -147,6 +147,9 @@ include(change_tests.cmake)
 # ---- Bloom and automatic exposure ----------------------------------------------
 include(lens_tests.cmake)
 
+# ---- Paths that end in the radiance cache --------------------------------------
+include(cache_tests.cmake)
+
 # ---- The path tracer against the independent one on the CPU ------------------
 include(reference_tests.cmake)
 

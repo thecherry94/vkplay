@@ -118,6 +118,7 @@ struct PathScene {
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet
+    VkDeviceAddress cache = 0;                           // from radiance_cache_update; 0: every path goes to its end
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -136,11 +137,21 @@ struct PathFrame {
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
     RainData rain;
+    VkDeviceAddress cache = 0;
+    VkDeviceAddress unused = 0;                          // RealtimeFrame goes on at a multiple of 16 bytes
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.
 constexpr uint32_t kLampsInShader = 256;
 constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
+constexpr uint32_t kReadCache = 65536;      // paths may end in the radiance cache (radiance_cache.h): fast, but not quite the same light
+constexpr uint32_t kInPathShader = kFastInShader | kLampsInShader | kWetInShader | kReadCache;   // all that pathfast.slang asks for
+// Checked, and without what this scene has none of.
+PathSettings path_settings_for(const PathScene& scene, const PathSettings& settings);
+// Which of kInPathShader and FastFeature are on. settings: from path_settings_for.
+uint32_t path_features(const Gpu& gpu, const PathScene& scene, const PathSettings& settings);
+// What the shaders are told, but for `counters` and `cache`.
+PathFrame path_frame(const PathScene& scene, const ViewRays& view, const PathLight& light, const PathSettings& settings, uint32_t features);
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

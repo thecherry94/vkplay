@@ -16,7 +16,8 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && sizeof(PathFrame) == 368);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, cache) == 368 &&
+              sizeof(PathFrame) == 384);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -31,30 +32,6 @@ struct PathPush {
 };
 
 constexpr uint32_t kWorldBinding = 0, kSumBinding = 1, kHdrBinding = 2;
-
-// Memory the GPU writes and the CPU reads.
-bool counters_create(Gpu& gpu, GpuBuffer& out)
-{
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = sizeof(PathCounters),
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-    };
-    const VmaAllocationCreateInfo alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO,
-    };
-    VmaAllocationInfo info = {};
-    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's counters");
-        out = {};
-        return false;
-    }
-    out.mapped = info.pMappedData;
-    out.size = sizeof(PathCounters);
-    std::memset(out.mapped, 0, sizeof(PathCounters));
-    return vmaFlushAllocation(gpu.allocator, out.allocation, 0, VK_WHOLE_SIZE) == VK_SUCCESS;
-}
 
 // Takes over what a finished frame counted, and starts again from 0.
 void counters_collect(Gpu& gpu, PathTracer& tracer, uint32_t slot)
@@ -91,8 +68,8 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 // the other cannot be had.
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
-    if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
-    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader);
+    if ((features & (kFastInShader | kReadCache)) == 0) return VK_NULL_HANDLE;
+    const uint32_t in_shader = features & kInPathShader;
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
@@ -207,7 +184,8 @@ bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out
         if (!buffer_create(gpu, sizeof(PathFrame),
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
                            out.frames[i]) ||
-            !counters_create(gpu, out.counters[i])) {
+            !buffer_create_for_reading(gpu, sizeof(PathCounters),
+                                       VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, out.counters[i])) {
             return false;
         }
     }
@@ -252,21 +230,22 @@ void pathtracer_collect(Gpu& gpu, PathTracer& tracer)
     for (uint32_t slot = 0; slot < kFramesInFlight; ++slot) counters_collect(gpu, tracer, slot);
 }
 
-// book-begin: draw
-void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
-                     const ViewRays& view, const PathLight& light, const PathSettings& settings, const GpuImage& hdr)
+PathSettings path_settings_for(const PathScene& scene, const PathSettings& settings)
 {
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
-    counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
+    return s;
+}
 
-    const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
-                                            scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
-                              (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0);
-    const VkPipeline fast = fast_pipeline(gpu, tracer, features);
+uint32_t path_features(const Gpu& gpu, const PathScene& scene, const PathSettings& s)
+{
+    return fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
+                         scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) |
+           (s.light_candidates > 0 ? kLampsInShader : 0) | (scene.rain.wet > 0.0f ? kWetInShader : 0) | (scene.cache ? kReadCache : 0);
+}
 
-    // Every member is four bytes wide or fills its place, so there are no
-    // gaps, and comparing the bytes compares the values.
+PathFrame path_frame(const PathScene& scene, const ViewRays& view, const PathLight& light, const PathSettings& s, uint32_t features)
+{
     const uint32_t moment = s.mistake == kBreakOldSum ? 0 : scene.version % (1u << 24);   // a float holds that exactly
     PathFrame frame = {
         .view = view,
@@ -284,10 +263,27 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .rain = scene.rain,
     };
     frame.lights.candidates = s.light_candidates;
+    return frame;
+}
+
+// book-begin: draw
+void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
+                     const ViewRays& view, const PathLight& light, const PathSettings& settings, const GpuImage& hdr)
+{
+    const PathSettings s = path_settings_for(scene, settings);
+    counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
+
+    const uint32_t features = path_features(gpu, scene, s);
+    const VkPipeline fast = fast_pipeline(gpu, tracer, features);
+
+    // Every member is four bytes wide or fills its place, so there are no
+    // gaps, and comparing the bytes compares the values.
+    PathFrame frame = path_frame(scene, view, light, s, features);
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;
     frame.counters = buffer_address(gpu, tracer.counters[slot]);
+    frame.cache = scene.cache;             // another address in every slot, the same light
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
 
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

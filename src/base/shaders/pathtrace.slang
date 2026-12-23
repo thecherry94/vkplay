@@ -12,6 +12,7 @@ __exported import path_surface;
 import pbr;
 import pbr_sample;
 import rain_data;
+import radiance_cache;  // CacheFrame only: the reference never reads the cache
 import random;
 import raytrace;
 import scene_data;
@@ -38,6 +39,8 @@ struct PathFrame {
     uint* first_triangles;
     LightListRef lights;        // everything that glows, to choose from
     Rain rain;                  // for the rings on puddles
+    CacheFrame* cache;          // for pathfast.slang only
+    uint2 unused;               // RealtimeFrame goes on at a multiple of 16 bytes
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {

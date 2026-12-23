@@ -10,6 +10,7 @@ import environment;
 import pathtrace;       // PathFrame, the bindings, and whatever is the same
 import pbr;
 import pbr_sample;
+import radiance_cache;
 import random;
 import raytrace;
 import scene_data;
@@ -19,6 +20,7 @@ import sun_ray;         // leaving_offset
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 1024, kDeformingHits = 2048;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
+static const uint kReadCache = 65536;       // likewise: paths may end in the radiance cache
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.
@@ -38,6 +40,25 @@ bool has(PathFrame* f, uint feature)
     }
 }
 // book-end: features
+
+// The surface that a ray from `origin` has met, wet if it has rained.
+PathSurface fast_surface(PathFrame* f, Hit hit, float3 origin, float3 direction, inout Cone cone)
+{
+    PathSurface p;
+    if (has(f, kCompactHits)) {
+        p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
+                            has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
+    } else {
+        p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
+    }
+    rain_on(p, f->rain, direction, 0, has(f, kWetInShader));
+    if (f->options.w != 0) {    // the furnace
+        p.surface.base_color = 1;
+        p.surface.metallic = 1;
+        p.emission = 0;
+    }
+    return p;
+}
 
 // trace_path in pathtrace.slang, step by step, with the faster parts put in.
 float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave_up)
@@ -77,24 +98,26 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         }
         if (!hit.found) break;
 
-        PathSurface p;
-        if (has(f, kCompactHits)) {
-            p = compact_surface(f->scene, f->triangles, f->first_triangles, hit, origin, direction, has(f, kTextureCones),
-                                has(f, kMovingHits), has(f, kDeformingHits), cone, has(f, kWetInShader) ? kWetCloseBy : kDry);
-        } else {
-            p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
-        }
-        rain_on(p, f->rain, direction, 0, has(f, kWetInShader));
-        if (f->options.w != 0) {
-            p.surface.base_color = 1;
-            p.surface.metallic = 1;
-            p.emission = 0;
-        }
+        PathSurface p = fast_surface(f, hit, origin, direction, cone);
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
         light += through * p.emission;
-        if (i == bounces) break;
 
         const float3 v = -direction;
+        // book-begin: read-cache
+        // Others have been here: what they found stands for the rest of the path.
+        // The surface's own glow is not in it; it was added above. Asked at the
+        // last surface too: there the light would be lost otherwise.
+        if (has(f, kReadCache) && i > 0) {
+            float3 rest;
+            if (cache_ends_path(f->cache, p.surface, v, p.position, p.geometric_normal, distance(p.position, origin), found_by_bounce, rest)) {
+                light += through * rest;
+                if (f->cache->options.y == kCacheGlowLost) light -= through * p.emission;
+                break;
+            }
+        }
+        // book-end: read-cache
+        if (i == bounces) break;
+
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
 

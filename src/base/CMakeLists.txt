@@ -50,6 +50,7 @@ add_library(vkplay_base STATIC
     pipeline.cpp
     platform.cpp
     presenter.cpp
+    radiance_cache.cpp
     rain.cpp
     rain_map.cpp
     realtime_paths.cpp
@@ -202,7 +203,7 @@ add_subdirectory(tests/denoiser)
 add_subdirectory(tests/fog)
 
 # Shaders the foundation itself draws with.
-vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
+vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/cachefill.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang
     shaders/skin.slang)
@@ -260,6 +261,19 @@ set_tests_properties(upscaler_conventions PROPERTIES FIXTURES_SETUP upscaler_con
 # Slow in debug builds: 160 s for the second one on a busy computer.
 set_tests_properties(gpu_dlss gpu_dlss_rr PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON TIMEOUT 600
     FIXTURES_REQUIRED upscaler_conventions)
+
+# ---- The radiance cache's table --------------------------------------------------
+# On the CPU with eight threads. The GPU never gets it when that has failed.
+vkplay_compile_shaders(cache_test_shaders tests/test_cache_probe.slang)
+add_executable(test_radiance_cache tests/test_radiance_cache.cpp)
+target_link_libraries(test_radiance_cache PRIVATE vkplay_base)
+add_dependencies(test_radiance_cache cache_test_shaders)
+vkplay_shader_on_cpu(test_radiance_cache tests/test_cache_probe.slang cache_add_samples cache_resolve_all cache_read_samples)
+add_test(NAME radiance_cache_on_cpu COMMAND test_radiance_cache --cpu)
+add_test(NAME gpu_radiance_cache COMMAND test_radiance_cache)
+set_tests_properties(radiance_cache_on_cpu PROPERTIES TIMEOUT 120 FIXTURES_SETUP radiance_cache)
+set_tests_properties(gpu_radiance_cache PROPERTIES LABELS cache_1_table ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1 TIMEOUT 120
+    FIXTURES_REQUIRED radiance_cache WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # ---- Motion vectors and temporal anti-aliasing ---------------------------------
 # Each runs on the GPU and, its shader translated to C++, on the CPU.

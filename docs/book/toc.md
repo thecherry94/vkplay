@@ -79,6 +79,7 @@
 12. [Steam](05-real-time/12-steam.md)
 13. [Rain](05-real-time/13-rain.md)
 14. [Wet things](05-real-time/14-wet.md)
+17. [A memory for light](05-real-time/17-radiance-cache.md)
 
 ## Part 6 — Moving worlds
 

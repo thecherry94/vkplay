@@ -63,3 +63,15 @@ foreach(name draw_gbuffer realtime_paths realtime_compose fog steam rain)
     set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/${name}_on_cpu.cpp PROPERTIES
         COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 endforeach()
+# The same with the radiance cache: fill, resolve, paths, frame after frame,
+# each on many threads at once.
+add_custom_command(OUTPUT ${cpu_dir}/cachefill.slang
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/src/base/shaders/cachefill.slang ${cpu_dir}
+    DEPENDS ${CMAKE_SOURCE_DIR}/src/base/shaders/cachefill.slang ${cpu_dir}/pathfast.slang VERBATIM)
+add_executable(cache_on_cpu cache_on_cpu.cpp ${CMAKE_CURRENT_BINARY_DIR}/pathfast_on_cpu.cpp)
+target_link_libraries(cache_on_cpu PRIVATE vkplay_base)
+add_dependencies(cache_on_cpu path_on_cpu)      # whoever makes pathfast_on_cpu.cpp
+vkplay_shader_on_cpu(cache_on_cpu ${CMAKE_SOURCE_DIR}/src/base/shaders/skin.slang cs_skin)
+vkplay_shader_on_cpu(cache_on_cpu ${cpu_dir}/cachefill.slang cs_fill cs_resolve cs_show_cells)
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/cachefill_on_cpu.cpp PROPERTIES
+    COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
