@@ -133,6 +133,9 @@ Reconstruction, in ms:
 | every pixel walks | 0.875 | 0.067 | |
 | one walk per direction | 0.235, 0.236 | 0.067 | 15.64, 15.68 |
 
+Rings cost 0.09 ms in the pass that puts the picture together with our own denoiser (0.44 instead of
+0.355); switched off, the question whether there are any costs 0.005 ms.
+
 **Do the rings stay calm?** With [Ray Reconstruction](05-ray-reconstruction.md), swim in two pairs
 of films at 1280×720, in steps of 255:
 
@@ -196,7 +199,8 @@ asks the rain.
 different random numbers. We did so for the rings, and found puddles calm. But
 that same step with the 16 neighbours took its random numbers from the frame alone. They were the same in
 both films, so its noise cancelled out. Counted properly, swim in the puddle with the lamps is
-3.2, not 1.5. Our denoiser's water is less calm than we had believed, with or without rings.
+3.2, not 1.5. Our denoiser's water is less calm than we had believed, with or without rings; walls
+are as calm as we thought.
 Two films show only the noise that is allowed to differ.
 
 ## Further reading

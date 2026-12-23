@@ -157,6 +157,13 @@ numbers gave 1.12 instead of 1.05, so differences below a tenth say little. The 
 19 ms and 5.8 MB for the lane with 9090 glowing triangles, 45 ms and 6.0 MB for the
 court with 12 260.
 
+*Found later:* in the second view of the lane there is a puddle, and one step of our mirrors used the
+same random numbers in both films, so its noise [did not count](13-rain.md#what-went-wrong). With four
+candidates from the region that view has 2.64, not 1.40. The other five views
+stay as they were. So the second number of the lane is too low in every row, and what
+the candidates change there matters less than it seems. Whether the lane's view in the table on how long
+a path lives has water in it was not written down.
+
 **Together with early roulette**, two candidates from the region, in the passage. Here a path still
 lived on with a chance *equal* to its share of light:
 
