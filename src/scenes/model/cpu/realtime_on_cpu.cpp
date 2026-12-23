@@ -164,6 +164,11 @@ public:
     // light limited by nothing and no mistakes made.
     std::vector<glm::dvec3> truth(Settings s, uint32_t count)
     {
+        if (last_.rings_missing && last_.rings.amount > 0) {        // the water was drawn level
+            // With the settings of draw(): the same point of every pixel.
+            scene_.rain = last_.rings;
+            draw_gbuffer(last_.pose, last_.before, last_.since_cut, s);
+        }
         s.add_up = true;
         s.view = 0;
         s.paths.most_light = 0;
@@ -171,10 +176,6 @@ public:
         s.paths.mirrors = false;
         s.paths.features = 0;
         s.paths.seed = 77;
-        if (last_.rings_missing) {          // the water was drawn level
-            scene_.rain = last_.rings;
-            draw_gbuffer(last_.pose, last_.before, last_.since_cut, s);
-        }
         const CpuImage emission = emission_;
         in_sum_ = 0;
         for (uint32_t i = 0; i < count; ++i) {

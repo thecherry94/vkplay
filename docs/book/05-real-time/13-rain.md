@@ -275,6 +275,14 @@ kilobytes, one floor placed a thousand times, that took 24 seconds to load. Our 
 this. That is what a review by somebody who does not love the scene is for. Not solved: on a slope
 of more than eight metres, rain high above the lowest ground gets the light of the highest layer.
 
+**The yardstick moved.** With the rings switched on, four tests failed that have nothing to do with
+rain, all of them views of still water. The puddles were drawn as before. But the CPU tool
+now drew the scene again for its "truth", because the rings are missing in the first drawing, and it did so with
+the settings of a sum over many frames, which look at another point of every pixel each time. So the truth lay
+up to half a pixel beside the picture: an error of 13 instead of under 10 at the rim of a pool, and nothing
+wrong with the pool. If many tests fail at once and all of them share a yardstick, look
+at the yardstick first.
+
 ## Further reading
 
 - John Amanatides and Andrew Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing*,
