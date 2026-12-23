@@ -11,6 +11,13 @@ state-of-the-art at some point", "a complete custom rendering and ultimately gam
 capable of producing photorealistic real time graphics". And on research: "we are digging for
 gold here", so the best practices of today, nothing obsolete.
 
+**The ceiling** (Philipp, the same evening): "I want it to be optimized and graphically advanced as possible but if you
+go beyond human perception it doesn't help us at all. Why do better than what I and all the other humans can perceive?
+Wasted effort and resources." So a part of the picture is finished when nobody can tell it from the truth in a film at
+normal size and speed. What is left over goes into speed, or into things that people do notice. Order of work:
+1. the same picture in less time, 2. faults that somebody has seen, 3. new things to see (glass, water that runs,
+particles, large worlds, people). A number that nobody sees is no reason to build.
+
 ## Where we are (2026-12-23)
 
 Steps 0 to 3 are done (tags `step-0-foundation`, `step-1-interactive-core`,
