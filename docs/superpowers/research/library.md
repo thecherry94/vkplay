@@ -1,4 +1,4 @@
-# The library: 389 books, theses, papers and talks on what we build
+# The library: 395 books, theses, papers and talks on what we build
 Gathered on 2026-12-23, when Philipp asked for "the valuable PDF books". Only what may be had for free from its makers. The files lie in `docs-private/library/`
 on the home PC and are not in this repository, since most may not be passed on; every address below leads to the source. First column: 1 = open this first,
 2 = good, 3 = when the subject comes up. "Fault" and "gap" mean the open points in `CLAUDE.md`. What we could not get ourselves stands in [wanted.md](wanted.md);
@@ -37,6 +37,8 @@ Two faults guided the choice: **(A)** the real-time picture loses 2 to 4 % of th
 | 3 | Kartic Subr, Gurprit Singh, Wojciech Jarosz, *Fourier Analysis of Numerical Integration in Monte Carlo Rendering*, course notes, 2016 ([here](https://cs.dartmouth.edu/~wjarosz/publications/subr16fourier.pdf)) | The theory behind Singh's survey |
 | 3 | Rohan Sawhney and others, *Decorrelating ReSTIR Samplers via MCMC Mutations*, 2024 (this file: first version, 2022) ([here](https://arxiv.org/pdf/2211.00166)) | Only with ReSTIR: a remedy for its patches |
 | 3 | Daqi Lin, Markus Kettunen, Chris Wyman, *ReSTIR PT Enhanced*, 2026 ([here](https://research.nvidia.com/labs/rtr/publication/lin2026restirptenhanced/)) | Only with ReSTIR: the newest version for whole paths |
+| 1 | Eric Haines, Tomas Akenine-Möller (eds.), *Ray Tracing Gems*, 2019 ([here](https://link.springer.com/book/10.1007/978-1-4842-4427-2)) | Ch. 17 (p 276-282) white dots: widen instead of limit; ch. 32 (p 594, 607-613) mirrored share, images in bent mirrors; ch. 12 (p 180-189) light's edge on bumps; ch. 16 (p 252-275) all sampling formulas, four listings faulty. |
+| 2 | Benedikt Bitterli, *Correlations and Reuse for Fast and Accurate Physically Based Light Transport*, PhD thesis, 2022 ([here](https://digitalcommons.dartmouth.edu/dissertations/77)) | Book 5.6: RIS explained (p 239-240), how bias arises (p 215-223), four dice (p 52). Fault B: why shared samples clump (p 266-276). Cache: sharing between cells spreads bias (p 263-264). No reason to build reservoirs for lamps . |
 
 ## From one noisy path to a calm picture
 Faults that guided the choice: **(S)** swim, patches of light that crawl over walls; **(L)** lag, shadows of moving things that come late; **(J)** dark joints between bricks washed out.
@@ -177,6 +179,9 @@ What guided the choice: the path pass is the largest part of the frame. We trace
 | 3 | Overvoorde, *Vulkan Tutorial*, state of May 2026 ([here](https://vulkan-tutorial.com/resources/vulkan_tutorial_en.pdf)) | What beginners read before our book: a yardstick for steps 0 and 1 [looked] |
 | 3 | Ou, *Modern C++ Tutorial*, state of June 2026 ([here](https://changkun.de/modern-cpp/pdf/modern-cpp-tutorial-en-us.pdf)) | C++11 to C++20 in short, for readers of the book [looked] |
 | 3 | Zina Cigolle and others, *A Survey of Efficient Representations for Independent Unit Vectors*, 2014 ([here](https://jcgt.org/published/0003/02/01/paper.pdf)) | The source of `unfold` in `compact.slang`: p 8 why the octahedron, p 18-19 the errors of each way at 16, 24 and 32 bits [looked] |
+| 1 | Emil Persson, *Low-Level Shader Optimization for Next-Gen and DX11*, 2014 ([here](https://www.humus.name/Articles/Persson_LowlevelShaderOptimization.pdf)) | Registers p 45-46, rates p 23-25, reads p 43-44; the rest is AMD's GCN . Notes beside it: what holds today, and where our shaders remember too much |
+| 2 | Emil Persson, *Low-Level Thinking in High-Level Shading Languages*, 2013 ([here](https://www.humus.name/Articles/Persson_LowLevelThinking.pdf)) | Finished derivations p 17-21, 36-39; what it says of compilers (p 8-15) is outdated |
+| 2 | Maximilian von Bülow, *Visual Insights into Memory Behavior of GPU Ray Tracers*, PhD thesis, 2024 ([here](https://tuprints.ulb.tu-darmstadt.de/id/eprint/27476)) | Caches p 37-40, a model of them p 49-50, order of vertices and pixels p 55-57. No times |
 
 ## Air, weather, water, fire
 Four gaps guided the choice: **(A)** surfaces are lit as if the air were clear, light is scattered once, and mirrors show no fog; **(B)** no water runs down walls and windows, and all drops fall at the same speed; **(C)** step 8: time of day, clouds, water; **(D)** step 6: particles, smoke, fire, wind. The talks of game studios are in `games/` and in `docs/superpowers/research/best-parts-air-and-water.md`; here is what lies beneath them.
@@ -329,6 +334,7 @@ What guided the choice: **(A)** step 7: levels of detail, many objects, textures
 | 3 | Nicolas Moënne-Loccoz and others, *3D Gaussian Ray Tracing*, 2024 ([here](https://arxiv.org/pdf/2407.07090)) | Splats met by rays on RTX hardware: the way they would come into a path tracer (p 1-3 read in part) |
 | 3 | Jinxin Ai, Matthias Nießner, *GraftRay*, version of November 2026 ([here](https://arxiv.org/pdf/2610.37036)) | Meshes inside a splat scene with light passing both ways (abstract read) |
 | 3 | George ElKoura (Pixar), *USD Introduction and Overview*, 2019 ([here](https://openusd.org/files/Siggraph2019_USD%20Introduction%20and%20Overview.pdf)) | What USD is for. We write glTF; this is for reading other people's scenes one day |
+| 1 | Aleksander Netzel, Tiago Costa (Epic), *Ray Tracing Open Worlds in Unreal Engine 5*, 2022 ([here](https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-RayTracingOpenWorlds-NetzelCosta.pptx)) | A, step 7: two rings and their seam (s 14-34), dropping by group (s 35-39), top level (s 40-43), budget and compaction (s 49-54), stand-ins (s 55-61), long searches (s 79-90), cost views (s 91-98) [read, with notes]. |
 
 ## People, movement, physics
 

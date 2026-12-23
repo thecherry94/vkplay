@@ -16,7 +16,7 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
 | Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | **merged.** No part switched on that costs time: reached; groups of 32 threads are a fifth faster where lamps are chosen |
 | The light cache, step 1.1, on the processor only (`light-cache`) | our shelved branch; Cyberpunk 2077 (idea) | as in 1.1; the card comes after the merges |
-| Better yardsticks, a and f of "Smaller still" (`yardsticks`) | castleCSF; Jung 2020 | they order what we know correctly, or go |
+| Better yardsticks, a and f of "Smaller still" (`yardsticks`) | castleCSF; Jung 2020 | **merged.** They order what we know correctly: `seen` all eight pairs, `swim` five. From now on the gates above mean `seen` where the camera moves |
 
 ## 1. Repairs, small
 | | What one will see | Part, note | Gate |
@@ -39,16 +39,50 @@ For 1.4 the way of *Alan Wake 2* was looked at (Aho 2024: repeat a ninth of last
 
 1.4 and 1.5 both change `denoise.slang`, as the shadows do: one after the other, and after the shadows are merged.
 
+## 1b. Found by reading (evening of 2026-12-23)
+Philipp fetched *Ray Tracing Gems* (2019), Bitterli's and von Bülow's theses, Persson's talks and Epic's talk on open worlds. Their readers also looked into our code. "Checked" means that we
+repeated the finding ourselves; gains with "?" are guesses. In each group the first row goes first. All of it waits until shadows, mirrors and glass are merged, since they touch the same shaders.
+
+**First a measurement that orders the rest:** what would perfect light of the later surfaces still bring, counted as noise alone (`realtime_on_cpu --paths --noise`, judged by `eye.py`)? By a reader's
+calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %. If eight times the bounces take away less than a quarter of `seen`, work on noise stops here.
+
+| Our own faults | Where | Gate |
+|---|---|---|
+| The **pool in the dyer's court is a mosaic** of level plates about 3 cm wide: its normal map holds four values per channel. Checked | `tools/showcase_textures.cpp`, `water()`: store the slopes many times steeper and take that back with `normal_scale` | over 100 values per channel, the same mean slope; mirrored lines without steps; then new film truths of the court |
+| **Soft edges of sun shadows**: the filter divides by the brightness of the mirrored light where it means a number of frames, left over from ee110f8. Checked | `denoise.slang`, `out_sun`: no division | a new case in `test_denoiser`: a shining floor as calm as a dull one |
+| **Mirror images on curved things** stand at the wrong depth when seen at a slant (at 60 degrees up to twice as far or half as near; right only from straight ahead). Checked | `mirror_image.slang`, `motion_in_mirror`: one depth along the plane of view, one across; the book, 5.4 and 5.8 | a cylinder in `test_denoiser` within 0.1 pixel; flat water the same to the bit |
+| **The filter's guess of the noise** is about twice too high once the memory is full (a running mean over 32 frames is worth 63), and too low after the first pass. Checked, the first half | `denoise.slang`, the end of the pass over time and the a-trous passes | `seen` - 3 %, error not up |
+
+| Speed | Where | Gate |
+|---|---|---|
+| **One lamp weighed against none**: later surfaces look at one candidate, and its weight cancels out. There the shader remembers most (748 bytes; 536 elsewhere). Checked by calculation | `lights.slang`, `choose_light`: a way of its own for one candidate. Before it, an hour for the ceiling: `cs_paths` with an unused shared array, and without lamps | the same picture to the bit; paths 3 % faster in court and lane |
+| **The visible surface kept during the whole path** (76 to 104 bytes), finished results in `cs_mirrors` (44 to 60) | `realtime_paths.slang` | need below 128 registers; 2 % |
+| **Groups of 32 threads** for the rays of the fog, light on rain and steam, compose | their entry points, chosen as in `fast_worth_it` | the same to the bit, 5 % per pass |
+| Five exponents where two do; distance to a plane by four numbers; `slangc -O3` | `denoise.slang` | 3 % of the filter; 2 % |
+
+| Calmer or truer | Where | Gate |
+|---|---|---|
+| **Shine made wider after a rough bounce** instead of a limit on light (Gems, ch. 17): in a small model 24 times less scatter for 2 % of that light | `realtime_paths.slang`, `arriving_light`, after `rain_on_later`; never in the reference | flicker - 10 % in court or wet lane, `seen` up in none, mean light within 0.3 % |
+| **DLSS and our TAA** get depth and motion of mirror images too, as Ray Reconstruction does | from the guides | walking past the puddle as calm as without an upscaler |
+| Textures seen in water are read 3 to 4 levels too fine with Ray Reconstruction: a ray's cone must begin as wide as its pixel | `realtime_paths.slang`, one line | `realtime_gpu_converges_*` unchanged, `seen` and time not up |
+| **Bumps in low sun are too bright** (a plane under a sun at 5 degrees: 42 %, with the factor 14 %; Gems, ch. 12) | with 1.6, in both path tracers | mean light against the sine of the sun's height, within 0.02 |
+| The share of mirrored light by eq. 4 of Gems, ch. 32, instead of Karis' fit: 5 to 7 % off instead of 15 to 18 | `material_split.slang`, `lighting.slang` | mean tests unchanged |
+
+What this adds to the rows above. **1.1**: neighbour cells are averaged only when reading, or an error creeps from cell to cell; judge the cache behind the filter, by two films with different seeds.
+**1.5**: filter the light together with its direction (a sum of light x direction), then ask how the bump stands to it: 33.8 to 0.8 % error with one low lamp, in a small model. **1.6**: the G-buffer has
+neither the rounded normal nor the corners of a triangle; first the lift, then our offset of the ray, which is as good as the book's. Bitterli confirms: no reservoirs for lamps in our scenes.
+For the book: a chapter "What a line of shader code costs" (outline in the notes on Persson), and a script that counts what a shader remembers (`build/measure/live.py`, to go into `tools/`).
+
 ### Smaller still: a few lines each, from the library
 Each is one number or one line behind a switch, with a measurement. Sources: the catalogue in [library.md](../research/library.md).
 | | What | Why | Gate |
 |---|---|---|---|
-| a | `swim` judged over 60 frames, each speed weighted by what the eye sees (castleCSF) | today it compares neighbouring frames of short clips: patches that crawl slowly are hardly counted, and those the eye sees best. **Before the next change to the denoiser**, since every gate above uses it | the order of our known settings, old against new measure, beside each other |
+| a, **done** | `swim` judged over 60 frames, each speed weighted by what the eye sees (castleCSF) | today it compares neighbouring frames of short clips: patches that crawl slowly are hardly counted, and those the eye sees best. **Before the next change to the denoiser**, since every gate above uses it | the order of our known settings, old against new measure, beside each other |
 | b | running means rounded up or down by chance instead of to the nearest step (Croci 2022) | a calm pixel that started 5 % off stays about 1 % off for ever (calculated) | that per cent gone in `denoiser_on_cpu`, no more noise |
 | c | drops fall as fast as their size says: drizzle 2 m/s, heavy rain 8 (Stull 2017) | light rain is only thinner today, it does not look lighter | the look |
 | d | fog dims the lamps on surfaces, and gives back the light that arrives through it (Sun 2005); both or neither | surfaces are lit as if the air were clear | the reference, once it has fog |
 | e | the narrow glow of real droplets (Jendersie and d'Eon 2023) beside our 0.6 | halos round lamps; seen from the side real fog is far darker | the look; ours may stay right for haze |
-| f | `compare` also looks at how all regions differ, not only the worst (Jung 2020) | an error that is small everywhere passes today | finds a deliberate error of 0.5 % that passes now; the reference against itself does not fail |
+| f, **done** | `compare` also looks at how all regions differ, not only the worst (Jung 2020) | an error that is small everywhere passes today | finds a deliberate error of 0.5 % that passes now; the reference against itself does not fail |
 
 ## 2. One store of light in the air
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
@@ -59,6 +93,11 @@ an empty particle system. After it solid glass (behind the mirrors' guides) and 
 Not by hiding what is hidden: the raster half is 2 to 4 % of our frame. Memory and rays come first. In the order of the note's table, 7.1 to 7.8: a dense test scene
 that measures all others; **one triangle table per mesh**; levels of detail that raster and rays share (after Timberdoodle, Apache 2.0); textures on demand (after
 Wicked Engine, MIT).
+
+After Epic's talk (2022) it begins with a scene that costs nothing: **the lane 1, 4, 16 and 64 times** (`--set copies=N`; N=1 the same to the bit). By calculation it loses the triangle table at 19 copies,
+and at 64 the regions for choosing lamps have grown from 1.4 to 5.7 m, which means more grain and no warning: so **lamp regions that stay with the camera** belong to this step. Far houses as one mesh each,
+for the eye *and* for rays, only if the view from the roof needs it: Epic keeps everything up to 150 m and only some 200 melted houses up to 1 km. Not: coarse things for rays under a fine picture, because our
+shadow rays start on what is drawn.
 
 ## 4. People (step 9, may start any time)
 A **real head and body** for the walker (ICT-FaceKit and Rocketbox, both MIT), with a recorded walk; then skin with one ray under the surface; hair as cards.

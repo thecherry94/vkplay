@@ -256,8 +256,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   starts it again. `--record` saves the last frames of a run: judge anything that
   moves by such films, not by one picture.
 - `tools/films/films.py` films clips of the dyer's court (or `--scene lane`) and compares them with
-  the reference frame by frame; `truth` makes that anew whenever materials or a scene change. Its `swim` is what a person notices first: patches crawling
-  over walls. Measure it before and after any change to sampling or denoising.
+  the reference frame by frame. `truth` makes that: 60 pictures a clip, 13 minutes on an RTX 3080, goes on where it was
+  stopped; `--again` whenever materials or a scene change. `judge` prints `swim` (patches that change from frame to frame, on the screen) and
+  `seen` (all wrong changes within a second as an eye sees them that follows the wall, 1 = just visible). **Trust `seen`** when the camera moves:
+  there swim measures mostly errors that stick to the wall. Measure before and after any change to sampling or denoising; differences of a few
+  per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -463,7 +466,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
 | `src/base/tonemap.*`, `compute.*` | HDR → display; compute pipelines |
 | `src/base/shaders/` | Slang modules shared by scenes (`pbr`, `pbr_sample`, `random`, `sky`, `environment`, `scene_data`, `gbuffer`, `raytrace`, `path_surface`, `sun_ray`), `pathtrace` and `tonemap` |
-| `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors; program `reference` |
+| `src/base/reference/` | Path tracer on the CPU (double precision, no shared code with the shaders), scenes with exact answers, comparison by standard errors, of the worst region and of how all are spread; program `reference` (its mistake 270 is not that of the films) |
 | `src/base/pfm.*`, `hdr_readback.*` | Pictures in linear light: files, and out of the GPU |
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
 | `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
@@ -491,7 +494,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
-| `tools/films/` | Films against the reference, see above |
+| `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |

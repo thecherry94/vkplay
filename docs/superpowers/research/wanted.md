@@ -24,16 +24,13 @@ Ten agents looked for everything worth having that its makers give away; [librar
 could not get. **Nothing here holds us up**: for each there is something free in the library that carries us. Put files into `docs-private/library/incoming/`.
 
 ### Free: the sites refuse programs, in a browser it is a click or two
+Philipp fetched five of these on 2026-12-23, and they are in the library now, read: Bitterli's thesis, *Ray Tracing Gems* (2019), Persson's two talks, von Bülow's thesis, Epic's talk on open worlds. What they gave us stands in the [plan](../plans/2026-12-23-best-parts.md), 1b and 3.
+
 | | What | Where | What for |
 |---|---|---|---|
-| 1 | Benedikt Bitterli, *Correlations and Reuse for Fast and Accurate Physically Based Light Transport*, thesis, 2022 | https://digitalcommons.dartmouth.edu/dissertations/77 | samples shared between pixels, by the first author of ReSTIR: why light swims |
-| 2 | Haines, Akenine-Möller (editors), *Ray Tracing Gems*, 2019, the first volume | https://link.springer.com/book/10.1007/978-1-4842-4427-2 | many short recipes; our book cites its ch. 32 |
-| 3 | Persson, *Low-Level Thinking in High-Level Shading Languages*, 2013, and *Low-Level Shader Optimization*, 2014 | https://www.humus.name/Articles/Persson_LowLevelThinking.pdf and https://www.humus.name/Articles/Persson_LowlevelShaderOptimization.pdf | what a line of shader code costs; a chapter of the book |
 | 4 | Adobe, *The PBR Guide*, the PDF linked there | https://www.adobe.com/learn/substance-3d-designer/web/the-pbr-guide-part-1 | which texture colours cannot be real: a check for our models |
 | 5 | Vulkanised 2026, slides; first of all Giessen, *Frames in Flight Demystified* | https://vulkan.org/events/vulkanised-2026 | the mistake `--late` looks for; the hair talk of the table above is there too |
 | 6 | Sanglard, *Game Engine Black Book: DOOM* and *Wolfenstein 3D* | https://fabiensanglard.net/three_books_update | the model for our own book: one engine, explained by one person |
-| 7 | Netzel, Costa, *Ray Tracing Open Worlds in Unreal Engine 5*, 2022, 156 MB | https://advances.realtimerendering.com/s2022/SIGGRAPH2022-Advances-RayTracingOpenWorlds-NetzelCosta.pptx | step 7: a streamed world in the ray structures |
-| 8 | von Bülow, thesis on the memory behaviour of ray tracing on GPUs, 2024 | https://tuprints.ulb.tu-darmstadt.de/id/eprint/27476 | our path pass waits for memory most of the time |
 | 9 | Fong and others, *Production Volume Rendering*, course, 2017 | https://dl.acm.org/doi/10.1145/3084873.3084907 | fog and smoke as film renderers do it |
 | 10 | Spencer and others, *Physically-Based Glare Effects for Digital Images*, 1995 | https://dl.acm.org/doi/10.1145/218380.218466 | the measured shape of the glow round a lamp, for our bloom |
 
