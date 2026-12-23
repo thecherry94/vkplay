@@ -6,7 +6,7 @@ nothing was modelled after an existing place, brand, game or film. Camera
 poses: `poses.txt`. `night_alley_moving.gltf` is the same scene with a little
 wind; it shares all but the keys (`night_alley_moving.bin`) with the first.
 `night_alley_walker.gltf` adds somebody who walks through it, figure and walk made by
-`tools/night_alley/walker.cpp`, without any recording; it shares the other two .bin files.
+`tools/night_alley/walker.cpp` and `raincoat.cpp`, without any recording; it shares the other two .bin files.
 
 Make it again (the photographs are only needed for the textures):
 
@@ -16,7 +16,8 @@ Make it again (the photographs are only needed for the textures):
 ## Painted by our own code (`tools/night_alley/textures.cpp`)
 
 `night_sky.hdr`, `drops_*`, `grime_*`, `signs_base`, `signs_light`, `posters_base`,
-`carton_base`, `menu_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`. `ground_*` too, with the
+`carton_base`, `menu_base`, `vending_side`, `windows_light`, `front_light`, `lantern_light`,
+`coat_*` (`raincoat.cpp`). `ground_*` too, with the
 stones and the colour of the asphalt taken from the photograph below.
 
 ## From photographs

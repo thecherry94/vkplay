@@ -28,7 +28,7 @@ target_link_libraries(make_showcase PRIVATE vkplay_base stb)
 
 # assets/models/night_alley: "the umbrella mender's lane", our second scene.
 add_executable(make_night_alley night_alley/main.cpp night_alley/common.cpp night_alley/textures.cpp night_alley/street.cpp
-    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp night_alley/walker.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp night_alley/walker.cpp night_alley/raincoat.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_night_alley PRIVATE vkplay_base stb)
 
 # A picture of any glTF file without a GPU, for building scenes.
