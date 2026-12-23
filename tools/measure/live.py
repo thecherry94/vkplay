@@ -3,6 +3,7 @@
     slangc a.slang -target spirv ... -g1 -o a.spv       -g1: the results then name lines of the source
     python tools/measure/live.py a.spv cs_paths 366     entry point, and the features it is made for
     python tools/measure/live.py a.spv cs_paths 366 --what      also what it is that is remembered there
+    python tools/measure/live.py a.spv cs_paths 366 --at-most 540       fails if it is more, for a test
 
 A number that is worked out in one place and used in another has to be kept in between, in a
 register. If there are not enough, the driver puts some aside in memory, before every ray and
@@ -109,6 +110,7 @@ class Shader:
         parts = t[1] if t[0] == "struct" else [t[1]] * t[2]
         return [((i, *way), size) for i, part in enumerate(parts) for way, size in self.numbers(part)]
 
+    @functools.cache
     def part(self, kind, way):
         """Which of these numbers belong to one part of it."""
         inside = [i for i, (w, _) in enumerate(self.numbers(kind)) if w[:len(way)] == tuple(way)]
@@ -138,7 +140,9 @@ class Shader:
                         break
                 else: self.order.append(open_.pop()[0])
             self.order.reverse()
-            self.previous = {b: [p for p in self.order if b in self.next(p)] for b in self.order}
+            self.previous = {b: [] for b in self.order}
+            for b in self.order:
+                for n in self.next(b): self.previous[n].append(b)
             for b in self.order:
                 for op, a, _ in self.blocks[b]:
                     if op not in NO_RESULT and a[1] not in self.known: self.fold(b, op, a)
@@ -381,6 +385,7 @@ def main():
     parser.add_argument("entry")
     parser.add_argument("features", type=int, nargs="?", default=0)
     parser.add_argument("--what", action="store_true", help="also what is remembered at the place where it is most: bytes, name, line where it is made")
+    parser.add_argument("--at-most", type=int, help="bytes; exit code 1 if more is remembered anywhere")
     args = parser.parse_args()
     v, rays, most, size = count(Shader(args.file.read_bytes(), args.entry, args.features))
     for i, (line, values) in enumerate(rays, 1): print(f"ray {i:2}: {size(values):4} bytes  {line}")
@@ -389,6 +394,8 @@ def main():
         bytes_of = collections.Counter()
         for n in most[1]: bytes_of[v.line[n], v.name[n].split("[")[0].lstrip(".")] += v.size[n]
         for (line, name), number in bytes_of.most_common(): number and print(f"        {number:4} bytes  {line}  {name}")
+    if args.at_most is not None and size(most[1]) > args.at_most:
+        raise SystemExit(f"TOO MUCH: at most {args.at_most} bytes are allowed")
 
 
 if __name__ == "__main__":
