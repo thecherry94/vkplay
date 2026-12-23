@@ -42,5 +42,8 @@ believing a number.
 
 What is being done about it: `docs/superpowers/research/changed-light.md`.
 
-Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures; see the top of its source.
+`wet.py` in this folder asks the same of wet surfaces and splashes, and compares with the reference, since drops sparkle in every film alike.
+Its options are at its top.
+
+Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures, and `--late N` what `shadow` asks; see the top of its source.
 `tools/films` compares films with the reference frame by frame; use it for changes of the paths themselves.
