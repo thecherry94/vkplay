@@ -14,7 +14,7 @@ out again, and the note says why.** Code only from MIT, BSD, Apache and the like
 | Mirror images without trails (`rr-mirrors`) | RTX Remix (MIT): the mask that makes Ray Reconstruction forget; Bevy Solari (MIT/Apache), RTXPT (idea): guides of what the mirror shows | a fifth left after 15 frames instead of a third |
 | Glass within its budget (`glass`) | panes by arithmetic, our own | 0.4 ms on the laptop |
 | No rain in houses, calmer wet ground, stones instead of beads (`rain-indoors`) | our own | **merged.** Swim no more than dry ground + 5 %: not reached in the street, reached in the shop |
-| Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | no part switched on that costs time |
+| Faster paths on the RTX 3080 (`ray-speed`) | our own measurements | **merged.** No part switched on that costs time: reached; groups of 32 threads are a fifth faster where lamps are chosen |
 | The light cache, step 1.1, on the processor only (`light-cache`) | our shelved branch; Cyberpunk 2077 (idea) | as in 1.1; the card comes after the merges |
 | Better yardsticks, a and f of "Smaller still" (`yardsticks`) | castleCSF; Jung 2020 | they order what we know correctly, or go |
 

@@ -152,13 +152,17 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   work per frame and dispatch: `path_bands` in `pathtracer.cpp`, nowhere else.
 - `--set fast=1` traces the same paths faster (`base/fast_paths.h`,
   `pathfast.slang`); 0 is the reference. Parts, each 0/1: `fast_bands`,
-  `fast_triangles`, `fast_cones` (slightly biased), `fast_micromaps`; and
+  `fast_triangles`, `fast_cones` (slightly biased), `fast_micromaps`,
+  `fast_groups` (32 threads instead of 64); and
   `fast_roulette`, which `fast` leaves out (its noise costs more than it
-  saves). A window starts fast; screenshots, benchmarks and tests are the
-  reference unless they ask. Measured 2026-12-22 (1 sample at 1280x720):
-  Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms at the same noise.
-  `cmake -P scripts/measure-rays.cmake` measures
-  each part on and off; what was tried and lost is in the book (05-real-time/02).
+  saves). `fast` also leaves out what does not pay on the card (`fast_worth_it`; the log says
+  so): micromaps on NVIDIA before Ada, small groups on all others until somebody measures them there.
+  A window starts fast; screenshots, benchmarks and tests are the
+  reference unless they ask. 1 sample at 1280x720, laptop, 2026-12-22:
+  Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms (before lamps were chosen); RTX 3080, 2026-12-23:
+  4.9 -> 3.1 and 11.3 -> 7.4 ms. `cmake -P scripts/measure-rays.cmake` measures
+  each part on and off in a minute; what was tried and lost is in the book (05-real-time/02). Mistake 240.
+- `--shader-stats` logs what the driver tells about each compute shader: registers, memory put aside, size.
 - `--set name=value@frame` changes it from that frame on, as if somebody used the
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
   (1/0) decides how the model scene is made.
