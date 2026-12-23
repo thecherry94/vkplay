@@ -115,8 +115,9 @@ It takes the models from there, because the lane has changed here. (Seen with th
 structures and the book (`tools/run/suite.py build/release cpu -R ...`), and all fourteen pictures of `same-pictures` are those of `next` 0ab557a, bit for bit.
 Glass that stands in the rain shows what the reference shows.
 
-**What was run**, on Windows before the sheets: 534 of the 697 tests that need no GPU, all passed. On Linux, with the sheets and with `main` b810997 merged: all 402 that touch
-paths, panes, denoiser, moving shadows, wet surfaces, rain, fog, skins and moving things, the lane and the book.
+**What was run**, on Windows before the sheets: 534 of the 697 tests that need no GPU, all passed. On Linux, with the sheets and with `main` b810997 merged: 402 that touch paths,
+panes, denoiser, moving shadows, wet surfaces, rain, fog, skins and moving things, the lane and the book. All pass, one (`night_alley_check_catches_leak`) only
+since its own deliberate damage has been repaired: it wrote past the end of a list, also in `main`, where that went unnoticed.
 All fourteen pictures of `same-pictures` are those of `main` b810997.
 
 ### The cost

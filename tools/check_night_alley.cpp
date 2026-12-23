@@ -164,7 +164,7 @@ bool damage(ModelData& m, const std::string& what)
 {
     if (what == "leak") {   // the longest house is gone
         const auto size = [&](const Instance& i) { const Primitive& p = m.primitives[i.primitive]; return p.max.y - p.min.y > 6.5f ? p.max.x - p.min.x : 0.0f; };
-        m.instances.erase(std::max_element(m.instances.begin(), m.instances.end(), [&](const Instance& a, const Instance& b) { return size(a) < size(b); }));
+        take_away(m, *std::max_element(m.instances.begin(), m.instances.end(), [&](const Instance& a, const Instance& b) { return size(a) < size(b); }));
     } else if (what == "inside_out") {
         Primitive& p = m.primitives[m.instances[0].primitive];
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);

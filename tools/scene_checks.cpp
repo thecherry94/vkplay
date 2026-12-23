@@ -25,6 +25,12 @@ void problem(const std::string& text)
 }
 int problems() { return g_problems; }
 
+void take_away(ModelData& model, Instance& instance)
+{
+    model.primitives.push_back({.material = model.primitives[instance.primitive].material});
+    instance.primitive = static_cast<uint32_t>(model.primitives.size() - 1);
+}
+
 vec3 random_direction(Rng& rng)
 {
     const float y = rng.in(-1, 1), a = rng.in(0, 6.2831853f), r = std::sqrt(std::max(1 - y * y, 0.0f));
