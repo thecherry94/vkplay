@@ -86,6 +86,17 @@ Talks with everything that was said, all in the library. Best first; what is bei
 | **Rays say what belongs into the ray structures**: a thing is a box until it is hit often enough | Ubisoft, *Anno 117*, p 92-102 | step 7, before any fixed distance |
 | Fine haze scatters bluish; without it fog looks grey and sunsets pale | Polyphony, *Gran Turismo 7*, slides 85-109 | step 8, time of day |
 
+From research and card makers, all of 2026:
+
+| | From | Where it goes, gate |
+|---|---|---|
+| **Gather and enlarge first, then filter.** Averaging frames at render size averages the jitter away, and shadow edges get jagged. That is our order today | O'Neil (Arm), p 26-27 | our denoiser and TAA: a trial on the processor, edges of shadows against the reference; sharper at the same `seen` |
+| **Old rays traced again every third frame**: where the light has changed, the past counts less at once | de Winther (Traverse), p 27-45 | 1.4, and late shadows with our own denoiser; before any mask |
+| Pixels that race for a cell of the light cache: the card's order of work decides, and the light is wrong on one side. Shuffle the pixels | Nielsen (Unity), p 36-41 | 1.1, on the card; his whole cache takes 1.03 ms on an RTX 3080 Ti, diffuse light only |
+| Neighbours chosen by likeness, not by chance | Junkins (NVIDIA), slides 55-79 | the repair of short histories, at fences and leaves; `seen` 5 % lower there |
+| **How many groups of our shader fit on the card**, measured in plain Vulkan | Dolp (KIT), p 37-42 | `tools/measure`; it tells whether memory or something else limits the path pass |
+| Plants for rays: three crossed triangles instead of a twig | van Antwerpen (NVIDIA), p 10-15 | step 7; micromaps cost time on the RTX 3080, so measured there first |
+
 What they agree on, and we too: the cost of a path tracer is registers, what it remembers across a ray, and paths that part ways (*F1 25*, p 83); DLSS Ray Reconstruction takes about 4 ms there, too.
 
 ### Smaller still: a few lines each, from the library
@@ -140,6 +151,8 @@ others failed, why. Each gets a limit in time and a gate, and what fails goes in
 
 - **A picture maker of our own instead of the largest item.** On the RTX 3080 Ray Reconstruction takes 4.7 of the 10.1 ms, more than the light itself (3.4). Our own denoiser and upscaler take 1.5, and
   look worse. In between lies a small network, trained on nothing but our own scenes and references, which we can make in any number, and which knows what we know (fog, mirrors, wet ground, moving shadows).
+  Two finds make it more than a dream: the network need not paint, only set the numbers that we set by hand (how far to trust the past, how wide to filter), and may then be tiny (O'Neil, Arm, 2026,
+  p 18-22); and an open compiler turns a trained network into plain Vulkan shaders, faster than NVIDIA's own in its makers' test (Sassie and others, KIT, 2026, p 27-37). First step: his numbers on our card.
 - **Rays where an eye would see the error.** `eye.py` knows how visible a wrong change is by its size, speed and brightness. A cheap form of it in the shader could spread the paths: more where patches
   would be seen crawling, fewer where nobody can notice.
 - **A program that tunes itself.** The same trick gained a tenth on one card and cost a sixth on the other. Instead of rules: measure the variants once per card, in the first seconds, and keep the winner.
