@@ -10,7 +10,7 @@ struct Push {
     float4* results;
     uint* faults;           // pixels asked for that do not exist
     float4* came;
-    float4* change;         // of this frame: known, swings
+    float4* change;         // of this frame: swings, known; at half the render size
     float4* previous_change;
     TaaParams params;
 };
@@ -31,8 +31,15 @@ struct Arrays : ITaaPictures {
     float2 motion(int2 pixel) { return push.motion[index_of(pixel, push.params.size.xy)]; }
     float3 came(int2 pixel) { return push.came[index_of(pixel, push.params.size.xy)].xyz; }
     float previous_depth(int2 pixel) { return push.previous_depth[index_of(pixel, push.params.size.xy)]; }
-    float known(int2 pixel) { return push.change[index_of(pixel, push.params.size.xy)].x; }
-    float2 swings(int2 pixel) { return push.previous_change[index_of(pixel, push.params.size.xy)].yz; }
+    float known(float2 position)
+    {
+        const uint2 size = taa_half(push.params.size.xy);
+        const float2 corner = floor(position - 0.5), f = position - 0.5 - corner;
+        const int2 a = clamp(int2(corner), int2(0), int2(size) - 1), b = clamp(int2(corner) + 1, int2(0), int2(size) - 1);
+        return lerp(lerp(push.change[index_of(a, size)].z, push.change[index_of(int2(b.x, a.y), size)].z, f.x),
+                    lerp(push.change[index_of(int2(a.x, b.y), size)].z, push.change[index_of(b, size)].z, f.x), f.y);
+    }
+    float2 swings(int2 pixel) { return push.previous_change[index_of(pixel, taa_half(push.params.size.xy))].xy; }
     float4 history(float2 position)
     {
         const uint2 size = push.params.size.zw;
@@ -48,10 +55,11 @@ struct Arrays : ITaaPictures {
 [numthreads(8, 8, 1)]
 void compare_arrays(uint3 id : SV_DispatchThreadID)
 {
-    if (any(id.xy >= push.params.size.xy)) return;
+    const uint2 size = taa_half(push.params.size.xy);
+    if (any(id.xy >= size)) return;
     Arrays arrays;
     const TaaChange o = taa_compare(arrays, int2(id.xy), push.params);
-    push.change[id.y * push.params.size.x + id.x] = float4(o.known, o.swings, 0);
+    push.change[id.y * size.x + id.x] = float4(o.swings, o.known, 0);
 }
 
 [shader("compute")]

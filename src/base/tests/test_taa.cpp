@@ -302,7 +302,7 @@ public:
                 if (groups.first[1] < groups.end[1]) shader(&groups, nullptr, globals);
             });
         };
-        if (push.things_move) pass(compare_arrays, render_);
+        if (push.things_move) pass(compare_arrays, {(render_.width + 1) / 2, (render_.height + 1) / 2});
         for (glm::vec4& v : change_) v = {short_float(v.x, 6), short_float(v.y, 6), short_float(v.z, 5), 0};
         pass(resolve_arrays, output_);
         previous_change_.swap(change_);
@@ -590,7 +590,7 @@ void a_shadow_keeps_up(const CameraPose& pose, float scale, bool noisy = false)
                         scale, mistake, count, 100 * off);
             expect(count > 100, "there is enough to judge");
             // Light that varies by half its size hides a shadow for a few frames more.
-            if (mistake == 0) expect(std::abs(off) < (noisy ? 0.18 : scale == 1 ? 0.05 : 0.1), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
+            if (mistake == 0) expect(std::abs(off) < (noisy ? 0.14 : scale == 1 ? 0.03 : 0.06), "a shadow is as dark as it should be soon after it came, and gone soon after it went");
             else expect(std::abs(off) > (noisy ? 0.25 : 0.15), "without a word about movement it lags behind");
         }
     }
@@ -625,7 +625,7 @@ void wavering_light_is_calmed()
         left[others_move] = 100 * std::sqrt(sum / pixels);
     }
     std::printf("  light that wavers by 4 %% either way: %.2f %% from frame to frame, %.2f %% if something moves elsewhere\n", left[0], left[1]);
-    expect(left[1] < 1.7 * left[0], "wavering light is calmed when something moves, too");      // 2.3 % come in
+    expect(left[1] < 1.4 * left[0], "wavering light is calmed when something moves, too");      // 2.3 % come in
 }
 
 // That noise must be calmed no less when something moves elsewhere. Judged in
@@ -668,10 +668,9 @@ void lamps_met_by_chance_are_calmed(const CameraPose& pose, glm::vec3 step, floa
     std::printf("  lamps met by chance%s, scale %.2f: blocks change by %.2f %% from frame to frame, %.2f %% if something moves elsewhere, %.2f %% with mistake 176\n",
                 step == glm::vec3(0) ? "" : ", walking", scale, left[0], left[1], left[2]);
     // Not quite as calm: whoever keeps an eye open for shadows is fooled now
-    // and then. 2.2 to 3.2 times on the CPU and on an RTX 2000 Ada, 6.6 to 12
-    // times with the mistake.
-    expect(left[1] < 4.5 * left[0], "noise is no change of light, even if something moves elsewhere");
-    expect(left[2] > 5.5 * left[0], "and it shows if it is taken for one");
+    // and then. 1.3 to 1.9 times, 11 to 22 times with the mistake.
+    expect(left[1] < 3 * left[0], "noise is no change of light, even if something moves elsewhere");
+    expect(left[2] > 8 * left[0], "and it shows if it is taken for one");
 }
 
 void a_cut_is_a_fresh_start()
@@ -854,7 +853,7 @@ void run_all()
     check("the post slides", 1.0f, 24, near_post, {0.5, 5}, {}, aside);
     check("the post slides", 0.5f, 24, near_post, {0.6, 6}, {108}, aside);
     check("the post recedes", 1.0f, 16, near_post, {0.4, 5}, {}, away);
-    check("the post recedes", 0.5f, 16, near_post, {0.6, 9}, {108}, away);
+    check("the post recedes", 0.5f, 16, near_post, {0.6, 6}, {108}, away);
     close.fov_y = 20;
     a_moving_thing_keeps_its_past(close, 16, away);
 

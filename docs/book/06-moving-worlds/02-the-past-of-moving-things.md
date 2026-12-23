@@ -71,7 +71,7 @@ floor that stands still. The floor's own past is found, and it says "lit". Our
 upscaler refuses an old colour that is unlike the nine new ones around it. On a
 plain floor that is enough. On a grainy one no single colour is unlike the
 others, and the shadow fades in over dozens of frames. But grain cancels out in a mean, and
-a shadow does not. So the mean of the nine is compared with the mean of
+a shadow does not. So the mean of 16 pixels is compared with the mean of
 the same place in the old picture. If the two differ by more than the grain and a
 little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
@@ -87,16 +87,17 @@ in one frame and down in the next. A shadow goes one way, and when the past has 
 for it, all is quiet again. So each pixel remembers two numbers, how far the light has lately been above the past, and
 how far below, each as a mean of about eight frames. The *smaller* of the two is what is usual
 here: large in noise, nearly nothing after a shadow, however dark it was. The past is
-given up only for a change seven times as large, or beyond the fixed limit, whichever is more.
+given up only for a change eight times as large, or beyond the fixed limit, whichever is more.
 
 Two details make it reliable. A mean of eight frames is itself uncertain, so four neighbours are
-asked, two pixels away, where the groups of nine hardly overlap. And the smaller number is taken
+asked, two pixels away. And the smaller number is taken
 in each of them *before* they are averaged: at the edge of a shadow one neighbour has gone up and
 another one down, which would look like noise.
 
-All of this belongs to a pixel of the rendered picture, not of the enlarged one. So it is a
-small pass of its own at that size, whose result the upscaler reads. It keeps four bytes per pixel, and it only runs
-in scenes where something can move.
+All of this is about areas and not about pixels. So it is a small pass of its own, at half the size of the
+rendered picture, whose result the upscaler reads interpolated. Each of its pixels looks at 4 x 4 of the rendered ones.
+Four reads of the old picture, each in the corner between four pixels, are the mean of the same 16. The pass keeps
+four bytes per pixel, and it only runs in scenes where something can move.
 
 **Fog.** Its memory of up to 32 frames asks whether there was as much
 fog and whether sun, sky and lamps are still the same, but not what stands in their way. Where a moving thing cuts a beam of light, the dark part of the beam follows
@@ -189,11 +190,11 @@ exactly, with a post and a floor that move:
 | | right | mistake |
 |---|---|---|
 | `taa_on_cpu`: noise left inside a post that goes away | 4.8 % | 11.9 % (105) |
-| `taa_on_cpu`: light where a shadow has just come | 2.9 % off | 28.8 % off (105) |
-| `taa_on_cpu`: the same, rendered at half the size | 7.4 % off | 37.6 % off (105) |
-| `taa_on_cpu`: a post slides past, half the size, worst place, in steps of 255 | 3.5 | 9.1 (108) |
-| `taa_on_cpu`: lamps met by chance, how much blocks of 8 x 8 pixels change from frame to frame (0.17 % where nothing can move) | 0.54 % | 1.67 % (176) |
-| `taa_on_cpu`: the same, rendered at half the size (0.27 %) | 0.83 % | 3.17 % (176) |
+| `taa_on_cpu`: light where a shadow has just come | 0.9 % off | 28.8 % off (105) |
+| `taa_on_cpu`: the same, rendered at half the size | 2.9 % off | 37.6 % off (105) |
+| `taa_on_cpu`: a post slides past, half the size, worst place, in steps of 255 | 2.0 | 9.4 (108) |
+| `taa_on_cpu`: lamps met by chance, how much blocks of 8 x 8 pixels change from frame to frame (0.17 % where nothing can move) | 0.22 % | 2.70 % (176) |
+| `taa_on_cpu`: the same, rendered at half the size (0.27 %) | 0.52 % | 5.96 % (176) |
 | `denoiser_on_cpu`: noise left on a post that goes away, in units of light | 0.12 | 1.73 (106) |
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
@@ -328,6 +329,14 @@ limit could simply have been raised. Instead the test learned to say *where*: in
 the 32 x 32 pixels behind the box. A test on the CPU then showed the same,
 28.8 %, and the comparison of means brought it to 2.9 %.
 
+**Cheaper, and better for it.** The first version that told noise from shadows did so for each rendered pixel, with
+the means of nine. It halved the swimming in the puddles and cost 0.27 ms at 1920x1080, since it read the
+same nine pixels that the upscaler reads anyway. At half the size it has a quarter of the pixels to do. That was meant as
+a saving, and one would expect to pay for it with coarser edges. But 16 pixels have a steadier mean than nine, so
+the limits could be halved, and everything became better at once: a shadow that has just come is 0.9 % off instead of 2.9,
+and the noise that is left is 0.22 % instead of 0.54. Work saved is not always quality lost. It
+depends on how large the thing is that one is looking for.
+
 **Textures instead of light.** Another test compared the light of the GPU with
 that of the CPU. The error was 19 steps of 255, where other random numbers
 make a difference of 1. Yet on the moving boxes, which are plain, it was 0.2
@@ -336,7 +345,7 @@ stand-in on the CPU does not. For still scenes the same test uses a room
 without textures, and a comment there says so. Now the light is compared before
 it meets the material.
 
-**A limit missed by a hair.** The test for noise passed on the CPU, 0.47 % with 0.54 allowed, and failed on the card, at
+**A limit missed by a hair.** That first version passed its test on the CPU, 0.47 % with 0.54 allowed, and failed on the card, at
 0.54. It was tempting to raise the limit and be done. But a filter that is a formula must give the same on both. The
 difference was the image in which the two swings are kept: four bytes for three numbers, so 6 or 5 bits each, and the
 card cuts off the rest. A mean that is renewed by an eighth in every frame loses a little each time, and comes out

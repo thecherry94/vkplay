@@ -87,6 +87,7 @@ bool taa_create(Gpu& gpu, Taa& out)
 bool taa_resize(Gpu& gpu, VkExtent2D render_size, VkExtent2D output_size, Taa& taa)
 {
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+    const VkExtent2D half = {(render_size.width + 1) / 2, (render_size.height + 1) / 2};    // taa_half in taa_core.slang
     bool ok = true;
     for (int i = 0; i < 2; ++i) {
         image_destroy(gpu, taa.history[i]);
@@ -94,7 +95,7 @@ bool taa_resize(Gpu& gpu, VkExtent2D render_size, VkExtent2D output_size, Taa& t
         image_destroy(gpu, taa.change[i]);
         ok = ok && image_create(gpu, {.extent = output_size, .format = kHdrFormat, .usage = usage}, taa.history[i]) &&
              image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, taa.depth[i]) &&
-             image_create(gpu, {.extent = render_size, .format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, .usage = usage}, taa.change[i]);
+             image_create(gpu, {.extent = half, .format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, .usage = usage}, taa.change[i]);
     }
     taa.newest = 0;
     taa.fresh = true;
@@ -178,7 +179,7 @@ void taa_evaluate(Taa& taa, const UpscalerInputs& inputs, glm::vec4 previous_dep
     vkCmdPushConstants(cmd, taa.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
     if (moved.image) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, taa.compare);
-        vkCmdDispatch(cmd, (render.width + 7) / 8, (render.height + 7) / 8, 1);
+        vkCmdDispatch(cmd, (render.width + 15) / 16, (render.height + 15) / 16, 1);     // at half the size
     }
     image_barrier(cmd, taa.change[now].image, general, readable, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
