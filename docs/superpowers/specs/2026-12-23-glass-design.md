@@ -107,7 +107,11 @@ began. To repeat that: check out 96baeee somewhere else, build `path_on_cpu` and
 
 It takes the models from there, because the lane has changed here. (Seen with thirteen such pictures, before the script existed; three of them again with the script.)
 
-**What was run last**, on Windows: 534 of the 697 tests that need no GPU, all passed. Not run: 81 `realtime_cpu_*`, 77 `path_cpu_*` and 5
+**After `next` was merged** (wet surfaces): 147 of 147 tests passed that have to do with glass, wet surfaces, rain, rings, the lane, the
+structures and the book (`tools/run/suite.py build/release cpu -R ...`), and all fourteen pictures of `same-pictures` are those of `next` 0ab557a, bit for bit.
+Glass that stands in the rain shows what the reference shows.
+
+**What was run before that**, on Windows: 534 of the 697 tests that need no GPU, all passed. Not run: 81 `realtime_cpu_*`, 77 `path_cpu_*` and 5
 `moving_cpu_*` of scenes without glass, whose shaders give the same bits as before. Run them once after merging. Release and debug build; on Linux
 the branch has not been built.
 
@@ -129,6 +133,7 @@ the branch has not been built.
 
        python tools/measure/glass.py time dry --against <that checkout>
 
+   (Only `--list` and `--report` of that script have been tried: it was written without a card at hand.)
    The limit is 0.4 ms in `time_lane_rr` and `time_shop_rr`. Everything about panes is in the pass "paths". The steps `dry_*` have no glass: the same pictures, and nothing slower.
    If it is too much: the rays of `cs_panes` run in rectangles around the panes' boxes, so a pane close to the camera that lies
    askew asks for many pixels in vain. Each piece of a path asks a second time for panes only (`panes_between`). And with panes `cs_mirrors`
