@@ -239,8 +239,9 @@ private:
     bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
     Guides guides_;                    // its images exist while Ray Reconstruction is used
     int reflections_ = 1;              // ReflectionGuide: what it is told about how mirrored things move
-    // Their own movement is only asked for where there is some.
-    ReflectionGuide reflection_guide() const { return static_cast<ReflectionGuide>(moves() ? reflections_ : std::min(reflections_, 1)); }
+    bool moved_ = false;               // something has, in this frame
+    // While everything rests the distance is all it needs, and stays what it gets.
+    ReflectionGuide reflection_guide() const { return static_cast<ReflectionGuide>(moved_ ? reflections_ : std::min(reflections_, 1)); }
     Upscaling asked_;                  // what the images were made for
     bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
@@ -835,7 +836,8 @@ bool ModelScene::move_things(const SceneFrame& frame)
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
     moving_step(moving_, clock_, since_cut_ == 0, break_);
     moving_draws(moving_, model_.draws, break_);
-    if (moving_.version != version) {
+    moved_ = moving_.version != version;
+    if (moved_) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
         if (path_tracing() && !fresh_paths() && since_cut_ > 0 && !told_about_clock_) {
             log_warn("things move, so the reference starts again in every frame; --set time=<seconds> stops the clock");
