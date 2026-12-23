@@ -218,6 +218,7 @@ public:
     CpuDenoiser::Kept kept() { return denoiser_.kept(); }
     const Renderer* perfect = nullptr;      // TRIAL: knows the share
     bool split_talk = false;
+    bool split_robust = false;
     int split_follow = -1;                  // TRIAL: this many more passes for the way of a shadow
     glm::vec3 normal_at(size_t i) const
     {
@@ -409,6 +410,24 @@ private:
                     ++n, some += a > 0, sum += a, square += a * a, lost_sum += b, lost_square += b * b, cross += a * b;
                 }
             }
+            std::vector<glm::vec3> ways;
+            double moved = 0, not_moved = 0;
+            for (int y = 8; y < 40; ++y) {
+                for (int x = 28; x < 92; ++x) {
+                    const size_t i = size_t(y) * extent_.width + size_t(x);
+                    const float cx = lost_diffuse.pixels[i].a, cy = lost_specular.pixels[i].a, b = lost_diffuse.pixels[i].g;
+                    if (b > 0) ((cx != 0 || cy != 0) ? moved : not_moved) += b;
+                    if (b > 0 && (cx != 0 || cy != 0)) ways.push_back({cx, cy, b});
+                }
+            }
+            std::sort(ways.begin(), ways.end(), [](glm::vec3 a, glm::vec3 b) { return a.x < b.x; });
+            if (!ways.empty()) {
+                std::printf("ways across, per tenth of the rays:");
+                for (size_t k = 0; k < 10; ++k) std::printf(" %.1f", ways[(2 * k + 1) * ways.size() / 20].x);
+                glm::vec3 mean(0);
+                for (const glm::vec3& v : ways) mean += glm::vec3(v.x, v.y, 1) * glm::vec3(v.z);
+                std::printf("; mean %.2f %.2f; %.0f %% of the lost light has a way\n", mean.x / mean.z, mean.y / mean.z, 100 * moved / (moved + not_moved));
+            }
             const double share = lost_sum / sum, scatter = (lost_square - 2 * share * cross + share * share * square) / (sum * sum);
             std::printf("wall: %.0f %% bring light, spread %.1f times the mean, %.3f taken away, uncertain by %.4f in %.0f pixels: as good as %.0f yes or no\n", 100 * some / n,
                         std::sqrt(square * n / (sum * sum) - 1), share, std::sqrt(scatter), n, share * (1 - share) / scatter);
@@ -441,7 +460,11 @@ private:
             // The memory goes with the shadow: each blocked ray knows how far its shadow has come.
             CpuImage way(extent_), unused[2] = {way, way};
             for (size_t i = 0; i < way.pixels.size(); ++i) {
-                const float w = level(gone.pixels[i]) * (lost_diffuse.pixels[i].a != 0 || lost_specular.pixels[i].a != 0 ? 1.0f : 0.0f);
+                float w = level(gone.pixels[i]) * (lost_diffuse.pixels[i].a != 0 || lost_specular.pixels[i].a != 0 ? 1.0f : 0.0f);
+                if (split_robust) {     // few bright rays and few long ways must not decide for all
+                    const float usual = k.spread->pixels[i].w + k.quick->pixels[i].w, way_length = glm::length(glm::vec2(lost_diffuse.pixels[i].a, lost_specular.pixels[i].a));
+                    w = std::min(w, usual) / (1 + way_length);
+                }
                 way.pixels[i] = {w * lost_diffuse.pixels[i].a, w * lost_specular.pixels[i].a, w, 0};
             }
             const int w = int(extent_.width), h = int(extent_.height);
@@ -961,7 +984,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"lag", 0.0f}, {"lag_mode", 0.0f}, {"lag_tile", 3.0f}, {"lag_passes", 3.0f}, {"lag_most", 2.0f}, {"lag_frames", 4.0f}, {"lag_bright", 1000000.0f}, {"lag_together", 0.0f}, {"lag_trend", 0.0f}, {"lag_perfect", 0.0f}, {"lag_map", 0.0f}, {"lag_follow", -1.0f}, {"lag_from", 1.0f}, {"lag_to", 3.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
+        {"lag", 0.0f}, {"lag_mode", 0.0f}, {"lag_tile", 3.0f}, {"lag_passes", 3.0f}, {"lag_most", 2.0f}, {"lag_frames", 4.0f}, {"lag_bright", 1000000.0f}, {"lag_together", 0.0f}, {"lag_trend", 0.0f}, {"lag_perfect", 0.0f}, {"lag_map", 0.0f}, {"lag_follow", -1.0f}, {"lag_robust", 0.0f}, {"lag_from", 1.0f}, {"lag_to", 3.0f}, {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -1070,8 +1093,9 @@ int main(int argc, char** argv)
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;
     renderer.split_follow = static_cast<int>(set["lag_follow"]);
+    renderer.split_robust = set["lag_robust"] != 0;
     if (noisy > 0) other = std::make_unique<Renderer>(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light);
-    if (other) other->split_follow = renderer.split_follow;
+    if (other) other->split_follow = renderer.split_follow, other->split_robust = renderer.split_robust;
     Noise noise;
     std::unique_ptr<Renderer> still;
     Settings still_settings = settings;
