@@ -173,9 +173,9 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
 }
 
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                 float t_min, float t_max, out bool gave_up, uint kinds = kEverything)
+                                 float t_min, float t_max, out bool gave_up)
 {
-    return search(data, origin, direction, t_min, t_max, false, false, gave_up, kinds);
+    return search(data, origin, direction, t_min, t_max, false, false, gave_up);
 }
 
 public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,

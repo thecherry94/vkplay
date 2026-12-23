@@ -61,12 +61,14 @@ struct Push {
 static const int kTile = 4;     // kShadowTile in base/moving_shadows.h
 static const float kMost = 65000;
 static const float kUnseen = 0.002;     // half a step of the 255 on a screen
+static const float kCloseBy = 0.25, kLittle = 0.05;     // metres, and what such a place counts that is not alike
 
 // Deliberate mistakes (--set break=N).
 static const uint kShadowStays = 220,       // the memory of a shadow does not follow it
                   kCameraForgotten = 221,   // nor the camera
                   kNoEvenEdges = 222,       // edges are left to the finished picture
-                  kBlackStaysLit = 224;     // where no light was found, none can be taken away. 223: realtime_frame.slang
+                  kBlackStaysLit = 224,     // where no light was found, none can be taken away. 223: realtime_frame.slang
+                  kOnlyAlike = 225;         // what is close by does not count
 
 float brightness(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 int2 tiles(ShadowFrame* f) { return (int2(f->view.size.xy) + kTile - 1) / kTile; }
@@ -84,11 +86,15 @@ float3 point_of(int2 tile, float4 guide, ViewRays view)
 
 // book-begin: alike
 // Do two places lie in one plane, and face the same way? point: relative to the
-// camera, as `other`.
+// camera, as `other`. What is close by counts a little in any case: among bottles
+// and leaves nothing lies in one plane, and in every frame, as the camera is
+// shaken, a tile shows another of them. Each alone would be nothing but noise.
 float alike(float3 point, float3 plane, float3 other, float3 other_plane)
 {
-    const float off = abs(dot(plane, other - point)) / (0.01 * length(point));
-    return exp(-off - 20 * (1 - saturate(dot(plane, other_plane))));
+    const float3 way = other - point;
+    const float off = abs(dot(plane, way)) / (0.01 * length(point));
+    const float close_by = (push.frame->options.z == kOnlyAlike ? 0 : kLittle) * exp(-dot(way, way) / (kCloseBy * kCloseBy));
+    return max(exp(-off - 20 * (1 - saturate(dot(plane, other_plane)))), close_by);
 }
 // book-end: alike
 
@@ -127,10 +133,13 @@ void cs_shadow_tiles(uint3 id : SV_DispatchThreadID)
         for (int i = 0; i < 16; ++i) {
             if (ahead[i] == 0) continue;
             const int3 at = int3(tile * kTile + int2(i % 4, i / 4), 0);
-            const float weight = alike(point, plane, view_ray(uint2(at.xy), f->view) * ahead[i], geometric_normal_at(uint2(at.xy))) / 16;
+            // Within a tile the plane alone is asked: to read 16 normals took a tenth of all these passes' time.
+            const float weight = alike(point, plane, view_ray(uint2(at.xy), f->view) * ahead[i], plane) / 16;
             if (weight < 0.01 / 16) continue;
-            const float3 here = lost_light.Load(at).rgb, way = shadow_way.Load(at).xyz;
             whole += weight * whole_light.Load(at).rgb;
+            const float3 here = lost_light.Load(at).rgb;
+            if (!any(here > 0)) continue;               // mostly so
+            const float3 way = shadow_way.Load(at).xyz;
             lost += weight * here;
             ways += (way.z > 0 ? weight * brightness(here) : 0) * float4(way, 1);
         }
@@ -242,7 +251,7 @@ Past past_at(ShadowFrame* f, float2 place, float3 point, float3 plane)
         past.frames += weight * whole.a;
         total += weight;
     }
-    if (total < 0.05) return {};
+    if (total < 0.1 * kLittle) return {};
     past.lost /= total;
     past.whole /= total;
     past.frames /= total;

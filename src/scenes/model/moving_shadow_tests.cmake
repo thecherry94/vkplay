@@ -20,11 +20,11 @@ endfunction()
 
 # book-begin: tests
 # Somebody walks past the front of the bar. How much of the change of the last 15
-# frames is missing in the picture? 38 % with this, 54 % without, and 52 % if the
+# frames is missing in the picture? 35 % with this, 54 % without, and 49 % if the
 # memory of the shadow does not follow it (220).
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(shadow_at_bar --fov 16.4 --size 160x90 ${walker_night} --set sun_strength=0 --set exposure=1.3)
-    set(in_time ${walker} 0.75,1.45,0.2,48,-15 ${shadow_at_bar} --frames 46 --set from=7 --late 16 --late-at-most 45)
+    set(in_time ${walker} 0.75,1.45,0.2,48,-15 ${shadow_at_bar} --frames 46 --set from=7 --late 16 --late-at-most 42)
     moving_shadow_on_cpu(in_time "in time" ${in_time} --set moving_shadows=1)
     moving_shadow_on_cpu(off_is_late LATE ${in_time} --set moving_shadows=0)
     moving_shadow_on_cpu(break_220 LATE ${in_time} --set moving_shadows=1 --set break=220)
@@ -79,6 +79,22 @@ vkplay_run_test(moving_shadows_gpu_switched CODE 0 ARGS --model ${walker} --vali
     --screenshot ${TEST_OUT}/moving_shadows_gpu_switched.png)
 set_tests_properties(moving_shadows_gpu_still_0 moving_shadows_gpu_still_1 moving_shadows_gpu_switched PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 set_property(TEST moving_shadows_gpu_switched APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
+
+# Among bottles and stools hardly two tiles lie in one plane, and the camera is
+# shaken for the upscaler: the share must be calm there all the same. Against a mean
+# of 64 frames; 225: what is close by does not count.
+function(bottles_on_gpu name)
+    vkplay_run_test(moving_shadows_gpu_bottles_${name} CODE 0 ARGS --model ${walker} ${walker_night} --camera 0.75,1.45,0.2,48,-14 --size 640x360
+        --frames 80 --set sun_strength=0 --set exposure=1.3 --set renderer=2 --set upscaler=1 --set scale=0.667 --set animate=0 --set time=7
+        --set moving_shadows=1 --set view=18 ${ARGN} --screenshot ${TEST_OUT}/moving_shadows_gpu_bottles_${name}.pfm)
+    set_tests_properties(moving_shadows_gpu_bottles_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 300 FIXTURES_SETUP moving_shadows_bottles)
+endfunction()
+bottles_on_gpu(calm --set moving_frames=64 --set seed=2)
+bottles_on_gpu(right)
+bottles_on_gpu(break_225 --set break=225)
+add_test(NAME moving_shadows_gpu_bottles_are_calm COMMAND compare_light ${TEST_OUT}/moving_shadows_gpu_bottles_right.pfm
+    ${TEST_OUT}/moving_shadows_gpu_bottles_calm.pfm --better-than ${TEST_OUT}/moving_shadows_gpu_bottles_break_225.pfm 0.8)
+set_tests_properties(moving_shadows_gpu_bottles_are_calm PROPERTIES FIXTURES_REQUIRED moving_shadows_bottles)
 
 # Only the front of the bar can be seen, while somebody's shadow glides over it.
 # How many frames is its light late? 220: the memory does not follow the shadow.

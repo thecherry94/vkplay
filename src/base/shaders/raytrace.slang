@@ -114,12 +114,12 @@ public bool ray_blocked_checked(RaytracingAccelerationStructure scene, SceneRef 
 // The nearest hit between t_min and t_max. gave_up: MAX_CANDIDATES was
 // reached, and the answer is "nothing found".
 public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                                 float t_min, float t_max, out bool gave_up, uint kinds = kEverything)
+                                 float t_min, float t_max, out bool gave_up)
 {
     gave_up = false;
     Hit hit = {};
     RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, kinds, make_ray(origin, direction, t_min, t_max));
+    q.TraceRayInline(scene, RAY_FLAG_NONE, 0xff, make_ray(origin, direction, t_min, t_max));
     // Only masked parts stop here to ask; opaque ones are settled by the hardware.
     uint candidates = 0;
     while (q.Proceed()) {
