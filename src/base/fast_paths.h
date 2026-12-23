@@ -33,10 +33,11 @@ enum FastFeature : uint32_t {
     kOneLaterRay = 32,       // sun, sky and lamp share one ray, at the surfaces after the visible one
     kOneVisibleRay = 64,     // sky and lamp share one, at the visible one and at what is seen in a mirror
     kSmallGroups = 128,      // the shader runs in groups of 32 threads instead of 64
-    kAllFast = 255,          // 256 is kLampsInShader in pathtracer.h
+    kOneLamp = 65536,        // surfaces after the visible one take their one candidate among the lamps unweighed
+    kAllFast = 255 | kOneLamp,   // 256 is kLampsInShader in pathtracer.h
     // What `fast` stands for in the path tracer that adds up samples: there
     // roulette costs more in noise than it saves.
-    kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay),
+    kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp),
     // Nobody's choice: kCompactHits needs it when something in the scene
     // moves. A bit of its own, so that still scenes keep their shader as it is.
     kMovingHits = 1024,
@@ -45,10 +46,10 @@ enum FastFeature : uint32_t {
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And realtime_paths.slang. The other path tracers have nothing to share.
-constexpr uint32_t kFastInRealtime = (kFastInShader & ~kSmallGroups) | kOneLaterRay | kOneVisibleRay;
+constexpr uint32_t kFastInRealtime = (kFastInShader & ~kSmallGroups) | kOneLaterRay | kOneVisibleRay | kOneLamp;
 // What `fast` stands for there, judged by films (tools/films): behind a filter
 // a little more noise is hardly seen, and time counts.
-constexpr uint32_t kFastRealtime = (kFast & ~kSmallGroups) | kEarlyRoulette | kOneLaterRay | kOneVisibleRay;
+constexpr uint32_t kFastRealtime = (kFast & ~kSmallGroups) | kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp;
 
 struct FastSwitch {
     FastFeature feature;
@@ -64,6 +65,7 @@ constexpr FastSwitch kFastSwitches[] = {
     {kSmallGroups, "fast_groups", "groups of 32 threads"},
     {kOneLaterRay, "fast_later_ray", "one ray to all lights after a bounce"},
     {kOneVisibleRay, "fast_visible_ray", "one ray to sky and lamps"},
+    {kOneLamp, "fast_one_lamp", "one lamp unweighed after a bounce"},
 };
 // book-end: features
 

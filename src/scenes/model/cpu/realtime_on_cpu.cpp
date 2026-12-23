@@ -287,6 +287,7 @@ private:
         if (scene_.lights.count == 0) s.light_candidates = s.later_candidates = 0;
         s = realtime_settings_checked(s, extent_);
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
+        if (s.later_candidates != 1) s.features &= ~uint32_t{kOneLamp};
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
         frame_ = {

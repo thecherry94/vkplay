@@ -46,7 +46,7 @@ static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_path
 // Must match FastFeature in fast_paths.h. Fixed when the pipeline is created;
 // only a test on the CPU asks at run time.
 static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneLaterRay = 32, kOneVisibleRay = 64,
-                  kMovingHits = 1024, kDeformingHits = 2048, kMirrorsMove = 4096;
+                  kMovingHits = 1024, kDeformingHits = 2048, kMirrorsMove = 4096, kOneLamp = 65536;
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
@@ -167,11 +167,14 @@ LightListRef lamps_for(RealtimeFrame* f, bool visible)
 // part apart. The path that leaves the same surface brings the other half.
 // scattered: that path was sent out by scattered_sample, because what the
 // surface mirrors is somebody else's business.
-ChosenLight lamp_from(RealtimeFrame* f, LightListRef lamps, PathSurface p, float3 v, float3 origin, bool scattered, inout Random random)
+// only_one: among `lamps` there is one candidate, and the compiler knows it.
+ChosenLight lamp_from(RealtimeFrame* f, LightListRef lamps, PathSurface p, float3 v, float3 origin, bool scattered, bool only_one, inout Random random)
 {
     const uint mistake = f->paths.options.z;
     if (scattered) p.surface.roughness = 1;     // a lamp that is mirrored should not be preferred
-    ChosenLight chosen = choose_light(lamps, f->paths.scene, p, v, origin, mistake, random);
+    ChosenLight chosen;
+    if (only_one) chosen = one_light(lamps, f->paths.scene, p, v, origin, mistake, random);
+    else chosen = choose_light(lamps, f->paths.scene, p, v, origin, mistake, random);
     if (any(chosen.light > 0) && mistake != kNoLampWeight) {
         const float other = scattered ? scattered_pdf(p.surface, chosen.direction) : brdf_pdf(p.surface, v, chosen.direction);
         chosen.light *= mis_weight(chosen.claim, other);
@@ -189,7 +192,7 @@ void add_lamp(RealtimeFrame* f, Surface s, float3 position, float3 geometric_nor
 {
     if (!has(f, kLampsInShader) || f->paths.lights.candidates == 0) return;
     const PathSurface here = {s, position, geometric_normal, float3(0)};
-    const ChosenLight lamp = lamp_from(f, lamps_for(f, true), here, v, origin, scattered, random);
+    const ChosenLight lamp = lamp_from(f, lamps_for(f, true), here, v, origin, scattered, false, random);
     if (!any(lamp.light > 0)) return;
     promise(f, lights, origin, lamp.ray, 1, (brdf_diffuse(s, v, lamp.direction) + brdf_multiple(s, v, lamp.direction)) * lamp.light,
             brdf_specular(s, v, lamp.direction) * lamp.light, random, gave_up);
@@ -243,7 +246,7 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         Lights lights = no_light_yet(has(f, kOneLaterRay));
         light_at(f, p, v, origin, lights, random, gave_up);
         if (has(f, kLampsInShader) && lamps.candidates > 0) {
-            const ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, random);
+            const ChosenLight lamp = lamp_from(f, lamps, p, v, origin, false, has(f, kOneLamp), random);
             if (any(lamp.light > 0)) promise(f, lights, origin, lamp.ray, 1, brdf(p.surface, v, lamp.direction) * lamp.light, 0, random, gave_up);
         }
         settle(f, lights, origin, gave_up);

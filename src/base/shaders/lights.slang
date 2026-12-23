@@ -63,7 +63,7 @@ static const float BEHIND = 0.05;
 // Deliberate mistakes (--set break=N) of this file and of those who use it.
 // Wrong arithmetic only, as in pathtrace.slang.
 public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83,
-                         kRegionUnpaid = 141;
+                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281;
 
 // book-begin: solid-angle
 // From "per square metre of the lamp" to "per solid angle seen from here", in
@@ -216,6 +216,32 @@ public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake,
     return p;
 }
 
+// book-begin: candidate
+// Such a point as a surface at `origin` sees it: what it takes to choose it.
+struct Candidate {
+    LampPoint at;
+    float3 direction, ray;      // as in ChosenLight
+    float cosine;               // at the surface
+    float side;                 // see lamp_side
+    float pdf;                  // the chance to be drawn, per solid angle; 0: nothing comes from there
+};
+Candidate draw_candidate(LightListRef list, PathSurface p, float3 v, float3 origin, uint mistake, inout Random random)
+{
+    Candidate c = {};
+    c.at = lamp_point_near(list, origin, mistake, random);
+    const float3 to_light = c.at.position - origin;
+    c.direction = normalize(to_light);
+    c.cosine = dot(p.surface.n, c.direction);
+    // Closer to the surface than kMinCosine, brdf() gives nothing.
+    if (!(c.cosine > kMinCosine && dot(p.surface.n, v) > kMinCosine && dot(p.geometric_normal, c.direction) > 0)) return c;
+    c.pdf = per_solid_angle(c.at.density, to_light, c.at.normal, mistake);
+    const bool ahead = dot(c.at.normal, to_light) < 0;      // the lamp faces us, going by the order of its corners
+    c.side = lamp_side(c.at.lamp, ahead);
+    c.ray = to_light + c.at.normal * ((ahead ? 1 : -1) * leaving_offset(c.at.position, origin));
+    return c;
+}
+// book-end: candidate
+
 // book-begin: choose
 // Looks at `candidates` points on lamps, drawn from the table, and keeps one:
 // each as likely as the light it would bring if nothing were in the way. What
@@ -226,45 +252,40 @@ public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake,
 public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p, float3 v, float3 origin, uint mistake,
                                 inout Random random)
 {
-    ChosenLight chosen = {};
-    LightTriangle lamp = {};
-    float2 where = 0;
-    float sum = 0, chosen_target = 1;
+    Candidate best = {};
+    float sum = 0, best_target = 1;
     const uint candidates = tries(list);
     for (uint i = 0; i < candidates; ++i) {
-        float factor;
-        const LightTriangle t = list.lights[draw_lamp(list, origin, random, factor)];
-        if (mistake == kRegionUnpaid) factor = 1;
-        // Anywhere on it: a point of the parallelogram, folded over the diagonal.
-        float2 bary = float2(random_next(random), random_next(random));
-        if (bary.x + bary.y > 1) bary = 1 - bary;
+        const Candidate c = draw_candidate(list, p, v, origin, mistake, random);
         const float keep = random_next(random);
-
-        const float3 normal = normalize(cross(t.edge1, t.edge2));
-        const float3 point = t.corner + bary.x * t.edge1 + bary.y * t.edge2, to_light = point - origin;
-        const float3 l = normalize(to_light);
-        const float cosine = dot(p.surface.n, l);
-        const float pdf = per_solid_angle(claimed_density(list, t, mistake) * factor, to_light, normal, mistake);
-        if (!(pdf > 0 && cosine > 0 && dot(p.geometric_normal, l) > 0)) continue;
-        const bool ahead = dot(normal, to_light) < 0;      // it faces us, going by the order of its corners
-        const bool front = ahead != ((t.flags & kLightMirrored) != 0);
-        const float target = dot(brdf(p.surface, v, l) * t.light, float3(0.2126, 0.7152, 0.0722)) * cosine *
-                             (!front && (t.flags & kOneSided) != 0 ? BEHIND : 1);
+        if (!(c.pdf > 0)) continue;
+        const float target = dot(brdf(p.surface, v, c.direction) * c.at.lamp.light, float3(0.2126, 0.7152, 0.0722)) * c.cosine * c.side;
         if (!(target > 0)) continue;
 
-        const float weight = target / pdf;
+        const float weight = target / c.pdf;
         sum += weight;
         if (keep * sum >= weight) continue;
-        lamp = t;
-        where = bary;
-        chosen_target = target;
-        chosen.direction = l;
-        chosen.claim = candidates * pdf;
-        chosen.ray = to_light + normal * ((ahead ? 1 : -1) * leaving_offset(point, origin));
+        best = c;
+        best_target = target;
     }
-    if (!(sum > 0)) return chosen;
+    if (!(sum > 0)) return {};
     const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
-    chosen.light = light_at(scene, lamp, where) * (dot(p.surface.n, chosen.direction) * sum / (share * chosen_target));
-    return chosen;
+    return {best.direction, best.ray, light_from(scene, best.at) * (best.cosine * sum / (share * best_target)), candidates * best.pdf};
 }
 // book-end: choose
+
+// book-begin: one-light
+// choose_light for one candidate. With nothing to choose from, sum is
+// target / pdf, and the target is divided by itself: so it need not be known.
+// That spares the material's formula, and at the place where a path has most
+// to remember. The number that would choose is drawn all the same: those after
+// it stay what they were, and so does the picture, but for rounding.
+public ChosenLight one_light(LightListRef list, SceneRef scene, PathSurface p, float3 v, float3 origin, uint mistake,
+                             inout Random random)
+{
+    const Candidate c = draw_candidate(list, p, v, origin, mistake, random);
+    if (mistake != kOneNumberLess) random_next(random);
+    if (!(c.pdf > 0)) return {};
+    return {c.direction, c.ray, light_from(scene, c.at) * (c.cosine / (mistake == kOneUnpaid ? 1 : c.pdf)), c.pdf};
+}
+// book-end: one-light
