@@ -34,7 +34,7 @@ set_tests_properties(steam_on_cpu PROPERTIES TIMEOUT 200)
 add_executable(test_rain ../test_rain.cpp)
 target_link_libraries(test_rain PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_rain ${fog_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
-vkplay_shader_on_cpu(test_rain ${fog_dir}/rain.slang cs_rain_light cs_rain)
+vkplay_shader_on_cpu(test_rain ${fog_dir}/rain.slang cs_rain_light cs_rain_rows cs_rain)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/rain_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME rain_on_cpu COMMAND test_rain)

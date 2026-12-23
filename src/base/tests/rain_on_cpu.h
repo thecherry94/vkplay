@@ -7,13 +7,16 @@
 #include "base/tests/cpu_shader.h"
 #include "base/tests/denoiser_on_cpu.h"   // CpuGBuffer
 
+#include <bit>
+
 extern "C" void cs_rain_light(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_rain_rows(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_rain(CpuGroups* groups, void* entry_parameters, void* globals);
 
 class CpuRain {
 public:
     // world: what the stand-in for raytrace.slang follows its rays through.
-    CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)) {}
+    CpuRain(RainMap map, const void* world) : map_(std::move(map)), grid_(rain_grid(map_)), world_(world), cells_(kMaxRainCells, glm::vec4(777)), rows_(size_t{kRainDirections} * kRainRows, glm::vec4(777)) {}
 
     RainData data(float amount, double clock, uint32_t mistake) const
     {
@@ -25,6 +28,7 @@ public:
         uint32_t turns = 0;
         RainFrame data = rain_frame(grid_, rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns);
         data.stored = reinterpret_cast<VkDeviceAddress>(cells_.data());
+        data.rows = reinterpret_cast<VkDeviceAddress>(rows_.data());
         if (data.options.x == 0) std::fill(cells_.begin(), cells_.end(), glm::vec4(0));
         const RainFrame* push = &data;
         struct {
@@ -36,16 +40,20 @@ public:
         } globals = {&push, &gbuffer.depth, &picture, nullptr, CpuGBufferImages(gbuffer), world_};
         CpuGroups cells = {{0, 0, 0}, {(turns + 63) / 64, 1, 1}};
         cs_rain_light(&cells, nullptr, &globals);
+        CpuGroups directions = {{0, 0, 0}, {kRainDirections / 64, 1, 1}};
+        cs_rain_rows(&directions, nullptr, &globals);
         cpu_dispatch(cs_rain, {picture.width, picture.height}, [&](const auto& go) { go(&globals); });
         picture.store();
     }
     const RainMap& map() const { return map_; }
+    // How many rows of drops are kept for a direction.
+    uint32_t rows_in(uint32_t direction) const { return std::bit_cast<uint32_t>(rows_[size_t{direction} * kRainRows].w); }
     const RainGrid& grid() const { return grid_; }
 
 private:
     RainMap map_;
     RainGrid grid_;
     const void* world_;
-    std::vector<glm::vec4> cells_;
+    std::vector<glm::vec4> cells_, rows_;
     RainPast past_;
 };

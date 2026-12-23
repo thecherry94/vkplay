@@ -3,9 +3,14 @@
 //   cs_rain_light  the light in the air, for a coarse grid of cells in the world.
 //                  Drops scatter it evenly, so it does not depend on the camera,
 //                  and a mean over many frames has nothing to forget.
+//   cs_rain_rows   which drops one may meet in each direction of the compass.
+//                  They fall in rows, one row for each square of the ground,
+//                  and which rows a line of sight passes does not depend on how
+//                  high it looks. So this is found out once for all pixels
+//                  above each other.
 //   cs_rain        for every pixel of the output the drops its line of sight
 //                  passes. No particles and no memory: where a drop is follows
-//                  from the square of the ground it falls on and from the clock.
+//                  from its square and from the clock.
 import air_light;
 import environment;
 import gbuffer;
@@ -16,6 +21,12 @@ import random;
 import raytrace;
 import scene_data;
 
+// A row of falling drops that passes close to a direction.
+struct Row {
+    float2 line;                // where it falls, from the camera, in metres along x and z
+    int square;                 // x: lower 16 bits, z: upper 16
+    uint count;                 // in the first of a direction: how many there are
+};
 // Must match RainFrame in base/rain.h.
 struct RainFrame {
     ViewRays view;              // at output size
@@ -28,6 +39,8 @@ struct RainFrame {
     EnvironmentRef environment;
     LightListRef lights;
     Rain rain;
+    Row* rows;                  // MOST_SQUARES for each direction, the closest first
+    uint2 unused;
 };
 struct Push {
     RainFrame* frame;
@@ -47,7 +60,8 @@ static const float STREAK = 0.22;       // how far a drop falls while the pictur
 static const float DROP = 0.003;       // how wide it is
 static const float FROM = 0.4, TO = 12; // how close and how far one sees single drops,
 static const float CLEAR = 1.5;         // and from where on as clearly as they are: closer ones would be out of focus
-static const uint MOST_SQUARES = 60;    // on a line of sight: TO / SQUARE * sqrt(2), and some more
+static const uint MOST_SQUARES = 60;    // on a line of sight: TO / SQUARE * sqrt(2), and some more; kRainRows
+static const uint DIRECTIONS = 4096;    // of the compass, kRainDirections
 static const float HIDES = 0.8;        // of what is behind, in the middle of a streak wider than a pixel
 static const float SHINES = 3;           // a drop is a lens: it shows lamps brighter than an even scatterer would
 static const float2 LEANS = float2(0.045, -0.02);   // with the wind: metres per metre of height
@@ -102,73 +116,55 @@ float3 light_at(RainFrame* f, float3 at)
 }
 // book-end: rain-light
 
-// book-begin: streak
-// The drops of one square. They fall one after the other along a line that
-// leans with the wind. `o` and `d`: the line of sight as if upright rain were
-// seen, by leaning the whole world the other way. How much of the pixel the
-// drop hides that is there now, and at what distance; 0: none.
-float streak(RainFrame* f, int2 square, float3 o, float3 d, float pixel, float seen, out float distance)
+// Rain that leans becomes upright if the whole world leans the other way.
+float2 upright(float3 v) { return v.xz - LEANS * v.y; }
+float pixel_angle(RainFrame* f) { return 2 * length(f->view.down.xyz) / float(f->view.size.y); }    // roughly
+
+// book-begin: rain-rows
+// The compass from 0 to 4, by the corners of a square instead of angles: no
+// sines, and the steps are even enough.
+float2 of_compass(float turn)
 {
-    distance = 0;
-    const float3 random = rain_random(square, 0);
-    if (random.z >= f->rain.amount) return 0;
-    const float2 line = (float2(square) + 0.1 + 0.8 * random.xy) * SQUARE;
-
-    // Where the line of sight passes the falling line, both seen from above.
-    distance = dot(line - o.xz, d.xz) / dot(d.xz, d.xz);
-    if (!(distance > FROM && distance < seen)) return 0;
-    const float width = max(pixel * distance, DROP), miss = length(o.xz + distance * d.xz - line);
-    if (miss >= width) return 0;
-
-    // How far along the row of drops that is. A drop thinner than a pixel
-    // hides as much of it as it is wide.
-    const float y = o.y + distance * d.y;
-    const float clock = f->rain.mistake == kRainStands ? 0 : f->rain.clock;
-    const float row = (y + FALLS * clock) / APART + 7 * random.x + 3 * random.y;
-    const float along = frac(row) * (APART / STREAK);
-    if (along >= 1) return 0;
-    if (f->rain.mistake != kThroughRoofs && !open_to_sky(f->rain, float3(line.x + LEANS.x * y, y, line.y + LEANS.y * y))) return 0;
-    const float each = rain_random(square, 1 + (uint(int(floor(row))) & 1023)).x;       // not all drops are alike
-    const float thin = f->rain.mistake == kAlwaysWide ? 1 : DROP / width;
-    const float beyond = distance / TO;
-    return HIDES * thin * (1 - miss / width) * 4 * along * (1 - along) * (0.35 + 0.65 * each) * smoothstep(FROM, CLEAR, distance) *
-           (1 - beyond * beyond);
+    const float side = frac(turn);
+    const uint quarter = uint(turn) & 3;
+    const float2 d = float2(1 - side, side);
+    return normalize(quarter == 0 ? d : quarter == 1 ? float2(-d.y, d.x) : quarter == 2 ? -d : float2(d.y, -d.x));
 }
-// book-end: streak
+float compass(float2 d)
+{
+    const float share = abs(d.y) / (abs(d.x) + abs(d.y));
+    if (d.y >= 0) return d.x > 0 ? share : 2 - share;
+    return d.x < 0 ? 2 + share : 4 - share;
+}
 
-// book-begin: rain-walk
+// From square to square of the ground, as a walker over tiles. (Amanatides
+// and Woo, "A Fast Voxel Traversal Algorithm for Ray Tracing", 1987.)
 [shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_rain(uint3 id : SV_DispatchThreadID)
+[numthreads(64, 1, 1)]
+void cs_rain_rows(uint3 id : SV_DispatchThreadID)
 {
     RainFrame* f = push.frame;
-    const uint2 pixel = id.xy, size = f->view.size.xy, depths = f->options.zw;
-    if (any(pixel >= size)) return;
-    const float3 ray = view_ray(pixel, f->view), origin = f->view.camera.xyz;
-    const float metres = length(ray), stored = stored_depth.Load(int3(int2(pixel * depths / size), 0));
-    const float3 way = ray / metres;
-    const float surface = stored > 0 && f->rain.mistake != kRainThroughWalls ? metres * f->view.camera.w / stored : TO, seen = min(surface, TO);
-    const float wide = 2 * length(f->view.down.xyz) / float(size.y);        // of a pixel, per metre of distance
+    if (id.x >= DIRECTIONS) return;
+    const float2 o = upright(f->view.camera.xyz), d = of_compass((float(id.x) + 0.5) * (4.0 / DIRECTIONS));
+    Row* rows = f->rows + id.x * MOST_SQUARES;
+    // Two neighbouring directions are at most 2 * 4 / DIRECTIONS apart. A drop
+    // is as wide as the widest pixel that may see it, which is the farthest.
+    const float opens = 4.0 / DIRECTIONS, wide = max(pixel_angle(f) * TO, DROP);
 
-    // Rain that leans becomes upright if the world leans the other way.
-    const float3 o = float3(origin.x - LEANS.x * origin.y, origin.y, origin.z - LEANS.y * origin.y);
-    const float3 d = float3(way.x - LEANS.x * way.y, way.y, way.z - LEANS.y * way.y);
-    if (!(dot(d.xz, d.xz) > 1e-8)) return;                                  // straight up or down: no streaks to be seen
-
-    // From square to square of the ground, as a walker over tiles. (Amanatides
-    // and Woo, "A Fast Voxel Traversal Algorithm for Ray Tracing", 1987.)
-    int2 square = int2(floor(o.xz / SQUARE));
-    const int2 onward = int2(d.x < 0 ? -1 : 1, d.z < 0 ? -1 : 1);
-    const float2 speed = max(abs(d.xz), 1e-9), each = SQUARE / speed;
-    float2 next = ((float2(square) + float2(max(onward, 0))) * SQUARE - o.xz) * float2(onward) / speed;
-    float3 light = 0;
-    float through = 1, at = 0;
-    for (uint i = 0; i < MOST_SQUARES && at < seen; ++i) {
-        float distance;
-        const float hides = streak(f, square, o, d, wide, seen, distance);
-        if (hides > 0) {
-            light += through * hides * SHINES * light_at(f, origin + distance * way);
-            through *= 1 - hides;
+    int2 square = int2(floor(o / SQUARE));
+    const int2 onward = int2(d.x < 0 ? -1 : 1, d.y < 0 ? -1 : 1);
+    const float2 speed = max(abs(d), 1e-9), each = SQUARE / speed;
+    float2 next = ((float2(square) + float2(max(onward, 0))) * SQUARE - o) * float2(onward) / speed;
+    float at = 0;
+    uint count = 0;
+    for (uint i = 0; i < MOST_SQUARES && at < TO; ++i) {
+        const float3 random = rain_random(square, 0);
+        const float2 line = (float2(square) + 0.1 + 0.8 * random.xy) * SQUARE - o;
+        const float ahead = dot(line, d), beside = abs(line.x * d.y - line.y * d.x);
+        if (random.z < f->rain.amount && ahead > 0 && beside < wide + opens * ahead) {
+            rows[count].line = line;
+            rows[count].square = (square.x & 0xffff) | (square.y << 16);
+            ++count;
         }
         if (next.x < next.y) {
             at = next.x;
@@ -180,9 +176,73 @@ void cs_rain(uint3 id : SV_DispatchThreadID)
             square.y += onward.y;
         }
     }
+    rows[0].count = count;
+}
+// book-end: rain-rows
+
+// book-begin: streak
+// The drops of one row fall one after the other. How much of the pixel the one
+// hides that is there now, and at what distance; 0: none. `d`: the line of
+// sight seen from above, in rain made upright.
+float streak(RainFrame* f, Row row, float3 origin, float3 way, float2 d, float pixel, float seen, out float distance)
+{
+    distance = dot(row.line, d) / dot(d, d);
+    if (!(distance > FROM && distance < seen)) return 0;
+    const float width = max(pixel * distance, DROP), miss = length(distance * d - row.line);
+    if (miss >= width) return 0;
+
+    // How far along the row that is. A drop thinner than a pixel hides as much
+    // of it as it is wide.
+    const int2 square = int2((row.square << 16) >> 16, row.square >> 16);
+    const float3 random = rain_random(square, 0);
+    const float y = origin.y + distance * way.y;
+    const float clock = f->rain.mistake == kRainStands ? 0 : f->rain.clock;
+    const float place = (y + FALLS * clock) / APART + 7 * random.x + 3 * random.y;
+    const float along = frac(place) * (APART / STREAK);
+    if (along >= 1) return 0;
+    const float2 falls = upright(origin) + row.line + LEANS * y;
+    if (f->rain.mistake != kThroughRoofs && !open_to_sky(f->rain, float3(falls.x, y, falls.y))) return 0;
+    const float each = rain_random(square, 1 + (uint(int(floor(place))) & 1023)).x;       // not all drops are alike
+    const float thin = f->rain.mistake == kAlwaysWide ? 1 : DROP / width;
+    const float beyond = distance / TO;
+    return HIDES * thin * (1 - miss / width) * 4 * along * (1 - along) * (0.35 + 0.65 * each) * smoothstep(FROM, CLEAR, distance) *
+           (1 - beyond * beyond);
+}
+// book-end: streak
+
+// book-begin: rain-mix
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_rain(uint3 id : SV_DispatchThreadID)
+{
+    RainFrame* f = push.frame;
+    const uint2 pixel = id.xy, size = f->view.size.xy, depths = f->options.zw;
+    if (any(pixel >= size)) return;
+    const float3 ray = view_ray(pixel, f->view), origin = f->view.camera.xyz;
+    const float metres = length(ray);
+    const float3 way = ray / metres;
+    const float2 d = upright(way);
+    if (!(dot(d, d) > 1e-8)) return;                                        // straight up or down: no streaks to be seen
+    const float stored = stored_depth.Load(int3(int2(pixel * depths / size), 0));
+    const float surface = stored > 0 && f->rain.mistake != kRainThroughWalls ? metres * f->view.camera.w / stored : TO, seen = min(surface, TO);
+
+    const uint direction = min(uint(compass(d) * (DIRECTIONS / 4)), DIRECTIONS - 1);
+    Row* rows = f->rows + direction * MOST_SQUARES;
+    const uint count = min(rows[0].count, MOST_SQUARES);
+    const float wide = pixel_angle(f);
+    float3 light = 0;
+    float through = 1;
+    for (uint i = 0; i < count; ++i) {
+        float distance;
+        const float hides = streak(f, rows[i], origin, way, d, wide, seen, distance);
+        if (hides > 0) {
+            light += through * hides * SHINES * light_at(f, origin + distance * way);
+            through *= 1 - hides;
+        }
+    }
     if (through == 1) return;
     const float4 lit = hdr[pixel];
     light += lit.rgb * through;
     hdr[pixel] = round_to_half(float4(select(light > 0, min(light, 65000), float3(0)), lit.a));
 }
-// book-end: rain-walk
+// book-end: rain-mix

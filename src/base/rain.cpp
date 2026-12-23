@@ -12,7 +12,7 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && sizeof(RainFrame) == 368);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && sizeof(RainFrame) == 384);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
 
@@ -94,6 +94,7 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
         if (!buffer_create(gpu, sizeof(RainFrame), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, frame)) return false;
     }
     return compute_pipeline_create(gpu, "rain.spv", "cs_rain_light", out.layout, out.shine) &&
+           compute_pipeline_create(gpu, "rain.spv", "cs_rain_rows", out.layout, out.look) &&
            compute_pipeline_create(gpu, "rain.spv", "cs_rain", out.layout, out.fall);
 }
 
@@ -103,10 +104,10 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
     rain.grid = rain_grid(map);
     if (rain.grid.cells.x == 0) return false;
     if (!buffer_create_with_data(gpu, usage, map.heights.data(), map.heights.size() * sizeof(float), rain.heights) ||
-        !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells)) {
+        !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
+        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * kRainRows, usage, false, rain.rows)) {
         log_warn("no memory for the rain, doing without");
-        buffer_destroy(gpu, rain.heights);
-        buffer_destroy(gpu, rain.cells);
+        for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
         return false;
     }
     rain.map = {.corner = map.corner, .per_metre = map.per_metre, .size = map.size};
@@ -118,9 +119,8 @@ bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
 void rain_destroy(Gpu& gpu, RainPass& rain)
 {
     for (GpuBuffer& frame : rain.frames) buffer_destroy(gpu, frame);
-    buffer_destroy(gpu, rain.heights);
-    buffer_destroy(gpu, rain.cells);
-    for (VkPipeline pipeline : {rain.shine, rain.fall}) {
+    for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
+    for (VkPipeline pipeline : {rain.shine, rain.look, rain.fall}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (rain.layout) vkDestroyPipelineLayout(gpu.device, rain.layout, nullptr);
@@ -141,6 +141,7 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     uint32_t turns = 0;
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns);
     data.stored = buffer_address(gpu, pass.cells);
+    data.rows = buffer_address(gpu, pass.rows);
     buffer_write(gpu, pass.frames[slot], &data, sizeof(data));
 
     compute_barrier(cmd);                   // the previous frame's cells, and the picture
@@ -173,6 +174,9 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     gpu_timer_end(timers, cmd, timer);
 
     timer = gpu_timer_begin(timers, cmd, "rain");
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.look);
+    vkCmdDispatch(cmd, kRainDirections / 64, 1, 1);
+    compute_barrier(cmd);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.fall);
     vkCmdDispatch(cmd, (picture.extent.width + 7) / 8, (picture.extent.height + 7) / 8, 1);
     compute_barrier(cmd);

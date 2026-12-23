@@ -6,6 +6,7 @@
 #include "base/tests/rain_on_cpu.h"
 
 #include <algorithm>
+#include <bit>
 #include <limits>
 
 namespace {
@@ -149,6 +150,24 @@ void falls()
     expect(stands > 20 * rms, text("stands still (201): %.4f", stands));
     expect(thick > 20 * rms, text("as bright however thin (202): %.4f", thick));
     expect(walls > 5 * rms, text("seen through walls (203): %.4f", walls));
+
+    // What it costs: for each pixel only the rows close to its direction.
+    for (const uint32_t height : {54u, 360u, 1080u}) {
+        const Shot s = {.world = dark()};
+        const VkExtent2D size = {height * 16 / 9, height};
+        const ViewRays v = view_of(s.pose, size);
+        CpuGBuffer g({8, 8});
+        CpuImage strip({8, 8});
+        CpuRain some(yard(false), &s.world.box);
+        some.draw(g, strip, s.world.scene(), v, s.world.light, 0, some.data(1, 1, 0));
+        double sum = 0;
+        uint32_t most = 0;
+        for (uint32_t i = 0; i < kRainDirections; ++i) {
+            sum += some.rows_in(i);
+            most = std::max(most, some.rows_in(i));
+        }
+        expect(most <= kRainRows && (height < 1000 || sum / kRainDirections < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 60 squares, at most %u", height, sum / kRainDirections, most));
+    }
 
     // Nothing falls: bit for bit the picture without rain.
     Shot none = {.world = dark(), .amount = 0};
