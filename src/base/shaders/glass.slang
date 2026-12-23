@@ -1,6 +1,6 @@
 // Thin glass: a pane whose two faces are so close together that light comes
 // out where it went in, in the same direction. Only arithmetic; finding panes
-// is the business of raytrace.slang. src/base/reference has the same in double
+// is the business of raytrace.slang and pane_sheets.slang. src/base/reference has the same in double
 // precision, from other formulas.
 module glass;
 

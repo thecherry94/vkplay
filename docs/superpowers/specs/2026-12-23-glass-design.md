@@ -1,8 +1,6 @@
 # Glass: thin panes
 
-Status: steps 1 to 5 are built and tested on the CPU, on the branch `glass`. On a GPU validation is clean and the pictures are right; its cost was too high and
-has to be taken again (point 3 below). Nothing is
-merged into `next`. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
+Status: all six steps are built and tested on the CPU and on two cards, on the branch `glass`. **To go on, read "Where this stands" at the end first.** The design is of 2026-12-23. The points marked *code* are where
 the code asked for something else than the first plan.
 
 ## What a pane is
@@ -43,11 +41,15 @@ Exact answers: a floor in the sun under a pane; one tinted pane in white light, 
 - The G-buffer leaves panes out. *Code:* they are **found by a ray** from the eye that sees only panes and ends at the
   G-buffer's depth, not drawn. One search gives the nearest pane and the product of all that light passes, in any order, without
   sorting, and it runs in our tests without a GPU. It is asked only inside the rectangles that the panes' boxes cover on the screen.
+  `cs_find_panes` asks it before everything else, because the paths must know; what the panes mirror (`cs_panes`) is drawn beside the paths.
 - *Code:* **the pane takes the mirror's place** in its pixel (`cs_mirrors`, the images `mirror_*`). Our denoiser already follows such
   pictures by the distance of what is seen in them. It is told of a pane by the sign of a number it
   reads anyway, since all its 32 bindings are taken. All light of the surface behind, diffuse and mirrored, shares the diffuse image there.
 - In the pane: one ray, then glow, sun, and one shared ray for sky and lamp. Light that bounced further is asked for only by chance, with twice the share that the pane mirrors.
 - `seen = passes * behind + mirrors * mirrored`, in `realtime_compose`. Only the nearest pane mirrors.
+- *Code:* light finds panes **by arithmetic**, not by a ray: at most 16 flat pieces (*sheets*), parallelograms or triangles, stand in a uniform buffer
+  (`panes.*`, `pane_sheets.slang`, binding 28). A picture on a pane is looked up as ever. Panes that move take their sheet along; panes that a skin bends have
+  none, and of more than 16 pieces only the largest have one. The log says so once. The eye goes on looking with a ray and sees them all.
 - *Code:* later rays do not follow what panes throw back. For light from everywhere (sky, bounced light) a pane therefore takes only its tint,
   as if it mirrored what is as bright as what it keeps out; sun and lamps lose the exact share. The panes behind the nearest
   one that the eye looks through follow the same rule.
@@ -67,7 +69,8 @@ the lane at 1920x1080, Ray Reconstruction, quality 1: at most 0.4 ms.
 ## Mistakes
 
 190 one face instead of two; 191 the light that passes is not reduced by what is mirrored; 192 no tint; 193 shadow rays stop at panes;
-194 lamps weighed from the pane; 195 mirrored light added without taking it from behind; 196 the mirror picture sticks to the pane; 197 later rays forget panes.
+194 lamps weighed from the pane; 195 mirrored light added without taking it from behind; 196 the mirror picture sticks to the pane; 197 later rays forget panes;
+198 light finds only half of each pane; 199 the sheets of moving panes stay where they were.
 
 ## Steps
 
@@ -86,13 +89,13 @@ Written on 2026-12-23 for whoever goes on, on another machine, without the conve
 | 3 Real-time rays | done, tested on the CPU |
 | 4 What the eye sees, denoiser, guides for Ray Reconstruction | done; denoiser tested on the CPU, the guides ran on a GPU without complaints |
 | 5 The lane | done: shop window, vending machine, three house windows |
-| 6 Measuring on the GPU | right, but 1.7 to 2.0 ms where 0.4 are allowed: point 3 of "What comes next" |
+| 6 Measuring on the GPU | done on an RTX 3080: see *The cost*. On the RTX 2000 Ada the last version has not been measured |
 
-The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6). It ends its *Checking it* with a **GAP**: what is still to be measured.
+The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6).
 
 The tests that need no GPU, in a build folder:
 
-    ctest -R "^(model_features|accel_plan|pane_areas|path_plan)$"                 # loader, structures, rectangles, budget
+    ctest -R "^(model_features|accel_plan|panes|path_plan)$"                      # loader, structures, rectangles and sheets, budget
     ctest -R "^reference_.*(panes|glass)"                                         # exact answers; the double-precision tracer
     ctest -R "^path_cpu_reference_(panes|glass|break_19)"                         # the shader against that
     ctest -R "^glass_cpu_"                                                        # real time
@@ -112,66 +115,28 @@ It takes the models from there, because the lane has changed here. (Seen with th
 structures and the book (`tools/run/suite.py build/release cpu -R ...`), and all fourteen pictures of `same-pictures` are those of `next` 0ab557a, bit for bit.
 Glass that stands in the rain shows what the reference shows.
 
-**What was run before that**, on Windows: 534 of the 697 tests that need no GPU, all passed. Not run: 81 `realtime_cpu_*`, 77 `path_cpu_*` and 5
-`moving_cpu_*` of scenes without glass, whose shaders give the same bits as before. Run them once after merging. Release and debug build; on Linux
-the branch has not been built.
+**What was run**, on Windows before the sheets: 534 of the 697 tests that need no GPU, all passed. On Linux, with the sheets: 282 of 282 that touch
+paths, panes, denoiser, wet surfaces, rain, fog and moving things, before the test for the side of a pane's plane came into the shader; the 23 closest to it
+passed again afterwards, and all fourteen pictures of `same-pictures` are those of `main` a18249f.
+
+### The cost
+
+Limit: 0.4 ms at 1920x1080 on the RTX 2000 Ada, which is about 0.22 on the RTX 3080 (the same paths take it 0.55 of the time). Milliseconds, paths / whole frame:
+
+GAP: the series after `main` was merged.
+
+How it came to this, with the measurements that showed why rays were too expensive although hardly any was sent: *What went wrong* in the chapter.
+In short: the code of a search counts for the registers of a shader even where it never runs; what every ray reads belongs in a uniform buffer; and a branch
+that one ray in ten takes is taken by every group of 32. Whoever adds something to `cs_paths` should first time it behind an `if` that is never true.
 
 ### What comes next, in this order
 
 1. **Merge.** `next` as of 2026-12-23, 11:15, is in this branch: wet surfaces, splashes, Linux. Not in it is `changed-light`, which changes
    `denoiser.*`, `taa*` and `realtime_paths.*` as this does. Never merge the lane's `.gltf` and `.bin` files by hand: take the tools' side of both and
    run `make_night_alley assets/models/night_alley`. All three files belong together.
-2. **The tests on a GPU.** `python tools/measure/glass.py` has run on the RTX 2000 Ada on 2026-12-23: all 20 validation runs clean, no driver events,
-   the pictures right. Once more with the boxes of point 3: all clean again. Then:
-
-       python tools/run/suite.py <build> gpu -R "^(gpu_accel|shader_capabilities)"
-       python tools/run/suite.py <build> gpu -R "^glass_gpu_"
-       python tools/run/suite.py <build> gpu -R "^pathtrace_(panes|panes_metal|glass|glass_night)(_is_right)?$"
-
-   And the old ones for `renderer=2`, `realtime_gpu_*`: the descriptor set has one binding more (24 of at most 32), the push constants 8 bytes more.
-3. **The cost.** The limit is 0.4 ms at 1920x1080. Measured, median of three, with panes / without, in ms:
-
-   | | paths | frame |
-   |---|---|---|
-   | lane, Ray Reconstruction quality 1 | 7.50 / 5.94 | 14.18 / 12.89 |
-   | lane, our denoiser | 8.16 / 6.53 | 12.63 / 11.04 |
-   | shop, Ray Reconstruction | 7.40 / not taken | 14.02 / not taken |
-
-   So 1.3 to 1.6 ms, and not from the panes in the picture (`cs_panes`) but from every later ray: a second search after each hit, and shadow rays that
-   stopped at panes. **Since then** a ray looks for panes only if its way crosses one of at most eight boxes around them (`pane_boxes` in `panes.cpp`,
-   `near_pane` in `realtime_paths.slang`), and shadow rays ask for solid things as ever. On the CPU the lane needs 5.07 rays per pixel, 4.07 without that of the eye;
-   it was 7.45, and is 4.01 without glass. The pictures are the same bit for bit.
-
-   **With the boxes it is no faster, although hardly any ray is asked for** (`tools/measure/glass.py time`, median of three, with panes / without):
-
-   | | paths | frame |
-   |---|---|---|
-   | lane, Ray Reconstruction quality 1 | 7.85 / 5.83 | 14.48 / 12.75 |
-   | lane, our denoiser | 8.46 / 6.48 | 12.87 / 10.97 |
-   | shop, Ray Reconstruction | 7.71 / 5.72 | 14.38 / 12.57 |
-   | shop, our denoiser | 8.02 / 6.15 | 12.33 / 10.43 |
-
-   So it is not the rays. It is the code: `panes_between` with its ray query, the triangle and the material it reads, stands in the shader of every
-   path, and a GPU keeps registers for the largest thing a shader *might* do. Proven by compiling `realtime_paths.slang` without it, place by place
-   (the still lane, Ray Reconstruction quality 1, "paths" in ms, median of three, the picture's own panes still there):
-
-   | the code looks for panes | paths |
-   |---|---|
-   | after each hit and on shadow rays (as it is) | 6.99 |
-   | on shadow rays only (`reaching`) | 6.29 |
-   | after each hit only (`arriving_light`, `look_in_mirror`) | 5.87 |
-   | nowhere: only the eye sees panes | 5.69 |
-   | the same lane without glass | 5.40 |
-
-   **What to do, in this order.** (a) No search in these places at all: the panes of a scene are few, flat and mostly without a texture. Put them into the frame
-   data as parallelograms (corner, two edges, tint, index), as the boxes are now, and intersect the ray with them by arithmetic; a few dot products need
-   no ray query and no material. Panes that are no parallelograms, or have a texture: their mean tint, or the old way in a shader of its own. (b) If that is
-   not enough, move the question out of `cs_paths`: write down the few pixels whose rays cross a box, and ask for those in a pass of its own (`vkCmdDispatchIndirect`, as
-   the rings do). (c) A smaller `panes_between` for light alone, without the nearest hit. The limit stays 0.4 ms, and what the eye sees takes 0.3 of it.
-4. **Look at films** of the lane, with our denoiser and with Ray Reconstruction (`tools/films/films.py`; its `truth` of the lane must be made anew).
-   Ray Reconstruction gets blended albedos, and depth, normals and mirror distance of the surface behind. If mirrored pictures drag or
-   blur in windows, its guide (3.4.8) says what else to try: give it those three from the pane, but then all three.
-5. Fill the GAP in the chapter, and add to `CLAUDE.md` what is proposed below.
+2. **The RTX 2000 Ada:** `python tools/measure/glass.py time --against <checkout without glass>`. All else on a GPU has run on the RTX 3080: GAP: which tests.
+3. **Films against the reference** (`tools/films/films.py judge --scene lane`): its `truth` of the lane has to be made anew, since the lane has windows now.
+   GAP: panes against the reference, standing still and walking past.
 
 ### What the code does not show
 
@@ -180,7 +145,7 @@ the branch has not been built.
   from that sign alone, and marks them in its guide with a roughness of -1, because its 32 bindings are all in use.
 - **`LightSignals::pane` has two meanings.** Alpha above 0: there is a pane. Alpha 0: rgb is the colour that tinted panes give the sun on this surface.
 - **Glass has no field of its own in the stored material.** Wet surfaces took the last 16 bits. A pane is never metal, so `metallic` holds minus its index of refraction.
-  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-198.
+  Whoever reads `metallic` must clamp it, as all three readers do. Shared numbers: feature bit 16384 (wet 8192), instance flag 64 (moves 16, bends 32), mistakes 190-199.
 - **Rain leaves panes dry**, in all renderers: no film of water, no drops, no rings on one that lies flat. What the pane mirrors is wet, and so is what is
   behind it, unless a roof is above. The map of heights takes panes for roofs, so it is dry below one that lies flat, and splashes land on it.
 - **Panes must have `NO_DUPLICATE_ANY_HIT_INVOCATION`** in the structure. The hardware may otherwise report a triangle twice, and a pane
@@ -195,6 +160,12 @@ the branch has not been built.
 
 ### Tried or considered, and dropped
 
+- **A second ray for light**, with or without boxes that say when one is needed: right, and 1.2 ms too slow on the RTX 3080. Sheets give the same
+  pictures, bit for bit.
+- **A list of sheets behind an address, or with a branch per sheet:** 0.17 ms more in the lane. All sheets without a branch *and* a uniform buffer, or neither helps.
+- **A program compiled for the number of sheets:** 0.07 ms slower than a loop that reads it.
+- **Four sheets at once** (matrices, one look into memory for four): no faster than one by one. **As a real function**
+  (`[noinline]`): the paths take twice as long. **Letting the ray that is sent anyway say whether it met a pane**: 0.2 ms slower than asking all sheets.
 - **One mean F for both halves of the light**, as in the first plan: simpler, but wrong by up to 8.4 %.
 - **Drawing panes with the rasterizer:** needs sorting or two passes and another shader for the material, and could not have been tested without a GPU.
   If finding them by rays turns out too slow, this is the way: the depth to test against is there.
@@ -208,7 +179,8 @@ the branch has not been built.
 ### Lines for CLAUDE.md, once this is merged
 
 - Thin glass (`KHR_materials_transmission`): `glass.slang`, `panes.*`. Panes have an instance mask of their own (`kPanes`); rays see them only if they ask.
-  `renderer=0` draws them as plates. `pane_boxes=0`: every ray looks for panes, for comparing. Mistakes 190-198.
+  `renderer=0` draws them as plates. In real time only the eye looks for them with a ray; light asks a list of at most 16 flat pieces (`pane_sheets.slang`).
+  Mistakes 190-199.
 - `python tools/measure/glass.py`: glass on the card, soundness, stills, cost.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit? No GPU needed.
 - Known gaps: the list "What is missing" in the chapter on glass. And in the list of step 2, transmission is no longer among what is "named but not drawn".

@@ -12,6 +12,7 @@ import glass;
 import guides_core;     // mirror_direction
 import material_split;
 import mirrors;
+import pane_sheets;
 import path_surface;
 import pathtrace;       // mis_weight, lamp_weight, broken, add_to; not its bindings
 import pbr;
@@ -40,6 +41,7 @@ struct PathsPush {
 [[vk::binding(18, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_direct;
 [[vk::binding(19, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_came;      // only with kMirrorsMove
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;       // only with kPanesInShader: LightSignals::pane
+[[vk::binding(28, 1)]] ConstantBuffer<PaneSheets> sheets;           // likewise: PaneSheets in base/panes.h
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
 static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
@@ -64,42 +66,11 @@ bool has(RealtimeFrame* f, uint feature)
     }
 }
 
-// book-begin: near-pane
-// Does the way from `origin` to `end` times the ray cross one of the boxes around
-// panes (panes.h)? If not, there is no pane on it, and no ray has to look for one.
-// That is so for most rays, and costs a few multiplications.
-static const uint MOST_PANE_BOXES = 8;      // kMaxPaneBoxes
-bool near_pane(RealtimeFrame* f, float3 origin, float3 ray, float end)
-{
-    // Along a side of a box the ray would never reach it, or be in it for ever:
-    // very late, instead of a division by 0.
-    const float3 once = 1 / select(abs(ray) > 1e-12, ray, float3(1e-12));
-    const uint count = min(uint(f->pane_lo[0].w), MOST_PANE_BOXES);
-    for (uint i = 0; i < count; ++i) {
-        const float3 a = (f->pane_lo[i].xyz - origin) * once, b = (f->pane_hi[i].xyz - origin) * once;
-        const float3 first = min(a, b), last = max(a, b);
-        const float enter = max(max(first.x, first.y), max(first.z, 0)), leave = min(min(last.x, last.y), min(last.z, end));
-        if (enter <= leave * 1.000002) return true;         // rather once too often: `once` is rounded
-    }
-    return false;
-}
-
-// The panes on a way whose end is known.
-PanesSeen panes_on(RealtimeFrame* f, float3 origin, float3 ray, float end, inout uint gave_up)
-{
-    if (near_pane(f, origin, ray, end)) return panes_between(scene_world, f->paths.scene, origin, ray, 0, end, f->paths.options.z, gave_up);
-    PanesSeen none = {};
-    none.passes = 1;
-    none.tints = 1;
-    return none;
-}
-// book-end: near-pane
-
 bool panes_count(RealtimeFrame* f) { return has(f, kPanesInShader) && f->paths.options.z != kLaterForget; }
 
 // The share of light that gets here from `end` times the ray: all or nothing, but for
 // panes on its way, which are asked about only if nothing else is. from_sky:
-// PanesSeen::tints counts. blocked_at: where, as in ray_blocked_checked.
+// PanesPassed::tints counts. blocked_at: where, as in ray_blocked_checked.
 float3 reaching(RealtimeFrame* f, float3 origin, float3 ray, float end, bool from_sky, inout uint gave_up, out float blocked_at)
 {
     bool too_many;
@@ -107,9 +78,9 @@ float3 reaching(RealtimeFrame* f, float3 origin, float3 ray, float end, bool fro
     gave_up += too_many ? 1 : 0;
     if (blocked) return 0;
     if (!panes_count(f)) return 1;
-    const PanesSeen panes = panes_on(f, origin, ray, end, gave_up);
-    if (f->paths.options.z == kPanesBlock && panes.nearest.found) return 0;
-    return from_sky ? panes.tints : panes.passes;
+    const PanesPassed panes = panes_passed(f->paths.scene, sheets, origin, ray, end, f->paths.options.z);
+    if (f->paths.options.z == kPanesBlock && panes.clear < 1) return 0;
+    return from_sky ? panes.tints : panes.tints * panes.clear;
 }
 float3 reaching(RealtimeFrame* f, float3 origin, float3 ray, float end, bool from_sky, inout uint gave_up)
 {
@@ -264,10 +235,10 @@ float3 arriving_light(RealtimeFrame* f, float3 origin, float3 direction, float f
         const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
         gave_up += too_many ? 1 : 0;
         // Panes were not in its way. Now that its end is known, they are looked for.
-        float3 lamp_through = 1;            // light of a lamp is no light from everywhere
+        float lamp_through = 1;             // light of a lamp is no light from everywhere
         if (panes_count(f)) {
-            const PanesSeen panes = panes_on(f, origin, direction, hit.found ? hit.t : 1e9, gave_up);
-            lamp_through = panes.passes / max(panes.tints, 1e-6);
+            const PanesPassed panes = panes_passed(f->paths.scene, sheets, origin, direction, hit.found ? hit.t : 1e9, f->paths.options.z);
+            lamp_through = panes.clear;
             through *= panes.tints;
         }
         if (!hit.found && !too_many) {
@@ -375,7 +346,7 @@ void cs_paths(uint3 id : SV_DispatchThreadID)
     float sun = 0;
     if (any(f->paths.sun_light.rgb > 0) && dot(g.geometric_normal, to_sun) > 0) {
         float blocked_at;
-        if (panes_count(f)) {
+        if (has(f, kPanesInShader)) {
             // There is one number per pixel for how much, and the filter smooths
             // that. The colour of a tinted pane stands where no pane is seen.
             const float3 arrives = reaching(f, origin, to_sun, 1e9, false, gave_up, blocked_at);
@@ -516,7 +487,7 @@ MirrorPicture look_in_mirror(RealtimeFrame* f, float3 origin, float3 direction, 
         m.direct = environment_light(f->paths.environment, direction) * f->paths.sun_light.w;
     }
     if (panes_count(f)) {
-        const float3 tints = panes_on(f, origin, direction, hit.found ? hit.t : 1e9, gave_up).tints;
+        const float3 tints = panes_passed(f->paths.scene, sheets, origin, direction, hit.found ? hit.t : 1e9, f->paths.options.z).tints;
         m.direct *= tints;
         m.light *= tints;
     }
@@ -556,7 +527,7 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
     const uint2 pixel = uint2(id.x, id.y + band.first_row);
     if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
 
-    if (behind_pane(f, pixel)) return;      // cs_panes has been here
+    if (behind_pane(f, pixel)) return;      // the business of cs_panes
     const GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || f->paths.limits.w == 0 || !is_mirror(g.surface)) {
         mirror_place[pixel] = 0;
@@ -579,24 +550,55 @@ void cs_mirrors(uint3 id : SV_DispatchThreadID)
 // from the eye that sees nothing but panes looks for them in front of that. The
 // nearest is a mirror like any other, and as its picture is handed over in the
 // same way, the filter follows it by the distance of what is seen in it. The
-// others only take their share of the light behind them. Runs before cs_paths and
-// cs_mirrors, which leave these pixels' mirror alone, and only where the boxes
-// around panes are on the screen.
+// others only take their share of the light behind them. Both shaders run only
+// where the boxes around panes are on the screen.
+bool in_area(uint3 id, out uint2 pixel)
+{
+    pixel = id.xy + uint2(band.first_column, band.first_row);
+    return all(pixel < band.frame->paths.view.size.xy) && id.x < band.column_count && id.y < band.row_count;
+}
+PanesSeen seen_by_eye(RealtimeFrame* f, uint2 pixel, float3 ahead, GSurface g, inout uint gave_up)
+{
+    const ViewRays view = f->paths.view;
+    const float behind = g.exists ? dot(g.position - view.camera.xyz, view.ahead.xyz) * 0.9999 : 1e9;
+    return panes_between(scene_world, f->paths.scene, view.camera.xyz, ahead, view.camera.w, behind, f->paths.options.z, gave_up);
+}
+
+// First only where they are and what they let through. cs_paths and cs_mirrors
+// have to wait for that, since they leave the mirror of these pixels alone. While
+// they wait the GPU has nothing else to do, so this must be over soon.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_find_panes(uint3 id : SV_DispatchThreadID)
+{
+    RealtimeFrame* f = band.frame;
+    uint2 pixel;
+    if (!in_area(id, pixel)) return;
+    uint gave_up = 0;
+    const PanesSeen seen = seen_by_eye(f, pixel, view_ray(pixel, f->paths.view), load_surface(pixel, f->paths.view), gave_up);
+    if (seen.nearest.found) {
+        const float left = f->paths.options.z == kPassesAll ? 1 : 1 - seen.mirrors;
+        pane_image[pixel] = float4(seen.tints * left, max(seen.mirrors, 1e-4));
+    }
+    if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
+}
+
+// Then what they mirror, while cs_paths is at work. That takes several rays one
+// after the other, for few pixels. To look for the pane once more is the least of it.
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void cs_panes(uint3 id : SV_DispatchThreadID)
 {
     RealtimeFrame* f = band.frame;
-    const uint2 pixel = id.xy + uint2(band.first_column, band.first_row);
-    if (any(pixel >= f->paths.view.size.xy) || id.x >= band.column_count || id.y >= band.row_count) return;
+    uint2 pixel;
+    if (!in_area(id, pixel)) return;
 
     const ViewRays view = f->paths.view;
     const SceneRef scene = f->paths.scene;
     const GSurface g = load_surface(pixel, view);
     const float3 eye = view.camera.xyz, ahead = view_ray(pixel, view);         // 1 long along the viewing direction
-    const float behind = g.exists ? dot(g.position - eye, view.ahead.xyz) * 0.9999 : 1e9;
     uint gave_up = 0;
-    const PanesSeen seen = panes_between(scene_world, scene, eye, ahead, view.camera.w, behind, f->paths.options.z, gave_up);
+    const PanesSeen seen = seen_by_eye(f, pixel, ahead, g, gave_up);
     if (seen.nearest.found) {
         const float3 ray = normalize(ahead);
         const PathSurface p = surface_at(scene, seen.nearest, ray);
@@ -620,8 +622,6 @@ void cs_panes(uint3 id : SV_DispatchThreadID)
             m.light = 0;
         }
         show_in_mirror(f, pixel, m, -way);
-        const float left = f->paths.options.z == kPassesAll ? 1 : 1 - seen.mirrors;
-        pane_image[pixel] = float4(seen.tints * left, max(seen.mirrors, 1e-4));
     }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }

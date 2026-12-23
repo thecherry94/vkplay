@@ -12,7 +12,6 @@ public struct RealtimeFrame {
                                 // w: points on lamps that later surfaces look at; the visible one: paths.lights.candidates
     public uint4 show;          // x: debug view, y: number of pictures in the sum, 0: none is wanted
     public WaysRef ways;        // if things move
-    public float4 pane_lo[8], pane_hi[8];       // PaneBoxes in panes.h; pane_lo[0].w: how many of them there are
 };
 
 // Deliberate mistakes (--set break=N) of the passes here; 64 to 69 are in

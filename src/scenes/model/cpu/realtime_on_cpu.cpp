@@ -73,6 +73,7 @@
 
 #define ENTRY(name) extern "C" void name(CpuGroups* groups, void* entry_parameters, void* globals)
 ENTRY(cs_gbuffer);
+ENTRY(cs_find_panes);
 ENTRY(cs_panes);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
@@ -99,7 +100,6 @@ struct Settings {
     bool streaks = true, splashes = true;
     bool denoise = true, add_up = false, jitter = false;
     uint32_t paths_per_pixel = 1;
-    bool pane_boxes = true;     // rays ask boxes around panes before they look for panes
     bool exact = false;         // surfaces as they are, not as the G-buffer's formats keep them
     uint32_t view = 0;
 };
@@ -126,7 +126,7 @@ public:
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         pane = half;
         panes_ = model_has_panes(scene.data);
-        draws_ = model_draws(scene.data);
+        pane_shapes_ = pane_shapes(scene.data);
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
@@ -143,8 +143,7 @@ public:
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data()};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
-        moving_draws(objects_.moving, draws_, static_cast<int>(s.paths.mistake));
-        scene_.pane_boxes = pane_boxes(draws_, !s.pane_boxes, s.paths.mistake);
+        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, s.paths.mistake);
         draw_gbuffer(pose, before, since_cut, s);
         std::swap(mirror_place, past_mirror_place);
         std::swap(mirror_normals, past_mirror_normals);
@@ -305,12 +304,11 @@ private:
                       .lights = scene_.lights, .rain = scene_.rain},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
             .ways = ways(),
-            .panes = scene_.pane_boxes,
         };
         frame_.paths.lights.candidates = s.light_candidates;
         std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
         std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
-        if (panes_) passes.insert(passes.begin(), cs_panes);
+        if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
         for (const CpuEntry entry : passes) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {}, my_rays = 0;
@@ -325,11 +323,12 @@ private:
                 const void* push;
                 void* world;
                 CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane;
+                const PaneSheets* sheets;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
             } globals = {&push, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane,
-                         0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
+                         &scene_.pane_sheets, 0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
             go(&globals);
             rays += my_rays;
             dropped += counters[0];
@@ -372,7 +371,7 @@ private:
     } last_ = {};               // what draw() was asked for
     CpuImage mirror_levels_;
     bool panes_ = false;        // there is thin glass
-    std::vector<ModelDraw> draws_;
+    std::vector<PaneShape> pane_shapes_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     uint64_t drawn_ = 0;
@@ -502,7 +501,7 @@ int main(int argc, char** argv)
     const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
     set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
-                {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"pane_boxes", 1.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
+                {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
@@ -584,7 +583,6 @@ int main(int argc, char** argv)
         .add_up = set["rt_sum"] != 0,
         .jitter = set["jitter"] != 0,
         .paths_per_pixel = paths_per_pixel,
-        .pane_boxes = set["pane_boxes"] != 0,
         .exact = exact,
         .view = count("view"),
     };

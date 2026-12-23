@@ -122,7 +122,7 @@ struct PathScene {
     bool deforms = false;                                // something in it has a skin that moves
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
-    PaneBoxes pane_boxes;                                //   on the screen and in the world; for real-time paths
+    PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet

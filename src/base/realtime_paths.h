@@ -80,7 +80,7 @@ constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.sla
 struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
-    bool panes = false;             // there is thin glass in the scene (cs_panes)
+    bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
     uint32_t mirror_blur = 16;      // looks aside per pixel for what the surface's tiny facets add; 0: exact mirrors
     bool later_sky_rays = false;    // and from the later ones too; every surface sends one to the sun
@@ -101,13 +101,12 @@ constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realti
 // Rays per pixel at most: to the sun, the sky and a lamp from the visible
 // surface; then per bounce one onwards and one to three to lights, where the
 // last bounce only looks for the sky and what glows. Looking at lamps counts
-// too, see lamp_rays. In a mirror the same again; and a pane is one. Looking for
-// panes takes rays of its own, from the eye and along each piece of a path. They
-// search among nothing else: four count as one.
+// too, see lamp_rays. In a mirror the same again; and a pane is one, for which
+// two shaders have to look with a ray of their own.
 constexpr uint32_t realtime_rays(const RealtimeSettings& s)
 {
     return (2 + lamp_rays(s.light_candidates) + s.bounces + (s.bounces - 1) * ((s.later_sky_rays ? 2 : 1) + lamp_rays(s.later_candidates))) *
-               (s.mirrors || s.panes ? 2 : 1) + (s.panes ? s.bounces / 2 + 1 : 0);
+               (s.mirrors || s.panes ? 2 : 1) + (s.panes ? 2 : 0);
 }
 // Pieces of path per pixel in one dispatch, counted as more where lamps are
 // chosen, as in path_segments. Mirrors have dispatches of their own.
@@ -134,18 +133,18 @@ struct RealtimeFrame {
     glm::uvec4 options = {};        // frame, sky ray, later sky rays, lamp candidates of later surfaces
     glm::uvec4 show = {};           // debug view, pictures in the sum
     WaysRef ways;
-    PaneBoxes panes;
 };
 
 struct RealtimePaths {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
-    std::map<uint32_t, VkPipeline> mirrors, panes;     // panes: only with kPanesInShader
+    std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];     // RealtimeFrame
+    GpuBuffer sheets[kFramesInFlight];     // PaneSheets; a uniform buffer, because every ray reads it
     GpuBuffer counters[kFramesInFlight];   // PathCounters
     LightSignals signals;
     GpuImage mirror_levels;                // what mirrors show, and smaller pictures of it, for realtime_compose

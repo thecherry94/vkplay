@@ -59,16 +59,26 @@ the end the glass is laid over: what passes times what is behind it, plus what i
 all of them. One search gives the nearest and the product of all tints, in whatever order they
 come. It is only asked inside the rectangles that the panes' boxes cover on the screen.
 
-**Boxes before rays.** After the first surface, a ray first looks for solid things. Only then is it known how long
-its way is, and which panes lie on it. That takes a second search, and nearly always in vain: most rays in a street never come near
-a window. So the processor puts at most eight boxes around all panes, and the shader first asks whether the way crosses one. That takes a few
-multiplications per box and no ray. The distances at which a line enters and leaves the three pairs of sides tell: if it is inside all three at the same
-time, it is in the box. If not, there is no pane, and the ray costs what it did without glass.
+A pass of its own asks this first, since the paths must know in which pixels a pane mirrors. While they wait for it the GPU has
+nothing else to do. So it only looks. What the panes mirror, which takes several rays one after the other, is worked out by a third
+shader, beside the paths. In the lane that saved most of what the eye's panes cost, because for 1 % of the pixels the whole GPU had been waiting.
 
-{{code: src/base/shaders/realtime_paths.slang#near-pane}}
+**Sheets, not rays.** All other light must know as well which panes it went through: every ray to a lamp, every ray that bounced. That
+is several questions per pixel, and nearly always the answer is none. A ray would find out, but the code that such a search needs is
+expensive even where it never runs (see *What went wrong*). And it is not needed. A street has few panes, and they are flat. So the
+processor writes a short list: each pane as a **sheet**, a corner and the two edges that begin there. Three rows of numbers carry any point into the sheet's
+own space, in which the sheet is a square from 0 to 1 and the third number says how far the point is off its plane.
 
-The boxes are a millimetre larger than the panes, which have no thickness. If there are more than eight panes, those two boxes are joined that
-grow the least by it.
+{{diagram: diagrams/sheet.svg}}
+
+The ray meets the plane where that third number is zero. If the first two are between 0 and 1 there, it went through the pane. If a pane is only a triangle,
+across + up must stay below 1 as well. The same two numbers tell which spot of a painted pane it is, so a stained window throws its
+picture on the floor.
+
+{{code: src/base/shaders/pane_sheets.slang#panes-passed}}
+
+The list has a limit, and the log says so when a scene meets it: it holds 16 pieces. Of more, the largest are kept, and light passes the others as if they were not there. A pane that moves takes its sheet along, but
+one that a skin bends has none. The eye still looks with a ray, so it sees all of them.
 
 **What is not followed.** A real pane throws light back into the room, and our real-time paths do not go there. If they only ever
 lost light at glass, everything behind it would be too dark. So for light that comes from everywhere, a pane takes
@@ -102,9 +112,19 @@ A shadow ray:
 
 {{code: src/base/shaders/raytrace.slang#light-through}}
 
-In real time, looking for panes:
+In real time, what the eye sees of the panes:
 
 {{code: src/base/shaders/realtime_paths.slang#panes}}
+
+The list for all other light, what it holds and how it is made:
+
+{{code: src/base/panes.h#pane-sheets}}
+
+{{code: src/base/panes.cpp#into-sheets}}
+
+The order of the passes:
+
+{{code: src/base/realtime_paths.cpp#draw-panes}}
 
 And laying the glass over the picture:
 
@@ -147,11 +167,16 @@ looks where the pane was, and light from the floor sticks to the window:
 | 195 | the mirrored light is added, and nothing taken from behind | `glass_cpu_mean_195` |
 | 196 | the mirrored picture sticks to the pane | `glass_cpu_passing_196` |
 | 197 | rays after the first surface forget panes | `glass_cpu_mean_197` |
-| 198 | the boxes around panes are too small | `glass_cpu_boxes_*_break_198` |
+| 198 | light finds only half of each pane | `glass_cpu_mean_198`, `panes` |
+| 199 | the sheet of a moving pane stays where it was | `glass_cpu_moves_199`, `panes` |
 
-**The boxes change nothing.** With `--set pane_boxes=0` every ray looks for panes. The pictures are the same bit for bit:
+**Glass that moves** lets light through in another place in every frame. Two moving things of our test scene are made of glass for this, by the test itself:
 
-{{code: src/scenes/model/glass_tests.cmake#same-with-boxes}}
+{{code: src/scenes/model/glass_tests.cmake#glass-moves}}
+
+**The same picture as with rays.** Before there were sheets, a second ray looked for the panes. With the same random numbers both ways gave the same
+pictures, bit for bit: the lane, the shop window, the room by day with its painted pane and by night, and `panes.gltf`. The old way is
+gone, so this was checked once and is no test.
 
 **On the card,** an RTX 2000 Ada, all twenty validation runs of `tools/measure/glass.py` were clean at the first try, and the
 pictures were right, before the boxes and with them. **GAP:** the tests `glass_gpu_*`, `pathtrace_panes*` and `pathtrace_glass*`, and a version that is fast enough, see below.
@@ -178,15 +203,68 @@ panes and without:
 | our denoiser | 8.16 / 6.53 | 12.63 / 11.04 |
 
 It was not the windows in the picture. Every later ray searched twice, and every shadow ray stopped at each pane to ask what it was. We had
-counted that on the processor before, 2.5 rays more for each pixel, and taken it for cheap, because nearly all of them search among so few things. With the
-boxes, 4.07 rays per pixel are left besides that of the eye. Without any glass it is 4.01.
+counted that on the processor before, 2.5 rays more for each pixel, and taken it for cheap, because nearly all of them search among so few things.
 
-**Nobody asks, and it costs the same.** So the boxes had to bring the time back. They did not: the lane took 7.85 ms for its paths, more than before.
-The rays had never been the problem. The *code* for them was. A shader gets registers for the largest thing it might ever do, for every pixel and all
-of the time, and a search with a ray query, a triangle and a material in it is large. We compiled the shader without that code, place by place. In the still lane:
-6.99 ms with it, 6.29 where only shadow rays may ask, 5.87 where only the others may, 5.69 where nobody may, and 5.40 in a lane without
-glass. An `if` that is never true can cost more than a millisecond. Counting rays had told us nothing about that; next time we time an empty
-branch first. What is to be done about it is not done yet: a few flat panes need no search at all, only some arithmetic.
+So the processor drew boxes around the panes, at most eight, and a ray was sent to look for panes only if the way crossed a box. That is rare:
+4.07 rays per pixel were left besides that of the eye, and without any glass it is 4.01. The pictures stayed the same bit for bit.
+
+**Nobody asks, and it costs the same.** Yet the lane now took 7.85 ms for its paths, more than before.
+The rays had never been the problem. The *code* for them was. We compiled the shader without it, place by place, and left everything else as it was.
+"Paths" in ms, in the still lane with Ray Reconstruction at quality 1:
+
+| panes are looked for with a ray | RTX 2000 Ada | RTX 3080 |
+|---|---|---|
+| after each hit, and by shadow rays | 6.99 | 3.71 |
+| by shadow rays only | 6.29 | 3.32 |
+| after each hit only | 5.87 | 3.19 |
+| nowhere, only the eye sees panes | 5.69 | 2.97 |
+| the same lane without glass | 5.40 | 2.96 |
+
+In the first and in the fourth row, nearly the same rays are sent. What differs is what the shader *might* do.
+
+A GPU has no stack to speak of. Each thread gets a fixed number of registers when the shader starts, and keeps it to the end. The compiler
+counts for this the worst place in the whole program, whether anybody ever gets there or not. A path has a lot to remember while a ray is on its way: where it
+is, how much light it carries, its random numbers, the lamp it has chosen. A second search in the middle of that needs a ray query of its own, three corners of
+a triangle, a material. All of it must fit beside what the path remembers. What does not fit is written to memory before
+the search and read back after it.
+
+The driver can be asked about that (`VK_KHR_pipeline_executable_properties`). On the RTX 3080 each of our path shaders gets 128 registers, the most there
+are, so anything more goes to memory:
+
+| `cs_paths` in the lane | put aside by each thread | size of the program |
+|---|---|---|
+| no search for panes | nothing | 160 kB |
+| a search by rays, after hits and for shadows | 32 bytes | 232 kB |
+| sheets instead | 16 bytes | 172 kB |
+
+So the cure is not to ask less often but to ask with less. The arithmetic for a sheet needs a handful of numbers, all of them only for a moment.
+
+**Nearly no ray passes a pane, and all of them pay.** The first version with sheets went through the list and left each sheet as early as it could: first the
+plane, then the rest. It was good for the still lane and too slow with somebody walking through it, 0.37 ms for the paths. Two things were wrong with it.
+
+A plane is not a pane. The front of the vending machine is less than a metre wide, but its plane cuts the whole lane in two, and four rays in ten
+cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. And a GPU works in groups of 32 threads that take each branch together.
+If one of them has to go on, all wait. With 45 % there is always one. So now there is no branch: all sheets are worked out to the end, and what a pane does to the
+light is looked up afterwards.
+
+And the list stood in the frame's data behind an address, as nearly everything here does. Reading it took longer than calculating with it.
+As a uniform buffer the same list lies in a small memory of its own, close to the arithmetic, made for data that all threads share:
+
+| paths in the lane with somebody walking, Ray Reconstruction, RTX 3080 | more than without glass |
+|---|---|
+| a branch per sheet, list behind an address | 0.37 ms |
+| a branch per sheet, uniform buffer | 0.37 ms |
+| no branch, uniform buffer | 0.20 ms |
+
+Neither helps without the other: with the list behind an address, leaving out the branches had saved 0.02 ms.
+
+What did not help: four sheets at once, as vectors of four, which is what one learns to do on a processor. A program compiled for exactly the number of sheets that
+there are, 0.07 ms slower. Letting the ray that is sent anyway report that it met a pane, 0.2 ms slower, because it stops at every pane to tell us. And a function that
+the shader calls, instead of a copy in each place: the paths took twice as long, 5.9 ms instead of 2.9, since around a call everything is put aside in memory.
+
+**GAP:** the final table for both cards, with both ways to take out the noise.
+
+Counting rays had told us nothing about any of that. Next time we time an empty branch first.
 
 **Noise that looked like a mistake.** At night the two path tracers differed by 0.57 %, 2.9 times the expected error. With
 eight times as many paths the difference was 0.12 %: chance. The test now asks only for what its number of paths can tell.

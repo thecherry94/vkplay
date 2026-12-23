@@ -1,7 +1,11 @@
 #include "base/panes.h"
 
+#include "base/log.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <numeric>
 
 namespace {
 
@@ -50,59 +54,108 @@ bool box_on_screen(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkE
 }
 // book-end: box-on-screen
 
-float surface_of(glm::vec3 lo, glm::vec3 hi)
+struct Corner {
+    glm::vec3 at;
+    glm::vec2 uv;
+};
+using Corners = std::array<Corner, 3>;
+
+// Whether two triangles are the halves of one parallelogram, with one picture
+// that runs on from the one into the other. If so, the first is turned to begin
+// at the corner that the second does not have.
+bool completes(Corners& t, const Corners& other)
 {
-    const glm::vec3 d = hi - lo;
-    return d.x * d.y + d.y * d.z + d.z * d.x;
+    for (int i = 0; i < 3; ++i) {
+        const Corner a = t[i], b = t[(i + 1) % 3], c = t[(i + 2) % 3], fourth = {b.at + c.at - a.at, b.uv + c.uv - a.uv};
+        const float close = 1e-4f * (glm::distance(a.at, b.at) + glm::distance(a.at, c.at));
+        const float close_uv = 1e-4f * (glm::distance(a.uv, b.uv) + glm::distance(a.uv, c.uv));
+        const auto same = [&](const Corner& p, const Corner& q) { return glm::distance(p.at, q.at) <= close && glm::distance(p.uv, q.uv) <= close_uv; };
+        for (int k = 0; k < 3; ++k) {
+            const Corner next = other[(k + 1) % 3], last = other[(k + 2) % 3];
+            if (!same(other[k], fourth) || !((same(next, b) && same(last, c)) || (same(next, c) && same(last, b)))) continue;
+            t = {a, b, c};
+            return true;
+        }
+    }
+    return false;
 }
 
 }   // namespace
 
-PaneBoxes pane_boxes(std::span<const ModelDraw> draws, bool always_ask, uint32_t mistake)
+// book-begin: pane-shapes
+std::vector<PaneShape> pane_shapes(const ModelData& data)
 {
-    PaneBoxes out;
-    if (always_ask) {
-        out.lo[0] = glm::vec4(glm::vec3(-1e18f), 1.0f);
-        out.hi[0] = glm::vec4(1e18f);
-        return out;
-    }
-    struct Box {
-        glm::vec3 lo, hi;
-    };
-    std::vector<Box> boxes;
-    for (const ModelDraw& draw : draws) {
-        if (!draw.pane || draw.hidden) continue;
-        // A pane has no thickness. And what a shader works out from it and the
-        // ray is only as fine as 32-bit numbers of this size are.
-        const glm::vec3 most = glm::max(glm::abs(draw.min), glm::abs(draw.max));
-        const float spare = 1e-3f + 1e-5f * std::max({most.x, most.y, most.z});
-        boxes.push_back({draw.min - spare, draw.max + spare});
-        if (boxes.size() <= kMaxPaneBoxes) continue;
-        // One too many: those two become one that thereby grow the least. Rays meet a
-        // box as often as its surface is large.
-        size_t a = 0, b = 1;
-        float least = INFINITY;
-        for (size_t i = 0; i < boxes.size(); ++i) {
-            for (size_t k = i + 1; k < boxes.size(); ++k) {
-                const float more = surface_of(glm::min(boxes[i].lo, boxes[k].lo), glm::max(boxes[i].hi, boxes[k].hi)) -
-                                   surface_of(boxes[i].lo, boxes[i].hi) - surface_of(boxes[k].lo, boxes[k].hi);
-                if (more < least) least = more, a = i, b = k;
+    std::vector<PaneShape> shapes;
+    std::vector<float> sizes;                   // in the world
+    const size_t first_moving = data.instances.size() - data.moving_instances, first_bent = data.instances.size() - data.skinned.size();
+    bool bent = false;
+    for (size_t number = 0; number < data.instances.size(); ++number) {
+        const glm::mat4& world = data.instances[number].world;
+        const Primitive& p = data.primitives[data.instances[number].primitive];
+        const MaterialData& m = data.materials[p.material];
+        if (!(m.pane > 0.0f)) continue;
+        if (number >= first_bent) {             // only the GPU knows its corners
+            bent = true;
+            continue;
+        }
+        const auto triangle = [&](uint32_t first) {
+            Corners out;
+            for (uint32_t k = 0; k < 3; ++k) {
+                const ModelVertex& v = data.vertices[p.first_vertex + data.indices[p.first_index + first + k]];
+                out[k] = {v.position, m.tex_base_color >= 0 ? glm::vec2(v.u, v.v) : glm::vec2(0.0f)};
             }
+            return out;
+        };
+        for (uint32_t i = 0; i + 3 <= p.index_count; i += 3) {
+            Corners c = triangle(i);
+            // Whoever writes a rectangle writes its two triangles one after the other.
+            const bool whole = i + 6 <= p.index_count && completes(c, triangle(i + 3));
+            if (whole) i += 3;
+            PaneShape s = {.corner = c[0].at, .edge1 = c[1].at - c[0].at, .edge2 = c[2].at - c[0].at,
+                           .picture = {c[0].uv, static_cast<float>(p.material), whole ? 0.0f : 1.0f}, .edges = {c[1].uv - c[0].uv, c[2].uv - c[0].uv}};
+            const glm::vec3 edge1 = glm::mat3(world) * s.edge1, edge2 = glm::mat3(world) * s.edge2;
+            sizes.push_back(glm::length(glm::cross(edge1, edge2)) * (whole ? 1.0f : 0.5f));
+            if (number >= first_moving) s.moving = static_cast<uint32_t>(number - first_moving);
+            else s.corner = world * glm::vec4(s.corner, 1.0f), s.edge1 = edge1, s.edge2 = edge2;
+            shapes.push_back(s);
         }
-        boxes[a] = {glm::min(boxes[a].lo, boxes[b].lo), glm::max(boxes[a].hi, boxes[b].hi)};
-        boxes.erase(boxes.begin() + static_cast<ptrdiff_t>(b));
     }
-    for (size_t i = 0; i < boxes.size(); ++i) {
-        if (mistake == kBreakSmallBoxes) {
-            const glm::vec3 less = (boxes[i].hi - boxes[i].lo) * 0.2f;
-            boxes[i] = {boxes[i].lo + less, boxes[i].hi - less};
+    if (bent) log_warn("panes that a skin bends take no light from what is behind them");
+    if (shapes.size() <= kMaxPaneSheets) return shapes;
+
+    log_warn("panes in {} pieces: light passes all but the {} largest as if they were not there", shapes.size(), kMaxPaneSheets);
+    std::vector<size_t> order(shapes.size());
+    std::iota(order.begin(), order.end(), size_t{0});
+    std::ranges::stable_sort(order, [&](size_t a, size_t b) { return sizes[a] > sizes[b]; });
+    std::vector<PaneShape> largest;
+    for (size_t i = 0; i < kMaxPaneSheets; ++i) largest.push_back(shapes[order[i]]);
+    return largest;
+}
+// book-end: pane-shapes
+
+// book-begin: into-sheets
+PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, uint32_t mistake)
+{
+    PaneSheets out;
+    for (const PaneShape& s : shapes.first(std::min(shapes.size(), kMaxPaneSheets))) {
+        glm::dmat4 world(1.0);
+        if (s.moving < moving.size() && mistake != kBreakSheetsStay) {
+            const glm::vec4* rows = moving[s.moving].world;
+            world = glm::transpose(glm::dmat4(rows[0], rows[1], rows[2], glm::dvec4(0, 0, 0, 1)));
         }
-        out.lo[i] = glm::vec4(boxes[i].lo, 0.0f);
-        out.hi[i] = glm::vec4(boxes[i].hi, 0.0f);
+        const glm::dvec3 corner = world * glm::dvec4(s.corner, 1.0), a = glm::dmat3(world) * glm::dvec3(s.edge1), b = glm::dmat3(world) * glm::dvec3(s.edge2);
+        const double area = glm::length(glm::cross(a, b));
+        if (!(area > 1e-12) || !std::isfinite(area + glm::dot(corner, corner))) continue;      // flattened: nothing passes it
+        // The inverse of the matrix that has the two edges and the normal as its columns.
+        const glm::dvec3 off = glm::cross(a, b) / area, across = glm::cross(b, off) / area, up = glm::cross(off, a) / area;
+        const auto row = [&](glm::dvec3 r) { return glm::vec4(glm::dvec4(r, -glm::dot(r, corner))); };
+        glm::vec4 picture = s.picture;
+        if (mistake == kBreakHalfSheets) picture.w = 1.0f;
+        out.sheets[out.count.x++] = {row(across), row(up), row(off), picture, s.edges};
     }
-    out.lo[0].w = static_cast<float>(boxes.size());
     return out;
 }
+// book-end: into-sheets
 
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture)
 {

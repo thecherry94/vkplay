@@ -1433,6 +1433,55 @@ def pane():
     return d
 
 
+def sheet():
+    """A pane as light sees it: where the ray meets its plane, two dot products
+    give the place in the sheet's own space (panes_passed in pane_sheets.slang)."""
+    d = Drawing(212)
+    corner, a, b = (-1.1, 0.35, 3.4), (1.5, 0.0, -0.9), (0.0, 1.25, 0.0)        # a shop window, seen from the left
+    dot = lambda p, q: sum(x * y for x, y in zip(p, q))
+    cross = lambda p, q: (p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0])
+    along = lambda p, q, t: tuple(x + t * y for x, y in zip(p, q))
+    area = math.sqrt(dot(cross(a, b), cross(a, b)))
+    off = tuple(x / area for x in cross(a, b))
+    across, up = (tuple(x / area for x in cross(b, off)), tuple(x / area for x in cross(off, a)))
+    row = lambda r: (*r, -dot(r, corner))
+    at = lambda r, p: dot(r[:3], p) + r[3]
+    seen = lambda p: (128 + 250 * p[0] / p[2], 178 - 250 * (p[1] - 0.1) / p[2])
+
+    pane = [corner, along(corner, a, 1), along(along(corner, a, 1), b, 1), along(corner, b, 1)]
+    d.path([seen(p) for p in pane], "wash view", True)
+    d.path([seen(p) for p in pane], "line thin quiet", True)
+    d.arrow(*seen(pane[0]), *seen(pane[1]), "normal")
+    d.arrow(*seen(pane[0]), *seen(pane[3]), "normal")
+    origin, ray = (0.75, 0.1, 2.1), (-1.7, 2.1, 1.45)
+    t = -at(row(off), origin) / dot(off, ray)
+    hit = along(origin, ray, t)
+    d.line(*seen(origin), *seen(hit), "line light")
+    d.arrow(*seen(hit), *seen(along(origin, ray, 1.4 * t)), "light", "line dash")
+    d.dot(*seen(origin), 4, "solid light")
+    d.dot(*seen(hit), 4, "solid light")
+    d.text(seen(origin)[0] + 2, seen(origin)[1] + 20, "origin", "small light middle")
+
+    x, y = at(row(across), hit), at(row(up), hit)
+    left, bottom, side = 270, 178, 130
+    d.box(left, bottom - side, side, side, "wash view")
+    d.box(left, bottom - side, side, side, "line thin quiet")
+    d.line(left, bottom - side, left + side, bottom, "line dash quiet")
+    d.arrow(left, bottom, left + side, bottom, "normal")
+    d.arrow(left, bottom, left, bottom - side, "normal")
+    d.dot(left + x * side, bottom - y * side, 4, "solid light")
+    d.text(left + x * side, bottom - y * side - 11, f"{x:.2f}, {y:.2f}", "light middle")
+    d.text(left - 6, bottom + 18, "0", "small quiet middle")
+    d.text(left + side, bottom + 18, "1", "small quiet middle")
+    d.text(left - 12, bottom - side + 6, "1", "small quiet middle")
+    d.text(left + side / 2, bottom + 18, "across", "small normal middle")
+    d.text(left - 8, bottom - side / 2 + 4, "up", "small normal end")
+    d.text(128, 20, "in the world", "strong middle")
+    d.text(left + side / 2, 20, "in the sheet’s own space", "strong middle")
+    FACTS["sheet: the ray meets it at (across, up)"] = (round(x, 2), round(y, 2))
+    return d
+
+
 def wet_film():
     """Why wet things are darker: light that leaves the ground below a film of
     water at a flat angle is sent down again (SENT_BACK in wet.slang)."""
@@ -1500,7 +1549,7 @@ DIAGRAMS = {
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "path-times": path_times, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles,
     "path-rays": path_rays,
-    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane,
+    "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend}
 
 

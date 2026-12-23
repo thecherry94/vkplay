@@ -153,7 +153,7 @@ add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 
 add_executable(test_panes tests/test_panes.cpp)
 target_link_libraries(test_panes PRIVATE vkplay_base)
-add_test(NAME pane_areas COMMAND test_panes)
+add_test(NAME panes COMMAND test_panes)
 
 # Commands of two frames in flight, looked at without a GPU.
 add_executable(test_frames tests/test_frames.cpp)

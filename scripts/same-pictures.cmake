@@ -1,7 +1,7 @@
 # Does a change leave alone what it should not touch? Renders a dozen pictures on
 # the CPU, with the shaders of two builds, and compares them bit for bit:
 #   cmake -DBASE=<checkout before the change> [-DSCENES=<regex>] [-DBUILD=<folder>] -P scripts/same-pictures.cmake
-# Both checkouts need path_on_cpu and realtime_on_cpu in build/release, or in BUILD. The
+# Both checkouts need path_on_cpu and realtime_on_cpu in build/release or build/linux-release, or in BUILD. The
 # models are those of BASE, so that changed scenes do not count. No GPU needed; a few minutes.
 get_filename_component(root ${CMAKE_CURRENT_LIST_DIR} DIRECTORY)
 if(NOT BASE)
@@ -10,6 +10,9 @@ endif()
 get_filename_component(BASE ${BASE} ABSOLUTE)
 if(NOT BUILD)
     set(BUILD build/release)
+    if(NOT EXISTS ${root}/${BUILD})
+        set(BUILD build/linux-release)
+    endif()
 endif()
 set(models ${BASE}/assets/models)
 set(out ${root}/build/same-pictures)
