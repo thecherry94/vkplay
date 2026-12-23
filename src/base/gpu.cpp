@@ -111,20 +111,6 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
         }
         extensions.assign(glfw_extensions, glfw_extensions + glfw_count);
     }
-    std::vector<std::string> dlss_names;   // owns the names in `extensions`
-    if (desc.dlss) {
-        uint32_t count = 0;
-        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
-        std::vector<VkExtensionProperties> offered(count);
-        vkEnumerateInstanceExtensionProperties(nullptr, &count, offered.data());
-        dlss_names = dlss_instance_extensions();
-        for (const std::string& name : dlss_rr_instance_extensions()) dlss_names.push_back(name);
-        std::erase_if(dlss_names, [&](const std::string& name) {
-            return std::none_of(offered.begin(), offered.end(),
-                                [&](const VkExtensionProperties& e) { return name == e.extensionName; });
-        });
-        for (const std::string& name : dlss_names) add_extension(extensions, name.c_str());
-    }
     std::vector<const char*> layers;
     if (validate) {
         add_extension(extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -478,8 +464,8 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     };
     std::vector<std::string> dlss_names, dlss_rr_names;   // own the names in `extensions`
     if (desc.dlss) {
-        dlss_names = dlss_device_extensions(gpu.instance, gpu.physical);
-        dlss_rr_names = dlss_rr_device_extensions(gpu.instance, gpu.physical);
+        dlss_names = dlss_device_extensions(gpu.physical);
+        dlss_rr_names = dlss_rr_device_extensions(gpu.physical);
     }
     gpu.dlss_extensions = enable_all("DLSS", dlss_names);
     gpu.dlss_rr_extensions = enable_all("DLSS Ray Reconstruction", dlss_rr_names);

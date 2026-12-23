@@ -18,11 +18,9 @@
 // passes NGX's own messages on to our log. At most one at a time per device.
 std::unique_ptr<Upscaler> dlss_create(Gpu& gpu, std::string& why_not, bool verbose = false);
 
-// For gpu_create: what NGX wants enabled. Callable before anything else of
-// DLSS. Names that Vulkan 1.4 rules out are already removed; whether the
-// rest is offered is the caller's to check. Empty when there is no DLSS.
-std::vector<std::string> dlss_instance_extensions();
-std::vector<std::string> dlss_device_extensions(VkInstance instance, VkPhysicalDevice device);
+// For gpu_create: what NGX wants enabled, without waking it. Whether the
+// device offers it is the caller's to check. Empty when there is no DLSS.
+std::vector<std::string> dlss_device_extensions(VkPhysicalDevice device);
 
 // Our conventions to those of DLSS. Pure maths; the derivation is in dlss.cpp.
 struct DlssOffsets {

@@ -7,7 +7,7 @@ buy a figure and record a person walking. Neither may go into a public repositor
 only what we made ourselves. And a figure from a shop does not teach how a walk works.
 
 So the lane of [A street at night](../05-real-time/10-a-street-at-night.md) got somebody of its own:
-a long raincoat with the hood up, under an umbrella, on the way home. 13 945 triangles, 24 joints,
+a long raincoat with the hood up, under an umbrella, on the way home. 14 155 triangles, 24 joints,
 and every step calculated.
 
 {{figure: figures/06-walker.png}}
@@ -56,8 +56,25 @@ joint of the coat takes the largest need of its surroundings in time: it begins 
 be, never jerks, and seems to have weight.
 
 **One surface.** Coat, hood and sleeves are one formula, made into triangles like the cat of the lane. Folds are part of the
-formula: round outside, sharp inside, deeper towards the hem. Flap, belt and slit on the back are strips
+formula: round outside, sharp inside, deeper towards the hem. Flap, belt, slit, collar and pocket flap are strips
 laid onto the finished surface. Each corner then gets its weights from where it is.
+
+**What makes it cloth** is finer than a triangle of 2.6 cm: pleats below the belt, creases inside the elbow,
+rays from the armpit, seams, hems. They are in a normal map. A repeating picture cannot do this, because a crease
+belongs to its place. So every place on the coat has its own spot in one picture of 2048 x 1024 pixels: the body
+unrolled like the label of a bottle, each sleeve along its bent middle, and a patch for every strip.
+
+{{figure: figures/06-coat.png}}
+
+This is `assets/models/night_alley/textures/coat_normal.jpg` at half its size, as `make_night_alley` paints it.
+
+The picture is painted from the same places in space as the shape. For each pixel we ask: which point of the coat is
+this, how far is it from belt, elbow, armpit, seam and hem? That gives a height in millimetres, and the slope between neighbouring
+pixels gives the normal. Nothing in it is narrower than about 4 mm, so nothing glitters when the figure walks.
+
+**Not equally wet.** The umbrella keeps the shoulders dry: roughness up to 0.50 there, down to 0.25 at
+the hem, with broad bands where water runs. And the hem is worn and splashed. A thing that shines everywhere alike looks
+like rubber.
 
 **Between the keys** every joint follows a spline of its own. A foot hangs below shin, thigh and
 hips, and what each of them is off between two keys adds up. With eight keys to a step the soles sank 5.5 mm into the ground,
@@ -80,6 +97,10 @@ The corner of the triangle:
 The room the coat has to make:
 
 {{code: tools/night_alley/walker.cpp#coat-room}}
+
+The pictures of the coat:
+
+{{code: tools/night_alley/raincoat.cpp#coat-pictures}}
 
 ## Checking it
 
@@ -107,6 +128,14 @@ along.
 **A ballgown.** The first coat had four joints. A knee pushed the front away, and from there the cloth went
 straight on, out to the hem. Real cloth is pushed out *at the knee* and hangs down below it. That needed the second
 row.
+
+**An inflated figure.** The first coat had folds in its shape and the same gloss everywhere, and from far away it was fine. From
+two metres it looked like a balloon. Its outline was that of a bottle, too: neck and shoulders
+flowed into each other. The second had shoulders, but it shrugged: the middle of each sleeve ran on into the body, upwards, and lifted the
+cloth. Now a sleeve ends round where the arm begins.
+
+**Glitter.** The first surface had raindrops from the picture of the umbrellas, tiny and nearly as smooth as a mirror. On something that
+walks, each lights up for one frame and is gone in the next.
 
 **Toes in the asphalt.** The toes stay flat while the foot rolls over the ball, and point down when it leaves the ground.
 At first they did so too early: the tip was 26 mm below the street. Now they bend only as far as their height allows.

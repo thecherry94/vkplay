@@ -24,6 +24,9 @@ for anything that renders); check the Windows log afterwards; never test a
 mistake that makes the GPU read wrong addresses, stale structures or
 damaged models: check those on the CPU. Bound every loop and the work per
 dispatch in shaders.
+Every start with DLSS leaves up to ten `nvngx_update.exe` behind, which may hang for
+an hour with 27 MB each: before a long series of such runs, and during it, check that
+memory is free (on 2026-12-23 they filled it, and a test lost the device).
 
 ## Decisions by Philipp (2026-12-22)
 

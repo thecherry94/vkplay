@@ -70,9 +70,8 @@ struct RayReconstruction {
 // Like dlss_create, and may exist beside it.
 std::unique_ptr<RayReconstruction> dlss_rr_create(Gpu& gpu, std::string& why_not, bool verbose = false);
 
-// For gpu_create, like those in dlss.h.
-std::vector<std::string> dlss_rr_instance_extensions();
-std::vector<std::string> dlss_rr_device_extensions(VkInstance instance, VkPhysicalDevice device);
+// For gpu_create, like the one in dlss.h.
+std::vector<std::string> dlss_rr_device_extensions(VkPhysicalDevice device);
 
 // A matrix of ours in the order of numbers in which Ray Reconstruction reads
 // one. The derivation is in dlss_rr.cpp.

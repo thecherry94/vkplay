@@ -8,7 +8,7 @@
 //       sun_azimuth, sun_elevation, sun_strength, sun_size, sky (strength of the
 //       computed sky or the photograph), tonemapper (0 neutral, 1 ACES), aux (1: also writes
 //       <out>.light.pfm, .albedo.pfm and .normal.pfm, the light and guides for a denoiser),
-//       time (seconds into the file's animations)
+//       time (seconds into the file's animations), fov (vertical, in degrees; 60)
 #include "base/camera.h"
 #include "base/environment.h"
 #include "base/image_io.h"
@@ -326,7 +326,8 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {{"view", 0.f},        {"width", 640.f},        {"height", 360.f},      {"samples", 32.f},
                                         {"bounces", 5.f},     {"threads", 12.f},       {"exposure", 0.f},      {"sun_azimuth", 47.49f},
                                         {"sun_elevation", 36.39f}, {"sun_strength", 3.f}, {"sun_size", 0.53f},
-                                        {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f},         {"time", 0.f}};
+                                        {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f},         {"time", 0.f},
+                                        {"fov", 60.f}};
     EnvironmentData surroundings;
     for (int i = 4; i < argc; ++i) {
         const std::string text = argv[i];
@@ -360,7 +361,7 @@ int main(int argc, char** argv)
     const float exposure = std::exp2(set["exposure"]);
     const glm::vec3 forward = camera_forward(pose), right = glm::normalize(glm::cross(forward, glm::vec3(0, 1, 0)));
     const glm::vec3 up = glm::cross(right, forward);
-    const float half = std::tan(glm::radians(pose.fov_y) * 0.5f);
+    const float half = std::tan(glm::radians(std::clamp(set["fov"], 1.0f, 170.0f)) * 0.5f);
 
     const auto began = std::chrono::steady_clock::now();
     std::vector<uint8_t> pixels(static_cast<size_t>(width) * height * 4);

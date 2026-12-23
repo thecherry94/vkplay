@@ -43,12 +43,7 @@ std::unique_ptr<Upscaler> dlss_create(Gpu&, std::string& why_not, bool)
     return nullptr;
 }
 
-std::vector<std::string> dlss_instance_extensions()
-{
-    return {};
-}
-
-std::vector<std::string> dlss_device_extensions(VkInstance, VkPhysicalDevice)
+std::vector<std::string> dlss_device_extensions(VkPhysicalDevice)
 {
     return {};
 }
@@ -190,14 +185,9 @@ std::unique_ptr<Upscaler> dlss_create(Gpu& gpu, std::string& why_not, bool verbo
     return dlss;
 }
 
-std::vector<std::string> dlss_instance_extensions()
+std::vector<std::string> dlss_device_extensions(VkPhysicalDevice device)
 {
-    return ngx_instance_extensions(kSuperResolution);
-}
-
-std::vector<std::string> dlss_device_extensions(VkInstance instance, VkPhysicalDevice device)
-{
-    return ngx_device_extensions(kSuperResolution, instance, device);
+    return ngx_device_extensions(kSuperResolution, device);
 }
 
 #endif

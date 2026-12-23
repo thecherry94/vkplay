@@ -292,6 +292,17 @@ anybody does who uses the panel. `--set upscaler=3@9` now does it in frame 9, an
 another case: without memory for the new images, the next frames would have been drawn into
 images that do not exist.
 
+**Five thousand guests.** One night a test lost the graphics card: a shader got no memory for its
+own variables. The shader was right. The computer had run out of memory, 180 of 182 GB,
+because 5000 copies of a small program were waiting for something: NVIDIA's updater. It is started by
+the driver whenever a program asks NVIDIA's library anything at all, and ours asked at every start
+which extensions DLSS needs, wanted or not. Usually the updaters end at once. That night they hung, and
+we had started 500 times. Now the short list of extensions stands in our code, the library is only asked
+when DLSS is really wanted, and then it is asked whether the list is still right. That question paid off
+at once: our first list was one name short, and the program said which.
+
+{{code: src/base/ngx.cpp#ngx-extensions}}
+
 ## Further reading
 
 - NVIDIA, "DLSS-RR Integration Guide" and "DLSS Programming Guide", in the
