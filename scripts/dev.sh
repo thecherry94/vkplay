@@ -4,7 +4,9 @@
 #
 #   scripts/dev.sh check                what this computer has, and what is missing
 #   scripts/dev.sh build [debug]        the image (first time only) and the program
-#   scripts/dev.sh test [debug] [...]   build, then all tests; more words go to ctest
+#   scripts/dev.sh test [debug]         build, then all tests; what failed is in
+#                                       build/linux-release/test-out/suite-*.txt
+#   scripts/dev.sh test [debug] -R x    only those with x in their name (words for ctest)
 #   scripts/dev.sh show [...]           the night lane in a window, like show.ps1:
 #                                       dry, flight, still, court, more options
 #   scripts/dev.sh run [debug] [...]    vkplay itself: run --screenshot out/a.png
@@ -132,12 +134,14 @@ find_screen() {
 
 # ---- running something in the container ----------------------------------------------
 root=$PWD
+name=   # set while a container has the graphics card
 [ -n "$on_windows" ] && command -v cygpath > /dev/null && root=$(cygpath -m "$PWD")
 in_container() {
     # SELinux keeps containers away from the project, the graphics card and the
     # screen. Switched off for this container alone; nothing is relabelled.
     local options=(--rm --init --security-opt label=disable -v "$root:/vkplay" -w /vkplay)
     [ -t 0 ] && [ -t 1 ] && options+=(-it)
+    [ -n "$name" ] && options+=(--name "$name")
     if [ -n "$on_windows" ]; then
         options+=(-v vkplay-build:/vkplay/build --user vkplay)
     elif [ -n "$is_podman" ]; then
@@ -170,7 +174,20 @@ on_card() {
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
     before=$(faults | wc -l)
+    # Whoever was killed leaves the lock behind, but perhaps also a container that still draws.
+    name=vkplay-on-the-card
+    [ -z "$("$engine" ps --quiet --filter "name=^$name\$")" ] ||
+        fail "a run that was killed still has the graphics card. End it: $engine stop $name"
+    # A long run must not go on after a fault: look every few seconds, and end it.
+    while sleep "${VKPLAY_WATCH:-5}"; do
+        [ "$(faults | wc -l)" -gt "$before" ] || continue
+        "$engine" stop -t 2 "$name" > /dev/null 2>&1 || true
+        break
+    done 9>&- > /dev/null 2>&1 &
+    local watcher=$!
     in_container "$@" || code=$?
+    kill "$watcher" 2> /dev/null || true
+    name=
     if [ "$(faults | wc -l)" -gt "$before" ]; then
         faults | tail -n "+$((before + 1))" >&2
         fail "THE GRAPHICS DRIVER REPORTED A FAULT (above; numbers: https://docs.nvidia.com/deploy/xid-errors). Do not run this again before the cause is found"
@@ -178,17 +195,21 @@ on_card() {
     return $code
 }
 
-# Says in words why a container with the card would not work, before it fails in riddles.
-has_icd() { in_container sh -c 'ls /etc/vulkan/icd.d/nvidia_icd* /usr/share/vulkan/icd.d/nvidia_icd* 2> /dev/null | grep -q .'; }
+# Says in words why drawing would fail, before it fails in riddles. One container
+# answers all of it, because each start costs time.
 renew="sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml"
 ready_to_draw() {
-    if ! in_container true; then
-        [ "$gpu" = nvidia ] && fail "no container starts with the graphics card (message above). After an update of NVIDIA's driver its description is out of date: $renew"
-        fail "the container does not start (message above)"
-    fi
-    if [ "$gpu" = nvidia ] && ! has_icd; then
-        fail "NVIDIA's Vulkan driver (nvidia_icd*.json) did not get into the container. Describe the card again: $renew"
-    fi
+    local code=0
+    in_container sh -c '[ "$1" != nvidia ] || ls /etc/vulkan/icd.d/nvidia_icd* /usr/share/vulkan/icd.d/nvidia_icd* 2> /dev/null | grep -q . || exit 10
+        [ -x "$2" ] || exit 11' sh "$gpu" "build/$preset/vkplay" || code=$?
+    case $code in
+        0) ;;
+        10) fail "NVIDIA's Vulkan driver (nvidia_icd*.json) did not get into the container. Describe the card again: $renew" ;;
+        11) [ "$command" = check ] || fail "vkplay is not built yet: scripts/dev.sh build"
+            return 1 ;;
+        *) [ "$gpu" = nvidia ] && fail "no container starts with the graphics card (message above). After an update of NVIDIA's driver its description is out of date: $renew"
+            fail "the container does not start (message above)" ;;
+    esac
 }
 
 # Takes "debug" or "release" off the front of the arguments.
@@ -204,7 +225,6 @@ build() {
     mkdir -p build
     in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset"
 }
-built() { in_container test -x "build/$preset/vkplay" || fail "build it first: scripts/dev.sh build"; }
 
 # In a function, because bash reads a file while it runs it: whoever edits or
 # pulls this script during a long test run must not change what comes next.
@@ -228,7 +248,15 @@ test)
         find_screen x11
         [ "$screen" = none ] && fail "the self-tests need a window, and there is no X11 or XWayland screen (DISPLAY)"
         ready_to_draw
-        on_card ctest --preset "$preset" --parallel 1 "$@"   # one program on the card at a time
+        if [ $# -gt 0 ]; then
+            on_card ctest --preset "$preset" --parallel 1 "$@"   # one program on the card at a time
+        else
+            # Everything: first what needs no card, side by side; then the rest, one by one.
+            local code=0
+            in_container python3 -B tools/run/suite.py "build/$preset" cpu -j "${JOBS:-6}" || code=1
+            on_card python3 -B tools/run/suite.py "build/$preset" gpu || code=1
+            return $code
+        fi
     fi
     ;;
 show)
@@ -238,7 +266,6 @@ show)
     [ "$screen" = none ] && fail "no screen: neither WAYLAND_DISPLAY nor DISPLAY leads to one. Start this from the desktop, not over ssh"
     need_image
     ready_to_draw
-    built
     on_card scripts/show.sh "$@"
     ;;
 run | gpu)
@@ -252,7 +279,6 @@ run | gpu)
     [ "$gpu" = none ] && say "dev.sh: drawing on the CPU: $gpu_problem"
     need_image
     ready_to_draw
-    built
     on_card "$@"
     ;;
 shell)
@@ -276,7 +302,8 @@ check)
     if [ "$screen" = none ]; then say "screen            NONE: no window can open"; else say "screen            $screen"; fi
     need_image
     say "image             $image"
-    ready_to_draw
+    local built=1
+    ready_to_draw || built=
     if [ "$gpu" = nvidia ]; then
         say "Vulkan driver     NVIDIA's is in the container"
         in_container sh -c 'ldconfig -p | grep -q libnvidia-ngx.so' &&
@@ -287,7 +314,7 @@ check)
         [ -n "$(kernel_log | head -n 1)" ] && say "kernel's log      readable; faults of the graphics driver since the start: $(faults | wc -l)" ||
             say "kernel's log      NOT readable: sudo usermod -aG systemd-journal \$USER, then log in again"
     fi
-    if in_container test -x "build/$preset/vkplay"; then
+    if [ -n "$built" ]; then
         in_container "build/$preset/vkplay" --list-gpus || fail "vkplay finds no graphics card it can use (above)"
     else
         say "vkplay            not built yet (scripts/dev.sh build); Vulkan itself says:"
