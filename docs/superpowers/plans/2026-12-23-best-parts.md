@@ -73,6 +73,21 @@ What this adds to the rows above. **1.1**: neighbour cells are averaged only whe
 neither the rounded normal nor the corners of a triangle; first the lift, then our offset of the ray, which is as good as the book's. Bitterli confirms: no reservoirs for lamps in our scenes.
 For the book: a chapter "What a line of shader code costs" (outline in the notes on Persson), and a script that counts what a shader remembers (`build/measure/live.py`, to go into `tools/`).
 
+## 1c. From finished games of 2025 and 2026
+Talks with everything that was said, all in the library. Best first; what is being tried is marked.
+
+| | From | Where it goes, gate |
+|---|---|---|
+| **Bright lamps behind walls** win the choice for nothing and bring heavy noise: choose by a number that flattens, `x / (1 + 16 x)` (being tried) | Capcom, *Resident Evil Requiem*, p 99-117 | `choose_light`; noise by `seen` 5 % lower in one place, higher in none |
+| **Bounced light from a store that needs no past** (ORCA): 24.3 to 7.0 ms on a PS5 Pro, a prototype | Codemasters, *F1 25*, p 87; EA's own slides are here | moves ORCA from the trials to **the first alternative if the light cache (1.1) fails its gate** |
+| Slanted rain gets under an eave: a second depth map along the falling rain | Ubisoft, *Assassin's Creed Shadows*, p 124-125 | `rain_map.*`; only if a slant shows in the lane |
+| **Water that runs**, with drops over edges and foam: 0.13 ms on an RTX 3080, with code | Tencent, 2023, p 28-58 | 1.2 (awnings that drip, gutters, puddles that fill), then step 8 |
+| **One wind for smoke, plants and clothes** that flows round walls: 0.6 ms on a PS5 | Capcom, VORTEXEL, p 74-101 | section 2, with the particles |
+| **Rays say what belongs into the ray structures**: a thing is a box until it is hit often enough | Ubisoft, *Anno 117*, p 92-102 | step 7, before any fixed distance |
+| Fine haze scatters bluish; without it fog looks grey and sunsets pale | Polyphony, *Gran Turismo 7*, slides 85-109 | step 8, time of day |
+
+What they agree on, and we too: the cost of a path tracer is registers, what it remembers across a ray, and paths that part ways (*F1 25*, p 83); DLSS Ray Reconstruction takes about 4 ms there, too.
+
 ### Smaller still: a few lines each, from the library
 Each is one number or one line behind a switch, with a measurement. Sources: the catalogue in [library.md](../research/library.md).
 | | What | Why | Gate |
@@ -107,7 +122,7 @@ Needs one thing first: a tool that turns the files into our glTF, since we have 
 Time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.
 
 ## Trials, on the CPU, whenever there is time
-- **ORCA** (light, 5): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.
+- **ORCA** (light, 5; see 1c): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.
 - **More paths where there is no past** (light, 6). Dropped below 25 % less error in the first 8 frames behind the walker.
 - **Leaves without holes for bounce rays**: each triangle shrunk by its mean opacity and taken as solid (Leblanc and Conte 2025: 60 % of the time). For the RTX 3080, where
   micromaps cost time. Dropped if the reference shows more than 1 % of light too much or too little.

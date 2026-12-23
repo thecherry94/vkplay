@@ -41,6 +41,9 @@ Later, when their subject comes up: Schröder, thesis on sound by rays (https://
 (https://dl.acm.org/doi/10.1145/237170.237262); ERCO's *Handbook of Lighting Design* (https://download.erco.com/en/media/handbook, wants a free account); the page of free graphics
 books that the authors of *Real-Time Rendering* keep (https://www.realtimerendering.com/books.html).
 
+### Large, or only to be looked at
+*Synthesizing Realistic Clouds for Video Games*, Guerrilla, 2024, PowerPoint, 805 MB (https://www.guerrilla-games.com/read/synthesizing-realistic-clouds-for-video-games), for step 8, when we get there.
+
 ### Sold: borrow before buying
 | What | ISBN | What for | Verdict |
 |---|---|---|---|
