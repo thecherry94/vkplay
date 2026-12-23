@@ -6,7 +6,7 @@ include(${CMAKE_SOURCE_DIR}/cmake/OptimisedDebug.cmake)
 set(fog_dir ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 set(fog_sources ${CMAKE_CURRENT_SOURCE_DIR}/raytrace.slang)
 set(fog_copies ${fog_dir}/raytrace.slang)
-foreach(name fog fog_lamps air_light steam lights path_surface)
+foreach(name fog fog_lamps air_light steam rain lights path_surface)
     list(APPEND fog_sources ${CMAKE_SOURCE_DIR}/src/base/shaders/${name}.slang)
     list(APPEND fog_copies ${fog_dir}/${name}.slang)
 endforeach()
@@ -30,3 +30,18 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/steam_on_cpu.cpp PROPERT
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME steam_on_cpu COMMAND test_steam)
 set_tests_properties(steam_on_cpu PROPERTIES TIMEOUT 200)
+
+add_executable(test_rain ../test_rain.cpp)
+target_link_libraries(test_rain PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_rain ${fog_dir}/fog.slang cs_scatter cs_remember cs_blur cs_apply)
+vkplay_shader_on_cpu(test_rain ${fog_dir}/rain.slang cs_rain_light cs_rain_rows cs_rain)
+set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/rain_on_cpu.cpp PROPERTIES
+    COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
+add_test(NAME rain_on_cpu COMMAND test_rain)
+set_tests_properties(rain_on_cpu PROPERTIES TIMEOUT 200)
+
+# The rings are a function of the surfaces; a small shader asks for them.
+add_executable(test_rain_rings ../test_rain_rings.cpp)
+target_link_libraries(test_rain_rings PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_rain_rings ${CMAKE_CURRENT_SOURCE_DIR}/rings_probe.slang cs_rings)
+add_test(NAME rain_rings_on_cpu COMMAND test_rain_rings)

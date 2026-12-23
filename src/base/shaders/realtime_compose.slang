@@ -6,6 +6,7 @@ import gbuffer;
 import material_split;
 import mirrors;
 import pbr;
+import rain_rings;
 import random;
 import realtime_frame;
 
@@ -54,15 +55,18 @@ float bulge(int2 pixel, ViewRays view)
     return max(sum * 0.5, 0);
 }
 
-float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
+float3 sharp_mirror(uint2 pixel, GSurface g, float3 v) { return seen_in_mirror(pixel) * f_schlick(surface_f0(g.surface), dot(g.surface.n, v)); }
+
+float3 soft_mirror(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 {
     const ViewRays view = f->paths.view;
     const uint count = min(uint(f->paths.limits.z), 64);
-    if (count == 0) return seen_in_mirror(pixel) * f_schlick(surface_f0(g.surface), dot(g.surface.n, v));
-    Random random = random_start(pixel, f->options.x ^ 0x2f6b1d3u);
+    if (count == 0) return sharp_mirror(pixel, g, v);
+    Random random = random_start(pixel, (f->options.x ^ 0x2f6b1d3u) + f->paths.options.y * 0x9E3779B9u);
     const float2 start = float2(random_next(random), random_next(random));
     // A bulging mirror shows things smaller, as if they stood closer behind it.
     const float way = mirror_place[pixel].w, thing = way / (1 + 2 * bulge(int2(pixel), view) * way);
+    const bool rings = f->paths.rain.amount > 0 && f->paths.options.z != kRingsBlurred;
     float3 sum = 0, total = 0, returned = 0;
     for (uint i = 0; i < count; ++i) {
         const float2 u = float2(frac(start.x + i * 0.618034), (i + start.y) / count);
@@ -79,12 +83,30 @@ float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
         const float2 place = (at + 1) * 0.5 * float2(view.size.xy);
         if (!all(place >= 0) || !all(place < float2(view.size.xy))) continue;
         if (!(mirror_place[uint2(place)].w > 0)) continue;
+        if (rings && dot(load_surface(uint2(place), view).surface.n, g.surface.n) < 0.9997) continue;
         sum += share * seen_in_mirror(uint2(place));
         total += share;
     }
     return returned * (all(total > 0) ? sum / total : seen_in_mirror(pixel));
 }
 // book-end: mirror-blur
+
+// What a ring of rain_rings.slang shows is bent, and its neighbours look
+// elsewhere: they cannot say what it mirrors. There the picture stays as
+// sharp as it is. 0: level water, 1: a ring.
+float ring_here(RealtimeFrame* f, GSurface g)
+{
+    if (!(f->paths.rain.amount > 0) || g.surface.roughness > kWaterRoughness || g.surface.n.y < 0.8 || f->paths.options.z == kRingsBlurred) return 0;
+    return smoothstep(0.004, 0.016, length(ring_slope(f->paths.rain, g.position)));
+}
+
+float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
+{
+    const float ring = ring_here(f, g);
+    if (ring >= 1) return sharp_mirror(pixel, g, v);
+    const float3 soft = soft_mirror(pixel, g, v, f);
+    return ring == 0 ? soft : lerp(soft, sharp_mirror(pixel, g, v), ring);
+}
 
 // The numbers are those of "view" in model_scene.cpp. Views 9 to 11 show the
 // parts before the filter: base/realtime_paths.cpp then hands over those.

@@ -1,0 +1,258 @@
+// Tests the falling rain (base/rain.h) without a GPU, in the world of
+// air_world.h. Every drop is worked out a second time, in double precision,
+// by asking all squares of the ground instead of walking from one to the next.
+// Every deliberate mistake must be noticed by the test it is listed with.
+#include "base/tests/air_world.h"
+#include "base/tests/rain_on_cpu.h"
+
+#include <algorithm>
+#include <bit>
+#include <limits>
+
+namespace {
+
+constexpr VkExtent2D kPicture = {96, 54};
+
+dvec3 rain_random(int64_t x, int64_t z, uint32_t number)
+{
+    uint32_t h = static_cast<uint32_t>(x) * 0x8da6b343u ^ static_cast<uint32_t>(z) * 0xd8163841u ^ number * 0xcb1ab31fu;
+    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12)) * 0x297a2d39u;
+    h ^= h >> 15;
+    return {(h & 2047) / 2048.0, (h >> 11 & 2047) / 2048.0, (h >> 22) / 1024.0};
+}
+
+// Ground at height 0, 40 m wide, with a roof 3 m up over x > 1.
+RainMap yard(bool roof)
+{
+    RainMap map = {.corner = {-20, -20}, .per_metre = 10, .size = {400, 400}, .heights = std::vector<float>(160000, 0.0f)};
+    for (size_t i = 0; roof && i < map.heights.size(); ++i) map.heights[i] = i % 400 >= 210 ? 3.0f : 0.0f;
+    return map;
+}
+
+// All drops that a line of sight meets, the nearest first.
+struct Drop {
+    double distance, hides;
+};
+std::vector<Drop> drops_along(const RainMap& map, double amount, double clock, dvec3 o, dvec3 way, double seen, double pixel)
+{
+    const dvec2 lean = {0.045, -0.02};
+    const dvec2 from = dvec2(o.x, o.z) - lean * o.y, along = dvec2(way.x, way.z) - lean * way.y;
+    const int64_t mx = static_cast<int64_t>(std::floor(from.x / 0.3)), mz = static_cast<int64_t>(std::floor(from.y / 0.3));
+    std::vector<Drop> found;
+    for (int64_t z = mz - 43; z <= mz + 43; ++z) {
+        for (int64_t x = mx - 43; x <= mx + 43; ++x) {
+            const dvec3 r = rain_random(x, z, 0);
+            if (r.z >= amount) continue;
+            const dvec2 line = (dvec2(x, z) + 0.1 + 0.8 * dvec2(r)) * 0.3;
+            const double t = glm::dot(line - from, along) / glm::dot(along, along);
+            if (t <= 0.4 || t >= std::min(seen, 12.0)) continue;
+            const double width = std::max(pixel * t, 0.003), miss = glm::length(from + t * along - line);
+            if (miss >= width) continue;
+            const double y = o.y + t * way.y, row = y + 8 * std::fmod(clock, 256.0) + 7 * r.x + 3 * r.y, falling = (row - std::floor(row)) / 0.22;
+            if (falling >= 1 || !open_to_sky(map, glm::vec3(line.x + lean.x * y, y, line.y + lean.y * y))) continue;
+            const double each = rain_random(x, z, 1 + static_cast<uint32_t>(static_cast<int64_t>(std::floor(row)) & 1023)).x;
+            const double clear = std::clamp((t - 0.4) / 1.1, 0.0, 1.0);
+            found.push_back({t, 0.8 * 0.003 / width * (1 - miss / width) * 4 * falling * (1 - falling) * (0.35 + 0.65 * each) * clear * clear * (3 - 2 * clear) * (1 - t * t / 144)});
+        }
+    }
+    std::sort(found.begin(), found.end(), [](const Drop& a, const Drop& b) { return a.distance < b.distance; });
+    return found;
+}
+double clear_through(const std::vector<Drop>& drops)
+{
+    double clear = 1;
+    for (const Drop& d : drops) clear *= 1 - d.hides;
+    return clear;
+}
+
+struct Shot {
+    World world;
+    CameraPose pose = {.position = {0.3f, 1.6f, 0.2f}, .yaw = 20, .fov_y = 60};
+    bool roof = false;
+    float amount = 1, surface = 1;
+    double clock = 12.34;
+    uint32_t mistake = 0, frames = 1, lamps = 8;
+};
+CpuImage draw(const Shot& s, CpuRain& rain)
+{
+    const ViewRays v = view_of(s.pose, kPicture);
+    CpuGBuffer g = gbuffer_of(s.world, v);
+    CpuImage picture;
+    for (uint32_t f = 0; f < s.frames; ++f) {
+        picture = filled(kPicture, s.surface);
+        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, rain.data(s.amount, s.clock, s.mistake));
+    }
+    return picture;
+}
+
+// In a dark world the drops only hide. Off: the mean error of the pixels with
+// drops; and how much of the picture they cover.
+struct Off {
+    double rms = 0, worst = 0, covered = 0;
+};
+Off off(const Shot& s)
+{
+    CpuRain rain(yard(s.roof), &s.world.box);
+    const CpuImage picture = draw(s, rain);
+    const ViewRays v = view_of(s.pose, kPicture);
+    const double pixel = 2 * glm::length(dvec3(v.down)) / kPicture.height;
+    Off o;
+    double drops = 0;
+    for (uint32_t y = 0; y < kPicture.height; ++y) {
+        for (uint32_t x = 0; x < kPicture.width; ++x) {
+            const dvec3 ray = ray_of(v, x, y);
+            const double right = clear_through(drops_along(rain.map(), s.amount, s.clock, dvec3(v.camera), glm::normalize(ray), seen(s.world, v, ray), pixel)) * s.surface;
+            const double got = picture.pixels[size_t{y} * kPicture.width + x].r, wrong = std::abs(got - right);
+            if (!(wrong <= o.worst)) o.worst = wrong;
+            o.covered += (s.surface - right) / (kPicture.width * kPicture.height);
+            if (right == s.surface && got == s.surface) continue;
+            o.rms += wrong * wrong;
+            drops += 1;
+        }
+    }
+    o.rms = std::sqrt(o.rms / std::max(drops, 1.0));
+    return o;
+}
+// Black surroundings, and what is seen are walls 6 m away on all sides.
+World dark(double wall = 6)
+{
+    World w;
+    w.light.sun_light = {0, 0, 0, 0};
+    w.distance = [wall](dvec3 p, dvec3 d) { return std::min({(d.x > 0 ? wall - p.x : -wall - p.x) / d.x, (d.z > 0 ? wall - p.z : -wall - p.z) / d.z, d.y < 0 ? -p.y / d.y : 1e9}); };
+    return w;
+}
+
+void falls()
+{
+    double worst = 0, rms = 0;
+    for (const CameraPose& pose : {CameraPose{.position = {0.3f, 1.6f, 0.2f}, .yaw = 20}, {.position = {-2, 0.4f, 3}, .yaw = -130, .pitch = 25}, {.position = {-3.3f, 4, 0}, .yaw = 90, .pitch = -50, .fov_y = 90}}) {
+        for (const double clock : {0.0, 12.34, 255.9, 1e6 + 0.21}) {
+            for (const bool roof : {false, true}) {
+                const Off o = off({.world = dark(), .pose = pose, .roof = roof, .clock = clock});
+                worst = std::max(worst, o.worst);
+                rms = std::max(rms, o.rms);
+            }
+        }
+    }
+    expect(rms < 0.002 && worst < 0.1, text("every drop where it should be: %.5f off (rms), %.3f at most", rms, worst));
+    const CameraPose to_roof = {.position = {0.3f, 1.6f, 0.2f}, .yaw = -75, .fov_y = 60};
+    const Off heavy = off({.world = dark()}), light = off({.world = dark(), .amount = 0.3f}), sheltered = off({.world = dark(), .pose = to_roof, .roof = true}), open = off({.world = dark(), .pose = to_roof});
+    expect(heavy.covered > 0.0005 && std::abs(light.covered / heavy.covered - 0.3) < 0.12,
+           text("heavy rain hides %.2f %% of the picture, light rain (0.3) %.2f %%", 100 * heavy.covered, 100 * light.covered));
+    expect(sheltered.covered < 0.6 * open.covered, text("towards the roof %.2f %%, without the roof %.2f %%", 100 * sheltered.covered, 100 * open.covered));
+    const auto wrong = [&](Shot s, uint32_t mistake) {
+        s.mistake = mistake;
+        return off(s).rms;
+    };
+    const double roofs = wrong({.world = dark(), .pose = to_roof, .roof = true}, 200), stands = wrong({.world = dark()}, 201), thick = wrong({.world = dark()}, 202), walls = wrong({.world = dark(1.5)}, 203);
+    expect(roofs > 5 * rms, text("falls through roofs (200): %.4f", roofs));
+    expect(stands > 20 * rms, text("stands still (201): %.4f", stands));
+    expect(thick > 20 * rms, text("as bright however thin (202): %.4f", thick));
+    expect(walls > 5 * rms, text("seen through walls (203): %.4f", walls));
+
+    // What it costs: for each pixel only the rows close to its direction.
+    for (const uint32_t height : {54u, 360u, 1080u}) {
+        const Shot s = {.world = dark()};
+        const VkExtent2D size = {height * 16 / 9, height};
+        const ViewRays v = view_of(s.pose, size);
+        CpuGBuffer g({8, 8});
+        CpuImage strip({8, 8});
+        CpuRain some(yard(false), &s.world.box);
+        some.draw(g, strip, s.world.scene(), v, s.world.light, 0, some.data(1, 1, 0));
+        double sum = 0;
+        uint32_t most = 0;
+        for (uint32_t i = 0; i < kRainDirections; ++i) {
+            sum += some.rows_in(i);
+            most = std::max(most, some.rows_in(i));
+        }
+        expect(most <= kRainRows && (height < 1000 || sum / kRainDirections < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 60 squares, at most %u", height, sum / kRainDirections, most));
+    }
+
+    // Nothing falls: bit for bit the picture without rain.
+    Shot none = {.world = dark(), .amount = 0};
+    CpuRain rain(yard(false), &none.world.box);
+    expect(draw(none, rain).pixels == filled(kPicture, 1).pixels, "no rain, no difference");
+}
+
+// ---- Light ----------------------------------------------------------------------------
+
+void shines()
+{
+    Shot white = {.world = dark(), .frames = 60};
+    white.world.sky = uniform_sky();
+    white.world.light.sun_light = {0, 0, 0, 1};
+    CpuRain rain(yard(false), &white.world.box);
+    const CpuImage over_white = draw(white, rain);
+    const ViewRays from = view_of(white.pose, kPicture);
+    double worst = 0;
+    for (uint32_t y = 0; y < kPicture.height; ++y) {
+        for (uint32_t x = 0; x < kPicture.width; ++x) {
+            const dvec3 ray = ray_of(from, x, y);
+            const auto drops = drops_along(rain.map(), 1, white.clock, dvec3(from.camera), glm::normalize(ray), seen(white.world, from, ray), 2 * glm::length(dvec3(from.down)) / kPicture.height);
+            worst = std::max(worst, std::abs(over_white.pixels[size_t{y} * kPicture.width + x].r - (3 - 2 * clear_through(drops))));
+        }
+    }
+    expect(worst < 0.03, text("in white light each drop is three times as bright as what it hides: off by %.4f", worst));
+
+    // By the light of two lamps: the mean of the picture against the exact
+    // light at every drop. Cells of half a metre cannot do better than about.
+    static const World lamps = lamp_world();
+    Shot neon = {.world = lamps, .pose = {.position = {0, 1.7f, 2}, .fov_y = 50}, .surface = 0, .frames = 300};
+    CpuRain lit(yard(false), &lamps.box);
+    const CpuImage picture = draw(neon, lit);
+    const ViewRays v = view_of(neon.pose, kPicture);
+    const double pixel = 2 * glm::length(dvec3(v.down)) / kPicture.height;
+    const auto arriving = lamps_in(lamps, {.forward = 0.0f}, {0, 0, 1});
+    double got = 0, right = 0;
+    for (uint32_t y = 0; y < kPicture.height; ++y) {
+        for (uint32_t x = 0; x < kPicture.width; ++x) {
+            const dvec3 ray = ray_of(v, x, y), d = glm::normalize(ray);
+            got += picture.pixels[size_t{y} * kPicture.width + x].r;
+            double through = 1;
+            for (const Drop& drop : drops_along(lit.map(), 1, neon.clock, dvec3(v.camera), d, seen(lamps, v, ray), pixel)) {
+                right += 3 * through * drop.hides * arriving(dvec3(v.camera) + d * drop.distance).r;
+                through *= 1 - drop.hides;
+            }
+        }
+    }
+    expect(std::abs(got / right - 1) < 0.15, text("lit by two lamps: %+.1f %% of the exact light", 100 * (got / right - 1)));
+}
+
+// ---- Harmless whatever comes ------------------------------------------------------------
+
+void bounds()
+{
+    constexpr float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
+    bool plain = true;
+    for (const CameraPose& pose : {CameraPose{.position = {0, 1, 0}, .pitch = 90}, {.position = {0, 1, 0}, .pitch = -90}, {.position = {1e6f, 2, -1e6f}}, {.position = {0, -300, 0}, .pitch = 45}, {.position = {19.99f, 1, 19.99f}, .yaw = -135}}) {
+        for (const float amount : {1.0f, 50.0f, inf, nan, -1.0f}) {
+            Shot s = {.world = dark(), .pose = pose, .amount = amount, .surface = 0.5f, .lamps = 1000};
+            s.world.sky = uniform_sky();
+            s.world.light.sun_light = {3, 3, 3, 1};
+            s.world.distance = [](dvec3, dvec3) { return 1e9; };
+            CpuRain rain(yard(true), &s.world.box);
+            for (const glm::vec4& p : draw(s, rain).pixels) plain = plain && p.r >= 0 && p.r < 10;
+        }
+    }
+    expect(plain, "straight up and down, far away, below the ground, at the map's edge, damaged amounts");
+    CpuRain nowhere({}, nullptr);
+    expect(nowhere.data(1, 0, 0).amount == 0 && nowhere.grid().cells.x == 0, "without a map there is no rain");
+    for (const glm::uvec2 size : {glm::uvec2(1, 1), glm::uvec2(1024, 1), glm::uvec2(1024, 1024)}) {
+        const RainGrid grid = rain_grid({.corner = {0, 0}, .per_metre = 5, .size = size, .heights = std::vector<float>(size_t{size.x} * size.y, 1.0f)});
+        expect(uint64_t{grid.cells.x} * grid.cells.y * grid.cells.z <= kMaxRainCells && grid.cells.x * grid.cells.y * grid.cells.z > 0,
+               text("light for %u x %u squares: %u x %u x %u cells", size.x, size.y, grid.cells.x, grid.cells.y, grid.cells.z));
+    }
+}
+
+}   // namespace
+
+int main()
+{
+    falls();
+    shines();
+    bounds();
+    expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
+    std::printf("%s\n", g_failures == 0 ? "rain ok" : "rain WRONG");
+    return g_failures == 0 ? 0 : 1;
+}

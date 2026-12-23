@@ -12,6 +12,7 @@
 #include "base/light_list.h"
 #include "base/moving.h"      // WaysRef
 #include "base/presenter.h"   // kFramesInFlight
+#include "base/rain_data.h"
 
 #include <glm/glm.hpp>
 
@@ -112,6 +113,7 @@ struct PathScene {
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
     LightListRef lights;                                 // may be empty
+    RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
@@ -133,6 +135,7 @@ struct PathFrame {
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
+    RainData rain;
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.

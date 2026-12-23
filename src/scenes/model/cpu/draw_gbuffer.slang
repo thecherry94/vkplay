@@ -4,6 +4,7 @@
 import gbuffer;
 import motion;
 import pathtrace;
+import rain_rings;
 import raytrace;
 import scene_data;
 import ways;
@@ -58,7 +59,8 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
         motion_out[id.xy] = motion_vector(ahead, ahead, *drawing.motion);
         return;
     }
-    const PathSurface p = surface_at(f->scene, hit, ray);
+    PathSurface p = surface_at(f->scene, hit, ray);
+    rain_on(p, f->rain, ray, level_footprint(p.position - f->view.camera.xyz, 2 * length(f->view.down.xyz) / float(f->view.size.y)));
     const float3 from_camera = p.position - f->view.camera.xyz;
     const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,

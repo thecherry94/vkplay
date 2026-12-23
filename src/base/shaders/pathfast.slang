@@ -83,6 +83,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         } else {
             p = surface_at(f->scene, hit, direction);
         }
+        rain_on(p, f->rain, direction, 0);
         if (f->options.w != 0) {
             p.surface.base_color = 1;
             p.surface.metallic = 1;

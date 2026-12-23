@@ -1,0 +1,185 @@
+#include "base/rain.h"
+
+#include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/log.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+
+namespace {
+
+// Offsets as slangc lays RainFrame out behind an address.
+static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && sizeof(RainFrame) == 384);
+static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
+constexpr uint32_t kWorld = 6;              // binding in rain.slang
+
+}   // namespace
+
+RainData rain_data(const RainMap& map, VkDeviceAddress heights, float amount, double clock, uint32_t mistake)
+{
+    const bool some = std::isfinite(amount) && amount > 0 && map.size.x > 0 && heights != 0;
+    return {
+        .amount = some ? std::min(amount, 1.0f) : 0.0f,
+        .clock = static_cast<float>(std::fmod(std::max(clock, 0.0), 256.0)),
+        .mistake = mistake,
+        .corner = map.corner,
+        .per_metre = map.per_metre,
+        .size = map.size,
+        .heights = heights,
+    };
+}
+
+RainGrid rain_grid(const RainMap& map)
+{
+    if (map.size.x == 0) return {};
+    constexpr float kHigh = 8.0f;           // metres above the lowest ground in which rain is lit by more than the sky
+    float lowest = 1e30f;
+    for (const float h : map.heights) {
+        if (h > kNoGround) lowest = std::min(lowest, h);
+    }
+    if (lowest == 1e30f) return {};
+    const glm::vec3 space = {static_cast<float>(map.size.x) / map.per_metre, kHigh, static_cast<float>(map.size.y) / map.per_metre};
+    float side = std::max(std::cbrt(space.x * space.y * space.z / static_cast<float>(kMaxRainCells)), 0.25f);
+    const auto cells = [&] { return glm::max(glm::ceil(space / side), glm::vec3(1)); };
+    while (cells().x * cells().y * cells().z > static_cast<float>(kMaxRainCells)) side *= 1.03f;
+    return {glm::vec4(map.corner.x, lowest, map.corner.y, 1 / side), glm::uvec3(cells())};
+}
+
+// book-begin: rain-turns
+RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light, const PathScene& scene,
+                     uint32_t lamps, RainPast& past, uint32_t& turns)
+{
+    const uint32_t count = grid.cells.x * grid.cells.y * grid.cells.z;
+    const AirLit lit = air_lit({.lamps = lamps}, light, scene);
+    const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, kRainMemory);
+    if (memory == 1) past.turns = 0;        // other light: from the beginning
+    // Eight frames for everybody, so that there is light at once; after that a
+    // few cells at a time.
+    turns = past.turns < 8 ? count : std::min(kRainCellsPerFrame, count);
+    RainFrame out = {
+        .view = output,
+        .light = light,
+        .grid = grid.corner,
+        .cells = {grid.cells, past.next},
+        .options = {past.turns, memory, depth.width, depth.height},
+        .vertices = scene.vertices,
+        .indices = scene.indices,
+        .instances = scene.instances,
+        .materials = scene.materials,
+        .environment = scene.environment,
+        .lights = scene.lights,
+        .rain = rain,
+    };
+    out.lights.candidates = scene.lights.count > 0 ? std::min(lamps, kMaxLightCandidates) : 0;
+    past.lit = lit;
+    past.next = count > 0 ? (past.next + turns) % count : 0;
+    ++past.turns;
+    return out;
+}
+// book-end: rain-turns
+
+bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
+{
+    const VkDescriptorSetLayoutBinding bindings[] = {
+        {.binding = kWorld, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+    };
+    if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
+        !pass_layout_create(gpu, textures, out.set_layout, sizeof(VkDeviceAddress), out.layout)) {
+        return false;
+    }
+    for (GpuBuffer& frame : out.frames) {
+        if (!buffer_create(gpu, sizeof(RainFrame), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, frame)) return false;
+    }
+    return compute_pipeline_create(gpu, "rain.spv", "cs_rain_light", out.layout, out.shine) &&
+           compute_pipeline_create(gpu, "rain.spv", "cs_rain_rows", out.layout, out.look) &&
+           compute_pipeline_create(gpu, "rain.spv", "cs_rain", out.layout, out.fall);
+}
+
+bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
+{
+    const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    rain.grid = rain_grid(map);
+    if (rain.grid.cells.x == 0) return false;
+    if (!buffer_create_with_data(gpu, usage, map.heights.data(), map.heights.size() * sizeof(float), rain.heights) ||
+        !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
+        !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * kRainRows, usage, false, rain.rows)) {
+        log_warn("no memory for the rain, doing without");
+        for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
+        return false;
+    }
+    rain.map = {.corner = map.corner, .per_metre = map.per_metre, .size = map.size};
+    log_info("rain over {} x {} squares of {:.2f} m, light in {} x {} x {} cells of {:.2f} m", map.size.x, map.size.y, 1 / map.per_metre,
+             rain.grid.cells.x, rain.grid.cells.y, rain.grid.cells.z, 1 / rain.grid.corner.w);
+    return true;
+}
+
+void rain_destroy(Gpu& gpu, RainPass& rain)
+{
+    for (GpuBuffer& frame : rain.frames) buffer_destroy(gpu, frame);
+    for (GpuBuffer* buffer : {&rain.heights, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
+    for (VkPipeline pipeline : {rain.shine, rain.look, rain.fall}) {
+        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
+    if (rain.layout) vkDestroyPipelineLayout(gpu.device, rain.layout, nullptr);
+    if (rain.set_layout) vkDestroyDescriptorSetLayout(gpu.device, rain.set_layout, nullptr);
+    rain = {};
+}
+
+RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake)
+{
+    return rain_data(rain.map, rain.heights.buffer ? buffer_address(gpu, rain.heights) : 0, amount, clock, mistake);
+}
+
+// book-begin: draw-rain
+void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain)
+{
+    if (!(rain.amount > 0.0f) || !pass.cells.buffer) return;
+    uint32_t turns = 0;
+    RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns);
+    data.stored = buffer_address(gpu, pass.cells);
+    data.rows = buffer_address(gpu, pass.rows);
+    buffer_write(gpu, pass.frames[slot], &data, sizeof(data));
+
+    compute_barrier(cmd);                   // the previous frame's cells, and the picture
+    if (data.options.x == 0) {
+        vkCmdFillBuffer(cmd, pass.cells.buffer, 0, VK_WHOLE_SIZE, 0);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                       VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+    }
+    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
+        .accelerationStructureCount = 1,
+        .pAccelerationStructures = &scene.tlas,
+    };
+    const VkWriteDescriptorSet world = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .pNext = &tlas,
+        .dstBinding = kWorld,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
+    };
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.layout, 0, 1, &scene.textures, 0, nullptr);
+    gbuffer_push(cmd, pass.layout, 1, gbuffer, picture, {&world, 1});
+    const VkDeviceAddress push = buffer_address(gpu, pass.frames[slot]);
+    vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+
+    uint32_t timer = gpu_timer_begin(timers, cmd, "rain light");
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.shine);
+    vkCmdDispatch(cmd, (turns + 63) / 64, 1, 1);
+    compute_barrier(cmd);
+    gpu_timer_end(timers, cmd, timer);
+
+    timer = gpu_timer_begin(timers, cmd, "rain");
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.look);
+    vkCmdDispatch(cmd, kRainDirections / 64, 1, 1);
+    compute_barrier(cmd);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.fall);
+    vkCmdDispatch(cmd, (picture.extent.width + 7) / 8, (picture.extent.height + 7) / 8, 1);
+    compute_barrier(cmd);
+    gpu_timer_end(timers, cmd, timer);
+}
+// book-end: draw-rain

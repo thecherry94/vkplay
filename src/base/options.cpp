@@ -213,7 +213,7 @@ const char* usage_text()
            "                       clouds (0-1), city, city_azimuth, stars and moon; fog (share of\n"
            "                       light lost per metre, 0.02) with fog_height, fog_forward and fog_lamps\n"
            "                       (0: lamps do not light it, else points looked at); steam (times\n"
-           "                       that of steam.txt beside the model; 0: none); upscaler\n"
+           "                       that of steam.txt beside the model; 0: none); rain (0-1); upscaler\n"
            "                       (0 none, 1 our own anti-aliasing, 2 DLSS), scale (0.25-1: size of\n"
            "                       the picture before upscaling), mip_bias; how it is loaded:\n"
            "                       compress_textures (0/1), animation (its number in the file, from 0);\n"

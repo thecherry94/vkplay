@@ -4,6 +4,7 @@ import gbuffer;
 import model_frame;
 import motion;
 import pbr;
+import rain_rings;
 import scene_data;
 
 // Must match Push in model_scene.cpp.
@@ -79,6 +80,11 @@ GBufferTargets surface_of(VsOut i, bool front, bool masked, float3 came = 0)
     s.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
     s.roughness = saturate(m.params.x * metal_rough.g);
     s.n = n;
+    if (push.frame.rain.amount > 0) {
+        const ViewRays view = push.frame.view;
+        const float footprint = level_footprint(i.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
+        s.n = seen_normal(ringed(push.frame.rain, n, s.roughness, i.from_camera + view.camera.xyz, footprint), -normalize(i.from_camera), plane);
+    }
     const float occlusion = 1 + m.params.z * (sample(m.textures.w, i.uv).r - 1);
     const float3 emissive = m.emissive_metallic.rgb * sample(m.more.x, i.uv).rgb;
 

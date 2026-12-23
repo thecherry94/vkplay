@@ -11,6 +11,7 @@ import gbuffer;         // ViewRays only: the G-buffer itself is not bound
 __exported import path_surface;
 import pbr;
 import pbr_sample;
+import rain_data;
 import random;
 import raytrace;
 import scene_data;
@@ -36,6 +37,7 @@ struct PathFrame {
     CompactTriangle* triangles; // for pathfast.slang only
     uint* first_triangles;
     LightListRef lights;        // everything that glows, to choose from
+    Rain rain;                  // for the rings on puddles
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -197,6 +199,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         // book-end: next-hit
 
         PathSurface p = surface_at(f.scene, hit, direction);
+        rain_on(p, f.rain, direction, 0);
         if (f.options.w != 0) {  // the furnace: every surface a white metal that does not glow
             p.surface.base_color = 1;
             p.surface.metallic = 1;

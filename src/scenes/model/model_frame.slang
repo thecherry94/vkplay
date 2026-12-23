@@ -3,6 +3,7 @@ module model_frame;
 
 import gbuffer;
 import motion;
+import rain_data;
 
 // Must match FrameData in model_scene.cpp.
 public struct FrameData {
@@ -14,4 +15,5 @@ public struct FrameData {
     public MotionCamera motion;
     public float4 jitter;            // xy: of view_proj and view, in pixels; z: added to the texture level
     public float4 night_zenith, night_horizon, night_ground;   // rgb: SkyColours in night_sky.h, by night
+    public Rain rain;
 };
