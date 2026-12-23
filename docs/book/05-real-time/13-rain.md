@@ -310,6 +310,14 @@ up to half a pixel beside the picture: an error of 13 instead of under 10 at the
 wrong with the pool. If many tests fail at once and all of them share a yardstick, look
 at the yardstick first.
 
+**It never rained on the other GPU.** All 1451 tests were green, and on the laptop's second GPU, Intel's, the
+program crashed at every start, rain or no rain. All pipelines are made at the start, and Intel's
+compiler could not digest one of them: a shader that kept a pointer to the first row of its
+direction and counted on from there. Asking for `rows[first + i]` instead is the same arithmetic, and runs. We
+do not know the exact rule, since other shaders count with pointers and are fine. So the guard is
+not a rule but a try: `gpu_every` starts every GPU of the machine and lets it rain. Green tests say
+something about the machine that they ran on, and about no other.
+
 ## Further reading
 
 - John Amanatides and Andrew Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing*,

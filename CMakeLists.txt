@@ -197,6 +197,12 @@ vkplay_run_test(screenshot_is_not_vsynced CODE 0
     ARGS --scene triangle --size 640x360 --frames 1200 --screenshot ${TEST_OUT}/no_vsync.png)
 set_tests_properties(screenshot_is_not_vsynced PROPERTIES TIMEOUT 10 RUN_SERIAL ON)
 
+# Every GPU of this machine can start it, and draw the rain in real time.
+add_test(NAME gpu_every COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:vkplay> -DOUT=${TEST_OUT}/every_gpu
+    "-DARGS=--model ${CMAKE_SOURCE_DIR}/assets/models/reference/puddles.gltf --camera 0,0.4,0.5,0,-14 --size 96x64 --frames 3 --validate --set renderer=2 --set rain=1 --set upscaler=1"
+    -P ${CMAKE_SOURCE_DIR}/tests/every_gpu.cmake)
+set_tests_properties(gpu_every PROPERTIES RUN_SERIAL ON TIMEOUT 300 ENVIRONMENT DISABLE_VULKAN_OBS_CAPTURE=1)
+
 # A program that does not want DLSS leaves NVIDIA's library alone (base/ngx.cpp).
 if(WIN32 AND VKPLAY_DLSS)
     add_test(NAME gpu_wakes_no_updater COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File ${CMAKE_SOURCE_DIR}/tests/no_updater.ps1
