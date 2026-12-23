@@ -156,8 +156,16 @@ sharp, but coarse. The last picture of a film against the truth of the same mome
 | puddle that mirrors lamps, magnified | 18.8 | 32.2 | 25.5 |
 | puddle that mirrors a neon sign, magnified | 16.8 | 28.9 | 25.5 |
 
-In the reference path tracer they are right. In real time they are not good enough yet, so they are off
-unless asked for.
+{{figure: figures/05-rings.png}}
+
+    realtime_on_cpu assets/models/night_alley/night_alley.gltf 0.1,1.15,4.9,0,-22 --fov 20 --size 640x360
+        --frames 24 --truth 128 --environment assets/models/night_alley/night_sky.hdr
+        --set sun_strength=0 --set exposure=1.5 --set light_regions=1 --set rt_light_candidates=4
+        --set rain=1 --set rings=1 --set streaks=0
+
+Close by the rings are right. Further away, where their waves are hardly wider than a pixel, ours break up
+and vanish. In the reference path tracer they are right everywhere. In real time they are not good enough
+yet, so they are off unless asked for.
 
 **Mistakes made on purpose**, each caught:
 
