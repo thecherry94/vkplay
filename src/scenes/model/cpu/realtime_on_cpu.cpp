@@ -10,7 +10,8 @@
 //                           real picture, 11 makes pixels as fine as there
 //     --set name=value      a setting of the model scene, as far as it has to do with this.
 //                           Things that move do so by 1/60 s per picture, unless
-//                           time=<seconds> or animate=<how fast> says otherwise
+//                           time=<seconds> or animate=<how fast> says otherwise;
+//                           from=<seconds>: the moment of the first picture
 //     --environment <file>  light from a photograph (.hdr)
 //     --exact 1             keeps the visible surfaces as they are; otherwise as the G-buffer's
 //                           8-bit colours and roughness keep them
@@ -417,7 +418,7 @@ int main(int argc, char** argv)
         {"sky", 1.0f}, {"night", 0.0f}, {"clouds", 0.0f}, {"city", 1.0f}, {"city_azimuth", 180.0f}, {"stars", 0.0f}, {"moon", 0.0f},
         {"sun_size", 0.0f}, {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f},
         {"seed", 0.0f}, {"break", 0.0f}, {"view", 0.0f}, {"jitter", 0.0f}, {"rt_sum", 0.0f}, {"denoise", 1.0f},
-        {"time", -1.0f}, {"animate", 1.0f}, {"animation", -1.0f}};
+        {"time", -1.0f}, {"animate", 1.0f}, {"from", 0.0f}, {"animation", -1.0f}};
     const RealtimeSettings p;
     const DenoiserSettings d;
     const FogSettings no_fog;
@@ -525,7 +526,7 @@ int main(int argc, char** argv)
             before = pose;
         }
         // Once for both renderers: a second time, nothing would have moved.
-        const double clock = set["time"] >= 0 ? set["time"] : frame / 60.0 * std::max(set["animate"], 0.0f);
+        const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
         if (other) other->draw(pose, before, since_cut, clock, other_settings);
         if (frame > 0 && frame + 1 == frames && !out_before.empty() && !write(out_before, light_of(renderer, settings), extent, set["exposure"])) return 1;

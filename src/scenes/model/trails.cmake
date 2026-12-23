@@ -3,9 +3,10 @@
 #   cmake -DPROGRAM=<vkplay or realtime_on_cpu> -DCHECK=<check_trails> -DMODEL=<file.gltf> -DPOSE=<x,y,z,yaw,pitch>
 #         -DSIZE=640x360 -DALL=<per cent> -DTILE=<per cent> -DOUT=<folder>
 #         [-DSETTINGS="renderer=2 upscaler=3"] [-DOPTIONS="--environment sky.hdr"] [-DMISTAKES="105"] [-DSETS=3]
-#         [-DSPEED=4] [-DLATE=<frames>] -P trails.cmake
-# Films 46 frames with everything SPEED times as fast as usual, and holds the
-# last moment and one 15 frames earlier still for as long.
+#         [-DSPEED=4] [-DFROM=<whole seconds>] [-DLATE=<frames>] -P trails.cmake
+# Films 46 frames with everything SPEED times as fast as usual, beginning at the
+# moment FROM (0), and holds the last moment and one 15 frames earlier still for
+# as long.
 # With each mistake (--set break=N) there must be a trail. Leaves <OUT>/map.png
 # to look at: film, held still, four times the difference.
 cmake_minimum_required(VERSION 3.25)
@@ -18,8 +19,11 @@ endif()
 if(NOT LATE)
     set(LATE 0)
 endif()
-math(EXPR now "750 * ${SPEED}")         # milliseconds: frame 45 and frame 30
-math(EXPR then "500 * ${SPEED}")
+if(NOT FROM)
+    set(FROM 0)
+endif()
+math(EXPR now "1000 * ${FROM} + 750 * ${SPEED}")        # milliseconds: frame 45 and frame 30
+math(EXPR then "1000 * ${FROM} + 500 * ${SPEED}")
 separate_arguments(settings UNIX_COMMAND "${SETTINGS}")
 separate_arguments(options UNIX_COMMAND "${OPTIONS}")
 list(TRANSFORM settings PREPEND "--set;")
@@ -29,9 +33,13 @@ file(MAKE_DIRECTORY ${OUT})
 if(PROGRAM MATCHES "vkplay[^/]*$")
     set(program ${PROGRAM} --model ${MODEL} --camera ${POSE} --validate)
     set(picture --screenshot)
+    if(FROM)
+        set(running --set time=${FROM} --set time=-1@1)     # held in the first frame, then the clock goes on from there
+    endif()
 else()
     set(program ${PROGRAM} ${MODEL} ${POSE})
     set(picture --out)
+    set(running --set from=${FROM})
 endif()
 
 function(film name)
@@ -59,7 +67,7 @@ foreach(i RANGE 1 ${SETS})
     film(still${i} --set seed=${seed_still} --set time=${now}e-3)
     film(old${i} --set seed=${seed_old} --set time=${then}e-3)
     foreach(mistake 0 ${mistakes})
-        film(film_${mistake}_${i} --set seed=${seed} --set animate=${SPEED} --set break=${mistake})
+        film(film_${mistake}_${i} --set seed=${seed} ${running} --set animate=${SPEED} --set break=${mistake})
     endforeach()
 endforeach()
 set(wrong "")
