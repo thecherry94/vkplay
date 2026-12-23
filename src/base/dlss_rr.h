@@ -43,6 +43,8 @@ struct RayReconstructionInputs {
                                             // it mirrors; nothing there: kNoReflection
     GpuImage* specular_motion = nullptr;    // R16G16_SFLOAT, as `motion`, for the mirrored thing
 
+    GpuImage* responsive = nullptr;         // trial: one channel, -1..1, 0 = as ever
+
     // Needed with specular_distance only. As the renderer uses them, but
     // without jitter: world to view, and view to clip with reversed infinite
     // depth and y down.
@@ -59,6 +61,7 @@ constexpr uint32_t kRayReconstructionJitters = 32;
 // Destroy it before the Gpu it was created with, and only while the GPU is
 // idle. The functions are those of Upscaler.
 struct RayReconstruction {
+    uint32_t preset = 0;    // trial: 0 default, 4 D, 5 E, 6 F; before resize
     virtual ~RayReconstruction() = default;
     virtual VkExtent2D render_size(VkExtent2D output, UpscalerQuality quality) = 0;
     virtual bool resize(VkExtent2D render, VkExtent2D output, UpscalerQuality quality) = 0;

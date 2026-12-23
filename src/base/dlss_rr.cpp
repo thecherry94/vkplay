@@ -133,6 +133,11 @@ bool DlssRr::resize(VkExtent2D render, VkExtent2D output, UpscalerQuality qualit
                                 NVSDK_NGX_DLSS_Feature_Flags_DepthInverted,
         .InEnableOutputSubrects = false,
     };
+    for (const char* name : {NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_DLAA, NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Quality,
+                             NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Balanced, NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Performance,
+                             NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_UltraPerformance}) {
+        NVSDK_NGX_Parameter_SetUI(ngx_.parameters, name, preset);
+    }
     NVSDK_NGX_Result result = NVSDK_NGX_Result_Fail;
     const bool submitted = gpu_run_commands(gpu_, [&](VkCommandBuffer cmd) {
         result = NGX_VULKAN_CREATE_DLSSD_EXT1(gpu_.device, cmd, 1, 1, &ngx_.handle, ngx_.parameters, &info);
@@ -205,6 +210,8 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
         info.pInWorldToViewMatrix = view.data();
         info.pInViewToClipMatrix = proj.data();
     }
+    NVSDK_NGX_Resource_VK responsive = readable(in.responsive);
+    if (in.responsive) info.pInResponsivityMask = &responsive;
     info.InJitterOffsetX = offsets.jitter.x;
     info.InJitterOffsetY = offsets.jitter.y;
     info.InMVScaleX = offsets.motion_scale.x;

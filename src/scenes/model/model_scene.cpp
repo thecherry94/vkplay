@@ -256,6 +256,9 @@ private:
     bool reconstruction_failed_ = false;   // then DLSS does, or for path-traced light nothing
     Guides guides_;                    // its images exist while Ray Reconstruction is used
     bool reflections_ = true;          // tell it how far away reflected things are
+    int rr_preset_ = 0;                // trial
+    float rr_mask_ = 0;                // trial: the same everywhere
+    GpuImage rr_mask_image_;
     Upscaling asked_;                  // what the images were made for
     bool images_ready_ = false;        // and whether that worked
     UpscalerKind kind_ = UpscalerKind::None;   // what is really used
@@ -559,6 +562,9 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     guides_free_images(gpu, guides_);
     rings_forget_size(gpu, rain_);
     if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
+    image_destroy(gpu, rr_mask_image_);
+    if (kind_ == UpscalerKind::RayReconstruction && rr_mask_ != 0 &&
+        !image_create(gpu, {.extent = extent, .format = VK_FORMAT_R16_SFLOAT, .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT}, rr_mask_image_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
                        {.extent = output,
@@ -714,6 +720,7 @@ bool ModelScene::start(std::unique_ptr<T>& upscaler, std::unique_ptr<T> (*create
             return false;
         }
     }
+    if constexpr (std::is_same_v<T, RayReconstruction>) upscaler->preset = static_cast<uint32_t>(rr_preset_);
     const auto quality = static_cast<UpscalerQuality>(quality_);
     const VkExtent2D size = upscaler->render_size(output, quality);
     if (size.width == 0 || !upscaler->resize(size, output, quality)) return false;
@@ -835,12 +842,22 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 {
     glm::mat4 proj = frame.proj;
     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
+    if (rr_mask_image_.image) {
+        const VkClearColorValue value = {.float32 = {rr_mask_}};
+        const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        image_barrier(frame.cmd, rr_mask_image_.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                      VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        vkCmdClearColorImage(frame.cmd, rr_mask_image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &value, 1, &all);
+        image_barrier(frame.cmd, rr_mask_image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                      VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
     return reconstruction_->evaluate({
         .frame = inputs,
         .diffuse_albedo = &guides_.diffuse_albedo,
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
         .specular_distance = reflections_ ? &guides_.reflection_distance : nullptr,
+        .responsive = rr_mask_image_.image ? &rr_mask_image_ : nullptr,
         .view = frame.view,
         .proj = proj,
     });
@@ -1469,6 +1486,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "furnace") furnace_ = value != 0.0f;
     else if (name == "upscaler") upscaler_ = whole(value, 0, 3);
     else if (name == "reflections") reflections_ = value != 0.0f;
+    else if (name == "rr_preset") rr_preset_ = whole(value, 0, 6);
+    else if (name == "rr_mask") rr_mask_ = value;
     else if (name == "quality") quality_ = whole(value, 0, kUpscalerQualityCount - 1);
     else if (name == "scale") scale_ = std::clamp(value, 0.25f, 1.0f);
     else if (name == "mip_bias") mip_bias_ = std::clamp(value, -8.0f, 8.0f);
@@ -1515,6 +1534,7 @@ void ModelScene::destroy(Gpu& gpu)
     lighting_set_layout_ = VK_NULL_HANDLE;
     pathtracer_destroy(gpu, paths_);
     guides_destroy(gpu, guides_);
+    image_destroy(gpu, rr_mask_image_);
     realtime_paths_destroy(gpu, realtime_);
     denoiser_destroy(gpu, denoiser_);
     tonemap_destroy(gpu, tonemap_);
