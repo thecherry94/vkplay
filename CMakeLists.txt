@@ -317,6 +317,22 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/run/test_run.py)
     # They take seconds, but over a minute where a container reads them from a Windows folder.
     set_tests_properties(book_converter book_builds test_runner PROPERTIES TIMEOUT 300)
+    # What a shader remembers, on shaders small enough to count by hand.
+    add_test(NAME live_values COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/test_live.py ${SLANGC})
+    # The shaders of the real-time paths, made for the lane with everything on
+    # (the sum of its features as --shader-stats shows it): the driver of the RTX
+    # 3080 has registers for about 510 bytes a thread. Above 590 of ours it put so
+    # much aside that the lane lost a sixth of its speed, and no picture shows that.
+    # 32238: a lamp is weighed against none; then it was too much.
+    foreach(case "cs_paths_small 97774 540" "cs_mirrors_small 97774 580" "cs_panes_small 97774 590" "cs_paths_small 32238 540")
+        string(REPLACE " " ";" case ${case})
+        list(GET case 0 entry)
+        list(GET case 1 features)
+        list(GET case 2 most)
+        add_test(NAME remembered_${entry}_${features} COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/live.py
+            ${CMAKE_BINARY_DIR}/shaders/realtime_paths.spv ${entry} ${features} --at-most ${most})
+    endforeach()
+    set_tests_properties(remembered_cs_paths_small_32238 PROPERTIES PASS_REGULAR_EXPRESSION "TOO MUCH")
     # What an eye sees of a film, on films with known answers. The film tools
     # need numpy and Pillow; without those this test is missing, too.
     execute_process(COMMAND ${Python3_EXECUTABLE} -c "import numpy, PIL" RESULT_VARIABLE no_numpy OUTPUT_QUIET ERROR_QUIET)

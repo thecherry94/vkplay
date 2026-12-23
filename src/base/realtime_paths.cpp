@@ -34,7 +34,7 @@ struct Counters {
 constexpr uint32_t kWorld = 6, kDiffuseOut = 7, kSpecularOut = 8, kSunOut = 9, kDiffuseIn = 10, kSpecularIn = 11, kSunIn = 12,
                    kHistoryIn = 13, kSum = 14, kMirrorPlace = 15, kMirrorNormals = 16, kMirrorColor = 17, kMirrorDirect = 18,
                    kMirrorCame = 19, kMirrorLevelsOut = 20, kMirrorLevelsIn = 21, kBetween = 22, kPane = 23,
-                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28;     // only paths
+                   kLostLight = 24, kShadowWay = 25, kMoved = 26, kWholeLight = 27, kSheets = 28, kFrame = 29;     // only paths
 constexpr uint32_t kMirrorLevels = 6;       // the same in shaders/realtime_compose.slang
 
 std::array<GpuImage*, 9> signal_images(LightSignals& s)
@@ -67,9 +67,10 @@ struct TracePipelines {
 };
 TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
 {
+    const bool small = (features & kSmallGroups) != 0;
     const auto each = [&](const auto& with) {
-        bool good = with("cs_paths", paths.trace[features]) && with("cs_mirrors", paths.mirrors[features]);
-        if (features & kPanesInShader) good = good && with("cs_find_panes", paths.find_panes[features]) && with("cs_panes", paths.panes[features]);
+        bool good = with(small ? "cs_paths_small" : "cs_paths", paths.trace[features]) && with(small ? "cs_mirrors_small" : "cs_mirrors", paths.mirrors[features]);
+        if (features & kPanesInShader) good = good && with("cs_find_panes", paths.find_panes[features]) && with(small ? "cs_panes_small" : "cs_panes", paths.panes[features]);
         return good;
     };
     if (!paths.trace.contains(features) &&
@@ -144,7 +145,9 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
         bindings.push_back({.binding = i, .descriptorType = i == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                             .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
     }
-    bindings.push_back({.binding = kSheets, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
+    for (const uint32_t i : {kSheets, kFrame}) {
+        bindings.push_back({.binding = i, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT});
+    }
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
         !pass_layout_create(gpu, textures, out.set_layout, sizeof(PathsPush), out.layout)) {
         return false;
@@ -152,7 +155,7 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const Counters zero = {};
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
-        if (!buffer_create(gpu, sizeof(RealtimeFrame), usage, true, out.frames[i]) ||
+        if (!buffer_create(gpu, sizeof(RealtimeFrame), usage | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.frames[i]) ||
             !buffer_create(gpu, sizeof(PaneSheets), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, out.sheets[i]) ||
             !buffer_create(gpu, sizeof(Counters), usage, true, out.counters[i]) ||
             !buffer_write(gpu, out.counters[i], &zero, sizeof(zero))) {
@@ -249,6 +252,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
                                       scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
     if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
+    if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
     if ((s.mirrors || s.panes) && scene.moves && out.mirror_came.image) features |= kMirrorsMove;
     if (scene.rain.wet > 0.0f) features |= kWetInShader;
     if (s.panes) features |= kPanesInShader;
@@ -319,12 +323,18 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 0, 1, &scene.textures, 0, nullptr);
     const VkDescriptorBufferInfo sheets = {.buffer = paths.sheets[slot].buffer, .range = VK_WHOLE_SIZE};
+    const VkDescriptorBufferInfo whole_frame = {.buffer = paths.frames[slot].buffer, .range = sizeof(RealtimeFrame)};
     const VkWriteDescriptorSet more[] = {world,
                                          {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                                           .dstBinding = kSheets,
                                           .descriptorCount = 1,
                                           .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                                          .pBufferInfo = &sheets}};
+                                          .pBufferInfo = &sheets},
+                                         {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                                          .dstBinding = kFrame,
+                                          .descriptorCount = 1,
+                                          .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                                          .pBufferInfo = &whole_frame}};
     gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr, more);
     const PassImage images[] = {{kDiffuseOut, &out.diffuse_light, true}, {kSpecularOut, &out.specular_light, true}, {kSunOut, &out.sun_visibility, true},
                                 {kMirrorPlace, &out.mirror_place, true}, {kMirrorNormals, &out.mirror_normals, true},
@@ -344,21 +354,22 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     // book-begin: draw-panes
     // Panes first, for the others have to know in which pixels one is seen. The
     // areas have no pixel in common.
-    const auto where_panes_are = [&](VkPipeline pipeline) {
+    const uint32_t group_rows = (features & kSmallGroups) != 0 && s.mistake != kBreakRowsMissing ? 4 : 8;
+    const auto where_panes_are = [&](VkPipeline pipeline, uint32_t rows) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const VkRect2D& area : scene.pane_areas) {
             for (const PathBand& band : realtime_bands(area.extent, s)) {
                 const PathsPush push = {buffer_address(gpu, paths.frames[slot]), static_cast<uint32_t>(area.offset.y) + band.first_row, band.row_count,
                                         static_cast<uint32_t>(area.offset.x), area.extent.width};
                 vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-                vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+                vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (band.row_count + rows - 1) / rows, 1);
             }
         }
     };
     if (panes && !scene.pane_areas.empty()) {
-        where_panes_are(trace.find_panes);
+        where_panes_are(trace.find_panes, 8);
         compute_barrier(cmd);
-        where_panes_are(trace.panes);
+        where_panes_are(trace.panes, group_rows);
     }
     // book-end: draw-panes
     // In portions, so that the GPU can be interrupted. They write different
@@ -372,7 +383,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         for (const PathBand& band : realtime_bands(extent, s)) {
             const PathsPush push = {buffer_address(gpu, paths.frames[slot]), band.first_row, band.row_count};
             vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + group_rows - 1) / group_rows, 1);
         }
     }
     compute_barrier(cmd);

@@ -51,6 +51,15 @@ The same on an RTX 3080, without and with `--variant on=<folder>:moving_shadows=
 How that works: `docs/book/05-real-time/16-shadows-on-time.md`. What was tried and lost: `docs/superpowers/research/changed-light.md`.
 `--set view=18` shows the share of the light alone.
 
+`live.py` tells what a compute shader has to remember, during each ray and where it is most, with the line of the source; no graphics
+card needed. Good for finding the place and for comparing two versions; what the driver makes of it says `vkplay --shader-stats`:
+
+    slangc src/base/shaders/realtime_paths.slang -target spirv -profile spirv_1_6 -fvk-use-entrypoint-name -matrix-layout-column-major -g1 -o paths.spv
+    python tools/measure/live.py paths.spv cs_paths 65902 --what
+
+The number is the sum of the features, as in the log. In the Linux container slangc is `build/linux-release/_deps/slang-src/bin/slangc`. Test: `live_values`
+(mistakes 282 to 284), on `live_test.slang`, which is small enough to count by hand.
+
 `wet.py` in this folder asks the same of wet surfaces and splashes, and compares with the reference, since drops sparkle in every film alike.
 Its options are at its top.
 `glass.py` does the same for thin glass: soundness from harmless to demanding, stills, and the lane with panes beside the lane without.

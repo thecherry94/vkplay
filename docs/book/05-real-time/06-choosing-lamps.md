@@ -84,6 +84,9 @@ sloppy, and ours is in two places: it uses a lamp's average colour instead of
 reading its texture, and it takes the backs of closed lamps for a twentieth of
 their light, because they are nearly always hidden.
 
+With a single candidate there is nothing to choose, and the target cancels: W = 1 / p. The real-time paths leave it out there,
+which made them [faster than one would think](02-faster-paths.md#the-details).
+
 N candidates act somewhat like N tries, so in the weights p counts N times.
 That too is allowed: any weights will do as long as the two add up to 1. It
 took 6 % off the variance beside the neon sign and 2 % beside the vat (128
@@ -327,6 +330,21 @@ would be worth the work, and reservoirs for bounced light are a way to them that
 
 What this does not say: the second table is one small part of one view. The lane and the shop were not repeated with more paths.
 
+**A cure for bright lamps behind walls.** A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
+a corridor beside a sunlit yard very noisy, and what helped: choose by a number that flattens, x / (1 + a·x), with x what the lamp would bring, measured against the exposure, and a = 16. The mean stays right,
+since the weight pays for it. In our scenes it helps nobody. Noise of single pixels / swim in a still picture behind our own filter, on the processor, one pair of
+films each:
+
+| a | the passage | the lane |
+|---|---|---|
+| 0, as it is | 4.49 / 0.407 | 6.88 / 0.626 |
+| 4 | 4.50 / 0.407 | 6.93 / 0.629 |
+| 16 | 4.50 / 0.407 | 7.01 / 0.633 |
+| 64 | 4.51 / 0.408 | 7.09 / 0.637 |
+
+Flattening the target alone, before it is divided by p, is a little worse still. We guess that our tables per region do the same job before: they offer lamps that are close.
+We stopped there, without the third place and without more films: Ray Reconstruction had just become the standard here, behind which nobody sees this noise.
+
 ## What went wrong
 
 **An answer from the wrong yardstick.** "Even 32 times the work leaves three quarters of the swimming, so noise is not to blame." We believed that for
@@ -403,3 +421,5 @@ sign falls to 1/14.
   and the [alias method](https://pbr-book.org/4ed/Sampling_Algorithms/The_Alias_Method)
 - C. Wyman and others, [A Gentle Introduction to ReSTIR](https://intro-to-restir.cwyman.org/),
   2023: where RIS leads
+- K. Nakamoto (Capcom), [Real-time path tracing in Resident Evil Requiem and PRAGMATA](https://www.docswell.com/s/CAPCOM_RandD/5VJ3LQ-RE2026-WEST-6),
+  2026, in Japanese: bright lamps behind walls

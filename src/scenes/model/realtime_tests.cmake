@@ -27,7 +27,7 @@ set(realtime_light_white --set sun_strength=0 --environment ${REFERENCE_MODELS}/
 # by_chance: lamps are not chosen on purpose. <fast>: with the settings in
 # realtime_fast_<fast>.
 set(realtime_fast_few_rays --set fast_later_ray=1 --set fast_visible_ray=1 --set fast_roulette=1 --set light_regions=1
-    --set rt_light_candidates=2)
+    --set rt_light_candidates=2 --set fast_one_lamp=1)
 function(realtime_converges name)
     reference_scene(scene ${name})
     set(bounces 16)
@@ -130,14 +130,50 @@ endforeach()
 # sun, sky and lamps to choose from, in lamps_day2 the surface behind the
 # visible one is the last. 140: the one that is kept is not weighted for the
 # others; 141: what a region of the scene prefers is not taken into account;
-# 142: paths that live on do not carry the light of those that chance has ended.
+# 142: paths that live on do not carry the light of those that chance has ended;
+# 280: a lamp taken unweighed is not divided by its chance.
 foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
     realtime_converges(${name} few_rays)
 endforeach()
 realtime_converges(lamps_day2 few_rays 140)
 realtime_converges(lamps few_rays 141)
 realtime_converges(corner few_rays 142)
+realtime_converges(lamps few_rays 280)
 # book-end: converges
+
+# book-begin: one-lamp
+# A later surface that looks at one lamp takes it unweighed (one_light in
+# lights.slang). That is the same picture, noise included; only the last digits
+# are rounded in another way. 281: it draws one random number less, and gets
+# a picture just as right, but another one. With two lamps to look at there is something to
+# choose, and the switch must do nothing at all.
+reference_scene(scene lamps)
+foreach(device cpu gpu)
+    foreach(case weighed:0:1:0 taken:1:1:0 break_281:1:1:281 two:0:2:0 two_switched:1:2:0)
+        string(REPLACE ":" ";" case ${case})
+        list(GET case 0 name)
+        list(GET case 1 on)
+        list(GET case 2 lamps)
+        list(GET case 3 mistake)
+        set(test realtime_${device}_one_lamp_${name})
+        set(arguments --size 160x96 --frames 4 --set rt_sum=1 --set sun_strength=0 --set fast_one_lamp=${on} --set rt_later_candidates=${lamps} --set break=${mistake})
+        if(device STREQUAL cpu)
+            add_test(NAME ${test} COMMAND realtime_on_cpu ${REFERENCE_MODELS}/${scene_file}.gltf ${scene_pose} ${arguments} --out ${TEST_OUT}/${test}.pfm)
+        else()
+            vkplay_run_test(${test} CODE 0 ARGS --model ${REFERENCE_MODELS}/${scene_file}.gltf --validate --set renderer=2 --camera ${scene_pose}
+                ${arguments} --set samples=4 --screenshot ${TEST_OUT}/${test}.pfm)
+        endif()
+        set_tests_properties(${test} PROPERTIES FIXTURES_SETUP realtime_${device}_one_lamp)
+    endforeach()
+    set(file ${TEST_OUT}/realtime_${device}_one_lamp)
+    add_test(NAME realtime_${device}_one_lamp_is_the_same COMMAND compare_light ${file}_taken.pfm ${file}_weighed.pfm --at-most 0.05)
+    add_test(NAME realtime_${device}_one_lamp_281_is_caught COMMAND compare_light ${file}_break_281.pfm ${file}_weighed.pfm --at-most 0.05)
+    set_tests_properties(realtime_${device}_one_lamp_281_is_caught PROPERTIES WILL_FAIL ON)
+    add_test(NAME realtime_${device}_one_lamp_two_are_weighed COMMAND ${CMAKE_COMMAND} -E compare_files ${file}_two.pfm ${file}_two_switched.pfm)
+    set_tests_properties(realtime_${device}_one_lamp_is_the_same realtime_${device}_one_lamp_281_is_caught realtime_${device}_one_lamp_two_are_weighed
+        PROPERTIES FIXTURES_REQUIRED realtime_${device}_one_lamp)
+endforeach()
+# book-end: one-lamp
 
 # The same noise in every frame (61) does not change what the mean of the
 # whole picture is, only that it never becomes calm.
@@ -281,6 +317,29 @@ foreach(case one:0:1 filtered:1:12 mirror:1:12)
         ${limit} --mean-within 0.01)
     set_tests_properties(realtime_gpu_signals_${name}_as_on_cpu PROPERTIES FIXTURES_REQUIRED realtime_signals_${name})
 endforeach()
+
+# In groups of 32 threads the picture is the same as in groups of 64, bit for
+# bit. 240: half as large, but not twice as many. Still the scene `mirror`, in
+# which both shaders have something to do.
+foreach(case 64:0:0 32:1:0 break_240:1:240)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 small)
+    list(GET case 2 mistake)
+    vkplay_run_test(realtime_gpu_groups_${name} CODE 0 ARGS --model ${REFERENCE_MODELS}/${scene_file}.gltf --validate --set renderer=2
+        --camera ${scene_pose} --size 160x93 --frames 2 --set denoise=0 --set fast_groups=${small} --set break=${mistake}
+        --screenshot ${TEST_OUT}/realtime_gpu_groups_${name}.pfm)
+    set_tests_properties(realtime_gpu_groups_${name} PROPERTIES FIXTURES_SETUP realtime_gpu_groups)
+endforeach()
+foreach(case 32:agree break_240:is_caught)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 end)
+    add_test(NAME realtime_gpu_groups_${name}_${end} COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/realtime_gpu_groups_64.pfm
+        ${TEST_OUT}/realtime_gpu_groups_${name}.pfm)
+    set_tests_properties(realtime_gpu_groups_${name}_${end} PROPERTIES FIXTURES_REQUIRED realtime_gpu_groups)
+endforeach()
+set_tests_properties(realtime_gpu_groups_break_240_is_caught PROPERTIES WILL_FAIL ON)
 
 # Every debug view, every upscaler, through every resize: no validation errors.
 foreach(view RANGE 9 17)
