@@ -63,18 +63,32 @@ foreach(way dry break_204)
 endforeach()
 # While the rings spread, with our filter and its soft mirrors. As a matter of
 # the surfaces (rings=2): as sharp as in the reference, not taken apart by
-# neighbours who look elsewhere (206). Over the finished picture (rings=1): not
-# shifted the wrong way (207).
+# neighbours who look elsewhere (206).
 set(rings_film ${rings_pond} ${rings_pose} --size 320x320 --set sun_strength=0 --set streaks=0 --set rain=1)
-set(rings_film_right --set rings=2)
-set(rings_film_break_206 --set rings=2 --set break=206)
-set(rings_film_after --set rings=1)
-set(rings_film_break_207 --set rings=1 --set break=207)
-foreach(way right break_206 after break_207)
-    add_test(NAME rings_cpu_film_${way} COMMAND realtime_on_cpu ${rings_film} ${rings_film_${way}} --set animate=1 --frames 24 --truth 64 --at-most 3)
+foreach(way right break_206)
+    set(settings "")
+    if(way STREQUAL "break_206")
+        set(settings --set break=206)
+    endif()
+    add_test(NAME rings_cpu_film_${way} COMMAND realtime_on_cpu ${rings_film} --set rings=2 ${settings} --set animate=1 --frames 24 --truth 64 --at-most 3)
     set_tests_properties(rings_cpu_film_${way} PROPERTIES PROCESSORS 8 TIMEOUT 900)
 endforeach()
-set_tests_properties(rings_cpu_film_break_206 rings_cpu_film_break_207 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+set_tests_properties(rings_cpu_film_break_206 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+# Over the finished picture (rings=1) they have smooth edges, which --truth has
+# not: it asks one point per pixel. So the truth is a sum of 128 frames of that
+# moment, each shifted a little. Error 3.4; 4.8 with rings=2, 8.8 without rings.
+# Shifted the wrong way (207) or not at all (level) it must be far off.
+add_test(NAME rings_cpu_smooth COMMAND realtime_on_cpu ${rings_film} --set rings=2 --set rt_sum=1 --set time=0.3833333 --frames 128 --out ${TEST_OUT}/rings_cpu_smooth.pfm)
+set(rings_over_right --set rings=1)
+set(rings_over_level --set rings=0)
+set(rings_over_break_207 --set rings=1 --set break=207)
+foreach(way right level break_207)
+    add_test(NAME rings_cpu_over_${way} COMMAND realtime_on_cpu ${rings_film} ${rings_over_${way}} --set animate=1 --frames 24 --out ${TEST_OUT}/rings_cpu_over_${way}.pfm)
+    add_test(NAME rings_cpu_over_${way}_judged COMMAND compare_light ${TEST_OUT}/rings_cpu_over_${way}.pfm ${TEST_OUT}/rings_cpu_smooth.pfm --at-most 4.2 --mean-within 0.005)
+    set_tests_properties(rings_cpu_over_${way}_judged PROPERTIES FIXTURES_REQUIRED rings_cpu_over)
+endforeach()
+set_tests_properties(rings_cpu_smooth rings_cpu_over_right rings_cpu_over_level rings_cpu_over_break_207 PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu_over)
+set_tests_properties(rings_cpu_over_level_judged rings_cpu_over_break_207_judged PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 # They leave nothing behind: after a film the last picture is, bit for bit, the
 # one after a film of the same length in which the rings stood still.
 add_test(NAME rings_cpu_moving COMMAND realtime_on_cpu ${rings_film} --set rings=1 --set animate=1 --frames 9 --out ${TEST_OUT}/rings_cpu_moving.pfm)
