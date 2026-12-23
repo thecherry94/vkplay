@@ -70,7 +70,7 @@ TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& feature
     const bool small = (features & kSmallGroups) != 0;
     const auto each = [&](const auto& with) {
         bool good = with(small ? "cs_paths_small" : "cs_paths", paths.trace[features]) && with(small ? "cs_mirrors_small" : "cs_mirrors", paths.mirrors[features]);
-        if (features & kPanesInShader) good = good && with("cs_find_panes", paths.find_panes[features]) && with("cs_panes", paths.panes[features]);
+        if (features & kPanesInShader) good = good && with("cs_find_panes", paths.find_panes[features]) && with(small ? "cs_panes_small" : "cs_panes", paths.panes[features]);
         return good;
     };
     if (!paths.trace.contains(features) &&
@@ -346,21 +346,22 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     // book-begin: draw-panes
     // Panes first, for the others have to know in which pixels one is seen. The
     // areas have no pixel in common.
-    const auto where_panes_are = [&](VkPipeline pipeline) {
+    const uint32_t group_rows = (features & kSmallGroups) != 0 && s.mistake != kBreakRowsMissing ? 4 : 8;
+    const auto where_panes_are = [&](VkPipeline pipeline, uint32_t rows) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const VkRect2D& area : scene.pane_areas) {
             for (const PathBand& band : realtime_bands(area.extent, s)) {
                 const PathsPush push = {buffer_address(gpu, paths.frames[slot]), static_cast<uint32_t>(area.offset.y) + band.first_row, band.row_count,
                                         static_cast<uint32_t>(area.offset.x), area.extent.width};
                 vkCmdPushConstants(cmd, paths.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-                vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+                vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (band.row_count + rows - 1) / rows, 1);
             }
         }
     };
     if (panes && !scene.pane_areas.empty()) {
-        where_panes_are(trace.find_panes);
+        where_panes_are(trace.find_panes, 8);
         compute_barrier(cmd);
-        where_panes_are(trace.panes);
+        where_panes_are(trace.panes, group_rows);
     }
     // book-end: draw-panes
     // In portions, so that the GPU can be interrupted. They write different
@@ -368,7 +369,6 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     // panes and a sun: cs_paths writes its colour into the image in which
     // cs_mirrors looks for panes.
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
-    const uint32_t group_rows = (features & kSmallGroups) != 0 && s.mistake != kBreakRowsMissing ? 4 : 8;
     for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
         if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
