@@ -43,6 +43,10 @@ struct RayReconstructionInputs {
                                             // it mirrors; nothing there: kNoReflection
     GpuImage* specular_motion = nullptr;    // R16G16_SFLOAT, as `motion`, for the mirrored thing
 
+    // One channel, float: 1 where a surface shows something else than a frame
+    // ago although nothing in the other guides says so, 0 elsewhere (guide 3.4.14).
+    GpuImage* responsive = nullptr;
+
     // Needed with specular_distance only. As the renderer uses them, but
     // without jitter: world to view, and view to clip with reversed infinite
     // depth and y down.

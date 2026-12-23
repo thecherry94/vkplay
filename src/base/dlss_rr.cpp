@@ -159,7 +159,7 @@ bool DlssRr::fits(const RayReconstructionInputs& in) const
                                   in.normal_roughness}) {
         if (!image || !same_size(image->extent, render_)) return false;
     }
-    for (const GpuImage* image : {in.specular_distance, in.specular_motion}) {
+    for (const GpuImage* image : {in.specular_distance, in.specular_motion, in.responsive}) {
         if (image && !same_size(image->extent, render_)) return false;
     }
     return ngx_.handle && in.frame.output && same_size(in.frame.output->extent, output_);
@@ -186,6 +186,7 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
     NVSDK_NGX_Resource_VK normal_roughness = readable(in.normal_roughness);
     NVSDK_NGX_Resource_VK distance = readable(in.specular_distance);
     NVSDK_NGX_Resource_VK reflected_motion = readable(in.specular_motion);
+    NVSDK_NGX_Resource_VK responsive = readable(in.responsive);
     const DlssOffsets offsets = dlss_offsets(in.frame.jitter);
     std::array<float, 16> view = dlss_rr_matrix(in.view), proj = dlss_rr_projection(in.proj);
 
@@ -205,6 +206,7 @@ bool DlssRr::evaluate(const RayReconstructionInputs& in)
         info.pInWorldToViewMatrix = view.data();
         info.pInViewToClipMatrix = proj.data();
     }
+    if (in.responsive) info.pInResponsivityMask = &responsive;
     info.InJitterOffsetX = offsets.jitter.x;
     info.InJitterOffsetY = offsets.jitter.y;
     info.InMVScaleX = offsets.motion_scale.x;

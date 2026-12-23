@@ -359,6 +359,14 @@ if(VKPLAY_DLSS)
         set_tests_properties(moving_gpu_reconstruction PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
     endif()
 endif()
+if(VKPLAY_DLSS_RR)
+    # Told how mirrored things move (4), by roughness (5), and where a mirror shows something new.
+    foreach(guide 4 5)
+        vkplay_run_test(moving_gpu_reconstruction_motion_${guide} CODE 0 ARGS ${moving_upscaled} --set renderer=2 --set upscaler=3 --set quality=3
+            --set reflections=${guide} --screenshot ${TEST_OUT}/moving_gpu_reconstruction_motion_${guide}.png)
+        set_tests_properties(moving_gpu_reconstruction_motion_${guide} PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    endforeach()
+endif()
 # The night lane in the wind: many things, thousands of lamps, large textures.
 vkplay_run_test(moving_gpu_lane CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_moving.gltf --validate
     --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --camera 0.3,1.5,-3.6,8,24 --size 640x360 --frames 16
