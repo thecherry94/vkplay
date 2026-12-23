@@ -53,6 +53,7 @@ add_library(vkplay_base STATIC
     presenter.cpp
     rain.cpp
     rain_map.cpp
+    pane_drops.cpp
     panes.cpp
     rain_rooms.cpp
     realtime_paths.cpp
@@ -194,6 +195,7 @@ add_executable(test_rain_map tests/test_rain_map.cpp)
 target_link_libraries(test_rain_map PRIVATE vkplay_base)
 add_test(NAME rain_map COMMAND test_rain_map ${CMAKE_SOURCE_DIR}/assets/models)
 
+
 add_executable(test_light_list tests/test_light_list.cpp)
 target_link_libraries(test_light_list PRIVATE vkplay_base)
 add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
@@ -212,7 +214,7 @@ add_subdirectory(tests/fog)
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
-    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang
+    shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/moving_shadows.slang)
 add_dependencies(vkplay_base base_shaders)
 
