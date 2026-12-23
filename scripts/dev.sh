@@ -206,6 +206,9 @@ build() {
 }
 built() { in_container test -x "build/$preset/vkplay" || fail "build it first: scripts/dev.sh build"; }
 
+# In a function, because bash reads a file while it runs it: whoever edits or
+# pulls this script during a long test run must not change what comes next.
+main() {
 case "$command" in
 build)
     take_preset "$@" && shift
@@ -292,3 +295,5 @@ check)
     fi
     ;;
 esac
+}
+main "$@"; exit

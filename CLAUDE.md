@@ -57,30 +57,47 @@ memory is free (on 2026-12-23 they filled it, and a test lost the device).
 - Research for step 5: `docs/superpowers/research/2026-12-22-step-5-draft.md`
   (written before these decisions; it assumes 30 fps and no DLSS).
 
-## Later: the Linux port
+## Two systems
 
-Philipp's home PC runs Nobara (Fedora-based). He decided on 2026-12-22 to
-postpone the port until we are actually working on that PC, and to keep
-the switch in mind until then. His earlier decision on its shape
-(2026-12-21): "we will port this project to work from a containerized
-environment running Nobara." Do not start it on the laptop.
+Philipp develops on the Windows laptop and on his PC at home, which runs Nobara
+(Fedora-based). His decision of 2026-12-23: "make this a containerized docker project
+for a Fedora based OS", because he "will probably switch between" the two. So:
 
-Keeping the switch in mind, for all new code:
+- **Windows** stays native (MSVC, `scripts/build.ps1`), with the real GPU, window and DLSS.
+- **Linux** builds and runs in a Fedora container (GCC, `docker/Dockerfile`), started by
+  `scripts/dev.sh`, with docker or podman. The source is mounted, never copied in.
+  `docs/linux.md` is the manual for Philipp: installation, commands, what is untried.
+- On the laptop the container only checks Linux, without a GPU (lavapipe draws on the CPU):
+  under WSL2 there is no Vulkan driver of NVIDIA's.
 
-- Operating-system calls only in `src/base/platform.*`; compiler flags and
-  platform defines only in CMake. Standard C++20, no MSVC extensions.
+```bash
+scripts/dev.sh check               # what this computer has and what is missing, in words
+scripts/dev.sh build [debug]       # image (once), program; build/linux-release or -debug
+scripts/dev.sh test [debug] [-R x] # further words go to ctest
+scripts/dev.sh show [court ...]    # the lane in a window, like show.ps1
+scripts/dev.sh shell               # then cmake --preset linux-debug, ctest --preset ...
+VKPLAY_OPTIONS="--cpus 6 --memory 12g" scripts/dev.sh test debug   # beside other work
+```
+
+On Windows these run in Git Bash and build into the docker volume `vkplay-build`.
+
+What keeps both alive:
+
+- Operating-system calls and `#ifdef _WIN32` only in `src/base/platform.*`; compiler flags
+  and platform defines only in CMake. Standard C++20, no MSVC extensions: include what you
+  use (GCC's headers bring less along), no narrowing in braces (`unsigned long` has 64 bits).
 - File names and `#include`s match in upper and lower case; paths through
   `std::filesystem`, never with hard-coded backslashes.
 - New dependencies must exist for Linux and be fetched by CMake at a
   pinned version, not taken from the machine.
+- A new Vulkan SDK on Windows means new numbers in `cmake/LinuxInputs.cmake` (headers,
+  slangc) and `docker/Dockerfile` (validation layers). With the same slangc both systems
+  get the same shaders, byte for byte.
 - New tests must not need a visible window unless that is what they test.
-
-When it starts, ask Philipp (none of this is known): which container tool
-and image; whether the container gets the real GPU and the display;
-whether the native Windows build stays supported; which GPU the PC has.
-`docs/superpowers/specs/2026-12-21-cross-platform-design.md` lists what is
-Windows-only today, but it is not approved and predates the container
-decision, so revise it first.
+- `show.ps1` and `show.sh` hold the same settings (test `show_scripts_agree`).
+- The order in which `f(g(), g())` calls its arguments, and the numbers
+  `std::uniform_real_distribution` makes, differ between compilers: committed files come
+  from one of them.
 
 ## The loop
 
@@ -539,9 +556,9 @@ From step 3:
 
 ## Machines
 
-**Home PC:** Nobara Linux, for later (see "Later: the Linux port"). GPU
-and desktop session are not known yet. The project does not build on
-Linux yet.
+**Home PC:** Nobara Linux with an NVIDIA RTX 3080 (Ampere: opacity micromaps
+work but are not accelerated). Nothing has run there yet; the first session goes
+through "Never tried" in `docs/linux.md`.
 
 **Windows laptop** (everything so far was built and tested here):
 
@@ -564,7 +581,7 @@ RenderDoc is installed for frame inspection.
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
-| on the home PC | Linux port, containerized Nobara (see "Later: the Linux port") | postponed |
+| beside the steps | Linux, in a Fedora container (see "Two systems") | builds and passes on the CPU; the home PC is next |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
 
 From step 2 on, performance is checked the way images are: frame-time

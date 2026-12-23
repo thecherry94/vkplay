@@ -32,12 +32,13 @@ FROM compiler
 # To run it: the loader, Mesa (AMD, Intel, and lavapipe, which draws on the
 # CPU), and what GLFW loads when it opens a window. libglvnd: NVIDIA's driver,
 # which comes from the host, needs its libraries. Xvfb and Weston: an X11 and a
-# Wayland screen that nobody sees, for the tests that open a window.
+# Wayland screen that nobody sees, for the tests that open a window. numpy and
+# Pillow: for tools/films, which judges anything that moves.
 RUN dnf -y --setopt=install_weak_deps=False install \
         vulkan-loader vulkan-tools mesa-vulkan-drivers \
         libglvnd-glx libglvnd-egl mesa-libgbm libdecor \
         xorg-x11-server-Xvfb weston \
-        gdb \
+        gdb python3-numpy python3-pillow \
     && dnf clean all
 COPY --from=layers /installed/ /
 # Nobody works as root in here. dev.sh and VS Code give this user the number
