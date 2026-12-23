@@ -190,6 +190,17 @@ bool texture_load(Gpu& gpu, const std::filesystem::path& file, GpuImage& out)
     return read_image(file, width, height, rgba) && texture_create(gpu, rgba.data(), width, height, out);
 }
 
+// With anisotropic filtering Vulkan lets the GPU filter as it likes. Intel's
+// then blends also where hard edges were asked for. NVIDIA's keeps them hard,
+// and without the filter pictures with such textures are noisier there.
+static bool softens_hard_edges(const Gpu& gpu)
+{
+    constexpr uint32_t kIntel = 0x8086;
+    VkPhysicalDeviceProperties properties = {};
+    vkGetPhysicalDeviceProperties(gpu.physical, &properties);
+    return properties.vendorID == kIntel;
+}
+
 // book-begin: sampler
 bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u, VkSamplerAddressMode wrap_v, bool nearest)
 {
@@ -201,9 +212,7 @@ bool sampler_create(Gpu& gpu, VkSampler& out, VkSamplerAddressMode wrap_u, VkSam
         .addressModeU = wrap_u,
         .addressModeV = wrap_v,
         .addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT,
-        // Surfaces seen at a flat angle stay sharp. But then the GPU may filter as
-        // it likes: Intel's would blend where hard edges were asked for.
-        .anisotropyEnable = nearest ? VK_FALSE : VK_TRUE,
+        .anisotropyEnable = nearest && softens_hard_edges(gpu) ? VK_FALSE : VK_TRUE,   // surfaces seen at a flat angle stay sharp
         .maxAnisotropy = 16.0f,                            // every Vulkan 1.4 device supports 16
         .minLod = 0.0f,
         .maxLod = VK_LOD_CLAMP_NONE,                       // use every mip level there is
