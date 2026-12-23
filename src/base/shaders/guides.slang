@@ -21,6 +21,7 @@ struct Push {
     MotionCamera* motion;
     WaysRef ways;
     uint blended;               // 1: the rougher a surface, the more its mirrored light moves with it
+    uint tells_uncovered;       // 1: fill `responsive`; the previous distances are there
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> hdr;
@@ -32,6 +33,8 @@ struct Push {
 [[vk::binding(11, 1)]] [[vk::image_format("rg16f")]] RWTexture2D<float2> reflection_motion_image;
 [[vk::binding(12, 1)]] Texture2D<float2> motion_image;      // of the surfaces themselves
 [[vk::binding(13, 1)]] Texture2D<float4> moved_image;       // how far they have come
+[[vk::binding(14, 1)]] [[vk::image_format("r16f")]] RWTexture2D<float> responsive_image;
+[[vk::binding(15, 1)]] Texture2D<float> past_distance_image;
 
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -87,6 +90,8 @@ void cs_reflection_motion(uint3 id : SV_DispatchThreadID)
     const float2 own = motion_image.Load(here);
     if (!g.exists) {
         reflection_motion_image[pixel] = own;
+        responsive_image[pixel] = 0;
+        distance_image[pixel] = 0;
         return;
     }
     const float3 surface = g.position - view.camera.xyz, n = g.surface.n;
@@ -99,6 +104,25 @@ void cs_reflection_motion(uint3 id : SV_DispatchThreadID)
     float2 motion = motion_in_mirror(surface, n, way, 0, came, seen_came, camera);
     const float bulge = curvature_along(int2(pixel), motion, view);
     if (bulge > 0) motion = motion_in_mirror(surface, n, way, bulge, came, seen_came, camera);
-    reflection_motion_image[pixel] = push.blended != 0 ? lerp(own, motion, image_share(g.surface.roughness)) : motion;
+    const float share = image_share(g.surface.roughness);
+    reflection_motion_image[pixel] = push.blended != 0 ? lerp(own, motion, share) : motion;
+
+    // The puddle stays as it is when somebody in it steps aside. So nothing in
+    // the other guides says that this pixel shows something else than a frame
+    // ago. The length of the way does: from the eye by the mirror to the thing.
+    distance_image[pixel] = min(length(surface) + way, kNoReflection);
+    float uncovered = 0;
+    if (push.tells_uncovered != 0) {
+        const float before = min(length(way_before(surface, n, way, came, seen_came, camera)), kNoReflection);
+        const int2 middle = int2(round(clamp(float2(pixel) + motion, -1, float2(view.size.xy))));
+        uncovered = 1;
+        for (int i = 0; i < 9; ++i) {       // the jitter moves edges by up to a pixel
+            const int2 at = middle + int2(i % 3, i / 3) - 1;
+            const bool inside = all(at >= 0) && all(at < int2(view.size.xy));
+            const float there = inside ? past_distance_image.Load(int3(at, 0)) : 0;
+            if (!inside || abs(there - before) < 0.05 * before) uncovered = 0;
+        }
+    }
+    responsive_image[pixel] = uncovered * share;
 }
 // book-end: reflection-motion

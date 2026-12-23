@@ -12,7 +12,11 @@ struct Guides {
     // All at render size.
     GpuImage diffuse_albedo, specular_albedo, normal_roughness;   // R16G16B16A16_SFLOAT
     GpuImage reflection_distance;                                 // R32_SFLOAT, metres
-    GpuImage reflection_motion;                                   // R16G16_SFLOAT, as GBuffer::motion; only where something can move
+    // Only where something can move:
+    GpuImage reflection_motion;                                   // R16G16_SFLOAT, as GBuffer::motion
+    GpuImage responsive;                                          // R16_SFLOAT; 1: a mirror shows something else here than a frame ago
+    GpuImage past_distance;                                       // reflection_distance of the previous frame
+    bool remembers = false;                                       // it is filled
 
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -25,6 +29,8 @@ enum class ReflectionGuide {
     Distance,           // how far away they are; right while only the camera moves
     Motion,             // where they were, also if they move by themselves
     MotionByRoughness,  // the same, but the rougher the surface, the more they stick to it
+    MotionUncovered,    // Motion, and where a mirror shows something new
+    ByRoughnessUncovered,
 };
 
 // `textures`: the layout of the TextureTable.
@@ -39,5 +45,6 @@ void guides_destroy(Gpu& gpu, Guides& guides);
 // SHADER_READ_ONLY_OPTIMAL for compute shaders. Unless `reflections` is None it
 // traces one ray per pixel, for reflection_distance or reflection_motion; the
 // other must not be used. Motion only in scenes in which something can move.
-void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr,
-                 VkDeviceAddress view, VkDeviceAddress motion, const PathScene& scene, ReflectionGuide reflections);
+// reset: the previous frame has nothing to do with this one.
+void guides_draw(Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr,
+                 VkDeviceAddress view, VkDeviceAddress motion, const PathScene& scene, ReflectionGuide reflections, bool reset);
