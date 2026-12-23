@@ -11,6 +11,7 @@
 #include <cstring>
 #include <set>
 #include <string>
+#include <type_traits>
 
 namespace {
 
@@ -119,8 +120,10 @@ void unexpected()
 VmaAllocator fake_memory()
 {
     VmaVulkanFunctions f = {};
-    f.vkGetInstanceProcAddr = [](VkInstance, const char*) -> PFN_vkVoidFunction { return unexpected; };
-    f.vkGetDeviceProcAddr = [](VkDevice, const char*) -> PFN_vkVoidFunction { return unexpected; };
+    // The allocator insists on having these, but nobody here should need them.
+    const auto forbid = [](auto&... functions) { ((functions = reinterpret_cast<std::remove_reference_t<decltype(functions)>>(unexpected)), ...); };
+    forbid(f.vkGetInstanceProcAddr, f.vkGetDeviceProcAddr, f.vkFlushMappedMemoryRanges, f.vkInvalidateMappedMemoryRanges, f.vkBindImageMemory,
+           f.vkGetImageMemoryRequirements, f.vkCreateImage, f.vkDestroyImage, f.vkCmdCopyBuffer);
     f.vkGetPhysicalDeviceProperties = [](VkPhysicalDevice, VkPhysicalDeviceProperties* out) {
         *out = {};
         out->limits.nonCoherentAtomSize = out->limits.bufferImageGranularity = 1;
