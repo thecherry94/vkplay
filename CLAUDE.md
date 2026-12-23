@@ -222,6 +222,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
   porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
+- **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
+  what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces; the log says when there are more). Rays see panes only if
+  they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: solid glass that
+  bends light, frosted glass (book, 5.15).
+- `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
 - `--late` (with `--screenshot`): each frame is sent only when the next one is recorded, and the picture
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
@@ -496,6 +501,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
+| `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
@@ -561,8 +567,8 @@ From step 2:
 - glTF, each with one warning per kind and file: vertex colours that vary
   within a primitive are ignored (constant ones go into a copy of the
   material); textures of one material that need different coordinates or
-  transforms: the first wins, the others are left out; ior, specular,
-  clearcoat, transmission, sheen and the like are named but not drawn;
+  transforms: the first wins, the others are left out; specular,
+  clearcoat, sheen and the like are named but not drawn (transmission is, as thin glass);
   unlit is a black surface that glows. A file that calls such an extension
   required is refused. Indices stored sparsely are refused.
 - Zero-area triangles are kept and counted (`ModelData::zero_area_triangles`,
