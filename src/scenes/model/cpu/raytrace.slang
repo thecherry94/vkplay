@@ -24,7 +24,7 @@ struct CpuTriangle {
 };
 struct CpuNode {
     float4 lo, hi;
-    uint4 content;              // x: first triangle or left child, y: number of triangles, 0 = inner; z: right child
+    uint4 content;              // x: first triangle or left child, y: number of triangles, 0 = inner; z: right child, w: the axis across which the two were cut
 };
 struct CpuTexture {
     float4* texels;             // linear; the finest level, then each half as large as the one before
@@ -111,8 +111,11 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
         if (max(max(enter.x, enter.y), max(enter.z, t_min)) > min(min(leave.x, leave.y), min(leave.z, hit.t)) * 1.00001) continue;
         if (node.content.y == 0) {
             if (depth + 2 > 64) continue;
-            stack[depth++] = node.content.z;
-            stack[depth++] = node.content.x;
+            // The closer child last, so that it is looked at first: what is
+            // hit there makes the rest of the way short.
+            const bool backwards = direction[node.content.w] < 0;
+            stack[depth++] = backwards ? node.content.x : node.content.z;
+            stack[depth++] = backwards ? node.content.z : node.content.x;
             continue;
         }
         for (uint i = 0; i < node.content.y; ++i) {

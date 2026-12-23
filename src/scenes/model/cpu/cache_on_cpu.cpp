@@ -5,11 +5,13 @@
 //   cache_on_cpu <model.gltf> <x,y,z,yaw,pitch> [option value]...
 //     --size 160x96        of the picture
 //     --set name=value     as for vkplay: bounces, sky, sun_*, lights, wet, time, fast_*, break, cache_*
-//     --reference 1024     samples per pixel of paths that go to their end
+//     --reference 1024     samples per pixel of paths that go to their end. Not needed
+//                          with --set furnace=1: there every pixel should be as bright as the sky
 //     --runs 8 --warm 24 --frames 8     so many times from an empty cache: frames
 //                          that only fill it, then frames that are compared
 //     --jump 0             degrees by which the sun jumps before the frames that are compared
 //     --drift 0            degrees by which it moves on in every frame; only the last is compared
+//     --darken 1           all surfaces reflect this times their colour
 //     --out <prefix>       write <prefix>_reference.png, _cache.png, _cells.png, _light.png
 // Judged only if asked, in per cent:
 //     --most-all, --most-tile     difference of the whole picture, of the worst tile of 32x32 pixels
@@ -61,6 +63,8 @@ struct Counters {
     uint32_t dropped = 0, gave_up = 0;
 };
 
+double luminance(glm::dvec3 c) { return glm::dot(c, glm::dvec3(0.2126, 0.7152, 0.0722)); }
+
 // What many samples of one picture add up to, per pixel.
 struct Light {
     std::vector<glm::dvec3> sum;
@@ -68,10 +72,71 @@ struct Light {
     uint32_t samples = 0;
     uint64_t rays = 0, paths = 0;
     double seconds = 0;
+    void known(size_t pixels, glm::dvec3 light)     // without any chance in it
+    {
+        sum.assign(pixels, light);
+        squares.assign(pixels, luminance(light) * luminance(light));
+        samples = 1;
+    }
+    void add(const Light& more)
+    {
+        sum.resize(more.sum.size());
+        squares.resize(more.sum.size());
+        for (size_t i = 0; i < more.sum.size(); ++i) {
+            sum[i] += more.sum[i];
+            squares[i] += more.squares[i];
+        }
+        samples += more.samples;
+        rays += more.rays;
+        paths += more.paths;
+        seconds += more.seconds;
+    }
+    std::vector<glm::dvec3> means() const
+    {
+        std::vector<glm::dvec3> all;
+        for (size_t i = 0; i < sum.size(); ++i) all.push_back(mean(i));
+        return all;
+    }
     glm::dvec3 mean(size_t i) const { return sum[i] / static_cast<double>(std::max(samples, 1u)); }
 };
 
-double luminance(glm::dvec3 c) { return glm::dot(c, glm::dvec3(0.2126, 0.7152, 0.0722)); }
+// What stays wrong in a picture however many samples it gets, as a share of
+// each place's brightness: the root of the mean square over blocks of 4x4 pixels.
+// Two pictures with the cache and two without, all independent, give two
+// differences for each block. Chance is in both but not the same, so that the
+// mean of their product is the square of what they have in common.
+struct Lasting {
+    double share = 0, low = 0, high = 0;    // and one standard error to each side
+};
+Lasting lasting_error(VkExtent2D extent, const std::vector<glm::dvec3> (&right)[2], const std::vector<glm::dvec3> (&cached)[2])
+{
+    constexpr uint32_t kBlock = 4;
+    double all = 0;
+    for (size_t i = 0; i < right[0].size(); ++i) all += luminance(right[0][i] + right[1][i]) / 2;
+    all /= static_cast<double>(right[0].size());
+    double sum = 0, squares = 0, n = 0;
+    for (uint32_t y = 0; y + kBlock <= extent.height; y += kBlock) {
+        for (uint32_t x = 0; x + kBlock <= extent.width; x += kBlock) {
+            double difference[2] = {}, light = 0;
+            for (uint32_t k = 0; k < kBlock * kBlock; ++k) {
+                const size_t i = size_t{y + k / kBlock} * extent.width + x + k % kBlock;
+                for (int half = 0; half < 2; ++half) {
+                    difference[half] += luminance(cached[half][i] - right[half][i]) / (kBlock * kBlock);
+                    light += luminance(right[half][i]) / (2 * kBlock * kBlock);
+                }
+            }
+            if (light < 0.01 * all) continue;       // black: no share of it means anything
+            const double product = difference[0] * difference[1] / (light * light);
+            sum += product;
+            squares += product * product;
+            ++n;
+        }
+    }
+    if (n < 2) return {};
+    const double mean = sum / n, error = std::sqrt(std::max(squares / n - mean * mean, 0.0) / (n - 1));
+    const auto root = [](double x) { return std::sqrt(std::max(x, 0.0)); };
+    return {root(mean), root(mean - error), root(mean + error)};
+}
 
 struct Tool {
     Scene scene;
@@ -207,7 +272,7 @@ int main(int argc, char** argv)
     std::map<std::string, float> set = {{"bounces", 8.0f}, {"seed", 0.0f}, {"break", 0.0f}, {"furnace", 0.0f}, {"sky", 1.0f}, {"sun_size", 0.0f},
         {"sun_strength", 3.0f}, {"sun_azimuth", 47.49f}, {"sun_elevation", 36.39f}, {"exposure", 0.0f}, {"clamp", 0.0f},
         {"lights", 1.0f}, {"light_candidates", 8.0f}, {"wet", 0.0f}, {"time", 0.0f}};
-    std::map<std::string, double> option = {{"--reference", 1024}, {"--runs", 8}, {"--warm", 24}, {"--frames", 8}, {"--jump", 0}, {"--drift", 0},
+    std::map<std::string, double> option = {{"--reference", 1024}, {"--runs", 8}, {"--warm", 24}, {"--frames", 8}, {"--jump", 0}, {"--drift", 0}, {"--darken", 1},
         {"--most-all", 1e9}, {"--most-tile", 1e9}, {"--most-leak", 1e9}};
     static Tool tool;
     FastChoice fast = {.all = true};
@@ -237,6 +302,9 @@ int main(int argc, char** argv)
         }
     }
     if (!load(argv[1], tool.scene)) return 1;
+    for (GpuMaterial& m : tool.scene.materials) {
+        for (float& c : m.base_color) c *= static_cast<float>(option["--darken"]);
+    }
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const auto whole = [&](const char* name) { return static_cast<uint32_t>(std::clamp(option[name], 1.0, 1e6)); };
     const Scene& scene = tool.scene;
@@ -273,15 +341,22 @@ int main(int argc, char** argv)
     const RainMap rain_map = rain_map_build(scene.data);
     frame.rain = rain_data(rain_map, address(rain_map.squares), 0, set["time"], tool.mistake, set["wet"]);
 
-    Light right;
-    for (uint32_t i = 0; i < whole("--reference"); ++i) tool.trace(frame, i, right);
+    // In two halves, see lasting_error.
+    Light right_half[2];
+    if (frame.options.w != 0) {
+        for (Light& half : right_half) half.known(size_t{tool.extent.width} * tool.extent.height, glm::dvec3(set["sky"]));
+    } else {
+        for (uint32_t i = 0; i < std::max(whole("--reference"), 2u); ++i) tool.trace(frame, i, right_half[i % 2]);
+    }
+    Light right = right_half[0];
+    right.add(right_half[1]);
 
     // Each run begins with an empty cache and other random numbers: only
     // whole runs are independent of each other.
     const uint32_t runs = whole("--runs"), warm = static_cast<uint32_t>(std::max(option["--warm"], 0.0));
     const bool drifts = option["--drift"] != 0;
     const uint32_t compared = drifts ? 1 : whole("--frames");
-    Light cached;
+    Light cached_half[2];
     std::vector<std::vector<glm::dvec3>> of_run;
     CacheFrame table;
     PathFrame f = frame;
@@ -303,23 +378,15 @@ int main(int argc, char** argv)
             most_filled = std::max(most_filled, static_cast<double>(tool.filled));
             if (i >= warm) tool.trace(f, i, mine);
         }
-        cached.sum.resize(mine.sum.size());
-        cached.squares.resize(mine.sum.size());
-        std::vector<glm::dvec3> means;
-        for (size_t i = 0; i < mine.sum.size(); ++i) {
-            means.push_back(mine.mean(i));
-            cached.sum[i] += mine.sum[i];
-            cached.squares[i] += mine.squares[i];
-        }
-        of_run.push_back(means);
-        cached.samples += mine.samples;
-        cached.rays += mine.rays;
-        cached.paths += mine.paths;
-        cached.seconds += mine.seconds;
+        of_run.push_back(mine.means());
+        cached_half[run % 2].add(mine);
     }
 
+    Light cached = cached_half[0];
+    if (runs > 1) cached.add(cached_half[1]);
+
     const double pixels = static_cast<double>(right.sum.size()), updates = static_cast<double>(runs) * (warm + compared);
-    std::printf("to the end: %u samples, %.3f rays per path, relative variance of one sample %.4f, %.0f ns per path\n", right.samples,
+    if (right.paths > 0) std::printf("to the end: %u samples, %.3f rays per path, relative variance of one sample %.4f, %.0f ns per path\n", right.samples,
                 static_cast<double>(right.rays) / static_cast<double>(right.paths), noise_of(right), right.seconds * 1e9 / static_cast<double>(right.paths));
     std::printf("with cache: %u samples, %.3f rays per path and %.3f for filling, relative variance %.4f, %.0f ns per path\n", cached.samples,
                 static_cast<double>(cached.rays) / static_cast<double>(cached.paths), static_cast<double>(tool.fill_rays) / updates / pixels, noise_of(cached),
@@ -383,6 +450,10 @@ int main(int argc, char** argv)
     if (lit > 0) {
         std::printf("tiles: %.2f %% root mean square, worst %+.2f %% (+- %.2f) at %u, %u\n", std::sqrt(squares / lit), worst_share, 100 * worst.error / worst.right,
                     worst.x, worst.y);
+    }
+    if (runs > 1) {
+        const Lasting lasting = lasting_error(tool.extent, {right_half[0].means(), right_half[1].means()}, {cached_half[0].means(), cached_half[1].means()});
+        std::printf("blocks of 4x4 pixels: %.2f %% stays wrong (%.2f to %.2f)\n", 100 * lasting.share, 100 * lasting.low, 100 * lasting.high);
     }
     std::printf("dark tiles: %.0f, at most %.3f %% of the picture's mean light\n", static_cast<double>(tiles.size()) - lit, leak);
 
