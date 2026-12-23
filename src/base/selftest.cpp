@@ -13,7 +13,8 @@ constexpr double kTimeoutSeconds = 30.0;
 bool SelfTest::step(GLFWwindow* window, uint64_t presented, VkExtent2D swapchain_extent, Ui* ui)
 {
     if (phase == Done) return true;
-    if (glfwGetTime() > kTimeoutSeconds) {
+    if (began < 0) began = glfwGetTime();      // with the first frame: loading may take its time
+    if (glfwGetTime() - began > kTimeoutSeconds) {
         log_error("self-test stuck in phase {} after {} frames", static_cast<int>(phase), presented);
         return false;
     }
