@@ -245,12 +245,14 @@ endforeach()
 
 # Somebody walks past the puddle in the night lane, and is seen in it: a figure
 # bent by joints, its way found by the ray that goes into the mirror. The last
-# picture of a film at real speed is held against the same moment held still. 172:
-# the denoiser takes the figure for something that stands (7.4 of 255 off instead
-# of 5.8; without a GPU, 2026-12-23).
+# picture of a film at real speed is held against the same moment held still. What
+# the filter has made of the mirrored light (view 13): in the finished picture the
+# noise of the step that softens mirrors would hide it. 172: the denoiser takes the
+# figure for something that stands, and light from before stays on it (mean 4.7 %
+# off instead of 0.9, error 29.0 instead of 25.6; 2026-12-23).
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(moving_puddle ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf 0.05,0.34,3.35,11,-14 --size 96x64 --fov 9 --frames 24
-        --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --set sun_strength=0)
+        --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set view=13)
     foreach(case still:0:time=4.5:1 0:0:from=4.116667:2 172:172:from=4.116667:2)
         string(REPLACE ":" ";" case ${case})
         list(POP_FRONT case name mistake moment seed)
@@ -259,8 +261,11 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
         set_tests_properties(moving_cpu_puddle_${name} PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP moving_cpu_puddle)
     endforeach()
     add_test(NAME moving_cpu_puddle_is_followed COMMAND compare_light ${TEST_OUT}/moving_cpu_puddle_0.pfm ${TEST_OUT}/moving_cpu_puddle_still.pfm
-        --exposure 2.5 --better-than ${TEST_OUT}/moving_cpu_puddle_172.pfm 0.88)
-    set_tests_properties(moving_cpu_puddle_is_followed PROPERTIES FIXTURES_REQUIRED moving_cpu_puddle)
+        --exposure 2.5 --better-than ${TEST_OUT}/moving_cpu_puddle_172.pfm 0.92 --mean-within 0.025)
+    add_test(NAME moving_cpu_puddle_172_is_caught COMMAND compare_light ${TEST_OUT}/moving_cpu_puddle_172.pfm ${TEST_OUT}/moving_cpu_puddle_still.pfm
+        --exposure 2.5 --mean-within 0.025)
+    set_tests_properties(moving_cpu_puddle_172_is_caught PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+    set_tests_properties(moving_cpu_puddle_is_followed moving_cpu_puddle_172_is_caught PROPERTIES FIXTURES_REQUIRED moving_cpu_puddle)
 endif()
 
 # ---- Trails ---------------------------------------------------------------------------
