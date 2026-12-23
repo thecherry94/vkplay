@@ -14,6 +14,8 @@ constexpr size_t kMaxPaneAreas = 8;
 // common, at most kMaxPaneAreas. Their corners lie on multiples of 8 pixels,
 // but for the picture's own edges.
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture);
+// The one of a single box. False: none of it is in the picture.
+bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExtent2D picture, VkRect2D& out);
 
 // book-begin: pane-sheets
 // For light, the panes of a scene are a short list of flat sheets:
@@ -46,6 +48,11 @@ struct PaneShape {
 // kMaxPaneSheets. Says once which panes light will pass as if they were not
 // there: those beyond that number, and those that a skin bends.
 std::vector<PaneShape> pane_shapes(const ModelData& data);
+// Where it is now. moving: the parts that can move, where they are.
+struct PaneInWorld {
+    glm::dvec3 corner, edge1, edge2;
+};
+PaneInWorld pane_in_world(const PaneShape& shape, std::span<const GpuInstance> moving);
 
 // Deliberate mistakes (--set break=N): every sheet is taken for half of one; those of things that move stay where the file has them.
 constexpr uint32_t kBreakHalfSheets = 198, kBreakSheetsStay = 199;

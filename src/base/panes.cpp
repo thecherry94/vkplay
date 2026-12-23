@@ -133,17 +133,22 @@ std::vector<PaneShape> pane_shapes(const ModelData& data)
 }
 // book-end: pane-shapes
 
+PaneInWorld pane_in_world(const PaneShape& shape, std::span<const GpuInstance> moving)
+{
+    glm::dmat4 world(1.0);
+    if (shape.moving < moving.size()) {
+        const glm::vec4* rows = moving[shape.moving].world;
+        world = glm::transpose(glm::dmat4(rows[0], rows[1], rows[2], glm::dvec4(0, 0, 0, 1)));
+    }
+    return {world * glm::dvec4(shape.corner, 1.0), glm::dmat3(world) * glm::dvec3(shape.edge1), glm::dmat3(world) * glm::dvec3(shape.edge2)};
+}
+
 // book-begin: into-sheets
 PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, uint32_t mistake)
 {
     PaneSheets out;
     for (const PaneShape& s : shapes.first(std::min(shapes.size(), kMaxPaneSheets))) {
-        glm::dmat4 world(1.0);
-        if (s.moving < moving.size() && mistake != kBreakSheetsStay) {
-            const glm::vec4* rows = moving[s.moving].world;
-            world = glm::transpose(glm::dmat4(rows[0], rows[1], rows[2], glm::dvec4(0, 0, 0, 1)));
-        }
-        const glm::dvec3 corner = world * glm::dvec4(s.corner, 1.0), a = glm::dmat3(world) * glm::dvec3(s.edge1), b = glm::dmat3(world) * glm::dvec3(s.edge2);
+        const auto [corner, a, b] = pane_in_world(s, mistake != kBreakSheetsStay ? moving : std::span<const GpuInstance>());
         const double area = glm::length(glm::cross(a, b));
         if (!(area > 1e-12) || !std::isfinite(area + glm::dot(corner, corner))) continue;      // flattened: nothing passes it
         // The inverse of the matrix that has the two edges and the normal as its columns.
@@ -156,6 +161,14 @@ PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuIns
     return out;
 }
 // book-end: into-sheets
+
+bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExtent2D picture, VkRect2D& out)
+{
+    Area a;
+    if (!box_on_screen(min, max, view_proj, picture, a)) return false;
+    out = {{a.x0, a.y0}, {static_cast<uint32_t>(a.x1 - a.x0), static_cast<uint32_t>(a.y1 - a.y0)}};
+    return true;
+}
 
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture)
 {
