@@ -224,7 +224,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   porous, smoother, with stones or drops on it, the same in all renderers, and nothing about it changes with time. What rays
   meet after a bounce gets the mean of it (`rain_on_later`), at a third of the cost. Materials say
   `"extras": {"porosity": 0..1, "grain": metres}` in the glTF file (`tools/model_file.h`); without it
-  porosity is guessed. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
+  porosity is guessed. `{"sheltered": 1}`: rain never gets to it, such as a face under a hood. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
   what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces; the log says when there are more). Rays see panes only if
@@ -241,6 +241,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
   of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
+- **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
+  after a release build; 77 MB, two minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
+  `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
+  `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -531,6 +535,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
+| `tools/person.*`, `cloth.*`, `cloth_joints.*` | People from FBX files, of which nothing is believed; cloth that falls while a scene is made; joints that move a skin the way it fell |
 | `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |

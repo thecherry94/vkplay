@@ -38,6 +38,10 @@ Hold the right mouse button to look, W A S D to move, Esc closes.
 
     scripts/dev.sh models
 
+The real person for the night lane (77 MB, made in two minutes); without him a simpler figure walks there:
+
+    scripts/dev.sh person
+
 **5. Claude Code**, in the project's folder, on Nobara itself and not in the container:
 
     curl -fsSL https://claude.ai/install.sh | bash
@@ -101,6 +105,7 @@ Do not use `--gpus all` by hand: it leaves out the file by which Vulkan finds th
 | What | How to get it |
 |---|---|
 | Test models | `scripts/dev.sh models` |
+| The person in the lane | `scripts/dev.sh person`, on Windows `cmake -P scripts/fetch-person.cmake` after a release build |
 | DLSS, slangc, the libraries | the first build downloads them, with checksums |
 | `docs-private/` | copy it yourself; ours to read, not to publish |
 | Compressed textures, compiled shaders | made again; the first start of a scene is slow |

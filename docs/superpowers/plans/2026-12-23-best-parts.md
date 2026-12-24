@@ -135,8 +135,8 @@ for the eye *and* for rays, only if the view from the roof needs it: Epic keeps 
 shadow rays start on what is drawn.
 
 ## 4. People (step 9, may start any time)
-A **real head and body** for the walker (ICT-FaceKit and Rocketbox, both MIT), with a recorded walk; then skin with one ray under the surface; hair as cards.
-Needs one thing first: a tool that turns the files into our glTF, since we have no morph targets.
+A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox); then skin with one ray under the surface; hair as cards.
+The tool that reads such files is there (`tools/person.*`). A face that moves needs morph targets, or more joints.
 
 ## 5. The sky (step 8)
 Time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.

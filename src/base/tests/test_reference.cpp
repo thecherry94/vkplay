@@ -352,7 +352,7 @@ static void test_compare_spread()
     std::mt19937_64 random(11);
     Reference reference;
     int alarms = 0, found = 0, stands_out = 0;
-    double highest = 0.0, sum = 0.0, squares = 0.0;
+    double highest = 0.0, sum = 0.0;
     constexpr int kPictures = 1000;
     for (int i = 0; i < kPictures; ++i) {
         const FloatImage right = noisy_picture(random, reference, kNoise);
@@ -362,7 +362,6 @@ static void test_compare_spread()
         stands_out += wrong.worst > wrong.limit;
         highest = std::max(highest, c.spread_z);
         sum += c.spread_z;
-        squares += c.spread_z * c.spread_z;
     }
     std::printf("%d pictures: %d right ones refused; an error of 0.5 %% in every region found in %d, by its worst region in %d\n", kPictures, alarms, found, stands_out);
     std::printf("spread of right pictures: z %.2f on average, largest %.2f\n", sum / kPictures, highest);

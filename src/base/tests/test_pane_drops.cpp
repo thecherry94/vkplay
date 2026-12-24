@@ -95,7 +95,7 @@ void ledges()
         if (i % 200 == 105) touching.squares[i].lid = kIndoors;     // x from 0.25 to 0.30
     }
     const std::vector<RainedPane> touched = rained_panes({&shape, 1}, {}, touching);
-    expect(touched.size() == 1 && touched[0].outside > 0 == behind_post.outside > 0 && reached_at(touched[0], {0.3f, 0.9f, 0}) > 0.9f, "nor does a wall that covers half of a square");
+    expect(touched.size() == 1 && (touched[0].outside > 0) == (behind_post.outside > 0) && reached_at(touched[0], {0.3f, 0.9f, 0}) > 0.9f, "nor does a wall that covers half of a square");
 
     // What is left out: a pane that lies flat, one indoors, one that is a line, one that is no number.
     const float nan = std::numeric_limits<float>::quiet_NaN();
