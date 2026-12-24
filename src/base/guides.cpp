@@ -29,7 +29,8 @@ struct ClearPush {
     int32_t first[2];
     uint32_t size[2];
 };
-static_assert(sizeof(ClearPush) == 48 && sizeof(ClearPush) <= sizeof(Push));
+static_assert(offsetof(ClearPush, water) == 16 && offsetof(ClearPush, pool) == 24 && offsetof(ClearPush, mistake) == 28 && offsetof(ClearPush, first) == 32 &&
+              offsetof(ClearPush, size) == 40 && sizeof(ClearPush) == 48 && sizeof(ClearPush) <= sizeof(Push));
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
 

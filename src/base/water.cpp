@@ -16,7 +16,9 @@
 
 namespace {
 
-static_assert(sizeof(WaterData) == 16 * (5 + kRings + kSwell));
+// Offsets as slangc lays Water out (water.slang).
+static_assert(offsetof(WaterData, level) == 16 && offsetof(WaterData, fall) == 32 && offsetof(WaterData, clearness) == 48 && offsetof(WaterData, rings) == 64 &&
+              offsetof(WaterData, swell) == 256 && offsetof(WaterData, churn) == 352 && sizeof(WaterData) == 368);
 
 // Must match Push in shaders/water_light.slang.
 struct Push {

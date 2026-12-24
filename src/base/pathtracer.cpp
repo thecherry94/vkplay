@@ -17,6 +17,7 @@ static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) =
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
               offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, water) == 368 &&
+              offsetof(PathFrame, behind_glass) == 376 && offsetof(PathFrame, water_moment) == 380 &&
               sizeof(PathFrame) == 384);
 
 // Must match PathCounters in shaders/pathtrace.slang.
