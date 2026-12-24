@@ -1726,6 +1726,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "city") night_sky_.city = value;
     else if (name == "city_azimuth") night_sky_.city_azimuth = value;
     else if (name == "stars") night_sky_.stars = value;
+    else if (name == "land") night_sky_.land = value != 0.0f;
     else if (name == "moon") moon_ = value;
     else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_clock_ = 0.0;
     else if (name == "day_speed") day_speed_ = std::isfinite(value) ? value : 0.0f;

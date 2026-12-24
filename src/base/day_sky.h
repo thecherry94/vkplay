@@ -67,6 +67,8 @@ struct DayFrame {
     glm::uvec4 size = {}, work = {};
 };
 AirData air_data(const Air& air);
+// The sky without a sun, over land; alpha: land_image.
+std::vector<glm::vec4> day_night_image(NightSky night);
 DayFrame day_frame(const Air& air, const DaySettings& settings, const DayMoment& moment, uint32_t mistake);
 // Where things lie in the buffer of an Environment that is made on the GPU.
 Environment day_environment_layout(VkDeviceSize& size);

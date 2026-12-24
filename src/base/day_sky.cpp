@@ -19,7 +19,6 @@ using glm::vec4;
 static_assert(sizeof(AirData) == 128 && offsetof(DayFrame, view) == 128 && offsetof(DayFrame, to_sun) == 176 && sizeof(DayFrame) == 240);
 static_assert(kDayPicture.x == 8 * kDayCells.x && kDayPicture.y == 8 * kDayCells.y && kDayCells.y % kDaySlices == 0);
 
-constexpr float kEyeHeight = 0.05f;         // kilometres. From here one sees 25 km of land
 constexpr float kJump = 0.002f;             // radians the sun may move in a frame before all rows are painted at once
 constexpr float kStill = 2e-5f;             // so far it has to move before anything is painted: a thousandth of a degree
 constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -93,11 +92,21 @@ AirData air_data(const Air& air)
             .red = four(rows[0]), .green = four(rows[1]), .blue = four(rows[2])};
 }
 
+std::vector<vec4> day_night_image(NightSky night)
+{
+    night.land = true;
+    const std::vector<vec3> light = night_sky_image(night, kDayPicture.x);
+    const std::vector<float> land = land_image(kDayPicture.x);
+    std::vector<vec4> image(light.size());
+    for (size_t i = 0; i < image.size(); ++i) image[i] = vec4(light[i], land[i]);
+    return image;
+}
+
 DayFrame day_frame(const Air& air, const DaySettings&, const DayMoment& moment, uint32_t mistake)
 {
     return {
         .air = air_data(air),
-        .to_sun = vec4(moment.to_sun, kEyeHeight),
+        .to_sun = vec4(moment.to_sun, kLandEye),
         .floor_light = vec4(moment.floor, 1.0f),
         .size = {kDayPicture, kDayCells},
         .work = {0, kDayCells.y, mistake, 0},
@@ -216,7 +225,7 @@ bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings)
     if (!sky.night.buffer || !(s.night == sky.made.night)) {
         EnvironmentData night;
         night.size = {kDayPicture, kDayPicture};
-        for (const vec3 light : night_sky_image(s.night, kDayPicture.x)) night.texels.emplace_back(light, 0.0f);
+        night.texels = day_night_image(s.night);
         sky.night_colours = sky_colours(night);
         buffer_destroy(gpu, sky.night);
         if (!buffer_create_with_data(gpu, kReadByAddress, night.texels.data(), night.texels.size() * sizeof(vec4), sky.night)) return false;

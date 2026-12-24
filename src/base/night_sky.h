@@ -16,12 +16,18 @@ struct NightSky {
     float city = 1.0f;           // strength of the city's light, on the horizon and under the clouds
     float city_azimuth = 180.0f; // where the city centre is, in degrees: 0 is +Z, 90 is +X, like the sun's
     float stars = 0.0f;          // their strength; 0: none
+    bool land = false;           // below the horizon: false: one even colour; true: a town's far streets, in haze
     bool operator==(const NightSky&) const = default;
 };
 NightSky night_sky_checked(const NightSky& wanted);
 
 // The picture, laid out as environment.h describes, twice as wide as high.
 std::vector<glm::vec3> night_sky_image(const NightSky& sky, uint32_t width);
+
+// The land around us, seen from 50 metres above it, for the part of such a picture that lies below
+// the horizon: 0 trees and fields, 0.5 roofs, 1 light walls; the mean where it is too far away to tell. 0 above.
+constexpr float kLandEye = 0.05f;   // kilometres
+std::vector<float> land_image(uint32_t width);
 bool environment_build_night(const NightSky& sky, EnvironmentData& out);   // 1024 x 512; with stars 2048 x 1024
 
 // Light arriving from the full moon, for a surface that faces it.

@@ -138,6 +138,52 @@ void no_seams()
     }
 }
 
+// The land below the horizon: a town that ends in haze and not at a line.
+void land()
+{
+    std::printf("land\n");
+    constexpr uint32_t w = 2048;
+    const std::vector<vec3> even = night_sky_image({}, w), town = night_sky_image({.land = true}, w), dark = night_sky_image({.city = 0, .land = true}, w);
+    const std::vector<float> built = land_image(w);
+    // The sky itself stays, except the last degree and a half above the horizon, which was mixed with the ground.
+    bool same = true;
+    for (size_t i = 0; i < size_t{w} * (w / 4 - 10); ++i) same = same && even[i] == town[i];
+    expect(same, "nothing changes in the sky");
+    // How much a ring of the picture varies, compared with its mean.
+    const auto ring = [&](const auto& light, uint32_t row, double& mean) {
+        double sum = 0, square = 0;
+        for (uint32_t x = 0; x < w; ++x) {
+            const double l = light(size_t{row} * w + x);
+            sum += l / w;
+            square += l * l / w;
+        }
+        mean = sum;
+        return std::sqrt(std::max(0.0, square - sum * sum)) / std::max(sum, 1e-9);
+    };
+    const uint32_t horizon = w / 4;
+    const auto row_at = [&](double degrees) { return horizon + static_cast<uint32_t>(degrees * w / 360); };
+    double mean = 0, above = 0, below = 0;
+    const auto night = [&](size_t i) { return lum(dvec3(town[i])); };
+    const auto day = [&](size_t i) { return static_cast<double>(built[i]); };
+    const auto old = [&](size_t i) { return lum(dvec3(even[i])); };
+    expect(ring(old, row_at(4), mean) < 1e-3 && ring(night, row_at(4), mean) > 1 && ring(day, row_at(4), mean) > 0.3, "the older ground is the same all around, this one is not");
+    ring(night, horizon - 1, above);
+    ring(night, horizon, below);
+    expect(std::abs(below / above - 1) < 0.35, text("across the horizon: %.4f above, %.4f below", above, below));
+    double near_by = 0, far_off = 0;
+    ring(day, row_at(8), near_by);
+    ring(day, row_at(0.6), far_off);
+    expect(std::abs(near_by - far_off) < 0.1 && ring(day, row_at(0.3), mean) < 0.5 * ring(day, row_at(3), mean), text("one town, %.2f close by and %.2f far off, where single houses can no longer be told apart", near_by, far_off));
+    // Lamps: their light on average is what 150 to the square kilometre give, however few texels one of them hits.
+    size_t lamps = 0;
+    for (uint32_t x = 0; x < w; ++x) lamps += night(size_t{row_at(2)} * w + x) > 0.2;
+    expect(lamps > 20 && lamps < w / 4, text("%zu single lamps in a ring at 2 degrees", lamps));
+    double straight = 0, last = 0;
+    ring(night, horizon + horizon / 2, straight);
+    ring([&](size_t i) { return lum(dvec3(dark[i])); }, row_at(4), last);
+    expect(straight < 0.02 && last < 0.002, "none right below us, and none if there is no city");
+}
+
 void odd_settings()
 {
     std::printf("odd settings\n");
@@ -145,7 +191,7 @@ void odd_settings()
     bool fine = true;
     for (const float a : {nan, inf, -inf, -1.0f, 0.0f, 1e-30f, 5.0f, 1e30f}) {
         EnvironmentData e;
-        const NightSky odd = {.clouds = a, .city = a, .city_azimuth = a, .stars = a};
+        const NightSky odd = {.clouds = a, .city = a, .city_azimuth = a, .stars = a, .land = a > 1};
         fine = fine && environment_build("odd", 128, 64, night_sky_image(odd, 128), e) && night_sky_checked(odd) == night_sky_checked(night_sky_checked(odd));
         fine = fine && std::isfinite(moon_light(a).x) && moon_light(a).x >= 0;
     }
@@ -183,7 +229,7 @@ void three_colours()
 
 void takes_how_long()
 {
-    for (const NightSky sky : {NightSky{}, NightSky{.clouds = 0.5f}, NightSky{.clouds = 0.5f, .stars = 1}}) {
+    for (const NightSky sky : {NightSky{}, NightSky{.clouds = 0.5f}, NightSky{.clouds = 0.5f, .stars = 1}, NightSky{.stars = 1, .land = true}}) {
         const auto start = std::chrono::steady_clock::now();
         EnvironmentData e;
         environment_build_night(sky, e);
@@ -223,6 +269,7 @@ int main(int argc, char** argv)
     looks_like_a_night();
     stars();
     no_seams();
+    land();
     odd_settings();
     three_colours();
     takes_how_long();

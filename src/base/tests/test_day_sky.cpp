@@ -56,7 +56,7 @@ DaySettings at_hour(float hours) { return {.hours = hours, .night = {.city = 0}}
 
 // Every 97th texel against the walk through the air for its direction. Near the sun the haze's
 // glow is steep, so there it matters that it is not read from a table.
-double off_from_the_walk(const EnvironmentData& picture, const DayMoment& moment, double& worst)
+double off_from_the_walk(const EnvironmentData& picture, const DayMoment& moment, double town, double& worst)
 {
     double sum = 0;
     int count = 0;
@@ -69,7 +69,7 @@ double off_from_the_walk(const EnvironmentData& picture, const DayMoment& moment
             const AirAlong ray = air_along(tables(), 0.05, d, to_sun);
             const auto rgb = [](dvec3 light) { return static_cast<double>(kSunStrength) * (air_rgb_matrix() * light); };
             dvec3 truth = rgb(ray.clear) + rgb(ray.haze) * haze_phase(glm::dot(d, to_sun));
-            if (ray.ground) truth += ray.through * dvec3(moment.floor) * dvec3(0.12, 0.125, 0.10);
+            if (ray.ground) truth += ray.through * dvec3(moment.floor) * (town < 0.5 ? dvec3(0.055, 0.075, 0.035) : dvec3(0.150, 0.105, 0.080));
             const double off = std::abs(lum(dvec3(texel(picture, x, y))) / lum(glm::max(truth, 0.0)) - 1);
             sum += off * off;
             worst = std::max(worst, off);
@@ -83,11 +83,12 @@ void picture(uint32_t mistake = 0)
 {
     std::printf("the picture against the walk through the air\n");
     for (const float hour : {12.0f, 17.0f, 17.9f, 18.3f}) {
-        CpuDaySky sky(tables(), {});
+        const float town = hour > 17 ? 0.5f : 0.0f;
+        CpuDaySky sky(tables(), std::vector<glm::vec4>(size_t{kDayPicture.x} * kDayPicture.y, {0, 0, 0, town}));
         const DayMoment moment = day_moment(tables(), at_hour(hour), {});
         sky.draw(at_hour(hour), moment, mistake);
         double worst = 0;
-        const double off = off_from_the_walk(sky.made, moment, worst);
+        const double off = off_from_the_walk(sky.made, moment, static_cast<double>(town), worst);
         expect(off < 0.01 && worst < 0.06, text("%.1f o'clock: %.2f %% off on average, %.1f %% at most", static_cast<double>(hour), 100 * off, 100 * worst));
     }
 }
@@ -99,7 +100,7 @@ void tables_agree(uint32_t mistake = 0)
 {
     std::printf("choosing directions\n");
     for (const float hour : {12.0f, 17.8f, 19.0f}) {
-        CpuDaySky sky(tables(), night_sky_image({.stars = 1}, kDayPicture.x));
+        CpuDaySky sky(tables(), day_night_image({.stars = 1}));
         sky.draw(at_hour(hour), day_moment(tables(), at_hour(hour), {}), mistake);
         const EnvironmentData& e = sky.made;
         const uint32_t width = kDayCells.x, height = kDayCells.y;
@@ -134,16 +135,28 @@ void tables_agree(uint32_t mistake = 0)
         std::mt19937 random(5);
         const auto next = [&] { return static_cast<float>(random() >> 8) / 16777216.0f; };
         constexpr int kSamples = 200000;
+        struct Half {
+            double sum = 0, square = 0;
+            int count = 0;
+            double off() const { return std::sqrt(square / count - sum * sum / count / count) / (sum / count); }
+        } sky_half, land_half;
         for (int i = 0; i < kSamples; ++i) {
             const float u = next();
             const mirror::EnvironmentSample s = mirror::environment_sample(e, {u, next()});
             const double light = lum(dvec3(s.light)) / static_cast<double>(s.pdf);
             sum += light / kSamples;
             square += light * light / kSamples;
+            Half& half = s.direction.y > 0 ? sky_half : land_half;
+            half.sum += light;
+            half.square += light * light;
+            ++half.count;
         }
         const double error = std::sqrt((square - sum * sum) / kSamples);
         expect(std::abs(sum / truth - 1) < 4 * error / truth + 0.002, text("sampled light %.5f of the picture's, give or take %.5f", sum / truth, error / truth));
-        expect(error * std::sqrt(static_cast<double>(kSamples)) < 0.35 * truth, text("one sample is %.0f %% off", 100 * error * std::sqrt(static_cast<double>(kSamples)) / truth));
+        // Single lamps in the far land are much smaller than a cell, so by night a direction chosen there hits
+        // one or misses it: 76 % off, without lamps 7 %. Only what faces down past the horizon sees that.
+        expect(sky_half.off() < 0.35, text("one sample of the sky is %.0f %% off", 100 * sky_half.off()));
+        expect(land_half.off() < 0.9, text("one sample of the land is %.0f %% off", 100 * land_half.off()));
     }
 }
 
@@ -214,7 +227,7 @@ void on_the_gpu(Gpu& gpu)
     DaySettings s = at_hour(17.0f);
     s.night = {.stars = 1};
     if (!day_sky_create(gpu, sky) || !day_sky_prepare(gpu, sky, s)) return expect(false, "the sky can be made");
-    CpuDaySky cpu(tables(), night_sky_image(s.night, kDayPicture.x));
+    CpuDaySky cpu(tables(), day_night_image(s.night));
     for (int i = 0; i < 20; ++i) {
         s.hours = 17.0f + static_cast<float>(std::min(i, 5)) / 600;
         const DayMoment moment = day_moment(sky.air_tables, s, sky.night_colours);

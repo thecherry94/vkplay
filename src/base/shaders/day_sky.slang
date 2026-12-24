@@ -20,7 +20,7 @@ static const uint MOST_ITEMS = 256;              // cells in a row, and rows
 struct DayFrame {
     AirData air;
     float4* view;                // three tables of VIEW: clear, haze, through
-    float4* night;               // the sky without a sun, as large as the picture
+    float4* night;               // the sky without a sun, as large as the picture; a: below the horizon, how much of a town
     float4* picture;             // what environment.slang reads: texels, then cells, then a sum for each row of cells and one of all
     float2* columns;
     float2* rows;                // the table, then the edges of the rows
@@ -82,10 +82,17 @@ float3 texel_direction(uint2 texel, uint2 size)
 
 // ---- The picture ------------------------------------------------------------------
 
+// The share of light that the land sends back. `town`: 0 trees and fields, 0.5 roofs, 1 light walls.
+float3 land_colour(float town)
+{
+    const float3 fields = float3(0.055, 0.075, 0.035), roofs = float3(0.150, 0.105, 0.080), walls = float3(0.260, 0.240, 0.210);
+    return town < 0.5 ? lerp(fields, roofs, 2 * town) : lerp(roofs, walls, 2 * town - 1);
+}
+
 // book-begin: paint
 // The light from direction d. Only the glow of haze around the sun is
 // calculated for the direction itself; it is too sharp for a table.
-float3 sky_from(DayFrame* f, float3 d)
+float3 sky_from(DayFrame* f, float3 d, float town)
 {
     const float height = f->to_sun.w, horizon = asin(horizon_at(height)), elevation = asin(clamp(d.y, -1, 1));
     const float2 sun = f->to_sun.xz, across = float2(d.x * sun.x + d.z * sun.y, d.x * sun.y - d.z * sun.x);
@@ -95,7 +102,7 @@ float3 sky_from(DayFrame* f, float3 d)
     const float2 at = float2(around, sqrt(saturate(abs(elevation - horizon) / span)));
     const float phase = f->work.z == kHazeEverywhere ? 1 / (4 * PI) : haze_phase(dot(d, f->to_sun.xyz));
     float3 light = view_at(f, 0, above, at) + phase * view_at(f, 1, above, at);
-    if (!above && f->work.z != kNoGroundLight) light += view_at(f, 2, above, at) * f->floor_light.rgb * float3(0.12, 0.125, 0.10);
+    if (!above && f->work.z != kNoGroundLight) light += view_at(f, 2, above, at) * f->floor_light.rgb * land_colour(town);
     return max(light, 0);
 }
 
@@ -107,7 +114,8 @@ void cs_paint(uint3 id : SV_DispatchThreadID)
     const uint2 size = f->size.xy, texel = uint2(id.x, id.y + f->work.x * CELL);
     if (any(texel >= size) || id.y >= f->work.y * CELL) return;
     const uint at = texel.y * size.x + texel.x;
-    f->picture[at] = float4(sky_from(f, texel_direction(texel, size)) + f->floor_light.w * f->night[at].rgb, 1);
+    const float4 night = f->night[at];
+    f->picture[at] = float4(sky_from(f, texel_direction(texel, size), night.a) + f->floor_light.w * night.rgb, 1);
 }
 // book-end: paint
 

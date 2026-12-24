@@ -14,7 +14,7 @@ extern "C" void cs_chances(CpuGroups* groups, void* entry_parameters, void* glob
 
 class CpuDaySky {
 public:
-    CpuDaySky(const AirTables& tables, const std::vector<glm::vec3>& night) : air(tables), view(size_t{3} * kAirView.x * kAirView.y)
+    CpuDaySky(const AirTables& tables, const std::vector<glm::vec4>& night) : air(tables), view(size_t{3} * kAirView.x * kAirView.y)
     {
         made.size = {kDayPicture, kDayCells};
         made.params = {0, 0, 1, 0};
@@ -24,7 +24,7 @@ public:
         made.rows.resize(kDayCells.y);
         const std::vector<glm::vec2> edges = day_row_edges();
         made.rows.insert(made.rows.end(), edges.begin(), edges.end());
-        for (const glm::vec3 light : night) dark.emplace_back(light, 0.0f);
+        dark = night;
         dark.resize(size_t{kDayPicture.x} * kDayPicture.y);
     }
 
