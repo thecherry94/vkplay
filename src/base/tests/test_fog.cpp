@@ -285,6 +285,17 @@ void slow_light()
     expect(day == 32 && minute > 4 && minute < 16 && drag <= 2, text("the sun moves by 0.004, 0.1 and 1 degree per frame: %u, %u and %u frames", day, minute, drag));
     const uint32_t dims = air_memory(lit(30, 3), lit(30, 2.99f), 32), off = air_memory(lit(30, 3), lit(30, 0), 32);
     expect(dims > 8 && dims < 32 && off == 1, text("it loses 0.3 %% per frame, or goes out: %u and %u frames", dims, off));
+
+    // Dusk by the clock of the day. The sun has 3 % left in red and next to nothing in blue, and loses a tenth of its
+    // blue in a frame; the sky, which gives far more, gets a fiftieth darker in ten.
+    const auto dusk = [](glm::vec3 sun, float sky) { return AirLit{.light = {.to_sun = {1, 0, 0, 0}, .sun_light = glm::vec4(sun, 1)}, .forward = 0.6f, .sky = sky}; };
+    const AirLit before = dusk({30, 4, 0.10f}, 110), now = dusk({29.7f, 3.9f, 0.09f}, 109.8f);
+    const uint32_t both = air_memory(before, now, 32), alone = air_memory(before, now, 32, kBreakColoursAlone);
+    expect(both > 16 && alone == 1, text("a sun that hardly shines any more: %u frames, %u if each colour is judged by itself (405)", both, alone));
+    // It has set, and only the sky changes: slowly by the clock, or at once by hand.
+    const uint32_t darker = air_memory(dusk({0, 0, 0}, 30), dusk({0, 0, 0}, 29.4f), 32), unseen = air_memory(dusk({0, 0, 0}, 30), dusk({0, 0, 0}, 29.4f), 32, kBreakColoursAlone);
+    const uint32_t switched = air_memory(dusk({0, 0, 0}, 30), dusk({0, 0, 0}, 20), 32);
+    expect(darker > 1 && darker < 8 && unseen == 32 && switched == 1, text("the sky loses 2 %% per frame: %u frames (%u with 405); a third at once: %u", darker, unseen, switched));
 }
 
 // Along the edges of the pillar, which stands in front of a bright beam.

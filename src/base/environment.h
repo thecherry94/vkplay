@@ -30,9 +30,12 @@ struct EnvironmentData {
     std::vector<glm::vec2> rows;      // one slot per row; then height + 1 row edges as
                                       // (sin^2, cos^2) of half the angle from +Y
     std::vector<glm::vec2> columns;   // one table per row, each `width` slots
-    glm::uvec4 size = {};             // width, height, 0, 0
+    // Width and height of the picture, then of the grid of cells one chooses from. Here each
+    // texel is a cell; the sky of day_sky.h has larger cells, whose chances lie behind the texels.
+    glm::uvec4 size = {};
     // x: all light summed over the sphere, as luminance (the average is
-    // x / 4 pi); y: luminance of the brightest texel; zw: 0.
+    // x / 4 pi; of the sky of day_sky.h: what falls on level ground); y: luminance of the brightest texel; z: 1 if an eye sees the sun's disc in
+    // this sky (sun_disc in environment.slang); w: 0.
     glm::vec4 params = {};
 };
 

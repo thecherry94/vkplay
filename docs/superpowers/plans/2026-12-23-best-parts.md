@@ -143,7 +143,8 @@ A **real head and body** for the walker, with a recorded walk (**done** 2026-12-
 The tool that reads such files is there (`tools/person.*`). A face that moves needs morph targets, or more joints.
 
 ## 5. The sky (step 8)
-Time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.
+**Merged on 2026-12-24** (book, part 8), seen in `show.sh dusk`. Next there: a larger map or more rays for the edges of clouds (they are stepped like texels; outline 1.17, real ones 1.27 to 1.35), red specks in the undersides of clouds just after sunset, shadows of clouds that travel over a town instead of one number for all of it.
+The plan was: time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.
 
 ## Trials, on the CPU, whenever there is time
 - **ORCA** (light, 5; see 1c): could halve the path time?, but neighbours would be wrong together, which is what we call swim. Dropped if swim grows by 10 %.

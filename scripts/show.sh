@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|flight|still|court|town]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|town]
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | flight | still | court | town) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | town) scene=$1; shift ;; esac
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
@@ -24,18 +24,23 @@ elif [ "$scene" = town ]; then
         --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
         --set steam=1 --set rain=1)
 else
+    # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
     folder=assets/models/night_alley
     model=$folder/night_alley_walker.gltf
     # A real person walks there once scripts/fetch-person.cmake has fetched him.
     person=assets/downloaded/night_alley_person/night_alley_person.gltf
     [ -f "$person" ] && model=$person
     [ "$scene" = still ] && model=$folder/night_alley.gltf
-    options+=(--model "$model" --environment "$folder/night_sky.hdr"
-        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
-        --set steam=1)
+    options+=(--model "$model" --set bloom=0.05 --set fog_height=6 --set steam=1)
+    if [ "$scene" = dusk ]; then
+        options+=(--set time_of_day=17.5 --set day_speed=120 --set north=100 --set clouds=0.35 --set stars=1
+            --set city_azimuth=180 --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5 --set fog=0.01)
+    else
+        options+=(--environment "$folder/night_sky.hdr" --set sun_strength=0 --set exposure=1.5 --set fog=0.04)
+    fi
     case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
     case "$scene" in
-        lane | dry) options+=(--camera 0.1,1.15,4.9,0,-4) ;;
+        lane | dry | dusk) options+=(--camera 0.1,1.15,4.9,0,-4) ;;
         *) options+=(--flight "$folder/flight.txt") ;;
     esac
 fi

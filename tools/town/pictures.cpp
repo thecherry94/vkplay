@@ -409,8 +409,8 @@ void ground_picture(const std::string& name, int w, int h, const StreetPicture& 
         }
     });
     save((name + "_base.jpg").c_str(), w, h, base, quality);
-    save((name + "_normal.jpg").c_str(), w, h, normal, quality + 4);
-    save((name + "_orm.jpg").c_str(), w, h, orm, quality);
+    save((name + "_normal.jpg").c_str(), w, h, normal, quality - 10);        // no eye finds these two worse; in the colours it sees less than 70 at once
+    save((name + "_orm.jpg").c_str(), w, h, orm, quality - 14);
 }
 
 bool streets(const std::filesystem::path& sources)

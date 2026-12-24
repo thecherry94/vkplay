@@ -2,6 +2,7 @@
 #   scripts/show.ps1                 the lane on a rainy night: wind, steam, and somebody who walks
 #                                    through it, from a fixed place; walk about yourself
 #   scripts/show.ps1 dry             the same without rain (or move the slider "rain" in the panel)
+#   scripts/show.ps1 dusk            the sun sets behind clouds and the lamps take over; a day takes twelve minutes
 #   scripts/show.ps1 flight          the camera walks through the rainy lane by itself
 #   scripts/show.ps1 still           the lane without wind and without anybody
 #   scripts/show.ps1 court           the dyer's court by day
@@ -10,7 +11,7 @@
 # Hold the right mouse button to look, W A S D to move: that ends the flight,
 # F2 starts it again. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "flight", "still", "court", "town")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "town")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -35,11 +36,16 @@ if ($Scene -eq "town") {
     $person = Join-Path $root "assets/downloaded/night_alley_person/night_alley_person.gltf"
     if (Test-Path $person) { $model = $person }
     if ($Scene -eq "still") { $model = "$folder/night_alley.gltf" }
-    $options += @("--model", $model, "--environment", "$folder/night_sky.hdr",
-                  "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
-                  "--set", "steam=1")
+    $options += @("--model", $model, "--set", "bloom=0.05", "--set", "fog_height=6", "--set", "steam=1")
+    # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
+    if ($Scene -eq "dusk") {
+        $options += @("--set", "time_of_day=17.5", "--set", "day_speed=120", "--set", "north=100", "--set", "clouds=0.35", "--set", "stars=1",
+                      "--set", "city_azimuth=180", "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5", "--set", "fog=0.01")
+    } else {
+        $options += @("--environment", "$folder/night_sky.hdr", "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "fog=0.04")
+    }
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
-    $options += if ($Scene -in "lane", "dry") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
+    $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
 } else {
     $options += @("--model", (Join-Path $root "assets/models/showcase/showcase.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
                   "--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5")

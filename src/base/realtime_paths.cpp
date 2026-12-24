@@ -259,7 +259,7 @@ void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features)
 // book-begin: draw
 void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
-                         uint32_t frame, const RealtimeSettings& settings)
+                         uint32_t frame, const RealtimeSettings& settings, const std::function<void()>& first)
 {
     LightSignals& out = paths.signals;
     std::swap(out.mirror_place, out.past_mirror_place);
@@ -393,6 +393,13 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     // rows, and the three shaders different pixels: none has to wait. Except with
     // panes and a sun: cs_paths writes its colour into the image in which
     // cs_mirrors looks for panes.
+    if (first) {
+        first();                    // it has bound buffers and images of its own
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 0, 1, &scene.textures, 0, nullptr);
+        gbuffer_push(cmd, paths.layout, 1, gbuffer, hdr, more);
+        pass_images_push(cmd, paths.layout, images);
+        vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, paths.layout, 1, 1, &moved);
+    }
     const bool coloured_sun = panes && glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0.0f)));
     for (const VkPipeline pipeline : {trace.paths, trace.mirrors}) {
         if (coloured_sun && pipeline == trace.mirrors) compute_barrier(cmd);

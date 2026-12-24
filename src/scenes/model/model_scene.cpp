@@ -8,6 +8,7 @@
 #include "base/bloom.h"
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/day_sky.h"
 #include "base/denoiser.h"
 #include "base/dlss.h"
 #include "base/dlss_rr.h"
@@ -49,6 +50,7 @@
 #include <cstddef>
 #include <exception>
 #include <format>
+#include <functional>
 #include <future>
 #include <iterator>
 #include <memory>
@@ -76,6 +78,8 @@ struct FrameData {
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
 // changed sky goes unnoticed.
 constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
+// Sums of many frames go on although the hour has changed.
+constexpr int kBreakSumsGoOn = 404;
 // The picture is put together before its light is there. No picture need show that, but validation does.
 constexpr int kBreakNobodyWaits = 341;
 // View rays do not wait until the top level of this frame is built. As above.
@@ -94,6 +98,14 @@ struct LightingPush {
     EnvironmentRef night;   // empty by day
 };
 static_assert(sizeof(LightingPush) == 112);
+
+constexpr float kRealSunSize = 0.53f;   // degrees
+
+glm::vec3 direction_at(float azimuth, float elevation)
+{
+    const float a = glm::radians(azimuth), e = glm::radians(elevation);
+    return {std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)};
+}
 
 constexpr int kLastSurfaceView = 8, kShadowView = 18, kLastView = kShadowView;
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding;
@@ -161,7 +173,7 @@ private:
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first);
     void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     WaysRef ways();
@@ -244,7 +256,17 @@ private:
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
+    bool surroundings_changed() const;
     bool make_surroundings(Gpu& gpu);
+    // The sky of day_sky.h, if there is a time of day and no photograph.
+    bool in_day() const { return time_of_day_ >= 0.0f && photograph_.empty(); }
+    DaySettings day_settings() const;
+    void light_the_day(const SceneFrame& frame);
+    EnvironmentRef surroundings() { return environment_ref(*gpu_, in_day() ? day_.environment : environment_); }
+    // On top of the exposure somebody chose: what the hour asks for. Not for the debug views of surfaces.
+    float exposure_of_the_hour() const { return in_day() && (view_ == 0 || view_ > kLastSurfaceView) ? moment_.stops : 0.0f; }
+    // An exposure that is measured already does its share of it.
+    float given_exposure() const { return exposure_of_the_hour() * (auto_exposure_ && view_ == 0 ? 1.0f - exposure_settings_checked(exposure_settings_).strength : 1.0f); }
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -264,6 +286,7 @@ private:
     std::future<Weather> weather_made_;
     std::future<LightListMade> lamps_made_;
     std::future<CompactTriangles> triangles_made_;
+    std::future<DayMade> day_made_;           // needs nothing but the settings
     std::optional<PipelineBatch> pipelines_made_;
     std::function<void(const std::string&)> tell_;        // SceneInit::tell, until the first frame
     struct Reconstruction {
@@ -290,6 +313,10 @@ private:
     std::filesystem::path photograph_;
     std::optional<NightSky> made_night_;   // what environment_ was made for; nothing: not a night
     SkyColours night_colours_ = {};
+    DaySky day_;                  // made when there first is a time of day
+    DayMoment moment_;            // of this frame
+    double day_clock_ = 0.0;      // seconds since time_of_day_ was set
+    uint64_t since_start_ = 0;    // frames with a time of day
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
     VkPipeline bent_opaque_ = VK_NULL_HANDLE, bent_masked_ = VK_NULL_HANDLE;       // for skins
@@ -371,6 +398,10 @@ private:
     float sky_ = 1.0f;          // strength of the light from the surroundings
     bool night_ = false;
     NightSky night_sky_;
+    float time_of_day_ = -1.0f; // hours; negative: the older sky, whose sun stands where one puts it
+    float day_speed_ = 0.0f;    // how many times faster than a real day; 0: time stands still
+    DaySettings day_place_;     // latitude, day of the year, north, haze
+    CloudSettings clouds_;      // their amount is that of night_sky_
     float moon_ = 0.0f;         // strength of the moon, which takes the sun's place at night
     int break_ = 0;             // a deliberate mistake, see lighting.slang and pathtrace.slang
     int renderer_ = 0;          // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
@@ -398,6 +429,7 @@ private:
     void lens_ui();
     void fog_ui();
     void night_ui();
+    void day_ui();
     PathSettings path_settings() const;
     PathSettings fresh_path_settings() const;
     RealtimeSettings wanted_realtime() const { return wanted_realtime(lights_.count > 0, kind_, shadows_apart()); }
@@ -469,6 +501,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     photograph_ = init.environment;
     if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
+    if (time_of_day_ >= 0.0f && !photograph_.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
     tell_ = init.tell;
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
@@ -476,6 +509,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     // Shaders do not depend on the model, but for those of things that move. Others make them while this thread reads the file.
     pipelines_made_.emplace(gpu);
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format)) return false;
+    if (in_day()) day_made_ = std::async(std::launch::async, day_make, day_settings());
     // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
     if (wanted_upscaling().kind == UpscalerKind::RayReconstruction) {
         reconstruction_made_ = std::async(std::launch::async, [&gpu] {
@@ -528,7 +562,8 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target)
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) &&
            taa_create(gpu, taa_) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
-           denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_);
+           denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_) &&
+           (!in_day() || (day_sky_create(gpu, day_) && ((night_sky_.clouds <= 0.0f && rain_amount_ <= 0.0f) || clouds_create(gpu, day_.clouds))));
 }
 
 // book-begin: beside
@@ -571,9 +606,34 @@ std::optional<NightSky> ModelScene::wanted_night() const
     return night_ && photograph_.empty() ? std::optional(night_sky_checked(night_sky_)) : std::nullopt;
 }
 
+DaySettings ModelScene::day_settings() const
+{
+    DaySettings day = day_place_;
+    day.hours = static_cast<float>(std::fmod(time_of_day_ + static_cast<double>(day_speed_) * day_clock_ / 3600.0, 24.0));
+    day.night = night_sky_;
+    day.night.clouds = 0;           // the night has its own only without a time of day
+    day.clouds = clouds_;
+    // It never rains out of a blue sky.
+    day.clouds.amount = std::max(night_sky_.clouds, rains() ? 0.8f + 0.2f * rain_amount_ : 0.0f);
+    // In a time lapse clouds race, too, though not as fast as the sun: they would only flicker.
+    day.wind_seconds = day_clock_ * static_cast<double>(std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f));
+    day.moon = moon_;
+    day.to_moon = direction_at(sun_azimuth_, sun_elevation_);
+    return day;
+}
+
+bool ModelScene::surroundings_changed() const
+{
+    return in_day() ? day_sky_changes(day_, day_settings()) : !environment_.buffer.buffer || wanted_night() != made_night_;
+}
+
 // The old surroundings stay until the new ones are complete.
 bool ModelScene::make_surroundings(Gpu& gpu)
 {
+    if (in_day()) {
+        paths_.used = false;
+        return (day_.layout || day_sky_create(gpu, day_)) && day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
+    }
     const std::optional<NightSky> night = wanted_night();
     EnvironmentData data;
     Environment made;
@@ -1010,7 +1070,7 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         .motion = &gbuffer_.motion,
         .output = &upscaled_,
         .jitter = jitter_,
-        .exposure = exposure_ + (auto_exposure_ ? metered_.stops : 0.0f),   // of a few frames ago; about right is enough
+        .exposure = exposure_ + given_exposure() + (auto_exposure_ ? metered_.stops : 0.0f),   // of a few frames ago; about right is enough
         .reset = since_cut_ == 0 && break_ != kBreakIgnoreCut,
         .dt = frame.dt,
     };
@@ -1119,7 +1179,11 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
 {
     if (!air_shows()) return;
     const auto number = static_cast<uint32_t>(since_cut_);
-    if (steams()) steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam_settings_, fog_now());
+    if (steams()) {
+        SteamSettings steam = steam_settings_;
+        if (in_day() && !rains()) steam.amount *= moment_.steam;       // air in which it rains takes up nothing
+        steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam, fog_now());
+    }
     if (rains()) {
         const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
         rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, whole, light, choose_lights_ ? fog_settings_.lamps : 0,
@@ -1195,14 +1259,38 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
 // book-end: rain
 
 // book-begin: lens
+// The sky of this moment. Passes that read it come later in the same frame.
+void ModelScene::light_the_day(const SceneFrame& frame)
+{
+    if (hold_ >= 0.0f) day_clock_ = hold_;
+    else if (since_start_++ > 0) day_clock_ += static_cast<double>(frame.dt);
+    const DaySettings settings = day_settings();
+    moment_ = day_moment(day_.air_tables, settings, day_.night_colours);
+    if (day_sky_clouds(*gpu_, day_, frame.slot, settings, moment_.to_light)) {
+        if (break_ == static_cast<int>(kBreakSunThroughClouds)) day_.seen.sun = 1.0f;
+        moment_ = day_moment(day_.air_tables, settings, day_.night_colours, day_.seen);
+    }
+    if (day_sky_draw(*gpu_, day_, frame.cmd, frame.slot, frame.timers, settings, moment_, static_cast<uint32_t>(break_)) && break_ != kBreakSumsGoOn) {
+        paths_.used = false;                // other light: sums begin again
+        realtime_.in_sum = 0;
+        if (path_tracing() && !fresh_paths() && hold_ < 0.0f && since_start_ > 1 && !told_about_clock_) {
+            log_warn("the sky changes, so the reference starts again in every frame; --set time=<seconds> stops clock and clouds");
+            told_about_clock_ = true;
+        }
+    }
+}
+
 // Between the finished light and the film. The debug views are no photographs.
 LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage& lit)
 {
     LensLight lens;
     if (auto_exposure_ && view_ == 0) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
-        exposure_settings_.mistake = static_cast<uint32_t>(break_);
-        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, exposure_settings_, output.dt, since_cut_ == 0);
+        ExposureSettings settings = exposure_settings_checked(exposure_settings_);
+        settings.mistake = static_cast<uint32_t>(break_);
+        settings.least += settings.strength * exposure_of_the_hour();      // the limits are meant for a picture exposed for its hour
+        settings.most += settings.strength * exposure_of_the_hour();
+        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, since_cut_ == 0);
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
@@ -1220,7 +1308,7 @@ LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage&
 bool ModelScene::draw(const SceneFrame& output)
 {
     if (!prepare_upscaling(output)) return false;
-    if (wanted_night() != made_night_ && break_ != kBreakOldSky) {
+    if (surroundings_changed() && break_ != kBreakOldSky) {
         vkDeviceWaitIdle(gpu_->device);
         if (!make_surroundings(*gpu_)) return false;
     }
@@ -1244,19 +1332,19 @@ bool ModelScene::draw(const SceneFrame& output)
         return false;
     }
     const SceneFrame frame = at_render_size(output);
-    const float azimuth = glm::radians(sun_azimuth_), elevation = glm::radians(sun_elevation_);
-    const glm::vec3 to_sun = {std::sin(azimuth) * std::cos(elevation), std::sin(elevation),
-                              std::cos(azimuth) * std::cos(elevation)};
+    if (in_day()) light_the_day(output);
+    const float sun_radius = glm::radians(in_day() ? std::max(sun_size_, kRealSunSize) : sun_size_) * 0.5f;
     const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
     const PathLight light = {
-        .to_sun = glm::vec4(to_sun, std::tan(glm::radians(sun_size_) * 0.5f)),
+        .to_sun = glm::vec4(in_day() ? moment_.to_light : direction_at(sun_azimuth_, sun_elevation_), std::tan(sun_radius)),
         // At night the moon stands where the sun would.
-        .sun_light = glm::vec4(wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
+        .sun_light = glm::vec4(in_day() ? moment_.light : wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
     };
 
     // book-begin: renderers
     if (path_tracing() && !fresh_paths()) {
         trace_paths(frame, view, light);   // without fog: there is no G-buffer to see how far it reaches
+        if (in_day()) clouds_draw(*gpu_, day_.clouds, frame.cmd, frame.slot, frame.timers, kLandEye);
     } else {
         rasterize(frame, output, view, light);
         add_fog(frame);
@@ -1274,7 +1362,7 @@ bool ModelScene::draw(const SceneFrame& output)
     if (rains() && (streaks_ || splashes_ || drips_on_ || rings_after() || pane_drops_on_) && !(path_tracing() && !fresh_paths()) && air_shows()) add_rain(output, view, *lit);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
-    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
+    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_ + given_exposure(),
                  static_cast<ToneMapper>(tonemapper_), lens);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
@@ -1291,7 +1379,7 @@ PathScene ModelScene::path_scene()
         .indices = buffer_address(*gpu_, model_.indices),
         .instances = buffer_address(*gpu_, model_.instances),
         .materials = buffer_address(*gpu_, model_.materials),
-        .environment = path_environment(*gpu_, environment_),
+        .environment = path_environment(*gpu_, in_day() ? day_.environment : environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
         .shared_triangles = triangles_.placed,
@@ -1342,6 +1430,7 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
 
 void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light_in)
 {
+    const SkyColours& sky = in_day() ? moment_.sky : night_colours_;
     FrameData data = {
         .view_proj = frame.view_proj,
         .view = view,
@@ -1351,9 +1440,9 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
                     static_cast<uint32_t>(break_),
                     // Ray Reconstruction averages over frames; the others would show noise that changes.
                     kind_ == UpscalerKind::RayReconstruction ? static_cast<uint32_t>(since_cut_) : 0},
-        .night_zenith = glm::vec4(night_colours_.zenith, 0),
-        .night_horizon = glm::vec4(night_colours_.horizon, 0),
-        .night_ground = glm::vec4(night_colours_.ground, 0),
+        .night_zenith = glm::vec4(sky.zenith, 0),
+        .night_horizon = glm::vec4(sky.horizon, 0),
+        .night_ground = glm::vec4(sky.ground, 0),
         .rain = rain_now(),
     };
     add_motion(frame, data);
@@ -1387,11 +1476,15 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
     // book-begin: side-by-side
     // Everything that sends rays runs side by side: first what lights the surfaces, then
     // what lights the air. (The other way round the paths took longer.) One wait for all.
+    // The clouds have few threads, but each waits for memory many times in a row: they begin with the paths.
+    const auto clouds = [&] { if (in_day()) clouds_draw(*gpu_, day_.clouds, frame.cmd, frame.slot, frame.timers, kLandEye); };
     if (fresh_paths()) {
+        clouds();
         trace_paths(frame, view, light_in);   // overwrites hdr_, glow included
     } else if (realtime()) {
-        trace_light(frame, data.view, light_in);
+        trace_light(frame, data.view, light_in, clouds);
     } else {
+        clouds();
         timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
         light(frame, frame_data);
         gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -1406,13 +1499,13 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
 // book-begin: light-by-paths
 // The other way to light the G-buffer: noisy paths, a filter, and then the
 // picture put together. The upscaler follows as always.
-void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first)
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     tell_less(realtime_settings_less(wanted_realtime(), settings));
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
-                        static_cast<uint32_t>(since_cut_), settings);
+                        static_cast<uint32_t>(since_cut_), settings, first);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -1548,7 +1641,7 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
             .materials = buffer_address(*gpu_, model_.materials),
             .first_row = first,
             .row_count = std::min(rows, frame.extent.height - first),
-            .night = made_night_ ? environment_ref(*gpu_, environment_) : EnvironmentRef{},
+            .night = in_day() || made_night_ ? surroundings() : EnvironmentRef{},
         };
         vkCmdPushConstants(frame.cmd, lighting_layout_, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(frame.cmd, (frame.extent.width + 7) / 8, (push.row_count + 7) / 8, 1);
@@ -1641,8 +1734,9 @@ void ModelScene::ui()
         if (upscaler_ >= 2 && dlss_failed_) ImGui::TextUnformatted("no DLSS here (see the log): our own instead");
         ImGui::Text("rendered at %u x %u", render_size().width, render_size().height);
     }
-    if (photograph_.empty()) ImGui::Checkbox("night", &night_);
-    if (made_night_) night_ui();
+    if (photograph_.empty()) day_ui();
+    if (photograph_.empty() && !in_day()) ImGui::Checkbox("night", &night_);
+    if (made_night_ || in_day()) night_ui();
     ImGui::SliderFloat("sun azimuth", &sun_azimuth_, -180.0f, 180.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sun elevation", &sun_elevation_, 0.0f, 90.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     if (!made_night_) ImGui::SliderFloat("sun strength", &sun_strength_, 0.0f, 20.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
@@ -1650,6 +1744,21 @@ void ModelScene::ui()
     ImGui::SliderFloat("sun size", &sun_size_, 0.0f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("sky strength", &sky_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     if (!path_tracing()) ImGui::SliderInt("shadow rays", &shadow_rays_, 1, kMaxShadowRays, "%d", ImGuiSliderFlags_AlwaysClamp);
+}
+
+void ModelScene::day_ui()
+{
+    if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) time_of_day_ = on ? 12.0f : -1.0f, day_clock_ = 0.0;
+    if (!in_day()) return;
+    if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) time_of_day_ = hours, day_clock_ = 0.0;
+    ImGui::SliderFloat("times faster than real", &day_speed_, 0.0f, 3600.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    ImGui::SliderFloat("latitude", &day_place_.latitude, -80.0f, 80.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("north", &day_place_.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("haze", &day_place_.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("wind", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("height of the clouds", &clouds_.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
 }
 
 // Each change makes the picture of the sky anew.
@@ -1755,7 +1864,17 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "city") night_sky_.city = value;
     else if (name == "city_azimuth") night_sky_.city_azimuth = value;
     else if (name == "stars") night_sky_.stars = value;
+    else if (name == "land") night_sky_.land = value != 0.0f;
     else if (name == "moon") moon_ = value;
+    else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_clock_ = 0.0;
+    else if (name == "day_speed") day_speed_ = std::isfinite(value) ? value : 0.0f;
+    else if (name == "latitude") day_place_.latitude = value;
+    else if (name == "day_of_year") day_place_.day = value;
+    else if (name == "north") day_place_.north = value;
+    else if (name == "haze") day_place_.haze = value;
+    else if (name == "wind") clouds_.wind = value;
+    else if (name == "wind_from") clouds_.wind_from = value;
+    else if (name == "cloud_height") clouds_.height = value;
     else if (name == "break") break_ = whole(value, 0, 1000);
     else if (name == "renderer") renderer_ = whole(value, 0, 2);
     else if (name == "bounces") bounces_ = whole(value, 1, static_cast<int>(kMaxBounces));
@@ -1812,6 +1931,7 @@ void ModelScene::destroy(Gpu& gpu)
     weather_made_ = {};
     lamps_made_ = {};
     triangles_made_ = {};
+    day_made_ = {};
     pipelines_made_.reset();
     reconstruction_made_ = {};
     dlss_.reset();   // before everything they were handed
@@ -1846,6 +1966,7 @@ void ModelScene::destroy(Gpu& gpu)
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
+    if (day_.layout) day_sky_destroy(gpu, day_);
     fast_triangles_destroy(gpu, triangles_);
     moving_destroy(gpu, moving_buffers_);
     skinning_destroy(gpu, skinning_);
