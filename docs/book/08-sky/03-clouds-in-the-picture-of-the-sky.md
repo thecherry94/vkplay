@@ -1,0 +1,110 @@
+# Clouds in the picture of the sky
+
+## Why
+
+A clear sky is a gradient. Correct, and soon forgotten. What people photograph are clouds: lit from below when the sun has just gone, mirrored in a puddle, or passing before the sun so that a courtyard goes dull and bright again.
+
+Clouds one can fly through cost one of the best known games 2 to 4 ms in every frame (*Nubis*, 2023). We walk through streets. For us a cloud is something far away that lights the scene, and we have a place for such things already.
+
+{{figure: figures/08-clouds.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --camera 0,8.6,6.6,0,9 --set north=100 --set time_of_day=17.95 --set clouds=0.5 ...
+
+## The idea
+
+**Paint them into the sky's picture.** Then everything that knows the sky knows clouds: light on walls, mirrors, puddles, all three renderers, without a line of new code there.
+
+**Slowly.** Clouds are looked through once for every direction of the upper half of the sky, a million of them, and that takes a card a while. But a cloud two kilometres away hardly changes within four seconds. So each frame does a two-hundred-and-fifty-sixth part of it.
+
+**Keep the light apart.** If the finished colour were stored, a red evening would reach the clouds four seconds late. So the map stores for each direction how much of the sun's light comes from there, how much of the light from above, how much of that from below, and how much of the sky
+behind shows through. The colours are multiplied in when the sky is painted. The idea is that of *Gran Turismo 7*.
+
+## The details
+
+**Three maps.** Two are shown, blended from the older to the newer one. The third is being made. When it is done, the blend has just arrived at the newer map, the oldest one is free, and all change places. Nothing jumps, because at that moment only one map is visible:
+
+{{diagram: diagrams/cloud-maps.svg}}
+
+**The wind.** What one sees is up to eight seconds old. At ten metres per second a cloud has gone 80 metres by then. So the map is not read in the direction one looks, but where the cloud stood when the map was made: follow the ray up to the height of the undersides, which one sees best, go back against the wind, and look there. {{code: src/base/shaders/day_sky.slang#drift}}
+
+**What a cloud is made of.** Two pictures of noise in three dimensions, made once at the start: large lumps, with round heads on them, and small wisps that eat away at the edges. A rule adds what every cloud has in common: a flat lower side, where rising air has cooled down enough, and a top that rises the higher the more cloud
+there is. {{code: src/base/shaders/cloud_shape.slang#shape}}
+
+**Steps.** A ray takes wide steps through clear air. When it meets a cloud it goes back one step and begins again with fine ones. Otherwise the edge of a cloud is wherever a step happens to end, and neighbours disagree about it.
+
+**Light that has lost its way.** This is the heart of it. In a cloud light is scattered dozens of times and nothing is swallowed, which is why clouds are white. Programs help themselves with a sum: straight light, light for which the cloud is half as thick, a quarter as thick, and so on, with weights
+that look good.
+
+We let light wander through layers of cloud by chance and compared. The usual sum, with the best weights there are, is off by more than a factor of two. The reason is not the weights. The sum only knows how much cloud lies between a point and the sun. But light that wanders does not remember the sun. What counts is which side is closer: the lit one, or the
+one behind, where light gets out and is lost. Two more numbers for that, a straight line from one side to the other, and the error falls from 118 % to 41. {{code: src/base/shaders/clouds.slang#many-times}}
+
+One sees the difference in bad weather. Before, a closed cover was as blue as the sky above it. Now it is grey.
+
+**The sun behind a cloud.** The sun is no part of the picture; every surface sends its own ray to it. So the card looks at the clouds in 32 directions around the sun and tells the processor what is left, two frames later. One number for the whole scene. Since it looks at a disc a little wider than the sun, the light fades and does not
+switch.
+
+**Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
+
+**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; six runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate:
+
+| | ms per frame |
+|---|---|
+| clouds at rest: only the other light | 0.03 ± 0.03 |
+| drifting clouds, held clock | 0.15 ± 0.04 |
+| drifting clouds, a clock 60 times as fast as a real one | 0.19 ± 0.05 |
+
+Painting the sky takes 0.044 ms, in every ninth frame 0.08. The maps are made beside the paths and take about 0.08 ms from them.
+
+## In our code
+
+| What | Where |
+|---|---|
+| Settings, turns of the maps | `src/base/clouds.*`, {{code: src/base/clouds.cpp#turns}} |
+| The noise | {{code: src/base/shaders/clouds.slang#lumps}} |
+| The walk through the layer | {{code: src/base/shaders/clouds.slang#march}} |
+| Clouds before the sky, and the air before them | {{code: src/base/shaders/day_sky.slang#lay}} |
+| What is left of the sun | {{code: src/base/day_sky.cpp#cover}} |
+| The fit | `tools/sky/cloud_light.py` |
+
+Settings: `clouds` (share of the sky they cover), `wind` (m/s), `wind_from` (compass), `cloud_height` (km). They need `time_of_day`.
+
+## Checking it
+
+`clouds_on_cpu` runs without a card.
+
+- Each map says when it was made, so what is shown is a time as well. It has to run as evenly as the clock. If a finished map is shown at once (mistake 407), it jumps by four seconds.
+- A map that is read further to windward has to look like a new one. After 200 metres of wind it is 2.5 % off; without the wind (408) 10.2 %.
+- `clouds=0.5` covers 46 % of the sky on average, 0.8 covers 77 %. A closed cover lets a quarter of the sunlight through, as an overcast day does.
+- `day_gpu_clouds_*`: clouds that have drifted for five seconds against a run that begins at that moment, in the simple renderer and in the reference.
+- A held clock ends all work, so that a reference can add up its samples.
+
+## What went wrong
+
+**Bad weather in blue.** The first closed cover was blue. The formula for wandering light had been taken over with weights that looked right by day, on single clouds. Thick clouds showed what it could not do. Only the comparison with light by chance said that no weights would have
+helped.
+
+**A stripe to the horizon.** Straight ahead stood a small tower of streaks. All layers of noise are zero on the planes of their grid, and the camera stood on such a plane and looked along it. Now the grid is turned, and we do not stand on it.
+
+**Combs.** The first clouds had edges like combs. Each texel began its walk a little further on than its neighbour, a usual trick against stripes, and with wide steps every texel found the edge of the cloud somewhere else.
+
+**Waiting for one thread.** Making a map took 0.64 ms per frame at first. It keeps very few threads busy, but each of them read the noise up to two thousand times, one read after the other, because each step asked a question before the next one began. The whole frame waited for the slowest of them.
+Three things helped, and one that seemed obvious did not:
+
+- *Ask later.* Without branches the card sends for all reads towards the sun at once. 0.41 ms were left.
+- *Begin at the right moment.* The paths take 3.7 ms and begin with a barrier. What starts before it is waited for; what starts right after it runs beside them.
+- *Read less in a row.* Close to a point its own cover will do. 25 reads instead of 48 for each lit point, and a thread took half as long.
+- Half as many threads per frame changed nothing one could measure.
+
+And during these measurements the clouds were drawn twice in every frame, by an old call that had been left behind the paths. The sum of all passes was 0.5 ms shorter than the frame, and both suspects, a barrier and a pass, were innocent. Only a list of when each pass begins and ends showed the same name twice. Since then the work of a frame can be done only once.
+
+**A half that was not half.** `clouds=0.7` closed 96 % of the sky, and 0.15 did nothing at all. The number went straight into a threshold for noise, and noise has its values crowded in the middle. Now the curve is measured once and turned round.
+
+**A reference that never began.** Clouds drift, so the sky was painted anew in every frame, also when the clock was held. A picture that adds up samples starts again whenever the sky changes. It would have stayed at its first sample for ever. Now everything rests when both maps are what one would make
+now.
+
+## Further reading
+
+- Kentaro Suzuki, Kenichiro Yasutomi, [Realistic Real-time Sky Dome Rendering in Gran Turismo 7](https://www.polyphony.co.jp/publications/), GDC 2023: clouds as a map that holds light and not colours.
+- Andrew Schneider, [Nubis Cubed](https://advances.realtimerendering.com/s2023/Nubis%20Cubed%20(Advances%202023).pdf), SIGGRAPH 2023: clouds one can fly through, what they are made of and what they cost.
+- Magnus Wrenninge, Chris Kulla, Viktor Lundqvist, Oz: The Great and Volumetric, SIGGRAPH Talks 2013: the sum of ever thinner clouds that we measured ourselves against.
+- Craig F. Bohren, Multiple scattering of light and some of its observable consequences, American Journal of Physics 55, 1987: why a cloud is white above and grey below, with a straight line and little else.
