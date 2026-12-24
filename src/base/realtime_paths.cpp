@@ -250,7 +250,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
-                                      scene.moves && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
+                                      scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
     if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
     if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
     if ((s.mirrors || s.panes) && scene.moves && out.mirror_came.image) features |= kMirrorsMove;

@@ -1,6 +1,5 @@
 #include "base/fast_paths.h"
 
-#include "base/compact_triangles.h"
 #include "base/log.h"
 
 bool fast_set(FastChoice& choice, std::string_view name, float value)
@@ -28,13 +27,13 @@ uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all)
     return fast_possible(features, true, true);
 }
 
-uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves, bool deforms)
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool shared, bool deforms)
 {
     features &= kAllFast;
     if (!has_triangles) features &= ~uint32_t{kCompactHits};
     if (!(features & kCompactHits)) features &= ~uint32_t{kTextureCones};
     if (!has_micromaps) features &= ~uint32_t{kMicromaps};
-    if (moves && (features & kCompactHits)) features |= kMovingHits;
+    if (shared && (features & kCompactHits)) features |= kMovingHits;
     if (deforms && (features & kCompactHits)) features |= kDeformingHits;
     return features;
 }
@@ -66,10 +65,10 @@ std::string fast_text(uint32_t features)
     return text.empty() ? "off" : text;
 }
 
-void fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out)
+void fast_triangles_create(Gpu& gpu, const ModelData& data, ShareTriangles share, FastTriangles& out)
 {
     CompactTriangles compact;
-    if (!compact_triangles(data, compact) || compact.triangles.empty()) return;
+    if (!compact_triangles(data, compact, share) || compact.triangles.empty()) return;
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkDeviceSize bytes = compact.triangles.size() * sizeof(CompactTriangle);
     if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, out.triangles) ||
@@ -78,6 +77,7 @@ void fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out)
         fast_triangles_destroy(gpu, out);
         return;
     }
+    out.placed = compact.placed;
     log_info("{} triangles in one piece each, {:.1f} MiB", compact.triangles.size(), static_cast<double>(bytes) / (1024.0 * 1024.0));
 }
 

@@ -23,5 +23,30 @@ foreach(mistake 0 360)
 endforeach()
 set_tests_properties(copies_rays_360_content PROPERTIES PASS_REGULAR_EXPRESSION "disagree around")
 
+# Copies share their triangles in one piece (base/compact_triangles.h), and each
+# hit is brought to its own copy. By the same random numbers that must be the
+# light of the plain way, wet stones and all; 104: they are all taken for the first.
+set(copies_yard --model ${CMAKE_SOURCE_DIR}/assets/models/reference/lamps.gltf --camera 0.3,2.4,3.6,20,-24 --size 256x160 --validate --set copies=9
+    --set rain=1 --set rings=0 --set time=0 --set sun_size=0.53 --set renderer=1 --set samples=16 --set bounces=3)
+foreach(case plain:fast=0:0 shared:fast=1:0 each:fast=1:0 break_104:fast=1:104)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 way)
+    list(GET case 1 fast)
+    list(GET case 2 mistake)
+    set(share 1)
+    if(way STREQUAL "each")
+        set(share 0)
+    endif()
+    vkplay_run_test(copies_light_${way} CODE 0 REGEX "triangles in one piece" ARGS ${copies_yard} --set ${fast} --set fast_cones=0 --set share_triangles=${share}
+        --set break=${mistake} --screenshot ${TEST_OUT}/copies_light_${way}.pfm)
+    set_tests_properties(copies_light_${way} PROPERTIES FIXTURES_SETUP copies_light TIMEOUT 180)
+endforeach()
+foreach(way shared each)
+    add_test(NAME copies_light_${way}_is_right COMMAND compare_light ${TEST_OUT}/copies_light_${way}.pfm ${TEST_OUT}/copies_light_plain.pfm --at-most 0.5 --mean-within 0.001)
+    set_tests_properties(copies_light_${way}_is_right PROPERTIES FIXTURES_REQUIRED copies_light)
+endforeach()
+add_test(NAME copies_light_break_104_is_caught COMMAND compare_light ${TEST_OUT}/copies_light_break_104.pfm ${TEST_OUT}/copies_light_plain.pfm --at-most 0.5 --mean-within 0.001)
+set_tests_properties(copies_light_break_104_is_caught PROPERTIES FIXTURES_REQUIRED copies_light PASS_REGULAR_EXPRESSION "light WRONG")
+
 # What cannot be numbered is refused, before anything reaches the card.
 vkplay_run_test(copies_too_many CODE 1 REGEX "copies=1000000 is refused: .* can be numbered" ARGS --scene model --set copies=1000000 --screenshot ${TEST_OUT}/copies_too_many.png)

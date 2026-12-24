@@ -64,29 +64,53 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 }
 
 // book-begin: compact
-bool compact_triangles(const ModelData& data, CompactTriangles& out)
+bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share)
 {
     out = {};
+    const size_t still = data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size());
+    std::vector<uint32_t> placed(data.primitives.size());                // how often each stands somewhere
+    uint64_t in_all = 0;                                                 // if each had its own
+    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+    if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
+    for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
+    const auto in_the_world = [&](size_t n) {
+        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
+    };
+    // Where the triangles of each begin, and whether they are to be written: those that
+    // are kept once are written for the first object that has them.
+    constexpr uint64_t kNowhere = UINT64_MAX;
+    std::vector<uint64_t> kept(data.primitives.size(), kNowhere);
+    std::vector<bool> writes(data.instances.size());
     uint64_t count = 0;
-    for (const Instance& instance : data.instances) count += data.primitives[instance.primitive].index_count / 3;
+    for (size_t n = 0; n < data.instances.size(); ++n) {
+        const uint32_t primitive = data.instances[n].primitive;
+        uint64_t own = kNowhere, &once = in_the_world(n) ? own : kept[primitive];
+        writes[n] = once == kNowhere;
+        if (writes[n]) {
+            once = count;
+            count += data.primitives[primitive].index_count / 3;
+        }
+        out.first.push_back(static_cast<uint32_t>(once));
+        out.placed = out.placed || !in_the_world(n);
+    }
     if (count > kMaxCompactTriangles) {
         log_warn("{} triangles are too many to keep each in one piece (at most {})", count, kMaxCompactTriangles);
+        out = {};
         return false;
     }
     out.triangles.reserve(static_cast<size_t>(count));
-    const size_t still = data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size());
-    for (const Instance& instance : data.instances) {
+    for (size_t n = 0; n < data.instances.size(); ++n) {
+        if (!writes[n]) continue;
+        const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        const bool moves = out.first.size() >= still;
-        const uint32_t kind = out.first.size() >= data.instances.size() - data.skinned.size() ? 2u : moves ? 1u : 0u;
-        const glm::mat4 world = moves ? glm::mat4(1.0f) : instance.world;
+        const uint32_t kind = n >= data.instances.size() - data.skinned.size() ? 2u : in_the_world(n) ? 0u : 1u;
+        const glm::mat4 world = kind != 0 ? glm::mat4(1.0f) : instance.world;
         const glm::mat3 linear(world);
         const bool mirrored = glm::determinant(linear) < 0.0f;
         // As in gpu_instance: exists for flattened objects too.
         const float sign = mirrored ? -1.0f : 1.0f;
         const glm::mat3 normal(glm::cross(linear[1], linear[2]) * sign, glm::cross(linear[2], linear[0]) * sign,
                                glm::cross(linear[0], linear[1]) * sign);
-        out.first.push_back(static_cast<uint32_t>(out.triangles.size()));
         for (uint32_t i = 0; i + 2 < p.index_count; i += 3) {
             glm::vec3 at[3];
             glm::vec2 uv[3];

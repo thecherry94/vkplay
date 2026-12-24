@@ -1,6 +1,6 @@
-// Test: an object that moves keeps its triangles in one piece as the file has
-// them, and the shader brings each hit to where the object is
-// (compact_surface, shaders/compact.slang). That must give the same point,
+// Test: an object that moves, or of which there are several, keeps its triangles in
+// one piece as the file has them, and the shader brings each hit to where the
+// object is (compact_surface, shaders/compact.slang). That must give the same point,
 // directions, light and colours as reading object, indices and vertices
 // (surface_at), for any placement: turned, stretched, slanted, mirrored.
 // Both are the renderer's own shaders, translated to C++.
@@ -29,7 +29,7 @@ struct Asked {
     uint32_t instance, triangle, front, unused[3];
 };
 struct Answer {
-    glm::vec4 position, geometric_normal, normal, base_color, emission;
+    glm::vec4 position, geometric_normal, normal, base_color, emission, home;
 };
 struct Push {
     VkDeviceAddress vertices, indices, instances, materials, triangles, first_triangles, asked, answers;
@@ -37,7 +37,7 @@ struct Push {
 };
 
 struct Worst {
-    double position = 0, geometric = 0, normal = 0, color = 0, density = 0;
+    double position = 0, geometric = 0, normal = 0, color = 0, density = 0, home = 0;
 };
 
 Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
@@ -65,6 +65,7 @@ Worst compare(Scene& scene, const std::vector<Asked>& asked, bool moves)
         apart(worst.color, a.base_color, b.base_color);
         apart(worst.color, glm::vec4(a.position.w, a.normal.w, 0, 0), glm::vec4(b.position.w, b.normal.w, 0, 0));
         apart(worst.color, a.emission, b.emission);
+        apart(worst.home, a.home, b.home);
         if (std::isfinite(a.emission.w)) worst.density = std::max(worst.density, double(std::abs(a.emission.w - b.emission.w)));
     }
     return worst;
@@ -77,9 +78,8 @@ int main(int argc, char** argv)
     static Scene scene;
     if (argc != 2 || !load(argv[1], scene)) return 2;
     ModelData& data = scene.data;
-    // Everything in it moves from now on, whatever the file says.
-    data.moving_instances = static_cast<uint32_t>(data.instances.size());
-    CHECK(compact_triangles(data, scene.compact));
+    // Nothing in it lies in the world any more: a town of copies would not either.
+    CHECK(compact_triangles(data, scene.compact, ShareTriangles::Always) && scene.compact.placed);
 
     std::mt19937 random(11);
     std::uniform_real_distribution<float> unit(0, 1), both(-1, 1);
@@ -93,7 +93,8 @@ int main(int argc, char** argv)
                 for (int c = 0; c < 4; ++c) world[c] = glm::vec4(both(random), both(random), both(random), c == 3 ? 1.0f : 0.0f);
             } while (std::abs(glm::determinant(glm::mat3(world))) < 0.05f);
             placed.world = world;
-            scene.instances[n] = gpu_instance(data, scene.vertices, placed);
+            // Half of them move. Drops of rain travel with those, and only with those.
+            scene.instances[n] = gpu_instance(data, scene.vertices, placed, random() % 2 ? kInstanceMoves : 0);
             mirrored += is_mirrored(world);
         }
         std::vector<Asked> asked;
@@ -108,16 +109,16 @@ int main(int argc, char** argv)
         }
         const auto add = [](Worst& to, const Worst& w) {
             to = {std::max(to.position, w.position), std::max(to.geometric, w.geometric), std::max(to.normal, w.normal),
-                  std::max(to.color, w.color), std::max(to.density, w.density)};
+                  std::max(to.color, w.color), std::max(to.density, w.density), std::max(to.home, w.home)};
         };
         add(worst, compare(scene, asked, true));
         add(unplaced, compare(scene, asked, false));
     }
-    std::printf("100000 hits on moving objects (%d of %zu placements mirrored), both ways apart by at most: place %.2g m, triangle's normal %.2g, "
-                "normal %.2g, colours %.2g, fineness of the texture %.2g\n",
-                mirrored, 200 * data.instances.size(), worst.position, worst.geometric, worst.normal, worst.color, worst.density);
+    std::printf("100000 hits on objects that move or are repeated (%d of %zu placements mirrored), both ways apart by at most: place %.2g m, triangle's normal %.2g, "
+                "normal %.2g, colours %.2g, fineness of the texture %.2g, place of the drops %.2g m\n",
+                mirrored, 200 * data.instances.size(), worst.position, worst.geometric, worst.normal, worst.color, worst.density, worst.home);
     CHECK(mirrored > 100);
-    CHECK(worst.position < 1e-5 && worst.geometric < 1e-2 && worst.normal < 1e-2 && worst.color < 1e-6 && worst.density < 1e-2);
+    CHECK(worst.position < 1e-5 && worst.geometric < 1e-2 && worst.normal < 1e-2 && worst.color < 1e-6 && worst.density < 1e-2 && worst.home < 1e-3);
     CHECK(unplaced.position > 0.5 && unplaced.normal > 0.5 && unplaced.density > 0.5);     // left where they were: noticed
     std::printf(g_failures == 0 ? "hits on moving objects ok\n" : "hits on moving objects WRONG\n");
     return g_failures == 0 ? 0 : 1;

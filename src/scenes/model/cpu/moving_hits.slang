@@ -13,6 +13,7 @@ struct Asked {
 };
 struct Answer {
     float4 position, geometric_normal, normal, base_color, emission;
+    float4 home;                // the place by which drops of rain are laid out (wet.slang)
 };
 struct HitsPush {
     SceneRef scene;
@@ -27,7 +28,7 @@ struct HitsPush {
 Answer answer(PathSurface p)
 {
     return {float4(p.position, p.surface.metallic), float4(p.geometric_normal, 0), float4(p.surface.n, p.surface.roughness),
-            float4(p.surface.base_color, 0), float4(p.emission, 0)};
+            float4(p.surface.base_color, 0), float4(p.emission, 0), float4(p.wet.home.at, p.wet.home.lost ? 1 : 0)};
 }
 
 [shader("compute")]
@@ -41,10 +42,10 @@ void cs_hits(uint3 id : SV_DispatchThreadID)
     hit.triangle = a.triangle;
     hit.bary = a.bary;
     hit.front = a.front != 0;
-    hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz));
+    hits.answers[2 * id.x] = answer(surface_at(hits.scene, hit, a.direction.xyz, kWetCloseBy));
     Cone cone = {0, 0.01};
     Answer second = answer(compact_surface(hits.scene, hits.triangles, hits.first_triangles, hit, 0, a.direction.xyz,
-                                           hits.cones != 0, hits.moves != 0, hits.moves != 0, cone));
+                                           hits.cones != 0, hits.moves != 0, hits.moves != 0, cone, kWetCloseBy));
     // How fine the texture lies: once worked out from the corners in the world, once as the renderer does it.
     const CompactPoint c = compact_point(hits.triangles[hits.first_triangles[a.instance] + a.triangle], a.bary, hits.moves != 0,
                                          hits.scene.instances + a.instance);

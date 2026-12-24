@@ -16,6 +16,7 @@
 #pragma once
 
 #include "base/buffer.h"
+#include "base/compact_triangles.h"
 #include "base/model_data.h"
 
 #include <cstdint>
@@ -38,8 +39,9 @@ enum FastFeature : uint32_t {
     // What `fast` stands for in the path tracer that adds up samples: there
     // roulette costs more in noise than it saves.
     kFast = kAllFast & ~(kEarlyRoulette | kOneLaterRay | kOneVisibleRay | kOneLamp),
-    // Nobody's choice: kCompactHits needs it when something in the scene
-    // moves. A bit of its own, so that still scenes keep their shader as it is.
+    // Nobody's choice: kCompactHits needs it when triangles do not lie in the
+    // world but as their object has them, because it moves or because there are
+    // several of it. A bit of its own, so that others keep their shader as it is.
     kMovingHits = 1024,
     kDeformingHits = 2048,   // likewise for skins: triangles that are bent cannot be kept in one piece
 };
@@ -79,8 +81,8 @@ bool fast_set(FastChoice& choice, std::string_view name, float value);
 // `otherwise`: whether to be fast if nobody has said. all: what that means,
 // kFast or kFastRealtime.
 uint32_t fast_features(const FastChoice& choice, bool otherwise, uint32_t all = kFast);
-// `moves`: something in the scene does.
-uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool moves = false, bool deforms = false);
+// `shared`: see CompactTriangles::placed.
+uint32_t fast_possible(uint32_t features, bool has_triangles, bool has_micromaps, bool shared = false, bool deforms = false);
 // book-begin: worth-it
 // What `fast` leaves out on this GPU, because it was measured to cost time
 // there or was never measured. Who asks for it by name still gets it.
@@ -108,8 +110,9 @@ std::string fast_text(uint32_t features);
 // compact_triangles.h on the GPU.
 struct FastTriangles {
     GpuBuffer triangles, first;
+    bool placed = false;                // see CompactTriangles
 };
 // Leaves `out` empty if the model has too many triangles for this or there is
 // no memory: that is no failure, fast_possible then does without.
-void fast_triangles_create(Gpu& gpu, const ModelData& data, FastTriangles& out);
+void fast_triangles_create(Gpu& gpu, const ModelData& data, ShareTriangles share, FastTriangles& out);
 void fast_triangles_destroy(Gpu& gpu, FastTriangles& triangles);

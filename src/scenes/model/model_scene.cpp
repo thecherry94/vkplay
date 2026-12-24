@@ -317,6 +317,7 @@ private:
     float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
+    ShareTriangles share_triangles_ = ShareTriangles::IfMany;
     uint32_t copies_ = 1;                      // --set copies: the model so many times beside each other
     uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
@@ -494,7 +495,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     loading_.lap("lamps");
-    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
+    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, share_triangles_, triangles_);
     loading_.lap("triangles");
     fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
@@ -1140,6 +1141,7 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .shared_triangles = triangles_.placed,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
         .deforms = deforms(),
@@ -1570,6 +1572,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
     else if (name == "copies") copies_ = static_cast<uint32_t>(whole(value, 1, 1 << 20));
+    else if (name == "share_triangles") share_triangles_ = static_cast<ShareTriangles>(whole(value, 0, 3));
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
