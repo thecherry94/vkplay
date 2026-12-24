@@ -149,7 +149,7 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
         // Where everybody is when the clock starts: the vertices must be somewhere before they are first bent.
         std::vector<NodePose> poses = a.rest;
         std::vector<glm::mat4> worlds(a.nodes.size());
-        people_poses(People{people->moves, people->joint_of, people->skeletons, {people->persons.back()}}, a.nodes, 0, poses);
+        person_poses(*people, people->persons.back(), a.nodes, 0, poses);
         std::vector<JointMatrix> now;
         for (uint32_t j = 0; j < s.count; ++j) {
             const uint32_t i = people->persons.back().first_node + j;

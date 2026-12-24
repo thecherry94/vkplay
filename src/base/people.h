@@ -64,10 +64,11 @@ struct Footing {
     Footing inverse() const;
 };
 
-// A foot stands from here to there, in seconds of the movement, at this place of the recording; at `flat`
-// all of the sole is on the ground.
+// A foot stands from here to there, in seconds of the movement, at this place of the recording: where it is at `calm`, in
+// the middle of the time in which all of the sole is on the ground. Not `flat`: that time is not part of the movement.
 struct Stand {
-    float from = 0, to = 0, flat = 0;
+    float from = 0, to = 0, calm = 0;
+    bool flat = false;
     Footing place;
 };
 struct Movement {
@@ -77,7 +78,7 @@ struct Movement {
     Footing begin, end;                // where the hips are, and how they are turned
     std::vector<std::vector<Stand>> feet;  // one list per leg
 };
-// A joint called "foot ..." is one; what it hangs on is the shin, and that hangs on the thigh.
+// A joint called "foot_..." is one; what it hangs on is the shin, and that hangs on the thigh.
 struct Leg {
     uint32_t thigh = 0, shin = 0, foot = 0, toes = 0;      // joints
 };
@@ -110,7 +111,7 @@ struct Stretch {
     float stretched = 1;               // metres on the way for each of the recording
     float turns = 0;                   // radians more than recorded
     std::vector<uint32_t> prints;      // per leg: which print its first stand here is
-    std::vector<Footing> before, after;    // per leg, in the recording's coordinates: the last stand that began earlier, and the next one that begins later
+    std::vector<std::vector<Footing>> places;      // per leg where the recording has it: the print before that one, all its stands here, the print after them
 };
 struct Print {
     double from = 0, to = 0;           // seconds since the round began
@@ -140,6 +141,7 @@ struct People {
 std::string skeletons_find(People& people);
 // Works out a round. Empty: fine; `out` needs its name, nothing else. The nodes are given to it later.
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake = 0);
+void person_poses(const People& people, const Person& person, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
 // Every joint of everybody at that moment. `poses` belongs to the scene's `nodes` and has everything else already.
 void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
 

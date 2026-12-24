@@ -5,6 +5,8 @@
 
 #include <ufbx.h>
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -241,4 +243,33 @@ vec3 bent(const Person& person, const JointPlaces& places, const Hold& hold, vec
         sum += hold.weights[k] * vec3(places[j] * glm::inverse(person.joints[j].bind) * glm::vec4(position, 1));
     }
     return sum;
+}
+
+Poser::Poser(const Person& p) : person(p)
+{
+    for (size_t j = 0; j < p.joints.size(); ++j) {
+        below.emplace_back();
+        for (int up = static_cast<int>(j); up >= 0; up = p.joints[static_cast<size_t>(up)].above) below[static_cast<size_t>(up)].push_back(static_cast<int>(j));
+    }
+}
+
+void Poser::turn(JointPlaces& at, size_t j, const glm::quat& by, vec3 around) const
+{
+    const mat4 move = glm::translate(mat4(1), around) * glm::mat4_cast(by) * glm::translate(mat4(1), -around);
+    for (const int k : below[j]) at[static_cast<size_t>(k)] = move * at[static_cast<size_t>(k)];
+}
+
+void Poser::reach(JointPlaces& at, size_t upper, size_t lower, size_t end, vec3 goal, vec3 towards) const
+{
+    const vec3 a = at[upper][3], b = at[lower][3], c = at[end][3];
+    const float la = glm::distance(a, b), lb = glm::distance(b, c), span = std::clamp(glm::distance(a, goal), std::abs(la - lb) + 0.001f, la + lb - 0.0005f);
+    const vec3 d = glm::normalize(goal - a), out = glm::normalize(towards - d * glm::dot(towards, d));
+    const float cosine = (la * la + span * span - lb * lb) / (2 * la * span);
+    const vec3 middle = a + la * (cosine * d + std::sqrt(std::max(1 - cosine * cosine, 0.0f)) * out);
+    // The bone turns with the plane of the bend, otherwise the sleeve would twist.
+    const vec3 was = (b - a) - glm::normalize(c - a) * glm::dot(b - a, glm::normalize(c - a));
+    const auto frame = [](vec3 along, vec3 side) { const vec3 x = glm::normalize(along), z = glm::normalize(glm::cross(x, side)); return mat3(x, glm::cross(z, x), z); };
+    turn(at, upper, glm::quat_cast(frame(middle - a, out) * glm::transpose(frame(b - a, glm::length(was) > 0.01f ? was : towards))));
+    const vec3 elbow = at[lower][3];
+    turn(at, lower, glm::quat(glm::normalize(vec3(at[end][3]) - elbow), glm::normalize(a + span * d - elbow)));
 }

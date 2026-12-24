@@ -5,10 +5,11 @@
 //
 // All men of the library stand on one skeleton, all women on another, and every movement was recorded for one of the two. So
 // a movement is stored once, for everybody it fits. Joints that the renderer looks for get names of ours:
-// "foot left", "hand right", "arm left".
+// "foot_left", "hand_right", "arm_left".
 #include "../night_alley/alley.h"
 #include "../paint.h"
 #include "../person.h"
+#include "soles.h"
 
 #include "base/platform.h"
 
@@ -22,7 +23,7 @@
 #include <string>
 
 using alley::file;
-using glm::mat4, glm::quat, glm::vec2, glm::vec3;
+using glm::mat3, glm::mat4, glm::quat, glm::vec2, glm::vec3;
 namespace fs = std::filesystem;
 
 namespace {
@@ -56,7 +57,7 @@ std::string our_name(const std::string& joint, bool woman)
 {
     if (joint == "Bip01") return woman ? "woman" : "man";
     const std::string name = joint.substr(std::min(joint.find(' ') + 1, joint.size()));
-    for (const auto& [theirs, ours] : {std::pair{"L Foot", "foot left"}, {"R Foot", "foot right"}, {"L Hand", "hand left"}, {"R Hand", "hand right"}, {"L Clavicle", "arm left"}, {"R Clavicle", "arm right"}}) if (name == theirs) return ours;
+    for (const auto& [theirs, ours] : {std::pair{"L Foot", "foot_left"}, {"R Foot", "foot_right"}, {"L Hand", "hand_left"}, {"R Hand", "hand_right"}, {"L Clavicle", "arm_left"}, {"R Clavicle", "arm_right"}}) if (name == theirs) return ours;
     return name;
 }
 
@@ -127,6 +128,9 @@ struct Skeleton {
     std::optional<Person> person;      // the first one that stands on it
     std::vector<int> nodes;
     int skin = -1;
+    std::array<Sole, 2> soles;
+    JointPlaces passing;               // the pose in which walk_neutral begins, and others end or begin; as recorded
+    std::optional<Shifts> walking;     // and what its soles need
 };
 
 // Hands are skin, whatever the clothes are dyed.
@@ -163,6 +167,7 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             joints.push_back({s.nodes.back(), j.bind});
         }
         s.skin = file.skin(joints);
+        s.soles = soles_of(*person);
     }
     // The same skeleton to the millimetre, or the movements would not fit.
     if (person->joints.size() != s.person->joints.size()) { std::printf("%s has %zu joints\n", b.folder, person->joints.size()); return false; }
@@ -212,20 +217,67 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
 
 // ---- Movements --------------------------------------------------------------------------------------------
 
-bool add_movement(const char* name, bool woman, const fs::path& from, const Skeleton& s)
+// Where somebody stands, and which way they look.
+mat4 on_ground(const Person& person, const JointPlaces& p)
+{
+    const vec3 ahead = mat3(p[0]) * glm::transpose(mat3(person.joints[0].bind)) * vec3(0, 0, -1);
+    return glm::translate(mat4(1), vec3(p[0][3].x, 0, p[0][3].z)) * turn_y(glm::degrees(std::atan2(-ahead.x, -ahead.z)));
+}
+
+// The last six poses bend towards one that another movement begins with, so that it goes on without a jerk: in the recordings a few
+// millimetres are missing. Of a leg that is nearly straight, those are centimetres at the knee. `backwards`: the first six.
+void meet(const Person& person, std::vector<JointPlaces>& poses, const JointPlaces& other, bool backwards)
+{
+    constexpr int kOver = 6;
+    const auto of = [&](int back) -> JointPlaces& { return poses[backwards ? static_cast<size_t>(back) : poses.size() - 1 - static_cast<size_t>(back)]; };
+    const mat4 there = on_ground(person, of(0)) * glm::inverse(on_ground(person, other));
+    const auto seen = [&](const JointPlaces& p, size_t j, const mat4& moved) { const int above = person.joints[j].above; return above < 0 ? moved * p[j] : glm::inverse(p[static_cast<size_t>(above)]) * p[j]; };
+    std::vector<quat> turns;
+    std::vector<vec3> shifts;
+    for (size_t j = 0; j < person.joints.size(); ++j) {
+        const mat4 to = seen(other, j, there), from = seen(of(0), j, mat4(1));
+        quat by = glm::quat_cast(mat3(to)) * glm::inverse(glm::quat_cast(mat3(from)));
+        turns.push_back(by.w < 0 ? -by : by), shifts.push_back(vec3(to[3]) - vec3(from[3]));
+    }
+    for (int back = 0; back < kOver; ++back) {
+        const float share = ramp(kOver, 0, static_cast<float>(back));
+        const JointPlaces was = of(back);
+        JointPlaces& now = of(back);
+        for (size_t j = 0; j < now.size(); ++j) {
+            const mat4 local = seen(was, j, mat4(1));
+            mat4 at = glm::mat4_cast(glm::normalize(glm::slerp(glm::identity<quat>(), turns[j], share) * glm::quat_cast(mat3(local))));
+            at[3] = local[3] + glm::vec4(shifts[j] * share, 0);
+            now[j] = person.joints[j].above < 0 ? at : now[static_cast<size_t>(person.joints[j].above)] * at;
+        }
+    }
+}
+
+bool add_movement(const std::string& name, bool woman, const fs::path& from, Skeleton& s)
 {
     const Person& person = *s.person;
-    const std::optional<Recording> r = read_recording(from / "movements" / ((woman ? "f_" : "m_") + std::string(name) + ".fbx"), person, 0.08f);
+    const std::optional<Recording> r = read_recording(from / "movements" / ((woman ? "f_" : "m_") + name + ".fbx"), person, 0.08f);
     if (!r) return false;
     std::vector<float> times;
     for (size_t k = 0; k < r->poses.size(); ++k) times.push_back(static_cast<float>(k) / r->rate);
     // What comes to its beginning again must do so exactly, or it would drift with every stride.
     std::vector<JointPlaces> poses = r->poses;
     const vec3 way = vec3(poses.back()[0][3]) - vec3(poses[0][0][3]);
-    if (std::string(name).starts_with("walk_") && !ends_with(name, "_start") && !ends_with(name, "_stop") && std::abs(way.x) < 0.02f) {
+    const bool strides = (name.starts_with("walk_") || name.starts_with("run_")) && !ends_with(name, "_start") && !ends_with(name, "_stop");
+    if (strides) {
         const mat4 back = glm::translate(mat4(1), vec3(0, way.y, way.z));
         for (size_t j = 0; j < poses[0].size(); ++j) poses.back()[j] = back * poses[0][j];
     }
+    const Shifts still{};
+    const bool from_walk = name == "walk_stop", to_walk = name == "walk_start" || ends_with(name, "_to_walk");
+    if (name == "walk_neutral") s.passing = poses[0];
+    if (from_walk || to_walk) meet(person, poses, s.passing, from_walk);
+    // Whoever has turned in the meantime needs it turned as well.
+    Shifts passing{};
+    if (from_walk || to_walk) for (size_t side = 0; side < 2; ++side) passing[side] = mat3(on_ground(person, from_walk ? poses.front() : poses.back()) * glm::inverse(on_ground(person, s.passing))) * (*s.walking)[side];
+    const Shifts* const first = from_walk ? &passing : &still;
+    const Shifts* const last = to_walk ? &passing : &still;
+    const Shifts got = hold_soles(person, s.soles, poses, r->rate, strides, first, last);
+    if (name == "walk_neutral") s.walking = got;
     std::vector<Turning> turnings;
     std::vector<Shifting> shifts;
     for (size_t j = 0; j < person.joints.size(); ++j) {

@@ -34,6 +34,7 @@
 #include "base/panes.h"
 #include "base/particles.h"
 #include "base/pathtracer.h"
+#include "base/people.h"
 #include "base/pipeline.h"
 #include "base/skinning.h"
 #include "base/presenter.h"   // kFramesInFlight
@@ -411,6 +412,7 @@ private:
     bool compress_textures_ = true;
     std::optional<bool> impatient_;            // --set impatient: show new textures before they are compressed; if nobody has said, only in a window
     ShareTriangles share_triangles_ = ShareTriangles::IfMany;
+    bool people_ = false;                      // --set people: whoever people.txt beside the model puts into the streets
     uint32_t copies_ = 1;                      // --set copies: the model so many times beside each other
     uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
@@ -546,6 +548,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     const PictureSettings pictures = {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
                                       .impatient = impatient_.value_or(init.interactive)};
     if (!model_load(file, *data_, pictures, animation_)) return false;
+    if (people_) people_of_model(file, *data_, pictures, static_cast<uint32_t>(break_));    // damaged: it has said so, and nobody is there
     loading_.lap("file");
     if (!model_copies(*data_, copies_, static_cast<uint32_t>(break_))) return false;
     loading_.lap("copies");
@@ -1905,6 +1908,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
+    else if (name == "people") people_ = value != 0.0f;
     else if (name == "copies") copies_ = static_cast<uint32_t>(whole(value, 1, 1 << 20));
     else if (name == "share_triangles") share_triangles_ = static_cast<ShareTriangles>(whole(value, 0, 3));
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
