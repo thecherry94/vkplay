@@ -6,14 +6,11 @@
 
 #include "base/rain_map.h"
 
-#include <array>
 #include <vector>
-
-using RainTriangle = std::array<glm::vec3, 3>;      // in the world
 
 // Fills in RainSquare::lid, and `shelter` where the way in is longer than the
 // way to the edge of the roof. `lowest`: the height of the lowest surface in
 // each square, kNothingBelow where there is none. False: too much work, and the
 // map is as it was.
 constexpr float kNothingBelow = 1e9f;
-bool rain_find_rooms(RainMap& map, const std::vector<float>& lowest, const std::vector<RainTriangle>& triangles);
+bool rain_find_rooms(RainMap& map, const std::vector<float>& lowest, const RainTriangles& triangles);

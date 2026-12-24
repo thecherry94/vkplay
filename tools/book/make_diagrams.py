@@ -2000,7 +2000,43 @@ GBUFFER_DRAWN = {1: 0.18, 4: 0.38, 16: 0.90, 64: 2.61}
 GBUFFER_TRACED = {1: 0.28, 4: 0.28, 16: 0.28, 64: 0.28}
 
 
+# What happens before the first picture of the lane, in milliseconds: name, how long. Measured with
+# tools/measure/opening.py, RTX 3080 and six cores, everything in its cache.
+OPENING_BEFORE = (("Vulkan", 195), ("the file", 221), ("where rain falls", 132), ("to the card", 99), ("where water drips", 74), ("shaders, lamps, the rest", 78),
+                  ("triangles in one piece", 131), ("NVIDIA's network", 460), ("first frame", 40))
+# And now: name, when it begins, how long.
+OPENING_NOW = (("Vulkan", 0, 195), ("shaders", 215, 45), ("NVIDIA's network", 195, 355), ("the file", 195, 141), ("rain: where it falls and drips", 336, 167),
+               ("lamps, triangles", 336, 25), ("to the card", 336, 175), ("first frame", 550, 40))
+
+
+def opening_order():
+    """The same work, one thing after the other and side by side: a row for each step."""
+    left, scale, row, high = 4, 300 / 1440, 19, 13
+    x = lambda ms: left + ms * scale
+    d = Drawing(56 + row * (len(OPENING_BEFORE) + len(OPENING_NOW)))
+    before, now = sum(length for _, length in OPENING_BEFORE), max(start + length for _, start, length in OPENING_NOW)
+
+    def bar(y, start, length, words, color):
+        for kind in ("solid paper", f"wash {color}", f"line thin {color}"):
+            d.box(x(start), y, length * scale, high, kind)
+        d.text(x(start + length) + 6, y + 11, words, "small")
+
+    d.text(0, 16, f"before: {before} ms", "strong light")
+    at, y = 0, 24
+    for words, length in OPENING_BEFORE:
+        bar(y, at, length, words, "light")
+        at, y = at + length, y + row
+    d.text(0, y + 18, f"now: {now} ms", "strong view")
+    y += 26
+    for words, start, length in OPENING_NOW:
+        bar(y, start, length, words, "view")
+        y += row
+    FACTS["opening-order: before, now"] = (before, now)
+    return d
+
+
 DIAGRAMS = {
+    "opening-order": opening_order,
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,

@@ -63,6 +63,9 @@ is created and is destroyed right after.
 than created by the helper because it is also needed while drawing, to
 bind that data.
 
+**Making one takes time.** Here it is some milliseconds. For large shaders it is seconds, the first time, since the
+driver translates them for its card. When there were sixty of them, we let [several threads](../07-large-worlds/02-opening-quickly.md) make them.
+
 ## In our code
 
 The description a scene fills in:

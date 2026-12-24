@@ -49,12 +49,14 @@ void faster_paths_are_optional(Gpu& gpu)
 {
     ModelData data;
     CHECK(model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "path_scene.gltf", data));
+    CompactTriangles compact;
+    CHECK(compact_triangles(data, compact));
     FastTriangles triangles;
     gpu.out_of_memory = true;
-    fast_triangles_create(gpu, data, ShareTriangles::IfMany, triangles);
+    fast_triangles_create(gpu, compact, triangles);
     CHECK(triangles.triangles.buffer == VK_NULL_HANDLE && triangles.first.buffer == VK_NULL_HANDLE);
     gpu.out_of_memory = false;
-    fast_triangles_create(gpu, data, ShareTriangles::IfMany, triangles);
+    fast_triangles_create(gpu, compact, triangles);
     CHECK(triangles.triangles.buffer != VK_NULL_HANDLE && triangles.first.buffer != VK_NULL_HANDLE);
     fast_triangles_destroy(gpu, triangles);
 }

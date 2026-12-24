@@ -20,3 +20,6 @@ std::filesystem::path path_from_text(std::string_view utf8);
 
 // The whole file. False if it cannot be opened or read.
 bool read_file(const std::filesystem::path& file, std::vector<uint8_t>& out);
+
+// From now on this thread only gets what the others leave of the processor.
+void thread_steps_back();

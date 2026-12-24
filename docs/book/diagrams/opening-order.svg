@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 379">
+<text class="strong light" x="0" y="16">before: 1430 ms</text>
+<rect class="solid paper" x="4" y="24" width="40.6" height="13"/>
+<rect class="wash light" x="4" y="24" width="40.6" height="13"/>
+<rect class="line thin light" x="4" y="24" width="40.6" height="13"/>
+<text class="small" x="50.6" y="35">Vulkan</text>
+<rect class="solid paper" x="44.6" y="43" width="46" height="13"/>
+<rect class="wash light" x="44.6" y="43" width="46" height="13"/>
+<rect class="line thin light" x="44.6" y="43" width="46" height="13"/>
+<text class="small" x="96.7" y="54">the file</text>
+<rect class="solid paper" x="90.7" y="62" width="27.5" height="13"/>
+<rect class="wash light" x="90.7" y="62" width="27.5" height="13"/>
+<rect class="line thin light" x="90.7" y="62" width="27.5" height="13"/>
+<text class="small" x="124.2" y="73">where rain falls</text>
+<rect class="solid paper" x="118.2" y="81" width="20.6" height="13"/>
+<rect class="wash light" x="118.2" y="81" width="20.6" height="13"/>
+<rect class="line thin light" x="118.2" y="81" width="20.6" height="13"/>
+<text class="small" x="144.8" y="92">to the card</text>
+<rect class="solid paper" x="138.8" y="100" width="15.4" height="13"/>
+<rect class="wash light" x="138.8" y="100" width="15.4" height="13"/>
+<rect class="line thin light" x="138.8" y="100" width="15.4" height="13"/>
+<text class="small" x="160.2" y="111">where water drips</text>
+<rect class="solid paper" x="154.2" y="119" width="16.2" height="13"/>
+<rect class="wash light" x="154.2" y="119" width="16.2" height="13"/>
+<rect class="line thin light" x="154.2" y="119" width="16.2" height="13"/>
+<text class="small" x="176.5" y="130">shaders, lamps, the rest</text>
+<rect class="solid paper" x="170.5" y="138" width="27.3" height="13"/>
+<rect class="wash light" x="170.5" y="138" width="27.3" height="13"/>
+<rect class="line thin light" x="170.5" y="138" width="27.3" height="13"/>
+<text class="small" x="203.8" y="149">triangles in one piece</text>
+<rect class="solid paper" x="197.8" y="157" width="95.8" height="13"/>
+<rect class="wash light" x="197.8" y="157" width="95.8" height="13"/>
+<rect class="line thin light" x="197.8" y="157" width="95.8" height="13"/>
+<text class="small" x="299.6" y="168">NVIDIA's network</text>
+<rect class="solid paper" x="293.6" y="176" width="8.3" height="13"/>
+<rect class="wash light" x="293.6" y="176" width="8.3" height="13"/>
+<rect class="line thin light" x="293.6" y="176" width="8.3" height="13"/>
+<text class="small" x="307.9" y="187">first frame</text>
+<text class="strong view" x="0" y="213">now: 590 ms</text>
+<rect class="solid paper" x="4" y="221" width="40.6" height="13"/>
+<rect class="wash view" x="4" y="221" width="40.6" height="13"/>
+<rect class="line thin view" x="4" y="221" width="40.6" height="13"/>
+<text class="small" x="50.6" y="232">Vulkan</text>
+<rect class="solid paper" x="48.8" y="240" width="9.4" height="13"/>
+<rect class="wash view" x="48.8" y="240" width="9.4" height="13"/>
+<rect class="line thin view" x="48.8" y="240" width="9.4" height="13"/>
+<text class="small" x="64.2" y="251">shaders</text>
+<rect class="solid paper" x="44.6" y="259" width="74" height="13"/>
+<rect class="wash view" x="44.6" y="259" width="74" height="13"/>
+<rect class="line thin view" x="44.6" y="259" width="74" height="13"/>
+<text class="small" x="124.6" y="270">NVIDIA's network</text>
+<rect class="solid paper" x="44.6" y="278" width="29.4" height="13"/>
+<rect class="wash view" x="44.6" y="278" width="29.4" height="13"/>
+<rect class="line thin view" x="44.6" y="278" width="29.4" height="13"/>
+<text class="small" x="80" y="289">the file</text>
+<rect class="solid paper" x="74" y="297" width="34.8" height="13"/>
+<rect class="wash view" x="74" y="297" width="34.8" height="13"/>
+<rect class="line thin view" x="74" y="297" width="34.8" height="13"/>
+<text class="small" x="114.8" y="308">rain: where it falls and drips</text>
+<rect class="solid paper" x="74" y="316" width="5.2" height="13"/>
+<rect class="wash view" x="74" y="316" width="5.2" height="13"/>
+<rect class="line thin view" x="74" y="316" width="5.2" height="13"/>
+<text class="small" x="85.2" y="327">lamps, triangles</text>
+<rect class="solid paper" x="74" y="335" width="36.5" height="13"/>
+<rect class="wash view" x="74" y="335" width="36.5" height="13"/>
+<rect class="line thin view" x="74" y="335" width="36.5" height="13"/>
+<text class="small" x="116.5" y="346">to the card</text>
+<rect class="solid paper" x="118.6" y="354" width="8.3" height="13"/>
+<rect class="wash view" x="118.6" y="354" width="8.3" height="13"/>
+<rect class="line thin view" x="118.6" y="354" width="8.3" height="13"/>
+<text class="small" x="132.9" y="365">first frame</text>
+</svg>

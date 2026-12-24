@@ -77,3 +77,9 @@ Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures, and 
 `copies.py` puts one of our scenes there 1, 4, 16 and 64 times and prints one table of what grows: loading, memory on the card by kind, time per pass, and the
 time of the processor. Read it after every change that goes through all objects. RTX 3080, 2026-12-24: 6.68, 7.00, 7.20, 7.18 ms per frame
 (`docs/book/07-large-worlds/01-a-town-out-of-one-street.md`).
+
+`opening.py` says how long somebody waits before the first picture, step by step, for builds that take turns: everything in its cache, with shaders the driver has never
+seen, or with new textures as well (`docs/book/07-large-worlds/02-opening-quickly.md`). `opening_times` beside the program does the processor's part of it without a card,
+with a checksum of what each step makes. Compare those after every change to loading: they must stay the same.
+
+    python tools/measure/opening.py before=<folder of the old build> now=build/release --scene lane lanes --start second shaders

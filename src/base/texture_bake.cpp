@@ -1,5 +1,6 @@
 #include "base/texture_bake.h"
 
+#include "base/blocks/bc4.h"
 #include "base/share_work.h"
 
 #include <bc7decomp.h>
@@ -195,28 +196,31 @@ void encoders_init()
 }
 
 // Compresses 8-bit pixels, one row of blocks per piece of work.
-void encode(TextureFormat format, const std::vector<uint8_t>& rgba, const TextureLevel& level, uint8_t* out, uint32_t threads)
+void encode(TextureFormat format, const uint8_t* rgba, const TextureLevel& level, uint8_t* out, uint32_t threads, const std::atomic<bool>* stop)
 {
-    if (format == TextureFormat::Rgba8) {
-        std::memcpy(out, rgba.data(), level.size);
-        return;
-    }
     bc7enc_compress_block_params params;
     bc7enc_compress_block_params_init(&params);
     bc7enc_compress_block_params_init_linear_weights(&params);
     const uint32_t bytes = block_size(format).bytes, columns = (level.width + 3) / 4, rows = (level.height + 3) / 4;
     share_work(rows, threads, [&](uint32_t row) {
+        if (stop && *stop) return;
         for (uint32_t column = 0; column < columns; ++column) {
             // Blocks that stick out over the edge repeat the last texel.
             uint8_t texels[16][4];
             for (uint32_t i = 0; i < 16; ++i) {
                 const uint32_t x = std::min(column * 4 + i % 4, level.width - 1), y = std::min(row * 4 + i / 4, level.height - 1);
-                std::memcpy(texels[i], &rgba[(size_t{y} * level.width + x) * 4], 4);
+                std::memcpy(texels[i], rgba + (size_t{y} * level.width + x) * 4, 4);
             }
             uint8_t* block = out + (size_t{row} * columns + column) * bytes;
-            if (format == TextureFormat::Bc7) bc7enc_compress_block(block, texels, &params);
-            else if (format == TextureFormat::Bc5) rgbcx::encode_bc5_hq(block, texels[0]);
-            else rgbcx::encode_bc4_hq(block, texels[0]);
+            if (format == TextureFormat::Bc7) {
+                bc7enc_compress_block(block, texels, &params);
+                continue;
+            }
+            for (uint32_t channel = 0; channel < (format == TextureFormat::Bc5 ? 2u : 1u); ++channel) {
+                uint8_t numbers[16];
+                for (uint32_t i = 0; i < 16; ++i) numbers[i] = texels[i][channel];
+                bc4_encode(numbers, block + channel * 8);
+            }
         }
     });
 }
@@ -233,10 +237,8 @@ TextureFormat texture_format(const TextureRole& role, uint32_t width, uint32_t h
 
 TextureImage texture_bake(Pixels pixels, bool srgb, const TextureRole& role, Pixels normals, bool compress, uint32_t threads)
 {
-    encoders_init();
     const Meaning meaning(srgb, role.uses), normal_meaning(false, kUseNormal);
-    TextureImage image = texture_image_layout(texture_format(role, pixels.width, pixels.height, compress), srgb,
-                                              pixels.width, pixels.height);
+    TextureImage image = texture_image_layout(TextureFormat::Rgba8, srgb, pixels.width, pixels.height);
 
     // Channels nobody reads would cost the others precision.
     const bool red = (role.uses & ~kUseMetalRough) != 0 || role.uses == 0, alpha = (role.uses & kUseMask) != 0;
@@ -245,16 +247,16 @@ TextureImage texture_bake(Pixels pixels, bool srgb, const TextureRole& role, Pix
         if (!alpha && role.uses != 0) p[3] = 255;
     };
 
-    std::vector<uint8_t> rgba(size_t{pixels.width} * pixels.height * 4);
+    const size_t texels = size_t{pixels.width} * pixels.height;
     size_t solid = 0;
-    for (size_t i = 0; i < rgba.size(); i += 4) {
-        std::memcpy(&rgba[i], pixels.rgba + i, 4);
-        if (meaning.normal()) meaning.write(meaning.read(&rgba[i]), &rgba[i]);   // files are not always careful
-        if (static_cast<float>(rgba[i + 3]) / 255.0f >= role.alpha_cutoff) ++solid;
-        clean(&rgba[i]);
+    for (size_t i = 0; i < texels; ++i) {
+        uint8_t* p = &image.bytes[i * 4];
+        std::memcpy(p, pixels.rgba + i * 4, 4);
+        if (meaning.normal()) meaning.write(meaning.read(p), p);   // files are not always careful
+        if (static_cast<float>(p[3]) / 255.0f >= role.alpha_cutoff) ++solid;
+        clean(p);
     }
-    const float coverage = static_cast<float>(solid) / static_cast<float>(rgba.size() / 4);
-    encode(image.format, rgba, image.levels[0], image.bytes.data(), threads);
+    const float coverage = static_cast<float>(solid) / static_cast<float>(texels);
 
     // Each level comes from the one before, and the averages stay unrounded.
     Level level, normal_level;
@@ -287,14 +289,24 @@ TextureImage texture_bake(Pixels pixels, bool srgb, const TextureRole& role, Pix
                 }
             }
         }
-        rgba.resize(stored.texels.size() * 4);
+        uint8_t* to = &image.bytes[image.levels[i].offset];
         for (size_t k = 0; k < stored.texels.size(); ++k) {
-            meaning.write(stored.texels[k], &rgba[k * 4]);
-            clean(&rgba[k * 4]);
+            meaning.write(stored.texels[k], to + k * 4);
+            clean(to + k * 4);
         }
-        encode(image.format, rgba, image.levels[i], image.bytes.data() + image.levels[i].offset, threads);
     }
-    return image;
+    const TextureFormat format = texture_format(role, pixels.width, pixels.height, compress);
+    return format == TextureFormat::Rgba8 ? image : texture_compress(image, format, threads);
+}
+
+TextureImage texture_compress(const TextureImage& plain, TextureFormat format, uint32_t threads, const std::atomic<bool>* stop)
+{
+    encoders_init();
+    TextureImage image = texture_image_layout(format, plain.srgb, plain.levels[0].width, plain.levels[0].height);
+    for (size_t i = 0; i < image.levels.size(); ++i) {
+        encode(format, &plain.bytes[plain.levels[i].offset], image.levels[i], &image.bytes[image.levels[i].offset], threads, stop);
+    }
+    return stop && *stop ? TextureImage{} : image;
 }
 
 std::vector<uint8_t> texture_decode(const TextureImage& image, size_t number)

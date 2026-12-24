@@ -10,6 +10,8 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <string>
 #include <string_view>
 
 // Handed to a scene once, when it is created.
@@ -21,6 +23,8 @@ struct SceneInit {
     // Somebody sits in front of it. Otherwise it is a screenshot, a benchmark
     // or a script, whose results must not depend on what is comfortable.
     bool interactive = false;
+    // Call it between the steps of a long `create`, or while waiting: the window then says what is being done.
+    std::function<void(const std::string& doing)> tell = [](const std::string&) {};
 };
 
 // Handed to a scene once per frame.
