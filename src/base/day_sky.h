@@ -39,6 +39,10 @@ DaySettings day_settings_checked(DaySettings settings);
 // the sun outside the air gives 128 000.
 constexpr float kSunStrength = 10000.0f;
 
+// Must match AirNear in shaders/air_near.slang: that of air.h per metre, as bright as the scene's sun. All 0: no such air.
+struct AirNearData {
+    glm::vec4 lost = {}, clear = {}, molecules = {}, haze = {};
+};
 // What the processor knows about a moment.
 struct DayMoment {
     glm::vec3 to_sun = {0, 1, 0};     // also when it is below the horizon
@@ -49,6 +53,7 @@ struct DayMoment {
     glm::vec3 sky_floor = {};         //   and what of it comes from the sky
     glm::vec3 cloud_sun = {}, cloud_above = {}, cloud_below = {};   // what lights the clouds: the strong light as it is up there, the mean of the sky above, and of what lies below
     float open = 1.0f;                // share of the light that clouds let through, on the whole
+    AirNearData air;                  // before the hills
     float stops = 0.0f;               // how to expose a picture at this hour: 0 by night, -11 at noon
     float steam = 1.0f;               // share of steam that one sees: warm dry air by day takes it up before it has gone far
 };

@@ -11,6 +11,7 @@
 #include "base/fast_paths.h"
 #include "base/light_list.h"
 #include "base/panes.h"
+#include "base/day_sky.h"     // AirNearData
 #include "base/moving.h"      // WaysRef
 #include "base/presenter.h"   // kFramesInFlight
 #include "base/rain_data.h"
@@ -134,6 +135,7 @@ struct PathScene {
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet
+    AirNearData air;                                     // between the things, only with a time of day
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -154,6 +156,7 @@ struct PathFrame {
     RainData rain;
     VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
     uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
+    AirNearData air;
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.

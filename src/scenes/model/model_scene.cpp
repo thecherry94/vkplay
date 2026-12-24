@@ -80,7 +80,9 @@ struct FrameData {
     RainData rain;
     VkDeviceAddress water;
     glm::uvec2 pool;
+    AirNearData air;
 };
+static_assert(offsetof(FrameData, air) % 16 == 0);
 
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
 // changed sky goes unnoticed.
@@ -185,6 +187,7 @@ private:
     void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     WaysRef ways();
+    AirNearData air_now() const { return in_day() && air_on_ ? moment_.air : AirNearData{}; }
     bool moves() const { return !moving_.objects.empty() || sways(); }     // something in this scene can
     bool sways() const { return moving_.swaying > 0; }        // at least in the wind
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
@@ -443,6 +446,7 @@ private:
     NightSky night_sky_;
     float time_of_day_ = -1.0f; // hours; negative: the older sky, whose sun stands where one puts it
     float day_speed_ = 0.0f;    // how many times faster than a real day; 0: time stands still
+    bool air_on_ = true;        // with a time of day: the air before far things is seen as well
     DaySettings day_place_;     // latitude, day of the year, north, haze
     CloudSettings clouds_;      // their amount is that of night_sky_
     float moon_ = 0.0f;         // strength of the moon, which takes the sun's place at night
@@ -1509,6 +1513,7 @@ PathScene ModelScene::path_scene()
         .moves = moves(),
         .version = moving_.version,
         .ways = ways(),
+        .air = air_now(),
     };
 }
 
@@ -1561,6 +1566,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .rain = rain_now(),
         .water = water_now_,
         .pool = {pool_ ? 1 : 0, 0},
+        .air = air_now(),
     };
     add_motion(frame, data);
     if (clear_ && realtime()) {
@@ -1880,6 +1886,7 @@ void ModelScene::day_ui()
     ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("north", &day_place_.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("haze", &day_place_.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::Checkbox("air before far things", &air_on_);
     ImGui::SliderFloat("wind up there", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("height of the clouds", &clouds_.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
@@ -2008,6 +2015,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "day_of_year") day_place_.day = value;
     else if (name == "north") day_place_.north = value;
     else if (name == "haze") day_place_.haze = value;
+    else if (name == "air") air_on_ = value != 0.0f;
     else if (name == "cloud_wind") clouds_.wind = value;
     else if (name == "cloud_wind_from") clouds_.wind_from = value;
     else if (name == "cloud_height") clouds_.height = value;

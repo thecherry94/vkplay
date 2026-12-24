@@ -1,6 +1,7 @@
 // What does not change during a frame, for every pass of the model scene.
 module model_frame;
 
+import air_near;
 import gbuffer;
 import motion;
 import rain_data;
@@ -19,4 +20,5 @@ public struct FrameData {
     public Rain rain;
     public Water* water;             // the pool, if there is one:
     public uint2 pool;               // then x is 1
+    public AirNear air;              // between the camera and what it sees
 };

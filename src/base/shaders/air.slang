@@ -30,6 +30,7 @@ public float3 table_at(float4* table, uint2 size, float2 at)
 
 public float3 rgb_of_air(AirData air, float3 light) { return float3(dot(air.red.rgb, light), dot(air.green.rgb, light), dot(air.blue.rgb, light)); }
 
+public float molecule_phase(float c) { return 3 / (16 * PI) * (1 + c * c); }
 public float haze_phase(float c)
 {
     const float3 g = float3(0.764, 0.978, -0.687), base = 1 + g * g - 2 * g * c;

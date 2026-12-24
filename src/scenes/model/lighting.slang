@@ -3,6 +3,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the
 // G-buffer (gbuffer.slang) and, as binding 6, the scene to trace rays in.
+import air_near;
 import environment;
 import gbuffer;
 import leaves;
@@ -193,7 +194,10 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
     else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0) + sun_disc(push.night, ray, frame.to_sun, frame.sun_light.rgb);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
-    else light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
+    else {
+        light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
+        light = behind_air(frame.air, light, ray, distance(g.position, frame.view.camera.xyz), frame.to_sun.xyz, frame.options.z);
+    }
     hdr[pixel] = float4(light, 1);
 }
 // book-end: pass

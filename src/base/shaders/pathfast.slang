@@ -5,6 +5,7 @@
 //
 // `f` is an address here, not a copy: what a shader holds in registers while a
 // ray is under way slows it down, and the frame's data are 272 bytes.
+import air_near;
 import compact;
 import environment;
 import pathtrace;       // PathFrame, the bindings, and whatever is the same
@@ -82,6 +83,11 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             if (i == 0) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
         }
         if (!hit.found) break;
+        if (f->air.lost.w > 0) {
+            const float metres = hit.t * (i == 0 ? length(ray) : 1);
+            light += through * air_adds(f->air, direction, metres, f->to_sun.xyz, mistake);
+            through *= air_leaves(f->air, metres);
+        }
 
         PathSurface p;
         if (has(f, kCompactHits)) {

@@ -303,6 +303,7 @@ foreach(test bloom auto_exposure day_sky)
 endforeach()
 vkplay_shader_on_cpu(test_bloom shaders/bloom.slang cs_bloom_down cs_bloom_up)
 vkplay_shader_on_cpu(test_day_sky shaders/day_sky.slang cs_air cs_paint cs_cells cs_columns cs_rows cs_chances)
+vkplay_shader_on_cpu(test_day_sky tests/test_air_probe.slang ask_air)
 vkplay_shader_on_cpu(test_auto_exposure shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
 # What the camera makes of light from a .pfm file, to look at and to compare
 # the renderer with.

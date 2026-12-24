@@ -1,6 +1,7 @@
 // Puts the picture together: light times material, the sun, the sky, and what
 // glows by itself, which is in the HDR image already. With --set view=N one
 // of the parts alone.
+import air_near;
 import clear;
 import environment;
 import gbuffer;
@@ -219,6 +220,13 @@ float3 through_pane(RealtimeFrame* f, uint2 pixel, float4 pane, float3 behind)
 }
 // book-end: through-pane
 
+// The light of a surface as it arrives here.
+float3 in_air(RealtimeFrame* f, GSurface g, float3 light)
+{
+    const float3 way = g.position - f->paths.view.camera.xyz;
+    return behind_air(f->paths.air, light, normalize(way), length(way), f->paths.to_sun.xyz, f->paths.options.z);
+}
+
 // book-begin: compose
 [shader("compute")]
 [numthreads(8, 8, 1)]
@@ -240,6 +248,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         // Glass and water: what is mirrored and what is behind it, each already as weak as it is (clear_paths.slang).
         const int3 at = int3(int2(pixel), 0);
         light = f->show.x != 0 ? single_part(f->show.x, pixel, diffuse_image.Load(at).rgb, specular_image.Load(at), 0) : diffuse_image.Load(at).rgb + (pane.a > 0 ? float3(0) : seen_in_mirror(pixel));
+        if (f->show.x == 0) light = in_air(f, g, light);
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);
@@ -255,6 +264,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         float3 back = v;
         if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
         light += brdf(g.surface, back, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        light = in_air(f, g, light);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }

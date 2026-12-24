@@ -18,7 +18,7 @@ static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertice
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
               offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, water) == 368 &&
               offsetof(PathFrame, behind_glass) == 376 && offsetof(PathFrame, water_moment) == 380 &&
-              sizeof(PathFrame) == 384);
+              sizeof(PathFrame) == 448);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -290,6 +290,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .rain = scene.rain,
         .behind_glass = (s.sun_by_chance ? 1u : 0u) | (scene.water ? 2u : 0u),
         .water_moment = scene.water_moment,
+        .air = scene.air,
     };
     frame.lights.candidates = s.light_candidates;
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};

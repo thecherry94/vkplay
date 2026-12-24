@@ -5,6 +5,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 what is
 // declared here.
+import air_near;
 import clear;
 import compact;
 import environment;
@@ -46,6 +47,7 @@ struct PathFrame {
     uint2 behind_glass;         // x: 1 = behind clear bodies the sun is found by chance, as everything else is; without it the sun shines through them, not bent.
                                 //    2 = there is a pool;
                                 // y: changes when the water has moved
+    AirNear air;                // between things, by day
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -296,6 +298,11 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         gave_up += way.lost ? 1 : 0;
         through *= way.through;
         if (hit.found && any(medium < 1)) through *= absorbed(medium, hit.t, mistake);
+        else if (hit.found && f.air.lost.w > 0) {
+            const float metres = hit.t * (camera ? length(ray) : 1);
+            light += through * air_adds(f.air, direction, metres, f.to_sun.xyz, mistake);
+            through *= air_leaves(f.air, metres);
+        }
         if (!hit.found && !way.lost) {
             float weight = 1;    // from the camera there was no other way to find it
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
