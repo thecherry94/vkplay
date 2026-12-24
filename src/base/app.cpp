@@ -377,6 +377,15 @@ void go_on_foot(App& app, uint32_t slot, const FlyInput& input, float dt)
 }
 // book-end: on-foot
 
+// --trace: a line for each frame. looked: by the mouse, before that is evened out.
+void write_trace(App& app, double now, float dt, const FlyInput& input, glm::vec2 looked)
+{
+    if (!app.trace.is_open()) return;
+    const CameraPose& c = app.camera;
+    app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt, app.mouse_events, app.looking ? 1 : 0, looked.x, looked.y,
+                             input.move.x, input.move.y, input.move.z, c.position.x, c.position.y, c.position.z, c.yaw, c.pitch);
+}
+
 // --path, --flight and --walk without a window: puts the camera where it belongs in this frame.
 void follow_path(App& app, uint32_t slot, uint64_t index)
 {
@@ -388,6 +397,7 @@ void follow_path(App& app, uint32_t slot, uint64_t index)
         if (index >= kFramesInFlight && app.on_its_way) input = walker_follow(app.way, seconds, app.camera);
         if (index >= kFramesInFlight && app.path.kind == CameraPath::Kind::Walk) input = {.move = app.path.step, .look = {app.path.degrees, 0}, .fast = app.path.fast};
         go_on_foot(app, slot, input, dt);
+        write_trace(app, app.scene_time, dt, input, input.look);
         return;
     }
     if (app.flying) app.camera = camera_flight_pose(app.flight, static_cast<float>(static_cast<double>(index) * kFixedTimeStep));
@@ -559,10 +569,6 @@ bool report_pace(App& app, const std::vector<double>& starts)
 bool main_loop(App& app)
 {
     const bool scripted = app.options.selftest;
-    if (!app.options.trace_path.empty()) {
-        app.trace.open(app.options.trace_path);
-        app.trace << "time,dt,mouse_events,looking,look_x,look_y,move_x,move_y,move_z,x,y,z,yaw,pitch\n";
-    }
     Presenter& presenter = app.presenter;
     SelfTest selftest;
     double last_time = glfwGetTime();
@@ -628,12 +634,7 @@ bool main_loop(App& app)
             input.look = smooth_look(app.look_smoother, input.look, dt);
             if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
             move_camera(app, presenter.frame_index, input, dt);
-            if (app.trace.is_open()) {
-                app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt,
-                                         app.mouse_events, app.looking ? 1 : 0, raw_look.x, raw_look.y, input.move.x,
-                                         input.move.y, input.move.z, app.camera.position.x, app.camera.position.y,
-                                         app.camera.position.z, app.camera.yaw, app.camera.pitch);
-            }
+            write_trace(app, now, dt, input, raw_look);
             app.mouse_events = 0;
 
             // The frame time shown is the real one, averaged so it is readable.
@@ -688,6 +689,10 @@ bool place_camera(App& app)
     if (!app.options.camera.empty()) parse_camera_pose(app.options.camera, app.camera);
     if (!app.options.path.empty()) parse_camera_path(app.options.path, app.path);
     app.path_start = app.camera;
+    if (!app.options.trace_path.empty()) {
+        app.trace.open(app.options.trace_path);
+        app.trace << "time,dt,mouse_events,looking,look_x,look_y,move_x,move_y,move_z,x,y,z,yaw,pitch\n";
+    }
     if (!load_flight(app)) return false;
     const bool walks = !app.way.empty() || app.path.kind == CameraPath::Kind::Walk;
     if (app.options.on_foot || walks) set_on_foot(app, true);
