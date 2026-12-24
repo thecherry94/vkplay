@@ -1,0 +1,12 @@
+# Steam in the town, switched on with --set steam=1 (src/base/steam.h), at most 8: the lane's five, then three of the town's.
+# x y z  radius  height  density  speed  [lean_x lean_z]: metres, share of light
+# lost per metre in the middle of its lower end, metres per second, and how far
+# the wind has carried it at the top
+-3.74 1.22  -3.25   0.18 1.4 14.0 0.45   0.15 -0.05   # the pots on the bar's stove
+-3.74 1.22  -3.95   0.18 1.2 11.0 0.40   0.12 -0.05
+-0.94 1.13 -18.63   0.15 0.9 12.0 0.40   0.05  0.05   # the open pot on the food cart
+-0.62 0.00  -2.55   0.35 1.9  5.0 0.35   0.15 -0.45   # the manhole cover near the bar
+-2.16 5.78  -5.95   0.17 2.0 14.0 0.80   0.50 -0.40   # where the bar's duct ends
+41.42 1.13 -28.66   0.11 0.72 7.0 0.35   0.10  0.12   # the cart in the square: gone before it meets the roof
+29.72 1.10 -26.76   0.14 0.80 7.0 0.35   0.12  0.10   # the stall beside it
+38.60 0.00 -52.00   0.36 2.6  5.0 0.40   0.40  0.30   # a cover in the long street

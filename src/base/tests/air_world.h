@@ -60,6 +60,8 @@ struct World {
     std::function<double(dvec3 from, dvec3 direction)> distance = [](dvec3, dvec3) { return 1e9; };
     std::vector<LightTriangle> lamps;       // all chosen equally often
     std::vector<LightSlot> table;
+    LightRegionsData regions;               // empty: the same table everywhere
+    uint32_t by_region = 2;                 // LightListRef::by_region, where there are any
 
     PathScene scene() const
     {
@@ -67,8 +69,15 @@ struct World {
         PathScene s;
         if (sky.size.x > 0) s.environment = {at(sky.texels), at(sky.rows), at(sky.columns), sky.size, sky.params};
         if (!lamps.empty()) s.lights = {.lights = at(lamps), .table = at(table), .count = uint32_t(lamps.size())};
+        if (!regions.slots.empty()) {
+            regions_ref = light_regions_ref(regions, at(regions.groups), at(regions.group_of), at(regions.members), at(regions.slots));
+            s.lights.regions = reinterpret_cast<VkDeviceAddress>(&regions_ref), s.lights.by_region = by_region;
+        }
         return s;
     }
+
+private:
+    mutable LightRegionsRef regions_ref;    // for shaders, who follow an address to it
 };
 
 ViewRays view_of(const CameraPose& pose, VkExtent2D extent)

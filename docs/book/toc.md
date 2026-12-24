@@ -102,6 +102,7 @@
 
 1. [A town out of one street](07-large-worlds/01-a-town-out-of-one-street.md)
 2. [Opening quickly](07-large-worlds/02-opening-quickly.md)
+3. [A town of parts](07-large-worlds/03-a-town-of-parts.md)
 
 ## Part 8 — The sky
 

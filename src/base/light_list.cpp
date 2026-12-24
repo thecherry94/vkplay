@@ -393,9 +393,9 @@ LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, gl
     glm::dvec3 from(lo), space = glm::dvec3(hi) - from;
     if (!plain(from) || !plain(space)) from = space = glm::dvec3(0);
     space = glm::clamp(space, glm::dvec3(1e-3), glm::dvec3(1e6));
-    double side = std::max(std::cbrt(space.x * space.y * space.z / kMaxLightRegions), 0.05);
+    double side = std::max(std::cbrt(space.x * space.y * space.z / light_regions_for(list.lights.size())), 0.05);
     const auto cubes = [&] { return glm::dvec3(std::ceil(space.x / side), std::ceil(space.y / side), std::ceil(space.z / side)); };
-    while (cubes().x * cubes().y * cubes().z > kMaxLightRegions) side *= 1.05;
+    while (cubes().x * cubes().y * cubes().z > light_regions_for(list.lights.size())) side *= 1.05;
     r.corner = from;
     r.per_metre = static_cast<float>(1 / side);
     r.size = glm::uvec3(cubes());
@@ -442,6 +442,7 @@ LightRegionsData light_regions_build(const LightListData& list, const ModelData&
     glm::vec3 lo(1e30f), hi(-1e30f);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
+        if (data.materials[p.material].sheltered) continue;         // the houses at the end of the world, see rain_map.h
         for (int i = 0; i < 8; ++i) {
             const glm::vec3 corner = instance.world * glm::vec4(i & 1 ? p.max.x : p.min.x, i & 2 ? p.max.y : p.min.y, i & 4 ? p.max.z : p.min.z, 1.0f);
             if (!plain(corner)) continue;
@@ -559,6 +560,7 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
         for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
         return std::move(list);
     }
+    out.by_region = light_regions_use(regions.groups.size());
     log_info("in {} groups, for {} x {} x {} regions of {:.2f} m, {:.1f} MiB", regions.groups.size(), regions.size.x, regions.size.y, regions.size.z,
              1 / regions.per_metre, static_cast<double>(regions.slots.size() * sizeof(RegionSlot)) / (1024.0 * 1024.0));
     return std::move(list);
@@ -568,7 +570,7 @@ LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)
 {
     if (list.count == 0) return {};
     return {buffer_address(gpu, list.lights), buffer_address(gpu, list.table), buffer_address(gpu, list.first), list.count, 0,
-            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? 1u : 0u};
+            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? list.by_region : 0};
 }
 
 void light_list_destroy(Gpu& gpu, LightList& list)

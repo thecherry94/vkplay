@@ -347,6 +347,25 @@ double chance_at(const LightListData& list, const LightRegionsData& r, glm::vec3
     return sum;
 }
 
+// Houses at the end of the world, to which nobody goes, must not make the regions coarser.
+void check_far_things()
+{
+    // The lane, a town of 160 000 glowing triangles, and 64 lanes.
+    static_assert(light_groups_for(9090) == 128 && light_regions_for(9090) == 4096);
+    static_assert(light_groups_for(160'000) == 625 && light_regions_for(160'000) == 8192 && light_groups_for(581'760) == 1024);
+    static_assert(light_regions_use(0) == 0 && light_regions_use(light_groups_for(9090)) == 1 && light_regions_use(light_groups_for(160'000)) == 2);
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    const LightListData list = checked("a lamp", data);
+    const float alone = light_regions_build(list, data).per_metre;
+    MaterialData far;
+    far.sheltered = true;
+    add_square(data, far, scaled(5000, 5000, 1));
+    const float among_others = light_regions_build(checked("a lamp and far houses", data), data).per_metre;
+    std::printf("%.2f regions per metre, with houses far away %.2f\n", alone, among_others);
+    CHECK(among_others == alone);
+}
+
 void check_regions()
 {
     CHECK(checked_regions("nothing", {}, glm::vec3(0), glm::vec3(1)).slots.empty());
@@ -432,6 +451,35 @@ void check_unseen()
     CHECK(light_list_build(ModelData{}, flames).lights.size() == 2);         // a scene with no other lamp
 }
 
+// A fire in a town: flames come first in the list, and more groups are cut from it than in one street. Beside the fire it must be
+// found, as often as the shader is told, and so must a lamp of the model there.
+void check_fire_in_a_town()
+{
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    data.instances.clear();
+    for (uint32_t i = 0; i < 20'000; ++i) data.instances.push_back({0, glm::translate(glm::mat4(1.0f), glm::vec3(i % 100 * 2.0f, i / 10'000 * 4.0f, i / 100 % 100 * 2.0f)) * scaled(0.1f, 0.1f, 1)});
+    const glm::vec3 fire(101, 1, 51);
+    const LightTriangle flame = {.corner = fire, .edge1 = {0.3f, 0, 0}, .edge2 = {0, 0.3f, 0}, .light = glm::vec3(20)};
+    const LightTriangle flames[] = {flame, flame};
+    const LightListData list = light_list_build(data, flames);
+    const LightRegionsData r = light_regions_build(list, data);
+    CHECK(list.unseen == 2 && list.lights.size() == 40'002 && light_list_problem(data, list).empty() && light_regions_problem(list, r).empty());
+    CHECK(r.groups.size() > kLeastLightGroups && light_regions_use(r.groups.size()) == 2);
+    const glm::uvec3 cell(glm::clamp((fire - r.corner) * r.per_metre, glm::vec3(0), glm::vec3(r.size) - 1.0f));
+    const size_t slots = ((size_t{cell.z} * r.size.y + cell.y) * r.size.x + cell.x) * r.groups.size();
+    const uint32_t beside = list.first[25 * 100 + 50], far_away = list.first[99 * 100];         // the squares at (100, 0, 50) and (0, 0, 198)
+    for (const uint32_t light : {0u, 1u, beside, far_away}) {
+        const double told = chance(list.lights[light]) * r.slots[slots + r.group_of[light]].factor, drawn = chance_at(list, r, fire, light);
+        std::printf("beside a fire in a town, lamp %u: drawn with chance %.3g, the shader is told %.3g, everywhere %.3g\n", light, drawn, told, chance(list.lights[light]));
+        CHECK(std::abs(told / drawn - 1) < 1e-3);
+    }
+    CHECK(chance_at(list, r, fire, 0) > 20 * chance(list.lights[0]));
+    // A fifth of the choice is the same everywhere (kEverywhere). Of the rest a lamp close by gets far more than one that is 180 m away.
+    const auto by_place = [&](uint32_t light) { return chance_at(list, r, fire, light) - 0.2 * chance(list.lights[light]); };
+    CHECK(by_place(beside) > 5 * by_place(far_away));
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
@@ -439,10 +487,12 @@ int main(int argc, char** argv)
     check_textures();
     check_nothing();
     check_unseen();
+    check_fire_in_a_town();
     check_many();
     check_damage();
     check_moving(argv[1]);
     check_regions();
+    check_far_things();
     for (const char* file : {"/showcase/showcase.gltf", "/test_scene.gltf", "/reference/panel.gltf", "/reference/lamps.gltf", "/night_alley/night_alley.gltf"}) {
         ModelData data;
         CHECK(model_load(std::string(argv[1]) + file, data));

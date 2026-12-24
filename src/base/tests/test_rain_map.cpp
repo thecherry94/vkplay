@@ -159,6 +159,19 @@ void check_rooms()
     CHECK(off < 0.01 && wet > 300);
 }
 
+// A yard, and far away houses that say of themselves that no rain gets to them: they must not make the squares coarser.
+void check_far_things()
+{
+    ModelData data;
+    add(data, {-20, 0, -20}, {40, 0, 0}, {0, 0, 40});
+    add(data, {-300, 0, -300}, {600, 0, 0}, {0, 0, 600});
+    data.materials[1].sheltered = true;
+    const RainMap map = rain_map_build(data), coarse = rain_map_build(data, kBreakFarCounts);
+    std::printf("squares of %.3f m, with the far houses %.3f m\n", 1 / map.per_metre, 1 / coarse.per_metre);
+    CHECK(map.per_metre == 20.0f && map.size == glm::uvec2(800, 800) && open_to_sky(map, {0, 1, 0}));
+    CHECK(coarse.per_metre < 2.0f);
+}
+
 void check_odd_models()
 {
     CHECK(rain_map_build({}).squares.empty() && !open_to_sky({}, {0, 0, 0}));
@@ -194,6 +207,7 @@ int main(int argc, char** argv)
     check_yard();
     check_neighbours();
     check_rooms();
+    check_far_things();
     check_odd_models();
     if (argc == 2) {
         ModelData data;

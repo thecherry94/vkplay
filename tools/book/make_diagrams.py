@@ -12,6 +12,7 @@ Diagrams that only arrange words may be written by hand; the rules for both
 are in docs/book/README.md.
 """
 import math
+import re
 from pathlib import Path
 
 WIDTH = 440
@@ -2110,6 +2111,47 @@ def opening_order():
     return d
 
 
+def town_plan():
+    """The plan of the quarter, read from the program that builds it: every row of fronts, the houses behind them, and the way
+    of the camera (tools/town/houses.cpp, assets/models/town/flight.txt)."""
+    root = Path(__file__).resolve().parents[2]
+    source = (root / "tools/town/houses.cpp").read_text(encoding="utf-8")
+    known = dict(re.findall(r"(k\w+) = (-?[\d.]+)f?[,;]", (root / "tools/town/town.h").read_text(encoding="utf-8")))
+    known.update({"x0": known["kWestX1"], "sx0": known["kSquareX0"], "sx1": known["kSquareX1"], "lx0": known["kLongX0"], "lx1": known["kLongX1"]})
+    number = lambda word: float(known.get(word.strip(), word.strip().rstrip("f")))
+    pairs = lambda name: [[number(w) for w in m] for m in re.findall(name + r"\(\{([^,{}]+), ([^,{}]+)\}, \{([^,{}]+), ([^,{}]+)\}", source)]
+    d = Drawing(424)
+    scale = 1.68
+    at = lambda x, z: (156 + scale * x, 354 + scale * z)
+    deep = 9
+    fronts, blocks = pairs("    row"), pairs("    behind")
+    for x0, z0, x1, z1 in blocks:
+        a, b = at(x0, z0), at(x1, z1)
+        d.box(a[0], a[1], b[0] - a[0], b[1] - a[1], "wash faint")
+    for x0, z0, x1, z1 in fronts:                      # whoever goes that way has the street on the right
+        length = math.hypot(x1 - x0, z1 - z0)
+        ux, uz = (x1 - x0) / length, (z1 - z0) / length
+        corners = [at(x0, z0), at(x1, z1), at(x1 + uz * deep, z1 - ux * deep), at(x0 + uz * deep, z0 - ux * deep)]
+        d.path(corners, "wash", True)
+        d.line(*corners[0], *corners[1], "line")
+    lane = [(-11.2, -16), (-2.2, -16), (-2.2, 6), (2.2, 6), (2.2, -16), (11.2, -16)]
+    d.path([at(x, z) for x, z in lane], "line light")
+    d.line(*at(-11.2, -21.5), *at(11.2, -21.5), "line light")
+    for z in (float(known["kTrainZ0"]), float(known["kTrainZ1"])):
+        d.line(*at(-60, z), *at(100, z), "line thin quiet")
+    way = [tuple(map(float, line.split()[1:4:2])) for line in (root / "assets/models/town/flight.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    d.path([at(x, z) for x, z in way], "line thin dash view")
+    d.dot(*at(*way[0]), 4, "solid view")
+    for x, z, words, kind in ((-12, 37, "the lane", "small light"), (38, -11, "square", "small middle"), (56, -72, "long street", "small"), (-42, -111, "back street", "small"), (60, -140, "railway", "small quiet")):
+        d.text(*at(x, z), words, kind)
+    a, b = at(56, -200), at(106, -200)
+    d.line(*a, *b, "line thin")
+    d.text(a[0], a[1] - 8, "50 m", "small")
+    total = sum(math.hypot(x1 - x0, z1 - z0) for x0, z0, x1, z1 in fronts)
+    FACTS["town-plan: rows, metres of fronts"] = (len(fronts), round(total))
+    return d
+
+
 # ---- The sky --------------------------------------------------------------------
 
 def sunlight_left(degrees, wave):
@@ -2205,7 +2247,7 @@ DIAGRAMS = {
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
-    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer,
+    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
     "sun-colours": sun_colours, "cloud-maps": cloud_maps}
 
 

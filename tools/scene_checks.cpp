@@ -21,7 +21,7 @@ int g_problems = 0;
 
 void problem(const std::string& text)
 {
-    if (++g_problems <= 40) log_error("{}", text);
+    if (++g_problems <= 120) log_error("{}", text);
 }
 int problems() { return g_problems; }
 
@@ -59,19 +59,24 @@ void check_ray(const RayScene& scene, const WayOut& out, vec3 o, vec3 d, RayCoun
     }
     const ModelData& m = *scene.model;
     const RayTriangle& t = scene.triangles[hit.triangle];
-    const auto is_back = [&](const RayHit& h) { return h.found && !h.front && !m.materials[m.primitives[m.instances[scene.triangles[h.triangle].instance].primitive].material].double_sided; };
+    // A lamp looks the same from behind: one may see into the end of a tube of neon.
+    const auto is_back = [&](const RayHit& h) {
+        if (!h.found || h.front) return false;
+        const MaterialData& material = m.materials[m.primitives[m.instances[scene.triangles[h.triangle].instance].primitive].material];
+        return !material.double_sided && material.emissive == vec3(0);
+    };
     if (!is_back(hit)) return;
     // Once in 100 000 a ray slips exactly between two triangles; its neighbours do not.
     int again = 0;
     for (const vec3& aside : {vec3(1e-4f, 0, -1e-4f), vec3(-1e-4f, 1e-4f, 0), vec3(0, -1e-4f, 1e-4f)}) again += is_back(ray_nearest(scene, o, glm::normalize(d + aside), 0.0f, 1e9f));
     if (again > 0 && ++count.backs <= 5) {
         const vec3 p = o + d * hit.t;
-        problem("the back of a one-sided surface is visible at ({:.3f}, {:.3f}, {:.3f}), {}", p.x, p.y, p.z, node_of(m, t));
+        problem("the back of a one-sided surface is visible at ({:.3f}, {:.3f}, {:.3f}) from ({:.2f}, {:.2f}, {:.2f}), {}", p.x, p.y, p.z, o.x, o.y, o.z, node_of(m, t));
     }
 }
 
 // book-begin: overlaps
-void check_overlaps(const RayScene& scene)
+void check_overlaps(const RayScene& scene, bool facing_alike)
 {
     Rng rng(4);
     size_t found = 0;
@@ -93,7 +98,12 @@ void check_overlaps(const RayScene& scene)
                 if (hit.triangle == i) continue;
                 const RayTriangle& other = scene.triangles[hit.triangle];
                 const vec3 m = glm::cross(other.e1, other.e2);
-                if (std::abs(glm::dot(glm::normalize(m), n)) < 0.9999f) continue;
+                const float alike = glm::dot(glm::normalize(m), n) * (t.mirrored == other.mirrored ? 1.0f : -1.0f);
+                if ((facing_alike ? alike : std::abs(alike)) < 0.9999f) continue;
+                if (facing_alike) {     // two of the same plain colour cannot be told apart either
+                    const uint32_t mine = scene.model->primitives[scene.model->instances[t.instance].primitive].material;
+                    if (mine == scene.model->primitives[scene.model->instances[other.instance].primitive].material && scene.model->materials[mine].tex_base_color < 0) continue;
+                }
                 ++found;
                 // Each pair of parts once.
                 if (pairs.insert({std::min(t.instance, other.instance), std::max(t.instance, other.instance)}).second) problem("two surfaces in the same place at ({:.4f}, {:.4f}, {:.4f}): {} and {}", p.x, p.y, p.z, node_of(*scene.model, t), node_of(*scene.model, other));
@@ -194,7 +204,7 @@ void check_flight(const RayScene& scene, const std::filesystem::path& file, cons
     if (keys.empty()) return;
     const float length = keys.back().seconds;
     constexpr int kFrames = 300;
-    float closest = 1e9f, fastest = 0, turning = 0;
+    float closest = 1e9f, when = 0, fastest = 0, turning = 0;
     Rng rng(6);
     CameraPose last = keys.front().pose;
     for (int f = 0; f <= kFrames; ++f) {
@@ -203,7 +213,7 @@ void check_flight(const RayScene& scene, const std::filesystem::path& file, cons
         if (glm::any(glm::lessThan(now.position, limits.lowest)) || glm::any(glm::greaterThan(now.position, limits.highest))) problem("the flight leaves the scene after {:.1f} s", seconds);
         for (int i = 0; i < 300; ++i) {
             const RayHit hit = ray_nearest(scene, now.position, random_direction(rng), 0, 1e9f);
-            if (hit.found) closest = std::min(closest, hit.t);
+            if (hit.found && hit.t < closest) closest = hit.t, when = seconds;
         }
         if (f > 0) {
             const float step = length / kFrames, turned = std::acos(std::clamp(glm::dot(camera_forward(now), camera_forward(last)), -1.0f, 1.0f));
@@ -212,9 +222,9 @@ void check_flight(const RayScene& scene, const std::filesystem::path& file, cons
         }
         last = now;
     }
-    log_info("a flight of {:.0f} s with {} keys: nothing closer than {:.2f} m, at most {:.2f} m/s and {:.0f} degrees/s", length, keys.size(), closest, fastest, turning);
+    log_info("a flight of {:.0f} s with {} keys: nothing closer than {:.2f} m (after {:.1f} s), at most {:.2f} m/s and {:.0f} degrees/s", length, keys.size(), closest, when, fastest, turning);
     if (closest < 0.15f) problem("the flight comes within {:.2f} m of something", closest);
-    if (fastest > 2.0f) problem("the flight reaches {:.2f} m/s", fastest);
+    if (fastest > limits.hurry) problem("the flight reaches {:.2f} m/s", fastest);
     if (turning > 45.0f) problem("the flight turns by {:.0f} degrees/s", turning);
 }
 

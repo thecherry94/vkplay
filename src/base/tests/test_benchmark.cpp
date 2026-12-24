@@ -24,6 +24,8 @@ int main()
 {
     Summary s = summarize({3.0, 1.0, 2.0});   // unsorted on purpose
     CHECK(s.count == 3 && same(s.median, 2.0) && same(s.min, 1.0) && same(s.max, 3.0));
+    CHECK(s.max_at == 0);
+    CHECK(summarize({2.0, 5.0, 1.0, 5.0}).max_at == 1);   // the first of two that are equally slow
     CHECK(same(s.p95, 3.0));
 
     s = summarize({4.0, 1.0, 3.0, 2.0});

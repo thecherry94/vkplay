@@ -37,10 +37,34 @@ add_executable(make_showcase make_showcase.cpp model_file.cpp mesh_builder.cpp s
 target_link_libraries(make_showcase PRIVATE vkplay_base stb)
 
 # assets/models/night_alley: "the umbrella mender's lane", our second scene.
-add_executable(make_night_alley night_alley/main.cpp night_alley/common.cpp night_alley/textures.cpp night_alley/street.cpp
+add_executable(make_night_alley night_alley/main.cpp night_alley/materials.cpp night_alley/common.cpp night_alley/textures.cpp night_alley/street.cpp
     night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp night_alley/walker.cpp night_alley/raincoat.cpp
     night_alley/person_walks.cpp night_alley/oilskin.cpp person.cpp cloth.cpp cloth_joints.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_night_alley PRIVATE vkplay_base stb ufbx)
+
+# assets/models/town: the quarter around that lane, out of its parts and new ones.
+add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/windows.cpp town/fronts.cpp town/signs.cpp town/roofs.cpp town/houses.cpp town/streets.cpp town/places.cpp
+    night_alley/common.cpp night_alley/materials.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(make_town PRIVATE vkplay_base stb)
+
+add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
+target_link_libraries(check_town PRIVATE vkplay_base)
+set(town ${CMAKE_SOURCE_DIR}/assets/models/town)
+file(MAKE_DIRECTORY ${TEST_OUT}/runs/town)
+add_test(NAME town_scene COMMAND check_town ${town}/town.gltf WORKING_DIRECTORY ${TEST_OUT}/runs/town)
+set_tests_properties(town_scene PROPERTIES TIMEOUT 300)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    foreach(damage texture lamp inside_out coplanar leak blocked twins flicker heavy)
+        add_test(NAME town_check_catches_${damage} COMMAND check_town ${town}/town.gltf --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/town)
+        set_tests_properties(town_check_catches_${damage} PROPERTIES TIMEOUT 300)
+    endforeach()
+endif()
+# The committed files are what the program writes, byte for byte, if GCC has compiled it; other compilers' differ in details.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_test(NAME town_is_what_is_written COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_town> -DLANE=${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf
+        -DTOWN=${town} -DOUT=${CMAKE_SOURCE_DIR}/assets/models/.town_again -P ${CMAKE_SOURCE_DIR}/tests/town_again.cmake)
+    set_tests_properties(town_is_what_is_written PROPERTIES TIMEOUT 120)
+endif()
 
 # What it needs for a person made by others: cloth, joints for it, and a reader for their files.
 add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)
