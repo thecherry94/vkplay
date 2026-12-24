@@ -240,8 +240,8 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 
 Twelve per cent is much. The shader's 24 steps miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing.
 
-**In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 1.1 to 2.4 steps
-of 255 apart, since four pixels of the GPU share their work and those of the processor do not (without that it was 0.2 and 0.6), and their mean light 0.01 %. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
+**In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.9 to 2.1 steps
+of 255 apart, since four pixels of the GPU share their work and those of the processor do not (without that it was 0.2 and 0.6), and their mean light less than 0.1 %. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
 beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
@@ -261,7 +261,7 @@ beside the model all pictures stay what they were, bit for bit.
 Whole frames of the same picture differ by up to 0.7 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
 the pass are flames. The sparks' way, with all its rays, takes less than 0.01 ms.
 
-**Does the picture follow the light?** Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
+**Does the picture follow the light?** (Measured at `quality=1`, before the embers became yellower.) Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
 left of its old light in the pictures after that was measured, in per cent:
 
 | Pictures after the switch | 1 | 2 | 3 | 5 | 10 | 20 |
@@ -285,12 +285,12 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 422 | a new spark goes on where the last one ended | 13 are elsewhere |
 | 423 | the fire stands still | flames 0.086 instead of 0.008 off |
 | 424 | flames are seen through walls | 0.018 off |
-| 425 | sparks are seen through walls | up to 52 steps of 255 in a block of pixels |
-| 426 | a mirror image is seen where there is no water | up to 21 steps |
+| 425 | sparks are seen through walls | up to 40 steps of 255 in a block of pixels |
+| 426 | a mirror image is seen where there is no water | up to 13 steps |
 | 427 | a spark is as bright however thin it is | 10 % too much light in the whole picture |
 | 428 | the wind blows indoors as well | the plume below a roof leans |
 | 429 | rain leans against the wind | drops 0.018 instead of 0.0006 off |
-| 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.5 % too little light in the room |
+| 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.4 % too little light in the room |
 | 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps of 255 off instead of 0.9 |
 | 433 | flames are shown without the film | hues down to 15 degrees: salmon |
 | 434 | flames do not know what the hour does to the exposure | at dusk another picture |

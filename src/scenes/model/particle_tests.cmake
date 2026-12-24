@@ -48,7 +48,7 @@ foreach(place room pond gust)
     endforeach()
     foreach(way ${fire_wrong_${place}})
         set(alike --at-most 1 --mean-within 0.01)
-        if(way STREQUAL "break_430")            # a flame shares its light with bounces that never find it: 0.5 % too little
+        if(way STREQUAL "break_430")            # a flame shares its light with bounces that never find it: 0.4 % too little
             set(alike --at-most 0.3 --mean-within 0.002)
         endif()
         add_test(NAME fire_cpu_${place}_is_not_${way} COMMAND compare_light ${TEST_OUT}/fire_cpu_${place}_${way}.pfm ${TEST_OUT}/fire_cpu_${place}_fire.pfm ${alike})
