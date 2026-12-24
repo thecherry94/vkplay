@@ -112,7 +112,7 @@ static void test_sheets()
             if (turn > 2) std::swap(t[0], t[1]);
         }
         const std::vector<PaneShape> shapes = pane_shapes(panes_of({triangles}));
-        const PaneSheets panes = pane_sheets(shapes, {});
+        const PaneSheets panes = pane_sheets(shapes, {}, {});
         CHECK(panes.count.x == (kind == 1 ? 2u : 1u));
         halves += kind != 0;
         for (uint32_t i = 0; i < panes.count.x; ++i) {
@@ -129,7 +129,7 @@ static void test_sheets()
         }
         // The mistake loses half of a parallelogram.
         if (kind == 0) {
-            const PaneSheets wrong = pane_sheets(shapes, {}, kBreakHalfSheets);
+            const PaneSheets wrong = pane_sheets(shapes, {}, {}, kBreakHalfSheets);
             int lost = 0;
             for (int i = 0; i < 50; ++i) lost += sheets_there(wrong, corner + number(0.01f, 0.99f) * u + number(0.01f, 0.99f) * v) == 0;
             CHECK(lost > 5);
@@ -142,24 +142,13 @@ static void test_sheets()
     const std::vector<PaneShape> two = pane_shapes(panes_of({square, square}, 1));
     GpuInstance there = {};
     there.world[0] = {0, 0, 2, 5}, there.world[1] = {0, 2, 0, 0}, there.world[2] = {-2, 0, 0, 0};       // turned, twice as large, 5 m to the right
-    PaneSheets panes = pane_sheets(two, std::span(&there, 1));
+    PaneSheets panes = pane_sheets(two, std::span(&there, 1), {});
     CHECK(panes.count.x == 2 && sheets_there(panes, {0.5f, 0.5f, 0}) == 1 && sheets_there(panes, {5, 1.8f, -1.8f}) == 1 && sheets_there(panes, {5, 1.8f, 0.2f}) == 0);
-    CHECK(sheets_there(pane_sheets(two, std::span(&there, 1), kBreakSheetsStay), {5, 1.8f, -1.8f}) == 0);
+    CHECK(sheets_there(pane_sheets(two, std::span(&there, 1), {}, kBreakSheetsStay), {5, 1.8f, -1.8f}) == 0);
     there.world[0] = {0, 0, 0, 5};
     there.world[2] = {0, 0, 0, 0};
-    CHECK(pane_sheets(two, std::span(&there, 1)).count.x == 1);
+    CHECK(pane_sheets(two, std::span(&there, 1), {}).count.x == 1);
 
-    // Too many: the largest are kept. Other things are none.
-    std::vector<std::vector<Triangle>> many;
-    for (int i = 0; i < 40; ++i) {
-        many.push_back(square);
-        for (Triangle& t : many.back()) {
-            for (glm::vec3& corner : t) corner = corner * (i % 2 ? 2.0f : 0.5f) + glm::vec3(0, 0, i);
-        }
-    }
-    panes = pane_sheets(pane_shapes(panes_of(many)), {});
-    CHECK(panes.count.x == kMaxPaneSheets);
-    for (uint32_t i = 0; i < panes.count.x; ++i) CHECK(glm::length(glm::vec3(panes.sheets[i].across)) < 0.6f);
     ModelData wall = panes_of({square});
     wall.materials[0].pane = 0;
     CHECK(pane_shapes(wall).empty());
@@ -170,7 +159,7 @@ static void test_sheets()
     painted.materials[0].tex_base_color = 0;
     const auto coordinate = [](glm::vec3 p) { return glm::vec2(0.3f + 2 * p.x - p.y, 0.1f - 0.5f * p.x + 3 * p.y); };
     for (ModelVertex& v : painted.vertices) v.u = coordinate(v.position).x, v.v = coordinate(v.position).y;
-    panes = pane_sheets(pane_shapes(painted), {});
+    panes = pane_sheets(pane_shapes(painted), {}, {});
     CHECK(panes.count.x == 1);
     for (int i = 0; i < 50; ++i) {
         const PaneSheet& s = panes.sheets[0];
@@ -179,6 +168,50 @@ static void test_sheets()
     }
     painted.vertices.back().u += 0.5f;
     CHECK(pane_shapes(painted).size() == 2);
+}
+
+// A street with a pane on either side every 3 m: far too many. Who walks along it
+// has the light of the closest right, and none changes before his eyes.
+static void test_choice()
+{
+    std::vector<std::vector<Triangle>> street;
+    for (int i = 0; i < 200; ++i) {
+        const glm::vec3 at = {i % 2 ? 2.5f : -2.5f, 1, 1.5f * float(i)}, up = {0, 1, 0}, along = {0, 0, i % 3 ? 1.0f : 2.0f};
+        street.push_back({{at, at + along, at + along + up}, {at, at + along + up, at + up}});
+    }
+    const std::vector<PaneShape> shapes = pane_shapes(panes_of(street));
+    CHECK(shapes.size() == 200);
+    // What each pane does to light, whichever place in the list it has.
+    const auto shares = [&](float z, uint32_t mistake) {
+        const PaneSheets panes = pane_sheets(shapes, {}, {0.4f, 1.6f, z}, mistake);
+        CHECK(panes.count.x == kMaxPaneSheets);
+        std::vector<float> all(shapes.size());
+        for (uint32_t i = 0; i < panes.count.x; ++i) {
+            CHECK(panes.share[i] >= 0 && panes.share[i] <= 1);
+            all[size_t(panes.sheets[i].picture.z)] = panes.share[i];        // in panes_of each has a material of its own
+        }
+        return all;
+    };
+    const auto largest_step = [&](uint32_t mistake) {
+        float largest = 0;
+        std::vector<float> before = shares(100, mistake);
+        for (float z = 100; z < 106; z += 0.02f) {                          // 1.2 m/s at 60 pictures per second
+            const std::vector<float> now = shares(z, mistake);
+            for (size_t i = 0; i < now.size(); ++i) {
+                largest = std::max(largest, std::abs(now[i] - before[i]));
+                if (std::abs(shapes[i].corner.z - z) < 5) CHECK(now[i] == 1);       // the ones beside him
+            }
+            before = now;
+        }
+        return largest;
+    };
+    const float smooth = largest_step(0), pops = largest_step(kBreakPanesPop);
+    std::printf("the share of a pane changes by at most %.3f from one picture to the next; if it came and went at once, by %.0f\n", smooth, pops);
+    CHECK(smooth < 0.05f && pops == 1);
+    // As many as there is room for: nothing to choose, wherever one stands.
+    const PaneSheets few = pane_sheets(std::span(shapes).first(kMaxPaneSheets), {}, {0, 0, 1e6f});
+    for (uint32_t i = 0; i < few.count.x; ++i) CHECK(few.share[i] == 1);
+    CHECK(few.count.x == kMaxPaneSheets);
 }
 
 int main()
@@ -222,6 +255,7 @@ int main()
     }
     CHECK(inside > 10000);
     test_sheets();
+    test_choice();
 
     // Only panes count, and only those that are shown.
     const CameraPose pose = {.position = {0, 0, 5}};

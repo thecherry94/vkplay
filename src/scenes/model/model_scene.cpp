@@ -1206,7 +1206,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
     add_motion(frame, data);
     if (panes_ && realtime()) {
         pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
-        pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, static_cast<uint32_t>(break_));
+        pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(break_));
     }
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);

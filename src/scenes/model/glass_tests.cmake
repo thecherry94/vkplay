@@ -14,8 +14,8 @@ set(glass_pose 0.3,1.25,2.7,6,-14)
 # here. Seen: 6.6 of 255 with the noise of 200 frames, 3 % too dark. Mistakes: 191
 # (all light passes) 10.8, 192 (no tint) 24.0, 193 (panes stop shadow rays) 21.1,
 # 195 (nothing is taken from behind) 23.0, 197 (later rays forget panes) 15.4,
-# 198 (light finds only half of each pane) 10.7.
-foreach(mistake 0 191 192 193 195 197 198)
+# 198 (light finds only half of each pane) 10.7, 363 (no pane does anything) 15.4.
+foreach(mistake 0 191 192 193 195 197 198 363)
     set(test glass_cpu_mean_${mistake})
     add_test(NAME ${test} COMMAND realtime_on_cpu ${glass_room} ${glass_pose} --size ${REFERENCE_SIZE} --frames 200 --exact 1
         --set rt_sum=1 --set rt_bounces=16 --set break=${mistake} --truth 1 --truth-file ${REFERENCE_PICTURES}/glass.pfm --at-most 8.5)

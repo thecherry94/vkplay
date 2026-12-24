@@ -161,7 +161,7 @@ public:
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
-        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, s.paths.mistake);
+        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, pose.position, s.paths.mistake);
         draw_gbuffer(pose, before, since_cut, s);
         ++drawn_;
         std::swap(mirror_place, past_mirror_place);
