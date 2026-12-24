@@ -76,6 +76,8 @@ pushing, `sudo dnf install gh && gh auth login`.
   removed once the cause is known. The same goes for a build that failed: it must succeed first.
   If it says that it cannot read the log: `sudo usermod -aG systemd-journal $USER`, and log
   in again.
+- **Heat.** If the card had to halve its clock during a run because something on it was too hot, `dev.sh` says so and lets
+  it rest for half a minute (`VKPLAY_REST`). Times measured in such a run are too long.
 - Without a card everything can be drawn on the processor: `VKPLAY_GPU=none scripts/dev.sh test`.
 
 ## If something does not work

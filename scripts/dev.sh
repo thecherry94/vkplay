@@ -170,6 +170,11 @@ in_container() {
 kernel_log() { journalctl --dmesg --boot --quiet --no-pager 2> /dev/null | grep . || dmesg 2> /dev/null; }
 faults() { kernel_log | grep -E 'NVRM: Xid|NVRM: .*fallen off|amdgpu.*(timeout|GPU reset)|GPU HANG' || true; }
 
+# How long the card has halved its clock since the computer was started, because something on it was too hot
+# (microseconds). On the RTX 3080 that happens while the chip itself has a harmless 73 degrees: its memory gets
+# hotter, and Linux is not told how hot.
+heat() { nvidia-smi --query-gpu=clocks_event_reasons_counters.hw_thermal_slowdown --format=csv,noheader,nounits 2> /dev/null | grep -xE '[0-9]+' | head -n 1 || true; }
+
 # First come, first served. With the lock alone, a dozen programs waited, each
 # gave up after ten minutes and began anew behind the others, some for an hour.
 # A ticket is an empty file, named after the time and the process that waits.
@@ -216,11 +221,12 @@ on_card() {
     fi
     rm -f "$ticket"
     may_draw "$@"       # once more: waiting may have taken half an hour
-    local before code=0
+    local before hot code=0
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
     before=$(faults | wc -l)
     # The lock of a run that was killed is free, but its container may still be drawing.
+    hot=$(heat)
     name=vkplay-on-the-card
     [ -z "$("$engine" ps --quiet --filter "name=^$name\$")" ] ||
         fail "a run that was killed still has the graphics card. End it: $engine stop $name"
@@ -235,6 +241,12 @@ on_card() {
     in_container "$@" || code=$?
     kill "$watcher" 2> /dev/null || true
     name=
+    local hotter
+    hotter=$(heat)
+    if [ "${hotter:-0}" -gt "${hot:-0}" ]; then      # whoever is next in line waits as well: the card is still ours
+        say "dev.sh: the card was too hot for a moment and has slowed itself down; it rests for ${VKPLAY_REST:-30} s (times of this run may be too long)"
+        sleep "${VKPLAY_REST:-30}" 9>&-
+    fi
     if [ "$(faults | wc -l)" -gt "$before" ]; then
         mkdir -p "$built"
         faults | tail -n "+$((before + 1))" | tee "$fault_note" >&2

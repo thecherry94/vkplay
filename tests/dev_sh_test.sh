@@ -22,6 +22,7 @@ case "\$*" in
     stop*) echo "STOPPED \$*" >> "$work/stopped.log" ;;
     run*) echo "RUN \$*"
         [ -e /proc/self/fd/9 ] && echo "HOLDS THE LOCK"
+        [ -n "\${HEATS:-}" ] && echo 2000 > "$work/heat"
         [ -n "\${TURN:-}" ] && echo "\$TURN" >> "$work/turns.log" && sleep 2
         case "\$*" in *show.sh*) [ -n "\${STUMBLES:-}" ] && echo "kernel: NVRM: Xid (PCI:0000:01:00): 109, pid=7" >> "$work/kernel.log" && sleep \${GOES_ON:-0} ;; esac
         exit 0 ;;
@@ -30,6 +31,8 @@ STUB
 done
 printf '#!/bin/sh\n[ "$1" = -n ] && echo home || echo "Linux 6.18.0"\n' > "$work/bin/uname"
 printf '#!/bin/sh\ncat "%s"\n' "$work/kernel.log" > "$work/bin/journalctl"
+echo 1000 > "$work/heat"
+printf '#!/bin/sh\ncat "%s"\n' "$work/heat" > "$work/bin/nvidia-smi"
 echo "kernel: NVRM: Xid (PCI:0000:01:00): 13, an old one" > "$work/kernel.log"
 chmod +x "$work"/bin/*
 python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$work/run/wayland-0"
@@ -74,6 +77,10 @@ expect "old docker with the runtime" "--runtime=nvidia" "graphics,display,comput
 expect "check" "595.58.03" "Wayland" "--list-gpus" -- VKPLAY_ENGINE=podman $wayland "$dev" check
 expect "the CPU on request" "lvp_icd" "!nvidia.com" "xvfb-run" -- VKPLAY_ENGINE=podman VKPLAY_GPU=none "$dev" test
 
+expect "a card that got too hot rests" "rests for 0.1 s" -- VKPLAY_ENGINE=podman HEATS=1 VKPLAY_REST=0.1 $wayland "$dev" gpu true
+expect "and the next one is not blamed for it" "RUN" "!rests" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
+echo "Unable to determine the device handle" > "$work/heat"
+expect "a card that does not tell" "RUN" "!rests" "!integer" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
 expect "a run without a fault" "!FAULT" "!an old one" "!waiting" "!HOLDS" -- VKPLAY_ENGINE=podman $wayland "$dev" show
 expect "a run after which the driver complains" "FAULT" "Xid (PCI:0000:01:00): 109" "!an old one" \
     -- VKPLAY_ENGINE=podman STUMBLES=1 $wayland "$dev" show
