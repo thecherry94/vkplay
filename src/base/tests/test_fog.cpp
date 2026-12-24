@@ -515,6 +515,12 @@ void bounds()
         expect(s.density >= 0 && s.density <= 10 && s.height >= 0.1f && s.height <= 1e5f && std::abs(s.forward) <= 0.9f && s.frames == 1 && s.passes == kMaxFogPasses,
                text("settings of %g come within bounds", double(x)));
     }
+    // Where the fog asks regions for its lamps, their light is blurred once more.
+    const auto passes = [](uint32_t by_region, uint32_t candidates, uint32_t asked, uint32_t mistake = 0) {
+        return fog_passes(fog_settings_checked({.passes = asked, .mistake = mistake}), LightListRef{.candidates = candidates, .by_region = by_region});
+    };
+    expect(passes(1, 8, 3) == 3 && passes(2, 8, 3) == 4 && passes(2, 8, 3, kBreakFogAsInALane) == 3, "among very many lamps the blur has one more pass");
+    expect(passes(2, 0, 3) == 3 && passes(2, 8, 0) == 0 && passes(2, 8, kMaxFogPasses) == kMaxFogPasses, "but not without lamps, nor where nobody wants a blur");
     for (const VkExtent2D e : {VkExtent2D{1, 1}, {960, 540}, {1921, 1081}, {7680, 4320}, {16384, 16384}}) {
         for (const bool lamps : {false, true}) {
         const VkExtent2D fog = fog_size(e);

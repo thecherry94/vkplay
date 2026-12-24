@@ -43,6 +43,12 @@ FogSettings fog_settings_checked(FogSettings s)
     return s;
 }
 
+uint32_t fog_passes(const FogSettings& s, const LightListRef& lights)
+{
+    const bool puffs = lights.by_region > 1 && lights.candidates > 0 && s.passes > 0 && s.mistake != kBreakFogAsInALane;
+    return std::min(s.passes + (puffs ? 1 : 0), kMaxFogPasses);
+}
+
 VkExtent2D fog_size(VkExtent2D picture) { return {(picture.width + 1) / 2, (picture.height + 1) / 2}; }
 
 std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps)
@@ -199,6 +205,7 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
     fog.fresh = false;
     fog.traced = true;
     fog.past = {view, air_lit(s, light, scene)};
+    fog.passes = fog_passes(s, data.lights);
 
     const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
@@ -225,7 +232,7 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
 // book-end: trace
 
 // book-begin: draw
-void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const FogSettings& settings)
+void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr)
 {
     if (!std::exchange(fog.traced, false)) return;
     const uint32_t now = fog.newest, past = 1 - now;
@@ -239,7 +246,7 @@ void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, c
              {{kFound, &fog.found[now]}, {kPastFound, &fog.found[past]}, {kPastMean, &fog.mean[past]}, {kTo, &fog.mean[now], true}});
     compute_barrier(cmd);
     const GpuImage* found = &fog.mean[now];
-    for (uint32_t i = 0; i < fog_settings_checked(settings).passes; ++i) {
+    for (uint32_t i = 0; i < fog.passes; ++i) {
         fog_pass(fog, cmd, fog.blur, size, everything, 1 << i, {{kFrom, found}, {kTo, &fog.blurred[i % 2], true}});
         compute_barrier(cmd);
         found = &fog.blurred[i % 2];
