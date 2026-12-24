@@ -37,6 +37,8 @@ struct PersonLine {
     float speed = 1;
     float tall = 1;                    // tall <times>
     float begins = 0;                  // begins <seconds>: so far into the round when the clock starts
+    float takes = 0;                   // takes <seconds>: the whole round, everything a little faster or slower for it. If the rounds of two
+                                       //   people have a common multiple, whoever has not met by then never will. 0: as long as it takes
     std::string carries, held;         // carries <thing of the cast> <joint> <movement whose arm holds it>
     std::string hand;
     glm::vec3 tint = glm::vec3(1);     // tint r g b: the clothes' colour times this
@@ -85,7 +87,8 @@ struct Leg {
 struct Skeleton {
     std::string name;                  // of its first joint
     uint32_t first = 0, count = 0;     // joints: nodes of People::moves, parents first
-    std::vector<NodePose> rest;        // per joint
+    std::vector<NodePose> rest;        // per joint, in the pose the skeleton was made in
+    std::vector<glm::vec3> places;     // where that puts it
     std::vector<Leg> legs;
     std::vector<std::pair<std::string, Movement>> movements;
     const Movement* movement(std::string_view name) const;

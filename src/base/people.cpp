@@ -108,6 +108,7 @@ bool parse_line(std::string_view rest, PeopleLines& out)
     if (kind == "turns" && v.size() == 1) p.acts.push_back({.kind = ActLine::Kind::Turns, .yaw = v[0]});
     else if (kind == "tall" && v.size() == 1 && v[0] >= 0.1f && v[0] <= 10) p.tall = v[0];
     else if (kind == "begins" && v.size() == 1 && v[0] >= 0) p.begins = v[0];
+    else if (kind == "takes" && v.size() == 1 && v[0] >= 1 && v[0] <= 3600) p.takes = v[0];
     else if (kind == "tint" && v.size() == 3 && std::min({v[0], v[1], v[2]}) >= 0 && std::max({v[0], v[1], v[2]}) <= 10) p.tint = {v[0], v[1], v[2]};
     else if (kind == "from" && v.size() == 4) p.from = {v[0], v[1], v[2]}, p.yaw = v[3];
     else return false;
@@ -301,6 +302,7 @@ std::string skeletons_find(People& people)
             if (leg.thigh == 0) return "a leg hangs on nothing";
             s.legs.push_back(leg);
         }
+        for (uint32_t j = 0; j < s.count; ++j) s.places.push_back(placed(people, s, s.rest, j).at);
         if (!s.legs.empty()) people.skeletons.push_back(std::move(s));
     }
     if (people.skeletons.empty()) return "nobody in it has feet";
@@ -531,7 +533,9 @@ struct Planner {
 
     void along(const std::vector<vec3>& points, bool closed, std::vector<const Movement*> all, const Movement* stride, const Movement* stop)
     {
-        out.ways.push_back(way_through(points, closed, 0.45f));
+        // Whoever is faster takes a wider bend.
+        const float metres_a_second = glm::length(stride->end.at - stride->begin.at) * out.tall * line.speed / stride->length;
+        out.ways.push_back(way_through(points, closed, 0.5f + 0.35f * metres_a_second));
         const Way& way = out.ways.back();
         // How far the hips get, in a street that is straight.
         const auto metres = [&](const std::vector<const Movement*>& of_these) {
@@ -734,6 +738,12 @@ std::string Planner::plan()
     if (problem.empty()) problem = fits();
     if (!problem.empty()) return problem;
     out.length = end();
+    if (line.takes > 0) {
+        const double haste = out.length / static_cast<double>(line.takes);
+        if (!(haste > 0.75 && haste < 1.35)) return std::format("the round takes {:.0f} s, which is too far from {:.0f}", out.length, line.takes);
+        for (Stretch& stretch : out.stretches) stretch.begin /= haste, stretch.speed *= static_cast<float>(haste);
+        out.length = static_cast<double>(line.takes);
+    }
     prints();
     return problem;
 }
@@ -768,6 +778,24 @@ void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above,
 }
 // book-end: reach
 
+// How high the ground is under the hips, and how much the body leans back for it, in radians. On two legs one keeps upright, and close
+// to the lower foot, or it could not reach the ground. On four the front goes up a kerb first.
+std::pair<float, float> under(const Skeleton& s, const std::vector<float>& grounds)
+{
+    float lowest = 1e9f, front = 0, back = 0, front_at = 0, back_at = 0, fronts = 0;
+    const auto count = static_cast<float>(grounds.size());
+    for (const float g : grounds) lowest = std::min(lowest, g);
+    for (size_t i = 0; i < grounds.size(); ++i) {
+        const bool is_front = s.places[s.legs[i].foot].z < s.places[0].z;
+        (is_front ? front : back) += grounds[i], (is_front ? front_at : back_at) += s.places[s.legs[i].foot].z;
+        fronts += is_front;
+    }
+    if (count <= 2 || fronts == 0 || fronts == count) return {0.3f * (front + back) / count + 0.7f * lowest, 0.0f};
+    front /= fronts, front_at /= fronts, back /= count - fronts, back_at /= count - fronts;
+    const float slope = (front - back) / (back_at - front_at);
+    return {back + slope * (back_at - s.places[0].z), std::atan(slope)};
+}
+
 }   // namespace
 
 void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
@@ -798,7 +826,7 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         quat sole;
     };
     std::vector<Goal> goals;
-    float sum = 0, lowest = 1e9f;
+    std::vector<float> grounds;        // under each foot
     for (size_t leg = 0; leg < s.legs.size(); ++leg) {
         const std::vector<Print>& prints = p.prints[leg];
         const uint32_t own = stretch.prints[leg];
@@ -811,7 +839,7 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
         const Footing a = from.place * sized(seen(i), p.tall).inverse();
         if (t <= from.to || p.mistake == kBreakNoPrints) {
             goals.push_back({laid(a), about_up(a.yaw) * foot.turn});
-            sum += a.at.y, lowest = std::min(lowest, a.at.y);
+            grounds.push_back(a.at.y);
         } else {
             const Footing b = to.place * sized(seen(i + 1), p.tall).inverse();
             const float way = static_cast<float>((t - from.to) / std::max(to.from - from.to, 1e-6)), share = smooth(way);
@@ -820,15 +848,14 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
             const float step = b.at.y - a.at.y, height = a.at.y + step * smooth(step > 0 ? way * 1.7f : (way - 0.4f) * 1.7f);
             ankle.y = height + foot.at.y * p.tall;
             goals.push_back({ankle, about_up(a.yaw + turned(b.yaw - a.yaw) * share) * foot.turn});
-            const float ground = a.at.y + step * share;
-            sum += ground, lowest = std::min(lowest, ground);
+            grounds.push_back(a.at.y + step * share);
         }
     }
-    const float ground = 0.3f * sum / static_cast<float>(s.legs.size()) + 0.7f * lowest;
     // book-end: feet
 
+    const auto [ground, lean] = under(s, grounds);
     pose[0].translation = at(pose[0].translation * p.tall) + vec3(0, ground, 0);
-    pose[0].rotation = about_up(at.yaw) * pose[0].rotation;
+    pose[0].rotation = about_up(at.yaw) * glm::angleAxis(lean, vec3(1, 0, 0)) * pose[0].rotation;
     if (p.mistake != kBreakNoPrints) {
         for (size_t leg = 0; leg < s.legs.size(); ++leg) {
             const Leg& l = s.legs[leg];

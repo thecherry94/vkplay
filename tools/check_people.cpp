@@ -55,7 +55,6 @@ int main(int argc, char** argv)
     const People& people = *model.animation.people;
     std::vector<NodePose> poses;
     std::vector<glm::mat4> worlds;
-    double slowest = 0;
     for (size_t n = 0; n < people.persons.size(); ++n) {
         const Person& p = people.persons[n];
         const Skeleton& s = people.skeletons[p.skeleton];
@@ -79,7 +78,7 @@ int main(int argc, char** argv)
         // A foot that rolls from heel to toes always has one point that rests. The way that this point covers while the foot stands
         // is how far it slides.
         float most = 0, turning = 0, deepest = 1, highest = -1, longer = 0;
-        double at_time = 0;
+        double at_time = 0, longer_at = 0;
         const double end = std::min(set["seconds"], p.length + 1);
         std::vector<std::vector<vec3>> before(s.legs.size());
         std::vector<float> slid(s.legs.size(), 0);
@@ -102,7 +101,9 @@ int main(int argc, char** argv)
                     lowest = std::min(lowest, corners.back().y);
                 }
                 const bool stands = now >= prints[k].from + 0.02 && now <= prints[k].to - 0.02;
-                if (print[leg] != k) slid[leg] = 0, print[leg] = k, before[leg].clear();
+                // Somebody who stands for minutes is looked at anew every second and a half.
+                const auto part = static_cast<size_t>((now - prints[k].from) / 1.5);
+                if (print[leg] != 1000 * k + part) slid[leg] = 0, print[leg] = 1000 * k + part;
                 if (stands) {
                     if (!before[leg].empty()) {
                         float least = 1e9f;
@@ -123,16 +124,51 @@ int main(int argc, char** argv)
                 }
                 const glm::mat4 &thigh = worlds[p.first_node + s.legs[leg].thigh], &shin = worlds[p.first_node + s.legs[leg].shin];
                 const float bone = glm::distance(vec3(thigh[3]), vec3(shin[3])) / p.tall, made = glm::length(s.rest[s.legs[leg].shin].translation);
-                longer = std::max(longer, bone / made - 1);
+                if (bone / made - 1 > longer) longer = bone / made - 1, longer_at = now;
             }
         }
         // book-end: slides
-        slowest = std::max(slowest, p.length);
         char text[300];
-        std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
-                      1000.0 * deepest, 1000.0 * highest, 100.0 * longer);
+        std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer (after %.1f s)", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
+                      1000.0 * deepest, 1000.0 * highest, 100.0 * longer, longer_at);
         expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.17f : 0.06f), text);
     }
+    // book-begin: collisions
+    // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps others away from it. Five times a second.
+    constexpr double kLookAgain = 0.2;
+    constexpr float kThick = 0.22f, kApart = 0.50f, kUmbrellas = 0.95f;
+    const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
+    std::map<std::string, int> bumps;
+    std::vector<vec3> at(people.persons.size());
+    for (double t = 0; t < set["seconds"]; t += kLookAgain) {
+        animation_worlds(model.animation, t, poses, worlds);
+        for (size_t n = 0; n < at.size(); ++n) {
+            const Person& p = people.persons[n];
+            const bool small = people.skeletons[p.skeleton].legs.size() > 2;
+            at[n] = worlds[p.first_node][3];
+            char text[200];
+            for (const float height : {0.35f, 0.0f, 0.55f}) {      // above the hips: chest, hips, head
+                if (small && height != 0) continue;
+                for (int k = 0; k < 8; ++k) {
+                    const float angle = static_cast<float>(k) * 0.785398f;
+                    const vec3 out(std::cos(angle), 0, std::sin(angle));
+                    const RayHit hit = ray_nearest(still, at[n] + vec3(0, height, 0), out, 0, small ? 0.08f : height > 0.5f ? 0.13f : kThick);
+                    if (!hit.found) continue;
+                    std::snprintf(text, sizeof text, "%s walks into something", p.name.c_str());
+                    if (bumps[text]++ == 0) std::printf("%s after %.1f s at %.2f %.2f %.2f\n", text, t, at[n].x, at[n].y + height, at[n].z);
+                }
+            }
+            for (size_t other = 0; other < n; ++other) {
+                const vec3 way = (at[n] - at[other]) * vec3(1, 0, 1);
+                const float apart = p.held != kNoNode && people.persons[other].held != kNoNode ? kUmbrellas : small || people.skeletons[people.persons[other].skeleton].legs.size() > 2 ? 0.35f : kApart;
+                if (glm::length(way) >= apart) continue;
+                std::snprintf(text, sizeof text, "%s and %s meet", people.persons[other].name.c_str(), p.name.c_str());
+                if (bumps[text]++ == 0) std::printf("%s after %.1f s at %.2f %.2f, %.2f m apart\n", text, t, at[n].x, at[n].z, glm::length(way));
+            }
+        }
+    }
+    for (const auto& [what, often] : bumps) expect(false, what + ", " + std::to_string(often) + " times");
+    // book-end: collisions
     std::printf("%d wrong\n", g_wrong);
     return g_wrong ? 1 : 0;
 }
