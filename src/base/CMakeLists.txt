@@ -91,7 +91,8 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_TEXTURE_CACHE="${VKPLAY_TEXTURE_CACHE}")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf mikktspace bc7enc dlss_sdk)
+    PRIVATE stb cgltf mikktspace bc7enc vkplay_blocks dlss_sdk)
+add_subdirectory(blocks)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)

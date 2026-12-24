@@ -1,6 +1,7 @@
 #include "base/compact_triangles.h"
 
 #include "base/log.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <bit>
@@ -98,9 +99,10 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
         out = {};
         return false;
     }
-    out.triangles.reserve(static_cast<size_t>(count));
-    for (size_t n = 0; n < data.instances.size(); ++n) {
-        if (!writes[n]) continue;
+    out.triangles.resize(static_cast<size_t>(count));
+    // Each object knows where its own begin, so the cores can share the work.
+    share_work(static_cast<uint32_t>(data.instances.size()), work_threads(), [&](uint32_t n) {
+        if (!writes[n]) return;
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
         const uint32_t kind = n >= data.instances.size() - data.skinned.size() ? 2u : in_the_world(n) ? 0u : 1u;
@@ -128,7 +130,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
             const glm::vec2 a = uv[1] - uv[0], b = uv[2] - uv[0];
             const float area = glm::length(glm::cross(edge1, edge2)), uv_area = std::abs(a.x * b.y - a.y * b.x);
             const float density = area > 0.0f && uv_area > 0.0f ? 0.5f * std::log2(uv_area / area) : kNoDensity;
-            out.triangles.push_back({
+            out.triangles[out.first[n] + i / 3] = {
                 .uv01 = {std::bit_cast<uint32_t>(uv[0].x), std::bit_cast<uint32_t>(uv[0].y), std::bit_cast<uint32_t>(uv[1].x),
                          std::bit_cast<uint32_t>(uv[1].y)},
                 .uv2_density_material = bits({uv[2], std::isfinite(density) ? density : kNoDensity}, p.material),
@@ -136,9 +138,9 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
                 .edge1_n1 = bits(edge1, normals[1]),
                 .edge2_n2 = bits(edge2, normals[2]),
                 .tangents = {tangents[0], tangents[1], tangents[2], kind},
-            });
+            };
         }
-    }
+    });
     return true;
 }
 // book-end: compact

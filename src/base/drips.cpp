@@ -90,7 +90,7 @@ Flow run_off(const RainMap& map)
 
 // ---- Where exactly the edge is -------------------------------------------------------
 
-using Triangle = std::array<glm::vec3, 3>;
+using Triangle = RainTriangle;
 
 // What lies above each other at one place: heights, from the top down, and whether they face up.
 struct Surface {
@@ -166,8 +166,74 @@ struct Place {
     float area;
     glm::vec2 out;                          // away from the roof
     std::vector<Triangle> triangles;        // of everything around
-    const Triangle* last = nullptr;         // the one it got last
 };
+
+glm::vec2 middle(const RainMap& map, size_t square)
+{
+    return map.corner + (glm::vec2(square % map.size.x, square / map.size.x) + 0.5f) / map.per_metre;
+}
+
+// book-begin: find-triangles
+// The map only knows to a square where the edge is. The triangles around know it exactly.
+// Each place gets those that come closer to the middle of its square than anybody will
+// look: 10 cm outwards, or 5 cm back. In the order of the model, whoever finds them.
+void find_triangles(const ModelData& data, const RainMap& map, std::vector<Place>& places)
+{
+    constexpr float kLooks = 0.12f;
+    const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
+    const auto square_of = [&](float at, float corner, int count) { return std::clamp(static_cast<int>(std::floor((at - corner) * map.per_metre)), 0, count - 1); };
+    struct Area {
+        glm::vec2 least, most;
+        glm::ivec2 first, last;         // squares
+    };
+    const auto area_of = [&](glm::vec2 least, glm::vec2 most) {
+        return Area{least, most, {square_of(least.x, map.corner.x, wide), square_of(least.y, map.corner.y, high)}, {square_of(most.x, map.corner.x, wide), square_of(most.y, map.corner.y, high)}};
+    };
+    const auto each_square = [&](glm::ivec2 first, glm::ivec2 last, const auto& ask) {
+        for (int z = first.y; z <= last.y; ++z) {
+            for (int x = first.x; x <= last.x; ++x) ask(static_cast<size_t>(z) * map.size.x + x, glm::ivec2(x, z));
+        }
+    };
+    // Which places ask about each square: their numbers one behind the other, and where those of each square begin.
+    std::vector<Area> looks(places.size());
+    std::vector<uint32_t> begins(map.squares.size() + 1), asks;
+    for (size_t i = 0; i < places.size(); ++i) {
+        const glm::vec2 at = middle(map, places[i].square);
+        looks[i] = area_of(at - kLooks, at + kLooks);
+        each_square(looks[i].first, looks[i].last, [&](size_t square, glm::ivec2) { ++begins[square + 1]; });
+    }
+    for (size_t i = 1; i < begins.size(); ++i) begins[i] += begins[i - 1];
+    asks.resize(begins.back());
+    std::vector<uint32_t> next(begins.begin(), begins.end() - 1);
+    for (uint32_t i = 0; i < places.size(); ++i) each_square(looks[i].first, looks[i].last, [&](size_t square, glm::ivec2) { asks[next[square]++] = i; });
+
+    struct Found {
+        uint32_t place;
+        Triangle triangle;
+    };
+    const RainTriangles triangles(data);
+    std::vector<std::vector<Found>> found(triangles.objects());
+    share_work(triangles.objects(), work_threads(), [&](uint32_t object) {
+        triangles.of(object, [&](const Triangle& t) {
+            const auto [least_x, most_x] = std::minmax({t[0].x, t[1].x, t[2].x});
+            const auto [least_z, most_z] = std::minmax({t[0].z, t[1].z, t[2].z});
+            const Area own = area_of({least_x, least_z}, {most_x, most_z});
+            each_square(own.first, own.last, [&](size_t square, glm::ivec2 at) {
+                for (uint32_t i = begins[square]; i < begins[square + 1]; ++i) {
+                    const Area& look = looks[asks[i]];
+                    // Both may share several squares. The first of them counts.
+                    if (at != glm::max(own.first, look.first)) continue;
+                    if (glm::any(glm::greaterThan(own.least, look.most)) || glm::any(glm::lessThan(own.most, look.least))) continue;
+                    found[object].push_back({asks[i], t});
+                }
+            });
+        });
+    });
+    for (const std::vector<Found>& of_object : found) {
+        for (const Found& f : of_object) places[f.place].triangles.push_back(f.triangle);
+    }
+}
+// book-end: find-triangles
 
 }   // namespace
 
@@ -177,7 +243,6 @@ std::vector<Drip> drips_find(const ModelData& data, const RainMap& map, uint32_t
     std::vector<Drip> drips;
     if (map.squares.empty()) return drips;
     const int wide = static_cast<int>(map.size.x);
-    const auto middle = [&](size_t square) { return map.corner + (glm::vec2(square % map.size.x, square / map.size.x) + 0.5f) / map.per_metre; };
     const Flow flow = run_off(map);
 
     // The squares of an edge that get the most water keep it, and draw in what
@@ -212,35 +277,12 @@ std::vector<Drip> drips_find(const ModelData& data, const RainMap& map, uint32_t
         if (glm::dot(out, out) > 0) places.push_back({.square = square, .area = area, .out = glm::normalize(out), .triangles = {}});
     }
 
-    // The map only knows where the edge is to 5 cm. The triangles around know it exactly.
-    // Each place gets all that touch the 5 x 5 squares around it.
-    std::vector<std::vector<uint32_t>> wanted(map.squares.size());
-    for (uint32_t i = 0; i < places.size(); ++i) {
-        const int x = static_cast<int>(places[i].square) % wide, z = static_cast<int>(places[i].square) / wide;
-        for (int k = 0; k < 25; ++k) {
-            const int at_x = x + k % 5 - 2, at_z = z + k / 5 - 2;
-            if (at_x >= 0 && at_z >= 0 && at_x < wide && at_z < static_cast<int>(map.size.y)) wanted[static_cast<size_t>(at_z) * map.size.x + at_x].push_back(i);
-        }
-    }
-    for (const Triangle& t : rain_triangles(data)) {
-        const auto [least_x, most_x] = std::minmax({t[0].x, t[1].x, t[2].x});
-        const auto [least_z, most_z] = std::minmax({t[0].z, t[1].z, t[2].z});
-        const auto square = [&](float at, float corner, uint32_t count) { return std::clamp(static_cast<int>(std::floor((at - corner) * map.per_metre)), 0, static_cast<int>(count) - 1); };
-        for (int z = square(least_z, map.corner.y, map.size.y); z <= square(most_z, map.corner.y, map.size.y); ++z) {
-            for (int x = square(least_x, map.corner.x, map.size.x); x <= square(most_x, map.corner.x, map.size.x); ++x) {
-                for (const uint32_t place : wanted[static_cast<size_t>(z) * map.size.x + x]) {
-                    if (places[place].last == &t) continue;     // it has this one already
-                    places[place].last = &t;
-                    places[place].triangles.push_back(t);
-                }
-            }
-        }
-    }
+    find_triangles(data, map, places);
     std::vector<std::optional<Drip>> found(places.size());
     share_work(static_cast<uint32_t>(places.size()), work_threads(), [&](uint32_t number) {
         const Place& place = places[number];
         const float roof = map.squares[place.square].height, step = 0.004f;
-        glm::vec2 edge = middle(place.square);
+        glm::vec2 edge = middle(map, place.square);
         std::vector<Surface> there = surfaces_at(place.triangles, edge);
         for (int i = 1; i < 26; ++i) {              // up to 10 cm outwards
             const glm::vec2 further = edge + step * place.out;

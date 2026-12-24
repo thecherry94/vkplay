@@ -1,5 +1,6 @@
 #include "base/texture_bake.h"
 
+#include "base/blocks/bc4.h"
 #include "base/share_work.h"
 
 #include <bc7decomp.h>
@@ -214,9 +215,15 @@ void encode(TextureFormat format, const std::vector<uint8_t>& rgba, const Textur
                 std::memcpy(texels[i], &rgba[(size_t{y} * level.width + x) * 4], 4);
             }
             uint8_t* block = out + (size_t{row} * columns + column) * bytes;
-            if (format == TextureFormat::Bc7) bc7enc_compress_block(block, texels, &params);
-            else if (format == TextureFormat::Bc5) rgbcx::encode_bc5_hq(block, texels[0]);
-            else rgbcx::encode_bc4_hq(block, texels[0]);
+            if (format == TextureFormat::Bc7) {
+                bc7enc_compress_block(block, texels, &params);
+                continue;
+            }
+            for (uint32_t channel = 0; channel < (format == TextureFormat::Bc5 ? 2u : 1u); ++channel) {
+                uint8_t numbers[16];
+                for (uint32_t i = 0; i < 16; ++i) numbers[i] = texels[i][channel];
+                bc4_encode(numbers, block + channel * 8);
+            }
         }
     });
 }
