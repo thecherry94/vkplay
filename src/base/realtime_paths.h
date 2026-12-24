@@ -13,6 +13,7 @@
 #include "base/pathtracer.h"   // PathScene, PathLight, PathFrame
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -179,9 +180,11 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
 // bound, not used. frame: counts up; restarts after a cut. The last paths may still be on their
 // way when it returns: others can send rays beside them, and before anybody reads `signals` belongs a compute_barrier.
+// first: records work that has few threads, each of which takes long, and that nobody reads in this frame. It
+// starts just before the paths, so that they fill the card while it waits for memory.
 void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
-                         uint32_t frame, const RealtimeSettings& settings);
+                         uint32_t frame, const RealtimeSettings& settings, const std::function<void()>& first = {});
 
 // The light that realtime_compose uses: the signals as they are, or what a
 // filter made of them. history: frames in alpha, for debug view 15.

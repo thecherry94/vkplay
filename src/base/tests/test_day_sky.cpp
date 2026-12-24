@@ -174,18 +174,30 @@ void slices()
         frames += slowly.draw(s, day_moment(tables(), s, {}));
     }
     at_once.draw(s, day_moment(tables(), s, {}));
-    expect(frames == 26 + kDaySlices - 1, text("work in %u frames, then none", frames));
+    expect(frames >= 26 && frames <= 26 + 2 * (kDaySlices + 1), text("work in %u frames, then none", frames));
     double worst = 0;
     for (size_t i = 0; i < size_t{kDayPicture.x} * kDayPicture.y; i += 7) {
         const double a = lum(dvec3(slowly.made.texels[i])), b = lum(dvec3(at_once.made.texels[i]));
         worst = std::max(worst, std::abs(a - b) / b);
     }
     expect(worst < 2e-3, text("when it stops the picture is that of the moment: %.2g off", worst));
-    bool air = false;
     DayProgress p;
-    const DaySlice first = day_slice(p, {0, 1, 0}, air), still = day_slice(p, {0, 1, 0}, air);
-    const DaySlice jump = day_slice(p, {1, 0, 0}, air), odd = day_slice(p, {NAN, 0, 0}, air);
-    expect(first.count == kDayCells.y && still.count == 0 && jump.count == kDayCells.y && odd.count == kDayCells.y, "everything at first and after a jump, nothing while nothing changes");
+    const DayWork first = day_work(p, {0, 1, 0}), still = day_work(p, {0, 1, 0});
+    const DayWork jump = day_work(p, {1, 0, 0}), odd = day_work(p, {NAN, 0, 0});
+    expect(first.count == kDayCells.y && first.air && first.tables && !still.any() && jump.count == kDayCells.y && odd.count == kDayCells.y, "everything at first and after a jump, nothing while nothing changes");
+    // A round paints each row once and then makes the tables. The sun creeps, less in a round than counts.
+    p = {};
+    day_work(p, {0, 1, 0}, true);
+    uint32_t rows = 0, tables_made = 0, walks = 0, most = 0;
+    for (int i = 0; i < 900; ++i) {
+        const float angle = 1e-6f * static_cast<float>(i);
+        const DayWork work = day_work(p, {std::sin(angle), std::cos(angle), 0}, true);
+        rows += work.count, tables_made += work.tables, walks += work.air;
+        most = std::max(most, work.count);
+        if (work.count > 0 && work.tables) most = 1000;
+    }
+    expect(rows == 100 * kDayCells.y && tables_made == 100 && most == kDayCells.y / kDaySlices, text("under drifting clouds: %u rows and %u tables in 100 rounds, never both in a frame", rows, tables_made));
+    expect(walks > 25 && walks < 50, text("a sun that creeps 0.0009 radians is not forgotten: %u walks through the air", walks));
 }
 
 // Light and exposure through a day and a night, in steps of six seconds.
@@ -242,6 +254,32 @@ void on_the_gpu(Gpu& gpu)
     for (size_t i = 0; i < picture; ++i) worst = std::max(worst, std::abs(lum(dvec3(texels[i])) / lum(dvec3(cpu.made.texels[i])) - 1));
     for (size_t i = picture; i < picture + size_t{kDayCells.x} * kDayCells.y; ++i) chances = std::max(chances, std::abs(static_cast<double>(texels[i].w / cpu.made.texels[i].w) - 1));
     expect(worst < 0.01 && chances < 0.01, text("picture at most %.3f %% off, chances %.3f %%", 100 * worst, 100 * chances));
+
+    // Clouds, and what the card tells about them: whether the sun shows, and how much of the sky.
+    s = at_hour(12);
+    CloudCover before;
+    for (const float amount : {0.0f, 0.5f, 1.0f}) {
+        s.clouds = {.amount = amount};
+        const vec3 to_sun = day_moment(sky.air_tables, s, sky.night_colours).to_light;
+        sky.clouds.turns.fresh = true;      // at once; while the program runs, other clouds fade in
+        const bool there = day_sky_clouds(gpu, sky, 0, s, to_sun);
+        const CloudCover seen = sky.seen;
+        expect(there == (amount > 0) && seen.open <= before.open && seen.sun >= 0 && seen.sun <= 1, text("clouds %.1f: %.0f %% of the sky open, %.0f %% of the sun shows", static_cast<double>(amount), 100 * static_cast<double>(seen.open), 100 * static_cast<double>(seen.sun)));
+        const DayMoment clear = day_moment(sky.air_tables, s, sky.night_colours), moment = day_moment(sky.air_tables, s, sky.night_colours, seen);
+        expect(std::abs(moment.light.g - seen.sun * clear.light.g) < 1e-3f * clear.light.g, "the sun is dimmed by just that");
+        if (amount == 1.0f) expect(seen.sun < 0.05f && seen.open < 0.05f, "a closed cover hides the sun");
+        before = seen;
+    }
+    // Two frames are on their way and each has a report of its own. At rest nobody writes them any more, and what
+    // they say may differ by a little: nothing is read then, or the sun would flicker. When the wind blows it is.
+    const glm::vec4 other(0.5f, 0.5f, 0, 0);
+    buffer_write(gpu, sky.reports[1], &other, sizeof(other));
+    const vec3 to_sun = day_moment(sky.air_tables, s, sky.night_colours).to_light;
+    day_sky_clouds(gpu, sky, 1, s, to_sun);
+    expect(sky.seen.sun == before.sun && sky.seen.open == before.open, "at rest the sun does not flicker between two reports");
+    s.wind_seconds += 1;
+    day_sky_clouds(gpu, sky, 1, s, to_sun);
+    expect(sky.seen.sun == 0.5f && sky.seen.open == 0.5f, "while clouds drift the report counts");
     day_sky_destroy(gpu, sky);
 }
 

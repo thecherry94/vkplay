@@ -11,6 +11,7 @@ add_library(vkplay_base STATIC
     bloom.cpp
     buffer.cpp
     camera.cpp
+    clouds.cpp
     camera_path.cpp
     compact_triangles.cpp
     compute.cpp
@@ -196,6 +197,13 @@ target_link_libraries(test_air PRIVATE vkplay_base)
 add_test(NAME air COMMAND test_air)
 set_tests_properties(air PROPERTIES TIMEOUT 300 PROCESSORS 4)
 
+# Clouds: the turns of their maps, and the maps themselves with the shader on the processor.
+add_executable(test_clouds tests/test_clouds.cpp)
+target_link_libraries(test_clouds PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds)
+add_test(NAME clouds_on_cpu COMMAND test_clouds)
+set_tests_properties(clouds_on_cpu PROPERTIES TIMEOUT 300 PROCESSORS 4)
+
 add_executable(test_fast_rays tests/test_fast_rays.cpp)
 target_link_libraries(test_fast_rays PRIVATE vkplay_base)
 add_test(NAME fast_rays COMMAND test_fast_rays)
@@ -233,7 +241,7 @@ add_subdirectory(tests/guides)
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/moving_shadows.slang shaders/day_sky.slang)
+    shaders/skin.slang shaders/moving_shadows.slang shaders/day_sky.slang shaders/clouds.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

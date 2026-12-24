@@ -1,0 +1,302 @@
+// Tests base/clouds.h without a GPU: that three maps taking turns never make the
+// sky jump, that a held clock ends all work, that the wind carries clouds as far as it blows, and that
+// clouds neither make light nor swallow it.
+#include "base/air.h"
+#include "base/clouds.h"
+#include "base/share_work.h"
+#include "base/tests/cpu_shader.h"
+
+#include <glm/gtc/packing.hpp>
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+extern "C" void cs_lumps(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_wisps(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_clouds(CpuGroups* groups, void* entry_parameters, void* globals);
+
+using glm::vec3;
+using glm::vec4;
+
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+int g_failures = 0;
+
+void expect(bool ok, const std::string& what)
+{
+    std::printf("%s %s\n", ok ? "  ok" : "FAIL", what.c_str());
+    if (!ok) ++g_failures;
+}
+
+std::string text(const char* format, auto... values)
+{
+    char line[256];
+    std::snprintf(line, sizeof(line), format, values...);
+    return line;
+}
+
+// ---- Turns ------------------------------------------------------------------------
+
+// Every map says when it was made. What is shown is then a time, too, which has to run as evenly
+// as the clock, a little behind it.
+void turns(uint32_t mistake = 0)
+{
+    std::printf("three maps take turns\n");
+    CloudTurns t;
+    const CloudSettings s = clouds_checked({.amount = 0.5f});
+    const vec3 light = {0, 1, 0};
+    cloud_turn(t, cloud_field(s, 0, 180), light, 0);
+    const auto made = [&](uint32_t map) { return t.fields[map].offset.z * 600; };       // seconds
+    double before = 0, step = 0, late = 0;
+    uint32_t rows = 0, most = 0;
+    bool overwritten = false;
+    for (uint32_t i = 1; i < 2000; ++i) {
+        const double now = i / 60.0;
+        const CloudWork work = cloud_turn(t, cloud_field(s, now, 180), light, 0);
+        overwritten = overwritten || t.making == t.older || t.making == t.newer || work.all;
+        const double w = static_cast<double>(cloud_blend(t, mistake)), shown = (1 - w) * static_cast<double>(made(t.older)) + w * static_cast<double>(made(t.newer));
+        if (i > 800) step = std::max(step, std::abs(shown - before)), late = std::max(late, now - shown);
+        before = shown;
+        rows += work.count;
+        most = std::max(most, work.count);
+    }
+    expect(!overwritten, "the map that is being made is never one that is shown");
+    expect(step < 1.5 / 60, text("from frame to frame the sky gets at most %.4f s newer (a frame takes %.4f)", step, 1.0 / 60));
+    expect(late < 9, text("it is %.1f s behind at most", late));
+    expect(most == 1 && rows == 1999, text("every frame does the same work: %u piece of a map", most));
+}
+
+void rest()
+{
+    std::printf("a held clock\n");
+    CloudTurns t;
+    const CloudSettings s = clouds_checked({.amount = 0.5f});
+    const vec3 light = {0, 1, 0};
+    const CloudField field = cloud_field(s, 5, 180);
+    expect(cloud_turn(t, field, light, 0).all && clouds_rest(t, field, light) && cloud_turn(t, field, light, 0).count == 0, "after the first frame nothing is left to do");
+    uint32_t frames = 0;
+    for (; frames < 1000 && !clouds_rest(t, cloud_field(s, 6, 180), light); ++frames) cloud_turn(t, cloud_field(s, 6, 180), light, 0);
+    expect(frames > 500 && frames < 600, text("changed once, all maps are new and at rest after %u frames", frames));
+    cloud_turn(t, cloud_field(s, 7, 180), light, 0.01f);
+    expect(t.frames <= 4, text("a sun that races has its maps in %u frames", t.frames));
+    const CloudSettings odd = clouds_checked({.amount = NAN, .wind = -5, .wind_from = INFINITY, .height = 1e9f});
+    expect(odd.amount == 0 && odd.wind == 0 && odd.wind_from == 270 && odd.height == 6, "impossible settings are brought within their limits");
+    const CloudField west = cloud_field(clouds_checked({.amount = 1, .wind = 10, .wind_from = 270}), 100, 180);
+    expect(std::abs(west.offset.x + 1) < 1e-4f && std::abs(west.offset.y) < 1e-4f, "west wind carries clouds a kilometre to the east (+X) in 100 seconds of 10 m/s");
+}
+
+// ---- The maps ----------------------------------------------------------------------
+
+// A picture with three dimensions that repeats in all of them.
+struct CpuVolume : CpuImage {
+    explicit CpuVolume(uint32_t n) : CpuImage({n, n * n}, CpuFormat::Unorm8), side(n) {}
+    void sample_level(void*, const float* at, float, void* out, size_t size) override
+    {
+        const vec3 p = vec3(at[0], at[1], at[2]) * static_cast<float>(side) - 0.5f, low = glm::floor(p), part = p - low;
+        const auto cell = [&](int x, int y, int z) {
+            const int n = static_cast<int>(side);
+            const auto round = [n](int v) { return static_cast<size_t>(((v % n) + n) % n); };
+            return pixels[(round(z) * side + round(y)) * side + round(x)];
+        };
+        const int x = static_cast<int>(low.x), y = static_cast<int>(low.y), z = static_cast<int>(low.z);
+        const auto plane = [&](int k) { return glm::mix(glm::mix(cell(x, y, k), cell(x + 1, y, k), part.x), glm::mix(cell(x, y + 1, k), cell(x + 1, y + 1, k), part.x), part.y); };
+        const vec4 value = glm::mix(plane(z), plane(z + 1), part.z);
+        std::memcpy(out, &value, size);
+    }
+    void* ref_at(const uint32_t* at) override { return &pixels[(size_t{at[2]} * side + at[1]) * side + at[0]]; }
+    uint32_t side;
+};
+
+struct Globals {
+    const VkDeviceAddress* push;
+    CpuImage *lumps, *wisps;
+    void* around;
+    CpuImage* made;
+};
+
+struct Noise {
+    CpuVolume lumps{128}, wisps{32};
+    Noise()
+    {
+        const auto make = [](CpuEntry entry, CpuVolume& v) {
+            share_work(v.side / 4, work_threads(), [&](uint32_t z) {
+                Globals globals = {nullptr, nullptr, nullptr, nullptr, &v};
+                CpuGroups groups = {{0, 0, z}, {v.side / 4, v.side / 4, z + 1}};
+                entry(&groups, nullptr, &globals);
+            });
+            v.store();
+        };
+        make(cs_lumps, lumps);
+        make(cs_wisps, wisps);
+    }
+};
+Noise& noise()
+{
+    static Noise made;
+    return made;
+}
+
+constexpr glm::uvec2 kSmall = {256, 64};
+
+float from_half(uint32_t bits) { return glm::unpackHalf1x16(static_cast<uint16_t>(bits)); }
+
+std::vector<vec4> map_of(const CloudField& field, vec3 to_light)
+{
+    std::vector<glm::uvec2> packed(size_t{kSmall.x} * kSmall.y);
+    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_light, 0.05f), .size = {kSmall, 0, kSmall.y / 2}};
+    const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+    share_work(kSmall.y / 2 * kSmall.x / 32, work_threads(), [&](uint32_t tile) {
+        Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+        const uint32_t x = tile % (kSmall.x / 32), y = tile / (kSmall.x / 32);
+        CpuGroups groups = {{x, y, 0}, {x + 1, y + 1, 1}};
+        cs_clouds(&groups, nullptr, &globals);
+    });
+    std::vector<vec4> map;
+    for (const glm::uvec2 v : packed) map.emplace_back(from_half(v.x & 0xffff), from_half(v.x >> 16), from_half(v.y & 0xffff), from_half(v.y >> 16));
+    return map;
+}
+
+// Of light on level ground: how much of the sky is open, and how much sunlight the clouds send down.
+struct Ground {
+    double open = 0, sun = 0, above = 0;
+};
+Ground on_the_ground(const std::vector<vec4>& map)
+{
+    Ground g;
+    for (uint32_t y = 0; y < kSmall.y; ++y) {
+        const double a = 0.5 * std::acos(-1.0) * y / kSmall.y, b = 0.5 * std::acos(-1.0) * (y + 1) / kSmall.y, weight = (std::sin(b) * std::sin(b) - std::sin(a) * std::sin(a)) / kSmall.x;
+        for (uint32_t x = 0; x < kSmall.x; ++x) {
+            const vec4 v = map[size_t{y} * kSmall.x + x];
+            g.open += weight * static_cast<double>(v.w);
+            g.sun += weight * static_cast<double>(v.x) * std::acos(-1.0);
+            g.above += weight * static_cast<double>(v.y);
+        }
+    }
+    return g;
+}
+
+void light_and_cover()
+{
+    std::printf("light through clouds\n");
+    const vec3 sun = glm::normalize(vec3(0.5f, 0.8f, 0.3f));
+    double before = 2;
+    bool closes = true, sane = true;
+    for (const float amount : {0.2f, 0.5f, 0.8f, 1.0f}) {
+        const std::vector<vec4> map = map_of(cloud_field(clouds_checked({.amount = amount}), 0, 180), sun);
+        for (const vec4& v : map) sane = sane && v.x >= 0 && v.x < 30 && v.y >= 0 && v.y <= 1 && v.z >= 0 && v.z <= 1 && v.w >= 0 && v.w <= 1;
+        const Ground g = on_the_ground(map);
+        std::printf("     amount %.2f: %.0f %% of the sky open; clouds send down %.2f of the sunlight that falls on them\n", static_cast<double>(amount), 100 * g.open, g.sun / static_cast<double>(sun.y));
+        closes = closes && g.open < before;
+        // One sky may be emptier than another. On average they are as asked, also at places where the curve was not measured.
+        double open = 0;
+        for (const float where : {5.0f, 14.0f, 27.0f, 40.0f}) {
+            CloudField f = cloud_field(clouds_checked({.amount = amount}), 0, 180);
+            f.offset.x = where, f.offset.y = -1.3f * where;
+            open += on_the_ground(map_of(f, sun)).open / 4;
+        }
+        expect(std::abs(1 - open - static_cast<double>(amount)) < 0.1, text("asked for %.0f %% of cover, got %.0f %% on average", 100 * static_cast<double>(amount), 100 * (1 - open)));
+        before = g.open;
+        // What is above a closed cover gives 124 000 lux at most, and 10 000 to 25 000 are left on an overcast noon.
+        if (amount == 1.0f) expect(g.open < 0.05 && g.sun / static_cast<double>(sun.y) > 0.06 && g.sun / static_cast<double>(sun.y) < 0.35, "a closed cover lets through as much as an overcast day has");
+    }
+    expect(closes, "more clouds, less open sky");
+    expect(sane, "no direction gives more light than there is");
+}
+
+// A map that is read further to windward shows what a new map shows, which is why it may be a second old.
+void wind(bool forgotten = false)
+{
+    std::printf("the wind carries the clouds\n");
+    const vec3 sun = glm::normalize(vec3(0.5f, 0.8f, 0.3f));
+    const CloudSettings s = clouds_checked({.amount = 0.45f, .wind = 20});
+    const CloudField then = cloud_field(s, 0, 180), now = cloud_field(s, 10, 180);      // 200 m, as far as in a frame's life at a strong wind, five times over
+    const std::vector<vec4> old = map_of(then, sun), fresh = map_of(now, sun);
+    const vec4 moved = now.offset - then.offset;
+    double off = 0, count = 0;
+    for (uint32_t y = 4; y < kSmall.y - 8; ++y) {
+        for (uint32_t x = 0; x < kSmall.x; ++x) {
+            const float down = 0.5f * kPi * (static_cast<float>(y) + 0.5f) / static_cast<float>(kSmall.y), bearing = 2 * kPi * ((static_cast<float>(x) + 0.5f) / static_cast<float>(kSmall.x) - 0.5f);
+            const vec3 d = {std::sin(down) * std::sin(bearing), std::cos(down), -std::sin(down) * std::cos(bearing)};
+            const float way = (then.layer.x + kCloudSeen * then.layer.y) / d.y;
+            const vec3 p = d * way + (forgotten ? vec3(0) : vec3(moved.x, 0, moved.y));
+            const float u = 0.5f + std::atan2(p.x, -p.z) / (2 * kPi), v = std::atan2(std::hypot(p.x, p.z), p.y) / (0.5f * kPi);
+            const size_t at = size_t{std::min(static_cast<uint32_t>(v * static_cast<float>(kSmall.y)), kSmall.y - 1)} * kSmall.x + static_cast<uint32_t>(u * static_cast<float>(kSmall.x)) % kSmall.x;
+            off += std::abs(static_cast<double>(old[at].w - fresh[size_t{y} * kSmall.x + x].w));
+            ++count;
+        }
+    }
+    expect(off / count < 0.035, text("after 200 m the old map is %.1f %% off on average", 100 * off / count));
+}
+
+// For films: when does a cloud pass before the sun? test_clouds sun <hour> <share> <wind m/s> <seconds>, for all winds.
+void before_the_sun(int argc, char** argv)
+{
+    const auto number = [&](int i, double otherwise) { return argc > i ? std::atof(argv[i]) : otherwise; };
+    const double hour = number(2, 11), amount = number(3, 0.5), wind = number(4, 60), seconds = number(5, 12);
+    const SunPlace place = sun_place(hour, 48, 80);
+    const double e = place.elevation * std::acos(-1.0) / 180, a = (180 - place.compass) * std::acos(-1.0) / 180;
+    const vec3 to_sun(std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e));
+    const glm::uvec2 tiles = kCloudMap / 8u;
+    const auto column = static_cast<uint32_t>((0.5 + std::atan2(to_sun.x, -to_sun.z) / (2 * std::acos(-1.0))) * kCloudMap.x) / 8;
+    const auto row = static_cast<uint32_t>(std::acos(to_sun.y) / (0.5 * std::acos(-1.0)) * kCloudMap.y) / 8;
+    const uint32_t piece = 4 * ((row + tiles.y * 64 - column * 29 % tiles.y) % tiles.y) + column / (tiles.x / 4);
+    for (int from = 0; from < 360; from += 30) {
+        std::printf("wind from %3d:", from);
+        for (double t = 0; t <= seconds; t += 1) {
+            std::vector<glm::uvec2> packed(size_t{kCloudMap.x} * kCloudMap.y);
+            CloudField field = cloud_field(clouds_checked({.amount = static_cast<float>(amount), .wind = static_cast<float>(wind), .wind_from = static_cast<float>(from)}), t, 180);
+            const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_sun, 0.05f), .size = {kCloudMap, piece, 1}};
+            const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+            Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+            const uint32_t x = column % (tiles.x / 4);
+            CpuGroups groups = {{x, 0, 0}, {x + 1, 1, 1}};
+            cs_clouds(&groups, nullptr, &globals);
+            float through = 0;
+            for (uint32_t i = 0; i < 64; ++i) through += from_half(packed[(row * 8 + i / 8) * size_t{kCloudMap.x} + column * 8 + i % 8].y >> 16) / 64;
+            std::printf(" %.1f", static_cast<double>(through));
+        }
+        std::printf("\n");
+    }
+}
+
+int caught(const char* name, uint32_t mistake, const auto& test)
+{
+    std::printf("-- mistake %u, %s: a failure wanted\n", mistake, name);
+    const int before = g_failures;
+    test();
+    const bool found = g_failures > before;
+    g_failures = before;
+    if (!found) std::printf("FAIL mistake %u is not noticed\n", mistake);
+    return found ? 0 : 1;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc > 1 && std::string(argv[1]) == "sun") return before_the_sun(argc, argv), 0;
+    if (argc > 1) {
+        for (float k = 0.10f; k < 1.01f; k += 0.05f) {
+            double open = 0;
+            for (const float where : {0.0f, 9.0f, 21.0f, 33.0f}) {
+                CloudField f = cloud_field(clouds_checked({.amount = 1}), 0, 180);
+                f.layer.z = k;
+                f.offset.x = where, f.offset.y = 1.7f * where;
+                open += on_the_ground(map_of(f, {0, 1, 0})).open / 4;
+            }
+            std::printf("%.2f %.3f\n", static_cast<double>(k), 1 - open);
+        }
+        return 0;
+    }
+    turns();
+    rest();
+    light_and_cover();
+    wind();
+    const int missed = caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); });
+    g_failures += missed;
+    std::printf("%d failures\n", g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

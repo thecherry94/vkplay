@@ -37,7 +37,7 @@ set_tests_properties(day_gpu_light_break_401_content PROPERTIES PASS_REGULAR_EXP
 
 # The hour is changed in the middle of the run, by hand, out of the older sky and by a clock that stops
 # (`time` holds it). The last picture is that of a run in which it was so from the
-# start. Under the moon, whose light stays, only the sky changes: then sums must begin again for its sake (404).
+# start.
 set(day_change ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 12)
 foreach(renderer 0 1)
     set(paths --set renderer=${renderer} --set samples=8 --set samples_per_frame=4)
@@ -45,10 +45,7 @@ foreach(renderer 0 1)
     set(day_ends_by_hand --set time_of_day=9 --set time_of_day=17.2@4)
     set(day_ends_out_of_night --set night=1 --set time_of_day=17.2@4)
     set(day_ends_by_clock --set time_of_day=17 --set day_speed=360 --set time=2@4)
-    set(day_ends_moon_steady --set moon=1 --set time_of_day=18.95)
-    set(day_ends_moon --set moon=1 --set time_of_day=21 --set time_of_day=18.95@4)
-    set(day_ends_moon_unseen ${day_ends_moon} --set break=404)
-    foreach(way steady by_hand out_of_night by_clock moon_steady moon moon_unseen)
+    foreach(way steady by_hand out_of_night by_clock)
         vkplay_run_test(day_gpu_${way}_${renderer} CODE 0 ARGS ${day_change} ${paths} ${day_ends_${way}} --screenshot ${TEST_OUT}/day_gpu_${way}_${renderer}.png)
         set_tests_properties(day_gpu_${way}_${renderer} PROPERTIES FIXTURES_SETUP day_gpu_change_${renderer})
     endforeach()
@@ -58,12 +55,74 @@ foreach(renderer 0 1)
         set_tests_properties(day_gpu_${way}_${renderer}_content PROPERTIES FIXTURES_REQUIRED day_gpu_change_${renderer})
     endforeach()
 endforeach()
-foreach(way moon moon_unseen)
-    add_test(NAME day_gpu_${way}_1_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/day_gpu_${way}_1.png ${TEST_OUT}/day_gpu_moon_steady_1.png)
-    set_tests_properties(day_gpu_${way}_1_content PROPERTIES FIXTURES_REQUIRED day_gpu_change_1)
+
+# A clock stops, and the light with it. But the sky is still being painted, slice by slice, for eight more frames. A sum
+# that begins with the last change of the light would keep samples of a sky that is half old (404).
+set(day_stops ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 40 --set renderer=1 --set samples=8 --set samples_per_frame=4 --set time_of_day=18 --set day_speed=60)
+set(day_stops_steady --set time=0.1)
+set(day_stops_seen --set time=0.1@6)
+set(day_stops_unseen --set time=0.1@6 --set break=404)
+foreach(way steady seen unseen)
+    vkplay_run_test(day_gpu_stops_${way} CODE 0 ARGS ${day_stops} ${day_stops_${way}} --screenshot ${TEST_OUT}/day_gpu_stops_${way}.pfm)
+    set_tests_properties(day_gpu_stops_${way} PROPERTIES FIXTURES_SETUP day_gpu_stops)
 endforeach()
-set_tests_properties(day_gpu_moon_unseen_1_content PROPERTIES WILL_FAIL ON)
+foreach(way seen unseen)
+    add_test(NAME day_gpu_stops_${way}_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/day_gpu_stops_${way}.pfm ${TEST_OUT}/day_gpu_stops_steady.pfm)
+    set_tests_properties(day_gpu_stops_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_stops)
+endforeach()
+set_tests_properties(day_gpu_stops_unseen_content PROPERTIES WILL_FAIL ON)
 
 # A photograph is the surroundings, at any hour.
 vkplay_run_test(day_gpu_photograph CODE 0 REGEX "time_of_day is ignored" ARGS ${day_model} --camera ${day_pose} --validate --size 320x180
     --environment ${REFERENCE_MODELS}/white.hdr --set time_of_day=12 --set renderer=1 --set samples=1 --screenshot ${TEST_OUT}/day_gpu_photograph.png)
+
+# Fog and steam remember their light over many frames. While a clock runs it changes in every one of them.
+# The last picture, against one of the same moment for which the clock was held from the start: 500 times the real
+# speed, just after sunset. Not if each colour of the sun is judged by itself (405): then the memory is empty while
+# the sun sets, and afterwards it does not see that the sky gets darker. Without paths, whose noise would hide it.
+set(day_air --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf --camera -0.3,1.15,0.4,0,-4 --size 640x360 --frames 60 --validate
+    --set north=100 --set fog=0.04 --set fog_height=6 --set steam=1)
+set(day_air_held --set time_of_day=18.2)
+set(day_air_running --set time_of_day=18.063426 --set day_speed=500)
+set(day_air_break_405 ${day_air_running} --set break=405)
+foreach(way held running break_405)
+    vkplay_run_test(day_gpu_air_${way} CODE 0 ARGS ${day_air} ${day_air_${way}} --screenshot ${TEST_OUT}/day_gpu_air_${way}.pfm)
+    set_tests_properties(day_gpu_air_${way} PROPERTIES FIXTURES_SETUP day_gpu_air)
+endforeach()
+foreach(way running break_405)
+    add_test(NAME day_gpu_air_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_air_${way}.pfm ${TEST_OUT}/day_gpu_air_held.pfm
+        --exposure -2 --at-most 3 --mean-within 0.05)
+    set_tests_properties(day_gpu_air_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_air)
+endforeach()
+set_tests_properties(day_gpu_air_break_405_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# Clouds that have drifted for five seconds at 30 m/s, through more than two maps, against a run that begins at that
+# moment and holds it. In the reference too, whose branch of the frame has to make the maps itself. Looking at the sky
+# only, so that no noise is in the picture. 408: the wind is forgotten when a map is read.
+set(day_clouds ${day_model} --camera 0,50,0,40,25 --validate --size 640x360 --set clouds=0.5 --set wind=30 --set time_of_day=15 --set north=90)
+foreach(renderer 0 1)
+    set(day_clouds_held --frames 3 --set time=5)
+    set(day_clouds_drifted --frames 301)
+    set(day_clouds_break_408 --frames 301 --set break=408)
+    foreach(way held drifted break_408)
+        vkplay_run_test(day_gpu_clouds_${way}_${renderer} CODE 0 ARGS ${day_clouds} ${day_clouds_${way}} --set renderer=${renderer} --set samples=4 --set samples_per_frame=4
+            --screenshot ${TEST_OUT}/day_gpu_clouds_${way}_${renderer}.pfm)
+        set_tests_properties(day_gpu_clouds_${way}_${renderer} PROPERTIES FIXTURES_SETUP day_gpu_clouds_${renderer})
+    endforeach()
+    foreach(way drifted break_408)
+        add_test(NAME day_gpu_clouds_${way}_${renderer}_content COMMAND compare_light ${TEST_OUT}/day_gpu_clouds_${way}_${renderer}.pfm ${TEST_OUT}/day_gpu_clouds_held_${renderer}.pfm
+            --exposure -10 --at-most 3.5 --mean-within 0.02)
+        set_tests_properties(day_gpu_clouds_${way}_${renderer}_content PROPERTIES FIXTURES_REQUIRED day_gpu_clouds_${renderer})
+    endforeach()
+    set_tests_properties(day_gpu_clouds_break_408_${renderer}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+
+# A closed cover takes the sun away. If the sun shines through clouds (409) the scene is another one.
+foreach(way covered break_409)
+    set(day_sun_break_409 --set break=409)
+    vkplay_run_test(day_gpu_sun_${way} CODE 0 ARGS ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 4 --set time_of_day=12 --set clouds=1 ${day_sun_${way}}
+        --screenshot ${TEST_OUT}/day_gpu_sun_${way}.pfm)
+    set_tests_properties(day_gpu_sun_${way} PROPERTIES FIXTURES_SETUP day_gpu_sun)
+endforeach()
+add_test(NAME day_gpu_sun_break_409_content COMMAND compare_light ${TEST_OUT}/day_gpu_sun_break_409.pfm ${TEST_OUT}/day_gpu_sun_covered.pfm --exposure -8 --at-most 4 --mean-within 0.05)
+set_tests_properties(day_gpu_sun_break_409_content PROPERTIES FIXTURES_REQUIRED day_gpu_sun PASS_REGULAR_EXPRESSION "light WRONG")

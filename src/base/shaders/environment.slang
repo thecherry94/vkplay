@@ -14,7 +14,8 @@ public struct EnvironmentRef {
     public float2* rows;      // alias table over rows, then the edges of the rows
     public float2* columns;   // one alias table per row
     public uint4 size;        // width, height of the picture; of the grid of cells one chooses from. All 0: no environment, black
-    public float4 params;     // x: all light, summed over the sphere; y: the brightest texel; z: 1: an eye sees the sun's disc
+    public float4 params;     // x: all light, summed over the sphere; y: the brightest texel; z: 1: an eye sees the sun's disc;
+                              // then y is 1 / the share of the sun that clouds leave, and texels.w that share in each direction
 };
 
 public struct EnvironmentSample {
@@ -131,6 +132,10 @@ public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_l
     const float ahead = dot(d, to_sun.xyz), aside = length(d - ahead * to_sun.xyz) / to_sun.w;
     if (ahead <= 0 || aside >= 1.1) return 0;
     const float edge = 1 - smoothstep(0.9, 1.1, aside), depth = sqrt(max(1 - aside * aside, 0));
-    return min(sun_light * ((0.4 + 0.6 * depth) / 0.8 * edge / (PI * to_sun.w * to_sun.w)), 30000);
+    // sun_light is what clouds leave of the sun as a whole. Seen is what they leave in this direction.
+    const float2 at = image_position(d) * float2(e.size.xy);
+    const uint x = min(uint(at.x), e.size.x - 1), y = min(uint(at.y), e.size.y - 1);
+    const float shows = e.texels[y * e.size.x + x].w * e.params.y;
+    return min(sun_light * (shows * (0.4 + 0.6 * depth) / 0.8 * edge / (PI * to_sun.w * to_sun.w)), 30000);
 }
 // book-end: disc

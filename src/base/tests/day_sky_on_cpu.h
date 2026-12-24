@@ -31,17 +31,17 @@ public:
     // The passes of day_sky_draw, in the same order.
     bool draw(const DaySettings& settings, const DayMoment& moment, uint32_t mistake = 0)
     {
-        bool new_air = false;
-        const DaySlice slice = day_slice(progress, moment.to_sun, new_air);
-        if (slice.count == 0) return false;
-        DayFrame frame = day_frame(air.air, settings, moment, mistake);
+        const DayWork work = day_work(progress, moment.to_sun);
+        if (!work.any()) return false;
+        if (work.count > 0 && work.first == 0) painted = moment;
+        DayFrame frame = day_frame(air.air, settings, painted, mistake);
         const auto address = [](const auto& v) { return reinterpret_cast<VkDeviceAddress>(v.data()); };
-        frame.work.x = slice.first;
-        frame.work.y = slice.count;
+        frame.work.x = work.first;
+        frame.work.y = work.count;
         frame.air.sunlight = address(air.sunlight);
         frame.air.around = address(air.around);
-        frame.view = address(view);
         frame.night = address(dark);
+        frame.view = address(view);
         frame.picture = address(made.texels);
         frame.columns = address(made.columns);
         frame.rows = address(made.rows);
@@ -53,12 +53,16 @@ public:
                 entry(&groups, nullptr, globals);
             });
         };
-        if (new_air) pass(cs_air, kAirView.x / 8, kAirView.y / 8);
-        pass(cs_paint, kDayPicture.x / 8, slice.count);
-        pass(cs_cells, kDayCells.x / 8, (slice.count + 7) / 8);
-        pass(cs_columns, 1, slice.count);
-        pass(cs_rows, 1, 1);
-        pass(cs_chances, kDayCells.x / 8, kDayCells.y / 8);
+        if (work.air) pass(cs_air, kAirView.x / 8, kAirView.y / 8);
+        if (work.count > 0) {
+            pass(cs_paint, kDayPicture.x / 8, work.count);
+            pass(cs_cells, kDayCells.x / 8, (work.count + 7) / 8);
+        }
+        if (work.tables) {
+            pass(cs_columns, 1, kDayCells.y);
+            pass(cs_rows, 1, 1);
+            pass(cs_chances, kDayCells.x / 8, kDayCells.y / 8);
+        }
         return true;
     }
 
@@ -66,4 +70,5 @@ public:
     EnvironmentData made;       // as environment_light and the rest of environment.slang read it
     std::vector<glm::vec4> view, dark;
     DayProgress progress;
+    DayMoment painted;
 };

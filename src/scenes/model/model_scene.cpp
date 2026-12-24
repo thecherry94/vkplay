@@ -48,6 +48,7 @@
 #include <cstddef>
 #include <exception>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -166,7 +167,7 @@ private:
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first);
     void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     WaysRef ways();
@@ -375,6 +376,7 @@ private:
     float time_of_day_ = -1.0f; // hours; negative: the older sky, whose sun stands where one puts it
     float day_speed_ = 0.0f;    // how many times faster than a real day; 0: time stands still
     DaySettings day_place_;     // latitude, day of the year, north, haze
+    CloudSettings clouds_;      // their amount is that of night_sky_
     float moon_ = 0.0f;         // strength of the moon, which takes the sun's place at night
     int break_ = 0;             // a deliberate mistake, see lighting.slang and pathtrace.slang
     int renderer_ = 0;          // 0: G-buffer, 1: path tracer, 2: G-buffer lit by real-time paths
@@ -522,6 +524,12 @@ DaySettings ModelScene::day_settings() const
     DaySettings day = day_place_;
     day.hours = static_cast<float>(std::fmod(time_of_day_ + static_cast<double>(day_speed_) * day_clock_ / 3600.0, 24.0));
     day.night = night_sky_;
+    day.night.clouds = 0;           // the night has its own only without a time of day
+    day.clouds = clouds_;
+    // It never rains out of a blue sky.
+    day.clouds.amount = std::max(night_sky_.clouds, rains() ? 0.8f + 0.2f * rain_amount_ : 0.0f);
+    // In a time lapse clouds race, too, though not as fast as the sun: they would only flicker.
+    day.wind_seconds = day_clock_ * static_cast<double>(std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f));
     day.moon = moon_;
     day.to_moon = direction_at(sun_azimuth_, sun_elevation_);
     return day;
@@ -1144,9 +1152,17 @@ void ModelScene::light_the_day(const SceneFrame& frame)
     else if (since_start_++ > 0) day_clock_ += static_cast<double>(frame.dt);
     const DaySettings settings = day_settings();
     moment_ = day_moment(day_.air_tables, settings, day_.night_colours);
+    if (day_sky_clouds(*gpu_, day_, frame.slot, settings, moment_.to_light)) {
+        if (break_ == static_cast<int>(kBreakSunThroughClouds)) day_.seen.sun = 1.0f;
+        moment_ = day_moment(day_.air_tables, settings, day_.night_colours, day_.seen);
+    }
     if (day_sky_draw(*gpu_, day_, frame.cmd, frame.slot, frame.timers, settings, moment_, static_cast<uint32_t>(break_)) && break_ != kBreakSumsGoOn) {
         paths_.used = false;                // other light: sums begin again
         realtime_.in_sum = 0;
+        if (path_tracing() && !fresh_paths() && hold_ < 0.0f && since_start_ > 1 && !told_about_clock_) {
+            log_warn("the sky changes, so the reference starts again in every frame; --set time=<seconds> stops clock and clouds");
+            told_about_clock_ = true;
+        }
     }
 }
 
@@ -1214,6 +1230,7 @@ bool ModelScene::draw(const SceneFrame& output)
     // book-begin: renderers
     if (path_tracing() && !fresh_paths()) {
         trace_paths(frame, view, light);   // without fog: there is no G-buffer to see how far it reaches
+        if (in_day()) clouds_draw(*gpu_, day_.clouds, frame.cmd, frame.slot, frame.timers, kLandEye);
     } else {
         rasterize(frame, output, view, light);
         add_fog(frame);
@@ -1345,11 +1362,15 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
     // book-begin: side-by-side
     // Everything that sends rays runs side by side: first what lights the surfaces, then
     // what lights the air. (The other way round the paths took longer.) One wait for all.
+    // The clouds have few threads, but each waits for memory many times in a row: they begin with the paths.
+    const auto clouds = [&] { if (in_day()) clouds_draw(*gpu_, day_.clouds, frame.cmd, frame.slot, frame.timers, kLandEye); };
     if (fresh_paths()) {
+        clouds();
         trace_paths(frame, view, light_in);   // overwrites hdr_, glow included
     } else if (realtime()) {
-        trace_light(frame, data.view, light_in);
+        trace_light(frame, data.view, light_in, clouds);
     } else {
+        clouds();
         timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
         light(frame, frame_data);
         gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -1364,13 +1385,13 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
 // book-begin: light-by-paths
 // The other way to light the G-buffer: noisy paths, a filter, and then the
 // picture put together. The upscaler follows as always.
-void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first)
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     tell_less(realtime_settings_less(wanted_realtime(), settings));
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
-                        static_cast<uint32_t>(since_cut_), settings);
+                        static_cast<uint32_t>(since_cut_), settings, first);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
@@ -1621,6 +1642,8 @@ void ModelScene::day_ui()
     ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("north", &day_place_.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("haze", &day_place_.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("wind", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("height of the clouds", &clouds_.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
 }
 
@@ -1734,6 +1757,9 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "day_of_year") day_place_.day = value;
     else if (name == "north") day_place_.north = value;
     else if (name == "haze") day_place_.haze = value;
+    else if (name == "wind") clouds_.wind = value;
+    else if (name == "wind_from") clouds_.wind_from = value;
+    else if (name == "cloud_height") clouds_.height = value;
     else if (name == "break") break_ = whole(value, 0, 1000);
     else if (name == "renderer") renderer_ = whole(value, 0, 2);
     else if (name == "bounces") bounces_ = whole(value, 1, static_cast<int>(kMaxBounces));

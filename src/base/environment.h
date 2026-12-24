@@ -34,7 +34,7 @@ struct EnvironmentData {
     // texel is a cell; the sky of day_sky.h has larger cells, whose chances lie behind the texels.
     glm::uvec4 size = {};
     // x: all light summed over the sphere, as luminance (the average is
-    // x / 4 pi); y: luminance of the brightest texel; z: 1 if an eye sees the sun's disc in
+    // x / 4 pi; of the sky of day_sky.h: what falls on level ground); y: luminance of the brightest texel; z: 1 if an eye sees the sun's disc in
     // this sky (sun_disc in environment.slang); w: 0.
     glm::vec4 params = {};
 };
