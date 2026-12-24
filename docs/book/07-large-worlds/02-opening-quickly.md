@@ -76,7 +76,8 @@ Then only the longest matters. No number of threads makes 2.6 seconds shorter, s
 [many variants](../05-real-time/02-faster-paths.md), with rain and without, with things that move and without, and the right one was made when the first frame asked for it, after all the others. But what the first frame will ask can be
 told as soon as the file is read. So it is guessed, and goes to the front of the line. If the guess is wrong, the frame asks as before, and the log says that a picture had to wait.
 
-**The textures.** Nine new textures took 8.8 seconds, all 73 of them 13. They are [compressed](../02-real-scenes/06-one-table-for-all-textures.md) to a quarter of their size, and to find good blocks many are tried: 138 seconds of work, shared by twelve threads.
+**The textures.** Nine new textures took 8.8 seconds, all 73 of them 13. They are compressed to a quarter of their size, 4 × 4 texels at a time into a block of 16 bytes, which the card unpacks by itself wherever it reads.
+To unpack is easy. To find a good block one has to try many: 138 seconds of work, shared by twelve threads.
 To unpack the pictures and make the smaller levels takes only 7 of these 138.
 
 So who needs them compressed? Not who is waiting. In a window the textures are now shown as they are. That looks no worse. It takes 634 MiB on the card instead of 159. Then, while somebody is already walking through the lane, half of the
@@ -85,9 +86,9 @@ threads compress them, and only with what the others leave of the processor. The
 **A small part of it, faster.** Of these 138 seconds 60 went into normal maps. Each of their two numbers is compressed by itself: two end points and, for each texel, which of eight values between them comes closest. 98 pairs of end points are tried. The library asks
 texel by texel. We ask value by value: how far are all sixteen texels from this one? That is the same question the other way round, but a processor can do sixteen small numbers in one step. The blocks are the same to the byte, in a third of the time.
 
-**NVIDIA's library.** After all that, the longest item of a usual start was the one we had not looked at, because it did not stand on our list. [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md) reads its network from the disk: 570 ms. More than half of it answered two
-questions we had asked out of caution: can this computer do it at all, and does the library want something that we do not know of? Whether it can, one also learns by trying. Now the first question is asked only when it could not, to say why. The second
-is asked in all tests, where errors are looked for. That leaves 355 ms, and they run beside the rest.
+**NVIDIA's library.** After all that, the longest item of a usual start was the one we had not looked at, because it did not stand on our list. [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md) reads its network from the disk, which took nearly half a
+second at the very end. Now it runs beside all the others from the beginning. And more than a third of it had answered two questions that we asked out of caution: can this computer do it at all, and does the library want something that we do not know of? Whether it can, one also learns by trying.
+So the first question is asked only when it could not, to say why, and the second in tests, where errors are looked for. That took it from 570 to 355 ms, both measured beside the rest.
 
 **And who still waits?** Five seconds are long. So the first thing the window shows is a plain page: the name of the scene, and what it is waiting for at the moment, such as the number of shaders that are left.
 
@@ -123,7 +124,19 @@ The page that says what is going on:
 
 ## Checking it
 
-@@RESULTS@@
+The same table again, on the same quiet computer, the two programs taking turns:
+
+| ms | one lane before | now | 64 lanes before | now | the court before | now |
+|---|---|---|---|---|---|---|
+| ready | 740 | **320** | 6078 | **876** | 694 | **236** |
+| first picture | 1430 | **590** | 7011 | **1106** | 1381 | **526** |
+
+With others at work on all cores both take a fifth to a third longer: 7125 and 1172 ms for the 64 lanes. And the rare starts, one lane, seconds until the first picture:
+
+| | before | now |
+|---|---|---|
+| the first after a change of the shaders | 15.3 | 4.4 |
+| the first ever | 27.3 | 5.5 |
 
     python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first
 

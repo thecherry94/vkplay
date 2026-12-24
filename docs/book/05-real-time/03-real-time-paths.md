@@ -85,13 +85,13 @@ of the red, and in a basin it goes from wall to wall. After three surfaces most 
 |---|---|---|---|
 | red light inside the basin, reference = 100 | 41 | 82 | 88 |
 
-Six for everybody would cost a sixth more time in every pixel, for the sake of one basin. So who gets more? Three rules were tried:
+Six for everybody would make the paths a third slower, 1.2 ms in the court and 0.9 in the [lane](10-a-street-at-night.md) (RTX 3080, 1920 × 1080 from 1280 × 720), for the sake of one basin. So who gets more? Three rules were tried:
 
 | who may touch more surfaces | red | court | lane |
 |---|---|---|---|
 | whoever starts from metal: 3 more | 82 | +0.07 ms | +0.07 ms |
 | whoever has met nothing but metal: metal does not count | 68 | +0.03 | +0.04 |
-| whoever goes **from metal to metal**: 5 more | 59 | +0.02 | 0.00 |
+| whoever goes **from metal to metal**: 5 more | 59 | +0.03 | 0.00 |
 
 The first two pay in the lane for shutters and drainpipes, which see walls and look right already. The last pays only where the light is caught. It gives back the least on average, but it gives it
 where it was black: on the left wall red rises from 21 % to 64, on the right one from 40 to 86. Most of what is still missing belongs to the bottom, which looks out at the sky. That was never black, and is
@@ -105,6 +105,7 @@ none. Such a path begins to count its surfaces at −4 instead of 1. At the firs
     vkplay --model assets/models/showcase/showcase.gltf --camera 3.35,1.0,1.9,-90,-38 --size 960x540 --frames 90 --set renderer=2 --set upscaler=3 --set quality=1
         --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=3
     left: --set rt_metal_bounces=0; middle: as it is now; right: --set renderer=1 --set bounces=16 --set samples=1024
+    (cut out: 310 x 190 pixels from 325,125, twice as large)
 
 **Limits.** One dispatch traces at most a million pieces of path, whatever the settings say; large
 pictures are cut into bands. That protects the driver, which Windows resets when one
