@@ -1805,7 +1805,7 @@ void ModelScene::day_ui()
     ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("north", &day_place_.north, 0.0f, 360.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("haze", &day_place_.haze, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SliderFloat("wind", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SliderFloat("wind up there", &clouds_.wind, 0.0f, 50.0f, "%.0f m/s", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("height of the clouds", &clouds_.height, 0.5f, 4.0f, "%.1f km", ImGuiSliderFlags_AlwaysClamp);
     ImGui::Text("sun %.1f degrees high, exposure %+.1f stops", static_cast<double>(glm::degrees(std::asin(moment_.to_sun.y))), static_cast<double>(moment_.stops));
 }
@@ -1928,8 +1928,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "day_of_year") day_place_.day = value;
     else if (name == "north") day_place_.north = value;
     else if (name == "haze") day_place_.haze = value;
-    else if (name == "wind") clouds_.wind = value;
-    else if (name == "wind_from") clouds_.wind_from = value;
+    else if (name == "cloud_wind") clouds_.wind = value;
+    else if (name == "cloud_wind_from") clouds_.wind_from = value;
     else if (name == "cloud_height") clouds_.height = value;
     else if (name == "break") break_ = whole(value, 0, 1000);
     else if (name == "renderer") renderer_ = whole(value, 0, 2);

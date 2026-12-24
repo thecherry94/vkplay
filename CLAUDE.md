@@ -29,7 +29,7 @@ tested, what is open and in which order to go on.
 
 To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
-(the dyer's court).
+(the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -220,12 +220,17 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Mistakes 110-119.
 - **A time of day** (book, part 8): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
-  With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `wind`, `wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
+  With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
   (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
   shape (`kCuts`). Weak: edges stepped like texels, land and clouds do not shift with the camera.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3). Not in the
   reference. Mistakes 130-136.
+- **Fire and sparks** (book, 6.5): `--set particles=1`, set from the start: flames, sparks and signs with a loose contact from `particles.txt` beside the model (`particles.*`, `flames.slang`, `sparks.slang`), drawn after the
+  upscaler. Flames are also lamps that no ray can hit (`kLightUnseen`). `flames`, `sparks` 0/1; `glow` holds the flicker. 0.05 ms in the whole court, 0.31 ms at 1.7 m from the vat. Mistakes 420-427, 430-434. Tests: `fire_*`, `particles_on_cpu`.
+  Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`).
+- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
+  look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture. Mistakes 151-153.
 - `--set rain=0..1`: streaks drawn after the upscaler (`rain.*`), dry under roofs by a height map
@@ -543,6 +548,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
 | `src/base/model_copies.*`, `src/scenes/model/gbuffer_rays.*`, `traced.slang`, `visible_surface.slang` | One model many times; the G-buffer by view rays; what both ways to a visible surface share |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
+| `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
 | `src/base/rain_rooms.*` | Which squares under a roof a gust can reach; used once, by `rain_map_build` |
@@ -681,7 +687,7 @@ RenderDoc is installed for frame inspection.
 | 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
-| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move; fire and sparks |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: 64 lanes at 7 % more time than one |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog, a time of day, clouds |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |

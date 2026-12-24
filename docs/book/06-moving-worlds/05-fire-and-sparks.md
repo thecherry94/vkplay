@@ -347,6 +347,8 @@ that draws complained. One that only reads the compiled files did. The shared fl
 
 **A leaf nobody saw.** The first leaves had the green of the vine. In the shade of the court they were dark spots on dark stones. A leaf that falls has turned yellow. So have ours.
 
+**One name for two winds.** The clouds had got a setting `wind`, in metres per second, while this chapter was written on another branch and called its gusts `wind` as well. Git merged both without a conflict, everything compiled, and all tests passed, for a scene asks for its settings one after the other: the gusts came first, and the wind of the clouds could not be set any more. Now it is `cloud_wind`, and the test `settings_once` looks for names that are taken twice.
+
 ## Further reading
 
 - Robert Kraichnan, *Diffusion by a Random Velocity Field*, Physics of Fluids, 1970: turbulence as a sum of waves

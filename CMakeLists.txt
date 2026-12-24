@@ -283,6 +283,10 @@ add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/
 add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
     -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
 
+# No setting's name is taken twice.
+add_test(NAME settings_once COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/src/scenes
+    -P ${CMAKE_SOURCE_DIR}/tests/settings_once.cmake)
+
 # scripts/dev.sh on computers that nobody here has.
 if(UNIX)
     add_test(NAME dev_sh_finds_the_gpu COMMAND bash ${CMAKE_SOURCE_DIR}/tests/dev_sh_test.sh ${TEST_OUT})
