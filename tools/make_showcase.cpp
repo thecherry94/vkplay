@@ -300,7 +300,7 @@ void floors()
         const float x = (xs[i] + xs[i + 1]) / 2, z = -(zs[j] + zs[j + 1]) / 2;
         return !(x > kBasin.x0 - 0.17f && x < kBasin.x1 + 0.17f && z > kBasin.z0 - 0.14f && z < kBasin.z1 + 0.14f);
     }, 0.4f, 0.01f, 1.3f);
-    ground = moved(ground, at(0, -0.217f, 0) * turn(-90, {1, 0, 0}));
+    ground = moved(ground, at(0, -0.2195f, 0) * turn(-90, {1, 0, 0}));
     displace(ground, [](vec3 p) { return vec3(0, 0.006f * noise3(p * 5.0f, 11), 0); });
     g_file.object("ground", {{"mortar", finish(std::move(ground))}});
 
@@ -594,7 +594,7 @@ void door()
         parts.push_back({"brass", moved(finish(turned({{0.034f, 0, true}, {0.030f, 0.010f}, {0.012f, 0.016f}, {0.012f, 0.028f}, {0, 0.032f}}, 16, 3, 1, 0.1f)), at(x * 0.24f, 1.155f, 0.020f) * turn(90, {1, 0, 0}))});
     }
     // Frame: posts and a lintel in front of the wall.
-    for (float x : {-1.0f, 1.0f}) parts.push_back({"beam", moved(timber({0.17f, high + 0.12f, 0.17f}), at(x * (wide / 2 + 0.085f), high / 2 + 0.03f, 0))});
+    for (float x : {-1.0f, 1.0f}) parts.push_back({"beam", moved(timber({0.17f, high + 0.12f, 0.17f}), at(x * (wide / 2 + 0.0868f), high / 2 + 0.03f, 0))});
     parts.push_back({"beam", moved(timber({wide + 0.62f, 0.22f, 0.21f}), at(0, high + 0.17f, 0))});
     g_file.object("door", parts, at(0, 0, kFront - 0.01f) * turn_y(180));
 }

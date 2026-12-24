@@ -44,10 +44,12 @@
 #include "base/upscaler.h"
 #include "base/wind.h"
 #include "base/vk_util.h"
+#include "base/water.h"
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -314,6 +316,11 @@ private:
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
     bool clear_ = false;                      // there are clear bodies: solid glass, water
+    std::optional<Pool> pool_;                // one of them, with a surface that moves
+    MaterialData water_material_;
+    Water water_;
+    VkDeviceAddress water_now_ = 0;           // WaterData of this frame
+    bool waves_ = true, sun_by_chance_ = false;
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
     std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
     PaneSheets pane_sheets_;                  //   in this frame
@@ -556,6 +563,11 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     flickers_ = flickers_of(particles_.lines, *data_);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
+    if (clear_) pool_ = pool_of_model(file);
+    if (pool_) {
+        if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;
+        else pool_.reset();
+    }
     pane_shapes_ = pane_shapes(data);
     begin_beside(gpu);
 
@@ -573,6 +585,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
+    if (pool_ && !water_create(gpu, table_, water_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -888,6 +901,7 @@ PathSettings ModelScene::path_settings() const
         .features = fast(),
         .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
+        .sun_by_chance = sun_by_chance_,
     };
 }
 
@@ -1367,7 +1381,7 @@ bool ModelScene::draw(const SceneFrame& output)
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
     if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     rain_on_panes(*gpu_);
-    clock_runs_ = moves() || steams() || rains() || burns();
+    clock_runs_ = moves() || steams() || rains() || burns() || (pool_ && waves_);
     flicker(output.cmd);
     if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
         realtime_.in_sum = 0;               // no two frames have the same rings
@@ -1390,6 +1404,12 @@ bool ModelScene::draw(const SceneFrame& output)
         // At night the moon stands where the sun would.
         .sun_light = glm::vec4(in_day() ? moment_.light : wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
     };
+
+    if (pool_) {
+        const WaterData water = water_at(*pool_, water_material_, clock_, waves_);
+        water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0,
+                                static_cast<uint32_t>(break_));
+    }
 
     // book-begin: renderers
     if (path_tracing() && !fresh_paths()) {
@@ -1438,6 +1458,8 @@ PathScene ModelScene::path_scene()
         .rain = rain_now(),
         .deforms = deforms(),
         .clear = clear_,
+        .water = water_now_,
+        .water_moment = pool_ && waves_ ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,
@@ -1888,6 +1910,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "splashes") splashes_ = value != 0.0f;
     else if (name == "drips") drips_on_ = value != 0.0f;
     else if (name == "pane_drops") pane_drops_on_ = value != 0.0f;
+    else if (name == "waves") waves_ = value != 0.0f;
+    else if (name == "sun_by_chance") sun_by_chance_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "particles") particles_on_ = value != 0.0f;
     else if (name == "wind") wind_on_ = particle_settings_.wind = value != 0.0f;
@@ -2015,6 +2039,7 @@ void ModelScene::destroy(Gpu& gpu)
     auto_exposure_destroy(gpu, metered_);
     fog_destroy(gpu, fog_);
     steam_destroy(gpu, steam_);
+    water_destroy(gpu, water_);
     particles_destroy(gpu, particles_);
     rain_destroy(gpu, rain_);
     pane_drops_destroy(gpu, pane_drops_);

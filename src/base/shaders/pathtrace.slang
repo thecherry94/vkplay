@@ -18,6 +18,7 @@ import random;
 import raytrace;
 import scene_data;
 import sun_ray;
+import water;
 __exported import lights;
 
 // Must match PathCounters in pathtracer.cpp.
@@ -40,6 +41,10 @@ struct PathFrame {
     uint* first_triangles;
     LightListRef lights;        // everything that glows, to choose from
     Rain rain;                  // for the rings on puddles
+    Water* water;               // the pool, if there is one
+    uint2 behind_glass;         // x: 1 = behind clear bodies the sun is found by chance, as everything else is; without it the sun shines through them, not bent.
+                                //    2 = there is a pool;
+                                // y: changes when the water has moved
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -87,15 +92,35 @@ float3 surroundings(PathFrame f, float3 direction)
     return f.sun_light.w * (f.options.w != 0 ? float3(1) : environment_light(f.environment, direction));
 }
 
+bool sun_by_chance_only(PathFrame f) { return (f.behind_glass.x & 1) != 0; }
+bool has_pool(PathFrame f) { return (f.behind_glass.x & 2) != 0; }
+
 // The share of light that arrives here from far away in `direction`.
-float3 arriving(PathFrame f, float3 origin, float3 direction, inout uint gave_up)
+float3 arriving(PathFrame f, float3 origin, float3 direction, inout uint gave_up, bool straight = false)
 {
-    return light_through(world, f.scene, origin, direction, 0, 1e9, f.options.z, gave_up);
+    return light_through(world, f.scene, origin, direction, 0, 1e9, f.options.z, gave_up, straight);
+}
+
+// The sun at a place in the pool, going on towards v.
+float3 sun_under_water(PathFrame f, PathSurface p, float3 v, float3 origin, float3 l, inout uint gave_up)
+{
+    Water* w = f.water;
+    const uint mistake = f.options.z;
+    const SunInWater s = sun_in_water(w, p.position, l, mistake);
+    const float cosine = dot(p.surface.n, s.direction);
+    if (!(cosine > 0) || dot(p.geometric_normal, s.direction) <= 0) return 0;
+    bool too_many;
+    if (ray_blocked_checked(world, f.scene, origin, s.enters - origin, 0, 1, too_many)) return 0;
+    const float3 share = arriving(f, s.enters, l, gave_up, false);
+    if (!any(share > 0)) return 0;
+    const float pattern = w.level.w > 0 && w.level.z > 0 ? sample_finest(uint(w.level.w), s.pattern).r : 1;
+    return brdf(p.surface, v, s.direction) * f.sun_light.rgb * s.share * share * (cosine * lerp(1, pattern, s.gathered));
 }
 
 // Light that reaches a surface straight from the sun and the surroundings,
 // and goes on towards v.
-float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up)
+// in_water: p lies in the pool.
+float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout Random random, inout uint gave_up, bool in_water = false)
 {
     const Surface s = p.surface;
     const uint mistake = f.options.z;
@@ -108,8 +133,10 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     const float2 at = float2(random_next(random), random_next(random));
     if (f.to_sun.w > 0) l = towards_sun(l, f.to_sun.w, at);
     float cosine = dot(s.n, l);
-    if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0)) {
-        const float3 share = arriving(f, origin, l, gave_up);
+    if (in_water && !sun_by_chance_only(f)) {
+        if (f.options.w == 0 && l.y > 0 && any(f.sun_light.rgb > 0)) light += sun_under_water(f, p, v, origin, l, gave_up);
+    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0)) {
+        const float3 share = arriving(f, origin, l, gave_up, !sun_by_chance_only(f));
         if (any(share > 0)) light += brdf(s, v, l) * f.sun_light.rgb * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
     }
     // book-end: sun
@@ -273,7 +300,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
             if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
             if (i == 0 && !bent) light += through * sun_disc(f.environment, direction, f.to_sun, f.sun_light.rgb);
-            if (bent) light += through * sun_by_chance(f, direction);
+            if (bent && (i == 0 || sun_by_chance_only(f))) light += through * sun_by_chance(f, direction);     // else the last surface has asked
         }
         if (!hit.found) break;
         if (is_clear(f.scene, hit.instance)) {
@@ -281,7 +308,9 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
                 ++gave_up;
                 break;
             }
-            cross_face(f.scene, hit, surface_at(f.scene, hit, direction), mistake, origin, direction, through, medium, random);
+            PathSurface face = surface_at(f.scene, hit, direction);
+            if (has_pool(f)) face.surface.n = waved(f.water, face.surface.n, face.position, 0, mistake);
+            cross_face(f.scene, hit, face, mistake, origin, direction, through, medium, random);
             bent = true;
             found_by_bounce = 0;
             --i;                // that was no bounce
@@ -304,7 +333,8 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         const float3 v = -direction;
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
-        light += through * direct_light(f, p, v, origin, random, gave_up);
+        const bool in_water = has_pool(f) && any(medium < 1) && in_pool(f.water, p.position.xz) && p.position.y < f.water.level.x;
+        light += through * direct_light(f, p, v, origin, random, gave_up, in_water);
         if (f.lights.candidates > 0) light += through * lamp_light(f, p, v, origin, random, gave_up);
 
         // book-begin: bounce

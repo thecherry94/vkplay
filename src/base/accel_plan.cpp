@@ -40,6 +40,7 @@ bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, A
     part.pane = data.materials[p.material].pane > 0.0f;
     if (part.pane) part.opaque = false;
     part.clear = data.materials[p.material].clear > 0.0f;
+    if (part.clear) part.opaque = false;
     if (!mesh.parts.empty() && (mesh.parts.back().pane != part.pane || mesh.parts.back().clear != part.clear)) {
         log_error("acceleration structures: a mesh is partly of glass");       // rays tell only whole objects apart
         return false;
@@ -180,12 +181,12 @@ std::vector<AccelBlas> accel_describe(const AccelPlan& plan, const AccelInputs& 
                                      .indexData = {.deviceAddress = inputs.indices.address},
                                  }},
                 // Opaque: a hit counts without asking the shader. Masked
-                // parts have holes, so the shader must look. A pane is
+                // parts have holes, so the shader must look. A pane, or a face of a clear body, is
                 // never a hit for a shadow ray, which counts it and goes on:
                 // no pane may be reported twice, as the hardware is
                 // otherwise free to do.
                 .flags = part.opaque ? VkGeometryFlagsKHR(VK_GEOMETRY_OPAQUE_BIT_KHR)
-                         : part.pane ? VkGeometryFlagsKHR(VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR)
+                         : part.pane || part.clear ? VkGeometryFlagsKHR(VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR)
                                      : VkGeometryFlagsKHR(0),
             });
             blas.ranges.push_back({

@@ -80,7 +80,7 @@ void check_closed(const RayScene& scene)
     log_info("{} rays from inside: {} leaks, {} backs", count.rays, count.leaks, count.backs);
 }
 
-// The material of the walls comes first in the file; the water of the pool is the smoothest that has a normal map.
+// The material of the walls comes first in the file; the dye in the vat, still water with ripples that a picture holds, is the smoothest that has a normal map.
 constexpr size_t kLimewash = 0;
 int water_of(const ModelData& model)
 {

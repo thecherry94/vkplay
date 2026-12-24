@@ -17,7 +17,7 @@ constexpr uint32_t kSolidThings = 1, kPanes = 2, kStayingThings = 4, kClearThing
 struct AccelPart {
     uint32_t first_index = 0, index_count = 0;
     uint32_t first_vertex = 0, vertex_count = 0;
-    bool opaque = true;                   // false: has holes, or is a pane; the shader decides
+    bool opaque = true;                   // false: has holes, or is glass; the shader decides
     bool pane = false;
     bool clear = false;                   // a closed body that bends light
     bool two_sided = false;               // seen from behind as well

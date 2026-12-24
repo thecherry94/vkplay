@@ -2,6 +2,7 @@
 // shader stage. Whoever imports this binds the texture table as set 0.
 module raytrace;
 
+import clear;
 import glass;
 import scene_data;
 
@@ -58,6 +59,24 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
 }
 
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+// book-begin: clear-face-at
+// What one face of a clear body does to light that goes straight on, as no light really does: the
+// bend is left out, for whoever wants a shadow without looking for the way. It throws back its
+// share, and how thick the body is follows from where the faces are: way out minus way in. So the
+// faces may come in any order. The logarithm of what is left, because the way to a face
+// alone may be far too long for a number.
+public float3 clear_face_at(SceneRef data, uint instance, uint triangle, float t, bool front, float3 direction, inout float3 log_left, uint mistake)
+{
+    StoredInstance* s = data.instances + instance;
+    float3 corners[3];
+    for (uint i = 0; i < 3; ++i) corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
+    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    if (mistake != kNoAbsorption) log_left += log(max(m.base_color.rgb, 1e-20)) * (100 * length(direction) * (front ? -t : t));
+    return 1 - face_share(cosine, 1 / max(-m.emissive_metallic.a, 1), 0);       // from outside; inside it is the same share
+}
+// book-end: clear-face-at
 public bool is_clear(SceneRef data, uint instance) { return (instance_flags(data, instance) & kClear) != 0; }
 // book-end: pane-at
 
@@ -195,10 +214,11 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // the way, less than all of it for each pane. In which order those are found
 // does not matter, and none is reported twice (accel_plan.cpp). gave_up counts
 // rays that met more panes than MAX_PANES, or too many holes; for them all is dark.
+// straight: clear bodies let light through as well, without bending it; otherwise they are walls.
 public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up)
+                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false)
 {
-    float3 through = 1;
+    float3 through = 1, log_left = 0;
     uint panes = 0, candidates = 0;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
     q.TraceRayInline(scene, RAY_FLAG_NONE, kEverything, make_ray(origin, direction, t_min, t_max));
@@ -217,11 +237,18 @@ public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data
             }
             ++gave_up;
             q.CommitNonOpaqueTriangleHit();
+        } else if (straight && is_clear(data, instance)) {
+            if (++panes <= MAX_FACES) {
+                through *= clear_face_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleRayT(), q.CandidateTriangleFrontFace(), direction, log_left, mistake);
+                continue;
+            }
+            ++gave_up;
+            q.CommitNonOpaqueTriangleHit();
         } else if (solid_at(data, instance, q.CandidatePrimitiveIndex(), q.CandidateTriangleBarycentrics())) {
             q.CommitNonOpaqueTriangleHit();
         }
     }
-    return q.CommittedStatus() == COMMITTED_NOTHING ? through : float3(0);
+    return q.CommittedStatus() == COMMITTED_NOTHING ? through * exp(min(log_left, 0)) : float3(0);
 }
 // book-end: light-through
 

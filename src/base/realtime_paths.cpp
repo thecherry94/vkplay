@@ -291,6 +291,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .first_triangles = scene.first_triangles,
                 .lights = scene.lights,
                 .rain = scene.rain,
+                .water = scene.water,
+                .behind_glass = scene.water ? 2u : 0u,
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         .ways = scene.ways,

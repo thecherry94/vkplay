@@ -42,6 +42,7 @@ struct PathSettings {
     uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
     bool panes = false;              // there is thin glass, or a clear body; pathtracer_draw looks for itself
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
+    bool sun_by_chance = false;      // behind clear bodies the sun is found by chance only, bent as it should be, and very noisy unless it is large
     bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
     bool one_frame = false;          // a whole picture in every frame; set by path_settings_one_frame
 };
@@ -123,6 +124,8 @@ struct PathScene {
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
     bool clear = false;                                  // there are clear bodies: solid glass, water
+    VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
+    uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
     PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
@@ -147,6 +150,8 @@ struct PathFrame {
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
     RainData rain;
+    VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
+    uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.

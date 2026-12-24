@@ -1,0 +1,8 @@
+# The pool in the court, whose water a thin stream sets in motion (src/base/water.h).
+# Metres. The numbers belong to basin() and spout() in tools/make_showcase.cpp.
+# pool x0 z0 x1 z1  level bottom: between its tiles, the surface, the ground
+pool  -0.4505 0.8305 1.8505 2.0695  0.085 -0.413
+# fall x z  strength foam: where the stream from the spout falls in, 1: a stream as thin as that; how wide the foam is
+fall  1.44 1.092  1.0 0.055
+# swell: how steep the gentle waves are that are always there
+swell 0.012
