@@ -26,6 +26,24 @@ foreach(mistake 0 500 501 509)
 endforeach()
 # book-end: clear-mean
 
+# A clear body behind a window pane: there both want the same images. The red box of glass.gltf becomes one; two panes
+# stand before it, which the reference takes for rough and real time for smooth. Seen: 10.5 of 255. 195: what a pane mirrors is
+# added, and nothing taken from behind it: 20.0.
+set(clear_behind ${TEST_OUT}/clear_behind_pane.gltf)
+file(READ ${REFERENCE_MODELS}/glass.gltf clear_file)
+string(JSON clear_file SET "${clear_file}" materials 4 "{\"pbrMetallicRoughness\": {\"metallicFactor\": 0, \"roughnessFactor\": 0}, \"extensions\": {\"KHR_materials_transmission\": {\"transmissionFactor\": 1}, \"KHR_materials_volume\": {\"thicknessFactor\": 1, \"attenuationDistance\": 0.01, \"attenuationColor\": [0.99, 0.95, 0.93]}}}")
+file(WRITE ${clear_behind} "${clear_file}")
+set(clear_behind_view 0.75,0.85,1.6,4,-14)
+add_test(NAME clear_cpu_behind_truth COMMAND path_on_cpu ${clear_behind} ${clear_behind_view} ${TEST_OUT}/clear_behind_truth.pfm --size 96x96 --set samples=1024 --set bounces=8)
+set_tests_properties(clear_cpu_behind_truth PROPERTIES FIXTURES_SETUP clear_cpu_behind PROCESSORS 6 TIMEOUT 300)
+foreach(mistake 0 195)
+    set(test clear_cpu_behind_${mistake})
+    add_test(NAME ${test} COMMAND realtime_on_cpu ${clear_behind} ${clear_behind_view} --size 96x96 --frames 200 --exact 1 --set rt_sum=1 --set rt_bounces=8 --set break=${mistake}
+        --truth 1 --truth-file ${TEST_OUT}/clear_behind_truth.pfm --at-most 11.5)
+    set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED clear_cpu_behind PROCESSORS 6 TIMEOUT 300)
+endforeach()
+set_tests_properties(clear_cpu_behind_195 PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+
 # book-begin: pool-mean
 # The pool, whose sun both path tracers know in the same way (on the processor without the pattern
 # of the waves). Seen: 3.6 of 255. Mistakes: 506 (the sun is not bent) 5.8, 507 (nor weakened) 5.0, 508 (nothing throws a
