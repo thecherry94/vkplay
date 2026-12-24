@@ -370,6 +370,9 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
         where_panes_are(trace.find_panes, 8);
         compute_barrier(cmd);
         where_panes_are(trace.panes, group_rows);
+        // The paths need nothing of this. But side by side both take longer: 0.13 ms of 2.7
+        // where the panes of 64 lanes may be in view, 0.02 with one lane (RTX 3080).
+        compute_barrier(cmd);
     }
     // book-end: draw-panes
     // In portions, so that the GPU can be interrupted. They write different
