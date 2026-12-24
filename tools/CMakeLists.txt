@@ -48,7 +48,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # assets/models/land: a meadow, trees, hills.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/pictures.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/places.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)

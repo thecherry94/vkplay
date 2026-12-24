@@ -79,6 +79,27 @@ MeshData shoot_mesh(const TreeKind& kind, int number, const Detail& detail, uint
 enum class Sward { Tall, Flowers, Short, Count };
 void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density = 1, int blade_pieces = 4);
 
+// ---- The land ------------------------------------------------------------------------------------
+
+// As water has made it (relief.cpp): 12.6 km on each side. x east, y south; metres.
+float carved_height(vec2 at);
+float gathered_water(vec2 at);          // square metres that drain through this place
+bool write_map(const std::filesystem::path& dir);       // map.png: a picture from above, to choose a place
+
+// From here on places are counted from the middle of our meadow (ground.cpp).
+struct Beside { float across, along; };     // metres from the middle of the track, to its right > 0, and from its beginning
+Beside beside_track(vec2 at);
+vec2 on_track(float along, vec2& way);
+float ground_height(vec2 at);
+float wooded(vec2 at);                      // 0 open land to 1 wood
+inline constexpr float kNearCover = 1600, kFarCover = 10400;    // metres that the pictures of the land from above are wide
+void grounds();
+void meadow();
+void trees();
+void rocks();
+void materials();
+bool write_pictures(const std::filesystem::path& out);
+
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 
 bool write_trial(const std::string& form, const std::filesystem::path& dir);

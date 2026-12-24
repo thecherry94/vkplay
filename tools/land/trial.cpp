@@ -99,7 +99,7 @@ bool write_trial(const std::string& form, const std::filesystem::path& dir)
                 card.vertices = {{{low.x, 0, low.y}, {0, 1, 0}, {0, 0}}, {{high.x, -0.05f, low.y}, {0, 1, 0}, {1, 0}}, {{high.x, -0.05f, high.y}, {0, 1, 0}, {1, 1}}, {{low.x, 0, high.y}, {0, 1, 0}, {0, 1}}};
                 card.indices = {0, 2, 1, 0, 3, 2};
                 for (const Shoot& s : tree.shoots) append(all, moved(card, s.at));
-                f.material({.name = "shoot card", .roughness = 0.46f, .base = "land_shoot.png", .both_sides = true, .holes = true});
+                f.material({.name = "shoot card", .roughness = 0.46f, .base = "land_shoot.png", .both_sides = true, .holes = true, .sheltered = true});
                 parts.push_back({"shoot card", all});
             } else {
                 parts.push_back({"lime leaves", foliage(tree, detail)});
