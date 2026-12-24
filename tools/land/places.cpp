@@ -47,22 +47,28 @@ Place square(vec2 at, float size, float turn, float tall, vec2 lean)
             .slope = {(h(at + vec2(e, 0)) - h(at - vec2(e, 0))) / size, (h(at + vec2(0, e)) - h(at - vec2(0, e))) / size}, .lean = lean};
 }
 
-// What grows where: patches of 5 to 30 metres that run into each other.
-Sward growing(vec2 at, Rng& rng)
+// What grows where: patches of 5 to 30 metres that run into each other. Two kinds side by side are not equally high, so towards their border
+// each takes on the mean of both, by `rise`: else it looks as if somebody had laid turf.
+struct Growth { Sward kind; float rise; };
+Growth growing(vec2 at, Rng& rng)
 {
+    constexpr float kHigh[] = {0.78f, 0.71f, 0.86f, 0.48f, 0.62f, 0.71f};      // metres, of each kind on the whole
     const float grows[] = {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.15f - 0.07f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f,
                            noise2(at / 19.0f, 0, 0, 72) * 1.2f - 0.12f, noise2(at / 13.0f, 0, 0, 73) * 1.2f - 0.12f};
     int most = 0;
     float best = -1;
-    for (int k = 0; k < 6; ++k) if (const float g = grows[k] + rng.in(-0.11f, 0.11f); g > best) best = g, most = k;
-    return static_cast<Sward>(most);
+    for (int k = 0; k < 6; ++k) if (const float g = grows[k] + rng.in(-0.14f, 0.14f); g > best) best = g, most = k;
+    int beside = most == 0 ? 1 : 0;
+    for (int k = 0; k < 6; ++k) if (k != most && grows[k] > grows[beside]) beside = k;
+    const float inside = ramp(-0.05f, 0.30f, grows[most] - grows[beside]);
+    return {static_cast<Sward>(most), glm::mix(0.5f * (kHigh[most] + kHigh[beside]), kHigh[most], inside) / kHigh[most]};
 }
 float tallness(vec2 at) { return 0.95f + 0.38f * noise2(at / 22.0f, 0, 0, 61) + 0.20f * noise2(at / 6.0f, 0, 0, 62); }
 
 // Rain and wind have laid some of it down.
 vec2 leaning(vec2 at, Sward kind)
 {
-    const float down = kind == Sward::Dry ? 0.0f : 0.95f * ramp(0.34f, 0.58f, noise2(at / 14.0f, 0, 0, 74)), a = 5 * noise2(at / 45.0f, 0, 0, 75);
+    const float down = (kind == Sward::Dry ? 0.3f : 0.62f) * ramp(0.12f, 0.72f, noise2(at / 19.0f, 0, 0, 74)), a = 5 * noise2(at / 45.0f, 0, 0, 75);
     return down * vec2(std::cos(a), std::sin(a)) + vec2(0.05f, 0.02f);
 }
 
@@ -106,11 +112,11 @@ void meadow()
         }
     }
     const auto grow = [&](int d, vec2 at, float shorter = 1) {
-        const Sward kind = growing(at, rng);
+        const auto [kind, rise] = growing(at, rng);
         const std::vector<int>& of = made[d][static_cast<int>(kind)];
         const float turn = 90.0f * static_cast<float>(rng.next() % 4);
         const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
-        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
+        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
     };
     // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
     // A square that does not fit at the edge is divided as well.

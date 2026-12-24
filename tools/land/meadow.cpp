@@ -229,12 +229,12 @@ struct Mix {
     float daisies, buttercups, clovers, knapweeds, sages, sorrels;
 };
 constexpr Mix kMixes[] = {
-    {95, 0.20f, 0.56f, 1.0f, 0.13f,   115, 0.55f, 1.00f, 0.25f,   3, 2, 1, 1, 1, 0},        // tall
-    {95, 0.18f, 0.50f, 1.0f, 0.12f,   70, 0.50f, 0.92f, 0.25f,    26, 13, 10, 5, 7, 1},     // flowers
+    {115, 0.20f, 0.56f, 1.0f, 0.13f,  115, 0.55f, 1.00f, 0.25f,   3, 2, 1, 1, 1, 0},        // tall
+    {120, 0.18f, 0.50f, 1.0f, 0.12f,  70, 0.50f, 0.92f, 0.25f,    26, 13, 10, 5, 7, 1},     // flowers
     {125, 0.34f, 0.72f, 1.4f, 0.03f,  30, 0.60f, 0.98f, 0.05f,    0, 2, 6, 0, 0, 1},        // lush: dark green, where the ground is damp and rich
-    {75, 0.09f, 0.28f, 0.8f, 0.42f,   95, 0.32f, 0.62f, 0.60f,    9, 0, 4, 2, 6, 0},        // dry: low and straw-coloured, on stony places
-    {100, 0.18f, 0.44f, 1.0f, 0.07f,  42, 0.45f, 0.80f, 0.12f,    2, 52, 6, 0, 0, 2},       // buttercups
-    {90, 0.20f, 0.50f, 1.0f, 0.12f,   75, 0.52f, 0.92f, 0.25f,    3, 6, 2, 1, 0, 20},       // sorrel
+    {140, 0.09f, 0.30f, 0.9f, 0.38f,  95, 0.32f, 0.62f, 0.60f,    9, 0, 4, 2, 6, 0},        // dry: low and straw-coloured, on stony places
+    {125, 0.18f, 0.44f, 1.0f, 0.07f,  42, 0.45f, 0.80f, 0.12f,    2, 52, 6, 0, 0, 2},       // buttercups
+    {115, 0.20f, 0.50f, 1.0f, 0.12f,  75, 0.52f, 0.92f, 0.25f,    3, 6, 2, 1, 0, 20},       // sorrel
     {300, 0.04f, 0.15f, 0.6f, 0.10f,  0, 0, 0, 0,                 0, 0, 4, 0, 0, 0},        // short, trodden
 };
 
@@ -265,7 +265,7 @@ void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, floa
         }
     });
     const bool low = kind == Sward::Short;
-    strewn(low ? 45.0f : 34.0f, [&](vec3 at) {                      // broad leaves near the ground: plantain, sorrel, clover
+    strewn(low ? 45.0f : look == Look::Far ? 34.0f : 64.0f, [&](vec3 at) {                      // broad leaves near the ground: plantain, sorrel, clover
         for (int leaves = 5; leaves-- > 0;) blade(m, rng, at, low ? rng.in(0.03f, 0.08f) : rng.in(0.10f, 0.26f), rng.in(0.012f, 0.026f), 0.02f, 3);
     });
     int which = 0;

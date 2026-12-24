@@ -110,8 +110,8 @@ void soil()
     });
     save_color("land_soil.jpg", kSize, kSize, [&](int x, int y) {
         const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, h = straw.at(x, y);
-        const vec3 earth = glm::mix(vec3(0.060f, 0.045f, 0.028f), vec3(0.055f, 0.085f, 0.022f), ramp(-0.1f, 0.25f, fbm2({u * 7, v * 7}, 7, 7, 4, 89)));
-        return glm::mix(earth, vec3(0.24f, 0.19f, 0.095f), ramp(0.10f, 0.45f, h));
+        const vec3 earth = glm::mix(vec3(0.040f, 0.033f, 0.020f), vec3(0.040f, 0.066f, 0.017f), ramp(-0.25f, 0.15f, fbm2({u * 7, v * 7}, 7, 7, 4, 89)));
+        return glm::mix(earth, vec3(0.125f, 0.110f, 0.050f), ramp(0.20f, 0.55f, h));
     });
 }
 
