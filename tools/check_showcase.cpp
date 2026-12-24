@@ -1,15 +1,20 @@
 // Checks the showcase scene (tools/make_showcase.cpp) without a GPU:
-//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture]
+//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]
 // It loads without a warning; sizes and materials are sensible; the building
 // is closed except for its two openings; nothing is inside out; no two
-// surfaces lie in the same place; the camera poses are in free space.
+// surfaces lie in the same place; the camera poses are in free space; the
+// limewash shows no grid, the pool mirrors without steps, and the copper is
+// hammered so that one sees it.
 // --catch damages the loaded scene first and succeeds only if that is noticed.
 #include "scene_checks.h"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <numeric>
+#include <set>
 #include <string>
+#include <vector>
 
 using glm::vec2, glm::vec3;
 
@@ -74,6 +79,118 @@ void check_closed(const RayScene& scene)
     log_info("{} rays from inside: {} leaks, {} backs", count.rays, count.leaks, count.backs);
 }
 
+// The material of the walls comes first in the file; the water of the pool is the smoothest that has a normal map.
+constexpr size_t kLimewash = 0;
+int water_of(const ModelData& model)
+{
+    int found = -1;
+    for (size_t i = 0; i < model.materials.size(); ++i) {
+        const MaterialData& m = model.materials[i];
+        if (m.tex_normal >= 0 && m.metallic == 0 && (found < 0 || m.roughness < model.materials[found].roughness)) found = static_cast<int>(i);
+    }
+    return found;
+}
+
+// How much of a picture lies on lines at even distances: the strongest of all regular beats, 0 to 1. For every row
+// it is asked how much the row differs from its surroundings; where noise shows the grid it was made on, that goes up and
+// down with the grid. Columns likewise.
+// book-begin: grid
+float evenly_lined(const TextureData& t, bool columns)
+{
+    const int rows = static_cast<int>(columns ? t.width : t.height), length = static_cast<int>(columns ? t.height : t.width);
+    const auto light = [&](int row, int i) {
+        const size_t at = columns ? static_cast<size_t>(i) * t.width + row : static_cast<size_t>(row) * t.width + i;
+        const uint8_t* c = &t.rgba[at * 4];
+        return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
+    };
+    const int reach = rows / 60;        // the surroundings: so many rows to both sides
+    std::vector<float> differs(static_cast<size_t>(rows) * length);
+    double all = 0;
+    for (int i = 0; i < length; ++i) {
+        float sum = 0;
+        for (int k = -reach; k <= reach; ++k) sum += light((k + rows) % rows, i);
+        for (int row = 0; row < rows; ++row) {
+            const float d = light(row, i) - sum / static_cast<float>(2 * reach + 1);
+            differs[static_cast<size_t>(row) * length + i] = d * d;
+            all += d * d;
+            sum += light((row + reach + 1) % rows, i) - light((row - reach + rows) % rows, i);
+        }
+    }
+    const float limit = static_cast<float>(9 * all / static_cast<double>(differs.size()));      // a single deep crack is no line
+    std::vector<double> of_row(rows);
+    for (int row = 0; row < rows; ++row) {
+        for (int i = 0; i < length; ++i) of_row[row] += std::min(differs[static_cast<size_t>(row) * length + i], limit);
+    }
+    const double total = std::accumulate(of_row.begin(), of_row.end(), 0.0);
+    double strongest = 0;
+    for (int lines = rows / 50; lines < rows / 6; ++lines) {
+        double x = 0, y = 0;
+        for (int row = 0; row < rows; ++row) {
+            const double turn = 2 * 3.14159265358979 * lines * row / rows;
+            x += of_row[row] * std::cos(turn);
+            y += of_row[row] * std::sin(turn);
+        }
+        strongest = std::max(strongest, std::hypot(x, y) / std::max(total, 1e-9));
+    }
+    return static_cast<float>(strongest);
+}
+// book-end: grid
+
+void check_limewash(const ModelData& model)
+{
+    const TextureData& t = model.textures[model.materials[kLimewash].tex_base_color];
+    const float across = evenly_lined(t, false), down = evenly_lined(t, true);
+    log_info("limewash: {:.3f} and {:.3f} of what one sees of it lies on even lines", across, down);
+    if (std::max(across, down) > 0.06f) problem("the limewash looks woven: {:.3f} and {:.3f} of it lies on lines at even distances", across, down);
+}
+
+// How far a normal map leans, along one of its axes, as a typical slope.
+float slope_of(const TextureData& t)
+{
+    double sum = 0;
+    for (size_t i = 0; i < t.rgba.size(); i += 4) {
+        const float x = t.rgba[i] / 127.5f - 1, y = t.rgba[i + 1] / 127.5f - 1;
+        sum += (x * x + y * y) / std::max(1 - x * x - y * y, 1e-4f);
+    }
+    return static_cast<float>(std::sqrt(sum / (2.0 * static_cast<double>(t.rgba.size() / 4))));
+}
+
+// Between two neighbouring values of the normal map the mirrored ray jumps. Where the
+// ripples are hardly higher than one such step, the water is a mosaic of level plates.
+void check_water(const ModelData& model)
+{
+    const MaterialData& m = model.materials[water_of(model)];
+    const TextureData& t = model.textures[m.tex_normal];
+    std::set<uint8_t> values[2];
+    for (size_t i = 0; i < t.rgba.size(); ++i) {
+        if (i % 4 < 2) values[i % 4].insert(t.rgba[i]);
+    }
+    const float slope = slope_of(t) * m.normal_scale;
+    const float jump = glm::degrees(2 * m.normal_scale / 127.5f);
+    log_info("water: slope {:.4f}, {} and {} values, the mirrored ray jumps by {:.3f} degrees", slope, values[0].size(), values[1].size(), jump);
+    if (std::min(values[0].size(), values[1].size()) <= 100) problem("the water has only {} and {} different slopes", values[0].size(), values[1].size());
+    if (jump > 0.05f) problem("the water mirrors in steps of {:.2f} degrees", jump);
+    if (slope < 0.002f || slope > 0.004f) problem("the ripples of the water have a slope of {:.4f}, not 0.002 to 0.004", slope);
+}
+
+// The vat: the only metal with a normal map. Ray Reconstruction takes marks that lean by a degree for noise.
+int copper_of(const ModelData& model)
+{
+    for (size_t i = 0; i < model.materials.size(); ++i) {
+        if (model.materials[i].tex_normal >= 0 && model.materials[i].metallic == 1) return static_cast<int>(i);
+    }
+    return -1;
+}
+void check_copper(const ModelData& model)
+{
+    const MaterialData& m = model.materials[copper_of(model)];
+    const TextureData& t = model.textures[m.tex_normal];
+    const float lean = glm::degrees(std::atan(slope_of(t) * m.normal_scale)), across = evenly_lined(t, false), down = evenly_lined(t, true);
+    log_info("copper: hammer marks lean by {:.1f} degrees, {:.3f} and {:.3f} of them lie in rows", lean, across, down);
+    if (lean < 2.0f) problem("the hammer marks lean by {:.1f} degrees only: the copper looks polished", lean);
+    if (std::max(across, down) > 0.10f) problem("the hammer marks lie in rows: {:.3f} and {:.3f}", across, down);
+}
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -92,6 +209,24 @@ bool damage(ModelData& m, const std::string& what)
         m.instances.push_back(m.instances[0]);
     } else if (what == "texture") {
         m.textures[0].width -= 1;
+    } else if (what == "linen") {   // every 28 mm a line across, hardly darker than the rest
+        TextureData& t = m.textures[m.materials[kLimewash].tex_base_color];
+        for (size_t i = 0; i < t.rgba.size(); ++i) {
+            const float turn = static_cast<float>(i / 4 / t.width) / static_cast<float>(t.height) * 90;
+            if (i % 4 != 3 && turn - std::floor(turn) < 0.3f) t.rgba[i] = static_cast<uint8_t>(t.rgba[i] * 0.98f);
+        }
+    } else if (what == "mosaic") {   // as it was: the slopes stored as they are
+        MaterialData& water = m.materials[water_of(m)];
+        for (uint8_t& c : m.textures[water.tex_normal].rgba) c = static_cast<uint8_t>(std::lround(127.5f + (c - 127.5f) * water.normal_scale / 0.6f));
+        water.normal_scale = 0.6f;
+    } else if (what == "polished") {
+        m.materials[copper_of(m)].normal_scale = 0.24f;
+    } else if (what == "rows") {   // a slope across every 45 mm, as from blows that fall one below the other
+        TextureData& t = m.textures[m.materials[copper_of(m)].tex_normal];
+        for (size_t i = 1; i < t.rgba.size(); i += 4) {
+            const float turn = static_cast<float>(i / 4 / t.width) / static_cast<float>(t.height) * 22;
+            t.rgba[i] = static_cast<uint8_t>(std::clamp(t.rgba[i] + (turn - std::floor(turn) < 0.15f ? 25 : 0), 0, 255));
+        }
     } else {
         return false;
     }
@@ -104,7 +239,7 @@ int main(int argc, char** argv)
 {
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture]");
+        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]");
         return 2;
     }
     const std::filesystem::path log_file = "show_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
@@ -116,6 +251,11 @@ int main(int argc, char** argv)
     const SceneLimits limits = {{kLeft, 0.1f, kBack}, {kRight, kCourtCeiling, kFront}, 600'000, 12.0f, 20'000};
     check_size(scene, limits);
     check_materials(model, limits.glow);
+    if (catch_what != "texture") {      // that picture's size is a lie
+        check_limewash(model);
+        check_water(model);
+        check_copper(model);
+    }
     check_closed(scene);
     check_overlaps(scene);
     check_poses(scene, argv[2], limits);

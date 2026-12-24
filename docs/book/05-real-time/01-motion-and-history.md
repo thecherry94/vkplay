@@ -348,6 +348,21 @@ The test waited for the word "differ", and `cmake -E compare_files` prints
 nothing; it only returns 1. An explanation that sounds right is still a guess
 until the thing it explains has been looked at.
 
+**A wall like linen.** The walls of the court are painted by our own program: a coat of limewash with brush marks, stains and pits. For
+the marks it took noise and stretched it, ten times as long as wide. But this kind of noise is made on a grid, and is zero wherever the grid has a point. Stretched
+along the edges of the picture it shows that grid: fine lines every 28 mm, across and down. From four metres the plaster looked like
+woven cloth. We had looked at this wall hundreds of times, to judge light, and it took somebody who was asked "what does a
+visitor notice?" to see it. The brush now moves as a brush does: spots of noise are smeared for 17 cm along a way that wanders, once
+down and once across, and the upper coat covers the lower one in patches.
+
+{{code: tools/showcase_textures.cpp#brush}}
+
+A test should see such a thing before a visitor does. Lines at even distances are a beat, and a beat can be measured: for every row of the
+picture we ask how much it differs from the rows around it, and then how much of that goes up and down in one even rhythm. In the old
+picture it was 13 %, now 3.
+
+{{code: tools/check_showcase.cpp#grid}}
+
 ## Further reading
 
 - Brian Karis, "High Quality Temporal Supersampling", SIGGRAPH 2014 course

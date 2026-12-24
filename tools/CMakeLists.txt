@@ -54,7 +54,7 @@ set_tests_properties(showcase_scene PROPERTIES TIMEOUT 300)
 # The check itself, on a scene damaged on purpose. In release builds only:
 # unoptimised, each run takes about a minute.
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    foreach(damage leak crack inside_out coplanar texture)
+    foreach(damage leak crack inside_out coplanar texture linen mosaic polished rows)
         add_test(NAME showcase_check_catches_${damage}
             COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
     endforeach()
