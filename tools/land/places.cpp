@@ -129,7 +129,7 @@ void meadow()
                     if (d > 1) again(again, d - 1, at - size / 2, size, grows);
                 } else if (d > 1) {
                     grow(d, at);
-                } else if (const float beside = std::abs(beside_track(at).across); beside > 1.95f + 0.35f * noise2(at / 1.7f, 0, 0, 67)) {
+                } else if (const float beside = std::abs(beside_track(at).across); beside > 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67)) {
                     grow(from_eyes(at) < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
                 }
             }

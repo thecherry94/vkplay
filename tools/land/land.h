@@ -105,7 +105,7 @@ bool write_map(const std::filesystem::path& dir);       // map.png: a picture fr
 
 // From here on places are counted from the middle of our meadow (ground.cpp).
 inline constexpr vec2 kPlace(-120, 720);    // on the carved land: a slope above the main valley
-inline constexpr vec2 kHamlet(-95, -770), kLookout(-168, -872);      // the middle of the hamlet, and where one stands to look back from it
+inline constexpr vec2 kHamlet(-95, -770), kLookout(-146, -892);      // the middle of the hamlet, and where one stands to look back from it
 struct Beside { float across, along; };     // metres from the middle of the track, to its right > 0, and from its beginning
 Beside beside_track(vec2 at);
 vec2 on_track(float along, vec2& way);
