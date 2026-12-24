@@ -43,46 +43,15 @@ float chance(int number, uint32_t seed) { return Rng(static_cast<uint64_t>(numbe
 enum Side { Left, Right };
 constexpr const char* kSides[] = {"L", "R"};
 
-struct Walker {
-    const Person& person;
+struct Walker : Poser {
     const Recording& walk;
     uint32_t mistake;                  // deliberate ones: PersonOptions
     int stride;                        // poses to a stride
     float metres;                      // that it covers
-    std::vector<std::vector<int>> below;   // of each joint: itself and all that hangs from it
 
-    Walker(const Person& p, const Recording& w, uint32_t wrong) : person(p), walk(w), mistake(wrong), stride(static_cast<int>(w.poses.size()) - 1), metres(glm::dot(vec3(w.poses.back()[0][3]) - vec3(w.poses[0][0][3]), kAhead))
-    {
-        for (size_t j = 0; j < p.joints.size(); ++j) {
-            below.emplace_back();
-            for (int up = static_cast<int>(j); up >= 0; up = p.joints[static_cast<size_t>(up)].above) below[static_cast<size_t>(up)].push_back(static_cast<int>(j));
-        }
-    }
+    Walker(const Person& p, const Recording& w, uint32_t wrong) : Poser(p), walk(w), mistake(wrong), stride(static_cast<int>(w.poses.size()) - 1), metres(glm::dot(vec3(w.poses.back()[0][3]) - vec3(w.poses[0][0][3]), kAhead)) {}
     size_t joint(const std::string& name) const { return static_cast<size_t>(person.joint("Bip01 " + name)); }
     size_t joint(Side side, const std::string& name) const { return joint(std::string(kSides[side]) + " " + name); }
-
-    // Everything below a joint goes along when it turns.
-    void turn(JointPlaces& at, size_t j, const quat& by, vec3 around) const
-    {
-        const mat4 move = glm::translate(mat4(1), around) * glm::mat4_cast(by) * glm::translate(mat4(1), -around);
-        for (const int k : below[j]) at[static_cast<size_t>(k)] = move * at[static_cast<size_t>(k)];
-    }
-    void turn(JointPlaces& at, size_t j, const quat& by) const { turn(at, j, by, vec3(at[j][3])); }
-    // Two bones, so that the third joint arrives at `goal`; the bend between them points `towards`.
-    void reach(JointPlaces& at, size_t upper, size_t lower, size_t end, vec3 goal, vec3 towards) const
-    {
-        const vec3 a = at[upper][3], b = at[lower][3], c = at[end][3];
-        const float la = glm::distance(a, b), lb = glm::distance(b, c), span = std::clamp(glm::distance(a, goal), std::abs(la - lb) + 0.001f, la + lb - 0.0005f);
-        const vec3 d = glm::normalize(goal - a), out = glm::normalize(towards - d * glm::dot(towards, d));
-        const float cosine = (la * la + span * span - lb * lb) / (2 * la * span);
-        const vec3 middle = a + la * (cosine * d + std::sqrt(std::max(1 - cosine * cosine, 0.0f)) * out);
-        // The bone turns with the plane of the bend, otherwise the sleeve would twist.
-        const vec3 was = (b - a) - glm::normalize(c - a) * glm::dot(b - a, glm::normalize(c - a));
-        const auto frame = [](vec3 along, vec3 side) { const vec3 x = glm::normalize(along), z = glm::normalize(glm::cross(x, side)); return mat3(x, glm::cross(z, x), z); };
-        turn(at, upper, glm::quat_cast(frame(middle - a, out) * glm::transpose(frame(b - a, glm::length(was) > 0.01f ? was : towards))));
-        const vec3 elbow = at[lower][3];
-        turn(at, lower, quat(glm::normalize(vec3(at[end][3]) - elbow), glm::normalize(a + span * d - elbow)));
-    }
 };
 
 // ---- Along the way -------------------------------------------------------------------------

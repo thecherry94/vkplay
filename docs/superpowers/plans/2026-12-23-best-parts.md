@@ -140,7 +140,7 @@ for the eye *and* for rays, only if the view from the roof needs it: Epic keeps 
 shadow rays start on what is drawn.
 
 ## 4. People (step 9, may start any time)
-A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox); then skin with one ray under the surface; hair as cards.
+A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox), and a street full of them (**done** the same day, 6.6); then skin with one ray under the surface; hair as cards.
 The tool that reads such files is there (`tools/person.*`). A face that moves needs morph targets, or more joints.
 
 ## 5. The sky (step 8)

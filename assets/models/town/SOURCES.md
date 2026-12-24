@@ -49,3 +49,11 @@ stones and the colour of the asphalt taken from a photograph.
 
 No new ones. The roads use `asphalt_02` (Rob Tuytel, https://polyhaven.com/a/asphalt_02, CC0 1.0). Brick, tiles, concrete, plaster, wood and iron
 are the lane's textures in other tints; `../night_alley/SOURCES.md` lists all of them, CC0 1.0 from Poly Haven.
+
+## The people in its streets
+
+`people.txt` says who is there and what they do (`--set people=1`; `src/base/people.h`). The two cats are ours: shape, joints and movements are
+calculated by `tools/cat`, which writes `../cat`. The people are fourteen characters of the
+Microsoft Rocketbox Avatar Library (MIT, https://github.com/microsoft/Microsoft-Rocketbox, read on 2026-12-24) and 98 of its recorded
+movements. `scripts/dev.sh people` (or `cmake -P scripts/fetch-people.cmake`) fetches them with checksums into the git-ignored
+`assets/downloaded/rocketbox`, and `make_people` writes `assets/downloaded/people/people.gltf`. Neither is ever committed.

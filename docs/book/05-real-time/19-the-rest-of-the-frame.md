@@ -55,7 +55,7 @@ their worst place instead of 332, and in groups of 32 threads instead of 64 noth
 
 **A build that need not be one.** The top level of the [structures](../06-moving-worlds/01-things-that-move.md) holds the 945 objects of the lane, of which 123 can move, and was built anew in every
 frame. *Refitting* it, so that the tree stays and only its boxes change, saves 0.04 of 0.11 ms. The tree gets worse the further
-things move, so after 30 refits it is built anew. And Vulkan forbids a refit in which an object appears or vanishes. Which of the two
+things move, so after two seconds, 120 refits, it is built anew. And Vulkan forbids a refit in which an object appears or vanishes. Which of the two
 it is to be is decided on the CPU, where a test can ask for every case.
 
 **Two lines in the wrong order.** In the same pass the tables with the new places of all things were copied *after* the build, and a copy waits. The build never looks at them.

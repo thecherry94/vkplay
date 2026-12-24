@@ -106,7 +106,7 @@ std::string accel_rebuilds_problem(std::span<const AccelRebuild> turns, VkDevice
 // from the one the tree was made for, the more boxes overlap, and rays get
 // slower. So each is built anew from time to time.
 constexpr uint32_t kNeverBuilt = UINT32_MAX;
-constexpr uint32_t kRefits = 30;                       // between two builds: half a second
+constexpr uint32_t kRefits = 120;                      // between two builds: two seconds. 20 people who walk about are traced as quickly as with 30
 constexpr uint64_t kBuildBudget = 25'000;              // triangles built anew per frame, or one mesh
 // Which are built anew in this frame, 1 or 0 each; the others are refitted.
 // ages: frames since each was built. `every`: refits between two builds, 0 =

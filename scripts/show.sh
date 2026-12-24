@@ -28,7 +28,7 @@ elif [ "$scene" = town ]; then
     [ -f "$person" ] && model=$person
     options+=(--model "$model" --environment "$folder/town_sky.hdr" --flight "$folder/flight.txt"
         --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
-        --set steam=1 --set particles=1 --set wind=1 --set rain=1)
+        --set steam=1 --set particles=1 --set wind=1 --set rain=1 --set people=1)
 else
     # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
     folder=assets/models/night_alley

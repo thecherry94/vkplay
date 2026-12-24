@@ -88,6 +88,7 @@ struct NodeData {
     uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
     uint32_t skin = kNoSkin;                 // of ModelData::skins, if it is deformed; its mesh is then its own, in the world
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
+    std::string name = {};                   // as in the file, or empty
 };
 
 // A texture that is still to be compressed for the cache.
@@ -140,4 +141,8 @@ constexpr uint64_t kMostUncompressed = uint64_t{1} << 30;      // bytes; it lies
 // animation: plays only the one with this number in the file; without a number
 // all play that do not get in each other's way, the first ones first.
 constexpr uint32_t kAllAnimations = UINT32_MAX;
+constexpr uint32_t kEveryAnimation = UINT32_MAX - 1;       // keeps all of them, also those that move the same node: to choose from (people.h)
 bool model_load(const std::filesystem::path& file, ModelData& out, const PictureSettings& pictures = {}, uint32_t animation = kAllAnimations);
+
+// Brings `nodes` into the order described there, and numbers the instances anew. For whoever has added to a model.
+void model_moving_last(ModelData& data);

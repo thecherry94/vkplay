@@ -95,6 +95,7 @@
 3. [Skins](06-moving-worlds/03-skins.md)
 4. [Somebody walks](06-moving-worlds/04-somebody-walks.md)
 5. [Fire and sparks](06-moving-worlds/05-fire-and-sparks.md)
+6. [A street full of people](06-moving-worlds/06-a-street-full-of-people.md)
 
 ## Part 7 — Large worlds
 

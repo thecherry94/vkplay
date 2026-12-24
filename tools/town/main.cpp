@@ -54,6 +54,6 @@ int main(int argc, char** argv)
                 town::house_count, f.triangles_stored, f.triangles_shown, f.material_count, f.mesh_count, f.node_count, f.bins.size());
     if (!f.write_after(out, person ? "town_person" : "town", "make_town")) return 1;
     // What lies beside the town's file is looked for beside this one as well.
-    for (const char* name : {"poses.txt", "flight.txt", "walk.txt", "steam.txt", "particles.txt"}) if (person) fs::copy_file(dir / name, out / name, fs::copy_options::overwrite_existing, error);
+    for (const char* name : {"poses.txt", "flight.txt", "walk.txt", "square.txt", "steam.txt", "particles.txt", "people.txt"}) if (person) fs::copy_file(dir / name, out / name, fs::copy_options::overwrite_existing, error);
     return error ? 1 : 0;
 }

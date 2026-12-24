@@ -8,6 +8,7 @@
 #include "model_file.h"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <filesystem>
 #include <optional>
@@ -38,8 +39,8 @@ struct Recording {
 
 std::optional<Person> read_person(const std::filesystem::path& file);
 // `person` says which joints; one that the recording does not know, or whose bone is longer or
-// shorter there, does not fit.
-std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person);
+// shorter there by more than `other` metres, does not fit.
+std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person, float other = 0.01f);
 
 // Their pictures: TGA files of 24 or 32 bits a pixel, not compressed. 8-bit RGBA, top row first.
 struct PersonPicture {
@@ -50,3 +51,16 @@ std::optional<PersonPicture> read_tga(const std::filesystem::path& file);
 
 // Where a vertex is when the joints are at `places`.
 glm::vec3 bent(const Person& person, const JointPlaces& places, const Hold& hold, glm::vec3 position);
+
+// Changes poses by hand.
+struct Poser {
+    const Person& person;
+    std::vector<std::vector<int>> below;   // of each joint: itself and all that hangs from it
+
+    explicit Poser(const Person& p);
+    // Everything below a joint goes along when it turns.
+    void turn(JointPlaces& at, size_t j, const glm::quat& by, glm::vec3 around) const;
+    void turn(JointPlaces& at, size_t j, const glm::quat& by) const { turn(at, j, by, glm::vec3(at[j][3])); }
+    // Two bones, so that the third joint arrives at `goal`; the bend between them points `towards`.
+    void reach(JointPlaces& at, size_t upper, size_t lower, size_t end, glm::vec3 goal, glm::vec3 towards) const;
+};

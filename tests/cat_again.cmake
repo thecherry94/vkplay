@@ -1,0 +1,16 @@
+# Writes the cat and its yard once more and compares them with the committed files.
+#   cmake -DMAKER=<make_cat> -DMODELS=<assets/models> -DOUT=<folder> -P cat_again.cmake
+file(REMOVE_RECURSE ${OUT})
+file(MAKE_DIRECTORY ${OUT}/cat ${OUT}/yard)
+execute_process(COMMAND ${MAKER} ${OUT}/cat ${OUT}/yard RESULT_VARIABLE code)
+set(wrong "")
+foreach(name cat/cat.gltf cat/cat.bin yard/yard.gltf yard/yard.bin)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${name} ${MODELS}/${name} RESULT_VARIABLE differs OUTPUT_QUIET ERROR_QUIET)
+    if(differs)
+        list(APPEND wrong ${name})
+    endif()
+endforeach()
+if(code OR wrong)
+    message(FATAL_ERROR "make_cat ended with ${code}; not as committed: ${wrong}")
+endif()
+message("the same byte for byte")
