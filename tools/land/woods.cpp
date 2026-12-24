@@ -33,8 +33,7 @@ const Tree& grown(const TreeKind& kind, int which)
 
 void plant(const TreeKind& kind, vec2 at, float size, Rng& rng)
 {
-    const float floor = glm::length(at) < 260 ? ground_height(at) : mesh_height(at);
-    stand(kind.name, tree_for(kind, from_people(at), rng), {.at = {at.x, floor - 0.06f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.90f, 1.14f), size)});
+        stand(kind.name, tree_for(kind, from_people(at), rng), {.at = {at.x, mesh_height(at) - 0.06f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.90f, 1.14f), size)});
 }
 
 const TreeKind& any_broad(Rng& rng)

@@ -51,6 +51,9 @@ target_link_libraries(make_town PRIVATE vkplay_base stb)
 add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
+add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
+target_link_libraries(check_land PRIVATE vkplay_base)
+
 add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
 target_link_libraries(check_town PRIVATE vkplay_base)
 set(town ${CMAKE_SOURCE_DIR}/assets/models/town)

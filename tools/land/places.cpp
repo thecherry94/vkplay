@@ -94,25 +94,27 @@ void meadow()
         stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * shorter, lean));
     };
     // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
+    // A square that does not fit at the edge is divided as well.
+    const auto fill = [&](const auto& again, int d, vec2 low, float side, const auto& grows) -> void {
+        const float size = fines[d].size;
+        for (float dz = size / 2; dz < side; dz += size) {
+            for (float dx = size / 2; dx < side; dx += size) {
+                const vec2 at = low + vec2(dx, dz);
+                if (!grows(at, size)) {
+                    if (d > 1) again(again, d - 1, at - size / 2, size, grows);
+                } else if (d > 1) {
+                    grow(d, at);
+                } else if (const float beside = std::abs(beside_track(at).across); beside > 1.95f + 0.35f * noise2(at / 1.7f, 0, 0, 67)) {
+                    grow(beside < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
+                }
+            }
+        }
+    };
     const auto cover = [&](vec2 low, vec2 high, const auto& grows) {
         for (float z = low.y; z < high.y; z += 8) {
             for (float x = low.x; x < high.x; x += 8) {
-                const vec2 block(x + 4, z + 4);
-                const float away = from_people(block);
-                const int d = away > 66 ? 3 : away > 30 ? 2 : 1;
-                const float size = fines[d].size;
-                for (float dz = size / 2; dz < 8; dz += size) {
-                    for (float dx = size / 2; dx < 8; dx += size) {
-                        const vec2 at(x + dx, z + dz);
-                        if (!grows(at, size)) continue;
-                        if (d > 1) {
-                            grow(d, at);
-                            continue;
-                        }
-                        const float beside = std::abs(beside_track(at).across);
-                        if (beside > 2.15f + 0.45f * noise2(at / 1.7f, 0, 0, 67)) grow(beside < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
-                    }
-                }
+                const float away = from_people({x + 4, z + 4});
+                fill(fill, away > 66 ? 3 : away > 30 ? 2 : 1, {x, z}, 8, grows);
             }
         }
     };
