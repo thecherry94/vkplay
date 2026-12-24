@@ -18,6 +18,7 @@ constexpr float kPullUp = 0.55f;               // how far above his feet he gets
 constexpr float kStepDown = 0.40f;             // ground lower than this is not reached by a step
 constexpr float kSteepest = 0.9f;              // how much higher ground may be, on top of a step, per metre further away
 constexpr float kFollows = 0.05f;              // seconds in which feet follow the ramp when he has learned that it is another one
+constexpr float kSteepStairs = 1.3f;           // metres up per metre: the most that slows him down
 constexpr float kEffort = 0.5f;                // how much a slope slows him down: by exp(-0.5) for one of 45 degrees
 constexpr float kKnees = 10.0f;                // 1/s: how stiff they are
 constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them any deeper
@@ -277,12 +278,15 @@ void walker_learn(Walker& w, std::span<const WorldRay, kWalkerRays> rays, std::s
             if (i == kWalkerHeights.size()) edge = hit.t;
         }
         // The edge of what is too high is somewhere between the ray that fell onto it and the one before. Until a ray
-        // has looked for it, it is here.
+        // has looked for it, it is as far away as he is now: he gets no closer, but is not pushed back either.
         const float looked_at = w.edges[k];
         w.edges[k] = 0;
         if (wall_away > 1 || w.mistake == kBreakNoHeights) continue;
         if (wall_height < 1e9f) w.edges[k] = wall_height - 0.015f;
-        if (std::abs(looked_at - w.edges[k]) > 0.05f || edge > wall_away + 0.03f) add(w.walls, w.wall_count, then + d * wall_away, std::min(wall_height, w.feet.y + 1), wall_height);
+        if (std::abs(looked_at - w.edges[k]) > 0.05f || edge > wall_away + 0.03f) {
+            Walker::Wall* wall = add(w.walls, w.wall_count, then + d * wall_away, std::min(wall_height, w.feet.y + 1), wall_height);
+            wall->radius = std::min(wall->radius, glm::distance(wall->centre, flat(w.feet)));
+        }
     }
     n = kOneDirection * kWalkerDirections;
     if (const float height = rays[n].from.y - hits[n].t; hits[n].t >= 0 && height < w.feet.y + lift(w) && (!w.stands || height > w.feet.y - kStepDown)) w.ground[w.ground_count++] = {then + moved_on, height, 0.02f};
@@ -327,7 +331,7 @@ WalkerFate walker_step(Walker& w, const FlyInput& input, CameraPose& pose, float
         vec2 target = wish;
         const Footing stood = w.stands ? footing_at(w, before) : Footing{};
         if (stood.carries && glm::length(wish) > 0) {
-            const float slope = glm::dot(stood.slope, glm::normalize(wish));
+            const float slope = std::clamp(glm::dot(stood.slope, glm::normalize(wish)), -kSteepStairs, kSteepStairs);
             target *= std::exp(-kEffort * std::max(slope, 0.0f)) / std::sqrt(1 + slope * slope);
         }
         const float time = w.stands ? kGetsGoing : kInAir;

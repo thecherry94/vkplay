@@ -2,6 +2,7 @@
 // the same way, on the CPU. None may get into a wall, below the ground, or stuck for good.
 //   check_walk <scene.gltf> [minutes=60] [seed=1] [break=N] from=x,y,z [from=...] [trace=N after=seconds]
 //   check_walk <scene.gltf> walk=<file>       somebody who follows a script (vkplay --walk), and where he is every half second
+//   check_walk <scene.gltf> camera=x,y,z,yaw,pitch path=walk:0,1 frames=120       where vkplay with the same words ends
 // minutes: of all walkers together. from: where the eyes of one are at the beginning. trace: which of them to print, frame by frame.
 #include "felt_scene.h"
 
@@ -190,13 +191,48 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
     return report;
 }
 
+// What app.cpp does without a window, with answers from the CPU.
+int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t frames, bool trace)
+{
+    Walker w = walker_begin(pose);
+    std::array<WorldRay, kWalkerRays> asked[2];
+    std::vector<WorldHit> hits(kWalkerRays);
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        FlyInput input;
+        if (frame >= 2) {
+            for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, asked[frame % 2][i]);
+            walker_learn(w, asked[frame % 2], hits);
+            input = {.move = path.step, .look = {path.degrees, 0}, .fast = path.fast};
+        }
+        walker_step(w, input, pose, kDt);
+        if (trace && frame + 8 > frames) std::printf("frame %u: %.4f %.4f %.4f, %.3f %.3f m/s\n", frame, w.feet.x, w.feet.y, w.feet.z, w.velocity.x, w.velocity.z);
+        walker_rays(w, asked[frame % 2]);
+    }
+    if (trace) {
+        for (uint32_t i = 0; i < w.wall_count; ++i) {
+            const Walker::Wall& wall = w.walls[i];
+            if (const float away = glm::distance(wall.centre, vec2(w.feet.x, w.feet.z)); away < wall.radius + 0.05f) std::printf("wall at %.3f %.3f, %.3f away, %.3f long, up to %.2f\n", wall.centre.x, wall.centre.y, away, 2 * glm::length(wall.half), wall.top);
+        }
+        for (uint32_t i = 0; i < kWalkerRays; ++i) {
+            const WorldRay& r = asked[(frames + 1) % 2][i];
+            const WorldHit hit = felt_answer(scene.felt, r);
+            const ModelData& m = scene.felt.model;
+            if (hit.t >= 0 && r.direction.y > 0) std::printf("%.2f high at %.2f %.2f, up: %.3f '%s'\n", r.from.y, r.from.x, r.from.z, hit.t, m.materials[m.primitives[m.instances[hit.instance].primitive].material].name.c_str());
+        }
+    }
+    std::printf("he %s at %.4f %.4f %.4f\n", w.stands ? "stands" : "is in the air", w.feet.x, w.feet.y, w.feet.z);
+    return 0;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}};
+    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}, {"frames", 120}};
     std::vector<vec3> from;
     std::vector<CameraKey> way;
+    CameraPose camera;
+    CameraPath path;
     bool usage = argc < 3;
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
@@ -204,6 +240,8 @@ int main(int argc, char** argv)
         const std::string name = text.substr(0, eq), value = eq == std::string::npos ? "" : text.substr(eq + 1);
         vec3 p;
         if (name == "from" && std::sscanf(value.c_str(), "%f,%f,%f", &p.x, &p.y, &p.z) == 3) from.push_back(p);
+        else if (name == "camera" && parse_camera_pose(value, camera)) from = {camera.position};
+        else if (name == "path" && parse_camera_path(value, path)) continue;
         else if (name == "walk") {
             std::vector<uint8_t> bytes;
             uint32_t line = 0;
@@ -222,6 +260,7 @@ int main(int argc, char** argv)
     Scene scene;
     felt_scene_build(std::move(model), 0, scene.felt);
     std::printf("%zu of %zu objects can be felt\n", scene.felt.model.instances.size(), all);
+    if (path.kind == CameraPath::Kind::Walk) return replay(scene, camera, path, static_cast<uint32_t>(set["frames"]), set["trace"] >= 0);
     for (vec3 p : from) scene.min = glm::min(scene.min, p - vec3(20, 0, 20)), scene.max = glm::max(scene.max, p + vec3(20, 0, 20));
 
     g_trace_from = set["after"];
