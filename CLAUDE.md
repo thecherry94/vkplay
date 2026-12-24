@@ -271,12 +271,17 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   must stay the same. Shows memory that two frames in flight share by mistake.
 - Animated glTF files move by themselves, rigid things and skins; `animate` is the speed, `time` holds
   the clock for a picture, `animation=N` chooses which one plays. `refits=N`: refits between two builds
-  of what bends (30). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
+  of what bends and of the top level (120). The lane exists still (`night_alley.gltf`), with wind (`_moving`) and with somebody
   who walks through it every 30 s (`_walker`). Mistakes 100-109 (moving), 160-165 (skins), 170, 171.
 - **The real person** in the lane comes from Microsoft's Rocketbox (MIT) and is never committed: `scripts/dev.sh person` (or `cmake -P scripts/fetch-person.cmake`
   after a release build; 77 MB, two minutes) writes `assets/downloaded/night_alley_person`, and `show` takes him from then on. Run it again after changes to
   `tools/night_alley/person_walks.cpp`, `oilskin.cpp`, `tools/person.*` or `tools/cloth*`, and look at him from several sides: a sleeve that had slipped off passed every check. His steps alone:
   `make_night_alley --person <files> <lane> <out> walk=1`, 0.2 s. Tests that need him are disabled where he was not there when CMake ran. Mistakes 320-327.
+- **People in the streets** (book, 6.6): `--set people=1` (off) puts those of `people.txt` beside the model into it: 21 people and two cats in the town (`people.*`, `people_join.cpp`; the format stands in `people.h`). All they do
+  follows from the clock; each foot keeps to prints that are worked out when the scene is loaded. +0.27 ms in the square at `quality=3`, +0.13 where nobody is in view, 183 MiB. The people are Rocketbox's again and never committed:
+  `scripts/dev.sh people` (1.5 GB, also makes the lane's person) writes `assets/downloaded/people` and `town_person`; without them only our own cats (`assets/models/cat`, by `make_cat`) are there. After a change to `people.txt`:
+  `check_people <scene> seconds=500` (sliding soles, jumps, walls, each other), then `dev.sh people` again, since `town_person` holds a copy. The engine finds joints by name (`foot_...`, `hand_left`, `arm_...`); materials ending in
+  ` clothes` or ` fur` take the tint, ` clothes wet` is for `drenched`. Mistakes 480-484. Tests: `people*`, `trails_gpu_cats_*`, `cat_is_what_is_written`.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -547,6 +552,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/air.*`, `day_sky.*`, `clouds.*`, `tools/sky/` | What air does to sunlight; the sky of an hour with sun, moon and land; clouds; the programs its numbers come from |
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
+| `src/base/people.*`, `people_join.cpp` | Who walks through a scene: a text file, recorded movements, footprints; their bodies become part of the model |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
@@ -576,6 +582,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
 | `tools/person.*`, `cloth.*`, `cloth_joints.*` | People from FBX files, of which nothing is believed; cloth that falls while a scene is made; joints that move a skin the way it fell |
 | `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
+| `tools/people/`, `tools/cat/`, `check_people.cpp` | The cast from Rocketbox's files; a cat of our own with calculated movements; follows everybody and finds sliding, jumps and collisions |
 | `tools/preview_model.cpp`, `ray_scene.*` | A picture of any glTF file on the CPU, for building scenes; not a reference |
 | `tests/` | `run_expect.cmake` (exit code + output), `book_check.cmake`, `build_env_test.ps1` |
 | `cmake/Shaders.cmake` | `vkplay_compile_shaders` |
@@ -633,6 +640,8 @@ From step 2:
 - Without `time_of_day` the surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
+
+From the people (step 6): those out of sight are bent and refitted all the same; nobody reacts to anybody; faces do not move; 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 
@@ -692,8 +701,8 @@ RenderDoc is installed for frame inspection.
 | 3 | Ray tracing bring-up: G-buffer, acceleration structures, ray-traced shadows, checked against the rasterizer | done (tag `step-3-first-rays`) |
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
-| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move; fire and sparks |
-| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: a town of 219 houses, at 5.6 ms a frame |
+| 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move; fire and sparks; people in the streets |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: a town of 219 houses with people, at about 6 ms a frame |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog, a time of day, clouds |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
