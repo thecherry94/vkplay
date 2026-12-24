@@ -46,6 +46,7 @@ SCENES = {
     "court": (MODELS / "showcase/showcase.gltf", [], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]),
     "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
 }
+SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
 
@@ -57,6 +58,8 @@ CLIPS = {
     "gallery": ((-4.3, 1.6, -3.7, -125, -4), ("turn", 0.4), 1.5, "court"),               # walls lit by small lamps
     "puddle": ((0.1, 1.15, 4.9, 0, -4), ("move", 0, 0, -0.012), 1.3, "lane"),            # neon in wet ground, thin wheels
     "shop": ((-1.0, 1.5, -2.9, -42, 1), ("turn", 0.3), 1.3, "lane"),                     # many lamps, glazed tiles
+    "back": ((-0.45, 1.75, -13.2, -167, 7), ("move", 0, 0, 0.012), 1.4, "town"),         # the lane the other way: walls lit by many small lamps
+    "behind": ((15.0, 1.6, 12.0, 28, 2), ("move", 0, 0, -0.012), 4.0, "town"),           # behind the houses, where no lamp reaches
 }
 
 

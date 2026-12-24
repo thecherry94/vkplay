@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
+<path class="line thin quiet" d="M54 240L432 240"/>
+<path class="line thin faint" d="M54 190L432 190"/>
+<text class="small quiet end" x="48" y="195">200</text>
+<path class="line thin faint" d="M54 140L432 140"/>
+<text class="small quiet end" x="48" y="145">400</text>
+<path class="line thin faint" d="M54 90L432 90"/>
+<text class="small quiet end" x="48" y="95">600</text>
+<path class="line thin faint" d="M54 40L432 40"/>
+<text class="small quiet end" x="48" y="45">800</text>
+<path class="line thin quiet" d="M66 240L66 245"/>
+<text class="small quiet middle" x="66" y="260">1</text>
+<path class="line thin quiet" d="M184 240L184 245"/>
+<text class="small quiet middle" x="184" y="260">4</text>
+<path class="line thin quiet" d="M302 240L302 245"/>
+<text class="small quiet middle" x="302" y="260">16</text>
+<path class="line thin quiet" d="M420 240L420 245"/>
+<text class="small quiet middle" x="420" y="260">64</text>
+<text class="small quiet middle" x="243" y="280">lanes</text>
+<text class="small quiet" x="48" y="24">MiB</text>
+<path class="line light" d="M66 229.5L73.4 228.6L80.8 227.5L88.1 226.4L95.5 225.2L102.9 223.8L110.2 222.4L117.6 220.8L125 219.1L132.4 217.2L139.8 215.1L147.1 212.8L154.5 210.4L161.9 207.7L169.2 204.8L176.6 201.6L184 198.1L191.4 194.3L198.8 190.2L206.1 185.7L213.5 180.8L220.9 175.4L228.2 169.5L235.6 163.2L243 156.2L250.4 148.6L257.8 140.4L265.1 131.3L272.5 121.5L279.9 110.8L287.2 99.1L294.6 86.3L302 72.4L309.4 57.3L313.6 48"/>
+<path class="line thin dash light" d="M313.6 48L313.6 212.5"/>
+<circle class="solid light" cx="313.6" cy="48" r="4"/>
+<text class="small light end" x="245" y="110">one for each</text>
+<text class="small light end" x="245" y="128">that stands somewhere</text>
+<text class="small light" x="321.6" y="88">lane 19:</text>
+<text class="small light" x="321.6" y="106">no table at all</text>
+<path class="line view" d="M66 232.7L420 232.7"/>
+<text class="small view end" x="420" y="224.7">one for each of a mesh</text>
+</svg>

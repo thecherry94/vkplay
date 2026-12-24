@@ -65,7 +65,8 @@ textures. Each link waits for the one before. We store each triangle once
 more, in world space, as 96 bytes with its corners, normals, tangents,
 texture coordinates and the number of its material. Sponza needs 25 MB for
 that. Directions are packed into 32 bits and are off by at most 0.0001. The
-price is that an object that moves would need its triangles written again.
+price is that an object that moves would need its triangles written again, and that a hundred copies of a thing need a hundred times the
+room. What was done about the second is told in [A town out of one street](../07-large-worlds/01-a-town-out-of-one-street.md).
 
 **Ray cones.** A direction that a bounce chose with density p stands for a
 solid angle of 1/p. We let a cone open by 5 % of the diameter of that, let

@@ -87,7 +87,8 @@ picture on the floor.
 
 {{code: src/base/shaders/pane_sheets.slang#panes-passed}}
 
-The list has a limit, and the log says so when a scene meets it: it holds 16 pieces. Of more, the largest are kept, and light passes the others as if they were not there. A pane that moves takes its sheet along, but
+The list has a limit, and the log says so when a scene meets it: it holds 16 pieces. Of more, those count that cover most of what one sees all round from where the camera
+is, chosen anew in every frame ([A town out of one street](../07-large-worlds/01-a-town-out-of-one-street.md)). A pane that moves takes its sheet along, but
 one that a skin bends has none. The eye still looks with a ray, so it sees all of them.
 
 **What is not followed.** A real pane throws light back into the room, and our real-time paths do not go there. If they only ever

@@ -87,7 +87,7 @@ That is wrong as soon as the object moves. Triangles of moving objects are
 kept in the object's own coordinates and marked, and the shader places the
 one that was hit. A normal is not turned by the same matrix as a point: a
 sphere pressed flat would keep its round normals. It takes the matrix of
-the cross products. In scenes without movement this code is not even part of
+the cross products. In scenes without movement, and without [great numbers of copies](../07-large-worlds/01-a-town-out-of-one-street.md), this code is not even part of
 the shader.
 
 **Too big a mistake to test.** A wrong address in this list can stop the

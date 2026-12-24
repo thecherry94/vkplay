@@ -92,3 +92,9 @@
 2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)
 3. [Skins](06-moving-worlds/03-skins.md)
 4. [Somebody walks](06-moving-worlds/04-somebody-walks.md)
+
+## Part 7 — Large worlds
+
+{{figure: figures/07-town.png}}
+
+1. [A town out of one street](07-large-worlds/01-a-town-out-of-one-street.md)

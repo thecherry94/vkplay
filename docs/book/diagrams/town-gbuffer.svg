@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
+<path class="line thin quiet" d="M54 240L432 240"/>
+<path class="line thin faint" d="M54 173.3L432 173.3"/>
+<text class="small quiet end" x="48" y="178.3">1</text>
+<path class="line thin faint" d="M54 106.7L432 106.7"/>
+<text class="small quiet end" x="48" y="111.7">2</text>
+<path class="line thin faint" d="M54 40L432 40"/>
+<text class="small quiet end" x="48" y="45">3</text>
+<path class="line thin quiet" d="M66 240L66 245"/>
+<text class="small quiet middle" x="66" y="260">1</text>
+<path class="line thin quiet" d="M184 240L184 245"/>
+<text class="small quiet middle" x="184" y="260">4</text>
+<path class="line thin quiet" d="M302 240L302 245"/>
+<text class="small quiet middle" x="302" y="260">16</text>
+<path class="line thin quiet" d="M420 240L420 245"/>
+<text class="small quiet middle" x="420" y="260">64</text>
+<text class="small quiet middle" x="243" y="280">lanes</text>
+<text class="small quiet" x="48" y="24">ms</text>
+<path class="line light" d="M66 228L184 214.7L302 180L420 66"/>
+<circle class="solid light" cx="66" cy="228" r="4"/>
+<circle class="solid light" cx="184" cy="214.7" r="4"/>
+<circle class="solid light" cx="302" cy="180" r="4"/>
+<circle class="solid light" cx="420" cy="66" r="4"/>
+<path class="line view" d="M66 221.3L184 221.3L302 221.3L420 221.3"/>
+<circle class="solid view" cx="66" cy="221.3" r="4"/>
+<circle class="solid view" cx="184" cy="221.3" r="4"/>
+<circle class="solid view" cx="302" cy="221.3" r="4"/>
+<circle class="solid view" cx="420" cy="221.3" r="4"/>
+<text class="small light end" x="294" y="168">every triangle in view drawn</text>
+<text class="small view end" x="420" y="205.3">one ray per pixel</text>
+</svg>

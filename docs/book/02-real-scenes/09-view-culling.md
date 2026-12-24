@@ -33,7 +33,8 @@ outside without lying fully behind any single plane. It is then drawn
 for nothing. The opposite, dropping something visible, must never happen.
 
 **Its limit.** Objects hidden behind a wall are in view by this test and
-are drawn. Finding those is occlusion culling, a later step.
+are drawn. Finding those is occlusion culling. We went another way when it began to
+matter, see [A town out of one street](../07-large-worlds/01-a-town-out-of-one-street.md).
 
 ## In our code
 
