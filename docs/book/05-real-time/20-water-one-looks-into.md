@@ -143,13 +143,14 @@ shaded one 12 to 16 % too dark, because paths under water are shorter by one sur
 | 512 | or as if it were seen through air | `pool_gpu_walk_512` |
 | 513 | petals are a third of a second behind the waves | `water_on_cpu_513` |
 | 514 | shadows have the edges of still water | `water_on_cpu_514` |
+| 515 | which program lights a pixel is asked for its place | `pool_gpu_owner_515` |
 
 **What it costs**, RTX 3080, Ray Reconstruction at quality 3, 1920x1080, against the same court with the black slab:
 
 | view | more than before |
 |---|---|
-| the pool fills a third of the picture | 0.42 ms |
-| from the kerb, with a bottle and a glass before it | 0.31 ms |
+| the pool fills a third of the picture | 0.43 ms |
+| from the kerb, with a bottle and a glass before it | 0.32 ms |
 | the pool is out of view | 0.02 ms |
 
 {{figure: figures/05-pool-dusk.png}}
@@ -176,13 +177,19 @@ the program held three copies of all the path code. What helped, in ms:
 | no ray to ask whether a wall of the pool is nearer than the surface: its four walls are known | 0.56 |
 | paths under water shorter by one surface | 0.51 |
 | lamps first and the path last, so that nothing of the surface is remembered under way | 0.42 |
-| a program for the pool alone, another for bottles (by then the scene had some) | 0.42 instead of 0.53 |
+| a program for the pool alone, another for bottles (by then the scene had some) | 0.43 instead of 0.53 |
 
 What did not: following only half of the paths where the sun shines, 0.02 ms, since 32 threads wait for the longest anyway. And sending this
 pass off *before* the paths instead of after them, which made the lane 0.35 to 0.5 ms slower: the short pass held up the long one.
 
 **Six times the same corner.** The net took 0.15 ms at first. Each of its corners belongs to six triangles, and the sum over all waves was
 worked out anew for each corner of each. Now a small compute pass does it once: 0.035 ms.
+
+**Pixels of nobody.** Those two programs each asked for a pixel's place: is it in the pool, or not? The second runs only where bottles may be. But in the joints
+between the tiles the water reaches 5 mm further than the walls, and there one can see it. 39 pixels along the rim were in the water for the eye, not in the pool for the first program, and out of sight
+for the second. Nobody lit them, and they showed what the memory had held before. No picture gave it away, and all tests passed. It came out when the mean light of the pool was
+worked out once more for this chapter and was -37 in blue. Now the pixel is known by the number of its material. And in the mode that adds up frames for tests, the images start at
+-10000, so that what nobody writes is seen at once.
 
 **A race that was none.** The validation layers said that this pass reads an image that the paths had just written. They had not. The layers judge by
 *file*, not by entry point, and somewhere else in the paths' file there is a line that writes to it. Telling them so took one line that never runs. On the processor it did run,

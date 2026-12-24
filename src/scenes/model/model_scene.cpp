@@ -323,6 +323,7 @@ private:
     MaterialData water_material_;
     Water water_;
     VkDeviceAddress water_now_ = 0;           // WaterData of this frame
+    uint32_t pool_material_ = 0;              // see mark_pool
     std::vector<VkRect2D> clear_areas_, pool_areas_;      // where on the screen clear bodies may be, and the water of the pool
     bool waves_ = true, sun_by_chance_ = false;
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
@@ -585,10 +586,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     loading_.lap("upload and sky");
     for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
-    for (ModelDraw& draw : model_.draws) {
-        draw.pool = draw.clear && pool_ && std::abs(draw.max.y - pool_->level) < 0.002f && draw.min.x < pool_->rect.z && draw.max.x > pool_->rect.x && draw.min.z < pool_->rect.w && draw.max.z > pool_->rect.y;
-        draw.clear = draw.clear && !draw.pool;
-    }
+    if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
@@ -1420,7 +1418,8 @@ bool ModelScene::draw(const SceneFrame& output)
     };
 
     if (pool_) {
-        const WaterData water = water_at(*pool_, water_material_, clock_, waves_);
+        WaterData water = water_at(*pool_, water_material_, clock_, waves_);
+        water.churn.z = static_cast<float>(pool_material_);
         // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
         const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
         const bool sun = glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0;
@@ -1601,6 +1600,7 @@ void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, cons
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     tell_less(realtime_settings_less(wanted_realtime(), settings));
+    realtime_.show_unwritten = add_up_;
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings, first);

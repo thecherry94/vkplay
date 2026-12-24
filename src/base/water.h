@@ -15,6 +15,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string_view>
 
 // book-begin: pool
@@ -35,6 +36,11 @@ std::optional<Pool> pool_of_model(const std::filesystem::path& model);
 const MaterialData* water_in_pool(const ModelData& data, const Pool& pool);
 // book-end: pool
 
+struct ModelDraw;
+// Marks the draws that are the pool's water. Returns the number of its material plus 1, by which shaders know its pixels, and marks no
+// draw and returns 0 if something else that is clear is made of the same material.
+uint32_t mark_pool(const Pool& pool, std::span<ModelDraw> draws);
+
 constexpr uint32_t kRings = 12, kSwell = 6;     // RINGS and SWELL in water.slang
 // Must match Water in shaders/water.slang.
 struct WaterData {
@@ -44,7 +50,7 @@ struct WaterData {
     glm::vec4 clearness = {1, 1, 1, 1.333f};    // what a centimetre leaves, index of refraction
     glm::vec4 rings[kRings] = {};               // 2 pi / length, slope, phase, 1 / reach
     glm::vec4 swell[kSwell] = {};               // 2 pi / length along x and z, slope, phase
-    glm::vec4 churn = {};                       // x: seconds, for foam and stream; starts again after 45 minutes; y: from which height the stream falls
+    glm::vec4 churn = {};                       // x: seconds, for foam and stream; starts again after 45 minutes; y: from which height the stream falls; z: what mark_pool returns
 };
 // clock: seconds. The same clock, the same water. waves: false: it lies still.
 WaterData water_at(const Pool& pool, const MaterialData& material, double clock, bool waves);

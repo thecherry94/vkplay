@@ -455,8 +455,15 @@ static void test_glass()
     CHECK(pane(material(clear)) == 1.5f && m.materials[0].double_sided && !says("[warn]"));
     CHECK(pane(material(clear + R"(,"KHR_materials_ior":{"ior":1.33})")) == 1.33f && !says("[warn]"));
     CHECK(pane(material(R"("KHR_materials_transmission":{"transmissionFactor":0.9})")) == 1.5f && says("as clear as glass"));
-    CHECK(pane(material(clear + R"(,"KHR_materials_volume":{"thicknessFactor":0.1})")) == 1.5f && count_of(g_log, "a thin pane") == 1);
+    CHECK(pane(material(clear + R"(,"KHR_materials_volume":{"thicknessFactor":0})")) == 1.5f && m.materials[0].clear == 0.0f && !says("[warn]"));
     CHECK(pane(material(clear, R"("alphaMode":"BLEND",)")) == 1.5f && !says("[warn]"));
+    // A clear body, unless its number is too large for the pixels that carry it.
+    const std::string solid = material(clear + R"(,"KHR_materials_volume":{"thicknessFactor":0.1,"attenuationDistance":0.02,"attenuationColor":[0.25,1,1]})");
+    CHECK(pane(solid) == 0.0f && m.materials[0].clear == 1.5f && std::abs(m.materials[0].base_color.r - 0.5f) < 1e-4f && !says("[warn]"));
+    std::string many;
+    for (int i = 0; i <= 1000; ++i) many += "{},";
+    CHECK(pane(many + solid) == 0.0f && m.materials.at(1001).clear == 0.0f && m.materials[1001].pane == 1.5f && says("only the first 1000"));
+    CHECK(pane(many.substr(3) + solid) == 0.0f && m.materials.at(1000).clear == 1.5f && !says("[warn]"));
     // A file may insist on glass now.
     File insists = square(material(clear));
     insists.top = R"("extensionsRequired":["KHR_materials_transmission"],"extensionsUsed":["KHR_materials_transmission"],)";
@@ -523,7 +530,10 @@ static void test_glass()
     for (size_t i = 0; i < 2; ++i) plan.instances[i].accelerationStructureReference = addresses[i];
     CHECK(accel_instances_problem(plan, m, addresses).empty());
     plan.instances[1].mask = 0xff;         // all rays would run into it
-    CHECK(accel_instances_problem(plan, m, addresses).find("pane") != std::string::npos);
+    CHECK(accel_instances_problem(plan, m, addresses).find("glass") != std::string::npos);
+    ModelData solid_glass;
+    AccelPlan of_glass;
+    CHECK(square(solid).load(solid_glass) && accel_plan(solid_glass, of_glass) && of_glass.instances[0].mask == kClearThings && !of_glass.meshes[0].parts[0].opaque);
     ModelData mixed = m;
     mixed.meshes[0].primitive_count = 2;   // a wooden part and a pane in one
     mixed.nodes.resize(1);

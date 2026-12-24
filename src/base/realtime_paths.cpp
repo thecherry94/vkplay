@@ -203,7 +203,7 @@ bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bo
     bool ok = true;
     for (GpuImage* image : signal_images(paths.signals)) {
         const VkFormat format = image == &paths.signals.sun_visibility ? VK_FORMAT_R32_SFLOAT : kHdrFormat;
-        ok = ok && image_create(gpu, {.extent = extent, .format = format, .usage = usage}, *image);
+        ok = ok && image_create(gpu, {.extent = extent, .format = format, .usage = usage | VK_IMAGE_USAGE_TRANSFER_DST_BIT}, *image);
     }
     for (GpuImage* image : images_of_movement(paths.signals)) {
         if (image == &paths.signals.mirror_came ? moves : travels) ok = ok && image_create(gpu, {.extent = extent, .format = kHdrFormat, .usage = usage}, *image);
@@ -310,7 +310,16 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
 
     // The previous frame's passes must have finished with the images.
     if (paths.fresh) {
+        // They start with nothing in them, not with what the memory held before.
+        const float empty = paths.show_unwritten ? -10000.0f : 0.0f;
+        const VkClearColorValue nothing = {.float32 = {empty, empty, empty, 0}}, none = {};
+        const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         for (const GpuImage* image : signal_images(out)) image_to_general(cmd, *image);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        // The colour of what a mirror shows is multiplied by its light: below 0 both would be bright together.
+        for (const GpuImage* image : signal_images(out)) vkCmdClearColorImage(cmd, image->image, VK_IMAGE_LAYOUT_GENERAL, image == &out.mirror_color ? &none : &nothing, 1, &all);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                       VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         for (const GpuImage* image : images_of_movement(out)) {
             if (image->image) image_to_general(cmd, *image);
         }

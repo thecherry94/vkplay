@@ -114,6 +114,20 @@ endforeach()
 set_tests_properties(pool_gpu_pattern_505_is_right PROPERTIES WILL_FAIL ON)
 # book-end: pool-pattern
 
+# Two programs share the pixels of glass and water: one for the pool, one for all else. Each pixel must belong to one of them,
+# also in the joints between the tiles of the court, where the water reaches a little further than the walls. 515: they ask
+# where it is, and not of what material: 39 pixels of this picture are lit by nobody.
+set(pool_owner --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf --camera 0.7,1.55,3.1,8,-42 --size 960x540 --frames 1
+    --set renderer=2 --set rt_sum=1 --set samples=1 --set time=3 --set sun_azimuth=62 --set sun_elevation=60 --set exposure=1.5)
+foreach(mistake 0 515)
+    set(test pool_gpu_owner_${mistake})
+    vkplay_run_test(${test} CODE 0 ARGS ${pool_owner} --set break=${mistake} --screenshot ${TEST_OUT}/${test}.pfm)
+    set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} RUN_SERIAL ON TIMEOUT 120)
+    add_test(NAME ${test}_is_somebody COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/pool_gpu_owner_0.pfm)
+    set_tests_properties(${test}_is_somebody PROPERTIES FIXTURES_REQUIRED "${test};pool_gpu_owner_0")
+endforeach()
+set_tests_properties(pool_gpu_owner_515_is_somebody PROPERTIES PASS_REGULAR_EXPRESSION "pixels with light below 0")
+
 # Every upscaler, and every resize.
 set(clear_walk ${clear_scene} --size 640x360 --frames 16 --path move:0.02,0,0 --set renderer=2)
 vkplay_run_test(clear_gpu_taa CODE 0 ARGS ${clear_walk} --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/clear_gpu_taa.png)

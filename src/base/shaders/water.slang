@@ -18,7 +18,7 @@ public struct Water {
     public float4 clearness;                // rgb: what a centimetre leaves, a: index of refraction
     public float4 rings[RINGS];             // 2 pi / length, slope, phase, 1 / reach
     public float4 swell[SWELL];             // 2 pi / length along x and z, slope, phase
-    public float4 churn;                    // x: seconds, for foam and stream; y: from which height the stream falls
+    public float4 churn;                    // x: seconds, for foam and stream; y: from which height the stream falls; z: number of the pool's material + 1, 0: others are made of it too
 };
 
 // Deliberate mistakes (--set break=N).

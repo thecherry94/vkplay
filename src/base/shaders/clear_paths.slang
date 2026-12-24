@@ -47,12 +47,17 @@ bool never()        // on the processor the features are not here but in the fra
     default: return pipeline_features == 0;
     }
 }
-bool somebody_elses(Frame f, GSurface g)
+bool somebody_elses(Frame f, float marked, GSurface g)
 {
     __target_switch
     {
     case cpp: return false;
-    default: return has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) != pool_alone(f);
+    default:
+        // Asked for the material, a whole number, and not for the place: in the joints between its tiles the water of the
+        // court reaches 5 mm further than its walls, and a pixel that is in the pool for one and not for the other is lit by nobody.
+        if (!has_pool(f->paths)) return pool_alone(f);
+        if (f->paths.options.z == kOwnedByPlace) return on_pool(f->paths.water, g.geometric_normal, g.position) != pool_alone(f);
+        return (f->paths.water.churn.z == marked_material(marked) + 1) != pool_alone(f);
     }
 }
 // book-end: pool-alone
@@ -64,7 +69,8 @@ static const uint EYE_FACES = 8;
 // Deliberate mistakes (--set break=N).
 static const uint kSunThroughStone = 508,       // nothing throws a shadow into the water
                   kLayersAdded = 509,           // what the face mirrors is added, and nothing taken from what is behind
-                  kChoiceUnpaid = 510;          // one of the two pictures gets the path, and it counts once
+                  kChoiceUnpaid = 510,          // one of the two pictures gets the path, and it counts once
+                  kOwnedByPlace = 515;          // which of the two programs lights a pixel is asked for its place
 
 // book-begin: look-into
 // Where the eye's ray ends that enters a clear body, and what is left of its light.
@@ -263,7 +269,7 @@ void trace_clear(uint3 id)
     const float marked = hdr_image[pixel].a;
     if (!(marked >= kClearMark)) return;            // clear.slang
     const GSurface g = load_surface(pixel, f->paths.view);
-    if (!g.exists || somebody_elses(f, g)) return;
+    if (!g.exists || somebody_elses(f, marked, g)) return;
     // Never done: this program is only made with features. But the validation layers judge by file, not by entry point, whether an
     // image is written: realtime_paths.slang has a line that marks window panes in this one, so they took cs_paths, which only
     // reads it, for a writer and this for a reader who does not wait. With a line like this here as well they are content.

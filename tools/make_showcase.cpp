@@ -538,7 +538,7 @@ void spout()
         const float t = falls * static_cast<float>(i) / kPieces;
         path.push_back(mouth + vec3(0, -0.5f * 9.81f * t * t, kStreamSpeed * t + 0.0005f));
     }
-    g_file.object("stream", {{"water", finish(tube(path, [&](float along) {
+    g_file.object("stream", {{"falling water", finish(tube(path, [&](float along) {
         const float down = 9.81f * falls * along;
         return kStreamRadius * std::sqrt(kStreamSpeed / std::sqrt(kStreamSpeed * kStreamSpeed + down * down));
     }, 20, false), 80)}});
@@ -1208,6 +1208,7 @@ void all_materials()
     add({.name = "iron", .color = {0.40f, 0.38f, 0.37f}, .roughness = 0.52f, .metallic = 1});
     // What a centimetre leaves: after half a metre down and half a metre up 30 % of the red, 78 % of the green.
     add({.name = "water", .color = {0.988f, 0.9975f, 0.9978f}, .roughness = 0.045f, .clear = 1.333f});
+    add({.name = "falling water", .color = {0.988f, 0.9975f, 0.9978f}, .roughness = 0.045f, .clear = 1.333f});        // of its own: the pool's pixels are known by theirs
     // Glass of bottles, by the centimetre; their walls are 4 mm thick.
     add({.name = "glass clear", .color = {0.945f, 0.975f, 0.960f}, .roughness = 0.03f, .clear = 1.52f});
     add({.name = "glass green", .color = {0.180f, 0.560f, 0.230f}, .roughness = 0.03f, .clear = 1.52f});

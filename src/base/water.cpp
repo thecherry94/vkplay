@@ -116,6 +116,22 @@ const MaterialData* water_in_pool(const ModelData& data, const Pool& pool)
     return nullptr;
 }
 
+uint32_t mark_pool(const Pool& pool, std::span<ModelDraw> draws)
+{
+    const auto is_pool = [&](const ModelDraw& d) {
+        return d.clear && std::abs(d.max.y - pool.level) < 0.002f && d.min.x < pool.rect.z && d.max.x > pool.rect.x && d.min.z < pool.rect.w && d.max.z > pool.rect.y;
+    };
+    const auto first = std::ranges::find_if(draws, is_pool);
+    if (first == draws.end()) return 0;
+    const uint32_t material = first->material;
+    if (std::ranges::any_of(draws, [&](const ModelDraw& d) { return d.clear && is_pool(d) != (d.material == material); })) return 0;
+    for (ModelDraw& d : draws) {
+        d.pool = is_pool(d);
+        d.clear = d.clear && !d.pool;
+    }
+    return material + 1;
+}
+
 // book-begin: wave-speed
 double wave_speed(double per_metre, double depth)
 {

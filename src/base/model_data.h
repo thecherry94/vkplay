@@ -71,6 +71,9 @@ struct Instance {
     glm::mat4 world = glm::mat4(1.0f);
 };
 
+// Pixels of clear bodies carry the number of their material in half a float (clear.slang), which is exact up to here.
+constexpr uint32_t kMostClearMaterial = 1000;
+
 // The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
 // a mesh of the file with several kinds became as many, each placed by a node of its own.
 struct MeshRange {

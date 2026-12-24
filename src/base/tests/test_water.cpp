@@ -2,6 +2,7 @@
 // other formulas; the waves; the pattern they make of the sun, against millions of single rays;
 // what floats; and the file that describes a pool.
 //   test_water [<number of a deliberate mistake>]
+#include "base/model.h"
 #include "base/reference/material.h"
 #include "base/tests/cpu_shader.h"
 #include "base/water.h"
@@ -250,6 +251,16 @@ void floating(uint32_t mistake)
     const WaterData now = water_at(kPool, filling(), 1, true);
     const glm::mat4 kerb = glm::translate(glm::mat4(1), {2.0f, 0.087f, 1.0f}), high = glm::translate(glm::mat4(1), {1.0f, 0.2f, 1.0f});
     expect(afloat(now, kerb) == kerb && afloat(now, high) == high, "what lies beside the pool or is still in the air is left alone");
+
+    // Whose pixels are whose: the pool's by its material, if nothing else is made of it.
+    const glm::vec4 r = kPool.rect;
+    const ModelDraw surface = {.material = 7, .clear = true, .min = {r.x, kPool.bottom, r.y}, .max = {r.z, kPool.level, r.w}};
+    ModelDraw bottle = {.material = 9, .clear = true, .min = {r.x, kPool.level, r.y}, .max = {r.x + 0.1f, kPool.level + 0.3f, r.y + 0.1f}}, stream = bottle;
+    stream.material = 7;
+    std::vector<ModelDraw> apart = {{.material = 7}, bottle, surface}, shared = {stream, surface}, dry = {bottle};
+    expect(mark_pool(kPool, apart) == 8 && apart[2].pool && !apart[2].clear && apart[1].clear && !apart[1].pool && !apart[0].pool, "the pool is known by its material");
+    expect(mark_pool(kPool, shared) == 0 && shared[1].clear && !shared[1].pool && shared[0].clear, "but not if a stream is made of the same");
+    expect(mark_pool(kPool, dry) == 0 && dry[0].clear, "nor if there is no water in it");
 
     Pool pool;
     uint32_t line = 0;

@@ -170,6 +170,7 @@ struct RealtimePaths {
     bool moving_shadows = false;           // this frame's signals hold them
     GpuImage sum;                          // 32-bit float; exists once it was asked for
     bool fresh = true;                     // the images have no layout yet
+    bool show_unwritten = false;           // for tests: light that nobody has written is far below 0 instead of 0
     uint32_t in_sum = 0;                   // pictures added up
     uint64_t dropped = 0, gave_up = 0;     // as in PathTracer
 };

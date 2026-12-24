@@ -388,9 +388,12 @@ bool Loader::glass_from(const cgltf_material& source, MaterialData& m)
     m.base_color.a = 1.0f;
     m.metallic = m.porosity = m.grain = 0.0f;
     if (source.has_volume && source.volume.thickness_factor > 0.0f && std::isfinite(source.volume.thickness_factor)) {
-        m.clear = refraction;
-        clear_body(source, m);
-        return true;
+        if (out.materials.size() <= kMostClearMaterial) {
+            m.clear = refraction;
+            clear_body(source, m);
+            return true;
+        }
+        warnings.add("solid glass is drawn as a thin pane: only the first 1000 materials of a file may be solid glass", source.name);
     }
     m.pane = refraction;
     m.double_sided = true;
@@ -838,6 +841,7 @@ bool Loader::material_of(const cgltf_primitive& source, const char* mesh_name, u
         }
     }
     if (colour == std::array<float, 4>{1, 1, 1, 1}) return true;
+    if (out.materials[material].clear > 0.0f && out.materials.size() > kMostClearMaterial) return true;      // its copy would be no clear body
     const auto [it, added] = tinted.try_emplace({material, colour}, static_cast<uint32_t>(out.materials.size()));
     if (added) {
         MaterialData m = out.materials[material];

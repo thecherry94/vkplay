@@ -86,7 +86,7 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 | 503 | light is as dense inside as outside | `path_cpu_reference_break_503` |
 | 509 | what the face mirrors is added, and nothing taken away | `clear_cpu_mean_509`, `pool_cpu_low_509` |
 
-**What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 ms before the sill. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
+**What it costs**, RTX 3080, quality 3, 1920x1080: 0.28 ms before the sill. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
 
 **What it is worth.** The [lane](10-a-street-at-night.md) has a bar with forty bottles. They became glass as well, and we filmed them, before and after, two metres away. One could
 hardly tell the films apart: small dark things before a dim wall. It cost 0.14 ms before the bar, 0.16 ms looking down the lane, where they are tiny, and 0.12 ms in the town. That is the
