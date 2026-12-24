@@ -26,14 +26,19 @@ SHOW = ["renderer=2", "upscaler=3", "exposure=1.5"]
 NIGHT = ["sun_strength=0", "bloom=0.05", "fog=0.04", "fog_height=6", "steam=1"]
 WALKER = ["--model", LANE / "night_alley_walker.gltf", "--environment", LANE / "night_sky.hdr"]
 TOWN = ROOT / "assets/models/town"
+IN_TOWN = ["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr"]
+TOWN_NIGHT = [*NIGHT, "rain=1", "particles=1", "wind=1"]
 COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
 # As scripts/show.sh shows them: arguments, settings, and how many frames.
 VIEWS = {
     "walk": ([*WALKER, "--flight", LANE / "flight.txt"], [*NIGHT, "rain=1"], 1800),     # the whole walk through the lane, 30 s
     "lane": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"], 600),
     "dry": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], NIGHT, 600),
-    "town": (["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr", "--flight", TOWN / "flight.txt"], [*NIGHT, "rain=1", "particles=1", "wind=1"], 2700),   # over the square, down the long street, back over the roofs, 45 s
-    "square": (["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr", "--flight", TOWN / "square.txt"], [*NIGHT, "rain=1", "particles=1", "wind=1"], 1380),
+    "town": ([*IN_TOWN, "--flight", TOWN / "flight.txt"], TOWN_NIGHT, 2700),   # over the square, down the long street, back over the roofs, 45 s
+    # With everybody in it: a walk down the long street, 20 s, and a street where nobody is.
+    "people": ([*IN_TOWN, "--flight", TOWN / "walk.txt"], [*TOWN_NIGHT, "people=1"], 1200),
+    "empty": ([*IN_TOWN, "--camera", "10,1.7,-95,85,2"], [*TOWN_NIGHT, "people=1"], 600),
+    "square": ([*IN_TOWN, "--flight", TOWN / "square.txt"], TOWN_NIGHT, 1380),
     "court": ([*COURT, "--camera", "4.2,1.65,3.75,50,-3", "--path", "orbit:0.2,4"], ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53"], 600),
     "fire": ([*COURT, "--camera", "0.5,1.2,-0.45,19,-11"], ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53", "bloom=0.05"], 600),
 }

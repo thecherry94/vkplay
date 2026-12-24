@@ -42,6 +42,7 @@
 #include "base/taa.h"
 #include "base/texture_finisher.h"
 #include "base/tonemap.h"
+#include "base/unwatched.h"
 #include "base/upscaler.h"
 #include "base/wind.h"
 #include "base/vk_util.h"
@@ -280,6 +281,7 @@ private:
     bool make_surroundings(Gpu& gpu);
     // The sky of day_sky.h, if there is a time of day and no photograph.
     bool in_day() const { return time_of_day_ >= 0.0f && photograph_.empty(); }
+    glm::vec3 to_light() const { return in_day() ? moment_.to_light : direction_at(sun_azimuth_, sun_elevation_); }     // sun or moon
     DaySettings day_settings() const;
     void light_the_day(const SceneFrame& frame);
     EnvironmentRef surroundings() { return environment_ref(*gpu_, in_day() ? day_.environment : environment_); }
@@ -333,6 +335,7 @@ private:
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
     Skinning skinning_;
+    bool bend_unseen_ = false;                 // --set bend_unseen: also those whom nobody can see (unwatched.h)
     uint32_t refits_ = kRefits;                // --set refits: between two builds of what bends; 0: never anew
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
@@ -1201,13 +1204,16 @@ bool ModelScene::move_things(const SceneFrame& frame)
     // book-begin: bend
     // First the vertices, then the structures around them, then the top level.
     if (deforms()) {
+        // The reference bends everybody: it is what the others are compared with.
+        const Onlooker onlooker = {.view = frustum_from(frame.view_proj), .place = frame.camera_position, .to_sun = sun_strength_ > 0 || in_day() || wanted_night() ? to_light() : glm::vec3(0)};
+        leave_unwatched(moving_, model_.draws, path_tracing() || bend_unseen_ ? nullptr : &onlooker, break_);
         bool changed = false;
         uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
         bool bent = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(break_), changed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
         const bool forgotten = break_ == kBreakNoRefit && accel_.bent.ages[0] != kNeverBuilt;
-        if (bent && changed && !forgotten) bent = accel_bend(*gpu_, accel_, frame.cmd, refits_);
+        if (bent && changed && !forgotten) bent = accel_bend(*gpu_, accel_, frame.cmd, refits_, moving_.bending);
         gpu_timer_end(frame.timers, frame.cmd, timer);
         if (!bent) {
             tlas_ = VK_NULL_HANDLE;
@@ -1418,7 +1424,7 @@ bool ModelScene::draw(const SceneFrame& output)
     const float sun_radius = glm::radians(in_day() ? std::max(sun_size_, kRealSunSize) : sun_size_) * 0.5f;
     const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
     const PathLight light = {
-        .to_sun = glm::vec4(in_day() ? moment_.to_light : direction_at(sun_azimuth_, sun_elevation_), std::tan(sun_radius)),
+        .to_sun = glm::vec4(to_light(), std::tan(sun_radius)),
         // At night the moon stands where the sun would.
         .sun_light = glm::vec4(in_day() ? moment_.light : wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
     };
@@ -1963,6 +1969,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view_rays") view_rays_ = value != 0.0f;
     else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
+    else if (name == "bend_unseen") bend_unseen_ = value != 0.0f;
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
     else if (name == "people") people_ = value != 0.0f;

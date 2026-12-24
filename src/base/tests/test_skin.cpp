@@ -1,12 +1,14 @@
 // Skins without a GPU: loading them from honest and hostile files, and where
 // every vertex ends up, compared with double precision and with rigid objects.
 #include "base/accel_plan.h"
+#include "base/camera.h"
 #include "base/gpu.h"
 #include "base/moving.h"
 #include "base/skin.h"
 #include "base/skinning.h"
 #include "base/tests/gltf_file.h"
 #include "base/tests/skin_on_cpu.h"
+#include "base/unwatched.h"
 #include "base/vertex_pack.h"
 
 #include <chrono>
@@ -512,6 +514,90 @@ static void test_shader()
     differs(kBreakBoxesAtRest, 0, {false, false, false, true});
 }
 
+// Somebody runs 120 metres to and fro, half a metre from frame to frame, and a camera jumps about. Whoever is not bent must be out of sight, and whoever is must be
+// where they would be if they had always been bent, and have come from there. Counts what is wrong.
+struct Unwatched {
+    int stayed = 0, woke = 0, seen = 0, wrong = 0;     // frames in which they stayed or woke up; vertices that stayed although one sees them, or are not where they should be
+};
+static Unwatched follow_unwatched(int mistake)
+{
+    ModelData m;
+    SkinFile f;
+    f.keys(1, "translation", f.floats({0, 1, 2}, 1), f.floats({-60, 0, 0, 60, 0, 0, -60, 0, 0}, 3));
+    f.bend().finish();
+    CHECK(f.load(m));
+    PackedVertices packed;
+    CHECK(vertices_pack(m, packed));
+    const std::vector<uint32_t> rest = skin_pack(m);
+    const std::vector<SkinJob> all = skin_jobs(m, packed);
+    std::vector<ModelDraw> draws = model_draws(m);
+    MovingScene scene = moving_scene(m, std::vector<GpuInstance>(m.moving_instances), draws);
+    CHECK(scene.bending.size() == 1 && scene.lies.size() == 1 && scene.first_bent == 0);
+    if (scene.bending.size() != 1) return {};
+
+    std::vector<uint32_t> truth = packed.words;
+    std::vector<glm::vec3> ways, true_ways;
+    std::mt19937 random(5);
+    const auto dice = [&](float least, float most) { return least + (most - least) * static_cast<float>(random() % 10001) / 10000.0f; };
+    const Primitive& p = m.primitives[m.skinned[0].primitive];
+    const uint32_t first = m.skinned[0].first_rest;
+    Unwatched count;
+    CameraPose pose;
+    glm::vec3 to_sun = {};
+    double now = 0;
+    for (int frame = 0; frame < 6000; ++frame) {
+        if (frame % 7 == 0) {
+            pose = {{dice(-70, 70), dice(0.5f, 4), dice(-30, 30)}, dice(-180, 180), dice(-40, 20), 60};
+            const float around = dice(0, 6.28f), high = dice(0.05f, 1.5f);
+            to_sun = frame % 2 ? glm::normalize(glm::vec3(std::cos(around), high, std::sin(around))) : glm::vec3(0);
+        }
+        now += frame % 50 < 45 ? 0.004 : 0;              // now and then the clock stands still
+        const glm::mat4 view_proj = camera_projection(60, 16.0f / 9) * camera_view(pose);
+        moving_step(scene, now, frame == 0);
+        moving_draws(scene, draws);
+        const Onlooker who = {frustum_from(view_proj), pose.position, to_sun};
+        leave_unwatched(scene, draws, &who, mistake);
+        std::vector<JointMatrix> joints = scene.joints;    // as skinning_record puts them
+        joints.insert(joints.end(), scene.joints_before.begin(), scene.joints_before.end());
+        skin_on_cpu(jobs_now(scene, all, static_cast<uint32_t>(mistake)), rest, joints, packed.words, ways, frame == 0);
+        skin_on_cpu(all, rest, joints, truth, true_ways, frame == 0);
+
+        const bool stays = scene.bending[0] == Bending::Stays;
+        CHECK(frame > 0 || !stays);
+        count.stayed += stays, count.woke += scene.bending[0] == Bending::Wakes;
+        // Whether a point is in the picture, or its image in a puddle, or its shadow; the ground is where the feet are.
+        const auto in_sight = [&](glm::vec3 at) {
+            const auto in_picture = [&](glm::vec3 q) {
+                const glm::vec4 c = view_proj * glm::vec4(q, 1);
+                return c.w > 0.1f && std::abs(c.x) < c.w && std::abs(c.y) < c.w;
+            };
+            return glm::distance(at, pose.position) < 19 || in_picture(at) || in_picture({at.x, -at.y, at.z}) ||
+                   (to_sun.y > 0 && in_picture(at - to_sun * (at.y / to_sun.y)));
+        };
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            const glm::vec3 there = vertex_unpack(packed, p, packed.parts[m.skinned[0].primitive], v).position;
+            const glm::vec3 should = vertex_unpack({truth, packed.parts}, p, packed.parts[m.skinned[0].primitive], v).position;
+            if (stays) count.seen += in_sight(there) || in_sight(should);
+            else count.wrong += glm::distance(there, should) > 1e-6f || glm::distance(ways[first + v], true_ways[first + v]) > 2e-5f;
+        }
+    }
+    return count;
+}
+
+static void test_unwatched()
+{
+    const Unwatched right = follow_unwatched(0);
+    std::printf("unwatched: stayed as they were in %d frames of 6000, woke up %d times; %d vertices seen meanwhile, %d in the wrong place\n", right.stayed, right.woke, right.seen, right.wrong);
+    CHECK(right.stayed > 1000 && right.woke > 100 && right.seen == 0 && right.wrong == 0);
+    for (const int mistake : {kBreakStatuesSeen, kBreakWokenJump, kBreakPuddlesForgotten, kBreakShadowsForgotten}) {
+        const Unwatched broken = follow_unwatched(mistake);
+        std::printf("  mistake %d: %d seen, %d wrong\n", mistake, broken.seen, broken.wrong);
+        CHECK(mistake == kBreakWokenJump ? broken.wrong > 0 && broken.seen == 0 : broken.seen > 0 && broken.wrong == 0);
+    }
+    // Without anybody who could look, all are bent.
+    CHECK(could_notice({}, glm::vec3(-1e30f), glm::vec3(1e30f)));
+}
+
 // The structures around bent meshes: described like all others, and refitted or
 // built anew by a plan that lets nobody wait for ever.
 static void test_structures()
@@ -657,6 +743,7 @@ int main(int argc, char** argv)
     test_joint_with_mesh();
     test_greedy();
     test_shader();
+    test_unwatched();
     test_structures();
     std::printf("%s\n", g_failures == 0 ? "tests of skins passed" : "tests of skins FAILED");
     return g_failures == 0 ? 0 : 1;

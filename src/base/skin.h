@@ -74,6 +74,7 @@ struct SkinJob {
     uint32_t attribute_words = 0;          // per vertex
     uint32_t first_joint = 0, joint_count = 0;
     float side = 1.0f;
+    uint32_t first_before = 0;             // not 0: the vertices were not bent in the last frame (unwatched.h). Where its joints begin tells where they would have been
 };
 constexpr uint32_t kSkinGroup = 64;        // vertices per workgroup; numthreads in skin.slang
 
@@ -83,8 +84,9 @@ struct SkinPush {
     SkinJob job;
     uint32_t fresh = 0;                    // 1: there is no last frame, nothing has come from anywhere
     uint32_t mistake = 0;
+    uint32_t unused = 0;
 };
-static_assert(sizeof(SkinPush) == 72);
+static_assert(sizeof(SkinPush) == 80);
 
 struct PackedVertices;
 std::vector<uint32_t> skin_pack(const ModelData& data);
