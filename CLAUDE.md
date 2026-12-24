@@ -108,7 +108,8 @@ scripts/dev.sh shell [command]       # everything that needs no card: ctest -R _
 only in the container. Paths are relative to the project (`/vkplay` in there), pictures go to
 the git-ignored `out/`. The rules of "GPU safety" hold by themselves in `dev.sh`: it hands the
 card to one program at a time, first come, first served, reads the kernel's log every five seconds and ends the run at the first
-fault (`NVRM: Xid`). After such a message stop and find the cause. Never start a container with
+fault (`NVRM: Xid`). After such a message stop and find the cause; until then (file `build/driver-fault`), and after a build that failed or is not finished (`build/<preset>/unfinished`: new shaders
+beside an old program made the card read wrong addresses on 2026-12-24), it draws nothing from that folder. Remove `driver-fault` only when the cause is known; the other goes by itself when a build succeeds. Never start a container with
 the card by hand. `card.py` and `suite.py` work inside: `scripts/dev.sh gpu python3 tools/run/...`.
 
 **On Windows** `dev.sh` runs in Git Bash, draws on the CPU and builds into the docker volume

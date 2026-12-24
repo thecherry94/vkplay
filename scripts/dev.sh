@@ -17,7 +17,8 @@
 #
 # The project is /vkplay in the container: give paths relative to its folder.
 # Only one of these at a time gets the graphics card; the others wait in line. After
-# each, the kernel's log is searched for faults of the graphics driver.
+# each, the kernel's log is searched for faults of the graphics driver. After such a fault, or after
+# a build that failed, nothing is drawn from this folder until that is settled; it says what to do.
 #
 # Release builds unless "debug" is said. Environment variables:
 #   VKPLAY_ENGINE=podman     which of the two, if both are there
@@ -187,9 +188,26 @@ stand_in_line() {
     done
 }
 
+# A build that failed leaves new shaders beside an old program. If both share a struct that has just grown,
+# the shaders read addresses from the wrong place. That was the fault of 2026-12-24: somebody had not seen
+# that the build had failed. So `build` leaves a mark until it has succeeded, and a fault leaves one until
+# somebody has found its cause. Both belong to this folder alone; other checkouts go on.
+built=${host:+$host/}build
+fault_note=$built/driver-fault
+may_draw() {
+    local one
+    [ ! -e "$fault_note" ] || fail "the graphics driver reported a fault in a run from this folder: $fault_note. Find the cause; then remove that file"
+    for one in linux-release linux-debug; do
+        if [ -e "$built/$one/unfinished" ] && { [ "$one" = "$preset" ] || [[ "$*" == *"$one"* ]]; }; then
+            fail "the last build of $one failed or is not finished, so shaders and program may not belong together. Build again: scripts/dev.sh build ${one#linux-}"
+        fi
+    done
+}
+
 # Runs a command that draws: alone, and with a look into that log afterwards.
 on_card() {
     if [ "$gpu" = none ]; then in_container "$@"; return; fi
+    may_draw "$@"
     stand_in_line
     exec 9> "${XDG_RUNTIME_DIR:-/tmp}/vkplay-gpu.lock"
     if ! flock --nonblock 9; then
@@ -197,6 +215,7 @@ on_card() {
         flock --timeout "${VKPLAY_WAIT:-1800}" 9 || { rm -f "$ticket"; fail "the graphics card is still taken (a window left open? see: $engine ps)"; }
     fi
     rm -f "$ticket"
+    may_draw "$@"       # once more: waiting may have taken half an hour
     local before code=0
     [ -n "$(kernel_log | head -n 1)" ] ||
         say "dev.sh: the kernel's log cannot be read, so faults of the driver stay unseen (sudo usermod -aG systemd-journal \$USER, then log in again)"
@@ -217,8 +236,9 @@ on_card() {
     kill "$watcher" 2> /dev/null || true
     name=
     if [ "$(faults | wc -l)" -gt "$before" ]; then
-        faults | tail -n "+$((before + 1))" >&2
-        fail "THE GRAPHICS DRIVER REPORTED A FAULT (above; numbers: https://docs.nvidia.com/deploy/xid-errors). Do not run this again before the cause is found"
+        mkdir -p "$built"
+        faults | tail -n "+$((before + 1))" | tee "$fault_note" >&2
+        fail "THE GRAPHICS DRIVER REPORTED A FAULT (above; numbers: https://docs.nvidia.com/deploy/xid-errors). Nothing more is drawn from this folder before the cause is found and $fault_note removed"
     fi
     return $code
 }
@@ -250,8 +270,10 @@ take_preset() {
 }
 build() {
     need_image
-    mkdir -p build
-    in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset ${JOBS:+--parallel $JOBS}"
+    mkdir -p build "$built/$preset"
+    : > "$built/$preset/unfinished"
+    in_container sh -c "mkdir -p \$HOME && cmake --preset $preset && cmake --build --preset $preset ${JOBS:+--parallel $JOBS}" || return
+    rm -f "$built/$preset/unfinished"
 }
 
 # In a function, because bash reads a file while it runs it: whoever edits or

@@ -72,7 +72,8 @@ pushing, `sudo dnf install gh && gh auth login`.
 - **After each run `dev.sh` searches the kernel's log for faults of the driver**
   (`NVRM: Xid`), which is what the Windows event log is on the laptop, and during a run every
   five seconds. A fault ends the run with "THE GRAPHICS DRIVER REPORTED A FAULT": find the
-  cause before running it again.
+  cause. Until then nothing more is drawn from this folder; `build/driver-fault` says which fault it was, and is to be
+  removed once the cause is known. The same goes for a build that failed: it must succeed first.
   If it says that it cannot read the log: `sudo usermod -aG systemd-journal $USER`, and log
   in again.
 - Without a card everything can be drawn on the processor: `VKPLAY_GPU=none scripts/dev.sh test`.
