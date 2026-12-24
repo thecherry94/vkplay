@@ -172,8 +172,8 @@ In the picture, a camera that stands still, no rain: by how many of 255 steps do
 | and more groups | 0.37 |
 | no lamps in the fog at all | 0.30 |
 
-And while one flies over the square, in the rain: how much of the puffs does an eye see? `eye.py` compares with a film in which each pixel of the fog looks at 32 times as many lamps. One second of the flight each, after 13 and after 17 seconds. The number 1 is just visible, in a laboratory;
-Philipp's limit lies between 11.5 and 15.8.
+And while one flies over the square, in the rain: how much of the puffs does an eye see? `eye.py` compares with a film in which each pixel of the fog looks at 32 times as many lamps. One second of the flight each, after 13 and after 17 seconds. The eye rests while the camera flies,
+so compare these numbers with each other, not with those of the [films](../05-real-time/04-denoising.md) in which it follows the wall.
 
 | the fog over the square | seen |
 |---|---|
