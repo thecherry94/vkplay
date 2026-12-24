@@ -241,6 +241,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
   repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
+- **Opening** (book, 7.2): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
+  measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
+  there after `finish`. "made while a picture waits" in the log: `begin_beside` guessed the wrong shaders (tests `opening_guess_*`, mistake 442). `impatient=1` (default in a window): new textures are shown uncompressed first and compressed meanwhile.
+- `rt_metal_bounces` (5): so many more surfaces for paths that go from metal to metal; without them metal vessels are black inside (mistake 440).
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
@@ -504,6 +508,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `model_data.cpp` when the same picture leads to other bytes |
 | `src/base/upload.*`, `upload_plan.*`, `share_work.h` | The staging ring and its checks; work spread over all cores |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
+| `src/base/pipeline_batch.*`, `texture_finisher.*`, `blocks/bc4.*` | Pipelines made side by side; textures compressed while the scene is already shown; BC4 and BC5 |
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
