@@ -138,6 +138,8 @@ With others at work on all cores both take a fifth to a third longer: 7125 and 1
 | the first after a change of the shaders | 15.3 | 4.4 |
 | the first ever | 27.3 | 5.5 |
 
+(One or two starts each. While others kept the processor three times overbooked, the medians of two were 47 and 8.2, 59 and 10.7.)
+
     python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first
 
 **The same as before.** Every step of the processor's part has the same checksum, for one lane, 64 lanes and the court. All 73 textures are the same files. Nine pictures are the same files, too: the lane and the court with
