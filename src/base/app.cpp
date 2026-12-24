@@ -376,13 +376,16 @@ bool run_benchmark(App& app)
     }
     Benchmark benchmark;
     Clock::time_point start = Clock::now();
+    std::chrono::duration<double, std::milli> at_work{};        // of the processor
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
-        if (index == Benchmark::kWarmupFrames) start = Clock::now();
+        const Clock::time_point begin = Clock::now();
+        if (index == Benchmark::kWarmupFrames) start = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
         follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
+        if (index >= Benchmark::kWarmupFrames) at_work += Clock::now() - begin;
     });
     if (!ok || app.failed) return false;
     const std::chrono::duration<double, std::milli> elapsed = Clock::now() - start;
@@ -402,6 +405,7 @@ bool run_benchmark(App& app)
                                 .width = app.options.width,
                                 .height = app.options.height,
                                 .wall_ms_per_frame = elapsed.count() / app.options.frames,
+                                .processor_ms_per_frame = at_work.count() / app.options.frames,
                             },
                             app.options.benchmark_path);
 }

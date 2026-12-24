@@ -39,6 +39,7 @@ struct BenchmarkInfo {
     std::string build;      // "release" or "debug", and "+validation"
     uint32_t width = 0, height = 0;
     double wall_ms_per_frame = 0.0;   // elapsed time / frames: CPU and GPU together
+    double processor_ms_per_frame = 0.0;   // of that, what the CPU needs to prepare and record a frame, without any waiting
 };
 
 // What else on the command line changes the work of a frame: how the camera

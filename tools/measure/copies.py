@@ -75,7 +75,8 @@ def run_once(exe, copies, run, asked, file):
     file.write_text(json.dumps({
         "loading, ms": numbers(line("loading in ms:")),
         "memory, MiB": numbers(line("on the card in MiB:")),
-        "frame, ms": {**{p["name"]: p["median_ms"] for p in bench["passes"]}, "processor and card": bench["wall_ms_per_frame"]},
+        "frame, ms": {**{p["name"]: p["median_ms"] for p in bench["passes"]}, "processor alone": bench["processor_ms_per_frame"],
+                      "processor and card": bench["wall_ms_per_frame"]},
         "most memory, GB": watch.most, "memory of others, GB": watch.before,
         "warnings": [l for l in said.splitlines() if "[warn" in l],
         "regions": line("glowing triangles to choose from") or line("[info]  in "),
