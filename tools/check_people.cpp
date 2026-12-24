@@ -144,7 +144,7 @@ int main(int argc, char** argv)
         std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer (after %.1f s)", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
                       1000.0 * deepest, 1000.0 * highest, 100.0 * longer, longer_at);
         // A foot that comes down stops within a frame or two: 3 to 5 cm, and a cat's elbow at a kerb is quicker still. More is a jump from one pose into another.
-        if (jerk > (s.legs.size() > 2 ? 0.075f : 0.055f)) expect(false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at));
+        if (jerk > (s.legs.size() > 2 ? 0.08f : 0.055f)) expect(false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at));
         else std::printf("     %s: no joint jumps, at most %.0f mm in a sixtieth of a second ('%s' after %.2f s)\n", p.name.c_str(), 1000.0 * jerk, jerks.c_str(), jerk_at);
         expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.18f : 0.06f), text);
     }

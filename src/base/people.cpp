@@ -345,7 +345,8 @@ namespace {
 
 // book-begin: way
 // Through all these points, but around the corners, as people walk: each place is the mean of the corner's
-// surroundings, taken twice. Straight parts stay straight. Where the ground changes its height, it does so in a step, half way.
+// surroundings, taken twice. Straight parts stay straight, and at its ends a way keeps its direction, because there the surroundings
+// are smaller. Where the ground changes its height, it does so in a step, half way.
 Way way_through(std::vector<vec3> points, bool closed, float round_by)
 {
     Way way{.closed = closed};
@@ -366,20 +367,17 @@ Way way_through(std::vector<vec3> points, bool closed, float round_by)
         line.push_back({p.x, share < 0.5f ? points[i].y : points[i + 1].y, p.z, 0});
     }
     const int reach = static_cast<int>(round_by / step), last = count;
-    const auto at = [&](const std::vector<vec4>& of, int k) {
-        if (closed) return of[static_cast<size_t>(((k % last) + last) % last)];
-        if (k < 0) return 2.0f * of[0] - of[static_cast<size_t>(std::min(-k, last))];
-        if (k > last) return 2.0f * of[static_cast<size_t>(last)] - of[static_cast<size_t>(std::max(2 * last - k, 0))];
-        return of[static_cast<size_t>(k)];
-    };
     for (int round = 0; round < 2; ++round) {
         std::vector<vec4> calm = line;
-        vec4 sum(0);
-        for (int k = -reach; k <= reach; ++k) sum += at(line, k);
         for (int k = 0; k <= last; ++k) {
-            const vec4 mean = sum / static_cast<float>(2 * reach + 1);
-            calm[static_cast<size_t>(k)].x = mean.x, calm[static_cast<size_t>(k)].z = mean.z;
-            sum += at(line, k + reach + 1) - at(line, k - reach);
+            const int around = closed ? reach : std::min({reach, k, last - k});
+            glm::vec2 sum(0);
+            for (int n = k - around; n <= k + around; ++n) {
+                const vec4& p = line[static_cast<size_t>(closed ? ((n % last) + last) % last : n)];
+                sum += glm::vec2(p.x, p.z);
+            }
+            sum /= static_cast<float>(2 * around + 1);
+            calm[static_cast<size_t>(k)].x = sum.x, calm[static_cast<size_t>(k)].z = sum.y;
         }
         line = std::move(calm);
     }
@@ -624,12 +622,13 @@ std::string Planner::fits()
 // laid into the bent street at that moment.
 void Planner::prints()
 {
-    constexpr float kHeel = 0.07f, kToes = 0.17f;      // metres behind and before the ankle that should not hang over a kerb
     const size_t count = out.stretches.size();
     out.prints.assign(s.legs.size(), {});
     for (Stretch& stretch : out.stretches) stretch.prints.assign(s.legs.size(), 0), stretch.places.assign(s.legs.size(), {});
     for (size_t leg = 0; leg < s.legs.size(); ++leg) {
         std::vector<Print>& all = out.prints[leg];
+        // So far behind and before the ankle nothing should hang over a kerb.
+        const float sole = glm::length((s.places[s.legs[leg].toes] - s.places[s.legs[leg].foot]) * vec3(1, 0, 1)) * out.tall, heel = std::max(0.42f * sole, 0.02f), toes = std::max(1.02f * sole, 0.03f);
         const auto stands = [&](size_t i) -> const std::vector<Stand>& { return of(out.stretches[i % count]).feet[leg]; };
         // Whether a foot is already down when stretch i begins, and has been since the one before.
         const auto goes_on = [&](size_t i) {
@@ -654,7 +653,7 @@ void Planner::prints()
                     // The nearest place where the whole foot is on one side of every kerb.
                     const Way& way = out.ways[stretch.way];
                     const float ankle = -(sized(stretch.place, out.tall)(stand.place.at * out.tall)).z * stretch.stretched;
-                    const auto clear = [&](float by) { return way(ankle + by - kHeel).y == way(ankle + by + kToes).y; };
+                    const auto clear = [&](float by) { return way(ankle + by - heel).y == way(ankle + by + toes).y; };
                     float by = 0;
                     for (int n = 1; n <= 12 && !clear(by) && mistake != kBreakKerbs; ++n) by = 0.01f * static_cast<float>((n + 1) / 2 * (n % 2 ? 1 : -1) * 2);
                     print.place.at += by * Footing{{}, way(ankle).w}(vec3(0, 0, -1));
