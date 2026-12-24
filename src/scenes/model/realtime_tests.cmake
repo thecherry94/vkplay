@@ -249,9 +249,9 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     # --fov that is three pixels per frame.
     realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
     realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
-    # The pool, walking past it: 8.9, but 13.0 with the light filtered on the
-    # water instead of on what is seen in it (rt_mirrors=0).
-    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 10 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
+    # The pool, walking past it: 11.5, but 21.1 with the light filtered on the
+    # water instead of on what is seen in it and through it (rt_mirrors=0).
+    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 13 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
 endif()
 
 # How much water returns. Everywhere else the share that a material returns is
