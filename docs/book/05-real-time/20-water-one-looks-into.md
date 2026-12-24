@@ -156,6 +156,8 @@ shaded one 8 to 16 % too dark, because paths under water are shorter by one surf
 | from the kerb, with a bottle and a glass before it | 0.32 to 0.35 | 0.64 |
 | the pool is out of view | 0.02 | 0.03 |
 
+That is the court in which nothing else moves. As `show court` has it, with leaves that fall, a fire, and petals that float, the first line becomes 0.55 and 0.85.
+
 {{figure: figures/05-pool-dusk.png}}
 
     vkplay --model assets/models/showcase/showcase_leaves.gltf --camera 0.7,1.65,4.0,4,-22 --size 960x540
