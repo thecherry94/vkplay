@@ -52,8 +52,8 @@ void meadow()
     for (float along = 30; along < 318; along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
-        for (const float side : {-2.45f, -1.5f, 0.0f, 1.5f, 2.45f}) {
-            const float wavy = 0.18f * noise2({along / 2.3f, side}, 0, 0, 65);
+        for (const float side : {-2.35f, -1.5f, 0.0f, 1.5f, 2.35f}) {
+            const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : side > 0 ? 7.5f : 4.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
             const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
             f.node("short grass", one_of(low), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), {1, grows, side == 0 ? 0.62f : 1.0f}));
@@ -92,7 +92,7 @@ void trees()
     std::vector<Tree> limes;
     for (int i = 0; i < kSame; ++i) limes.push_back(grow(kLime, 1 + static_cast<uint64_t>(i)));
     // From the track, from the next field, from the other side of the valley.
-    static constexpr Detail details[] = {{}, {2, 0.35f, 0.008f, 8}, {2, 0.06f, 0.03f, 5}, {2, 0.010f, 0.10f, 3}};
+    static constexpr Detail details[] = {{}, {2, 0.5f, 0.008f, 8}, {2, 0.06f, 0.03f, 5}, {2, 0.010f, 0.10f, 3}};
     std::vector<int> meshes[4];
     for (int d = 0; d < 4; ++d) {
         for (int i = 0; i < (d == 0 ? 2 : d == 1 ? kSame : 8); ++i) {

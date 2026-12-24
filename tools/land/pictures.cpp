@@ -14,7 +14,7 @@ namespace {
 vec3 lime_leaf(int picture, float x, float y)
 {
     static constexpr vec3 greens[] = {{0.066f, 0.190f, 0.022f}, {0.080f, 0.215f, 0.026f}, {0.055f, 0.165f, 0.020f}, {0.098f, 0.225f, 0.024f},
-                                      {0.060f, 0.135f, 0.028f}, {0.095f, 0.165f, 0.034f}, {0.045f, 0.105f, 0.030f}, {0.110f, 0.160f, 0.040f}};      // of whole trees far away
+                                      {0.075f, 0.170f, 0.032f}, {0.115f, 0.205f, 0.040f}, {0.050f, 0.120f, 0.032f}, {0.145f, 0.205f, 0.048f}};      // of whole trees far away
     const vec2 at(x * 9 + 31.0f * static_cast<float>(picture), y * 9);
     vec3 c = greens[picture] * (1 + 0.22f * noise3(vec3(at * 0.7f, 1)) + 0.10f * noise3(vec3(at * 3.0f, 2)));
     // Veins: one along the middle, the others leave it at an angle and bend towards the tip.
@@ -45,7 +45,7 @@ void meadow_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {
         {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.32f, 0.27f, 0.125f}, {0.27f, 0.20f, 0.155f}, {0.31f, 0.265f, 0.14f}, {0.18f, 0.23f, 0.08f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
+        {0.13f, 0.23f, 0.045f}, {0.38f, 0.32f, 0.15f}, {0.42f, 0.31f, 0.24f}, {0.44f, 0.38f, 0.20f}, {0.26f, 0.33f, 0.12f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
         {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
     constexpr int kWide = 256, kHigh = 512;
     save_color(name, kWide, kHigh, [](int px, int py) {
