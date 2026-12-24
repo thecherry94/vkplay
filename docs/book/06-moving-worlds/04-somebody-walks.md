@@ -20,7 +20,7 @@ The renderer shows the same with `--scene model --model
 assets/models/night_alley/night_alley_walker.gltf --set time=8.2`; without `time` the figure walks.
 
 From afar that was enough. From two metres one saw a doll in a yellow bell, and no work on the formula would have made a face of it.
-So there is a second somebody, a real one: face, hands and gait come from people who have done nothing else for ten years, and
+So there is a second somebody, a real one: face, hands and gait come from people who built such figures for ten years, and
 the coat falls as cloth. The files of others stay out of the repository. A script fetches them, a tool of ours turns
 them into the lane's, and without them the first figure walks on.
 

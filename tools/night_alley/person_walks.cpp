@@ -541,6 +541,11 @@ bool person_walks(const std::filesystem::path& from, const std::filesystem::path
     if (!recording) return false;
     if (recording->rate != kRate || recording->poses.size() < 10) { std::printf("the walk must have %d poses a second\n", kRate); return false; }
     const Walker w(*person, *recording, options.mistake);
+    for (const Side side : {Left, Right}) {
+        const Contact c = contact(w, side);
+        const int air = c.down - c.lifted;
+        if (!(w.metres > 0.3f && w.metres < 3) || air < 3 || air > w.stride - 3) { std::printf("the recording is not one stride of a walk: %.2f m, a foot is in the air for %d of %d poses\n", w.metres, air, w.stride); return false; }
+    }
     const Soles soles(w);
     std::printf("a stride: %d poses, %.3f m; the left foot is in the air from pose %d to %d, the right one from %d to %d\n", w.stride, w.metres, soles.contacts[0].lifted, soles.contacts[0].down, soles.contacts[1].lifted, soles.contacts[1].down);
     // book-begin: hips-down
