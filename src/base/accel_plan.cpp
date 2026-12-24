@@ -338,6 +338,17 @@ std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<con
     return {};
 }
 
+// book-begin: may-refit
+bool accel_may_refit(std::span<const AccelPlaced> now, std::span<const AccelPlaced> before, uint32_t age, uint32_t every)
+{
+    if (age == kNeverBuilt || (every > 0 && age >= every) || now.size() != before.size()) return false;
+    for (size_t i = 0; i < now.size(); ++i) {
+        if ((now[i].accelerationStructureReference == 0) != (before[i].accelerationStructureReference == 0)) return false;
+    }
+    return true;
+}
+// book-end: may-refit
+
 // book-begin: choose-builds
 std::vector<uint8_t> accel_choose_builds(std::span<const uint32_t> ages, std::span<const uint32_t> triangles, uint32_t every, uint64_t budget)
 {

@@ -923,11 +923,12 @@ bool ModelScene::move_things(const SceneFrame& frame)
     }
     // book-end: bend
 
+    // The tables first: the build does not read them, and so they need not wait for it.
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
-    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
-    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+    const bool ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, refits_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    return ok;
+    return ok && tlas_ != VK_NULL_HANDLE;
 }
 // book-end: move-things
 
