@@ -136,7 +136,7 @@ void check_ways(const RayScene& scene)
                 if (!hit.found) continue;
                 blocked += height == 0.35f || i == 0;
                 const vec2 at = from + along / length * hit.t;
-                problem("{}: something stands in the way at ({:.2f}, {:.2f}, {:.2f}), of material {}", way.name, at.x, height, at.y, scene.model->primitives[scene.model->instances[scene.triangles[hit.triangle].instance].primitive].material);
+                problem("{}: something stands in the way at ({:.2f}, {:.2f}, {:.2f}), of material {}", way.name, at.x, height, at.y, scene.model->primitives[scene.model->instances[ray_triangle(scene, hit).instance].primitive].material);
             }
         }
     }
@@ -316,7 +316,7 @@ int main(int argc, char** argv)
         std::ranges::sort(hits, {}, &RayHit::t);
         for (const RayHit& hit : hits) {
             const vec3 p = from + glm::normalize(to - from) * hit.t;
-            const uint32_t instance = scene.triangles[hit.triangle].instance;
+            const uint32_t instance = ray_triangle(scene, hit).instance;
             log_info("{:7.3f} m: ({:.3f}, {:.3f}, {:.3f}) {} of material {}", hit.t, p.x, p.y, p.z, hit.front ? "front" : "back", streets.primitives[streets.instances[instance].primitive].material);
         }
         return 0;

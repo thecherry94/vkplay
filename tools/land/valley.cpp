@@ -212,9 +212,9 @@ void valley()
     for (int i = 0; i < kAround; ++i) {
         const float a = 2 * kPi * static_cast<float>(i) / kAround, b = 2 * kPi * static_cast<float>(i + 1) / kAround;
         const vec3 pa(0, 0.72f * std::cos(a), 0.72f * std::sin(a)), pb(0, 0.72f * std::cos(b), 0.72f * std::sin(b)), w(0.62f, 0, 0);
-        quad(bale, pa - w, pa + w, pb + w, pb - w, 1);
-        triangle(bale, w, pb + w, pa + w, {0.5f, 0.5f}, vec2(pb.z, pb.y) + 0.5f, vec2(pa.z, pa.y) + 0.5f);
-        triangle(bale, -w, pa - w, pb - w, {0.5f, 0.5f}, vec2(pa.z, pa.y) + 0.5f, vec2(pb.z, pb.y) + 0.5f);
+        quad(bale, pb - w, pb + w, pa + w, pa - w, 1);
+        triangle(bale, w, pa + w, pb + w, {0.5f, 0.5f}, vec2(pa.z, pa.y) + 0.5f, vec2(pb.z, pb.y) + 0.5f);
+        triangle(bale, -w, pb - w, pa - w, {0.5f, 0.5f}, vec2(pb.z, pb.y) + 0.5f, vec2(pa.z, pa.y) + 0.5f);
     }
     const int mesh = f.mesh("bale", {{"hay", bale}});
     for (float z = -900; z < 300; z += 27) {

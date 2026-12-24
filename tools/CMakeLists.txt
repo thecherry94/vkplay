@@ -97,6 +97,12 @@ target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
 set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
 
+# Rays on the processor, for the programs below: repeated things kept once or not.
+add_executable(test_ray_scene tests/test_ray_scene.cpp ray_scene.cpp mesh_builder.cpp)
+target_link_libraries(test_ray_scene PRIVATE vkplay_base)
+add_test(NAME ray_scene COMMAND test_ray_scene ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf)
+set_tests_properties(ray_scene PROPERTIES TIMEOUT 120)
+
 # A picture of any glTF file without a GPU, for building scenes.
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
 target_link_libraries(preview_model PRIVATE vkplay_base)

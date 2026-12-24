@@ -3,6 +3,7 @@
 #include "land.h"
 
 #include "../paint.h"
+#include "base/share_work.h"
 
 #include <cmath>
 
@@ -174,14 +175,18 @@ void rock_faces()
 // The land from above. Our meadow has no fields in it, and its patches are those of places.cpp seen from too far away to tell one from the other.
 void covers()
 {
+    const auto color = [](vec2 at) {
+        const vec3 meadow = vec3(0.120f, 0.170f, 0.050f) * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
+        return glm::mix(glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at))), vec3(0.032f, 0.052f, 0.014f), wooded(at));
+    };
     for (const auto& [name, wide, size] : {std::tuple{"land_near.jpg", kNearCover, 4096}, {"land_far.jpg", kFarCover, 2048}}) {
-        const float texel = wide / static_cast<float>(size);
-        save_color(name, size, size, [&](int px, int py) {
-            const vec2 at = (vec2(px, py) + 0.5f) * texel - wide / 2;
-            const vec3 meadow = vec3(0.120f, 0.170f, 0.050f) * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
-            const vec3 c = glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at)));
-            return glm::mix(c, vec3(0.032f, 0.052f, 0.014f), wooded(at));
-        }, 92);
+        std::vector<vec3> colors(static_cast<size_t>(size) * size);
+        const float texel = wide / static_cast<float>(size), half = wide / 2;
+        const int row = size;
+        share_work(static_cast<uint32_t>(row), work_threads(), [&](uint32_t y) {
+            for (int x = 0; x < row; ++x) colors[size_t{y} * row + x] = color((vec2(x, y) + 0.5f) * texel - half);
+        });
+        save_color(name, row, row, [&](int x, int y) { return colors[static_cast<size_t>(y) * row + x]; }, 92);
     }
 }
 
