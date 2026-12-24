@@ -28,6 +28,7 @@ struct Gpu {
     bool dlss_rr_extensions = false;  // the same for its Ray Reconstruction
     bool micromaps = false;           // opacity micromaps: holes decided without a shader
     bool rays_before_ada = false;     // an NVIDIA card with ray tracing hardware older than Ada's, see fast_worth_it
+    bool quads_share = false;         // the four pixels that are drawn together can read each other's results
     bool shader_stats = false;        // compute_pipeline_create asks what became of each shader (shader_stats.h)
     PipelineBatch* pipelines = nullptr;     // if there is one, it makes all pipelines (pipeline_batch.h)
     // How long gpu_run_commands waits before it ends the program; 0 = for

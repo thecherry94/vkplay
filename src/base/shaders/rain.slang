@@ -53,6 +53,7 @@ struct RainFrame {
     Drip* drips;                // of this frame, the closest first
     uint* drip_sectors;         // where the numbers of each sector of the compass begin, and behind that the numbers
     uint* drip_rows;            // MOST_DRIPS for each direction: how many, then their numbers
+    float2 leans;               // with the wind: metres per metre of height
 };
 typealias Frame = ConstantBuffer<RainFrame, ScalarDataLayout>;
 [[vk::binding(7, 1)]] Frame whole_frame;    // not behind an address, see fog.slang
@@ -74,7 +75,6 @@ static const uint MOST_SQUARES = 60;    // on a line of sight: TO / SQUARE * sqr
 static const uint DIRECTIONS = 4096;    // of the compass, kRainDirections
 static const float HIDES = 0.8;        // of what is behind, in the middle of a streak wider than a pixel
 static const float SHINES = 3;           // a drop is a lens: it shows lamps brighter than an even scatterer would
-static const float2 LEANS = float2(0.045, -0.02);   // with the wind: metres per metre of height
 
 // Splashes: a drop breaks into SPRAY droplets that fly up and outwards. In
 // metres and seconds; none is in the air for longer than LANDED.
@@ -138,7 +138,7 @@ float3 light_at(Frame f, float3 at)
 // book-end: rain-light
 
 // Rain that leans becomes upright if the whole world leans the other way.
-float2 upright(float3 v) { return v.xz - LEANS * v.y; }
+float2 upright(float3 v) { return v.xz - whole_frame.leans * v.y; }
 float pixel_angle(Frame f) { return 2 * length(f.view.down.xyz) / float(f.view.size.y); }    // roughly
 
 // book-begin: rain-rows
@@ -335,7 +335,7 @@ float streak(Frame f, Row row, float3 origin, float3 way, float2 d, float pixel,
     const float place = (y + FALLS * clock) / APART + 7 * random.x + 3 * random.y;
     const float along = frac(place) * (APART / STREAK);
     if (along >= 1) return 0;
-    const float2 falls = upright(origin) + row.line + LEANS * y;
+    const float2 falls = upright(origin) + row.line + f.leans * y;
     if (f.rain.mistake != kThroughRoofs && !open_to_sky(f.rain, float3(falls.x, y, falls.y))) return 0;
     const float each = rain_random(square, 1 + (uint(int(floor(place))) & 1023)).x;       // not all drops are alike
     const float thin = f.rain.mistake == kAlwaysWide ? 1 : DROP / width;

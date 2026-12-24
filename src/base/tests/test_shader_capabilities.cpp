@@ -26,6 +26,15 @@ constexpr uint32_t kSwitchedOn[] = {
     5379,   // DemoteToHelperInvocation: shaderDemoteToHelperInvocation
 };
 
+// Abilities that no feature switches on: a GPU has them or not. gpu.cpp asks, and only then is the file loaded.
+struct Asked {
+    const char* file;
+    uint32_t capability;
+};
+constexpr Asked kAskedFor[] = {
+    {"flames_shared.spv", 68},      // GroupNonUniformQuad: Gpu::quads_share
+};
+
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
@@ -43,6 +52,7 @@ int main(int argc, char** argv)
             if ((words[i] & 0xffff) != 17) continue;
             if (std::find(std::begin(kSwitchedOn), std::end(kSwitchedOn), words[i + 1]) != std::end(kSwitchedOn)) continue;
             const std::string name = path_text(entry.path().filename());
+            if (std::any_of(std::begin(kAskedFor), std::end(kAskedFor), [&](const Asked& a) { return name == a.file && words[i + 1] == a.capability; })) continue;
             std::printf("FAIL %s needs capability %u, which the device does not switch on\n",
                         name.c_str(), words[i + 1]);
             ++failures;

@@ -28,12 +28,13 @@ struct GraphicsPipelineDesc {
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     bool depth_only = false;                       // no fragment shader; color formats are bound but not written
     uint32_t written_colors = UINT32_MAX;          // only so many of color_formats are written, the others left alone
+    bool adds = false;                             // what is drawn is added to the picture, of which its alpha hides a share; the picture's own alpha stays
     bool dynamic_culling = false;                  // cull mode and front face are set while drawing instead
     VkPipelineLayout layout = VK_NULL_HANDLE;      // owned by the caller
 };
 
 // Always: triangle lists, filled, counter-clockwise front faces, no
-// blending, viewport and scissor set while drawing (set_viewport_scissor).
+// blending unless `adds`, viewport and scissor set while drawing (set_viewport_scissor).
 // With a depth format: depth test and write, reversed depth (nearer is
 // greater, see base/camera.h).
 bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out);

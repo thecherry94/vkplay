@@ -287,6 +287,14 @@ bool rays_before_ada(VkPhysicalDevice device, uint32_t vendor)
 }
 // book-end: before-ada
 
+bool quads_share(VkPhysicalDevice device)
+{
+    VkPhysicalDeviceSubgroupProperties groups = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &groups};
+    vkGetPhysicalDeviceProperties2(device, &properties);
+    return (groups.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT) != 0 && (groups.supportedStages & VK_SHADER_STAGE_FRAGMENT_BIT) != 0;
+}
+
 // For --shader-stats. In front of `chain`, as above.
 void* add_shader_stats(Gpu& gpu, VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR& stats, std::vector<const char*>& extensions, void* chain)
 {
@@ -397,6 +405,7 @@ bool pick_device(const GpuDesc& desc, Gpu& gpu)
     gpu.queue_family = candidates[chosen].queue_family;
     gpu.name = candidates[chosen].props.deviceName;
     gpu.rays_before_ada = rays_before_ada(gpu.physical, candidates[chosen].props.vendorID);
+    gpu.quads_share = quads_share(gpu.physical);
     log_info("selected: {}", gpu.name);
     return true;
 }

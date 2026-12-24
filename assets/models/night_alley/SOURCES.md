@@ -3,7 +3,7 @@
 An original scene. The geometry, its design, the signs with their invented
 letters and the file `night_alley.gltf` are written by `tools/night_alley`;
 nothing was modelled after an existing place, brand, game or film. Camera
-poses: `poses.txt`. `night_alley_moving.gltf` is the same scene with a little
+poses: `poses.txt`; what steams: `steam.txt`; the sign with a loose contact: `particles.txt`. `night_alley_moving.gltf` is the same scene with a little
 wind; it shares all but the keys (`night_alley_moving.bin`) with the first.
 The shop window of the mender, the vending machine and three windows of houses are thin glass (`KHR_materials_transmission`).
 

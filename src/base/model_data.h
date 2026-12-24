@@ -51,6 +51,8 @@ struct MaterialData {
     bool alpha_mask = false;                  // pixels with alpha below the cutoff are holes
     float alpha_cutoff = 0.5f;
     bool double_sided = false;
+    bool flickers = false;                    // its light changes while the program runs (particles.h)
+    std::string name;                         // as the file has it, or empty
     float pane = 0.0f;                        // thin glass: its index of refraction, 1 to kMostRefraction; base_color is the tint. 0: anything else
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
 };

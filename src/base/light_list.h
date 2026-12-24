@@ -9,14 +9,16 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
 // book-begin: entry
 enum LightFlags : uint32_t {
-    kLightVaries = 1,       // a texture decides what glows, or where there are holes
+    kLightVaries = 1,       // a texture decides what glows, or where there are holes, or the light flickers: ask the material
     kLightOneSided = 2,     // its material is not made to be seen from behind
     kLightMirrored = 4,     // its corners run clockwise seen from the front
+    kLightUnseen = 8,       // no ray can hit it, since there is nothing solid: a flame
 };
 
 // Must match LightTriangle in shaders/lights.slang. In world space.
@@ -42,6 +44,7 @@ struct LightSlot {
 constexpr uint32_t kNoLight = 0xffffffff;
 struct LightListData {
     std::vector<LightTriangle> lights;
+    uint32_t unseen = 0;                   // the first so many of them are kLightUnseen and belong to no instance
     std::vector<LightSlot> table;          // one slot per light
     // Per instance: the number of its first triangle in `lights`, the others
     // follow in order. kNoLight: it does not glow.
@@ -100,7 +103,9 @@ constexpr uint64_t kMaxLights = 1u << 20;
 // found by chance as before, and the picture is the same but for its noise.
 // The corners are places in the world. Lamps that move are the last ones, and
 // moving.h brings them up to date in every frame.
-LightListData light_list_build(const ModelData& data);
+// unseen: triangles that send out light and are no part of the model. Those of them that change
+// must be handed over as they are on average: that decides how often they are chosen.
+LightListData light_list_build(const ModelData& data, std::span<const LightTriangle> unseen = {});
 // Whether triangles of this material belong in it.
 bool light_glows(const MaterialData& material);
 
@@ -139,7 +144,7 @@ struct LightListMade {
     LightListData list;
     LightRegionsData regions;
 };
-LightListMade light_list_make(const ModelData& data);
+LightListMade light_list_make(const ModelData& data, std::span<const LightTriangle> unseen = {});
 // Leaves `out` empty if there is nothing to choose from, or if the list must
 // not reach the GPU (logged), or no memory for it: paths then find lamps by
 // chance, which is no failure. Returns what is on the GPU now.

@@ -1871,6 +1871,29 @@ def drip_times():
     return d
 
 
+def glow_colors():
+    """The light of something that glows, by its temperature: Planck's law at one wavelength for each colour (glow_of in
+    sparks.slang), and the way of a spark from a fire along it (spark_light)."""
+    d = Drawing(290)
+    c = Chart(d, 44, 34, 372, 206, (1000, 1800), (0, 8))
+
+    def planck(wave, kelvin):
+        return (wave / 610e-9) ** -5 * (math.exp(0.014388 / (610e-9 * 1500)) - 1) / (math.exp(0.014388 / (wave * kelvin)) - 1)
+
+    waves = {"red": 610e-9, "green": 550e-9, "blue": 465e-9}
+    c.axes((1000, 1200, 1400, 1600, 1800), (0, 2, 4, 6, 8), lambda v: f"{v} K", lambda v: f"{v:g}")
+    for kind, wave, words, at in (("line light", waves["red"], "red", 1660), ("line normal", waves["green"], "green", 1722), ("line view", waves["blue"], "blue", 1745)):
+        c.d.path([(c.x(t), c.y(planck(wave, t))) for t in range(1000, 1801, 5) if planck(wave, t) <= 8], kind)
+        d.text(c.x(at) - 12, c.y(planck(wave, at)) - 8, words, "small end " + kind.split()[1])
+    for share, words in ((0, "born"), (0.5, "half its life"), (1, "goes out")):      # spark_light
+        kelvin = 1750 - 620 * share ** 1.4
+        d.line(c.x(kelvin), c.y(0), c.x(kelvin), c.y(8) + 4, "line dash quiet")
+        d.text(c.x(kelvin), 24, words, "small middle")
+        FACTS[f"glow-colors: a spark that {words}: K; red, green, blue"] = (round(kelvin), *(round(planck(w, kelvin), 3) for w in waves.values()))
+    FACTS["glow-colors: red light at 1900 K, times that at 1500 K"] = round(planck(waves["red"], 1900), 1)
+    return d
+
+
 def bent_way():
     """One recorded stride after the other, on a straight street and on ours: where the feet stand, from above."""
     scale, stride = 34.0, 1.214                        # units a metre; metres that the recorded stride covers
@@ -2128,7 +2151,7 @@ DIAGRAMS = {
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
-    "drop-lens": drop_lens, "drip-times": drip_times,
+    "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
     "town-triangles": town_triangles, "town-gbuffer": town_gbuffer,
     "sun-colours": sun_colours, "cloud-maps": cloud_maps}
 
