@@ -47,7 +47,7 @@ nobody. Whatever it is that they leave behind, the passes that follow now do not
 
 **What a queue cannot do side by side.** The structures for what moves are built by compute work, and the G-buffer is drawn by the rasterizer. Neither needs the other. We let
 them run without a barrier between them, in both orders, and gained nothing at all. NVIDIA explains it: on one queue, changing between
-graphics and compute makes the card run empty, barrier or not. A second queue could do it, see [below](#what-went-wrong).
+graphics and compute makes the card run empty, barrier or not. A second queue could do it. What that would bring is measured [below](#what-went-wrong).
 
 **What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](02-faster-paths.md#the-details). The shaders
 of fog, steam, rain and rings had read it behind an address, and each thread had to load its own copy into registers. The rays of the fog need 292 bytes at
@@ -202,14 +202,35 @@ advises it. That was true to the source, and nobody had measured it here.
 
 Whatever brought less than 0.03 ms was taken out again.
 
-**Not built.** The structures could be built on a second queue while the G-buffer is drawn, as NVIDIA proposes. That could save up to 0.2 ms. It would cut each frame into four pieces
-that wait for each other through semaphores, and every buffer they share would have to change hands between two queues.
+**Not built: two queues.** Half of each frame is the network. While it works on one picture, the card could already trace the paths of the next one, on a second queue that knows only compute. NVIDIA says that the network
+leaves the rest of the card largely free, and NVIDIA's own path tracer has done just this since 2026. It would cost a lot here: every frame cut into pieces that wait for each other through semaphores, all pictures the network reads kept twice, and wrong
+waiting between two queues can bring down the driver. So we asked first what there is to be won *at best*.
+
+A throwaway program did the two halves of a frame again and again, without any waiting between them: the *front* is skins, structures, paths, and the light in the air; then the network. Neither writes what the other reads. First both on one queue, then each on its own.
+RTX 3080, 1920×1080 from 960×540, medians of four rounds of 400, in ms:
+
+| | lane | town |
+|---|---|---|
+| front alone / network alone | 1.97 / 3.02 | 2.69 / 3.02 |
+| one after the other, on one queue | 4.98 | 5.67 |
+| **front on the compute queue, network on the other** | 4.57 | 5.20 |
+| how long the two take now | 3.81 and 4.55 | 4.88 and 5.17 |
+| the other way round | 4.72 | 5.32 |
+| only the structures beside the network, one queue / two | 3.18 / 3.12 | 3.27 / 3.14 |
+
+Not even the best case is two for the price of one. The network gets half as slow again, and the front nearly twice as slow. So the two do want the same parts of this card; which ones we have not looked at. 0.39 ms are left in the lane and 0.48 in the town, 7 per cent of a frame. That is before
+the first semaphore. And it has a price for whoever plays: each picture must go through both halves, and both take longer. So it would reach the screen 3.4 to 4.4 ms later. We had said beforehand that we wanted 8 per cent for no more than 1 ms. So it was not built.
+On a newer card the answer may be another one.
+
+[Validation](../00-foundation/05-validation-as-a-test.md) refused the first attempt at the structures before anything was sent: our barriers for skins name the vertex shader, and a queue that cannot draw has none. Whoever builds this one day has to
+go through all barriers.
 
 ## Further reading
 
 - Matt Pettineo, [Breaking Down Barriers](https://therealmjp.github.io/posts/breaking-down-barriers-part-1-whats-a-barrier/), 2018: what a barrier does to the hardware
 - NVIDIA, [Advanced API Performance: Async Compute and Overlap](https://developer.nvidia.com/blog/advanced-api-performance-async-compute-and-overlap/): what makes a
   card run empty, and what to put into the gaps. It warns against ray tracing passes beside each other; ours gained by it, but only in one order
+- NVIDIA, [RTX Path Tracing 1.9](https://github.com/NVIDIA-RTX/RTXPT), 2026, and its design document: paths on the compute queue beside the network of the frame before, for Direct3D 12. What it brings by itself they do not say
 - François Guthmann, [Occupancy explained](https://gpuopen.com/learn/occupancy-explained/), 2024: how many threads are on their way, and why not more. About AMD's cards
 - Vulkan specification: `VkBuildAccelerationStructureModeKHR` and "Inactive Primitives and Instances"
 - Khronos, [Synchronization validation](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/syncval_usage.md)

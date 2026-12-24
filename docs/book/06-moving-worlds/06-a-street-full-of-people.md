@@ -86,6 +86,18 @@ pixel of a jacket's picture which place on the body it covers, and paints a seco
 **The cat.** Its shape is one formula like the [umbrella mender's cat](../02-real-scenes/10-a-real-scene.md), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
+**Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
+all their vertices and mended all their trees in every frame, wherever they were. So whoever *could not be noticed* stays as they are: a statue, at the place where they were last bent.
+
+What can be noticed? Whatever is in the picture. But also what is above it, if there may be a puddle below: so the box around a body is made twice as tall, downwards. And a shadow: with a low sun it is long, so the box is drawn out to where the shadow
+ends. And whoever is within 20 metres, wherever they are, because there lamps throw their shadow into the picture and shop windows mirror them.
+
+Each of them has two places now, and both must be asked: where the body should be, and where the statue stands. Otherwise one walks backwards far enough and meets a man who left a minute ago.
+
+In the frame in which somebody can be seen again they are where they should be, at once, because everything follows from the clock. But a denoiser also wants to know *how they have come* ([The past of moving
+things](02-the-past-of-moving-things.md)), and that was the difference between the vertices now and the vertices as they still lie in memory. There stands the statue. So for those who wake up the shader works out the last frame's place as
+well, from the joints of the last frame.
+
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
 
 | | nobody | 21 people and two cats |
@@ -134,6 +146,12 @@ Soles that hold, in the tool that makes the cast:
 
 {{code: tools/people/soles.cpp#hold-soles}}
 
+Who can be noticed, and who may stay as they are:
+
+{{code: src/base/unwatched.cpp#could-notice}}
+
+{{code: src/base/unwatched.cpp#leave-unwatched}}
+
 And how a cat gets up, walks, and sits down:
 
 {{code: tools/cat/main.cpp#cat-walks}}
@@ -152,6 +170,10 @@ And how a cat gets up, walks, and sits down:
 `people` tests the parts, on four cats in a yard with a kerb, and on a person of eleven joints that the test makes up itself. It also damages the script in 3000 ways. On the card, `trails_gpu_cats_reconstruction` films a cat that
 walks past. One per cent of the old picture shines through where it was.
 
+`skin` lets somebody run 120 metres to and fro while a camera jumps about and a low sun shines now and then. In 6000 frames they stay a statue in more than half and wake up more than 200 times. Whenever they stay, no vertex may be in
+the picture, in a puddle or in a shadow, neither where it lies nor where it should be, and that is worked out in another way than by boxes. Whenever they do not, every vertex must be exactly where it would be, and have come exactly as far, as if they
+had always been bent.
+
 | N | Mistake | Noticed by |
 |---|---|---|
 | 480 | no prints: feet go with the body | `people`, `people_yard_break_480` |
@@ -160,6 +182,10 @@ walks past. One per cent of the old picture shines through where it was.
 | 483 | whoever carries something lets the arm hang | `people` |
 | 484 | everybody is bent by the joints of the first | `people` |
 | 162 | nobody is told how the vertices have come | `trails_gpu_cats_reconstruction`: 1.9 % |
+| 560 | nobody looks whether the statue is in view | `skin` |
+| 561 | whoever wakes up has come from where the statue stood | `skin` |
+| 562 | puddles are not thought of | `skin` |
+| 563 | nor how far a low sun throws a shadow | `skin` |
 
 ## What went wrong
 
@@ -177,6 +203,10 @@ calculation has no answer: from one pose to the next the shin turned by 180 degr
 **An even load is not a lighter one.** Every [tree](03-skins.md) was built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
 one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back, and now build
 every tree after 120 refits. That saves a tenth of a millisecond, and the rays are as quick as before (2.12 ms against 2.11).
+
+**The same program, twice.** Did anybody see that people far away stood still? We filmed two flights through the town with everybody bent and with only those who can be noticed, with the same random numbers. The pictures were not the same: 0.9 to 1.0
+steps of 255 apart, with an eye's measure of 6.2 and 7.8 (`seen`, [The denoiser](../05-real-time/04-denoising.md#checking-it)). That looked bad, until we filmed the *old* program twice. It differs from itself by as much, 0.9 steps, 6.0 and 7.5. For a
+hundred frames two runs are the same to the last bit. Then one pixel differs, we do not know why, and the network remembers it. With other random numbers it is 4.1 steps and 38. Without that second film we would have hunted a fault that is none.
 
 **Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.
 
