@@ -66,7 +66,7 @@ void cs_guides_clear(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= push.size) || !(hdr[pixel].a >= kClearMark)) return;
     const ViewRays view = *push.view;
     const GSurface g = load_surface(pixel, view);
-    if (!g.exists) return;
+    if (!g.exists || shown_light[pixel].a < 0) return;      // behind a window pane
     const MotionCamera camera = *push.motion;
     const float3 eye = view.camera.xyz, surface = g.position - eye, ahead = normalize(surface);
     const float4 behind = behind_light[pixel], color = behind_color[pixel], place = behind_place[pixel];

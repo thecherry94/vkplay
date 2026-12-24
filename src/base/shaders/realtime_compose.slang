@@ -237,7 +237,7 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     } else if (clear_here(f, pixel)) {
         // Glass and water: what is mirrored and what is behind it, each already as weak as it is (clear_paths.slang).
         const int3 at = int3(int2(pixel), 0);
-        light = f->show.x != 0 ? single_part(f->show.x, pixel, diffuse_image.Load(at).rgb, specular_image.Load(at), 0) : diffuse_image.Load(at).rgb + seen_in_mirror(pixel);
+        light = f->show.x != 0 ? single_part(f->show.x, pixel, diffuse_image.Load(at).rgb, specular_image.Load(at), 0) : diffuse_image.Load(at).rgb + (pane.a > 0 ? float3(0) : seen_in_mirror(pixel));
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);

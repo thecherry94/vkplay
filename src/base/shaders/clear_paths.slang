@@ -237,6 +237,8 @@ void trace_clear(uint3 id)
     const float3 eye = f->paths.view.camera.xyz, ray = normalize(g.position - eye), v = -ray, n = g.surface.n;
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye), to_sun = f->paths.to_sun.xyz;
     const float away = distance(g.position, eye);
+    // Behind a window pane the images for mirrors belong to what the pane shows. All light goes into one then.
+    const bool behind_window = behind_pane(f, pixel);
     Random random = mirror_random(f, pixel);
     uint gave_up = 0;
 
@@ -281,7 +283,7 @@ void trace_clear(uint3 id)
         }
         if (!hit.found && !(i == 0 && foam)) {
             if (f->paths.sun_light.w > 0) exact += environment_light(f->paths.environment, towards) * f->paths.sun_light.w * left;
-            if (i == 0) {
+            if (i == 0 && !behind_window) {
                 mirror_place[pixel] = float4(towards * SKY_DISTANCE, way);
                 mirror_normals[pixel] = mirror_color[pixel] = 0;
                 if (has(f, kMirrorsMove)) mirror_came[pixel] = 0;
@@ -298,13 +300,15 @@ void trace_clear(uint3 id)
             if (foam) left = 1;
             next.in_water = inside && has_pool(f->paths) && in_pool(f->paths.water, next.position.xz) && next.position.y < f->paths.water.level.x;
             colour = returns * left;
-            times = left / max(colour, 1e-3);
+            times = behind_window ? left : left / max(colour, 1e-3);
             // To a filter it is what others see in a mirror (LightSignals). The roughness is for the guides alone.
-            mirror_place[pixel] = float4(next.position - eye, max(way, 1e-4));
-            mirror_normals[pixel] = float4(oct_encode(next.surface.n), oct_encode(next.geometric_normal));
-            mirror_color[pixel] = float4(colour, inside ? 1 : 0);
-            mirror_direct[pixel] = next.surface.roughness;
-            if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(foam ? float3(0) : way_of(hit, f->paths.scene, f->ways), 0);
+            if (!behind_window) {
+                mirror_place[pixel] = float4(next.position - eye, max(way, 1e-4));
+                mirror_normals[pixel] = float4(oct_encode(next.surface.n), oct_encode(next.geometric_normal));
+                mirror_color[pixel] = float4(colour, inside ? 1 : 0);
+                mirror_direct[pixel] = next.surface.roughness;
+                if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(foam ? float3(0) : way_of(hit, f->paths.scene, f->ways), 0);
+            }
         } else {
             const float counts = dot(colour, bright), other = dot(returns * share, bright);
             chance = found ? clamp(other / max(counts + other, 1e-6), 0.12, 0.88) : 1;
@@ -326,16 +330,20 @@ void trace_clear(uint3 id)
         const float3 glint = brdf(smooth, v, to_sun) * f->paths.sun_light.rgb * (dot(n, to_sun) * share);
         if (any(glint > 0.01)) exact += glint * reaching(f, origin, to_sun, 1e9, gave_up);
     }
-    mirror_direct[pixel] = float4(usable(f, exact), found ? mirror_direct[pixel].r : 0);
+    if (!behind_window) mirror_direct[pixel] = float4(usable(f, exact), found ? mirror_direct[pixel].r : 0);
 
     if (found || picks_mirrored) {
         if (!picks_mirrored && mistake != kChoiceUnpaid) times /= 1 - chance;
         light += rest_of_light(f, it, clearness, times, random, gave_up);
     }
+    if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
+    if (behind_window) {
+        diffuse_light[pixel] = float4(usable(f, exact + light), -1);       // below 0: the guides stay those of the glass itself
+        return;
+    }
     // The two pictures stay apart, for a filter that follows each its own way.
     specular_light[pixel] = float4(picks_mirrored ? float3(0) : usable(f, light), way);
     diffuse_light[pixel] = float4(picks_mirrored ? usable(f, light) : float3(0), further);
-    if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
 // book-end: trace-clear
 

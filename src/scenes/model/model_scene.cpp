@@ -1417,8 +1417,10 @@ bool ModelScene::draw(const SceneFrame& output)
 
     if (pool_) {
         const WaterData water = water_at(*pool_, water_material_, clock_, waves_);
-        water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0,
-                                static_cast<uint32_t>(break_));
+        // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
+        const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
+        const bool sun = glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0;
+        water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, sun && in_view, static_cast<uint32_t>(break_));
     }
 
     // book-begin: renderers

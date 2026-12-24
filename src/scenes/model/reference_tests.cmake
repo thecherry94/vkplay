@@ -123,6 +123,7 @@ endforeach()
 # Clear bodies. The faster paths do not know them; the program takes the slow ones then.
 path_cpu_reference(bottles bottles 1024)
 path_cpu_reference(bottles_night bottles_night 1024)
+path_cpu_reference(clear clear 256)
 
 # In white light nothing may be seen. That needs no reference picture, and so
 # it can judge what both path tracers share: the polynomials for the light
@@ -148,7 +149,7 @@ endforeach()
 # the shader's own numbers; src/base/reference/CMakeLists.txt shows which
 # scene is best at which kind of mistake. A picture that is merely too noisy
 # to judge does not count as caught: smooth metals make mistake 21 explode.
-set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night)
+set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night 503:clear)
 foreach(pair ${PATHTRACE_MISTAKES})
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)

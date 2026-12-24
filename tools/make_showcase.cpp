@@ -828,7 +828,7 @@ void yarn()
         for (int k = 0; k < count; ++k) {
             // Strands lie around a common middle and change places on the way.
             const uint32_t seed = g_rng.next();
-            const float around = static_cast<float>(k) * 2.39996f, off = 0.021f * std::sqrt((static_cast<float>(k) + 0.3f) / count);
+            const float around = static_cast<float>(k) * 2.4011f, off = 0.021f * std::sqrt((static_cast<float>(k) + 0.3f) / count);
             const float own_length = length * g_rng.in(0.94f, 1.03f), radius = g_rng.in(0.0085f, 0.0115f);
             std::vector<vec3> loop;
             for (int j = 0; j < n; ++j) {
@@ -896,6 +896,24 @@ void ewer()
     parts.push_back({"brass", finish(tube(curve({{0, 0.360f, -0.036f}, {0, 0.400f, -0.085f}, {0, 0.385f, -0.145f}, {0, 0.300f, -0.170f}, {0, 0.215f, -0.140f}, {0, 0.180f, -0.112f}}, 8), [](float t) { return 0.0085f + 0.003f * std::cos(t * 2 * kPi); }, 12, false))});
     parts.push_back({"brass", finish(tube(curve({{0, 0.140f, 0.105f}, {0, 0.175f, 0.165f}, {0, 0.270f, 0.200f}, {0, 0.345f, 0.225f}, {0, 0.375f, 0.262f}}, 8), [](float t) { return 0.021f - 0.012f * t; }, 14, false))});
     g_file.object("ewer", parts, at(-0.33f, 0.197f, 2.215f) * turn_y(64));
+}
+
+// Bottles and glasses of real glass: hollow, with walls of 3 to 5 mm and a thick foot. Closed bodies, down the inside and back.
+MeshData glass_bottle(float s) { return finish(turned({{0, 0.004f * s, true}, {0.030f * s, 0, true}, {0.042f * s, 0.002f * s}, {0.046f * s, 0.012f * s}, {0.046f * s, 0.165f * s}, {0.040f * s, 0.195f * s}, {0.020f * s, 0.228f * s}, {0.0150f * s, 0.250f * s}, {0.0145f * s, 0.292f * s, true}, {0.0185f * s, 0.294f * s}, {0.0185f * s, 0.306f * s}, {0.0165f * s, 0.310f * s}, {0.0115f * s, 0.309f * s}, {0.0110f * s, 0.250f * s}, {0.0165f * s, 0.226f * s}, {0.0365f * s, 0.192f * s}, {0.0425f * s, 0.163f * s}, {0.0425f * s, 0.016f * s}, {0.036f * s, 0.009f * s, true}, {0, 0.013f * s}}, 40, 4, 1, 0.2f)); }
+MeshData tumbler(float s) { return finish(turned({{0, 0, true}, {0.030f * s, 0, true}, {0.0335f * s, 0.003f * s}, {0.041f * s, 0.105f * s}, {0.0402f * s, 0.1075f * s}, {0.0388f * s, 0.1075f * s}, {0.0380f * s, 0.105f * s}, {0.0305f * s, 0.018f * s}, {0.025f * s, 0.0135f * s}, {0, 0.012f * s}}, 48, 4, 1, 0.2f)); }
+
+void glasses()
+{
+    const int green = g_file.mesh("green bottle", {{"glass green", glass_bottle(1)}}), amber = g_file.mesh("amber bottle", {{"glass amber", glass_bottle(1)}});
+    const int blue = g_file.mesh("blue bottle", {{"glass blue", glass_bottle(1)}}), clear = g_file.mesh("clear bottle", {{"glass clear", glass_bottle(1)}});
+    const int glass = g_file.mesh("tumbler", {{"glass clear", tumbler(1)}});
+    const auto put = [](const char* name, int mesh, float x, float y, float z, float s) { g_file.node(name, mesh, at(x, y, z) * glm::scale(mat4(1), vec3(s))); };
+    // On the window sill, before the lattice.
+    const float sill = 1.3215f;
+    put("green bottle", green, 4.790f, sill, 1.02f, 1.05f), put("clear bottle", clear, 4.765f, sill, 1.17f, 0.92f), put("amber bottle", amber, 4.800f, sill, 1.31f, 0.98f);
+    put("blue bottle", blue, 4.770f, sill, 1.62f, 0.72f), put("tumbler", glass, 4.760f, sill, 1.76f, 1.0f);
+    // And by the pool, where somebody has been drinking.
+    put("tumbler", glass, 0.42f, 0.2035f, 2.225f, 1.0f), put("green bottle", green, 0.56f, 0.2035f, 2.205f, 0.95f);
 }
 
 void bucket_and_bench()
@@ -1190,6 +1208,11 @@ void all_materials()
     add({.name = "iron", .color = {0.40f, 0.38f, 0.37f}, .roughness = 0.52f, .metallic = 1});
     // What a centimetre leaves: after half a metre down and half a metre up 30 % of the red, 78 % of the green.
     add({.name = "water", .color = {0.988f, 0.9975f, 0.9978f}, .roughness = 0.045f, .clear = 1.333f});
+    // Glass of bottles, by the centimetre; their walls are 4 mm thick.
+    add({.name = "glass clear", .color = {0.945f, 0.975f, 0.960f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass green", .color = {0.180f, 0.560f, 0.230f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass amber", .color = {0.640f, 0.230f, 0.030f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass blue", .color = {0.055f, 0.200f, 0.700f}, .roughness = 0.03f, .clear = 1.52f});
     add({.name = "dye", .color = {0.020f, 0.030f, 0.085f}, .roughness = 0.07f, .normal = "water_normal.jpg", .normal_scale = 0.5f / kWaterSteeper});
     add({.name = "dye red", .color = {0.20f, 0.022f, 0.020f}, .roughness = 0.07f});
     add({.name = "leaf", .roughness = 0.42f, .base = "leaves_base.png", .normal = "leaves_normal.jpg", .both_sides = true, .holes = true});
@@ -1254,6 +1277,7 @@ int main(int argc, char** argv)
     yarn();
     table();
     ewer();
+    glasses();
     bucket_and_bench();
     plants();
     falling_leaves();

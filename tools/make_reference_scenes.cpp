@@ -683,6 +683,26 @@ File make_bottles()
     return f;
 }
 
+// A pool 1.6 x 1 m and 45 cm deep, with squares painted on its ground and a board that shades half of it. Its
+// surface moves as assets/models/pool/water.txt says.
+File make_pool()
+{
+    File f;
+    const int squares = f.texture(16, true, [](int x, int y) { return (x + y) % 2 ? glm::u8vec4(230, 220, 190, 255) : glm::u8vec4(60, 140, 150, 255); });
+    const Look stone = {.base = {0.6f, 0.55f, 0.5f}}, tiles = {.base_texture = squares};
+    f.add(sheet({-0.8f, -0.35f, 0.5f}, {1.6f, 0, 0}, {0, 0, -1}), tiles, "ground");
+    f.add(sheet({-0.8f, -0.35f, -0.5f}, {1.6f, 0, 0}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({0.8f, -0.35f, 0.5f}, {-1.6f, 0, 0}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({-0.8f, -0.35f, 0.5f}, {0, 0, -1}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({0.8f, -0.35f, -0.5f}, {0, 0, 1}, {0, 0.5f, 0}), stone, "wall");
+    for (const glm::vec4 r : {glm::vec4(-2, 0.5f, 4, 1.5f), {-2, -2, 4, 1.5f}, {-2, -0.5f, 1.2f, 1}, {0.8f, -0.5f, 1.2f, 1}}) {       // corner in x and z, width, depth
+        f.add(sheet({r.x, 0.15f, r.y + r.w}, {r.z, 0, 0}, {0, 0, -r.w}), stone, "floor");
+    }
+    f.add(box({-0.9f, 0.9f, 0}, {1.0f, 0.04f, 3.0f}, 0.0f), {.base = {0.7f, 0.4f, 0.25f}}, "board");
+    f.add(box({0, -0.13f, 0}, {1.61f, 0.46f, 1.01f}, 0.0f), {.base = {0.988f, 0.9975f, 0.9978f}, .clear = 1.333f}, "water");
+    return f;
+}
+
 // Black, so that nothing is seen but what the surface mirrors.
 File make_water()
 {
@@ -746,7 +766,8 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_bottles().write(dir / "bottles.gltf");
+                    make_clear().write(dir / "clear.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;
