@@ -1894,6 +1894,7 @@ void ModelScene::fog_ui()
     }
     if (!particles_.lines.empty()) ImGui::Checkbox("fire and sparks", &particles_on_);
     if (particles_.lines.wind != glm::vec2(0) && ImGui::Checkbox("wind", &wind_on_)) particle_settings_.wind = wind_on_;
+    if (pool_) ImGui::Checkbox("waves", &waves_);
     ImGui::SliderFloat("fog", &fog_settings_.density, 0.0f, 0.2f, fog_settings_.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     if (fog_settings_.density <= 0.0f) return;
     ImGui::SliderFloat("fog height", &fog_settings_.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);

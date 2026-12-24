@@ -87,7 +87,7 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 | 509 | what the face mirrors is added, and nothing taken away | `clear_cpu_mean_509`, `pool_cpu_low_509` |
 
 **What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 ms before the sill, 0.14 ms before the bar in the lane with its forty bottles, and 0.16 ms looking down the
-lane, where they are tiny. That last number is the price of the pass as such: its last few paths take a tenth of a millisecond, and the
+lane, where they are tiny (0.12 ms in the town). That last number is the price of the pass as such: its last few paths take a tenth of a millisecond, and the
 card waits for them. Scenes without glass keep their shaders.
 
 ## What went wrong
@@ -100,6 +100,11 @@ inside comes out further on, and we had written that it ends on the same colour.
 
 **A ball that keeps light.** Three paths in a thousand never left the ball. It is made of 1280 triangles whose normals pretend to be round, and near the rim a ray
 can run around for ever. After 32 faces a path is given up. A real ball lets out whatever it lets in.
+
+**Black from the second picture on.** All films showed the court, which has a pool, and all was well. In a room with bottles and no pool the first picture was right
+and every later one had black glass. The program looks up its shaders in a table, and asking such a table for what is not in it *puts* an empty entry there. In
+the second frame the entry was there, so a pool seemed to be there, without a shader, and the renderer fell back to one that knows no glass. A test that compares
+twelve frames of the card with twelve of the processor found it.
 
 **Two suns.** The reference pictures had the sun's shadow with a hard edge, the renderer's a soft one. One path tracer had learned that the sun has a
 size when it is met by chance, and still aimed at its middle. Both are the same sun now.

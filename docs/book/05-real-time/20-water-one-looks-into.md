@@ -179,7 +179,7 @@ the program held three copies of all the path code. What helped, in ms:
 | a program for the pool alone, another for bottles (by then the scene had some) | 0.42 instead of 0.53 |
 
 What did not: following only half of the paths where the sun shines, 0.02 ms, since 32 threads wait for the longest anyway. And sending this
-pass off *before* the paths instead of after them, which made the lane 0.4 ms slower.
+pass off *before* the paths instead of after them, which made the lane 0.35 to 0.5 ms slower: the short pass held up the long one.
 
 **Six times the same corner.** The net took 0.15 ms at first. Each of its corners belongs to six triangles, and the sum over all waves was
 worked out anew for each corner of each. Now a small compute pass does it once: 0.035 ms.

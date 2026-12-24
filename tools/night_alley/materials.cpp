@@ -97,9 +97,8 @@ void materials()
     plain("porcelain blue", vec3(0.10f, 0.17f, 0.34f), 0.12f);
     file.material({.name = "pane", .color = vec3(0.93f, 0.96f, 0.945f), .roughness = 0, .pane = 1.52f});
     plain("glass dark", vec3(0.022f, 0.026f, 0.030f), 0.05f);
-    // Bottles, full ones: closed bodies that light goes through and is bent by. What a centimetre leaves of it.
-    file.material({.name = "glass green", .color = {0.52f, 0.76f, 0.55f}, .roughness = 0.06f, .clear = 1.45f});
-    file.material({.name = "glass brown", .color = {0.79f, 0.705f, 0.30f}, .roughness = 0.06f, .clear = 1.45f});
+    plain("glass green", vec3(0.025f, 0.085f, 0.035f), 0.06f);
+    plain("glass brown", vec3(0.085f, 0.030f, 0.012f), 0.06f);
     plain("lens red", vec3(0.45f, 0.02f, 0.02f), 0.10f);
     used("plastic red", vec3(0.50f, 0.030f, 0.022f), 0.46f);
     used("plastic orange", vec3(0.62f, 0.20f, 0.025f), 0.46f);
