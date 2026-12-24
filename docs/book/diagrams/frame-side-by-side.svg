@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 376">
+<text class="strong" x="0" y="14">one after the other</text>
+<rect class="solid view" x="0" y="26" width="48.4" height="17"/>
+<text class="small" x="54.4" y="39">the picture is put together</text>
+<path class="line thin dash quiet" d="M48.4 24L48.4 49"/>
+<rect class="solid light" x="48.4" y="49" width="123.6" height="17"/>
+<text class="small" x="178" y="62">rays of the fog</text>
+<path class="line thin dash quiet" d="M172 47L172 72"/>
+<rect class="solid view" x="172" y="72" width="86" height="17"/>
+<text class="small" x="264" y="85">fog and steam mixed in</text>
+<path class="line thin dash quiet" d="M258 70L258 95"/>
+<rect class="solid light" x="258" y="95" width="53.8" height="17"/>
+<text class="small end" x="252" y="108">light in the steam</text>
+<path class="line thin dash quiet" d="M311.8 93L311.8 118"/>
+<rect class="solid light" x="311.8" y="118" width="107.5" height="17"/>
+<text class="small end" x="305.8" y="131">light in the rain, and its drops</text>
+<path class="line thin dash quiet" d="M419.2 116L419.2 141"/>
+<path class="line thin quiet" d="M0 145L430 145"/>
+<path class="line thin quiet" d="M0 145L0 150"/>
+<text class="small quiet" x="0" y="165">0</text>
+<path class="line thin quiet" d="M107.5 145L107.5 150"/>
+<text class="small quiet middle" x="107.5" y="165">0.2</text>
+<path class="line thin quiet" d="M215 145L215 150"/>
+<text class="small quiet middle" x="215" y="165">0.4</text>
+<path class="line thin quiet" d="M322.5 145L322.5 150"/>
+<text class="small quiet middle" x="322.5" y="165">0.6</text>
+<path class="line thin quiet" d="M430 145L430 150"/>
+<text class="small quiet middle" x="430" y="165">0.8</text>
+<text class="strong" x="0" y="199">side by side</text>
+<rect class="solid light" x="0" y="211" width="53.8" height="17"/>
+<text class="small" x="156.5" y="224">light in the steam</text>
+<rect class="solid light" x="0" y="234" width="69.9" height="17"/>
+<text class="small" x="156.5" y="247">light in the rain, and its drops</text>
+<rect class="solid light" x="0" y="257" width="123.6" height="17"/>
+<text class="small" x="156.5" y="270">rays of the fog</text>
+<path class="line thin dash quiet" d="M150.5 209L150.5 297"/>
+<rect class="solid view" x="150.5" y="280" width="48.4" height="17"/>
+<text class="small" x="204.9" y="293">the picture is put together</text>
+<path class="line thin dash quiet" d="M198.9 278L198.9 303"/>
+<rect class="solid view" x="198.9" y="303" width="86" height="17"/>
+<text class="small end" x="192.9" y="316">fog and steam mixed in</text>
+<path class="line thin dash quiet" d="M284.9 301L284.9 326"/>
+<path class="line thin quiet" d="M0 330L430 330"/>
+<path class="line thin quiet" d="M0 330L0 335"/>
+<text class="small quiet" x="0" y="350">0</text>
+<path class="line thin quiet" d="M107.5 330L107.5 335"/>
+<text class="small quiet middle" x="107.5" y="350">0.2</text>
+<path class="line thin quiet" d="M215 330L215 335"/>
+<text class="small quiet middle" x="215" y="350">0.4</text>
+<path class="line thin quiet" d="M322.5 330L322.5 335"/>
+<text class="small quiet middle" x="322.5" y="350">0.6</text>
+<path class="line thin quiet" d="M430 330L430 335"/>
+<text class="small quiet middle" x="430" y="350">0.8</text>
+<text class="small quiet end" x="440" y="370">milliseconds after the paths; a dashed line is a wait</text>
+</svg>

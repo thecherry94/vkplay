@@ -62,11 +62,14 @@ frame before has traced its last ray. For 400 things the copy is 51 KB.
 
 **Rebuild or refit?** A structure can also be *refitted*: the tree stays, its
 boxes grow and shrink. That is faster to do and gets worse to use the
-further things move from where the tree was built. A top level of a few
-hundred boxes is so small that building it anew is the better deal, and it
-is what NVIDIA advises. For 400 things, copy and build take 0.10 ms on the RTX
+further things move from where the tree was built. NVIDIA advises to build the top level anew in
+every frame, and so we did. For 400 things, copy and build take 0.10 ms on the RTX
 2000 Ada; the aim was 0.3 ms for a few hundred. All times are in
-[the next chapter](02-the-past-of-moving-things.md).
+[the next chapter](02-the-past-of-moving-things.md). Much later somebody measured it: in the
+lane with its 945 things, copy and refit take 0.07 ms on an RTX 3080, copy and build 0.11, and the paths are as fast
+through either. So now it is refitted, and built anew after 30 times. It is also built
+anew whenever an object has come or gone since, for Vulkan forbids a refit to change that. (How that was found: [The rest of the
+frame](../05-real-time/19-the-rest-of-the-frame.md).)
 
 **Shrunk to nothing.** An object may be scaled to zero for a moment. Its
 matrix then has no inverse, and a ray that should be turned into the
@@ -114,7 +117,7 @@ Each frame, the matrices, and how far everything has come:
 
 {{code: src/base/moving.cpp#moving-upload}}
 
-For rays, the memory for each slot, the build, and the checks:
+For rays, the memory for each slot, the build or the refit, and the checks:
 
 {{code: src/base/accel.cpp#make-turns}}
 

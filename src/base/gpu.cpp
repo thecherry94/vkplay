@@ -21,6 +21,7 @@ constexpr const char* kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
 std::atomic<uint32_t> g_validation_errors{0};
 thread_local const char* t_origin = nullptr;   // see ValidationOrigin
+bool g_validate_shaders = false;               // GpuDesc::validate_shaders
 
 // book-begin: debug-callback
 VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -40,6 +41,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL on_debug_message(VkDebugUtilsMessageSeverityFlagB
             if (before == 3) log_warn("vulkan: more of the same is not shown");
             return VK_FALSE;
         }
+        if (g_validate_shaders && validation_is_side_by_side(id, text)) return VK_FALSE;
         if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) ++g_validation_errors;
         log_error("vulkan: [{}]{} {}", id, during, text);
     } else {
@@ -121,9 +123,13 @@ bool create_instance(const GpuDesc& desc, Gpu& gpu)
     // book-begin: sync-validation
     // Synchronisation validation is off by default in the layer. It is the
     // only thing that notices a barrier with the wrong stage or access mask.
-    const VkBool32 enable = VK_TRUE, disable = VK_FALSE;
+    const VkBool32 enable = VK_TRUE, disable = VK_FALSE, shaders = desc.validate_shaders ? VK_TRUE : VK_FALSE;
+    g_validate_shaders = desc.validate_shaders;
     const VkLayerSettingEXT settings[] = {
         {kValidationLayer, "validate_sync", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &enable},
+        // Even then it looks at copies, clears and attachments, but not at what
+        // a shader does with its images: it would have to guess at which pixels.
+        {kValidationLayer, "syncval_shader_accesses_heuristic", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &shaders},
         // Otherwise the layer falls silent after ten messages of a kind. Those
         // that are not ours (validation_is_vendors_own) would use them up.
         {kValidationLayer, "enable_message_limit", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &disable},
@@ -694,6 +700,13 @@ bool validation_is_vendors_own(std::string_view origin, std::string_view id, std
     }
     return objects > 0;
 }
+
+// book-begin: side-by-side-writes
+bool validation_is_side_by_side(std::string_view id, std::string_view text)
+{
+    return id == "SYNC-HAZARD-WRITE-AFTER-WRITE" && text.starts_with("vkCmdDispatch") && text.find("previously written by another vkCmdDispatch") != text.npos;
+}
+// book-end: side-by-side-writes
 
 ValidationOrigin::ValidationOrigin(const char* what) : before_(t_origin)
 {

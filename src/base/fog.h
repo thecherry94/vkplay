@@ -29,12 +29,14 @@ struct FogSettings {
     uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
     uint32_t frames = 32;       // in the mean; 1: no memory
     uint32_t passes = 3;        // of the blur, each twice as wide as the one before
+    bool small_groups = false;  // rays from groups of 32 threads (kSmallGroups in fast_paths.h); the same fog
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
 // Mistakes made on this side: what was seen before a cut stays; light that has
 // changed is remembered (steam does the same).
 constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
+constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
 FogSettings fog_settings_checked(FogSettings settings);
 
 // The light in the fog is found for one pixel in four.
@@ -80,7 +82,7 @@ FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const FogPa
 struct Fog {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline scatter = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
+    VkPipeline scatter = VK_NULL_HANDLE, scatter_small = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];  // FogFrame
     // At fog_size. rgb: light arriving in the fog, turned towards the camera;
     // a: of `found` the opacity of the fog up to the visible surface, of
@@ -90,6 +92,7 @@ struct Fog {
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
+    bool traced = false;                // fog_trace has found something for fog_draw
     FogPast past;
 };
 
@@ -99,8 +102,13 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out);
 bool fog_resize(Gpu& gpu, VkExtent2D picture, Fog& fog);
 void fog_destroy(Gpu& gpu, Fog& fog);
 
-// Adds the fog to `hdr`, in GENERAL and written by compute shaders, before
-// and after. The G-buffer is readable by compute shaders. frame: number since
-// the last cut; 0: nothing of the frames before may be used.
-void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-              const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);
+// In two parts, because finding the light needs nothing that others work out in
+// this frame, and takes the longer part of the time. fog_trace sends the rays. It waits for
+// nobody: before it, the passes of the previous frame must be done and the G-buffer readable
+// by compute shaders, and between it and fog_draw belongs a compute_barrier. What runs beside it
+// may write `hdr`. frame: number since the last cut; 0: nothing of the frames before may be used.
+void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+               const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);
+// Adds the fog, if fog_trace has found any, to `hdr`, in GENERAL and written by
+// compute shaders, before and after.
+void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const FogSettings& settings);

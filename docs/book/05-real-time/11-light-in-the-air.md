@@ -121,7 +121,8 @@ lamps, and 12 bytes of memory. On the RTX 2000 Ada, in the lane:
 | 1920×1080 | 0.29 ms | 1.41 ms | 3.06 ms | 0.21 ms | 0.13 ms |
 | 960×540 | 0.09 ms | 0.37 ms | 0.78 ms | 0.06 ms | 0.03 ms |
 
-The filter was measured with two steps of the blur; now it takes three.
+The filter was measured with two steps of the blur; now it takes three. Since then the rays have become cheaper and run
+[beside the paths](19-the-rest-of-the-frame.md).
 
 **What it leaves out.** Surfaces are lit as if the air were clear, and mirrors
 show no fog. Light from lamps, like that of the sun, arrives in the fog
@@ -155,7 +156,7 @@ Then the memory, how long it may be, and the way into the picture:
 
 {{code: src/base/shaders/fog.slang#apply}}
 
-It is added before the upscaler, which then smooths it like everything else:
+The rays are sent in one place and the fog is added in another, before the upscaler, which then smooths it like everything else:
 
 {{code: src/scenes/model/model_scene.cpp#fog}}
 

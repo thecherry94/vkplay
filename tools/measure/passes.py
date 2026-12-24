@@ -1,0 +1,102 @@
+"""Where the time of a frame goes, pass by pass, for several versions that take turns.
+
+    python tools/measure/passes.py before=out/before now=build/linux-release
+    python tools/measure/passes.py large=build/linux-release:fast_groups=0 small=build/linux-release --view walk court --quality 1 3
+
+Each version is NAME=FOLDER[:setting,...]: a release build, and settings for it if wanted. The
+first is what the others are compared with. A round starts every version once, and only runs of the
+same round are compared: a card that gets warm gets slower, by up to 4 % within a round of five. So every
+second round goes backwards; an even number of rounds is best. Printed is the median over
+all rounds, and for the whole frame how far the rounds lie apart. "all but upscale" leaves out
+NVIDIA's network, which no version changes, and which is half of all the noise.
+Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
+"""
+import argparse
+import json
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+LANE = ROOT / "assets/models/night_alley"
+SHOW = ["renderer=2", "upscaler=3", "exposure=1.5"]
+NIGHT = ["sun_strength=0", "bloom=0.05", "fog=0.04", "fog_height=6", "steam=1"]
+WALKER = ["--model", LANE / "night_alley_walker.gltf", "--environment", LANE / "night_sky.hdr"]
+COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
+# As scripts/show.sh shows them: arguments, settings, and how many frames.
+VIEWS = {
+    "walk": ([*WALKER, "--flight", LANE / "flight.txt"], [*NIGHT, "rain=1"], 1800),     # the whole walk through the lane, 30 s
+    "lane": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"], 600),
+    "dry": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], NIGHT, 600),
+    "court": ([*COURT, "--camera", "4.2,1.65,3.75,50,-3", "--path", "orbit:0.2,4"], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"], 600),
+}
+
+
+class Version:
+    def __init__(self, text):
+        self.name, _, rest = text.partition("=")
+        folder, _, settings = rest.partition(":")
+        self.program = Path(folder).resolve() / ("vkplay.exe" if sys.platform == "win32" else "vkplay")
+        self.settings = settings.split(",") if settings else []
+        if not self.program.exists():
+            sys.exit(f"{self.program} is missing: NAME=FOLDER[:setting,...], the folder of a release build")
+
+
+def measure(version, view, quality, frames, out):
+    """One run: the median of each pass in milliseconds."""
+    arguments, settings, usual = VIEWS[view]
+    settings = [*SHOW, f"quality={quality}", *settings, *version.settings]
+    file = out / f"{view}_{quality}_{version.name}.json"
+    file.unlink(missing_ok=True)
+    command = [version.program, *arguments, "--size", "1920x1080", "--frames", frames or usual,
+               *(word for s in settings for word in ("--set", s)), "--benchmark", file]
+    done = subprocess.run([str(c) for c in command], cwd=out, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    if done.returncode or not file.exists():
+        sys.exit(f"exit code {done.returncode}: {' '.join(map(str, command))}\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
+    passes = {}
+    for p in json.loads(file.read_text(encoding="utf-8"))["passes"]:
+        passes[p["name"]] = passes.get(p["name"], 0) + p["median_ms"]
+    passes["all but upscale"] = passes["frame"] - passes.get("upscale", 0)
+    return passes
+
+
+def one_round(versions, number, *what):
+    order = list(range(len(versions)))
+    done = {i: measure(versions[i], *what) for i in (order if number % 2 == 0 else order[::-1])}
+    return [done[i] for i in order]
+
+
+def report(view, quality, versions, rounds):
+    """rounds: for each round a list of passes, one for each version."""
+    names = list(dict.fromkeys(name for one in rounds for passes in one for name in passes))
+    print(f"\n{view}, quality {quality}, {len(rounds)} rounds, ms" + " " * 12 + "".join(f"{v.name:>10}" for v in versions) + "  difference within a round")
+    for name in names:
+        row = [statistics.median(one[i].get(name, 0) for one in rounds) for i in range(len(versions))]
+        apart = [statistics.median(one[i].get(name, 0) - one[0].get(name, 0) for one in rounds) for i in range(1, len(versions))]
+        line = f"  {name:36}" + "".join(f"{x:10.3f}" for x in row) + "  " + "".join(f"{x:+9.3f}" for x in apart)
+        if name in ("frame", "all but upscale"):
+            for i in range(1, len(versions)):
+                all_rounds = [one[i][name] - one[0][name] for one in rounds]
+                line += f"  ({versions[i].name}: {min(all_rounds):+.3f} to {max(all_rounds):+.3f})"
+        print(line, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("versions", nargs="+", type=Version, metavar="NAME=FOLDER[:setting,...]")
+    parser.add_argument("--view", nargs="+", choices=list(VIEWS), default=["walk"])
+    parser.add_argument("--quality", nargs="+", type=int, default=[1, 3])
+    parser.add_argument("--rounds", type=int, default=4)
+    parser.add_argument("--frames", type=int, default=0, help="other than usual for the view")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/measure/passes")
+    asked = parser.parse_args()
+    asked.out.mkdir(parents=True, exist_ok=True)
+    for view in asked.view:
+        for quality in asked.quality:
+            rounds = [one_round(asked.versions, i, view, quality, asked.frames, asked.out.resolve()) for i in range(asked.rounds)]
+            report(view, quality, asked.versions, rounds)
+
+
+if __name__ == "__main__":
+    main()

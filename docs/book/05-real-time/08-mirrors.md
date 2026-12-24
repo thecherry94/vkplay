@@ -100,8 +100,10 @@ network finds the water again, sees that its light has changed, and takes that f
 the motion of the *image*: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
 mirrored, by the same formula as above. All other guides stay those of the water.
 
-There is a second image of motion vectors, for mirrored light alone (guide, 3.4.8). It is filled for every surface, rough
-ones too, and takes the place of the distance, from which the network can work out a movement only if nothing but the camera moves.
+There is a second input for motion vectors, for mirrored light alone (guide, 3.4.8). It takes the place of the distance, from which
+the network can work out a movement only if nothing but the camera moves. At first every surface got such a vector, rough ones too, for one ray per
+pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](19-the-rest-of-the-frame.md#the-details); of all other
+surfaces the mirrored light is said to move as they do. Both inputs are the same image then.
 
 **How much does it return?** Water returns nearly all light at a very flat angle and next
 to none seen from above: 77 % at 3 degrees, 59 at 6, 34 at 12, 11 at 24. Everywhere else in

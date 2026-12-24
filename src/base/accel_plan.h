@@ -76,7 +76,7 @@ std::string accel_scratch_problem(const std::vector<AccelBlas>& blas, const Acce
 std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data, const std::vector<VkDeviceAddress>& addresses);
 
 // ---- Objects that move ---------------------------------------------------------
-// The top level is built anew in every frame from the same list, of which only
+// The top level is built or refitted in every frame from the same list, of which only
 // the last entries change, and of those only two things: the transform, and
 // whether the object takes part. `checked` are these entries as they passed
 // accel_instances_problem.
@@ -84,6 +84,10 @@ using AccelPlaced = VkAccelerationStructureInstanceKHR;
 std::vector<AccelPlaced> accel_place_moving(std::span<const AccelPlaced> checked, std::span<const glm::mat4> worlds, std::span<const uint8_t> shown);
 // Every frame, before the GPU sees the list.
 std::string accel_moving_problem(std::span<const AccelPlaced> now, std::span<const AccelPlaced> checked);
+// Whether this top level can be refitted (see below) instead of built anew: it is not older than `every`
+// refits, and what takes part is the same as `before`, when it was built or refitted last. Vulkan
+// forbids a refit in which an object comes or goes.
+bool accel_may_refit(std::span<const AccelPlaced> now, std::span<const AccelPlaced> before, uint32_t age, uint32_t every);
 
 // What one of the builds that take turns reads and writes.
 struct AccelRebuild {

@@ -73,7 +73,8 @@ static void value_options_set_their_fields()
 
 static void flags_set_their_fields()
 {
-    CHECK(parse({"--validate"}).options.validate);
+    CHECK(parse({"--validate"}).options.validate && !parse({"--validate"}).options.validate_shaders);
+    CHECK(parse({"--validate-shaders"}).options.validate && parse({"--validate-shaders"}).options.validate_shaders);
     CHECK(parse({"--selftest"}).options.selftest);
     CHECK(parse({"--list-gpus"}).options.list_gpus);
     CHECK(parse({"--help"}).options.help);

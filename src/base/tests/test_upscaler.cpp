@@ -253,6 +253,13 @@ void whose_mistake()
     CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " by a write to VkImage 0x42"));    // without a name
     CHECK(!validation_is_vendors_own("NGX evaluate", hazard, theirs + " and VkBuffer 0x43[counters]"));
     CHECK(!validation_is_vendors_own("NGX evaluate", hazard, "vkCmdDispatch(): hazard detected"));         // names nothing
+
+    // Side by side: two dispatches, and both write. As layer 1.4.370 says it.
+    const std::string writes = "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkImageView 0x33b, "
+                               "which was previously written by another vkCmdDispatch command. ";
+    CHECK(validation_is_side_by_side(hazard, writes) && !validation_is_side_by_side(hazard, theirs));
+    CHECK(!validation_is_side_by_side("SYNC-HAZARD-READ-AFTER-WRITE", writes));
+    CHECK(!validation_is_side_by_side(hazard, "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. It was previously written by vkCmdClearColorImage"));
 }
 
 int main()

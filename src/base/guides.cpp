@@ -24,12 +24,12 @@ static_assert(offsetof(Push, first) == 96 && sizeof(Push) == 112);
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
 
-std::array<const GpuImage*, 7> images_of(const Guides& g)
+std::array<const GpuImage*, 6> images_of(const Guides& g)
 {
-    return {&g.diffuse_albedo, &g.specular_albedo, &g.normal_roughness, &g.reflection_distance, &g.reflection_motion, &g.motion, &g.depth};
+    return {&g.diffuse_albedo, &g.specular_albedo, &g.normal_roughness, &g.reflection_distance, &g.motion, &g.depth};
 }
 // Behind them what is only read: how far the surfaces have moved, and come.
-constexpr uint32_t kSurfaceMotion = kFirstImageBinding + 7, kMoved = kSurfaceMotion + 1;
+constexpr uint32_t kSurfaceMotion = kFirstImageBinding + 6, kMoved = kSurfaceMotion + 1;
 constexpr uint32_t kPane = kMoved + 1;     // LightSignals::pane, for guides_panes alone
 
 }   // namespace
@@ -82,16 +82,13 @@ bool guides_resize(Gpu& gpu, VkExtent2D render_size, Guides& guides)
     for (GpuImage* image : {&guides.reflection_distance, &guides.depth}) {
         if (!image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R32_SFLOAT, .usage = usage}, *image)) return false;
     }
-    for (GpuImage* image : {&guides.reflection_motion, &guides.motion}) {
-        if (!image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, *image)) return false;
-    }
-    return true;
+    return image_create(gpu, {.extent = render_size, .format = VK_FORMAT_R16G16_SFLOAT, .usage = usage}, guides.motion);
 }
 
 void guides_free_images(Gpu& gpu, Guides& guides)
 {
     for (GpuImage* image : {&guides.diffuse_albedo, &guides.specular_albedo, &guides.normal_roughness, &guides.reflection_distance,
-                            &guides.reflection_motion, &guides.motion, &guides.depth}) {
+                            &guides.motion, &guides.depth}) {
         image_destroy(gpu, *image);
     }
 }

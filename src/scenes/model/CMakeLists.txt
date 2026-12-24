@@ -173,3 +173,6 @@ include(wet_tests.cmake)
 include(moving_tests.cmake)
 include(skin_tests.cmake)
 include(moving_shadow_tests.cmake)
+
+# Barriers: after all of the above, since it uses all of it.
+include(waiting_tests.cmake)

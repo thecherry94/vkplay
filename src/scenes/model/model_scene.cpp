@@ -5,6 +5,7 @@
 #include "base/auto_exposure.h"
 #include "base/bloom.h"
 #include "base/compute.h"
+#include "base/compute_images.h"
 #include "base/denoiser.h"
 #include "base/dlss.h"
 #include "base/dlss_rr.h"
@@ -70,6 +71,8 @@ struct FrameData {
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
 // changed sky goes unnoticed.
 constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
+// The picture is put together before its light is there. No picture need show that, but validation does.
+constexpr int kBreakNobodyWaits = 341;
 
 // Must match Push in model.slang.
 struct Push {
@@ -146,9 +149,10 @@ private:
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
-    void rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    void light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     WaysRef ways();
     bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
@@ -198,7 +202,10 @@ private:
     void add_motion(const SceneFrame& frame, FrameData& data);
     const GpuImage& upscale(const SceneFrame& frame);
     bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
-    void add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
+    bool air_shows() const;
+    FogSettings fog_now() const;
+    void trace_air(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
+    void add_fog(const SceneFrame& frame);
     void find_shadows(const SceneFrame& frame, const ViewRays& view);
     void lay_shadows(const SceneFrame& frame, const GpuImage& picture);
     // Drops need the depth of what is seen; the reference has none.
@@ -219,7 +226,8 @@ private:
         if (kind_ == UpscalerKind::RayReconstruction) return reflections_ && (realtime() || fresh_paths());
         return realtime() && realtime_settings_checked(wanted_realtime(), hdr_.extent).mirrors;
     }
-    void add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit, const PathLight& light);
+    RainData rain_falling();
+    void add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit);
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
@@ -921,7 +929,7 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
         .specular_distance = reflections_ && !looks_through() ? &guides_.reflection_distance : nullptr,
-        .specular_motion = looks_through() ? &guides_.reflection_motion : nullptr,
+        .specular_motion = looks_through() ? &guides_.motion : nullptr,     // mirrored light moves as the pixel does
         .view = frame.view,
         .proj = proj,
     });
@@ -964,27 +972,50 @@ bool ModelScene::move_things(const SceneFrame& frame)
     }
     // book-end: bend
 
+    // The tables first: the build does not read them, and so they need not wait for it.
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
-    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown);
-    const bool ok = tlas_ != VK_NULL_HANDLE && moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+    const bool ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, refits_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    return ok;
+    return ok && tlas_ != VK_NULL_HANDLE;
 }
 // book-end: move-things
 
 // book-begin: fog
-// Into the picture at render size, so that an upscaler smooths it too. The
-// debug views show surfaces, and the exact mean of paths knows no fog.
-void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+bool ModelScene::air_shows() const { return view_ == 0 && !adding_up(); }
+
+FogSettings ModelScene::fog_now() const
 {
-    if (view_ != 0 || adding_up()) return;
     FogSettings settings = fog_settings_;
     settings.mistake = static_cast<uint32_t>(break_);
+    settings.small_groups = (fast() & kSmallGroups) != 0;
     if (!choose_lights_) settings.lamps = 0;
-    if (asked_.fog) fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), settings);
-    if (!steams()) return;
-    steam_draw(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, asked_.fog ? fog_.light : nullptr, view, light,
-               static_cast<uint32_t>(since_cut_), clock_, plumes_, steam_settings_, settings);
+    if (!asked_.fog) settings.density = 0.0f;
+    return settings;
+}
+
+// The light in steam, rain and fog. All of it is found with rays, in images and
+// buffers of their own: none has to wait for another, nor for whatever lights the surfaces.
+void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light)
+{
+    if (!air_shows()) return;
+    const auto number = static_cast<uint32_t>(since_cut_);
+    if (steams()) steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam_settings_, fog_now());
+    if (rains()) {
+        const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
+        rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, whole, light, choose_lights_ ? fog_settings_.lamps : 0,
+                   rain_falling(), drips_on_ ? drips_near(drips_, output.camera_position, whole.ahead) : DripsNear());
+    }
+    fog_trace(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, fog_now());
+}
+
+// Into the picture at render size, so that an upscaler smooths it too. The
+// debug views show surfaces, and the exact mean of paths knows no fog.
+void ModelScene::add_fog(const SceneFrame& frame)
+{
+    if (!air_shows()) return;
+    fog_draw(fog_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_now());
+    steam_draw(steam_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_.light);
 }
 // book-end: fog
 
@@ -1007,18 +1038,24 @@ void ModelScene::lay_shadows(const SceneFrame& frame, const GpuImage& picture)
 // book-end: moving-shadows
 
 // book-begin: rain
+RainData ModelScene::rain_falling()
+{
+    RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
+    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0) | (drips_on_ && !drips_.empty() ? kDrips : 0);
+    return rain;
+}
+
 // Rings on puddles and streaks in front of the finished picture, at its full
 // size: no filter and no memory sees them, so they cannot make anything restless.
 // drawn: the view of the G-buffer.
-void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit, const PathLight& light)
+void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit)
 {
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
     const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
-    RainData rain = rain_data(*gpu_, rain_, rain_amount_, clock_, static_cast<uint32_t>(break_));
-    rain.parts = (streaks_ ? kStreaks : 0) | (splashes_ ? kSplashes : 0) | (drips_on_ && !drips_.empty() ? kDrips : 0);
+    const RainData rain = rain_falling();
     if (rings_after()) {
         const MirrorDistance distance = kind_ == UpscalerKind::RayReconstruction
                                             ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
@@ -1032,10 +1069,7 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
         log_warn("no memory for drops on panes, doing without");
         pane_drops_on_ = false;
     }
-    if (rain.parts != 0) {
-        rain_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, path_scene(), gbuffer_, lit, view, light, choose_lights_ ? fog_settings_.lamps : 0, rain,
-                  drips_on_ ? drips_near(drips_, output.camera_position, view.ahead) : DripsNear());
-    }
+    rain_draw(rain_, output.cmd, output.slot, output.timers, gbuffer_, lit);
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 }
@@ -1105,8 +1139,8 @@ bool ModelScene::draw(const SceneFrame& output)
     if (path_tracing() && !fresh_paths()) {
         trace_paths(frame, view, light);   // without fog: there is no G-buffer to see how far it reaches
     } else {
-        rasterize(frame, view, light);
-        add_fog(frame, view, light);
+        rasterize(frame, output, view, light);
+        add_fog(frame);
         if (shadows_apart()) find_shadows(frame, view);
     }
     const GpuImage* lit = &hdr_;
@@ -1118,7 +1152,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(frame);
     }
-    if (rains() && (streaks_ || splashes_ || drips_on_ || rings_after() || pane_drops_on_) && !(path_tracing() && !fresh_paths()) && view_ == 0 && !adding_up()) add_rain(output, view, *lit, light);
+    if (rains() && (streaks_ || splashes_ || drips_on_ || rings_after() || pane_drops_on_) && !(path_tracing() && !fresh_paths()) && air_shows()) add_rain(output, view, *lit);
     const LensLight lens = through_the_lens(output, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, exposure_,
@@ -1187,7 +1221,7 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
-void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const PathLight& light_in)
+void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light_in)
 {
     FrameData data = {
         .view_proj = frame.view_proj,
@@ -1225,34 +1259,43 @@ void ModelScene::rasterize(const SceneFrame& frame, const ViewRays& view, const 
                     static_cast<ReflectionGuide>(reflections_), static_cast<uint32_t>(break_));
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
+    // book-begin: side-by-side
+    // Everything that sends rays runs side by side: first what lights the surfaces, then
+    // what lights the air. (The other way round the paths took longer.) One wait for all.
     if (fresh_paths()) {
         trace_paths(frame, view, light_in);   // overwrites hdr_, glow included
-        return;
+    } else if (realtime()) {
+        trace_light(frame, data.view, light_in);
+    } else {
+        timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
+        light(frame, frame_data);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
     }
-    if (realtime()) {
-        light_by_paths(frame, data.view, light_in);
-        return;
-    }
-
-    timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
-    light(frame, frame_data);
-    gpu_timer_end(frame.timers, frame.cmd, timer);
+    trace_air(frame, output, view, light_in);
+    if (break_ != kBreakNobodyWaits) compute_barrier(frame.cmd);
+    if (realtime()) put_together(frame, data.view, light_in);
+    // book-end: side-by-side
     // book-end: passes
 }
 
 // book-begin: light-by-paths
 // The other way to light the G-buffer: noisy paths, a filter, and then the
 // picture put together. The upscaler follows as always.
-void ModelScene::light_by_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     tell_less(realtime_settings_less(wanted_realtime(), settings));
-    uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
+    const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings);
-    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
     gpu_timer_end(frame.timers, frame.cmd, timer);
+}
 
+void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+{
+    const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
+    uint32_t timer = 0;
+    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
     filtered_ = unfiltered(realtime_);
     if (own_denoiser()) {
         const DenoiserInputs inputs = {

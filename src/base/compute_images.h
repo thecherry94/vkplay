@@ -4,6 +4,7 @@
 // for all of them.
 #pragma once
 
+#include "base/buffer.h"
 #include "base/gpu.h"
 #include "base/image.h"
 
@@ -17,8 +18,13 @@ struct PassImage {
 };
 void pass_images_push(VkCommandBuffer cmd, VkPipelineLayout layout, std::span<const PassImage> images);
 
+// What is the same for the whole frame, as a uniform buffer at its place in
+// descriptor set 1. Not behind an address: see shaders/fog.slang.
+VkDescriptorSetLayoutBinding pass_frame_binding(uint32_t binding);
+void pass_frame_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t binding, const GpuBuffer& frame, VkDeviceSize size);
+
 // A pipeline layout for compute shaders: two descriptor sets, the second one
-// of push descriptors, and `push_size` bytes of push constants.
+// of push descriptors, and `push_size` bytes of push constants (0: none).
 bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1, uint32_t push_size, VkPipelineLayout& out);
 
 // What earlier compute passes have written is visible to all that follow.

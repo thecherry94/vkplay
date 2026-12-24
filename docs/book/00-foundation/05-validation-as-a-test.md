@@ -48,6 +48,13 @@ chapter](04-frames-and-swapchain.md)) is checked by a
 separate, more expensive part that has to be switched on, through the
 `VK_EXT_layer_settings` extension and the setting `validate_sync`.
 
+**What it still does not look at** is what shaders do. Copies, clears and drawing name the images they
+touch, but a shader may read and write any pixel of an image that is bound, or none, and the layer cannot know which. Its
+setting `syncval_shader_accesses_heuristic` makes it assume the worst: that each dispatch touches every pixel of whatever its
+shader mentions. Then it notices a missing barrier between two compute passes. It also objects to dispatches that write
+*different* pixels of one image side by side, which we do on purpose. `--validate-shaders` switches the
+setting on and leaves these objections out. What lies behind buffer addresses nobody sees even so.
+
 **Testing the net.** `--inject-error validation` sends a fake validation
 error through the callback. `--inject-error sync` records two copies into
 the same bytes of a buffer with nothing ordering them: each call is legal
@@ -70,6 +77,10 @@ Registering it, and refusing to run without it:
 Switching on synchronisation validation:
 
 {{code: src/base/gpu.cpp#sync-validation}}
+
+What is left out with `--validate-shaders`:
+
+{{code: src/base/gpu.cpp#side-by-side-writes}}
 
 The two deliberate offences:
 
@@ -108,6 +119,12 @@ chapter](04-frames-and-swapchain.md) had been "validated" by a layer
 configuration that does not look at them. Fix: the layer setting, and a test
 whose offence only synchronisation validation can see. Seen failing (exit code
 0), then passing (exit code 3).
+
+**It was on, and saw nothing of the compute passes.** For three days we believed that `--validate` would report a barrier that is
+missing between two of them, and the rules for work on the graphics card said so. Then somebody took one out on purpose, between the paths and the pass that
+puts the picture together from them, and the run ended with exit code 0. The layer had been silent about shaders all the time.
+`--validate-shaders` found the missing barrier in the first frame (`READ_AFTER_WRITE`, five images), and nothing else
+in four ways to light the night lane. The tests are `waiting_gpu_*`.
 
 **The test looked for the wrong text.** The first version of that test
 searched the output for `SYNC-HAZARD`. The layer puts that identifier in

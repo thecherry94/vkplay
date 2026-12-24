@@ -19,12 +19,11 @@ inline uint32_t cpu_rings_draw(CpuGBuffer& gbuffer, CpuImage& picture, CpuImage&
     memory[0] = kNoRingsYet;
     const VkDeviceAddress start = reinterpret_cast<VkDeviceAddress>(memory.data());
     const RingsFrame data = {.view = view, .drawn = drawn, .rain = rain, .work = start, .tiles = start + where.tiles, .kept = start + where.kept};
-    const RingsFrame* push = &data;
     struct {
-        const void* push;
+        const void* frame;
         CpuImage *picture, *distance;
         CpuGBufferImages gbuffer;
-    } globals = {&push, &picture, &distance, CpuGBufferImages(gbuffer)};
+    } globals = {&data, &picture, &distance, CpuGBufferImages(gbuffer)};
     CpuGroups all = {{0, 0, 0}, {(picture.width + 63) / 64, (picture.height + 63) / 64, 1}};
     cs_rings_tiles(&all, nullptr, &globals);                                        // alone, for it counts
     for (const CpuEntry entry : {cs_rings_look, cs_rings_put}) {

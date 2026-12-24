@@ -219,6 +219,7 @@ add_test(NAME path_plan COMMAND test_path_plan)
 add_subdirectory(tests/denoiser)
 # The same for the fog, in a world of one box.
 add_subdirectory(tests/fog)
+add_subdirectory(tests/guides)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
