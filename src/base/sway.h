@@ -52,9 +52,9 @@ struct BendJob {
     uint32_t count = 0, first_rest = 0, first_way = 0, first_vertex = 0, first_attribute = 0, attribute_words = 0;
     float height = 1, reach = 0;    // reach 0: grass
     uint32_t leaves = 0;
-    glm::vec2 place = {};           // where it stands, if it does so only once
+    glm::vec2 place = {};           // where it stands, or the first of those that share it
     float turned = 0;               // and how far its X axis is turned to the left, in radians
-    bool alone = false;
+    bool alone = false, few = false;    // it stands there only; it and a few others do
     uint32_t turn = 1;              // wind_turns
 };
 struct LeanPush {                   // must match LeanPush in sway.slang

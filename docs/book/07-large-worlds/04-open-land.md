@@ -9,7 +9,7 @@ How many? A square metre of meadow has a thousand blades. A lime has a hundred t
 {{figure: figures/07-land-track.png}}
 
     scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera -1.6,6.79,40,-9,1 --size 960x540
-        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.15 --set exposure=1 --set auto_exposure=1
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set exposure=1 --set auto_exposure=1
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
 
 ## The idea

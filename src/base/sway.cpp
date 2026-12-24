@@ -28,9 +28,10 @@ float chance(glm::vec2 p, uint32_t seed)
     return glm::mix(glm::mix(corner(0, 0), corner(1, 0), s.x), glm::mix(corner(0, 1), corner(1, 1), s.x), s.y);
 }
 
-constexpr float kGustSpeed = 6.5f;
+constexpr float kGustSpeed = 6.5f, kFrontsApart = 42.0f;
+constexpr uint32_t kFew = 16;
 uint32_t way_word(const BendJob& job) { return job.first_way | job.turn << kTurnShift; }
-constexpr float kMostLean = 1.1f;       // of grass: all shares of lean_at together, in both directions
+constexpr float kMostLean = 1.3f;       // of grass: all shares of lean_at together, in both directions
 
 }   // namespace
 
@@ -39,7 +40,9 @@ float wind_clock(double clock) { return static_cast<float>(std::fmod(std::max(cl
 float gust_at(const Wind& wind, glm::vec2 place, float clock)
 {
     const float along = glm::dot(place, wind.way) - kGustSpeed * clock, across = wind.way.x * place.y - wind.way.y * place.x;
-    return glm::smoothstep(-0.35f, 0.80f, 1.15f * chance({along / 27, across / 38}, 1) + 0.40f * chance({along / 10, across / 15}, 2));
+    const float since = -along / kFrontsApart + 0.75f * chance({along / 75, across / 34}, 1) + 0.12f * chance({along / 14, across / 11}, 2), behind = since - std::floor(since);
+    const float strong = std::clamp(0.68f + 0.75f * chance({along / 58, across / 47}, 6), 0.0f, 1.0f);
+    return strong * glm::smoothstep(0.0f, 0.16f, behind) * (1 - glm::smoothstep(0.24f, 1.0f, behind));
 }
 
 glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
@@ -49,7 +52,7 @@ glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
     const float along = glm::dot(place, wind.way) - 0.62f * kGustSpeed * clock, across = glm::dot(place, beside);
     const float wave = chance({along / 3.1f, across / 6.5f}, 3), aside = chance({along / 5.3f, across / 4.1f}, 4);
     const float rocks = std::sin(2.1f * clock + 40 * chance(place / 9.0f, 5));
-    const float with = 0.08f + 0.50f * gust + (ripples > 0 ? ripples * (0.11f + 0.22f * gust) * wave : (0.04f + 0.13f * gust) * rocks);
+    const float with = 0.08f + 0.66f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.04f + 0.16f * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05f + 0.14f * gust) * (ripples > 0 ? ripples * aside : 0.5f * rocks * aside) * beside);
 }
 
@@ -124,6 +127,7 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                               .place = {stands->world[3].x, stands->world[3].z},
                               .turned = std::atan2(-stands->world[0].z, stands->world[0].x),
                               .alone = times[m] == 1,
+                              .few = times[m] <= kFew,
                               .turn = turns[m]});
             t.bent_vertices += p.vertex_count;
         }
@@ -203,8 +207,9 @@ std::string sway_problem(const ModelData& data, const PackedVertices& packed, co
 
 BendPush bend_push(const BendJob& j, const Wind& wind, float clock)
 {
-    // One that stands alone feels the gust that is there. What many share cannot: it gets a middling one, and the rest is done by leaning.
-    const float gust = j.alone ? gust_at(wind, j.place, clock) : 0.45f, c = std::cos(j.turned), s = std::sin(j.turned);
+    // One that stands alone feels the gust that is there. A few that share a mesh feel that of the first of them, the one the
+    // file names first. What very many share cannot: it gets a middling one, and the rest is done by leaning.
+    const float gust = j.few ? gust_at(wind, j.place, clock) : 0.3f, c = std::cos(j.turned), s = std::sin(j.turned);
     const glm::vec2 blows = j.alone ? wind.way * (wind.strength * (0.15f + gust)) : glm::vec2(0);
     return {.count = j.count, .first_rest = j.first_rest, .first_way = j.first_way, .first_vertex = j.first_vertex, .first_attribute = j.first_attribute,
             .attribute_words = j.attribute_words, .wind = {c * blows.x - s * blows.y, s * blows.x + c * blows.y}, .gust = gust, .strength = wind.strength,

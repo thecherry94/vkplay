@@ -52,7 +52,7 @@ SCENES = {
 }
 SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
 # Made by `scripts/show.sh land`, or by hand: make_land fresh assets/made/land. Its afternoon is that of `show land`; the exposure stands still.
-SCENES["land"] = (ROOT / "assets/made/land/land.gltf", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.15", "wind=1"])
+SCENES["land"] = (ROOT / "assets/made/land/land.gltf", [], ["time_of_day=15.5", "day_of_year=170", "day_speed=0", "clouds=0.3", "haze=0.2", "wind=1"])
 RUNNING = ("court", "land")                         # there water runs, or wind blows: a truth holds the clock where the film has it in this frame
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then

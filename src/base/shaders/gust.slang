@@ -43,14 +43,17 @@ public struct Wind {
 };
 
 // book-begin: gust
-// 0 calm to 1. Taylor's old idea: what the wind brings changes slowly, it is mostly carried past. So a
-// gust is a pattern that travels as a whole, about 25 metres large and with a finer edge: one arrives every five to ten seconds.
+// 0 calm to 1. Taylor's old idea: what the wind brings changes slowly, it is mostly carried past. So all of this is one
+// pattern that travels. It is made of fronts, some forty metres from one to the next, never quite the same distance and never quite straight. A front comes
+// suddenly and dies down slowly. Some are strong, some hardly there.
 public static const float GUST_SPEED = 6.5;     // metres per second
+static const float FRONTS_APART = 42;
 public float gust_at(Wind wind, float2 place, float clock)
 {
     const float along = dot(place, wind.way) - GUST_SPEED * clock, across = wind.way.x * place.y - wind.way.y * place.x;
-    const float large = chance(float2(along / 27, across / 38), 1), fine = chance(float2(along / 10, across / 15), 2);
-    return smoothstep(-0.35, 0.80, 1.15 * large + 0.40 * fine);
+    const float since = -along / FRONTS_APART + 0.75 * chance(float2(along / 75, across / 34), 1) + 0.12 * chance(float2(along / 14, across / 11), 2), behind = since - floor(since);
+    const float strong = saturate(0.68 + 0.75 * chance(float2(along / 58, across / 47), 6));
+    return strong * smoothstep(0, 0.16, behind) * (1 - smoothstep(0.24, 1, behind));
 }
 
 // How far something leans to the side, in metres for each metre of height, if it gives way as much as grass.
@@ -62,7 +65,7 @@ public float2 lean_at(Wind wind, float2 place, float clock, float ripples)
     const float along = dot(place, wind.way) - 0.62 * GUST_SPEED * clock, across = dot(place, beside);
     const float wave = chance(float2(along / 3.1, across / 6.5), 3), aside = chance(float2(along / 5.3, across / 4.1), 4);
     const float rocks = sin(2.1 * clock + 40 * chance(place / 9, 5));
-    const float with = 0.08 + 0.50 * gust + (ripples > 0 ? ripples * (0.11 + 0.22 * gust) * wave : (0.04 + 0.13 * gust) * rocks);
+    const float with = 0.08 + 0.66 * gust + (ripples > 0 ? ripples * (0.09 + 0.26 * gust) * wave : (0.04 + 0.16 * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05 + 0.14 * gust) * (ripples > 0 ? ripples * aside : 0.5 * rocks * aside) * beside);
 }
 // book-end: gust

@@ -30,11 +30,11 @@ float3 taken(float3 p)
     if (push.reach <= 0) {          // grass: nothing at the root, more with every centimetre
         const float high = max(p.y, 0), gives = high * high / (high + 0.35);
         const float3 slow = chance3(float3(p.x * 2.1, p.z * 2.1, t * 0.9)), quick = chance3(float3(p.x * 6.5 + 17, p.z * 6.5, t * 2.7));
-        const float2 aside = push.strength * (0.14 * slow.xy + 0.055 * quick.xy) * gives;
+        const float2 aside = push.strength * (0.13 * slow.xy + 0.05 * quick.xy) * gives;
         return float3(aside.x, -0.5 * dot(aside, aside) / max(high, 0.02), aside.y);
     }
     // A tree: the trunk gives way a little, boughs the more the further out, and leaves by themselves.
-    const float up = saturate(p.y / push.height), out = saturate(length(p.xz) / push.reach), blows = push.strength * (0.25 + 0.75 * push.gust);
+    const float up = saturate(p.y / push.height), out = saturate(length(p.xz) / push.reach), blows = push.strength * (0.2 + 1.1 * push.gust);
     float3 way = float3(push.wind.x, 0, push.wind.y) * (0.018 * push.height * up * up);
     way += blows * up * out * sqrt(out) * (0.30 * chance3(p / 2.9 + float3(0, 0, t * 0.42)) + 0.10 * chance3(p / 1.1 + float3(t * 0.9, 0, 0)));
     if (push.leaves != 0) way += blows * 0.026 * chance3(p * 7.5 + float3(t * 2.9, t * 1.7, 0));

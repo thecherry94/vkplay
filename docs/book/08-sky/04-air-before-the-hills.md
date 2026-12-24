@@ -8,7 +8,7 @@ air looks like a model on a table.
 {{figure: figures/08-hills.png}}
 
     scripts/dev.sh gpu build/linux-release/vkplay --model build/linux-release/land/land.gltf --camera 8,-11.7,-112,12,-4 --size 1920x1080
-        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.15 --set exposure=1 --set auto_exposure=1
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set haze=0.2 --set exposure=1 --set auto_exposure=1
         --set renderer=2 --set upscaler=3 --set quality=1 --frames 60
     (above; and below it with --set air=0; both halves cut out)
 

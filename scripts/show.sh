@@ -26,7 +26,7 @@ elif [ "$scene" = land ]; then
     folder=assets/made/land
     build/linux-release/make_land fresh "$folder"
     options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
-        --set clouds=0.3 --set wind=1 --set exposure=1 --set auto_exposure=1)
+        --set clouds=0.3 --set haze=0.2 --set wind=1 --set exposure=1 --set auto_exposure=1)
 elif [ "$scene" = town ]; then
     folder=assets/models/town
     model=$folder/town.gltf
