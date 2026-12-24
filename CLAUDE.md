@@ -177,6 +177,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   Sponza 9.0 -> 5.7 ms, dyer's court 11.8 -> 7.2 ms (before lamps were chosen); RTX 3080, 2026-12-23:
   4.9 -> 3.1 and 11.3 -> 7.4 ms. `cmake -P scripts/measure-rays.cmake` measures
   each part on and off in a minute; what was tried and lost is in the book (05-real-time/02). Mistake 240.
+- **The rest of the frame** (book, 5.19): `fog_trace`, `steam_trace` and `rain_trace` run beside the paths, sent off after them, and one `compute_barrier` follows for all. Frame data comes from uniform
+  buffers (`pass_frame_push`). `fast_groups` covers the fog too (mistake 340), `refits` the top level too. Only mirrors send a ray for the guides (`mirror_guides_on_cpu`).
+  `python tools/measure/passes.py before=<folder> now=<folder> --view walk court`: time per pass, builds taking turns. Where no barrier stands between passes, a pass's time is what it adds.
 - `--shader-stats` logs what the driver tells about each compute shader: registers, memory put aside, size.
 - `--set name=value@frame` changes it from that frame on, as if somebody used the
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
@@ -306,6 +309,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   the executable, then the source tree's).
 - Exit codes: `0` ok, `1` runtime failure, `2` bad command line,
   `3` validation errors were reported. Treat `3` as a failed run.
+- **`--validate-shaders`** also finds missing barriers between compute passes; `--validate` never sees them (nor does either of them in buffers behind addresses). Use it whenever a barrier changes.
+  Tests `waiting_gpu_*`, mistake 341.
 - Validation (Debug builds, or `--validate`) includes synchronisation
   validation. `--inject-error validation|sync|many` commits a deliberate offence
   to prove the chain still ends in exit code 3; two tests rely on it.

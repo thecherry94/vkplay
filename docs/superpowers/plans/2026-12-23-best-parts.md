@@ -66,7 +66,7 @@ calculation bounced light makes 61 % of the error in the passage, lamps 1 to 2 %
 |---|---|---|
 | **Done** (paths 19 % faster in the lane with panes, 24 % in the court, with the two rows below). **One lamp weighed against none**: later surfaces look at one candidate, and its weight cancels out. There the shader remembers most (748 bytes; 536 elsewhere). Checked by calculation | `lights.slang`, `choose_light`: a way of its own for one candidate. Before it, an hour for the ceiling: `cs_paths` with an unused shared array, and without lamps | the same picture to the bit; paths 3 % faster in court and lane |
 | **Done.** **The visible surface kept during the whole path** (76 to 104 bytes), finished results in `cs_mirrors` (44 to 60) | `realtime_paths.slang` | need below 128 registers; 2 % |
-| **Groups of 32 threads** for the rays of the fog, light on rain and steam, compose | their entry points, chosen as in `fast_worth_it` | the same to the bit, 5 % per pass |
+| **Done** for the fog (0.06 ms); steam and rain have too few threads to gain. With it: one wait for all rays, uniform buffers, guide rays only from mirrors, 0.56 ms in all (5.19). **Groups of 32 threads** for the rays of the fog, light on rain and steam, compose | their entry points, chosen as in `fast_worth_it` | the same to the bit, 5 % per pass |
 | Five exponents where two do; distance to a plane by four numbers; `slangc -O3` | `denoise.slang` | 3 % of the filter; 2 % |
 
 | Calmer or truer | Where | Gate |
