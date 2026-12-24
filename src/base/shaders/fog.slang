@@ -40,11 +40,15 @@ struct FogFrame {
 };
 // Must match Push in base/fog.cpp.
 struct Push {
-    FogFrame* frame;
     uint first_row, row_count;  // cs_scatter: this dispatch's band
     int spacing;                // cs_blur: distance between the pixels it reads
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
+// book-begin: fog-frame
+// A uniform buffer, as in realtime_paths.slang. Behind an address, each number
+// read would take up a register of every thread, and wait for memory.
+[[vk::binding(12, 1)]] ConstantBuffer<FogFrame, ScalarDataLayout> fog;
+// book-end: fog-frame
 
 // Bindings 0 to 4 are the G-buffer's; the fog needs nothing of it but the
 // depth and reads that directly.
@@ -63,11 +67,11 @@ static const uint kSameAtEveryHeight = 130, kTurnedBack = 131, kHistoryNotMoved 
 static const float kFarthest = 10000;       // metres of fog in front of the sky
 static const float kMost = 65000;           // nearly the largest 16-bit float
 
-uint2 fog_extent() { return (push.frame->view.size.xy + 1) / 2; }
+uint2 fog_extent() { return (fog.view.size.xy + 1) / 2; }
 
 // The pixel of the picture whose ray a pixel of the fog follows, and back:
 // where in the fog's picture (centres at halves) a place of the picture lies.
-uint2 looked_at(uint2 fog_pixel) { return min(2 * fog_pixel + 1, push.frame->view.size.xy - 1); }
+uint2 looked_at(uint2 fog_pixel) { return min(2 * fog_pixel + 1, fog.view.size.xy - 1); }
 float2 in_fog(float2 place) { return (place - 0.5) / 2; }
 
 // The way through the fog to what a pixel shows.
@@ -77,25 +81,25 @@ struct Way {
     float depth;                // optical depth
     float opacity;
 };
-Way way_through(uint2 pixel, FogFrame* f)
+Way way_through(uint2 pixel)
 {
-    const float3 ray = view_ray(pixel, f->view);
+    const float3 ray = view_ray(pixel, fog.view);
     const float metres = length(ray), stored = stored_depth.Load(int3(int2(pixel), 0));
     Way w;
     w.direction = ray / metres;
-    w.length = stored > 0 ? min(metres * f->view.camera.w / stored, kFarthest) : kFarthest;
-    w.depth = optical_depth(medium_of(f), f->view.camera.y, w.direction.y, w.length);
+    w.length = stored > 0 ? min(metres * fog.view.camera.w / stored, kFarthest) : kFarthest;
+    w.depth = optical_depth(medium_of(), fog.view.camera.y, w.direction.y, w.length);
     w.opacity = opacity(w.depth);
     return w;
 }
-Medium medium_of(FogFrame* f)
+Medium medium_of()
 {
-    Medium m = {f->medium.x, f->options.w == kSameAtEveryHeight ? 0 : f->medium.y};
+    Medium m = {fog.medium.x, fog.options.w == kSameAtEveryHeight ? 0 : fog.medium.y};
     return m;
 }
-float3 place_at(Way w, float depth, FogFrame* f)
+float3 place_at(Way w, float depth)
 {
-    return f->view.camera.xyz + w.direction * distance_at(medium_of(f), f->view.camera.y, w.direction.y, w.length, depth, w.depth);
+    return fog.view.camera.xyz + w.direction * distance_at(medium_of(), fog.view.camera.y, w.direction.y, w.length, depth, w.depth);
 }
 
 // How far two pixels may share their light: fully if they look through as
@@ -103,24 +107,24 @@ float3 place_at(Way w, float depth, FogFrame* f)
 // looks alike, however far away it is, and so it counts here.
 float alike(float opacity_a, float opacity_b)
 {
-    if (push.frame->options.w == kEdgesIgnored) return 1;
+    if (fog.options.w == kEdgesIgnored) return 1;
     return saturate(3 * (min(opacity_a, opacity_b) + 1e-4) / (max(opacity_a, opacity_b) + 1e-4) - 2);
 }
 
 // ---- One point --------------------------------------------------------------------
 
 // The light of one lamp, chosen together with a place of its own.
-float3 lamp_light_in(FogFrame* f, Way way, inout Random random)
+float3 lamp_light_in(Way way, inout Random random)
 {
-    const float3 camera = f->view.camera.xyz;
+    const float3 camera = fog.view.camera.xyz;
     const float margin = min(leaving_offset(camera + way.length * way.direction, camera), 0.5 * way.length);    // not into the surface
-    const FogLine line = {camera, way.direction, way.length - margin, way.opacity, f->medium.z, medium_of(f)};
-    const uint mistake = f->options.w;
-    const LampInFog lamp = choose_lamp_in_fog(f->lights, f->scene, line, mistake, random);
+    const FogLine line = {camera, way.direction, way.length - margin, way.opacity, fog.medium.z, medium_of()};
+    const uint mistake = fog.options.w;
+    const LampInFog lamp = choose_lamp_in_fog(fog.lights, fog.scene, line, mistake, random);
     if (!any(lamp.light > 0)) return 0;
     if (mistake != kNoShadows) {
         bool gave_up;
-        if (ray_blocked_checked(world, f->scene, lamp.place, lamp.ray, 0, 1, gave_up)) return 0;
+        if (ray_blocked_checked(world, fog.scene, lamp.place, lamp.ray, 0, 1, gave_up)) return 0;
     }
     return lamp.light;
 }
@@ -143,25 +147,24 @@ float spread_out(uint2 pixel, uint frame)
 [numthreads(8, 8, 1)]
 void cs_scatter(uint3 id : SV_DispatchThreadID)
 {
-    FogFrame* f = push.frame;
     const uint2 pixel = uint2(id.x, id.y + push.first_row);
     if (any(pixel >= fog_extent()) || id.y >= push.row_count) return;
 
-    const Way way = way_through(looked_at(pixel), f);
+    const Way way = way_through(looked_at(pixel));
     if (!(way.opacity > 1e-6)) {
         to[pixel] = 0;
         return;
     }
     // A place in the fog, chosen as often as light from there arrives here.
     // So every place counts the same, and their mean is the light.
-    Random random = random_start(pixel, f->options.x);
-    const float hidden = way.opacity * spread_out(pixel, f->options.x);
-    float3 at = place_at(way, depth_hiding(hidden), f);
-    at -= way.direction * min(leaving_offset(at, f->view.camera.xyz), 0.5 * distance(at, f->view.camera.xyz));   // not into the surface
+    Random random = random_start(pixel, fog.options.x);
+    const float hidden = way.opacity * spread_out(pixel, fog.options.x);
+    float3 at = place_at(way, depth_hiding(hidden));
+    at -= way.direction * min(leaving_offset(at, fog.view.camera.xyz), 0.5 * distance(at, fog.view.camera.xyz));   // not into the surface
 
-    const AirLight air = {f->scene, f->environment, f->to_sun, f->sun_light, f->medium.z, f->options.w != kNoShadows, f->options.w == kTurnedBack};
+    const AirLight air = {fog.scene, fog.environment, fog.to_sun, fog.sun_light, fog.medium.z, fog.options.w != kNoShadows, fog.options.w == kTurnedBack};
     float3 light = sun_and_sky(world, air, at, way.direction, random);
-    if (f->lights.count > 0 && f->lights.candidates > 0) light += lamp_light_in(f, way, random);
+    if (fog.lights.count > 0 && fog.lights.candidates > 0) light += lamp_light_in(way, random);
     // Whatever is no plain number ends here: a comparison with NaN is false.
     to[pixel] = round_to_half(float4(select(light > 0, min(light, kMost), float3(0)), way.opacity));
 }
@@ -185,18 +188,17 @@ float2 place_before(float3 point, ViewRays view)
 [numthreads(8, 8, 1)]
 void cs_remember(uint3 id : SV_DispatchThreadID)
 {
-    FogFrame* f = push.frame;
     const uint2 pixel = id.xy;
     if (any(pixel >= fog_extent())) return;
     const float4 now = found.Load(int3(int2(pixel), 0));
     float4 mean = float4(now.rgb, 1);
-    if (f->options.y != 0 && now.a > 1e-6) {
+    if (fog.options.y != 0 && now.a > 1e-6) {
         // Light in fog has no single place. The one in the middle stands for
         // all: as much of what is seen comes from before it as from behind.
-        const Way way = way_through(looked_at(pixel), f);
-        const float3 middle = place_at(way, depth_hiding(0.5 * way.opacity), f) - f->view.camera.xyz;
-        float2 place = in_fog(place_before(middle + f->moved.xyz, f->previous));
-        if (f->options.w == kHistoryNotMoved) place = float2(pixel) + 0.5;
+        const Way way = way_through(looked_at(pixel));
+        const float3 middle = place_at(way, depth_hiding(0.5 * way.opacity)) - fog.view.camera.xyz;
+        float2 place = in_fog(place_before(middle + fog.moved.xyz, fog.previous));
+        if (fog.options.w == kHistoryNotMoved) place = float2(pixel) + 0.5;
 
         const float2 low = floor(place - 0.5), part = place - 0.5 - low;
         const float4 weights = float4((1 - part.x) * (1 - part.y), part.x * (1 - part.y), (1 - part.x) * part.y, part.x * part.y);
@@ -211,7 +213,7 @@ void cs_remember(uint3 id : SV_DispatchThreadID)
         }
         if (total > 0.05) {
             // The less of the past fits, the less it counts.
-            const float frames = min(sum.a / total * saturate(total * 1.5), float(f->options.z) - 1);
+            const float frames = min(sum.a / total * saturate(total * 1.5), float(fog.options.z) - 1);
             mean = float4(lerp(sum.rgb / total, now.rgb, 1 / (frames + 1)), frames + 1);
         }
     }
@@ -251,10 +253,9 @@ void cs_blur(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 void cs_apply(uint3 id : SV_DispatchThreadID)
 {
-    FogFrame* f = push.frame;
     const uint2 pixel = id.xy;
-    if (any(pixel >= f->view.size.xy)) return;
-    const float hidden = way_through(pixel, f).opacity;     // exact, for this pixel
+    if (any(pixel >= fog.view.size.xy)) return;
+    const float hidden = way_through(pixel).opacity;     // exact, for this pixel
     if (!(hidden > 1e-6)) return;
 
     const float2 place = in_fog(float2(pixel) + 0.5), low = floor(place - 0.5), part = place - 0.5 - low;

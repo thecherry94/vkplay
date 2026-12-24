@@ -31,19 +31,18 @@ public:
         const FogFrame data = fog_frame(s, view, remembers ? &past_ : nullptr, light, scene, frame);
         const auto pass = [&](CpuEntry entry, VkExtent2D extent, int32_t spacing, CpuImage* from, CpuImage* to) {
             const struct {
-                const FogFrame* frame;
                 uint32_t first_row, row_count;
                 int32_t spacing;
-                uint32_t unused;
-            } push = {&data, 0, extent.height, spacing, 0};
+            } push = {0, extent.height, spacing};
             struct {
                 const void* push;
+                const FogFrame* fog;
                 CpuImage *depth, *hdr;
                 void* tlas;
                 CpuImage *found, *past_found, *past_mean, *from, *to;
                 CpuGBufferImages gbuffer;
                 const void* world;
-            } globals = {&push, &gbuffer.depth, &hdr, nullptr, &found_[now], &found_[past], &mean_[past], from, to, CpuGBufferImages(gbuffer), world_};
+            } globals = {&push, &data, &gbuffer.depth, &hdr, nullptr, &found_[now], &found_[past], &mean_[past], from, to, CpuGBufferImages(gbuffer), world_};
             cpu_dispatch(entry, extent, [&](const auto& go) { go(&globals); });
             to->store();
         };

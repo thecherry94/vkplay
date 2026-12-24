@@ -19,6 +19,7 @@ constexpr uint32_t kWorld = 6;              // binding in rain.slang
 constexpr VkDeviceSize kDripsBehind = 512;  // bytes from the beginning of a frame's data
 static_assert(sizeof(RainFrame) <= kDripsBehind);
 constexpr uint32_t kMirrored = 6;           // in rings_after.slang
+constexpr uint32_t kFrame = 7;              // in both
 constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
 }   // namespace
@@ -105,23 +106,25 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
 {
     const VkDescriptorSetLayoutBinding bindings[] = {
         {.binding = kWorld, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
-        !pass_layout_create(gpu, textures, out.set_layout, sizeof(VkDeviceAddress), out.layout)) {
+        !pass_layout_create(gpu, textures, out.set_layout, 0, out.layout)) {
         return false;
     }
     for (GpuBuffer& frame : out.frames) {
-        if (!buffer_create(gpu, kDripsBehind + sizeof(Drip) * kMostDrips + sizeof(uint32_t) * (kDripSectors + 1 + kMostInSectors), kReadByAddress, true, frame)) return false;
+        if (!buffer_create(gpu, kDripsBehind + sizeof(Drip) * kMostDrips + sizeof(uint32_t) * (kDripSectors + 1 + kMostInSectors), kReadByAddress | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
     const VkDescriptorSetLayoutBinding distance[] = {
         {.binding = kMirrored, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.rings_set_layout, distance) ||
-        !pass_layout_create(gpu, textures, out.rings_set_layout, sizeof(VkDeviceAddress), out.rings_layout)) {
+        !pass_layout_create(gpu, textures, out.rings_set_layout, 0, out.rings_layout)) {
         return false;
     }
     for (GpuBuffer& frame : out.ring_frames) {
-        if (!buffer_create(gpu, sizeof(RingsFrame), kReadByAddress, true, frame)) return false;
+        if (!buffer_create(gpu, sizeof(RingsFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
     return compute_pipeline_create(gpu, "rings_after.spv", "cs_rings_tiles", out.rings_layout, out.rings_tiles) &&
            compute_pipeline_create(gpu, "rings_after.spv", "cs_rings_look", out.rings_layout, out.rings_look) &&
@@ -217,8 +220,7 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, pass.layout, 1, gbuffer, picture, {&world, 1});
-    const VkDeviceAddress push = buffer_address(gpu, pass.frames[slot]);
-    vkCmdPushConstants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    pass_frame_push(cmd, pass.layout, kFrame, pass.frames[slot], sizeof(RainFrame));
 
     uint32_t timer = gpu_timer_begin(timers, cmd, "rain light");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.shine);
@@ -261,9 +263,8 @@ bool rings_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
         .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
         .pImageInfo = &image,
     };
-    const VkDeviceAddress push = buffer_address(gpu, pass.ring_frames[slot]);
     gbuffer_push(cmd, pass.rings_layout, 1, gbuffer, picture, {&mirrored, 1});
-    vkCmdPushConstants(cmd, pass.rings_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+    pass_frame_push(cmd, pass.rings_layout, kFrame, pass.ring_frames[slot], sizeof(RingsFrame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "rings");
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, indirect = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;

@@ -26,6 +26,24 @@ void pass_images_push(VkCommandBuffer cmd, VkPipelineLayout layout, std::span<co
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, count, writes.data());
 }
 
+VkDescriptorSetLayoutBinding pass_frame_binding(uint32_t binding)
+{
+    return {.binding = binding, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+}
+
+void pass_frame_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t binding, const GpuBuffer& frame, VkDeviceSize size)
+{
+    const VkDescriptorBufferInfo info = {.buffer = frame.buffer, .range = size};
+    const VkWriteDescriptorSet write = {
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+        .dstBinding = binding,
+        .descriptorCount = 1,
+        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+        .pBufferInfo = &info,
+    };
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, &write);
+}
+
 bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1, uint32_t push_size, VkPipelineLayout& out)
 {
     const VkDescriptorSetLayout sets[] = {set0, set1};
@@ -34,7 +52,7 @@ bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLay
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 2,
         .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
+        .pushConstantRangeCount = push_size > 0 ? 1u : 0u,
         .pPushConstantRanges = &range,
     };
     if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &out) == VK_SUCCESS) return true;
