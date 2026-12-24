@@ -11,7 +11,7 @@
 
 namespace {
 
-static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 80 + 40 + sizeof(PathEnvironment) + sizeof(LightListRef) && sizeof(FogFrame) % 16 == 0);
+static_assert(sizeof(FogFrame) == 2 * sizeof(ViewRays) + 96 + 40 + sizeof(PathEnvironment) + sizeof(LightListRef) && sizeof(FogFrame) % 16 == 0);
 static_assert(offsetof(FogFrame, environment) % 16 == 8);
 
 // Must match Push in shaders/fog.slang.
@@ -92,6 +92,7 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const FogPast* pr
         .moved = glm::vec4(glm::vec3(view.camera) - glm::vec3(before.camera), 0.0f),
         .light = light,
         .medium = {s.density, 1.0f / s.height, s.forward, 0.0f},
+        .switched = s.mistake == kBreakOldLight ? glm::vec4(0) : s.switched,
         .options = {frame, memory > 1 ? 1u : 0u, memory, s.mistake},
         .vertices = scene.vertices,
         .indices = scene.indices,

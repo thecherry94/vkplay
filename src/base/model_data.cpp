@@ -461,7 +461,8 @@ bool Loader::materials()
             log_error("cannot load '{}': material '{}' has an impossible value", name, printable(source.name));
             return false;
         }
-        out.materials.push_back(m);
+        if (source.name) m.name = source.name;
+        out.materials.push_back(std::move(m));
         uses.push_back(use);
     }
     out.materials.push_back({});   // for primitives without one

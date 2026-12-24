@@ -80,7 +80,18 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
     const VkPipelineColorBlendAttachmentState no_blending = {
         .colorWriteMask = desc.depth_only ? 0u : VkColorComponentFlags(VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT),
     };
-    std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, no_blending);
+    // Light on light: the sum. Its order does not matter.
+    const VkPipelineColorBlendAttachmentState adding = {
+        .blendEnable = VK_TRUE,
+        .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE,
+        .colorBlendOp = VK_BLEND_OP_ADD,
+        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+        .alphaBlendOp = VK_BLEND_OP_ADD,
+        .colorWriteMask = no_blending.colorWriteMask,
+    };
+    std::vector<VkPipelineColorBlendAttachmentState> blend_attachments(color_count, desc.adds ? adding : no_blending);
     for (uint32_t i = desc.written_colors; i < color_count; ++i) blend_attachments[i].colorWriteMask = 0;
     const VkPipelineColorBlendStateCreateInfo blend = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,

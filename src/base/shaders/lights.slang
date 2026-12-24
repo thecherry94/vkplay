@@ -52,7 +52,7 @@ public struct LightListRef {
     public uint by_region;          // 1: there are regions. Asking the address would take 64-bit integers
     public uint unused;
 };
-static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4;
+static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
 static const uint kNoLight = 0xffffffff;
 static const uint MAX_LIGHT_CANDIDATES = 32;   // kMaxLightCandidates
 // Both sides of a surface glow, as a bounce finds it. But the back of a
@@ -243,6 +243,10 @@ Candidate draw_candidate(LightListRef list, PathSurface p, float3 v, float3 orig
 }
 // book-end: candidate
 
+// A lamp that a bounce may find as well gets only its share of the light here. A flame is found by nobody
+// else, since no ray can hit it: so it claims all.
+float claim_of(LightTriangle t, float claim) { return (t.flags & kUnseen) != 0 ? 1e15 : claim; }
+
 // book-begin: choose
 // Looks at `candidates` points on lamps, drawn from the table, and keeps one:
 // each as likely as the light it would bring if nothing were in the way. What
@@ -271,7 +275,7 @@ public ChosenLight choose_light(LightListRef list, SceneRef scene, PathSurface p
     }
     if (!(sum > 0)) return {};
     const float share = mistake == kCandidatesNotShared ? 1 : float(candidates);
-    return {best.direction, best.ray, light_from(scene, best.at) * (best.cosine * sum / (share * best_target)), candidates * best.pdf, best.at.lamp.instance};
+    return {best.direction, best.ray, light_from(scene, best.at) * (best.cosine * sum / (share * best_target)), claim_of(best.at.lamp, candidates * best.pdf), best.at.lamp.instance};
 }
 // book-end: choose
 
@@ -287,6 +291,6 @@ public ChosenLight one_light(LightListRef list, SceneRef scene, PathSurface p, f
     const Candidate c = draw_candidate(list, p, v, origin, mistake, random);
     if (mistake != kOneNumberLess) random_next(random);
     if (!(c.pdf > 0)) return {};
-    return {c.direction, c.ray, light_from(scene, c.at) * (c.cosine / (mistake == kOneUnpaid ? 1 : c.pdf)), c.pdf, c.at.lamp.instance};
+    return {c.direction, c.ray, light_from(scene, c.at) * (c.cosine / (mistake == kOneUnpaid ? 1 : c.pdf)), claim_of(c.at.lamp, c.pdf), c.at.lamp.instance};
 }
 // book-end: one-light

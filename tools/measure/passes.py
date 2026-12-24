@@ -30,6 +30,7 @@ VIEWS = {
     "lane": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"], 600),
     "dry": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], NIGHT, 600),
     "court": ([*COURT, "--camera", "4.2,1.65,3.75,50,-3", "--path", "orbit:0.2,4"], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"], 600),
+    "fire": ([*COURT, "--camera", "0.5,1.2,-0.45,19,-11"], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53", "bloom=0.05"], 600),
 }
 
 

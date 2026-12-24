@@ -1,0 +1,6 @@
+# The noodle bar's sign has a loose contact: now and then it fails and throws sparks. Switched
+# on with --set particles=1 (src/base/particles.h). Metres, seconds.
+# contact x y z  dx dy dz every: which way the sparks fly, metres per second, and after how many seconds on average
+contact -1.56 2.93 -0.57   0.3 -0.3 0.5  14
+glow contact glow gold
+water 0.0

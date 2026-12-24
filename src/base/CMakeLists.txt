@@ -57,6 +57,7 @@ add_library(vkplay_base STATIC
     drips.cpp
     pane_drops.cpp
     panes.cpp
+    particles.cpp
     rain_rooms.cpp
     realtime_paths.cpp
     selftest.cpp
@@ -220,12 +221,13 @@ add_subdirectory(tests/denoiser)
 # The same for the fog, in a world of one box.
 add_subdirectory(tests/fog)
 add_subdirectory(tests/guides)
+add_subdirectory(tests/particles)
 
 # Shaders the foundation itself draws with.
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/moving_shadows.slang)
+    shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

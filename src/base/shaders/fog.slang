@@ -32,6 +32,7 @@ struct FogFrame {
     float4 to_sun;              // xyz: unit vector, w: the sun's apparent radius, as a tangent
     float4 sun_light;           // rgb: light arriving from the sun, w: strength of the surroundings
     float4 medium;              // x: density at height 0, y: 1 / height, z: forward
+    float4 switched;            // xyz: a lamp that has just been switched, w: so many metres around it forget; 0: none
     uint4 options;              // x: number of the frame, y: 1 = there is a past, z: most frames in the mean, w: deliberate mistake
     SceneRef scene;
     uint2 unused;               // puts the four-component members of `environment` where Vulkan wants them
@@ -219,7 +220,13 @@ void cs_remember(uint3 id : SV_DispatchThreadID)
         }
         if (total > 0.05) {
             // The less of the past fits, the less it counts.
-            const float frames = min(sum.a / total * saturate(total * 1.5), float(fog.options.z) - 1);
+            float frames = min(sum.a / total * saturate(total * 1.5), float(fog.options.z) - 1);
+            if (fog.switched.w > 0) {
+                // Its haze must go when the lamp goes. What it gives a line of sight depends on how close that passes by.
+                const float3 lamp = fog.switched.xyz - fog.view.camera.xyz;
+                const float miss = length(lamp - clamp(dot(lamp, way.direction), 0, way.length) * way.direction);
+                frames *= saturate(1.25 * miss / fog.switched.w - 0.25);
+            }
             mean = float4(lerp(sum.rgb / total, now.rgb, 1 / (frames + 1)), frames + 1);
         }
     }
