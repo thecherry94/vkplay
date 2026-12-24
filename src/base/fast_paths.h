@@ -112,7 +112,7 @@ struct FastTriangles {
     GpuBuffer triangles, first;
     bool placed = false;                // see CompactTriangles
 };
-// Leaves `out` empty if the model has too many triangles for this or there is
+// Leaves `out` empty if there are none, because the model has too many for this, or if there is
 // no memory: that is no failure, fast_possible then does without.
-void fast_triangles_create(Gpu& gpu, const ModelData& data, ShareTriangles share, FastTriangles& out);
+void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out);
 void fast_triangles_destroy(Gpu& gpu, FastTriangles& triangles);

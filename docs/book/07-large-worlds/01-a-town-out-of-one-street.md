@@ -180,7 +180,7 @@ A pane that leaves the list lets go slowly:
 rain, fog, steam and somebody who walks through, 8.14 ms become 8.75, 7 % again.
 
 What is stored of the geometry does not grow. What still grows are places, and lamps: each lamp stands in the list where it is in the world. And loading: 3.6 of the 6.4 s look for
-[edges that drip](../05-real-time/18-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*.
+[edges that drip](../05-real-time/18-water-that-runs.md) in all 64 lanes, one by one. That is the next loop that says *for each object*, and [the next chapter](02-opening-quickly.md) is about it.
 
 **One copy is the scene itself.** Four pictures, with Ray Reconstruction, our own denoiser and the reference, are the same files as before this chapter. `copies_one_is_the_model` asks that too.
 

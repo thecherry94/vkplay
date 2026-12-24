@@ -20,6 +20,9 @@ constexpr uint64_t kTangentBudget = 1ull << 29;
 // `budget`, from which it is taken.
 enum class TangentResult { Done, NoTextureCoordinates, TooExpensive };
 TangentResult tangents_mikktspace(std::vector<ModelVertex>& vertices, std::vector<uint32_t>& indices, uint64_t& budget);
+// The steps it would take from the budget: for whoever has to share one budget among several threads.
+// 0: there is nothing to compute from; UINT64_MAX: more than any budget.
+uint64_t tangents_steps(const std::vector<ModelVertex>& vertices, const std::vector<uint32_t>& indices);
 
 // The average over the triangles at each vertex. Never splits, always
 // works: without texture coordinates any direction along the surface.

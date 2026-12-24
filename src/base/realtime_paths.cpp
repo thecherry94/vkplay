@@ -61,23 +61,25 @@ void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
     buffer_write(gpu, buffer, &zero, sizeof(zero));
 }
 
-// The pipeline for these features, or the plain one if it cannot be had.
 struct TracePipelines {
     VkPipeline paths, mirrors, find_panes, panes;
 };
-TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
+bool make_variant(Gpu& gpu, RealtimePaths& paths, uint32_t features)
 {
     const bool small = (features & kSmallGroups) != 0;
-    const auto each = [&](const auto& with) {
-        bool good = with(small ? "cs_paths_small" : "cs_paths", paths.trace[features]) && with(small ? "cs_mirrors_small" : "cs_mirrors", paths.mirrors[features]);
-        if (features & kPanesInShader) good = good && with("cs_find_panes", paths.find_panes[features]) && with(small ? "cs_panes_small" : "cs_panes", paths.panes[features]);
-        return good;
-    };
-    if (!paths.trace.contains(features) &&
-        !each([&](const char* entry, VkPipeline& out) { return compute_pipeline_create(gpu, "realtime_paths.spv", entry, paths.layout, out, features); })) {
-        log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
+    const auto make = [&](const char* entry, VkPipeline& out) { return compute_pipeline_create(gpu, "realtime_paths.spv", entry, paths.layout, out, features); };
+    return make(small ? "cs_paths_small" : "cs_paths", paths.trace[features]) && make(small ? "cs_mirrors_small" : "cs_mirrors", paths.mirrors[features]) &&
+           ((features & kPanesInShader) == 0 || (make(small ? "cs_panes_small" : "cs_panes", paths.panes[features]) && make("cs_find_panes", paths.find_panes[features])));
+}
+// The pipelines for these features, or the plain ones if they cannot be had.
+TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
+{
+    if (!paths.trace.contains(features)) {
+        log_info("real-time paths: shaders for {} are made while a picture waits", fast_text(features));
+        if (!make_variant(gpu, paths, features)) log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
     }
-    if (!each([](const char*, VkPipeline pipeline) { return pipeline != VK_NULL_HANDLE; })) features = 0;
+    const bool panes = (features & kPanesInShader) != 0;
+    if (!paths.trace[features] || !paths.mirrors[features] || (panes && (!paths.find_panes[features] || !paths.panes[features]))) features = 0;
     return {paths.trace[features], paths.mirrors[features], paths.find_panes[features], paths.panes[features]};
 }
 
@@ -88,6 +90,7 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 {
     const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
+    s.more_for_metal = std::min(s.more_for_metal, kMaxMoreForMetal);
     s.light_candidates = std::min(s.light_candidates, kMaxLightCandidates);
     s.later_candidates = std::min(s.later_candidates, kMaxLightCandidates);
     const auto too_much = [&] { return pixels * realtime_rays(s) > kMaxPictureRays; };
@@ -235,6 +238,24 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
     paths = {};
 }
 
+uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels)
+{
+    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
+                                      scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
+    if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
+    if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
+    if ((s.mirrors || s.panes) && scene.moves) features |= kMirrorsMove;
+    if (scene.rain.wet > 0.0f) features |= kWetInShader;
+    if (s.panes) features |= kPanesInShader;
+    if (s.moving_shadows && scene.moves && travels) features |= kMovingShadows;
+    return features;
+}
+
+void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+{
+    if (!paths.trace.contains(features) && !make_variant(gpu, paths, features)) log_warn("real-time paths: no shaders for {}", fast_text(features));
+}
+
 // book-begin: draw
 void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
@@ -249,14 +270,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     s.panes = scene.panes && out.pane.image;
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
-    uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, false,
-                                      scene.shared_triangles && s.mistake != kBreakNotPlaced, scene.deforms && s.mistake != kBreakUnbent) & kFastInRealtime;
-    if (s.light_candidates + s.later_candidates > 0) features |= kLampsInShader;
-    if (s.later_candidates != 1) features &= ~uint32_t{kOneLamp};
-    if ((s.mirrors || s.panes) && scene.moves && out.mirror_came.image) features |= kMirrorsMove;
-    if (scene.rain.wet > 0.0f) features |= kWetInShader;
-    if (s.panes) features |= kPanesInShader;
-    if (s.moving_shadows && scene.moves && out.lost_light.image && gbuffer.moved.image) features |= kMovingShadows;
+    uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
     const TracePipelines trace = trace_pipelines(gpu, paths, features);
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
@@ -265,7 +279,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
             {
                 .view = view,
                 .light = light,
-                .options = {s.bounces, s.seed, s.mistake, 0},
+                .options = {s.bounces, s.seed, s.mistake, s.more_for_metal},
                 .limits = {s.most_light, static_cast<float>(features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                 .vertices = scene.vertices,
                 .indices = scene.indices,

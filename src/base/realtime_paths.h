@@ -90,6 +90,7 @@ constexpr float kSkyDistance = 60000.0f;   // SKY_DISTANCE in realtime_paths.sla
 
 struct RealtimeSettings {
     uint32_t bounces = 3;           // surfaces a path touches at most, the visible one included
+    uint32_t more_for_metal = 5;    // and so many more if it goes from metal to metal at once; at most kMaxMoreForMetal
     bool sky_ray = true;            // from the visible surface, one ray to a bright part of the sky
     bool panes = false;             // there is thin glass in the scene (cs_find_panes, cs_panes)
     bool mirrors = true;            // look through smooth surfaces (cs_mirrors)
@@ -112,6 +113,7 @@ constexpr uint32_t kMovingShadows = 32768;
 // book-begin: plan
 // Limits that hold whatever the settings say, see pathtracer.h.
 constexpr uint32_t kMaxRealtimeBounces = 16;   // MAX_REALTIME_BOUNCES in realtime_paths.slang
+constexpr uint32_t kMaxMoreForMetal = 8;       // MOST_MORE_FOR_METAL there
 // Rays per pixel at most: to the sun, the sky and a lamp from the visible
 // surface; then per bounce one onwards and one to three to lights, where the
 // last bounce only looks for the sky and what glows. Looking at lamps counts
@@ -123,13 +125,14 @@ constexpr uint32_t realtime_rays(const RealtimeSettings& s)
                (s.mirrors || s.panes ? 2 : 1) + (s.panes ? 2 : 0);
 }
 // Pieces of path per pixel in one dispatch, counted as more where lamps are
-// chosen, as in path_segments. Mirrors have dispatches of their own.
+// chosen, as in path_segments. Mirrors have dispatches of their own. All of the picture
+// may be metal, so a dispatch allows for that; a frame (above) does not, since metal hardly ever fills one.
 constexpr uint32_t realtime_segments(const RealtimeSettings& s)
 {
     RealtimeSettings plain = s;
     plain.light_candidates = plain.later_candidates = 0;
     const uint32_t usual = realtime_rays(plain);
-    return (path_segments(s.bounces) * realtime_rays(s) + usual - 1) / usual;
+    return (path_segments(s.bounces + s.more_for_metal) * realtime_rays(s) + usual - 1) / usual;
 }
 // Within the limits. If the picture is so large that one frame would trace more
 // than kMaxPictureRays, first goes what only costs calm: mirrors are not looked
@@ -176,6 +179,14 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
 // panes: PathScene::panes.
 bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels, bool panes);
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
+
+// Which variant of the shaders these settings need: a sum of FastFeature and what is told besides.
+// s: within the limits. Of the scene only this counts: whether there are triangles, lamps, rain and panes,
+// and what is shared, moves or deforms. travels: as for realtime_paths_resize.
+uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels);
+// Makes that variant now, instead of in the first frame that wants it. These shaders are the largest of all, so
+// whoever knows early what they will be, while others are still being made, saves seconds at the first start.
+void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
 // bound, not used. frame: counts up; restarts after a cut. The last paths may still be on their

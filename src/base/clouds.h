@@ -79,13 +79,15 @@ struct Clouds {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline march = VK_NULL_HANDLE;
     VkSampler sampler = VK_NULL_HANDLE;
-    GpuImage lumps, wisps;                      // noise with three dimensions
+    GpuImage lumps, wisps;                      // noise with three dimensions,
+    VkPipeline make_lumps = VK_NULL_HANDLE, make_wisps = VK_NULL_HANDLE;   //   and what makes it, until it is made
     GpuBuffer maps[3];                          // kCloudMap, 8 bytes each
     GpuBuffer frames[kFramesInFlight];          // CloudFrame
     CloudTurns turns;
     CloudWork work;                             // of this frame
 };
-bool clouds_create(Gpu& gpu, Clouds& out);      // makes the noise; blocks until it is done
+bool clouds_create(Gpu& gpu, Clouds& out);
+bool clouds_noise(Gpu& gpu, Clouds& clouds);    // once, before the first clouds; blocks until it is done
 void clouds_destroy(Gpu& gpu, Clouds& clouds);
 // The two maps that are shown, complete, before anything is shown. Blocks. eye: height, kilometres.
 bool clouds_begin(Gpu& gpu, Clouds& clouds, float eye);

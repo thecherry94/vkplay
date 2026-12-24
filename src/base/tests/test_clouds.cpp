@@ -2,7 +2,7 @@
 // sky jump, that a held clock ends all work, that the wind carries clouds as far as it blows, and that
 // clouds neither make light nor swallow it.
 #include "base/air.h"
-#include "base/clouds.h"
+#include "base/day_sky.h"
 #include "base/share_work.h"
 #include "base/tests/cpu_shader.h"
 
@@ -261,6 +261,78 @@ void before_the_sun(int argc, char** argv)
     }
 }
 
+// For eyes: clouds as the map holds them, without a renderer, a denoiser or an upscaler behind it.
+// test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels all around> [<pixels wide>] [<north>]
+int look(int argc, char** argv)
+{
+    const auto number = [&](int i, double otherwise) { return argc > i ? std::atof(argv[i]) : otherwise; };
+    const float hour = static_cast<float>(number(3, 17.95)), amount = static_cast<float>(number(4, 0.5)), yaw = glm::radians(static_cast<float>(number(5, 0))), pitch = glm::radians(static_cast<float>(number(6, 20)));
+    const uint32_t round = std::max(static_cast<uint32_t>(number(7, kCloudMap.x)) / 256u, 1u) * 256u, wide = static_cast<uint32_t>(number(8, 960)), high = wide * 9 / 16;
+    DaySettings day;
+    day.hours = hour;
+    day.north = static_cast<float>(number(9, 100));
+    day.clouds = clouds_checked({.amount = amount});
+    const AirTables air = air_tables(air_with_haze(day.haze));
+    const DayMoment moment = day_moment(air, day, {}, {});
+    const glm::uvec2 size = {round, round / 4}, tiles = size / 8u;
+    std::vector<glm::uvec2> packed(size_t{size.x} * size.y);
+
+    const vec3 ahead = {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)}, right = {std::cos(yaw), 0, -std::sin(yaw)}, up = glm::cross(right, ahead);
+    const float half = std::tan(glm::radians(30.0f));
+    const auto place = [&](uint32_t x, uint32_t y) {
+        const float u = (2 * (static_cast<float>(x) + 0.5f) / static_cast<float>(wide) - 1) * 16 / 9, v = 1 - 2 * (static_cast<float>(y) + 0.5f) / static_cast<float>(high);
+        const vec3 d = glm::normalize(ahead + half * (u * right + v * up));
+        return glm::vec2((0.5f + std::atan2(d.x, -d.z) / (2 * kPi)) * static_cast<float>(size.x), std::acos(std::clamp(d.y, -1.0f, 1.0f)) / (0.5f * kPi) * static_cast<float>(size.y));
+    };
+    std::vector<uint8_t> wanted(size_t{tiles.x} * tiles.y);
+    for (uint32_t y = 0; y < high; ++y) {
+        for (uint32_t x = 0; x < wide; ++x) {
+            const glm::vec2 p = place(x, y);
+            for (int k = 0; k < 4; ++k) {
+                const uint32_t column = static_cast<uint32_t>(p.x + static_cast<float>(k & 1) - 0.5f + static_cast<float>(size.x)) % size.x / 8, row = std::min(static_cast<uint32_t>(std::max(p.y + static_cast<float>(k >> 1) - 0.5f, 0.0f)), size.y - 1) / 8;
+                wanted[size_t{row} * tiles.x + column] = p.y < static_cast<float>(size.y);
+            }
+        }
+    }
+    std::vector<glm::uvec2> work;
+    for (uint32_t i = 0; i < wanted.size(); ++i) {
+        if (wanted[i]) work.push_back({i % tiles.x, i / tiles.x});
+    }
+    const CloudField field = cloud_field(day.clouds, 0, day.north);
+    share_work(static_cast<uint32_t>(work.size()), work_threads(), [&](uint32_t i) {
+        const uint32_t column = work[i].x, piece = 4 * ((work[i].y + tiles.y * 64 - column * 29 % tiles.y) % tiles.y) + column / (tiles.x / 4), x = column % (tiles.x / 4);
+        const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(moment.to_light, 0.05f), .size = {size, piece, 1}};
+        const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+        Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+        CpuGroups groups = {{x, 0, 0}, {x + 1, 1, 1}};
+        cs_clouds(&groups, nullptr, &globals);
+    });
+
+    std::FILE* file = std::fopen(argv[2], "wb");
+    if (!file) return std::printf("cannot write %s\n", argv[2]), 1;
+    std::fprintf(file, "P6 %u %u 255\n", wide, high);
+    const float exposure = std::exp2(moment.stops + 0.2f);
+    for (uint32_t y = 0; y < high; ++y) {
+        for (uint32_t x = 0; x < wide; ++x) {
+            const glm::vec2 p = place(x, y) - 0.5f, low = glm::floor(p), part = p - low;
+            vec4 seen(0);
+            for (int k = 0; k < 4; ++k) {
+                const uint32_t column = static_cast<uint32_t>(low.x + static_cast<float>(k & 1) + static_cast<float>(size.x)) % size.x, row = std::min(static_cast<uint32_t>(std::max(low.y + static_cast<float>(k >> 1), 0.0f)), size.y - 1);
+                const glm::uvec2 v = packed[size_t{row} * size.x + column];
+                seen += ((k & 1) ? part.x : 1 - part.x) * ((k >> 1) ? part.y : 1 - part.y) * vec4(from_half(v.x & 0xffff), from_half(v.x >> 16), from_half(v.y & 0xffff), from_half(v.y >> 16));
+            }
+            if (p.y >= static_cast<float>(size.y)) seen = vec4(0, 0, 0, 0.1f);
+            const vec3 light = exposure * (seen.x * moment.cloud_sun + seen.y * moment.cloud_above + seen.z * moment.cloud_below + seen.w * 0.8f * moment.cloud_above);
+            for (int c = 0; c < 3; ++c) {
+                const float shown = 1 - std::exp(-light[c]);
+                std::fputc(static_cast<int>(255 * (shown <= 0.0031308f ? 12.92f * shown : 1.055f * std::pow(shown, 1 / 2.4f) - 0.055f) + 0.5f), file);
+            }
+        }
+    }
+    std::fclose(file);
+    return 0;
+}
+
 int caught(const char* name, uint32_t mistake, const auto& test)
 {
     std::printf("-- mistake %u, %s: a failure wanted\n", mistake, name);
@@ -278,6 +350,7 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc > 1 && std::string(argv[1]) == "sun") return before_the_sun(argc, argv), 0;
+    if (argc > 2 && std::string(argv[1]) == "look") return look(argc, argv);
     if (argc > 1) {
         for (float k = 0.10f; k < 1.01f; k += 0.05f) {
             double open = 0;

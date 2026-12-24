@@ -53,6 +53,7 @@ add_library(vkplay_base STATIC
     pathtracer.cpp
     pfm.cpp
     pipeline.cpp
+    pipeline_batch.cpp
     platform.cpp
     presenter.cpp
     rain.cpp
@@ -70,6 +71,7 @@ add_library(vkplay_base STATIC
     taa.cpp
     texture_bake.cpp
     texture_cache.cpp
+    texture_finisher.cpp
     texture_image.cpp
     texture_table.cpp
     tangents.cpp
@@ -94,7 +96,8 @@ target_compile_definitions(vkplay_base PUBLIC
     VKPLAY_TEXTURE_CACHE="${VKPLAY_TEXTURE_CACHE}")
 target_link_libraries(vkplay_base
     PUBLIC vkplay_warnings volk glfw glm::glm GPUOpen::VulkanMemoryAllocator imgui
-    PRIVATE stb cgltf mikktspace bc7enc dlss_sdk)
+    PRIVATE stb cgltf mikktspace bc7enc vkplay_blocks dlss_sdk)
+add_subdirectory(blocks)
 
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE vkplay_base)
@@ -149,7 +152,7 @@ add_test(NAME vertex_pack COMMAND test_vertex_pack)
 add_executable(test_texture_bake tests/test_texture_bake.cpp)
 target_link_libraries(test_texture_bake PRIVATE vkplay_base)
 add_test(NAME texture_bake COMMAND test_texture_bake ${TEST_OUT}/runs/texture_bake)
-set_tests_properties(texture_bake PROPERTIES TIMEOUT 120)
+set_tests_properties(texture_bake PROPERTIES TIMEOUT 240)
 
 add_executable(test_shader_capabilities tests/test_shader_capabilities.cpp)
 target_link_libraries(test_shader_capabilities PRIVATE vkplay_base)
@@ -247,7 +250,7 @@ add_dependencies(vkplay_base base_shaders)
 # GPU tests: no window, but a GPU and the validation layers.
 vkplay_compile_shaders(base_test_shaders tests/test_pbr_probe.slang tests/test_gbuffer_probe.slang
     tests/test_accel_probe.slang tests/test_environment_probe.slang)
-foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures)
+foreach(test accel pbr pbr_sample tonemap gbuffer dlss dlss_rr upload failures pipeline_batch)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_test_shaders)

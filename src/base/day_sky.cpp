@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstring>
 #include <numbers>
+#include <utility>
 
 namespace {
 
@@ -230,23 +231,44 @@ bool day_sky_changes(const DaySky& sky, const DaySettings& settings)
     return !sky.tables.buffer || !sky.night.buffer || s.haze != sky.made.haze || !(s.night == sky.made.night);
 }
 
-bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings)
+static void make_air(DayMade& made) { made.air = air_tables(air_with_haze(made.of.haze)); }
+
+static void make_night(DayMade& made)
+{
+    EnvironmentData night;
+    night.size = {kDayPicture, kDayPicture};
+    night.texels = day_night_image(made.of.night);
+    made.night_colours = sky_colours(night);
+    made.night = std::move(night.texels);
+}
+
+DayMade day_make(const DaySettings& settings)
+{
+    DayMade made;
+    made.of = day_settings_checked(settings);
+    make_air(made);
+    make_night(made);
+    return made;
+}
+
+bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings, DayMade made)
 {
     const DaySettings s = day_settings_checked(settings);
+    const bool other_air = made.air.sunlight.empty() || made.of.haze != s.haze, other_night = made.night.empty() || !(made.of.night == s.night);
+    made.of = s;
     if (!sky.tables.buffer || s.haze != sky.made.haze) {
-        sky.air_tables = air_tables(air_with_haze(s.haze));
+        if (other_air) make_air(made);
+        sky.air_tables = std::move(made.air);
         std::vector<vec4> both = sky.air_tables.sunlight;
         both.insert(both.end(), sky.air_tables.around.begin(), sky.air_tables.around.end());
         buffer_destroy(gpu, sky.tables);
         if (!buffer_create_with_data(gpu, kReadByAddress, both.data(), both.size() * sizeof(vec4), sky.tables)) return false;
     }
     if (!sky.night.buffer || !(s.night == sky.made.night)) {
-        EnvironmentData night;
-        night.size = {kDayPicture, kDayPicture};
-        night.texels = day_night_image(s.night);
-        sky.night_colours = sky_colours(night);
+        if (other_night) make_night(made);
+        sky.night_colours = made.night_colours;
         buffer_destroy(gpu, sky.night);
-        if (!buffer_create_with_data(gpu, kReadByAddress, night.texels.data(), night.texels.size() * sizeof(vec4), sky.night)) return false;
+        if (!buffer_create_with_data(gpu, kReadByAddress, made.night.data(), made.night.size() * sizeof(vec4), sky.night)) return false;
     }
     sky.made = s;
     sky.progress.fresh = true;
@@ -302,7 +324,7 @@ bool day_sky_clouds(Gpu& gpu, DaySky& sky, uint32_t slot, const DaySettings& set
         sky.seen = {};
         return false;
     }
-    if (!sky.clouds.layout && !clouds_create(gpu, sky.clouds)) return false;
+    if ((!sky.clouds.layout && !clouds_create(gpu, sky.clouds)) || !clouds_noise(gpu, sky.clouds)) return false;
     if (sky.clouds.work.count > 0) log_error("the clouds' tiles of the last frame were never recorded: clouds_draw is missing");
     const float moved = glm::length(to_light - sky.lit_from);
     sky.lit_from = to_light;

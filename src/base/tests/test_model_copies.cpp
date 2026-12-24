@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <cstring>
 #include <string>
 
@@ -81,6 +82,11 @@ void check_copies(const char* name, const ModelData& one, uint32_t copies)
     CHECK(spread < 12);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     CHECK(light_list_problem(many, list).empty());
+    // What a lamp shines is worked out once for all copies. Each has to have what is its own.
+    const LightListData alone = light_list_build(one);
+    std::map<std::pair<uint32_t, uint32_t>, glm::vec3> shines;
+    for (const LightTriangle& l : alone.lights) shines[{one.instances[l.instance].primitive, l.triangle}] = l.light;
+    for (const LightTriangle& l : list.lights) CHECK((l.light == shines[{many.instances[l.instance].primitive, l.triangle}]));
     CHECK(light_regions_problem(list, regions).empty());
     std::printf("%s, %u copies: %zu objects, %zu of them resting nodes, %zu glowing triangles in %zu groups, of %.1f m, regions of %.2f m, %.0f ms\n", name, copies,
                 many.instances.size(), resting, list.lights.size(), regions.groups.size(), spread, regions.per_metre > 0 ? 1 / regions.per_metre : 0.0f, ms);

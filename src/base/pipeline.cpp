@@ -1,11 +1,13 @@
 #include "base/pipeline.h"
 
 #include "base/log.h"
+#include "base/pipeline_batch.h"
 #include "base/shader.h"
 
+#include <utility>
 #include <vector>
 
-bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
+static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
 {
     VkShaderModule module = VK_NULL_HANDLE;
     if (!shader_load(gpu, desc.shader_file, module)) return false;
@@ -125,5 +127,20 @@ bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipe
         log_error("cannot create a pipeline from '{}' (VkResult {})", desc.shader_file, static_cast<int>(result));
         return false;
     }
+    return true;
+}
+
+bool graphics_pipeline_create(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
+{
+    if (!gpu.pipelines) return make(gpu, desc, out);
+    // The description may be gone by then, and the lists it points to as well.
+    std::vector<VkFormat> formats(desc.color_formats.begin(), desc.color_formats.end());
+    std::vector<VkVertexInputAttributeDescription> attributes(desc.vertex.attributes.begin(), desc.vertex.attributes.end());
+    gpu.pipelines->add([=, &gpu, &out, formats = std::move(formats), attributes = std::move(attributes)] {
+        GraphicsPipelineDesc own = desc;
+        own.color_formats = formats;
+        own.vertex.attributes = attributes;
+        return make(gpu, own, out);
+    }, false);
     return true;
 }

@@ -18,6 +18,8 @@
 #include "base/night_sky.h"
 #include "base/presenter.h"   // kFramesInFlight
 
+#include <vector>
+
 struct DaySettings {
     float hours = 12.0f;        // sun time, 0 to 24: at 12 the sun is highest
     float latitude = 48.0f;     // degrees north
@@ -129,10 +131,18 @@ struct DaySky {
 };
 bool day_sky_create(Gpu& gpu, DaySky& out);
 void day_sky_destroy(Gpu& gpu, DaySky& sky);
+// What takes the processor a while. It needs no GPU, so another thread can make it when a program starts.
+struct DayMade {
+    DaySettings of;
+    AirTables air;
+    std::vector<glm::vec4> night;
+    SkyColours night_colours;
+};
+DayMade day_make(const DaySettings& settings);
 // Makes what depends on the haze and on the night anew if they have changed; then the GPU has to be idle:
-// day_sky_changes says so beforehand.
+// day_sky_changes says so beforehand. made: if somebody has done the work already.
 bool day_sky_changes(const DaySky& sky, const DaySettings& settings);
-bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings);
+bool day_sky_prepare(Gpu& gpu, DaySky& sky, const DaySettings& settings, DayMade made = {});
 // Before day_moment: how the clouds of this frame lie, and what is known about their cover. True: clouds are there.
 bool day_sky_clouds(Gpu& gpu, DaySky& sky, uint32_t slot, const DaySettings& settings, glm::vec3 to_light);
 // Records the passes that are due. Whoever reads `environment` in this frame comes after it.

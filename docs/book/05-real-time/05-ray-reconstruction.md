@@ -298,8 +298,9 @@ because 5000 copies of a small program were waiting for something: NVIDIA's upda
 the driver whenever a program asks NVIDIA's library anything at all, and ours asked at every start
 which extensions DLSS needs, wanted or not. Usually the updaters end at once. That night they hung, and
 we had started 500 times. Now the short list of extensions stands in our code, the library is only asked
-when DLSS is really wanted, and then it is asked whether the list is still right. That question paid off
-at once: our first list was one name short, and the program said which.
+when DLSS is really wanted, and in tests it is also asked whether the list is still right. That question paid off
+at once: our first list was one name short, and the program said which. (At first it was asked at every start with DLSS, together with
+whether this computer can do it at all. The answers took [longer than all the rest](../07-large-worlds/02-opening-quickly.md).)
 
 {{code: src/base/ngx.cpp#ngx-extensions}}
 

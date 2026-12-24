@@ -17,7 +17,7 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=1", "--size", "1920x1080")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
 if ($Scene -ne "court") {
     $folder = Join-Path $root "assets/models/night_alley"
     $model = "$folder/night_alley_walker.gltf"

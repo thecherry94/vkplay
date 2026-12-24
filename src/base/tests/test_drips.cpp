@@ -127,6 +127,31 @@ void nothing()
     expect(find({}).empty(), "nor an empty scene");
 }
 
+// Each place looks at the triangles around it, which it is told of by squares of the map. How
+// large they are must not matter: the same roofs cut into many pieces drip in the same places.
+void pieces()
+{
+    const auto town = [](int parts) {
+        ModelData data = ground();
+        const auto roof = [&](glm::vec3 o, glm::vec3 a, glm::vec3 b, float thick) {
+            a /= float(parts), b /= float(parts);
+            for (int i = 0; i < parts * parts; ++i) box(data, o + float(i % parts) * a + float(i / parts) * b, a, b, {0, thick, 0});
+        };
+        roof({-3, 2.6f, -3}, {2.4f, 0, 0}, {0, -0.25f, 1.3f}, 0.03f);
+        roof({0.3f, 3.1f, -2}, {1.1f, -0.2f, 0.4f}, {-0.3f, 0, 1.7f}, 0.05f);
+        roof({-2, 2.2f, 1}, {1.7f, 0, 0}, {0, 0.3f, 1.2f}, 0.02f);
+        return data;
+    };
+    const std::vector<Drip> whole = find(town(1)), cut = find(town(8)), wrong = find(town(1), kBreakDripsFirstSquare);
+    const auto off = [&](const std::vector<Drip>& a) {
+        double most = a.size() == cut.size() ? 0 : 1e9;
+        for (size_t i = 0; i < a.size() && most < 1e9; ++i) most = std::max(most, double(glm::distance(a[i].from, cut[i].from)));
+        return most;
+    };
+    expect(whole.size() > 30 && off(whole) < 0.002, text("three roofs drip in %zu places, whole or cut into 64 pieces: %.1f mm apart at most", whole.size(), 1000 * off(whole)));
+    expect(wrong.size() < whole.size() / 2, text("a triangle known only in its first square (440): %zu places are left", wrong.size()));
+}
+
 void nearby()
 {
     std::vector<Drip> all;
@@ -182,6 +207,7 @@ int main(int argc, char** argv)
 {
     roofs();
     nothing();
+    pieces();
     nearby();
     if (argc == 2) lane(argv[1]);
     std::printf("%s\n", g_failures == 0 ? "drips ok" : "drips WRONG");

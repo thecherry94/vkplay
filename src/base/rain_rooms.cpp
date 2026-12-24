@@ -3,9 +3,9 @@
 #include "base/share_work.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
-#include <functional>
 
 namespace {
 
@@ -50,12 +50,15 @@ struct Full {
 // cannot slip through a wall, however thin. Returns the number of marks.
 uint64_t mark(const RainMap& map, const RainTriangle& t, int axis, const std::vector<int>& first, std::vector<uint64_t>& bits)
 {
-    glm::vec3 p[3];                             // x and z in squares
-    for (int i = 0; i < 3; ++i) p[i] = {(t[i].x - map.corner.x) * map.per_metre, t[i].y, (t[i].z - map.corner.y) * map.per_metre};
     const int along = 2 - axis, rows = static_cast<int>(axis == 2 ? map.size.y : map.size.x), length = static_cast<int>(axis == 2 ? map.size.x : map.size.y);
-    const auto [least, most] = std::minmax({p[0][axis], p[1][axis], p[2][axis]});
+    const auto in_squares = [&](const glm::vec3& v, int k) { return (v[k] - (k == 0 ? map.corner.x : map.corner.y)) * map.per_metre; };
+    const auto [least, most] = std::minmax({in_squares(t[0], axis), in_squares(t[1], axis), in_squares(t[2], axis)});
+    const int first_row = std::max(static_cast<int>(std::ceil(least - 0.5f)), 0), last_row = std::min(static_cast<int>(std::floor(most - 0.5f)), rows - 1);
+    if (first_row > last_row) return 0;         // most triangles are small, and lie between two middles
+    glm::vec3 p[3];                             // x and z in squares
+    for (int i = 0; i < 3; ++i) p[i] = {in_squares(t[i], 0), t[i].y, in_squares(t[i], 2)};
     uint64_t marks = 0;
-    for (int row = std::max(static_cast<int>(std::ceil(least - 0.5f)), 0); row <= std::min(static_cast<int>(std::floor(most - 0.5f)), rows - 1); ++row) {
+    for (int row = first_row; row <= last_row; ++row) {
         const float middle = static_cast<float>(row) + 0.5f;
         glm::vec2 ends[2];                      // of the cut: place along the row, height
         int found = 0;
@@ -72,28 +75,33 @@ uint64_t mark(const RainMap& map, const RainTriangle& t, int axis, const std::ve
             const float enters = k == from ? ends[0].y : ends[0].y + slope * (static_cast<float>(k) - ends[0].x);
             const float leaves = k == to ? ends[1].y : ends[0].y + slope * (static_cast<float>(k + 1) - ends[0].x);
             const size_t square = axis == 2 ? static_cast<size_t>(row) * map.size.x + k : static_cast<size_t>(k) * map.size.x + row;
-            bits[square] |= layers(layer_of(std::min(enters, leaves)) - first[square], layer_of(std::max(enters, leaves)) - first[square] + 1);
+            const uint64_t cut = layers(layer_of(std::min(enters, leaves)) - first[square], layer_of(std::max(enters, leaves)) - first[square] + 1);
+            // Others may be marking the same square. Most of the time all of it is marked already.
+            std::atomic_ref<uint64_t> shared(bits[square]);
+            if ((cut & ~shared.load(std::memory_order_relaxed)) != 0) shared.fetch_or(cut, std::memory_order_relaxed);
         }
     }
     return marks;
 }
 // book-end: full
 
-bool find_full(const RainMap& map, const std::vector<float>& lowest, const std::vector<RainTriangle>& triangles, Full& full)
+bool find_full(const RainMap& map, const std::vector<float>& lowest, const RainTriangles& triangles, Full& full)
 {
     // Beside the ground, where only the edge of something reaches in, the deepest place of all has to do.
     const float deepest = *std::ranges::min_element(lowest);
     full.first.resize(lowest.size());
     std::ranges::transform(lowest, full.first.begin(), [&](float height) { return layer_of(height < kNothingBelow ? height : deepest); });
-    std::vector<uint64_t> cut_along[2];         // columns, rows
-    uint64_t marks[2] = {};
-    share_work(2, 2, [&](uint32_t i) {
-        cut_along[i].resize(lowest.size());
-        for (const RainTriangle& t : triangles) marks[i] += marks[i] < kMostCuts ? mark(map, t, static_cast<int>(2 * i), full.first, cut_along[i]) : 0;
+    full.bits.resize(lowest.size());
+    std::atomic<uint64_t> cuts[2] = {};         // along columns, along rows
+    share_work(triangles.objects(), work_threads(), [&](uint32_t object) {
+        const uint64_t before[2] = {cuts[0], cuts[1]};
+        uint64_t own[2] = {before[0], before[1]};
+        triangles.of(object, [&](const RainTriangle& t) {
+            for (int i = 0; i < 2; ++i) own[i] += own[i] < kMostCuts ? mark(map, t, 2 * i, full.first, full.bits) : 0;
+        });
+        for (int i = 0; i < 2; ++i) cuts[i] += own[i] - before[i];
     });
-    full.bits = std::move(cut_along[0]);
-    std::ranges::transform(full.bits, cut_along[1], full.bits.begin(), std::bit_or());
-    return marks[0] < kMostCuts && marks[1] < kMostCuts;
+    return cuts[0] < kMostCuts && cuts[1] < kMostCuts;
 }
 
 // ---- Ways out --------------------------------------------------------------------
@@ -245,7 +253,7 @@ Found look_around(RainMap& map, const Full& full, glm::ivec2 at, const std::vect
 
 }   // namespace
 
-bool rain_find_rooms(RainMap& map, const std::vector<float>& lowest, const std::vector<RainTriangle>& triangles)
+bool rain_find_rooms(RainMap& map, const std::vector<float>& lowest, const RainTriangles& triangles)
 {
     Full full;
     if (!find_full(map, lowest, triangles, full)) return false;

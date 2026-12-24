@@ -56,7 +56,9 @@ typealias Frame = ConstantBuffer<RealtimeFrame, ScalarDataLayout>;
 [[vk::binding(28, 1)]] ConstantBuffer<PaneSheets> sheets;           // likewise: PaneSheets in base/panes.h
 
 static const uint MAX_REALTIME_BOUNCES = 16;     // kMaxRealtimeBounces in realtime_paths.h
-static const uint LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
+static const int LATE_ROULETTE = 4;            // paths may be ended by chance from this surface on: only long ones, for tests
+static const uint MOST_MORE_FOR_METAL = 8;      // kMaxMoreForMetal in realtime_paths.h
+static const float MOSTLY_METAL = 0.5;
 static const float LONGER_LIFE = 2;             // how many times as likely as its share of light a path lives on
 static const float SKY_DISTANCE = 60000;        // kSkyDistance in realtime_paths.h
 
@@ -278,11 +280,11 @@ void add_lamp(Frame f, Surface s, float3 position, float3 geometric_normal, floa
 // The light that arrives at the visible surface from `direction`, along one
 // random path. `found`: the probability with which the direction was chosen.
 // distance: to the first thing met, SKY_DISTANCE if there is none, 0 if that
-// is not known. behind: surfaces the path has touched already.
-float3 arriving_light(Frame f, float3 origin, float3 direction, float found, uint behind, inout Random random,
+// is not known. behind: surfaces the path has touched already. from_metal: the last of them is metal.
+float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int behind, bool from_metal, inout Random random,
                       out float distance_to_hit, inout uint gave_up)
 {
-    const uint bounces = clamp(f->paths.options.x, 1, MAX_REALTIME_BOUNCES);
+    const int bounces = clamp(f->paths.options.x, 1, MAX_REALTIME_BOUNCES);
     const SceneRef scene = f->paths.scene;
     const float sky_strength = f->paths.sun_light.w;
     float3 light = 0, through = 1;
@@ -291,7 +293,14 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, uin
     bool sky_ray_too = f->options.y > 0;    // from the surface the path leaves, a ray was sent to the sky as well
     LightListRef lamps = lamps_for(f, true);        // that surface has chosen among these
 
-    for (uint i = behind; i <= bounces; ++i) {   // i surfaces lie behind it, the visible one included
+    // book-begin: metal
+    // i surfaces lie behind it, the visible one included. Metal mirrors nearly all light, so from
+    // metal to metal it goes back and forth many times, and such paths may touch more surfaces than others.
+    // They begin to count lower: a limit of its own each path would have to remember
+    // at every ray. Whether they are such is known at the first thing they meet.
+    const int more = from_metal ? int(min(f->paths.options.w, MOST_MORE_FOR_METAL)) : 0;
+    for (int i = behind - more; i <= bounces; ++i) {
+    // book-end: metal
         bool too_many;
         const Hit hit = trace_closest_checked(scene_world, scene, origin, direction, 0, 1e9, too_many);
         gave_up += too_many ? 1 : 0;
@@ -303,7 +312,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, uin
             through *= panes.tints;
         }
         if (!hit.found && !too_many) {
-            if (i == behind) distance_to_hit = SKY_DISTANCE;
+            if (distance_to_hit == 0) distance_to_hit = SKY_DISTANCE;       // the first thing met is none
             float weight = 1;
             if (sky_ray_too && f->paths.options.z != kSkyTwice) weight = mis_weight(found, environment_pdf(f->paths.environment, direction));
             if (sky_strength > 0) light += through * environment_light(f->paths.environment, direction) * (sky_strength * weight);
@@ -318,7 +327,10 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, uin
             p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetOnAverage : kDry);
         }
         if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, false);
-        if (i == behind) distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
+        if (distance_to_hit == 0) {     // the first
+            distance_to_hit = min(distance(p.position, origin), SKY_DISTANCE);
+            if (p.surface.metallic <= MOSTLY_METAL) i = max(i, behind);     // never back, so that the loop ends whatever a distance is
+        }
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission * lamp_through;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
@@ -352,7 +364,7 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, uin
         // carry theirs as well. With a chance equal to its share of light a
         // path is worth 1 or nothing, which swims behind a filter. Twice the
         // share takes most of that back and keeps half of the saved rays.
-        if (i + 1 >= (has(f, kEarlyRoulette) ? 2 : LATE_ROULETTE)) {
+        if (has(f, kEarlyRoulette) || i + 1 >= LATE_ROULETTE) {
             const float survive = min(LONGER_LIFE * max(through.x, max(through.y, through.z)), 1);
             if (!(random_next(random) < survive)) break;
             if (f->paths.options.z != kEndedUnpaid) through /= survive;
@@ -468,7 +480,7 @@ void trace_pixel(uint3 id)
         diffuse = brdf_diffuse(s, v, b.direction) + brdf_multiple(s, v, b.direction);
         specular = brdf_specular(s, v, b.direction);
         const float times = dot(s.n, b.direction) / b.pdf;
-        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, random, distance_to_hit, gave_up)) * times;
+        const float3 light = limited(f, arriving_light(f, origin, b.direction, b.pdf, 1, s.metallic > MOSTLY_METAL, random, distance_to_hit, gave_up)) * times;
         diffuse *= light;
         specular *= light;
     }
@@ -613,7 +625,7 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     const BrdfSample b = brdf_sample(p.surface, back, u);
     if (lit && b.pdf > 0 && dot(p.geometric_normal, b.direction) > 0 && (mirror.further >= 1 || random_next(random) < mirror.further)) {
         float unused;
-        light = b.weight * limited(f, arriving_light(f, leaving, b.direction, b.pdf, 2, random, unused, gave_up));
+        light = b.weight * limited(f, arriving_light(f, leaving, b.direction, b.pdf, 2, p.surface.metallic > MOSTLY_METAL, random, unused, gave_up));
         if (mirror.further < 1) light /= mirror.further;
     }
     Lights lights = no_light_yet(has(f, kOneVisibleRay));

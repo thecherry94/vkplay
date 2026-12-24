@@ -5,6 +5,7 @@
 #include "base/share_work.h"
 #include "base/texture_bake.h"
 #include "base/texture_cache.h"
+#include "base/texture_finisher.h"
 #include "base/upload_plan.h"
 #include "base/model_data.h"
 
@@ -271,6 +272,41 @@ void model_through_cache(const std::filesystem::path& scratch)
     for (size_t i = 0; i < third.textures.size(); ++i) CHECK(same(third.textures[i].baked, first.textures[i].baked));
 }
 
+// Somebody waits: the model comes with its textures as they are, and they are compressed behind it.
+// In the cache lies the same as if nobody had been in a hurry.
+void compressed_later(const std::filesystem::path& scratch)
+{
+    const std::filesystem::path file = std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "showcase" / "showcase.gltf";
+    PictureSettings settings = {.bake = true, .cache = scratch / "patient_cache"};
+    ModelData patient, quick, after;
+    CHECK(model_load(file, patient, settings) && patient.uncompressed.empty());
+    settings.cache = scratch / "quick_cache";
+    settings.impatient = true;
+    std::filesystem::remove_all(settings.cache);
+    std::filesystem::create_directories(settings.cache);
+    CHECK(model_load(file, quick, settings) && quick.textures.size() == patient.textures.size());
+    size_t compressed = 0;
+    for (const TextureData& t : patient.textures) compressed += t.baked.format != TextureFormat::Rgba8;
+    CHECK(compressed > 10 && quick.uncompressed.size() == compressed);
+    std::vector<TextureFinisher::Texture> work;
+    for (const UncompressedTexture& t : quick.uncompressed) {
+        const TextureImage& plain = quick.textures[t.number].baked;
+        CHECK(plain.format == TextureFormat::Rgba8 && t.format == patient.textures[t.number].baked.format && texture_image_problem(plain).empty());
+        work.push_back({plain, t.format, t.key});
+    }
+    {
+        TextureFinisher none;       // whoever closes at once waits for nothing, and leaves nothing half done
+        none.start(work, settings.cache);
+    }
+    for (const auto& entry : std::filesystem::directory_iterator(settings.cache)) CHECK(entry.path().extension() == ".ktx2");
+    TextureFinisher finisher;
+    finisher.start(work, settings.cache);
+    finisher.wait();
+    CHECK(finisher.finished() == compressed);
+    CHECK(model_load(file, after, settings) && after.uncompressed.empty());
+    for (size_t i = 0; i < after.textures.size(); ++i) CHECK(same(after.textures[i].baked, patient.textures[i].baked));
+}
+
 // Every piece once, and an exception reaches the caller.
 void shared_work()
 {
@@ -360,6 +396,7 @@ int main(int argc, char** argv)
     compression();
     damaged_files(argv[1]);
     model_through_cache(argv[1]);
+    compressed_later(argv[1]);
     shared_work();
     uploads();
     if (g_failures == 0) std::printf("all texture tests passed\n");

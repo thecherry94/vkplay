@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <utility>
 
 namespace {
 
@@ -186,30 +187,35 @@ bool clouds_create(Gpu& gpu, Clouds& out)
     for (GpuBuffer& frame : out.frames) {
         if (!buffer_create(gpu, 2 * sizeof(CloudFrame), kReadByAddress, true, frame)) return false;
     }
-    VkPipeline make_lumps = VK_NULL_HANDLE, make_wisps = VK_NULL_HANDLE;
-    const bool ok = sampler_create(gpu, out.sampler) && noise_create(gpu, kLumps, out.lumps) && noise_create(gpu, kWisps, out.wisps) &&
-                    compute_pipeline_create(gpu, "clouds.spv", "cs_clouds", out.layout, out.march) &&
-                    compute_pipeline_create(gpu, "clouds.spv", "cs_lumps", out.layout, make_lumps) &&
-                    compute_pipeline_create(gpu, "clouds.spv", "cs_wisps", out.layout, make_wisps) &&
-                    gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-                        const auto make = [&](const GpuImage& image, VkPipeline pipeline, uint32_t side) {
-                            image_to_general(cmd, image);
-                            bind(cmd, out, &image);
-                            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-                            vkCmdDispatch(cmd, side / 4, side / 4, side / 4);
-                        };
-                        make(out.lumps, make_lumps, kLumps);
-                        make(out.wisps, make_wisps, kWisps);
-                        compute_barrier(cmd);
-                    });
-    vkDestroyPipeline(gpu.device, make_lumps, nullptr);
-    vkDestroyPipeline(gpu.device, make_wisps, nullptr);
+    return sampler_create(gpu, out.sampler) && noise_create(gpu, kLumps, out.lumps) && noise_create(gpu, kWisps, out.wisps) &&
+           compute_pipeline_create(gpu, "clouds.spv", "cs_clouds", out.layout, out.march) &&
+           compute_pipeline_create(gpu, "clouds.spv", "cs_lumps", out.layout, out.make_lumps) &&
+           compute_pipeline_create(gpu, "clouds.spv", "cs_wisps", out.layout, out.make_wisps);
+}
+
+bool clouds_noise(Gpu& gpu, Clouds& c)
+{
+    if (!c.make_lumps || !c.make_wisps) return c.march != VK_NULL_HANDLE;      // it is there already
+    const bool ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+        const auto make = [&](const GpuImage& image, VkPipeline pipeline, uint32_t side) {
+            image_to_general(cmd, image);
+            bind(cmd, c, &image);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+            vkCmdDispatch(cmd, side / 4, side / 4, side / 4);
+        };
+        make(c.lumps, c.make_lumps, kLumps);
+        make(c.wisps, c.make_wisps, kWisps);
+        compute_barrier(cmd);
+    });
+    for (VkPipeline* pipeline : {&c.make_lumps, &c.make_wisps}) vkDestroyPipeline(gpu.device, std::exchange(*pipeline, VK_NULL_HANDLE), nullptr);
     return ok;
 }
 
 void clouds_destroy(Gpu& gpu, Clouds& c)
 {
-    if (c.march) vkDestroyPipeline(gpu.device, c.march, nullptr);
+    for (VkPipeline pipeline : {c.march, c.make_lumps, c.make_wisps}) {
+        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
     if (c.layout) vkDestroyPipelineLayout(gpu.device, c.layout, nullptr);
     if (c.set_layout) vkDestroyDescriptorSetLayout(gpu.device, c.set_layout, nullptr);
     if (c.sampler) vkDestroySampler(gpu.device, c.sampler, nullptr);

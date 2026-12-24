@@ -65,10 +65,9 @@ std::string fast_text(uint32_t features)
     return text.empty() ? "off" : text;
 }
 
-void fast_triangles_create(Gpu& gpu, const ModelData& data, ShareTriangles share, FastTriangles& out)
+void fast_triangles_create(Gpu& gpu, const CompactTriangles& compact, FastTriangles& out)
 {
-    CompactTriangles compact;
-    if (!compact_triangles(data, compact, share) || compact.triangles.empty()) return;
+    if (compact.triangles.empty()) return;
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const VkDeviceSize bytes = compact.triangles.size() * sizeof(CompactTriangle);
     if (!buffer_create_with_data(gpu, usage, compact.triangles.data(), bytes, out.triangles) ||
