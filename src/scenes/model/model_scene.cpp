@@ -708,7 +708,12 @@ void ModelScene::rain_on_panes(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
-    if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
+    ModelData all_sides;            // a deliberate mistake: rays meet the backs of things that have one side only
+    if (break_ == 517) {
+        all_sides = *data_;
+        for (MaterialData& m : all_sides.materials) m.double_sided = true;
+    }
+    if (!accel_build(gpu, break_ == 517 ? all_sides : *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
     loading_.lap("structures");
     const LightListData lamps = light_list_create(gpu, lamps_made_.get(), lights_);
     flame_lamps_ = lamps.unseen;

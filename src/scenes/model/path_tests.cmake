@@ -122,6 +122,18 @@ path_picture(break_24 PATH_ROOM gpu 320x180 ${direct} break=24)
 path_judge(path_gpu_break_24_is_caught WRONG raster gpu:break_24 gpu:raster_room --allowed 0.3)
 path_picture(break_26 PATH_NEAR gpu 320x180 ${direct} break=26)
 path_judge(path_gpu_break_26_is_caught WRONG raster gpu:break_26 gpu:raster_near --allowed 0.01)
+# From behind, with the sun on that side: what has one side only is not there, for rays as for the rasterizer.
+# 517: the acceleration structures take everything for two-sided.
+set(PATH_BEHIND "test_scene;0,1.5,-7,180,0")
+set(behind bounces=1 sky=0 lights=0 exposure=-1 samples=1 sun_azimuth=-132.5)
+path_picture(direct_behind PATH_BEHIND gpu 320x180 ${behind})
+path_file(file gpu raster_behind)
+vkplay_run_test(path_gpu_raster_behind CODE 0 ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/test_scene.gltf --validate --camera 0,1.5,-7,180,0
+    --size 320x180 --set tonemapper=2 --set sky=0 --set exposure=-1 --set sun_azimuth=-132.5 --screenshot ${file})
+set_tests_properties(path_gpu_raster_behind PROPERTIES FIXTURES_SETUP path_gpu_raster_behind)
+path_picture(break_517 PATH_BEHIND gpu 320x180 ${behind} break=517)
+path_judge(path_gpu_direct_behind_as_raster ok raster gpu:direct_behind gpu:raster_behind --allowed 0.3)
+path_judge(path_gpu_break_517_is_caught WRONG raster gpu:break_517 gpu:raster_behind --allowed 0.3)
 # book-end: tests
 
 # The same seed gives the same picture, bit for bit.
