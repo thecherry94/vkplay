@@ -475,7 +475,9 @@ void check_fire_in_a_town()
         CHECK(std::abs(told / drawn - 1) < 1e-3);
     }
     CHECK(chance_at(list, r, fire, 0) > 20 * chance(list.lights[0]));
-    CHECK(chance_at(list, r, fire, beside) > 3 * chance_at(list, r, fire, far_away));
+    // A fifth of the choice is the same everywhere (kEverywhere). Of the rest a lamp close by gets far more than one that is 180 m away.
+    const auto by_place = [&](uint32_t light) { return chance_at(list, r, fire, light) - 0.2 * chance(list.lights[light]); };
+    CHECK(by_place(beside) > 5 * by_place(far_away));
 }
 
 int main(int argc, char** argv)
