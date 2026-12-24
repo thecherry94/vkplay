@@ -67,7 +67,7 @@ boxes](../03-first-rays/01-acceleration-structures.md). If the vertices move, th
 no longer fit. The tree can be **refitted**: it stays as it is, and only its boxes are stretched around the
 triangles again. That is much quicker than building it. But the tree was made for another pose. The arm that
 hung beside the body is now stretched out, and a box that once held both is mostly empty. Rays have to look
-into it all the same. So each tree is **built anew** after 30 refits, half a second: the oldest first,
+into it all the same. So each tree is **built anew** after 120 refits, two seconds: the oldest first,
 and never more than 25 000 triangles in one frame, or one mesh if it alone is larger.
 
 Figures of 4900 triangles each, on the RTX 2000 Ada, in ms (`cmake -DSKINS=1 -P
@@ -84,7 +84,8 @@ So a figure costs about a tenth of a millisecond, and fifty less than half of on
 30 refits costs nothing that shows in the median. Structures that were never built anew were not slower
 to trace either. But that says little: these figures are simple columns that bend by 60° at most, and
 200 frames are not even one full swing. A figure that ends far from its first pose would lose more, and
-for it the builds are there. With 50 figures "every frame" is
+for it the builds are there. For a long time it was every 30 refits. Then [people](06-a-street-full-of-people.md) came, who
+have nearly twice as many triangles each, and they were traced as quickly with 120. With 50 figures "every frame" is
 only five of them per frame, because of the 25 000 triangles.
 
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest

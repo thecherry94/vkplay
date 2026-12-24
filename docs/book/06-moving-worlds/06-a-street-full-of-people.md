@@ -12,7 +12,7 @@ And a film shows them for twenty seconds, at a few metres. Nobody will look for 
 
     scripts/dev.sh people                                (or: cmake -P scripts/fetch-people.cmake)
     vkplay --model assets/models/town/town.gltf --set people=1 --flight assets/models/town/walk.txt
-        --frames 420 --screenshot out/people.png         (and the settings of scripts/show.sh town)
+        --frames 480 --screenshot out/people.png         (and the settings of scripts/show.sh town)
 
 (The people are from Microsoft's Rocketbox library, MIT licence. The cat is ours.)
 
@@ -170,8 +170,9 @@ calculation has no answer: from one pose to the next the shin turned by 180 degr
 
 **A scar.** In the first film an umbrella's rib ran across the face of the man who held it. The library's hands hold an umbrella before the chest, and ours was too short for that. Its stick is now 21 cm longer.
 
-**An even load is not a lighter one.** Every [tree](03-skins.md) is built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
-one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back.
+**An even load is not a lighter one.** Every [tree](03-skins.md) was built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
+one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back, and now build
+every tree after 120 refits. That saves a tenth of a millisecond, and the rays are as quick as before (2.12 ms against 2.11).
 
 **Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.
 
