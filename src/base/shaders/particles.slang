@@ -3,7 +3,7 @@
 //   cs_sparks            follows every spark to where it is now (sparks.slang)
 //   vs_sparks fs_sparks  a line for each, as long as it flies while the picture is taken
 //   vs_flames fs_flames  a rectangle for each fire, in which every pixel looks through the flames (flames.slang);
-//                        fs_flames_shared: four pixels together
+//                        fs_flames_shared: four pixels together, only in flames_shared.slang
 //
 // Both are drawn a second time below level water, upside down, and seen only in the water: a
 // mirror shows what one would see if the world went on behind it.
@@ -232,6 +232,7 @@ float3 flames_at(uint2 shown, float2 at, uint steps = STEPS, float offset = 0.5)
 [shader("fragment")]
 float4 fs_flames(FirePlace i) : SV_Target { return float4(flames_at(i.shown, i.position.xy), 0); }
 
+#ifdef FOUR_TOGETHER
 // book-begin: flames-shared
 // A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
 // of them. So each asks at only a third of the places, no two at the same ones, and all four take the mean.
@@ -244,6 +245,7 @@ float4 fs_flames_shared(FirePlace i) : SV_Target
     return float4(0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)), 0);
 }
 // book-end: flames-shared
+#endif
 
 // The same picture without a rasterizer, for tests on the processor: every pixel asks every fire and every spark.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> picture;

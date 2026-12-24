@@ -307,6 +307,10 @@ mistake now switches off both.
 there, and for the fine noise only where that can still change the answer. It is the same fire, and 0.20 ms. Then somebody walked up to the vat, as people
 do, and it was 0.69. Since four pixels share their work it is 0.28 there, and 0.09 from where it had been measured first.
 
+**A file no card may refuse.** Not every GPU lets four pixels share. We asked at the start whether this one does, and chose the shader by the answer. That was not enough. Sparks and flames
+were compiled into one file, and Vulkan wants a card to be able to do *everything* a file asks for, also what is never called. Such a card would not even have had sparks. Ours can do it, so no picture was wrong and no test
+that draws complained. One that only reads the compiled files did. The shared flames now have a file of their own.
+
 **A leaf nobody saw.** The first leaves had the green of the vine. In the shade of the court they were dark spots on dark stones. A leaf that falls has turned yellow. So have ours.
 
 ## Further reading

@@ -373,7 +373,7 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
     }
     const std::vector<uint32_t> nobody(kMostSparks * sizeof(SparkState) / 4, 0xffffffff);
     GraphicsPipelineDesc desc = {
-        .shader_file = "particles.spv",
+        .shader_file = gpu.quads_share ? "flames_shared.spv" : "particles.spv",
         .vertex_entry = "vs_flames",
         .fragment_entry = gpu.quads_share ? "fs_flames_shared" : "fs_flames",
         .color_format = picture,
@@ -382,6 +382,7 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
         .layout = out.layout,
     };
     if (!graphics_pipeline_create(gpu, desc, out.flames)) return false;
+    desc.shader_file = "particles.spv";
     desc.vertex_entry = "vs_sparks";
     desc.fragment_entry = "fs_sparks";
     return graphics_pipeline_create(gpu, desc, out.sparks) && compute_pipeline_create(gpu, "particles.spv", "cs_sparks", out.layout, out.follow) &&
