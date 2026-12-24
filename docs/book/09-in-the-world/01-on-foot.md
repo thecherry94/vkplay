@@ -44,13 +44,13 @@ it is the same ramp at 30 and at 240 frames a second.
 **What counts as ground?** The rays that fall are read from the feet to the outside, in each of 32 directions. A place that is at most 35 centimetres higher than the feet or the place before is ground. If it is higher, it is a wall. If it is lower by more
 than 40, it is a hole, and what lies beyond the hole may be ground again. So one steps over a gap of a hand's breadth without noticing it, and a flight of stairs is ground all the way up, although its upper end is far above one's head.
 
-Slope and height of the average come from the same sum: a plane of least squares through all these places, the close ones counting more. The slope says how much slower he gets uphill. In front of a kerb that is a hesitation of a few per cent, for a third of a second. It is hardly seen, and it helps to believe in the kerb.
+Slope and height of the average come from the same sum: a plane of least squares through all these places, the close ones counting more. The slope says how much slower he gets uphill. On a kerb he goes 1.3 metres a second instead of 1.6, for a moment. One hardly sees it, and it helps to believe in the kerb.
 
 **Walls.** The body is a post, 30 centimetres around its middle. The camera's [near plane](../01-interactive-core/02-projection-reversed-z.md) lies 10 centimetres before the eye, but its corners are 15.5 away on a wide screen. So a wall never gets
 into the picture's corner, and half of the distance is left for what is not known exactly.
 
 Each hit is a point. If the next ray to the side has met the same flat surface, there is wall between the two points as well. After each small step the walker looks for the piece of wall that he is deepest in, and is moved out of it, square to the wall. Then he looks
-again, up to six times. Of his speed he keeps what does not go against the wall. That is all there is to sliding: whoever walks against a wall at an angle of 40 degrees goes along it with 64 % of his speed.
+again, up to six times. Of his speed he keeps what does not go against the wall. That is all there is to sliding: whoever walks towards a wall, but 40 degrees to one side, goes along it with 64 % of his speed.
 
 The *deepest* first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
 
@@ -89,7 +89,9 @@ What he is, and what he asks:
 
 What he makes of the answers:
 
-{{code: src/base/walker.cpp#learn}}
+{{code: src/base/walker.cpp#learn-ground}}
+
+{{code: src/base/walker.cpp#learn-walls}}
 
 The ramp:
 
@@ -99,9 +101,13 @@ Walls push:
 
 {{code: src/base/walker.cpp#walls}}
 
-One step:
+A frame is one step, or several small ones:
 
 {{code: src/base/walker.cpp#step}}
+
+{{code: src/base/walker.cpp#sideways}}
+
+{{code: src/base/walker.cpp#up-and-down}}
 
 The card answers:
 
@@ -125,7 +131,7 @@ Each is walked at 30, 60, 144 and 240 frames a second, with answers that are two
 | up 12 stairs | 0.7 |
 | along a wall, running, 32 m | 0.1 |
 | round the edge of a wall | 1.8 |
-| with a jump onto a table | 4.8 |
+| with a jump onto a table of 80 cm | 4.8 |
 
 **Walks that nobody planned.** `check_walk` sends five walkers through a scene, on the processor, always to somewhere else, by chance but with the same chance each time. They run, jump and kneel when they do not get on. After every fourth frame it asks with rays of its own: is anything closer to the eyes than the corners of the near plane? Was there anything
 between here and the last place? Is there ground above the feet? Is he still where he was three minutes ago?
@@ -158,10 +164,10 @@ TODO-HOURS
 **The wall that somebody hid.** At first a ray gave one answer, the nearest thing. A test lets somebody walk into the walker, who has his back to a wall, and he was pushed right into it, for one centimetre after the other. When the two bodies overlap, every ray ends at the inside of the *other* body. The wall behind it is
 not seen any more, and what is not seen does not push. Hence the two answers.
 
-**Up through the awning.** After three hours of walks on the processor somebody stood on a crate, went up a last hand's breadth, and in four frames was on top of the awning above him. The ray that falls in the middle started at the height of his head, which was now *above* the cloth. It fell onto the awning, and that was the
+**Up through the awning.** In the first hour of walks through the town somebody stood on sacks before a shop, went up a last hand's breadth, and in a tenth of a second was on top of the awning above him. The ray that falls in the middle started at the height of his head, which was now *above* the cloth. It fell onto the awning, and that was the
 ground: 1.70 metres higher. All other rays were checked for such steps. This one was not, because it had seemed too simple to go wrong.
 
-**One jump and never again.** A walker had jumped onto the counter of a bar and from there into the gap behind it, which was narrower than he. Both walls pushed, the rule said *not where it gets worse*, and everywhere it got a little worse. Now a move is allowed if it does not get worse than it is *already*. Another sat under a shelf, where he
+**One jump and never again.** A walker had jumped onto a counter in a shop and from there into the gap behind it, which was narrower than he. Both walls pushed, the rule said *not where it gets worse*, and everywhere it got a little worse. Now a move is allowed if it does not get worse than it is *already*. Another sat under a shelf, where he
 had arrived in the middle of a jump, and could not leave because standing he was too tall. That one gave us the key for kneeling.
 
 **A rubber band.** Half way up the iron stairs of the lane somebody stood still, although nothing touched him. Every other frame he went two centimetres forward and was thrown back. A ray from above had found something at a distance of 30 centimetres, just as much as he needs. But it only knows that the thing begins somewhere *before* that place. Taken at its word it pushed him back to where he had
