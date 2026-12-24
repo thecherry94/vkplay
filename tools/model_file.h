@@ -112,7 +112,21 @@ struct ModelFile {
     // Only the last file, into a folder of its own. What it shares with the others stays in `shared`, a way there from `dir` that ends with a slash.
     bool write_last(const std::filesystem::path& dir, const std::string& shared, const std::string& name, const std::string& generator) const;
 
+    // Goes on where a file of ours ends. Everything in it comes first and keeps its number, so nothing of it has
+    // to be understood, only counted. Call it before anything is added; materials that are known by name already
+    // take the number they have there. `shared`: the way to its folder from that of the new file, with a slash
+    // at the end. `without`: objects of these names stay, but show nothing.
+    bool begin_with(const std::filesystem::path& gltf, const std::string& shared, const std::set<std::string>& without = {});
+    std::map<std::string, std::vector<int>> earlier_meshes;     // the numbers of its meshes, by name
+    // What began with another file: <dir>/<name>.gltf, and <name>.bin with only what is new.
+    bool write_after(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const;
+
 private:
+    // What begin_with() found that has no list of its own above.
+    struct Earlier {
+        std::string roots, nodes, buffers;
+        int node_count = 0, buffer_count = 0;
+    } earlier;
     // How far each of the lists went when a file was complete.
     struct End {
         std::string suffix;

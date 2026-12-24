@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <string_view>
 
 using glm::mat4, glm::vec2, glm::vec3;
@@ -31,7 +32,7 @@ int ModelFile::view(const void* data, size_t size, int stride)
     const size_t offset = bin.size();
     bin.resize(offset + size);
     std::memcpy(bin.data() + offset, data, size);
-    views += std::format("{}\n    {{\"buffer\": {}, \"byteOffset\": {}, \"byteLength\": {}{}}}", view_count ? "," : "", bins.size() - 1, offset, size,
+    views += std::format("{}\n    {{\"buffer\": {}, \"byteOffset\": {}, \"byteLength\": {}{}}}", view_count ? "," : "", earlier.buffer_count + static_cast<int>(bins.size()) - 1, offset, size,
                          stride ? std::format(", \"byteStride\": {}", stride) : "");
     return view_count++;
 }
@@ -348,4 +349,128 @@ bool ModelFile::write_last(const std::filesystem::path& dir, const std::string& 
     all.push_back(end());
     const std::string text = json(name, generator, all.size() - 1, all, shared), file = name + all.back().suffix;
     return write_file(dir / (file + ".gltf"), text.data(), text.size()) && write_file(dir / (file + ".bin"), bins.back().data(), bins.back().size());
+}
+
+// ---- A file that goes on where another one ends ---------------------------------
+
+namespace {
+
+// Where the bracket at `open` is closed, for text that a program of ours has written. Brackets in names do not count.
+size_t closing(const std::string& text, size_t open)
+{
+    int depth = 0;
+    bool in_name = false;
+    for (size_t i = open; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '"') in_name = !in_name;
+        if (in_name) continue;
+        if (c == '[' || c == '{') ++depth;
+        if ((c == ']' || c == '}') && --depth == 0) return i;
+    }
+    return std::string::npos;
+}
+
+// What is between the brackets of the list `name` at the top of the file.
+std::string list_of(const std::string& text, const std::string& name)
+{
+    const size_t at = text.find("\n  \"" + name + "\": [");
+    if (at == std::string::npos) return "";
+    const size_t open = text.find('[', at), close = closing(text, open);
+    if (close == std::string::npos) return "";
+    std::string inside = text.substr(open + 1, close - open - 1);
+    while (!inside.empty() && (inside.back() == ' ' || inside.back() == '\n')) inside.pop_back();
+    return inside;
+}
+
+// Calls each(entry) for every {...} of such a list.
+template <typename Each>
+int for_each_entry(const std::string& list, const Each& each)
+{
+    int count = 0;
+    for (size_t at = list.find('{'); at != std::string::npos; at = list.find('{', at)) {
+        const size_t end = closing(list, at);
+        if (end == std::string::npos) break;
+        each(list.substr(at, end - at + 1), count++);
+        at = end;
+    }
+    return count;
+}
+
+std::string word_after(const std::string& entry, const std::string& key)
+{
+    const size_t at = entry.find("\"" + key + "\": \"");
+    if (at == std::string::npos) return "";
+    const size_t from = at + key.size() + 5;
+    return entry.substr(from, entry.find('"', from) - from);
+}
+
+}   // namespace
+
+// book-begin: begin-with
+bool ModelFile::begin_with(const std::filesystem::path& gltf, const std::string& shared, const std::set<std::string>& without)
+{
+    std::ifstream in(gltf, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.find("\"generator\": \"vkplay tools/") == std::string::npos) {
+        std::printf("not a file of ours: %s\n", gltf.string().c_str());
+        return false;
+    }
+    const auto nothing = [](const std::string&, int) {};
+    views = list_of(text, "bufferViews"), view_count = for_each_entry(views, nothing);
+    accessors = list_of(text, "accessors"), accessor_count = for_each_entry(accessors, nothing);
+    meshes = list_of(text, "meshes"), mesh_count = for_each_entry(meshes, [&](const std::string& entry, int number) { earlier_meshes[word_after(entry, "name")].push_back(number); });
+    skins = list_of(text, "skins"), skin_count = for_each_entry(skins, nothing);
+    animations = list_of(text, "animations"), animation_count = for_each_entry(animations, nothing);
+    textures = list_of(text, "textures"), for_each_entry(textures, nothing);
+    mesh_triangles.assign(static_cast<size_t>(mesh_count), 0);
+
+    material_index.clear(), image_index.clear();
+    materials = list_of(text, "materials");
+    material_count = for_each_entry(materials, [&](const std::string& entry, int number) { material_index[word_after(entry, "name")] = number; });
+    // Pictures and .bin files stay where they are.
+    images.clear();
+    image_count = for_each_entry(list_of(text, "images"), [&](const std::string& entry, int number) {
+        const std::string uri = word_after(entry, "uri");
+        images += std::format("{}\n    {{\"uri\": \"{}{}\"}}", number ? "," : "", shared, uri);
+        image_index[uri.substr(uri.rfind('/') + 1)] = number;
+    });
+    earlier = {};
+    earlier.buffer_count = for_each_entry(list_of(text, "buffers"), [&](std::string entry, int number) {
+        entry.insert(entry.find("\"uri\": \"") + 8, shared);
+        earlier.buffers += (number ? ", " : "") + entry;
+    });
+    earlier.node_count = for_each_entry(list_of(text, "nodes"), [&](std::string entry, int number) {
+        if (without.contains(word_after(entry, "name"))) {
+            const size_t mesh_at = entry.find(", \"mesh\": "), end = entry.find_first_of(",}", mesh_at + 2);
+            if (mesh_at != std::string::npos) entry.erase(mesh_at, end - mesh_at);
+        }
+        earlier.nodes += std::format("{}\n    {}", number ? "," : "", entry);
+    });
+    const std::string roots = "\"scenes\": [{\"nodes\": [";
+    const size_t from = text.find(roots) + roots.size();
+    earlier.roots = text.substr(from, text.find(']', from) - from);
+    has_panes = text.find("KHR_materials_transmission") != std::string::npos;
+    return material_count > 0 && image_count > 0 && earlier.buffer_count > 0 && earlier.node_count > 0;
+}
+// book-end: begin-with
+
+bool ModelFile::write_after(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const
+{
+    std::string roots = earlier.roots, list = earlier.nodes;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        roots += std::format(", {}", earlier.node_count + static_cast<int>(i));
+        list += std::format(",\n    {{{}}}", nodes[i].still);
+    }
+    const std::string buffers = std::format("{}, {{\"uri\": \"{}.bin\", \"byteLength\": {}}}", earlier.buffers, name, bins[0].size());
+    const auto optional = [](const char* what, const std::string& text) { return text.empty() ? "" : std::format("  \"{}\": [{}\n  ],\n", what, text); };
+    const std::string text = std::format(
+        "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
+        "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\", \"KHR_mesh_quantization\"{}],\n  \"extensionsRequired\": [\"KHR_mesh_quantization\"],\n  \"scene\": 0,\n  \"scenes\": [{{\"nodes\": [{}]}}],\n"
+        "{}{}  \"nodes\": [{}\n  ],\n  \"materials\": [{}\n  ],\n"
+        "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
+        "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
+        "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
+        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations), optional("skins", skins), list, materials, images,
+        textures, meshes, accessors, views, buffers);
+    return write_file(dir / (name + ".gltf"), text.data(), text.size()) && write_file(dir / (name + ".bin"), bins[0].data(), bins[0].size());
 }
