@@ -167,6 +167,11 @@ target_link_libraries(test_skin PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_skin shaders/skin.slang cs_skin)
 add_test(NAME skin COMMAND test_skin ${TEST_OUT}/runs/skin)
 
+add_executable(test_people tests/test_people.cpp)
+target_link_libraries(test_people PRIVATE vkplay_base)
+add_test(NAME people COMMAND test_people)
+set_tests_properties(people PROPERTIES TIMEOUT 120)
+
 add_executable(test_panes tests/test_panes.cpp)
 target_link_libraries(test_panes PRIVATE vkplay_base)
 add_test(NAME panes COMMAND test_panes)

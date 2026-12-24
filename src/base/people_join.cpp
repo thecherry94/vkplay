@@ -143,7 +143,7 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
             a.names.push_back(people->moves.names[s.first + j]);
         }
         SkinData own = skin;
-        for (uint32_t& joint : own.joints) joint = first_node[which] + joint - s.first + person.first_node;
+        for (uint32_t& joint : own.joints) joint = first_node[which] + joint - s.first + (mistake == kBreakOneForAll && !people->persons.empty() ? people->persons[0].first_node : person.first_node);
         const auto skin_number = static_cast<uint32_t>(data.skins.size());
         data.skins.push_back(std::move(own));
         people->persons.push_back(std::move(person));

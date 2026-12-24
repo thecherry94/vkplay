@@ -520,6 +520,9 @@ struct Planner {
                 turn += turned(yaw_towards(first - hips_at.at) - (hips_at.yaw - stride->begin.yaw));
             }
             points.push_back(hips_at.at);
+            const float left = glm::distance(first * vec3(1, 0, 1), hips_at.at * vec3(1, 0, 1)), wrong = std::abs(turned(yaw_towards(first - hips_at.at) - (hips_at.yaw - stride->begin.yaw)));
+            if (left < 0.3f * line.tall || wrong > 0.1f) problem = std::format("the first point of a way, {:.2f} {:.2f}, is too close: turning towards it already takes some steps", first.x, first.z);
+            if (!problem.empty()) return;
         } else {
             all.push_back(start);
             points.push_back(hips_at.at);
@@ -729,14 +732,14 @@ std::string Planner::plan()
         if (problem.empty()) along(line.round, true, {}, stride, nullptr);
     } else {
         vec3 miss(0);
-        for (int i = 0; i < 12 && problem.empty(); ++i) {
+        for (int i = 0; i < 24 && problem.empty(); ++i) {
             acts(miss);
             const vec3 off = (hips_at.at - line.from) * vec3(1, 0, 1);
-            if (glm::length(off) < 0.001f) break;
-            miss += off;
+            if (glm::length(off) < 0.001f || mistake == kBreakOpenRounds) break;
+            miss += (i < 4 ? 1.0f : 0.5f) * off;       // carefully, if it does not come closer quickly: a short way also changes its direction
         }
         const float off = glm::distance(hips_at.at, line.from);
-        if (problem.empty() && off > 0.01f) problem = std::format("the round ends {:.2f} m from where it began", off);
+        if (problem.empty() && off > 0.01f && mistake != kBreakOpenRounds) problem = std::format("the round ends {:.2f} m from where it began", off);
     }
     if (problem.empty()) problem = fits();
     if (!problem.empty()) return problem;
@@ -766,7 +769,8 @@ void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above,
     upper *= longer, lower *= longer;
     const vec3 along = glm::normalize(c.at - a.at), knee = (b.at - a.at) - along * glm::dot(b.at - a.at, along);
     const vec3 bend = glm::length(knee) > 1e-4f ? knee : above.turn * vec3(0, 0, -1);
-    const vec3 to = glm::normalize(goal - a.at), out = glm::normalize(bend - to * glm::dot(bend, to));
+    // Turned with the leg: a foot that is lifted high past the hip must not turn the knee round.
+    const vec3 to = glm::normalize(goal - a.at), turned_bend = quat(along, to) * bend, out = glm::normalize(turned_bend - to * glm::dot(turned_bend, to));
     const float cosine = std::clamp((upper * upper + span * span - lower * lower) / (2 * upper * span), -1.0f, 1.0f);
     const vec3 middle = a.at + upper * (cosine * to + std::sqrt(1 - cosine * cosine) * out);
     // Each bone turns with the plane in which the leg bends, or the trousers would twist.
@@ -784,24 +788,26 @@ void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above,
 }
 // book-end: reach
 
-// How high the ground is under the hips, and how much the body leans back for it, in radians. Of a pair of feet the lower one counts most, or
-// it could not reach the ground. Two legs carry a body upright; on four its front goes up a kerb first.
+// How high the ground is under the hips, and how much the body leans back for it, in radians. Two legs carry a body upright, and the lower foot
+// counts most, or it could not reach the ground. On four a kerb is half as high as the legs are long: there the upper foot of a pair counts a little
+// more, or it could not be lifted any more. And the front goes up first.
 std::pair<float, float> under(const Skeleton& s, const std::vector<float>& grounds)
 {
     struct Pair {
-        float sum = 0, lowest = 1e9f, at = 0, feet = 0;
-        float ground() const { return 0.3f * sum / feet + 0.7f * lowest; }
+        float sum = 0, lowest = 1e9f, highest = -1e9f, at = 0, feet = 0;
+        float low() const { return glm::mix(sum / feet, lowest, 0.7f); }
+        float high() const { return glm::mix(sum / feet, highest, 0.45f); }
     } front, back;
     const float hips = s.places[0].z;
     for (size_t i = 0; i < grounds.size(); ++i) {
         const float at = s.places[s.legs[i].foot].z;
         Pair& pair = s.legs.size() > 2 && at < hips ? front : back;
-        pair.sum += grounds[i], pair.lowest = std::min(pair.lowest, grounds[i]), pair.at += at, pair.feet += 1;
+        pair.sum += grounds[i], pair.lowest = std::min(pair.lowest, grounds[i]), pair.highest = std::max(pair.highest, grounds[i]), pair.at += at, pair.feet += 1;
     }
-    if (front.feet == 0 || back.feet == 0) return {(front.feet ? front : back).ground(), 0.0f};
+    if (front.feet == 0 || back.feet == 0) return {(front.feet ? front : back).low(), 0.0f};
     front.at /= front.feet, back.at /= back.feet;
-    const float slope = (front.ground() - back.ground()) / (back.at - front.at);
-    return {back.ground() + slope * (back.at - hips), std::atan(slope)};
+    const float slope = (front.high() - back.high()) / (back.at - front.at);
+    return {back.high() + slope * (back.at - hips), std::atan(slope)};
 }
 
 }   // namespace
@@ -852,8 +858,8 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
             const Footing b = to.place * sized(seen(i + 1), p.tall).inverse();
             const float way = static_cast<float>((t - from.to) / std::max(to.from - from.to, 1e-6)), share = smooth(way);
             vec3 ankle = glm::mix(laid(a), laid(b), share);
-            // Up a kerb early, down it late.
-            const float step = b.at.y - a.at.y, height = a.at.y + step * smooth(step > 0 ? way * 1.7f : (way - 0.4f) * 1.7f);
+            // Up a kerb early, down it late; but not so late that a cat's foot is higher than its hips, which go down meanwhile.
+            const float step = b.at.y - a.at.y, height = a.at.y + step * smooth(step > 0 ? way * 1.7f : (way - 0.2f) * 1.4f);
             ankle.y = height + foot.at.y * p.tall;
             goals.push_back({ankle, about_up(a.yaw + turned(b.yaw - a.yaw) * share) * foot.turn});
             grounds.push_back(a.at.y + step * share);
@@ -883,7 +889,7 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
     const Skeleton& s = people.skeletons[skeleton];
     out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.mistake = mistake;
     out.held = kNoNode, out.borrows.clear();
-    if (!line.held.empty()) {
+    if (!line.held.empty() && mistake != kBreakArmNotBorrowed) {
         // The arm from which the hand hangs, up to the joint called 'arm_...', and everything on it.
         const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
         uint32_t hand = 0;

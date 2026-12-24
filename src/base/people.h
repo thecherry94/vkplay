@@ -159,3 +159,6 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
 // Deliberate mistakes (--set break=N).
 constexpr uint32_t kBreakNoPrints = 480;       // feet go with the body, wherever the recording has them
 constexpr uint32_t kBreakKerbs = 481;          // nobody notices a kerb
+constexpr uint32_t kBreakOpenRounds = 482;     // a round ends where its last step happens to end
+constexpr uint32_t kBreakArmNotBorrowed = 483; // whoever carries something lets the arm hang
+constexpr uint32_t kBreakOneForAll = 484;      // everybody is bent by the joints of the first
