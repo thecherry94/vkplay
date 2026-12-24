@@ -68,6 +68,24 @@ vec2 leaning(vec2 at, Sward kind)
 
 }   // namespace
 
+// Where cameras stand. yaw: 0 looks north, 90 west.
+struct Pose { const char *name, *what; vec2 at; float eye, yaw, pitch; };
+constexpr Pose kPoses[] = {
+    {"track", "from the south, towards the lime tree", {-1.6f, 40}, 1.65f, -9, 1},
+    {"crown", "up into the lime tree, against the sun", {17.5f, -27.0f}, 1.6f, 128, 46},
+    {"flowers", "among them, against the light", {-12, 14}, 0.75f, 52, 1},
+    {"valley", "where the land falls away", {8, -112}, 1.65f, 12, -4},
+    {"rocks", "beside the track", {-3.2f, 13.5f}, 1.35f, 44, -10},
+    {"hamlet", "from the other end of the track, back to the hill", kLookout, 1.65f, -160, 3},
+};
+// Metres to where an eye may come so close to the grass that it sees single grains.
+static float from_eyes(vec2 at)
+{
+    float nearest = std::abs(beside_track(at).across);
+    for (const Pose& p : kPoses) nearest = std::min(nearest, glm::distance(at, p.at));
+    return nearest;
+}
+
 // book-begin: meadow
 void meadow()
 {
@@ -106,7 +124,7 @@ void meadow()
                 } else if (d > 1) {
                     grow(d, at);
                 } else if (const float beside = std::abs(beside_track(at).across); beside > 1.95f + 0.35f * noise2(at / 1.7f, 0, 0, 67)) {
-                    grow(beside < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
+                    grow(from_eyes(at) < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
                 }
             }
         }
@@ -185,18 +203,8 @@ void rocks()
 
 bool write_poses(const std::filesystem::path& dir)
 {
-    // yaw: 0 looks north, 90 west.
-    struct Pose { const char *name, *what; vec2 at; float eye, yaw, pitch; };
-    static constexpr Pose poses[] = {
-        {"track", "from the south, towards the lime tree", {-1.6f, 40}, 1.65f, -9, 1},
-        {"crown", "up into the lime tree, against the sun", {17.5f, -27.0f}, 1.6f, 128, 46},
-        {"flowers", "among them, against the light", {-12, 14}, 0.75f, 52, 1},
-        {"valley", "where the land falls away", {8, -112}, 1.65f, 12, -4},
-        {"rocks", "beside the track", {-3.2f, 13.5f}, 1.35f, 44, -10},
-        {"hamlet", "from the other end of the track, back to the hill", kLookout, 1.65f, -160, 3},
-    };
     std::string text = "# name | camera, for vkplay --model land.gltf --camera ...\n";
-    for (const Pose& p : poses) {
+    for (const Pose& p : kPoses) {
         const float floor = glm::length(p.at) < 400 ? ground_height(p.at) : mesh_height(p.at);
         text += std::format("{} | {:.2f},{:.2f},{:.2f},{:g},{:g} | {}\n", p.name, p.at.x, floor + p.eye, p.at.y, p.yaw, p.pitch, p.what);
     }

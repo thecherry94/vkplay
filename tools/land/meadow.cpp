@@ -120,11 +120,18 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, Look 
         const float t = static_cast<float>(i) / static_cast<float>(spikelets), a = 2.4f * static_cast<float>(i) + rng.in(-0.4f, 0.4f), reach = (kind == 0 ? 0.030f : 0.012f) * (1.1f - t);
         const vec3 node = top + along * (length * (t - 0.85f)), from = node + reach * vec3(std::cos(a), 0.4f, std::sin(a));
         const vec3 way = glm::normalize(along + 0.7f * vec3(std::cos(a), rng.in(-0.6f, 0.3f), std::sin(a))) * (kind == 0 ? 0.011f : 0.014f), side = glm::normalize(glm::cross(way, vec3(std::sin(a), 0.4f, std::cos(a))));
-        if (kind == 0 && look != Look::Far) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
+        if (kind == 0 && look == Look::Close) {     // the thread it hangs on: as wide at its end as where it begins, or the grain would float
+            const vec3 over = node + 0.6f * (from - node) + vec3(0, 0.22f * reach, 0), across = glm::normalize(glm::cross(from - node, along) + vec3(1e-4f, 0, 0));
+            for (const vec3 flat : {across, glm::normalize(glm::cross(across, from - node))}) {        // two across each other: one alone vanishes seen from its edge
+                MeshData thread = ribbon({node, over, from}, std::vector<vec3>(3, flat), {0.0009f, 0.0007f, 0.0006f}, 0, 0);
+                for (Vertex& v : thread.vertices) v.uv = swatch(Stalk, 0.6f);
+                append(to, thread);
+            }
+        } else if (kind == 0 && look != Look::Far) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
         if (look != Look::Close) {
             scale(to, from, way, side, kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
         } else if (kind == 0) {         // three grains one behind the other, the last on a hair of its own
-            for (int g = 0; g < 3; ++g) grain(to, from + way * (0.42f * static_cast<float>(g)) + 0.0012f * side * (g % 2 ? 1.0f : -1.0f), way * (0.72f - 0.1f * static_cast<float>(g)), side, 0.0024f, swatch(color, rng.in(0.2f, 1)));
+            for (int g = 0; g < 3; ++g) grain(to, from + way * (0.36f * static_cast<float>(g) - 0.06f) + 0.0004f * static_cast<float>(g) * side * (g % 2 ? 1.0f : -1.0f), way * (0.72f - 0.1f * static_cast<float>(g)), side, 0.0024f, swatch(color, rng.in(0.2f, 1)));
         } else {                        // a clump of husks, pressed together
             for (int g = 0; g < 5; ++g) grain(to, node + (from - node) * (0.3f + 0.2f * static_cast<float>(g)), glm::normalize(way + 0.006f * anywhere_on_ball(rng)) * 0.0085f, side, 0.0030f, swatch(color, rng.in(0.2f, 1)));
         }
