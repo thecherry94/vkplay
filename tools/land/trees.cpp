@@ -27,7 +27,7 @@ const Outline kOutlines[] = {
     {{{0.10f, 0.34f}, {0.48f, 0.46f}}, 1.00f},                                                          // a heart: lime
     {{{0.30f, 0.28f}, {0.48f, 0.17f}, {0.74f, 0.34f}}, 0.95f},                                              // lobes: oak
     {{{0.30f, 0.38f}}, 0.92f},                                                                          // a rhombus: birch
-    {{{0.40f, 0.42f}}, 0.30f},                                                                          // a twig with its needles: spruce
+    {{{0.40f, 0.42f}}, 0.20f},                                                                          // a twig with its needles: spruce
 };
 
 // How far the crown reaches at a height, 0 its lower edge to 1 the top, as a share of its radius.

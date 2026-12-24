@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <queue>
+#include <utility>
 
 namespace land {
 
@@ -24,6 +25,7 @@ constexpr float kCreeps = 0.075f;               // square metres a year
 struct Relief {
     std::vector<float> height = std::vector<float>(static_cast<size_t>(kCells) * kCells);
     std::vector<float> water = height;          // square metres of land that drain through a cell
+    std::vector<int> to;                        // the cell each drains to; below 0: over the edge
 };
 
 // Where the ground rises, in metres a year. A valley lies before us, behind it hills, and behind these the mountains.
@@ -105,6 +107,7 @@ Relief carve()
             }
         }
     }
+    r.to = to;
     return r;
 }
 
@@ -130,5 +133,26 @@ float between(const std::vector<float>& cells, vec2 at)
 
 float carved_height(vec2 at) { return between(relief().height, at); }
 float gathered_water(vec2 at) { return std::max(between(relief().water, at), 0.0f); }
+
+std::vector<std::vector<vec2>> streams(float least)
+{
+    const Relief& r = relief();
+    std::vector<uint8_t> fed(r.water.size(), 0), seen(r.water.size(), 0);
+    for (size_t i = 0; i < r.water.size(); ++i) if (r.water[i] >= least && r.to[i] >= 0) fed[static_cast<size_t>(r.to[i])] = 1;
+    std::vector<std::vector<vec2>> all;
+    for (size_t spring = 0; spring < r.water.size(); ++spring) {
+        if (r.water[spring] < least || fed[spring]) continue;
+        std::vector<vec2> way;
+        for (int at = static_cast<int>(spring); at >= 0; at = r.to[static_cast<size_t>(at)]) {
+            way.push_back((vec2(at % kCells, at / kCells) - static_cast<float>(kCells / 2)) * kCell);
+            if (std::exchange(seen[static_cast<size_t>(at)], uint8_t{1})) break;        // it has joined another
+        }
+        // From cell to cell water would run in steps. It bends instead, the more the flatter the land.
+        for (int pass = 0; pass < 6; ++pass) for (size_t i = 1; i + 1 < way.size(); ++i) way[i] = 0.25f * way[i - 1] + 0.5f * way[i] + 0.25f * way[i + 1];
+        for (size_t i = 1; i + 1 < way.size(); ++i) way[i] += 9.0f * vec2(noise2(way[i] / 75.0f, 0, 0, 44), noise2(way[i] / 75.0f, 0, 0, 45));
+        if (way.size() > 6) all.push_back(way);
+    }
+    return all;
+}
 
 }   // namespace land

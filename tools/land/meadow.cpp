@@ -10,7 +10,7 @@ namespace land {
 namespace {
 
 constexpr int kShades = 32;             // columns of the picture's upper half, each a blade from root (v = 0) to tip; the last four are dry
-enum Swatch { White, Yellow, DeepYellow, Pink, Violet, Blue, Stalk, DryStalk, HeadPurple, HeadStraw, HeadGreen, FlowerGreen };
+enum Swatch { White, Yellow, DeepYellow, Pink, Violet, Blue, Stalk, DryStalk, HeadPurple, HeadStraw, HeadGreen, FlowerGreen, Rust };
 
 vec2 swatch(int which, float light) { return {(static_cast<float>(which) + 0.5f) / 16, 0.52f + 0.46f * std::clamp(light, 0.0f, 1.0f)}; }
 float shade(Rng& rng, float dry)
@@ -48,14 +48,19 @@ void blade(MeshData& to, Rng& rng, vec3 root, float high, float wide, float dry,
     append(to, m);
 }
 
+bool g_round = false;                   // whether stalks are to be seen from close by
+
 std::vector<vec3> stalk(MeshData& to, Rng& rng, vec3 root, float high, float wide, int color)
 {
     const float a = rng.in(0, 2 * kPi);
     const std::vector<vec3> path = bow(root, a, high, high * rng.in(0.03f, 0.28f), 0.03f, 3);
     const float b = rng.in(0, 2 * kPi);
-    MeshData m = ribbon(path, std::vector<vec3>(4, vec3(std::cos(b), 0, std::sin(b))), {wide, wide, wide * 0.8f, wide * 0.6f}, 0, 0);
-    for (Vertex& v : m.vertices) v.uv = swatch(color, 0.2f + 0.7f * v.uv.y);
-    append(to, m);
+    for (int blade = 0; blade < (g_round ? 2 : 1); ++blade) {        // a flat strip, or close up two across each other
+        const float turned = b + static_cast<float>(blade) * kPi / 2;
+        MeshData m = ribbon(path, std::vector<vec3>(4, vec3(std::cos(turned), 0, std::sin(turned))), {wide, wide, wide * 0.8f, wide * 0.6f}, 0, 0);
+        for (Vertex& v : m.vertices) v.uv = swatch(color, 0.2f + 0.7f * v.uv.y);
+        append(to, m);
+    }
     return path;
 }
 
@@ -70,13 +75,20 @@ void scale(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv, fl
     append(to, m);
 }
 
-// The heads by which one knows grasses apart.
-void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, bool close_up)
+// A little body with an inside: two scales across each other.
+void grain(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv)
+{
+    scale(to, from, way, side, wide, uv);
+    scale(to, from, way, glm::normalize(glm::cross(way, side)), 0.8f * wide, uv);
+}
+
+// The heads by which one knows grasses apart. How: Close is for those beside the track, where one looks down on them from a metre.
+void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, Look look)
 {
     const vec3 top = path.back(), along = glm::normalize(path[path.size() - 1] - path[path.size() - 2]);
     const int color = kind == 0 ? (rng.unit() < 0.6f ? HeadPurple : HeadStraw) : kind == 1 ? HeadGreen : rng.unit() < 0.5f ? HeadPurple : HeadGreen;
-    if (kind == 2) {                    // foxtail: a tight spike
-        const float length = rng.in(0.045f, 0.080f), r = 0.0028f;
+    if (kind == 2) {                    // foxtail: a slim spike with bristles all over it
+        const float length = rng.in(0.045f, 0.080f), r = look == Look::Close ? 0.0021f : 0.0028f;
         const mat4 at = frame(top - along * 0.4f * length, along, {0.3f, 1, 0.1f});
         MeshData m;
         for (int ring = 0; ring < 4; ++ring) {
@@ -94,10 +106,11 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, bool 
             }
         }
         append(to, m);
-        for (int i = 0; i < 14; ++i) {                              // and bristles all over it
-            const float t = (static_cast<float>(i) + 0.5f) / 14, a = 2.4f * static_cast<float>(i);
-            const vec3 out = vec3(at * glm::vec4(0.5f, std::cos(a), std::sin(a), 0)), from = vec3(at * glm::vec4(length * t, 0, 0, 1));
-            scale(to, from, out * 0.0065f, glm::normalize(glm::cross(out, along)), 0.0022f, swatch(color, 0.9f));
+        const int bristles = look == Look::Close ? 46 : 14;
+        for (int i = 0; i < bristles; ++i) {
+            const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(bristles), a = 2.4f * static_cast<float>(i);
+            const vec3 out = vec3(at * glm::vec4(0.9f, std::cos(a), std::sin(a), 0)), from = vec3(at * glm::vec4(length * t * 0.96f, 0, 0, 1));
+            scale(to, from, out * (look == Look::Close ? 0.0052f : 0.0065f), glm::normalize(glm::cross(out, along)), look == Look::Close ? 0.0013f : 0.0022f, swatch(color, rng.in(0.4f, 1)));
         }
         return;
     }
@@ -106,9 +119,15 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, bool 
     for (int i = 0; i < spikelets; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(spikelets), a = 2.4f * static_cast<float>(i) + rng.in(-0.4f, 0.4f), reach = (kind == 0 ? 0.030f : 0.012f) * (1.1f - t);
         const vec3 node = top + along * (length * (t - 0.85f)), from = node + reach * vec3(std::cos(a), 0.4f, std::sin(a));
-        if (kind == 0 && close_up) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
-        const vec3 way = glm::normalize(along + 0.7f * vec3(std::cos(a), rng.in(-0.6f, 0.3f), std::sin(a))) * (kind == 0 ? 0.011f : 0.014f);
-        scale(to, from, way, glm::normalize(glm::cross(way, vec3(std::sin(a), 0.4f, std::cos(a)))), kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
+        const vec3 way = glm::normalize(along + 0.7f * vec3(std::cos(a), rng.in(-0.6f, 0.3f), std::sin(a))) * (kind == 0 ? 0.011f : 0.014f), side = glm::normalize(glm::cross(way, vec3(std::sin(a), 0.4f, std::cos(a))));
+        if (kind == 0 && look != Look::Far) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
+        if (look != Look::Close) {
+            scale(to, from, way, side, kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
+        } else if (kind == 0) {         // three grains one behind the other, the last on a hair of its own
+            for (int g = 0; g < 3; ++g) grain(to, from + way * (0.42f * static_cast<float>(g)) + 0.0012f * side * (g % 2 ? 1.0f : -1.0f), way * (0.72f - 0.1f * static_cast<float>(g)), side, 0.0024f, swatch(color, rng.in(0.2f, 1)));
+        } else {                        // a clump of husks, pressed together
+            for (int g = 0; g < 5; ++g) grain(to, node + (from - node) * (0.3f + 0.2f * static_cast<float>(g)), glm::normalize(way + 0.006f * anywhere_on_ball(rng)) * 0.0085f, side, 0.0030f, swatch(color, rng.in(0.2f, 1)));
+        }
     }
 }
 
@@ -186,50 +205,74 @@ void sage(MeshData& to, Rng& rng, vec3 root)
     }
 }
 
+void sorrel(MeshData& to, Rng& rng, vec3 root)      // rust-red clouds of tiny seeds above the grass
+{
+    const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.55f, 0.90f), 0.0030f, Rust);
+    for (int i = 0; i < 34; ++i) {
+        const float t = static_cast<float>(i) / 34, a = 2.4f * static_cast<float>(i), out = 0.028f * (1.1f - t);
+        const vec3 at = glm::mix(path[2], path[3] + vec3(0, 0.04f, 0), t) + out * vec3(std::cos(a), 0.6f, std::sin(a));
+        scale(to, at, 0.0058f * glm::normalize(vec3(std::cos(a), rng.in(-0.8f, 0.4f), std::sin(a))), vec3(-std::sin(a), 0, std::cos(a)), 0.0048f, swatch(i % 5 ? Rust : HeadGreen, rng.in(0.2f, 1)));
+    }
+}
+
+// What grows in each kind of meadow: tufts of blades, stalks with heads, and flowers, all per square metre.
+struct Mix {
+    float tufts, low, high, wide, dry;              // blades: their lengths, how wide, how many are dry
+    float stalks, stalk_low, stalk_high, dry_stalks;
+    float daisies, buttercups, clovers, knapweeds, sages, sorrels;
+};
+constexpr Mix kMixes[] = {
+    {95, 0.20f, 0.56f, 1.0f, 0.13f,   115, 0.55f, 1.00f, 0.25f,   3, 2, 1, 1, 1, 0},        // tall
+    {95, 0.18f, 0.50f, 1.0f, 0.12f,   70, 0.50f, 0.92f, 0.25f,    26, 13, 10, 5, 7, 1},     // flowers
+    {125, 0.34f, 0.72f, 1.4f, 0.03f,  30, 0.60f, 0.98f, 0.05f,    0, 2, 6, 0, 0, 1},        // lush: dark green, where the ground is damp and rich
+    {75, 0.09f, 0.28f, 0.8f, 0.42f,   95, 0.32f, 0.62f, 0.60f,    9, 0, 4, 2, 6, 0},        // dry: low and straw-coloured, on stony places
+    {100, 0.18f, 0.44f, 1.0f, 0.07f,  42, 0.45f, 0.80f, 0.12f,    2, 52, 6, 0, 0, 2},       // buttercups
+    {90, 0.20f, 0.50f, 1.0f, 0.12f,   75, 0.52f, 0.92f, 0.25f,    3, 6, 2, 1, 0, 20},       // sorrel
+    {300, 0.04f, 0.15f, 0.6f, 0.10f,  0, 0, 0, 0,                 0, 0, 4, 0, 0, 0},        // short, trodden
+};
+
 }   // namespace
 
 // book-begin: sward
-void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density, int pieces)
+void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density, Look look)
 {
     Rng rng(seed * 977 + 13);
     MeshData m;
-    const bool low = kind == Sward::Short;
+    const Mix& mix = kMixes[static_cast<int>(kind)];
+    const int pieces = look == Look::Far ? (density < 0.2f ? 1 : 2) : 4;
+    g_round = look == Look::Close;
     // Roots stand in cells, one in each: chance alone leaves bare spots and crowds.
     const auto strewn = [&](float per_metre, const auto& plant) {
-        const int n = std::max(static_cast<int>(std::lround(size * std::sqrt(per_metre * density))), 1);
+        const int n = static_cast<int>(std::lround(size * std::sqrt(per_metre * density)));
         for (int i = 0; i < n * n; ++i) {
             const float x = (static_cast<float>(i % n) + rng.unit()) / static_cast<float>(n) - 0.5f, z = (static_cast<float>(i / n) + rng.unit()) / static_cast<float>(n) - 0.5f;
             plant(vec3(x * size, 0, z * size));
         }
     };
     const float wider = 1 / std::sqrt(std::min(density, 1.0f));     // fewer blades are wider ones
-    strewn(low ? 300.0f : 95.0f, [&](vec3 at) {
+    strewn(mix.tufts, [&](vec3 at) {
         const float tall = rng.in(0.7f, 1.2f);
         for (int blades = static_cast<int>(rng.in(7, 14)); blades-- > 0;) {
             const vec3 root = at + 0.028f * vec3(rng.in(-1, 1), 0, rng.in(-1, 1));
-            const float high = tall * (low ? rng.in(0.04f, 0.15f) : rng.in(0.20f, 0.56f));
-            blade(m, rng, root, high, wider * (low ? rng.in(0.0025f, 0.0040f) : rng.in(0.0032f, 0.0065f)), low ? 0.10f : 0.13f, pieces);
+            blade(m, rng, root, tall * rng.in(mix.low, mix.high), wider * mix.wide * rng.in(0.0034f, 0.0066f), mix.dry, pieces);
         }
     });
+    const bool low = kind == Sward::Short;
     strewn(low ? 45.0f : 34.0f, [&](vec3 at) {                      // broad leaves near the ground: plantain, sorrel, clover
         for (int leaves = 5; leaves-- > 0;) blade(m, rng, at, low ? rng.in(0.03f, 0.08f) : rng.in(0.10f, 0.26f), rng.in(0.012f, 0.026f), 0.02f, 3);
     });
-    if (low) {
-        strewn(4, [&](vec3 at) { clover(m, rng, at); });
-    } else {
-        int which = 0;
-        strewn(kind == Sward::Flowers ? 70.0f : 115.0f, [&](vec3 at) {
-            const int grass = which++ % 5 < 3 ? 0 : which % 2 ? 1 : 2;
-            const float high = grass == 0 ? rng.in(0.62f, 1.02f) : rng.in(0.48f, 0.86f);
-            head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < 0.25f ? DryStalk : Stalk), grass, pieces > 2);
-        });
-        const float many = kind == Sward::Flowers ? 1.0f : 0.12f;
-        strewn(26 * many, [&](vec3 at) { daisy(m, rng, at); });
-        strewn(14 * many, [&](vec3 at) { buttercup(m, rng, at); });
-        strewn(10 * many, [&](vec3 at) { clover(m, rng, at); });
-        strewn(5 * many, [&](vec3 at) { knapweed(m, rng, at); });
-        strewn(7 * many, [&](vec3 at) { sage(m, rng, at); });
-    }
+    int which = 0;
+    strewn(mix.stalks, [&](vec3 at) {
+        const int grass = which++ % 5 < 3 ? 0 : which % 2 ? 1 : 2;
+        const float high = rng.in(mix.stalk_low, mix.stalk_high) * (grass == 0 ? 1.0f : 0.84f);
+        head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < mix.dry_stalks ? DryStalk : Stalk), grass, look);
+    });
+    strewn(mix.daisies, [&](vec3 at) { daisy(m, rng, at); });
+    strewn(mix.buttercups, [&](vec3 at) { buttercup(m, rng, at); });
+    strewn(mix.clovers, [&](vec3 at) { clover(m, rng, at); });
+    strewn(mix.knapweeds, [&](vec3 at) { knapweed(m, rng, at); });
+    strewn(mix.sages, [&](vec3 at) { sage(m, rng, at); });
+    strewn(mix.sorrels, [&](vec3 at) { sorrel(m, rng, at); });
     parts.push_back({"meadow", std::move(m)});
 }
 // book-end: sward

@@ -1,6 +1,6 @@
 // Writes the scene "open land": a meadow in June, a lime tree, a valley and hills. Its plan is in land.h.
 //   make_land <dir> [pictures]         <dir>/land.gltf and land.bin; pictures: also those in <dir>/textures
-//   make_land map <dir>                map.png, the land from above
+//   make_land map <dir>                map.png, the land from above: squares of 500 m, lines of 20 m
 //   make_land tree <kind> <dir>        lime, oak, birch, spruce or bush, as it is seen from four distances, beside each other
 //   make_land trial "<form>" <dir>     a trial (trial.cpp): the same plants in one of several forms
 #include "land.h"
@@ -29,8 +29,10 @@ int main(int argc, char** argv)
     if (trial) return land::write_trial(argv[2], dir) ? 0 : 1;
     land::grounds();
     land::rocks();
-    land::trees();
+    land::woods();
+    land::valley();
     land::meadow();
+    land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
     return f.write(dir, "land", "make_land") && land::write_poses(dir) ? 0 : 1;

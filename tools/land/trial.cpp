@@ -63,7 +63,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
         const int kinds = size < 4 ? 11 : 5;
         for (int i = 0; i < kinds; ++i) {
             std::vector<Part> parts;
-            sward(parts, i % 3 == 2 ? Sward::Flowers : Sward::Tall, size, 100 + static_cast<uint64_t>(i), what == "thin" ? 0.33f : 1, what == "one" ? 2 : 4);
+            sward(parts, i % 3 == 2 ? Sward::Flowers : Sward::Tall, size, 100 + static_cast<uint64_t>(i), what == "thin" ? 0.33f : 1, what == "one" ? Look::Far : Look::Near);
             squares.push_back(f.mesh("square", parts));
         }
         for (float z = size / 2; z < wide; z += size) {

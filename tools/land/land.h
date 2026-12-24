@@ -15,6 +15,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -90,28 +91,63 @@ bool write_tree(const std::string& name, const std::filesystem::path& dir);     
 // ---- Meadow (meadow.cpp) ----------------------------------------------------------------
 
 // A square of meadow around the origin, `size` metres wide. Tufts stand up to its edge and lean over it, so squares side by side leave no gap.
-enum class Sward { Tall, Flowers, Short, Count };
-void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density = 1, int blade_pieces = 4);
+enum class Sward { Tall, Flowers, Lush, Dry, Buttercups, Sorrel, Short, Count };
+enum class Look { Close, Near, Far };       // from one metre, from the track, and from further away
+void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density = 1, Look look = Look::Near);
 
 // ---- The land ------------------------------------------------------------------------------------
 
 // As water has made it (relief.cpp): 12.6 km on each side. x east, y south; metres.
 float carved_height(vec2 at);
 float gathered_water(vec2 at);          // square metres that drain through this place
+std::vector<std::vector<vec2>> streams(float least);    // where at least so much of it runs, from springs downwards
 bool write_map(const std::filesystem::path& dir);       // map.png: a picture from above, to choose a place
 
 // From here on places are counted from the middle of our meadow (ground.cpp).
+inline constexpr vec2 kPlace(-120, 720);    // on the carved land: a slope above the main valley
+inline constexpr vec2 kHamlet(-95, -770), kLookout(-168, -872);      // the middle of the hamlet, and where one stands to look back from it
 struct Beside { float across, along; };     // metres from the middle of the track, to its right > 0, and from its beginning
 Beside beside_track(vec2 at);
 vec2 on_track(float along, vec2& way);
+float track_length();
+float inside_meadow(vec2 at);               // metres to the edge of our meadow, outside it below 0
+float from_people(vec2 at);                 // metres to the nearest place where somebody walks or stands
 float ground_height(vec2 at);
 float track_height(vec2 at, const Beside& b);        // the same with its ruts
+float mesh_height(vec2 at);                 // of the triangles that are drawn. Coarse as they are far away, they are what things stand on
 float wooded(vec2 at);                      // 0 open land to 1 wood
+bool in_spruces(vec2 at);                   // a wood was planted here
+
+// Fields: cells of a grid that lies askew, each with a crop, and rows along one of its sides.
+enum class Crop { Meadow, Mown, Hay, Barley, Wheat, Maize, Count };
+struct Acre {
+    uint32_t number, neighbour;
+    Crop crop;
+    float edge;                             // metres to the neighbour, about
+    float across;                           // metres across the rows
+    bool hedge;                             // grows between the two
+};
+Acre field_at(vec2 at);
+vec3 field_color(vec2 at);
+
 inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide
-void grounds();
-void meadow();
-void trees();
+void grounds();                             // with the track
+
+// ---- What stands on it -----------------------------------------------------------------------------
+
+// Things are collected and written together: a mesh and all its places.
+void stand(const std::string& name, int mesh, const Place& place);
+void all_stand();
+glm::quat turned(float degrees);            // to the left, seen from above
+MeshData strip(const std::vector<vec2>& way, float wide, int across, float step, const std::function<float(vec2, float)>& height);       // of a road or a brook; height(at, across)
+std::vector<vec2> smooth(const std::vector<vec2>& points);
+
+void meadow();                              // places.cpp
 void rocks();
+void woods();                               // woods.cpp: trees, woods, hedges
+int tree_for(const TreeKind& kind, float away, Rng& rng);    // a mesh of such a tree, as fine as it has to be from so far
+void valley();                              // valley.cpp: the hamlet, its road, brooks, bales of hay
+bool clear_of_houses(vec2 at, float margin);        // and of the road
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials(bool of_a_tree = false);
 bool write_pictures(const std::filesystem::path& out, bool all = true);

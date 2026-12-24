@@ -54,7 +54,7 @@ void meadow_colours(const char* name)
     static constexpr vec3 swatches[16] = {
         {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
         {0.13f, 0.23f, 0.045f}, {0.38f, 0.32f, 0.15f}, {0.42f, 0.31f, 0.24f}, {0.44f, 0.38f, 0.20f}, {0.26f, 0.33f, 0.12f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
-        {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
+        {0.36f, 0.12f, 0.065f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
     constexpr int kWide = 256, kHigh = 512;
     save_color(name, kWide, kHigh, [](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
@@ -171,37 +171,44 @@ void rock_faces()
     save_normal("land_rock_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.055f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.6f / kSize);
 }
 
-// The land from above: meadows and fields, each with an edge and a colour of its own, and woods.
+// The land from above. Our meadow has no fields in it, and its patches are those of places.cpp seen from too far away to tell one from the other.
 void covers()
 {
-    for (const auto& [name, wide, size] : {std::tuple{"land_near.jpg", kNearCover, 2048}, {"land_far.jpg", kFarCover, 2048}}) {
+    for (const auto& [name, wide, size] : {std::tuple{"land_near.jpg", kNearCover, 4096}, {"land_far.jpg", kFarCover, 2048}}) {
         const float texel = wide / static_cast<float>(size);
         save_color(name, size, size, [&](int px, int py) {
             const vec2 at = (vec2(px, py) + 0.5f) * texel - wide / 2;
-            // Fields are the cells around points strewn over a grid that lies askew.
-            const vec2 bent = at + 40.0f * vec2(noise2(at / 300.0f, 0, 0, 101), noise2(at / 300.0f, 0, 0, 102)), g = vec2(0.90f * bent.x + 0.43f * bent.y, 0.90f * bent.y - 0.43f * bent.x) / vec2(210, 130);
-            float first = 1e9f, second = 1e9f;
-            uint64_t field = 0;
-            for (int j = -1; j <= 1; ++j) {
-                for (int i = -1; i <= 1; ++i) {
-                    const vec2 c = glm::floor(g) + vec2(i, j);
-                    Rng rng(static_cast<uint64_t>(static_cast<int64_t>(c.x) * 73856093 ^ static_cast<int64_t>(c.y) * 19349663));
-                    const vec2 off = glm::abs(g - c - vec2(rng.in(0.25f, 0.75f), rng.in(0.25f, 0.75f)));
-                    const float far = off.x + off.y;
-                    if (far < first) second = first, first = far, field = rng.state;
-                    else second = std::min(second, far);
-                }
-            }
-            Rng rng(field);
-            static constexpr vec3 kinds[] = {{0.090f, 0.135f, 0.036f}, {0.105f, 0.150f, 0.045f}, {0.075f, 0.128f, 0.030f}, {0.150f, 0.160f, 0.060f}, {0.225f, 0.190f, 0.085f}, {0.095f, 0.140f, 0.034f}};
-            const vec3 meadow(0.098f, 0.140f, 0.042f);
-            const float ours = ramp(330, 420, glm::length(at));         // our own meadow has no fields in it
-            vec3 c = glm::mix(meadow, kinds[rng.next() % 6] * rng.in(0.85f, 1.15f), ours);
-            c *= 1 + 0.30f * fbm2(at / 45.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104);
-            c = glm::mix(c, vec3(0.050f, 0.080f, 0.022f), 0.7f * ours * ramp(0.05f, 0.02f, second - first));
+            const vec3 meadow = vec3(0.120f, 0.170f, 0.050f) * (1 + 0.30f * fbm2(at / 30.0f, 0, 0, 5, 103) + 0.18f * fbm2(at / 6.0f, 0, 0, 3, 104));
+            const vec3 c = glm::mix(meadow, field_color(at), ramp(-1, -4, inside_meadow(at)));
             return glm::mix(c, vec3(0.032f, 0.052f, 0.014f), wooded(at));
         }, 92);
     }
+}
+
+// For houses. Tiles in rows that overlap, one metre; boards that have turned grey; render that has weathered.
+void house_pictures()
+{
+    constexpr int kSize = 512;
+    const Field tiles(kSize, kSize, [](float u, float v) {
+        const float row = v * 4, x = u * 5 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2, down = row - std::floor(row);
+        return 0.020f * down + 0.012f * std::sqrt(std::max(1 - across * across, 0.0f));
+    });
+    save_color("land_tiles.jpg", kSize, kSize, [&](int x, int y) {
+        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
+        const int row = static_cast<int>(v * 4), column = static_cast<int>(u * 5 + (row % 2 ? 0.5f : 0.0f)) % 5;
+        Rng rng(static_cast<uint64_t>(row * 5 + column + 3));
+        return vec3(0.62f) * rng.in(0.75f, 1.2f) * (1 + 0.5f * fbm2({u * 6, v * 6}, 6, 6, 4, 121)) * (0.55f + 0.45f * ramp(0.0f, 0.02f, tiles.at(x, y)));
+    });
+    save_normal("land_tiles_n.png", tiles, 1.0f / kSize);
+    save_color("land_boards.jpg", kSize, kSize, [&](int x, int y) {
+        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, gap = std::abs(u * 7 - std::round(u * 7));
+        Rng rng(static_cast<uint64_t>(u * 7) + 9);
+        return glm::mix(vec3(0.115f, 0.082f, 0.055f), vec3(0.20f, 0.17f, 0.14f), rng.unit()) * (1 + 0.5f * fbm2({u * 70, v * 3}, 70, 3, 4, 122)) * ramp(0.0f, 0.05f, gap);
+    });
+    save_color("land_render.jpg", kSize, kSize, [&](int x, int y) {
+        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
+        return vec3(0.80f) * (1 + 0.16f * fbm2({u * 3, v * 2}, 3, 2, 6, 123));
+    });
 }
 
 // White paper with black marks across it, and black where it has burst; everything runs around the trunk.
@@ -233,6 +240,18 @@ void materials(bool of_a_tree)
                        {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.png"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.png"},
+                       {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg"},
+                       {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg"},
+                       {.name = "wall ochre", .color = vec3(0.78f, 0.55f, 0.30f), .base = "land_render.jpg"},
+                       {.name = "roof red", .color = vec3(0.52f, 0.17f, 0.095f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
+                       {.name = "roof brown", .color = vec3(0.32f, 0.17f, 0.115f), .roughness = 0.85f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
+                       {.name = "roof slate", .color = vec3(0.12f, 0.13f, 0.145f), .roughness = 0.6f, .base = "land_tiles.jpg", .normal = "land_tiles_n.png"},
+                       {.name = "boards", .roughness = 0.9f, .base = "land_boards.jpg"},
+                       {.name = "frame", .color = vec3(0.72f), .roughness = 0.6f},
+                       {.name = "window", .color = vec3(0.020f, 0.024f, 0.028f), .roughness = 0.12f},
+                       {.name = "asphalt", .color = vec3(0.115f, 0.112f, 0.108f), .roughness = 0.92f},
+                       {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
+                       {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
                        {.name = "near cover", .base = "land_near.jpg"},
                        {.name = "far cover", .base = "land_far.jpg"}}) {
         m.sheltered = true;
@@ -253,6 +272,7 @@ bool write_pictures(const std::filesystem::path& out, bool all)
     meadow_colours("land_meadow.png");
     track_ground();
     rock_faces();
+    house_pictures();
     covers();
     return paint_ok();
 }
@@ -299,14 +319,16 @@ bool write_card(const std::filesystem::path& out, const MeshData& shoot, vec2 lo
 bool write_map(const std::filesystem::path& dir)
 {
     paint_into(dir);
-    constexpr int kSize = 1050;
+    constexpr int kSize = 1200;
     save_color("map.png", kSize, kSize, [](int px, int py) {
-        const vec2 at = (vec2(px, py) - vec2(kSize / 2)) * 12.0f;
-        const float h = carved_height(at), dx = carved_height(at + vec2(12, 0)) - h, dz = carved_height(at + vec2(0, 12)) - h;
+        const vec2 at = (vec2(px, py) - vec2(kSize / 2, kSize * 3 / 4)) * 5.0f;       // our meadow is at 600, 900
+        const float h = ground_height(at), dx = ground_height(at + vec2(12, 0)) - h, dz = ground_height(at + vec2(0, 12)) - h;
         const float light = saturate(glm::dot(glm::normalize(vec3(-dx, 12, -dz)), glm::normalize(vec3(-0.6f, 0.6f, -0.5f))));
-        vec3 c = light * glm::mix(vec3(0.10f, 0.22f, 0.07f), vec3(0.75f, 0.65f, 0.5f), saturate(h / 600));
-        if (gathered_water(at) > 1.0e6f) c = vec3(0.05f, 0.15f, 0.5f);
-        if (std::abs(at.x) < 24 || std::abs(at.y) < 24 || std::abs(std::fmod(h + 1000, 50.0f)) < 1.2f) c *= 0.6f;        // the middle, and lines of 50 m
+        vec3 c = light * glm::mix(vec3(0.35f, 0.45f, 0.20f), vec3(0.05f, 0.16f, 0.05f), wooded(at));
+        if (gathered_water(at + kPlace) > 1.2e6f) c = vec3(0.05f, 0.15f, 0.5f);
+        if (std::abs(std::fmod(at.x + 10000, 500.0f)) < 5 || std::abs(std::fmod(at.y + 10000, 500.0f)) < 5) c *= 1.4f;
+        if (std::abs(std::fmod(h + 1000, 20.0f)) < 0.8f) c *= 0.6f;        // lines of 20 m
+        if (glm::length(at) < 20) c = vec3(1, 0, 0);
         return c;
     });
     return paint_ok();

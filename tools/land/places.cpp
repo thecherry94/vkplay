@@ -9,80 +9,138 @@
 #include <cstdio>
 #include <format>
 #include <fstream>
+#include <map>
 
 namespace land {
 
 namespace {
 
-// Lays a flat square on sloping ground: plants stay upright, only their feet go up and down.
-mat4 on_slope(vec2 at, float size, float turned, vec3 scale)
-{
-    const float h = ground_height(at), e = size / 2;
-    const float sx = (ground_height(at + vec2(e, 0)) - ground_height(at - vec2(e, 0))) / size, sz = (ground_height(at + vec2(0, e)) - ground_height(at - vec2(0, e))) / size;
-    mat4 slope(1);
-    slope[0][1] = sx, slope[2][1] = sz;
-    return glm::translate(mat4(1), {at.x, h, at.y}) * slope * turn_y(turned) * glm::scale(mat4(1), scale);
-}
-
-// How high the grass is here, and whether flowers stand in it: both in patches.
-float tallness(vec2 at) { return 0.92f + 0.30f * noise2(at / 13.0f, 0, 0, 61) + 0.16f * noise2(at / 4.0f, 0, 0, 62); }
-bool flowery(vec2 at) { return noise2(at / 17.0f, 0, 0, 63) + 0.6f * noise2(at / 5.0f, 0, 0, 64) > 0.05f; }
-
-float quarter(Rng& rng) { return 90.0f * static_cast<float>(rng.next() % 4); }
+struct Many { std::string name; std::vector<Place> places; };
+std::map<int, Many> g_standing;                     // by mesh
 
 }   // namespace
 
+glm::quat turned(float degrees) { return glm::angleAxis(glm::radians(degrees), vec3(0, 1, 0)); }
+
+void stand(const std::string& name, int mesh, const Place& place)
+{
+    Many& m = g_standing[mesh];
+    m.name = name;
+    m.places.push_back(place);
+}
+
+void all_stand()
+{
+    for (const auto& [mesh, m] : g_standing) file().many(m.name, mesh, m.places);
+    g_standing.clear();
+}
+
+namespace {
+
+// Meadow is laid on the slope in flat squares: feet go up and down with the ground, plants stay upright.
+Place square(vec2 at, float size, float turn, float tall, vec2 lean)
+{
+    const bool ours = glm::length(at) < 400;
+    const auto h = [&](vec2 p) { return ours ? ground_height(p) : mesh_height(p); };
+    const float e = size / 2;
+    return {.at = {at.x, h(at), at.y}, .turn = turned(turn), .scale = {1, tall, 1},
+            .slope = {(h(at + vec2(e, 0)) - h(at - vec2(e, 0))) / size, (h(at + vec2(0, e)) - h(at - vec2(0, e))) / size}, .lean = lean};
+}
+
+// What grows where: patches of 5 to 30 metres that run into each other.
+Sward growing(vec2 at, Rng& rng)
+{
+    const float grows[] = {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.1f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f,
+                           noise2(at / 19.0f, 0, 0, 72) * 1.2f - 0.12f, noise2(at / 13.0f, 0, 0, 73) * 1.2f - 0.12f};
+    int most = 0;
+    float best = -1;
+    for (int k = 0; k < 6; ++k) if (const float g = grows[k] + rng.in(-0.11f, 0.11f); g > best) best = g, most = k;
+    return static_cast<Sward>(most);
+}
+float tallness(vec2 at) { return 0.95f + 0.38f * noise2(at / 22.0f, 0, 0, 61) + 0.20f * noise2(at / 6.0f, 0, 0, 62); }
+
+// Rain and wind have laid some of it down.
+vec2 leaning(vec2 at, Sward kind)
+{
+    const float down = kind == Sward::Dry ? 0.0f : 0.95f * ramp(0.34f, 0.58f, noise2(at / 14.0f, 0, 0, 74)), a = 5 * noise2(at / 45.0f, 0, 0, 75);
+    return down * vec2(std::cos(a), std::sin(a)) + vec2(0.05f, 0.02f);
+}
+
+}   // namespace
+
+// book-begin: meadow
 void meadow()
 {
     ModelFile& f = file();
     Rng rng(21);
-    const auto kinds = [&](const char* name, Sward kind, int count, float size, float density, int pieces) {
-        std::vector<int> made;
-        for (int i = 0; i < count; ++i) {
-            std::vector<Part> parts;
-            sward(parts, kind, size, 100 * static_cast<uint64_t>(size) + static_cast<uint64_t>(i) + 31 * static_cast<uint64_t>(kind), density, pieces);
-            made.push_back(f.mesh(name, parts));
+    // Each kind in a few squares: close up, near, further, far.
+    struct Fine { float size, density; Look look; int different; };
+    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 4}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 2}};
+    std::vector<int> made[4][6];
+    for (int d = 0; d < 4; ++d) {
+        for (int k = 0; k < 6; ++k) {
+            for (int i = 0; i < fines[d].different; ++i) {
+                std::vector<Part> parts;
+                sward(parts, static_cast<Sward>(k), fines[d].size, static_cast<uint64_t>(1000 * d + 100 * k + i), fines[d].density, fines[d].look);
+                made[d][k].push_back(f.mesh("meadow", parts));
+            }
         }
-        return made;
+    }
+    const auto grow = [&](int d, vec2 at, float shorter = 1) {
+        const Sward kind = growing(at, rng);
+        const std::vector<int>& of = made[d][static_cast<int>(kind)];
+        const float turn = 90.0f * static_cast<float>(rng.next() % 4);
+        const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
+        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * shorter, lean));
     };
-    const auto one_of = [&](const std::vector<int>& of) { return of[rng.next() % of.size()]; };
+    // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
+    const auto cover = [&](vec2 low, vec2 high, const auto& grows) {
+        for (float z = low.y; z < high.y; z += 8) {
+            for (float x = low.x; x < high.x; x += 8) {
+                const vec2 block(x + 4, z + 4);
+                const float away = from_people(block);
+                const int d = away > 66 ? 3 : away > 30 ? 2 : 1;
+                const float size = fines[d].size;
+                for (float dz = size / 2; dz < 8; dz += size) {
+                    for (float dx = size / 2; dx < 8; dx += size) {
+                        const vec2 at(x + dx, z + dz);
+                        if (!grows(at, size)) continue;
+                        if (d > 1) {
+                            grow(d, at);
+                            continue;
+                        }
+                        const float beside = std::abs(beside_track(at).across);
+                        if (beside > 2.15f + 0.45f * noise2(at / 1.7f, 0, 0, 67)) grow(beside < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
+                    }
+                }
+            }
+        }
+    };
+    cover({-264, -304}, {272, 240}, [](vec2 at, float size) { return inside_meadow(at) > 0.4f * size; });
+    cover(glm::round(kLookout / 8.0f) * 8.0f - 72.0f, glm::round(kLookout / 8.0f) * 8.0f + 72.0f, [](vec2 at, float size) { return glm::distance(at, kLookout) < 70 && clear_of_houses(at, 0.7f * size); });
 
     // Beside the track and between its ruts grass is trodden and short.
-    const std::vector<int> low = kinds("short grass", Sward::Short, 8, 1, 1, 3);
-    for (float along = 30; along < 318; along += 0.92f) {
+    std::vector<int> low;
+    for (int i = 0; i < 8; ++i) {
+        std::vector<Part> parts;
+        sward(parts, Sward::Short, 1, static_cast<uint64_t>(9000 + i));
+        low.push_back(f.mesh("short grass", parts));
+    }
+    for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
+        if (inside_meadow(on) < -6) continue;
         for (const float side : {-2.35f, -1.5f, 0.0f, 1.5f, 2.35f}) {
             const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : side > 0 ? 7.5f : 4.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
             const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
-            f.node("short grass", one_of(low), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), {1, grows, side == 0 ? 0.62f : 1.0f}));
-        }
-    }
-
-    // Three rings. Where a square touches the one before, the finer one stays.
-    struct Ring { float size, from, to, density; int pieces; };
-    for (const Ring ring : {Ring{2, 0, 26, 1, 4}, {4, 26, 62, 0.30f, 2}, {8, 62, 230, 0.075f, 1}}) {
-        const std::vector<int> tall = kinds("tall grass", Sward::Tall, 5, ring.size, ring.density, ring.pieces), with_flowers = kinds("flowers", Sward::Flowers, 5, ring.size, ring.density, ring.pieces);
-        const std::vector<int> small = ring.from == 0 ? kinds("tall grass by the track", Sward::Tall, 6, 1, 1, 4) : std::vector<int>();
-        const float reach = 420;
-        for (float z = -reach + ring.size / 2; z < reach; z += ring.size) {
-            for (float x = -reach + ring.size / 2; x < reach; x += ring.size) {
-                const vec2 at(x, z);
-                const float far = std::abs(beside_track(at).across);
-                if (far < ring.from - 0.5f * ring.size || far > ring.to || wooded(at) > 0.5f) continue;
-                if (ring.from == 0 && far < 4.2f) {         // near the track in smaller squares, so that its edge is not made of steps
-                    for (const vec2 off : {vec2(-0.5f), {0.5f, -0.5f}, {-0.5f, 0.5f}, vec2(0.5f)}) {
-                        const float away = std::abs(beside_track(at + off).across);
-                        if (away > 2.15f + 0.45f * noise2((at + off) / 1.7f, 0, 0, 67)) f.node("tall grass", one_of(small), on_slope(at + off, 1, quarter(rng), {1, tallness(at + off) * ramp(1.2f, 4.5f, away), 1}));
-                    }
-                    continue;
-                }
-                f.node("meadow", one_of(flowery(at) ? with_flowers : tall), on_slope(at, ring.size, quarter(rng), {1, tallness(at), 1}));
-            }
+            Place p = square(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {});
+            if (side == 0) p.scale.z = 0.62f;
+            stand("short grass", low[rng.next() % low.size()], p);
         }
     }
 }
+// book-end: meadow
 
 // A boulder: a ball from which planes have cut pieces, and frost the edges.
 static MeshData boulder(uint64_t seed, int fine)
@@ -116,7 +174,8 @@ void rocks()
     struct Stone { vec2 at; float size, sunk; };
     for (const Stone s : {Stone{{-7.2f, 9.5f}, 1.05f, 0.30f}, {{-9.1f, 7.6f}, 0.62f, 0.25f}, {{-5.9f, 7.4f}, 0.34f, 0.12f}, {{-7.0f, 12.0f}, 0.42f, 0.16f}, {{9.4f, -44}, 0.8f, 0.3f}, {{10.9f, -45.3f}, 0.45f, 0.2f}, {{0.2f, 47}, 0.38f, 0.12f},
                           {{-17, -30}, 0.9f, 0.4f}, {{23, 22}, 1.2f, 0.5f}, {{-26, 38}, 0.7f, 0.3f}, {{21, -72}, 1.3f, 0.5f}, {{23, -70}, 0.7f, 0.3f}}) {
-        f.node("rock", kinds[rng.next() % kinds.size()], glm::translate(mat4(1), {s.at.x, ground_height(s.at) + 0.45f * s.size - s.sunk, s.at.y}) * turn_y(rng.in(0, 360)) * turn(rng.in(-14, 14), {1, 0, 0}) * glm::scale(mat4(1), vec3(s.size)));
+        stand("rock", kinds[rng.next() % kinds.size()], {.at = {s.at.x, ground_height(s.at) + 0.45f * s.size - s.sunk, s.at.y},
+                                                         .turn = turned(rng.in(0, 360)) * glm::angleAxis(rng.in(-0.25f, 0.25f), vec3(1, 0, 0)), .scale = vec3(s.size)});
     }
 }
 
@@ -126,17 +185,22 @@ bool write_poses(const std::filesystem::path& dir)
     struct Pose { const char *name, *what; vec2 at; float eye, yaw, pitch; };
     static constexpr Pose poses[] = {
         {"track", "from the south, towards the lime tree", {-1.6f, 40}, 1.65f, -9, 1},
-        {"crown", "up into the lime tree", {9.6f, -17.5f}, 1.6f, -35, 50},
+        {"crown", "up into the lime tree, against the sun", {17.5f, -27.0f}, 1.6f, 128, 46},
         {"flowers", "among them, against the light", {-12, 14}, 0.75f, 52, 1},
         {"valley", "where the land falls away", {8, -112}, 1.65f, 12, -4},
         {"rocks", "beside the track", {-3.2f, 13.5f}, 1.35f, 44, -10},
+        {"hamlet", "from the other end of the track, back to the hill", kLookout, 1.65f, -160, 3},
     };
     std::string text = "# name | camera, for vkplay --model land.gltf --camera ...\n";
-    for (const Pose& p : poses) text += std::format("{} | {:.2f},{:.2f},{:.2f},{:g},{:g} | {}\n", p.name, p.at.x, ground_height(p.at) + p.eye, p.at.y, p.yaw, p.pitch, p.what);
+    for (const Pose& p : poses) {
+        const float floor = glm::length(p.at) < 400 ? ground_height(p.at) : mesh_height(p.at);
+        text += std::format("{} | {:.2f},{:.2f},{:.2f},{:g},{:g} | {}\n", p.name, p.at.x, floor + p.eye, p.at.y, p.yaw, p.pitch, p.what);
+    }
     // Somebody walks 1.35 m a second, in one of the ruts, and looks where the way goes, now and then to the side.
     std::string walk = "# Along the track. seconds x y z yaw pitch\n";
-    for (int i = 0; i <= 40; ++i) {
-        const float seconds = 3.0f * static_cast<float>(i), along = 118 + 1.35f * seconds;
+    const float begins = beside_track({5, 84}).along;
+    for (int i = 0; i <= 45; ++i) {
+        const float seconds = 3.0f * static_cast<float>(i), along = begins + 1.35f * seconds;
         vec2 way, ahead;
         const vec2 on = on_track(along, way), next = on_track(along + 7, ahead), at = on - 0.72f * vec2(way.y, -way.x), to = glm::normalize(next - on);
         const float aside = 16 * std::sin(0.13f * seconds) + 6 * std::sin(0.31f * seconds + 1);
