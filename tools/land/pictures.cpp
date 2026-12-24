@@ -13,7 +13,8 @@ namespace {
 // From the stalk (x = 0) to the tip (1), y from -0.5 to 0.5.
 vec3 lime_leaf(int picture, float x, float y)
 {
-    static constexpr vec3 greens[] = {{0.066f, 0.190f, 0.022f}, {0.080f, 0.215f, 0.026f}, {0.055f, 0.165f, 0.020f}, {0.098f, 0.225f, 0.024f}};
+    static constexpr vec3 greens[] = {{0.066f, 0.190f, 0.022f}, {0.080f, 0.215f, 0.026f}, {0.055f, 0.165f, 0.020f}, {0.098f, 0.225f, 0.024f},
+                                      {0.060f, 0.135f, 0.028f}, {0.095f, 0.165f, 0.034f}, {0.045f, 0.105f, 0.030f}, {0.110f, 0.160f, 0.040f}};      // of whole trees far away
     const vec2 at(x * 9 + 31.0f * static_cast<float>(picture), y * 9);
     vec3 c = greens[picture] * (1 + 0.22f * noise3(vec3(at * 0.7f, 1)) + 0.10f * noise3(vec3(at * 3.0f, 2)));
     // Veins: one along the middle, the others leave it at an angle and bend towards the tip.
@@ -30,12 +31,12 @@ constexpr vec3 kGreenWood(0.10f, 0.12f, 0.045f);
 void leaves(const char* name)
 {
     constexpr int kSize = 1024;
-    save_color(name, kSize, kSize, [](int px, int py) {
+    save_color(name, 2 * kSize, kSize, [](int px, int py) {
         const float u = (static_cast<float>(px) + 0.5f) / kSize * 2, v = (static_cast<float>(py) + 0.5f) / kSize * 2;
         const int column = static_cast<int>(u), row = static_cast<int>(v);
         const float x = (u - static_cast<float>(column) - 0.04f) / 0.92f, y = (v - static_cast<float>(row) - 0.5f) / 0.94f;
         if (x < 0.02f && std::abs(y) > 0.40f) return kGreenWood;        // for stems
-        return lime_leaf(row * 2 + column, x, y);
+        return lime_leaf(row * 4 + column, x, y);
     }, 95);
 }
 
@@ -43,8 +44,8 @@ void leaves(const char* name)
 void meadow_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {
-        {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.52f, 0.13f, 0.27f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.32f, 0.27f, 0.125f}, {0.22f, 0.155f, 0.125f}, {0.31f, 0.265f, 0.14f}, {0.18f, 0.23f, 0.08f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
+        {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
+        {0.13f, 0.23f, 0.045f}, {0.32f, 0.27f, 0.125f}, {0.27f, 0.20f, 0.155f}, {0.31f, 0.265f, 0.14f}, {0.18f, 0.23f, 0.08f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
         {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
     constexpr int kWide = 256, kHigh = 512;
     save_color(name, kWide, kHigh, [](int px, int py) {
@@ -129,17 +130,17 @@ void track_ground()
     std::vector<float> tints(static_cast<size_t>(kSize) * kSize, -1);
     const Field height(kSize, kSize, [&](float u, float v) {
         float tint = -1, one = 0;
-        const float large = stones(u, v, 26, 91, one);
+        const float large = 0.7f * stones(u, v, 34, 91, one) * ramp(-0.12f, 0.16f, fbm2({u * 5, v * 5}, 5, 5, 3, 90));
         if (large > 0) tint = one;
-        const float small = stones(u, v, 70, 92, one);
+        const float small = 0.8f * stones(u, v, 110, 92, one);
         if (small > large) tint = one;
-        tints[static_cast<size_t>(v * kSize) * kSize + static_cast<size_t>(u * kSize)] = std::max(large, small) > 0.0015f ? tint : -1;
-        return 2.6f * std::max(large, small) + 0.010f * fbm2({u * 12, v * 12}, 12, 12, 5, 93);
+        tints[static_cast<size_t>(v * kSize) * kSize + static_cast<size_t>(u * kSize)] = std::max(large, small) > 0.0010f ? tint : -1;
+        return 2.6f * std::max(large, small) + 0.014f * fbm2({u * 12, v * 12}, 12, 12, 5, 93);
     });
     save_color("land_track.jpg", kSize, kSize, [&](int x, int y) {
         const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, t = tints[static_cast<size_t>(y) * kSize + static_cast<size_t>(x)];
         vec3 c = glm::mix(vec3(0.155f, 0.115f, 0.075f), vec3(0.27f, 0.215f, 0.150f), 0.5f + 1.2f * fbm2({u * 9, v * 9}, 9, 9, 5, 94));
-        if (t >= 0) c = glm::mix(c, glm::mix(vec3(0.17f, 0.16f, 0.15f), vec3(0.44f, 0.41f, 0.36f), t), 0.8f);
+        if (t >= 0) c = glm::mix(c, glm::mix(vec3(0.15f, 0.135f, 0.12f), vec3(0.34f, 0.30f, 0.25f), t * t), 0.65f);
         return c * (1 - 0.45f * hollow(height, x, y, 5, 0.008f));
     });
     save_normal("land_track_n.png", height, 2.6f / kSize);
@@ -149,8 +150,8 @@ void rock_faces()
 {
     constexpr int kSize = 1024;
     const Field height(kSize, kSize, [](float u, float v) {
-        const float crack = std::abs(noise2({u * 5 + 0.4f * noise2({u * 9, v * 9}, 9, 9, 95), v * 7}, 5, 7, 96));
-        return 0.6f * fbm2({u * 8, v * 8}, 8, 8, 7, 97) - 0.5f * ramp(0.05f, 0.0f, crack);
+        const float layers = noise2({u * 3 + 0.5f * noise2({u * 4, v * 4}, 4, 4, 95), v * 26 + 2.5f * noise2({u * 3, v * 3}, 3, 3, 96)}, 3, 26, 100);
+        return 0.75f * fbm2({u * 7, v * 7}, 7, 7, 8, 97) + 0.10f * layers;
     });
     save_color("land_rock.jpg", kSize, kSize, [&](int x, int y) {
         const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, h = height.at(x, y);
@@ -159,7 +160,7 @@ void rock_faces()
         c = glm::mix(c, vec3(0.15f, 0.17f, 0.075f), 0.75f * ramp(0.10f, 0.26f, lichen));
         return glm::mix(c, vec3(0.46f, 0.46f, 0.38f), 0.7f * ramp(0.22f, 0.27f, pale));
     });
-    save_normal("land_rock_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.030f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.6f / kSize);
+    save_normal("land_rock_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.055f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.6f / kSize);
 }
 
 // The land from above: meadows and fields, each with an edge and a colour of its own, and woods.
@@ -204,6 +205,7 @@ void materials()
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
                        {.name = "lime leaves", .roughness = 0.46f, .base = "land_lime.jpg", .both_sides = true},
+                       {.name = "far leaves", .roughness = 0.85f, .base = "land_lime.jpg", .both_sides = true},
                        {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true},
                        {.name = "soil", .base = "land_soil.jpg"},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.png"},
@@ -257,9 +259,9 @@ bool write_card(const std::filesystem::path& out, const MeshData& shoot, vec2 lo
                 const size_t pixel = static_cast<size_t>(y) * kSize + static_cast<size_t>(x);
                 if (high_up < top[pixel]) continue;
                 top[pixel] = high_up;
-                const vec2 uv = 2.0f * mix([](const Vertex& v) { return v.uv; });
-                const int column = std::min(static_cast<int>(uv.x), 1), row = std::min(static_cast<int>(uv.y), 1);
-                const vec3 color = uv.x < 0.02f ? kGreenWood : lime_leaf(row * 2 + column, (uv.x - static_cast<float>(column) - 0.04f) / 0.92f, (uv.y - static_cast<float>(row) - 0.5f) / 0.94f);
+                const vec2 uv = vec2(4, 2) * mix([](const Vertex& v) { return v.uv; });
+                const int column = std::min(static_cast<int>(uv.x), 3), row = std::min(static_cast<int>(uv.y), 1);
+                const vec3 color = uv.x < 0.02f ? kGreenWood : lime_leaf(row * 4 + column, (uv.x - static_cast<float>(column) - 0.04f) / 0.92f, (uv.y - static_cast<float>(row) - 0.5f) / 0.94f);
                 for (int k = 0; k < 3; ++k) rgba[4 * pixel + static_cast<size_t>(k)] = byte(to_srgb(color[k]));
                 rgba[4 * pixel + 3] = 255;
             }

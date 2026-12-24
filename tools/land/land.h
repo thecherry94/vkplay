@@ -68,6 +68,7 @@ struct Detail {
     float share = 1;
     float thinnest = 0;                 // wood thinner than this is left out, radius in metres
     int most_sides = 12;
+    int picture = -1;                   // all leaves have this colour (of 8), or any of the first four
 };
 MeshData wood(const Tree& tree, const Detail& detail);
 MeshData foliage(const Tree& tree, const Detail& detail);

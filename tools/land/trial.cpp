@@ -5,7 +5,8 @@
 //       two      leaves of two triangles, as large
 //       card     a picture with holes for each shoot, two triangles
 //       boughs   as six, but each bough is an object of its own, as if it moved by itself
-//       few      a quarter of the leaves, each twice as large on both sides... of area, two triangles
+//       few      a quarter of the leaves, each four times as large, two triangles
+//       bends    as six, but the tree in the middle is bent by its boughs, and its structure refitted, in each frame
 //   meadow <form>    60 by 60 metres of tall grass, 11 kinds of squares, as
 //       1 2 4 8  squares of that many metres
 //       thin     squares of 2 m; a third of the blades, wider
@@ -41,7 +42,7 @@ std::vector<int> bough_of(const Tree& t, float thin, int& count)
 bool write_trial(const std::string& whole_form, const std::filesystem::path& dir)
 {
     ModelFile& f = file();
-    const bool sways = whole_form.ends_with("+sways");
+    const bool sways = whole_form.ends_with("+sways"), bends = whole_form == "leaves bends";
     const std::string form = whole_form.substr(0, whole_form.size() - (sways ? 6 : 0));
     const std::vector<float> times = {0, 1, 2, 3, 4};
     std::vector<Turning> turnings;
@@ -53,7 +54,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
     };
     const bool grass = form.starts_with("meadow ");
     f.object("ground", {{"soil", finish(sheet(16, 16, [](float u, float v) { return vec3(200 * u - 100, 0, 100 - 200 * v); }, [](float u, float v) { return vec2(u, v) * 100.0f; }))}});
-    if (sways) f.next_file("_moving");
+    if (sways || bends) f.next_file("_moving");
     Rng rng(11);
     if (grass) {
         const std::string what = form.substr(7);
@@ -73,14 +74,18 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
     } else {
         const std::string what = form.substr(7);
         const Tree tree = grow(kLime, 1);
-        const Detail detail = {.leaf_triangles = what == "six" || what == "boughs" ? 6 : 2, .share = what == "few" ? 0.25f : 1.0f};
+        const Detail detail = {.leaf_triangles = what == "six" || what == "boughs" || what == "bends" ? 6 : 2, .share = what == "few" ? 0.25f : 1.0f};
         std::printf("%zu pieces of wood, %zu shoots, %zu leaves\n", tree.nodes.size(), tree.shoots.size(), tree.shoots.size() * static_cast<size_t>(tree.kind.per_shoot));
         std::vector<int> pieces;
-        if (what == "boughs") {
+        std::vector<BentPart> bent;             // of the tree in the middle
+        std::vector<Joint> joints;
+        if (what == "boughs" || what == "bends") {
             int count = 0;
-            const std::vector<int> bough = bough_of(tree, 0.035f, count);
+            float thin = 0.035f;
+            std::vector<int> bough = bough_of(tree, thin, count);
+            while (what == "bends" && count > 250) bough = bough_of(tree, thin *= 1.1f, count);       // a joint's number has 8 bits
             std::vector<Tree> alone(static_cast<size_t>(count));
-            // Shoots stand at nodes; whoever stands closest says to which bough one belongs.
+            // Shoots stand at nodes; that says to which bough each belongs.
             std::map<std::tuple<float, float, float>, int> at_node;
             for (size_t n = 0; n < tree.nodes.size(); ++n) at_node[{tree.nodes[n].x, tree.nodes[n].y, tree.nodes[n].z}] = bough[n];
             for (Tree& a : alone) a.kind = tree.kind;
@@ -97,10 +102,18 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
                 }
                 std::vector<Part> parts = {{"bark", wood(a, detail)}, {"lime leaves", foliage(a, detail)}};
                 std::erase_if(parts, [](const Part& p) { return p.mesh.indices.empty(); });
-                if (!parts.empty()) pieces.push_back(f.mesh("bough", parts));
+                if (what == "boughs" && !parts.empty()) pieces.push_back(f.mesh("bough", parts));
+                if (what == "boughs") continue;
+                const mat4 base = at(a.nodes[0].x, a.nodes[0].y, a.nodes[0].z);
+                Turning t{f.pivot("bough", base), {}, std::vector<glm::quat>(times.size(), glm::quat(0, 0, 0, 0))};
+                for (float time : times) t.values.push_back(glm::angleAxis(b == 0 ? 0.0f : 0.035f * std::sin(time * kPi / 2 + a.nodes[0].x), vec3(0, 0, 1)));
+                turnings.push_back(t);
+                joints.push_back({t.node, base});
+                for (const Part& p : parts) bent.push_back({p.material, p.mesh, std::vector<Hold>(p.mesh.vertices.size(), Hold{.joints = glm::ivec4(b, 0, 0, 0)})});
             }
             std::printf("%d boughs\n", count);
-        } else {
+        }
+        if (what != "boughs") {
             std::vector<Part> parts = {{"bark", wood(tree, detail)}};
             if (what == "card") {
                 const MeshData shoot = shoot_mesh(tree.kind, 3, {}, 7);
@@ -120,10 +133,15 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
         }
         for (int i = 0; i < 25; ++i) {
             const mat4 stands = at(11.0f * static_cast<float>(i % 5 - 2), 0, 11.0f * static_cast<float>(i / 5 - 2)) * turn_y(rng.in(0, 360));
+            if (what == "bends") {
+                if (i == 12) f.bent_node("tree that bends", f.bent_mesh("tree that bends", bent), f.skin(joints));
+                else f.node("tree", pieces[0], stands);
+                continue;
+            }
             for (int piece : pieces) place("tree", piece, stands);
         }
     }
-    if (sways) f.animation("wind", times, turnings);
+    if (!turnings.empty()) f.animation("wind", times, turnings);
     std::printf("%zu triangles stored, %zu shown, %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
     return f.write(dir, "trial", "make_land");
 }

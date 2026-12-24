@@ -71,12 +71,12 @@ void scale(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv, fl
 }
 
 // The heads by which one knows grasses apart.
-void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind)
+void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, bool close_up)
 {
     const vec3 top = path.back(), along = glm::normalize(path[path.size() - 1] - path[path.size() - 2]);
     const int color = kind == 0 ? (rng.unit() < 0.6f ? HeadPurple : HeadStraw) : kind == 1 ? HeadGreen : rng.unit() < 0.5f ? HeadPurple : HeadGreen;
     if (kind == 2) {                    // foxtail: a tight spike
-        const float length = rng.in(0.045f, 0.085f), r = 0.0042f;
+        const float length = rng.in(0.045f, 0.080f), r = 0.0028f;
         const mat4 at = frame(top - along * 0.4f * length, along, {0.3f, 1, 0.1f});
         MeshData m;
         for (int ring = 0; ring < 4; ++ring) {
@@ -94,13 +94,19 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind)
             }
         }
         append(to, m);
+        for (int i = 0; i < 14; ++i) {                              // and bristles all over it
+            const float t = (static_cast<float>(i) + 0.5f) / 14, a = 2.4f * static_cast<float>(i);
+            const vec3 out = vec3(at * glm::vec4(0.5f, std::cos(a), std::sin(a), 0)), from = vec3(at * glm::vec4(length * t, 0, 0, 1));
+            scale(to, from, out * 0.0065f, glm::normalize(glm::cross(out, along)), 0.0022f, swatch(color, 0.9f));
+        }
         return;
     }
     const int spikelets = kind == 0 ? 15 : 9;       // oat-grass: loose, all round; cocksfoot: a few thick clumps
     const float length = kind == 0 ? rng.in(0.12f, 0.20f) : rng.in(0.06f, 0.10f);
     for (int i = 0; i < spikelets; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(spikelets), a = 2.4f * static_cast<float>(i) + rng.in(-0.4f, 0.4f), reach = (kind == 0 ? 0.030f : 0.012f) * (1.1f - t);
-        const vec3 from = top + along * (length * (t - 0.75f)) + reach * vec3(std::cos(a), 0.4f, std::sin(a));
+        const vec3 node = top + along * (length * (t - 0.85f)), from = node + reach * vec3(std::cos(a), 0.4f, std::sin(a));
+        if (kind == 0 && close_up) triangle(to, node, node + along * 0.0011f, from, swatch(Stalk, 0.6f), swatch(Stalk, 0.6f), swatch(color, 0.5f));      // the hair it hangs on
         const vec3 way = glm::normalize(along + 0.7f * vec3(std::cos(a), rng.in(-0.6f, 0.3f), std::sin(a))) * (kind == 0 ? 0.011f : 0.014f);
         scale(to, from, way, glm::normalize(glm::cross(way, vec3(std::sin(a), 0.4f, std::cos(a)))), kind == 0 ? 0.0036f : 0.0085f, swatch(color, rng.in(0.2f, 1)));
     }
@@ -161,7 +167,7 @@ void ball(MeshData& to, Rng& rng, vec3 at, float radius, int scales, float long_
 }
 void clover(MeshData& to, Rng& rng, vec3 root)
 {
-    const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.18f, 0.40f), 0.0020f, Stalk);
+    const std::vector<vec3> path = stalk(to, rng, root, rng.in(0.09f, 0.30f), 0.0020f, Stalk);
     ball(to, rng, path.back(), 0.012f, 26, 0.0125f, Pink);
 }
 void knapweed(MeshData& to, Rng& rng, vec3 root)
@@ -197,11 +203,11 @@ void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, floa
         }
     };
     const float wider = 1 / std::sqrt(std::min(density, 1.0f));     // fewer blades are wider ones
-    strewn(low ? 150.0f : 95.0f, [&](vec3 at) {
+    strewn(low ? 300.0f : 95.0f, [&](vec3 at) {
         const float tall = rng.in(0.7f, 1.2f);
         for (int blades = static_cast<int>(rng.in(7, 14)); blades-- > 0;) {
             const vec3 root = at + 0.028f * vec3(rng.in(-1, 1), 0, rng.in(-1, 1));
-            const float high = tall * (low ? rng.in(0.05f, 0.14f) : rng.in(0.20f, 0.56f));
+            const float high = tall * (low ? rng.in(0.04f, 0.15f) : rng.in(0.20f, 0.56f));
             blade(m, rng, root, high, wider * (low ? rng.in(0.0025f, 0.0040f) : rng.in(0.0032f, 0.0065f)), low ? 0.10f : 0.13f, pieces);
         }
     });
@@ -209,13 +215,13 @@ void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, floa
         for (int leaves = 5; leaves-- > 0;) blade(m, rng, at, low ? rng.in(0.03f, 0.08f) : rng.in(0.10f, 0.26f), rng.in(0.012f, 0.026f), 0.02f, 3);
     });
     if (low) {
-        strewn(9, [&](vec3 at) { clover(m, rng, at); });
+        strewn(4, [&](vec3 at) { clover(m, rng, at); });
     } else {
         int which = 0;
         strewn(kind == Sward::Flowers ? 70.0f : 115.0f, [&](vec3 at) {
             const int grass = which++ % 5 < 3 ? 0 : which % 2 ? 1 : 2;
             const float high = grass == 0 ? rng.in(0.62f, 1.02f) : rng.in(0.48f, 0.86f);
-            head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < 0.25f ? DryStalk : Stalk), grass);
+            head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < 0.25f ? DryStalk : Stalk), grass, pieces > 2);
         });
         const float many = kind == Sward::Flowers ? 1.0f : 0.12f;
         strewn(26 * many, [&](vec3 at) { daisy(m, rng, at); });

@@ -225,10 +225,10 @@ static void leaf(MeshData& to, const mat4& at, float length, int picture, int tr
     static constexpr uint32_t of_six[] = {0, 3, 1, 1, 3, 4, 1, 4, 2, 0, 1, 5, 1, 6, 5, 1, 2, 6}, of_two[] = {0, 2, 1, 0, 1, 3};
     const std::span<const Point> points = triangles > 2 ? std::span<const Point>(six) : two;
     MeshData m;
-    const vec2 corner(static_cast<float>(picture % 2), static_cast<float>(picture / 2));
+    const vec2 corner(static_cast<float>(picture % 4), static_cast<float>(picture / 4));
     for (const Point p : points) {
         const vec3 place(p.x * length, (0.30f * std::abs(p.z) - 0.22f * p.x * p.x) * length, p.z * length);
-        m.vertices.push_back({glm::vec3(at * glm::vec4(place, 1)), {}, (corner + vec2(0.04f + 0.92f * p.x, 0.5f + 0.94f * p.z)) / 2.0f});
+        m.vertices.push_back({glm::vec3(at * glm::vec4(place, 1)), {}, (corner + vec2(0.04f + 0.92f * p.x, 0.5f + 0.94f * p.z)) / vec2(4, 2)});
     }
     if (triangles > 2) m.indices.assign(std::begin(of_six), std::end(of_six));
     else m.indices.assign(std::begin(of_two), std::end(of_two));
@@ -244,7 +244,7 @@ MeshData shoot_mesh(const TreeKind& k, int number, const Detail& detail, uint64_
     const float curl = rng.in(-0.25f, 0.25f), hang = rng.in(0.05f, 0.30f);
     const auto at = [&](float t) { return k.shoot * vec3(t, 0.10f * t - hang * t * t, curl * t * t); };
     if (detail.share > 0.5f) {
-        const vec2 brown(0.004f, 0.004f);       // a corner of the picture of the leaves
+        const vec2 brown(0.002f, 0.004f);       // a corner of the picture of the leaves
         for (int i = 0; i <= 3; ++i) stem.push_back(at(static_cast<float>(i) / 3));
         MeshData strip = ribbon(stem, std::vector<vec3>(4, vec3(0, 0.5f, 0.87f)), {0.0045f, 0.004f, 0.003f, 0}, 0, 1);
         for (Vertex& v : strip.vertices) v.uv = brown;
@@ -256,7 +256,7 @@ MeshData shoot_mesh(const TreeKind& k, int number, const Detail& detail, uint64_
         const float open = i + 1 == k.per_shoot ? 0.1f * side : side * rng.in(0.45f, 1.40f), hangs = k.droop * rng.in(0.1f, 1.5f);
         const float size = k.leaf * rng.in(0.6f, 1.2f) * (1.05f - 0.35f * t);
         const vec3 way(std::cos(open), -hangs, std::sin(open)), up = vec3(0.25f, 1, 0) + 0.65f * anywhere_on_ball(rng);
-        const int picture = static_cast<int>(rng.next() % 4);
+        const int any = static_cast<int>(rng.next() % 4), picture = detail.picture < 0 ? any : detail.picture;
         const vec3 stalk = at(t) + vec3(0, 0, side * 0.018f);
         if (rng.unit() > detail.share) continue;
         leaf(m, frame(stalk, way, up), size * larger, picture, detail.leaf_triangles);

@@ -49,13 +49,13 @@ void meadow()
 
     // Beside the track and between its ruts grass is trodden and short.
     const std::vector<int> low = kinds("short grass", Sward::Short, 8, 1, 1, 3);
-    for (float along = 30; along < 318; along += 0.9f) {
+    for (float along = 30; along < 318; along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
-        for (const float side : {-2.75f, -1.85f, 0.0f, 1.85f, 2.75f}) {
+        for (const float side : {-2.45f, -1.5f, 0.0f, 1.5f, 2.45f}) {
             const float wavy = 0.18f * noise2({along / 2.3f, side}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
-            const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 1 + 0.8f * (std::abs(side) - 1.85f);
+            const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
             f.node("short grass", one_of(low), on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), {1, grows, side == 0 ? 0.62f : 1.0f}));
         }
     }
@@ -65,7 +65,7 @@ void meadow()
     for (const Ring ring : {Ring{2, 0, 26, 1, 4}, {4, 26, 62, 0.30f, 2}, {8, 62, 230, 0.075f, 1}}) {
         const std::vector<int> tall = kinds("tall grass", Sward::Tall, 5, ring.size, ring.density, ring.pieces), with_flowers = kinds("flowers", Sward::Flowers, 5, ring.size, ring.density, ring.pieces);
         const std::vector<int> small = ring.from == 0 ? kinds("tall grass by the track", Sward::Tall, 6, 1, 1, 4) : std::vector<int>();
-        const float reach = ring.to + 170;
+        const float reach = 420;
         for (float z = -reach + ring.size / 2; z < reach; z += ring.size) {
             for (float x = -reach + ring.size / 2; x < reach; x += ring.size) {
                 const vec2 at(x, z);
@@ -94,7 +94,14 @@ void trees()
     // From the track, from the next field, from the other side of the valley.
     static constexpr Detail details[] = {{}, {2, 0.35f, 0.008f, 8}, {2, 0.06f, 0.03f, 5}, {2, 0.010f, 0.10f, 3}};
     std::vector<int> meshes[4];
-    for (int d = 0; d < 4; ++d) for (const Tree& t : limes) if (d > 0 || &t != &limes[2]) meshes[d].push_back(f.mesh("lime", {{"bark", wood(t, details[d])}, {"lime leaves", foliage(t, details[d])}}));
+    for (int d = 0; d < 4; ++d) {
+        for (int i = 0; i < (d == 0 ? 2 : d == 1 ? kSame : 8); ++i) {
+            const Tree& t = limes[static_cast<size_t>(i % kSame)];
+            Detail detail = details[d];
+            if (d > 1) detail.picture = 4 + i % 4;          // from afar no two crowns have the same green
+            meshes[d].push_back(f.mesh("lime", {{"bark", wood(t, detail)}, {d > 1 ? "far leaves" : "lime leaves", foliage(t, detail)}}));
+        }
+    }
     const auto plant = [&](vec2 at, float size, float turned) {
         const float far = std::abs(beside_track(at).across) + std::max(std::abs(at.y) - 170, 0.0f);
         const std::vector<int>& of = meshes[far < 32 ? 0 : far < 140 ? 1 : far < 520 ? 2 : 3];
@@ -120,10 +127,11 @@ void trees()
             Rng here(300 + static_cast<uint64_t>(i));
             for (int j = 0; j < kSide * kSide; ++j) {
                 const vec2 cell(static_cast<float>(j % kSide) + here.in(0.1f, 0.9f), static_cast<float>(j / kSide) + here.in(0.1f, 0.9f));
+                const int picture = 4 + static_cast<int>(here.next() % 4);
                 const mat4 place = at(cell.x * kApart - kPiece / 2, -0.3f, cell.y * kApart - kPiece / 2) * turn_y(here.in(0, 360)) * glm::scale(mat4(1), vec3(0.8f, here.in(0.95f, 1.5f), 0.8f) * here.in(0.7f, 1.15f));
-                append(leaves, moved(foliage(limes[here.next() % kSame], d == 0 ? Detail{2, 0.012f, 9, 3} : Detail{2, 0.0035f, 9, 3}), place));
+                append(leaves, moved(foliage(limes[here.next() % kSame], {2, d == 0 ? 0.012f : 0.0035f, 9, 3, picture}), place));
             }
-            woods[d].push_back(f.mesh("wood", {{"lime leaves", leaves}}));
+            woods[d].push_back(f.mesh("wood", {{"far leaves", leaves}}));
         }
     }
     int pieces = 0;
