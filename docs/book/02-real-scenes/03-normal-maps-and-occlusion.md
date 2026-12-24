@@ -261,6 +261,23 @@ which stands on the other side of the camera, were no longer lit alike: 140, 144
 132, 136, 143. A repair needs two questions, whether it repairs, and whether it leaves alone
 what was not broken. `pbr_on_cpu` now asks the second one as well, with these very panels.
 
+**A pool made of plates.** The ripples of the pool in [the dyer's court](../05-real-time/01-motion-and-history.md#checking-it) are
+flat: they were painted to lean by less than a tenth of a degree. One step of an 8-bit channel is almost half a degree. So the whole map held four
+values per channel, and most of what looked like waves was rounding, four times as steep as the waves
+that were meant. The water was a mosaic of level plates about 3 cm wide, and from one to the next the mirrored ray jumped by 0.54 degrees, which is 4 cm on
+a wall 4 m away. The map now stores all slopes 40 times steeper, and the material's strength of 0.015 takes that back. It holds
+110 and 147 values, and the ray jumps by 0.013 degrees. We made the waves as steep as the rounding had been, so
+that the pool looks as lively as before. `showcase_scene` counts the values. Was it worth it? Barely. The network that cleans the picture had
+[hidden](../05-real-time/05-ray-reconstruction.md) most of the mosaic. In two films side by side one sees it only at the mirrored neon sign, whose outline
+had barbs that hopped about while one walked.
+
+**Light on bumps that nobody missed.** A painted bump may lean towards a sun that hardly touches the wall, and then it gets light
+that a real one would take from its neighbour. By calculation, a wall whose bumps lean by 13 degrees gets 42 % too much from a sun 5 degrees above it. There
+is a cheap remedy, a factor made of the height of the light and the lean of the bump (Estevez, Lecocq and Stein, 2019). We tried it for the sun and
+all lamps, and filmed the court with the sun 3 degrees off a wall, and the lane with its lamps. The pictures
+differ by 1.4 and 2.3 % on average, noise included, and side by side we could not tell them apart: light that comes in so flat is weak, and the sky and the other lamps
+drown it. So it was not built. It may be needed the day a low sun is the only light.
+
 ## Further reading
 
 - James Blinn, "Simulation of Wrinkled Surfaces", SIGGRAPH 1978, the
@@ -270,3 +287,5 @@ what was not broken. `pbr_on_cpu` now asks the second one as well, with these ve
 - The source of Blender's path tracer Cycles, `ensure_valid_specular_reflection`: the same idea
   with another threshold
 - glTF 2.0 specification, "Materials", for what each channel holds
+- Alejandro Conty Estevez, Pascal Lecocq, Clifford Stein, "A Microfacet-Based Shadowing Function to Solve the Bump Terminator
+  Problem", in *Ray Tracing Gems*, chapter 12, 2019: the factor for light that comes in flat

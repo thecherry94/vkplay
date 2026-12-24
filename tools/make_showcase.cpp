@@ -953,8 +953,8 @@ void all_materials()
     add({.name = "copper", .metallic = 1, .base = "copper_base.jpg", .normal = "copper_normal.jpg", .orm = "copper_orm.jpg", .normal_scale = 0.8f});
     add({.name = "brass", .color = {0.887f, 0.690f, 0.320f}, .roughness = 0.16f, .metallic = 1});
     add({.name = "iron", .color = {0.40f, 0.38f, 0.37f}, .roughness = 0.52f, .metallic = 1});
-    add({.name = "water", .color = {0.020f, 0.034f, 0.032f}, .roughness = 0.045f, .normal = "water_normal.jpg", .normal_scale = 0.6f});
-    add({.name = "dye", .color = {0.020f, 0.030f, 0.085f}, .roughness = 0.07f, .normal = "water_normal.jpg", .normal_scale = 0.5f});
+    add({.name = "water", .color = {0.020f, 0.034f, 0.032f}, .roughness = 0.045f, .normal = "water_normal.jpg", .normal_scale = 0.6f / kWaterSteeper});
+    add({.name = "dye", .color = {0.020f, 0.030f, 0.085f}, .roughness = 0.07f, .normal = "water_normal.jpg", .normal_scale = 0.5f / kWaterSteeper});
     add({.name = "dye red", .color = {0.20f, 0.022f, 0.020f}, .roughness = 0.07f});
     add({.name = "leaf", .roughness = 0.42f, .base = "leaves_base.png", .normal = "leaves_normal.jpg", .both_sides = true, .holes = true});
     add({.name = "stem", .color = {0.13f, 0.20f, 0.055f}, .roughness = 0.6f});

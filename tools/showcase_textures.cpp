@@ -9,6 +9,7 @@
 #include <cmath>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 using glm::vec2, glm::vec3, glm::vec4;
@@ -19,15 +20,36 @@ void limewash()   // 2.5 m wide; heights in millimetres
 {
     constexpr int n = 1024;
     const Field coat(n, n, [](float u, float v) { return fbm2(vec2(u, v) * 3.0f, 3, 3, 5, 1); });
-    const Field strokes(n, n, [](float u, float v) {
-        // Broad brush marks: noise stretched along a direction that wanders.
-        const float bend = 0.06f * noise2(vec2(u, v) * 2.0f, 2, 2, 9);
-        return noise2(vec2((u + bend) * 10.0f, (v + u * 0.0f) * 90.0f), 10, 90, 3) * 0.5f +
-               noise2(vec2(u * 80.0f, (v + bend) * 9.0f), 80, 9, 4) * 0.5f;
+    // book-begin: brush
+    // Brush marks: spots smeared along the way the brush went. Two coats, the second across the first, and neither
+    // straight. (Noise stretched along the picture's edges shows its grid instead: lines at even distances, like linen.)
+    const auto coat_of_paint = [](float across, uint32_t seed) {
+        const Field spots(n, n, [&](float u, float v) { return fbm2(vec2(u, v) * 96.0f, 96, 96, 2, seed); });
+        return Field(n, n, [spots, across, seed](float u, float v) {
+            constexpr int reach = 34;   // pixels to both sides: marks 17 cm long
+            float sum = spots.at(static_cast<int>(u * n), static_cast<int>(v * n));
+            for (const float way : {-1.0f, 1.0f}) {
+                vec2 p = vec2(u, v) * static_cast<float>(n);
+                for (int i = 0; i < reach; ++i) {
+                    const vec2 q = p / static_cast<float>(n);
+                    const float angle = across + 0.9f * noise2(q * 3.0f, 3, 3, seed + 1) + 0.5f * noise2(q * 9.0f, 9, 9, seed + 2);
+                    p += way * vec2(std::cos(angle), std::sin(angle));
+                    sum += spots.at(static_cast<int>(std::floor(p.x)), static_cast<int>(std::floor(p.y)));
+                }
+            }
+            return sum / (2 * reach + 1) * 3.0f;
+        });
+    };
+    const Field lower = coat_of_paint(1.4f, 301), upper = coat_of_paint(0.2f, 311);
+    const Field strokes(n, n, [&](float u, float v) {
+        const int x = static_cast<int>(u * n), y = static_cast<int>(v * n);
+        return glm::mix(lower.at(x, y), upper.at(x, y), ramp(-0.25f, 0.25f, noise2(vec2(u, v) * 5.0f, 5, 5, 321)));
     });
+    // book-end: brush
     const Field height(n, n, [&](float u, float v) {
         const int x = static_cast<int>(u * n), y = static_cast<int>(v * n);
-        const float pits = noise2(vec2(u, v) * 70.0f, 70, 70, 12);
+        const vec2 aside = 0.02f * vec2(noise2(vec2(u, v) * 9.0f, 9, 9, 331), noise2(vec2(u, v) * 9.0f, 9, 9, 332));   // or the pits lie in rows
+        const float pits = noise2((vec2(u, v) + aside) * 70.0f, 70, 70, 12);
         const float crack = std::abs(fbm2(vec2(u, v) * 4.0f, 4, 4, 4, 31));
         const float cracked = ramp(0.05f, 0.30f, noise2(vec2(u, v) * 2.0f, 2, 2, 33));
         return coat.at(x, y) * 5.0f + strokes.at(x, y) * 0.55f + fbm2(vec2(u, v) * 40.0f, 40, 40, 3, 6) * 0.8f -
@@ -119,26 +141,41 @@ void tied_cloth()
     });
 }
 
-void hammered_copper()   // 1 m wide; heights in millimetres
+// book-begin: hammer
+// Blows of a round hammer fall anywhere, only not twice on the same spot. Each leaves the hollow of a ball, none quite
+// like the next, and where hollows overlap the deeper one is left: that makes them round. (One blow in every square of a
+// grid, however shifted, looks like bricks.)
+void hammered_copper()   // 1 m wide; heights and lengths in millimetres
 {
-    constexpr int n = 1024, cells = 22;
-    const auto dent = [](float u, float v) {
-        // Distance to the nearest hammer blow; blows lie in uneven rows.
-        const vec2 p = vec2(u, v) * static_cast<float>(cells), base = glm::floor(p);
-        float best = 1e9f;
-        for (int j = -1; j <= 1; ++j) {
-            for (int i = -1; i <= 1; ++i) {
-                const vec2 c = base + vec2(i, j);
-                const int cx = (static_cast<int>(c.x) + cells) % cells, cy = (static_cast<int>(c.y) + cells) % cells;
-                Rng dice(static_cast<uint64_t>(cx) * 977 + static_cast<uint64_t>(cy));
-                const float ox = dice.in(0.22f, 0.78f), oy = dice.in(0.22f, 0.78f);
-                best = std::min(best, glm::length(p - c - vec2(ox, oy)));
-            }
-        }
-        return best;
+    constexpr int n = 1024;
+    constexpr float wide = 1000, apart = 26, reach = 80;
+    const auto between = [](vec2 a, vec2 b) {   // the picture repeats, so the short way may lead over its edge
+        const vec2 d = glm::abs(a - b);
+        return glm::min(d, wide - d);
     };
-    const Field height(n, n, [&](float u, float v) { return 1.5f * std::pow(std::min(dent(u, v), 1.0f), 2.0f); });
-    save_normal("copper_normal.jpg", height, 1000.0f / n);
+    struct Blow {
+        vec2 at;
+        float ball, up;   // the ball's radius; how much higher than the deepest it stopped
+    };
+    std::vector<Blow> blows;
+    Rng dice(717);
+    while (blows.size() < 700) {
+        const float x = dice.in(0, wide), y = dice.in(0, wide), ball = dice.in(120, 220), up = dice.in(0, 0.5f);
+        const bool free = std::none_of(blows.begin(), blows.end(), [&](const Blow& b) { return glm::length(between(b.at, vec2(x, y))) < apart; });
+        if (free) blows.push_back({vec2(x, y), ball, up});
+    }
+    const Field height(n, n, [&](float u, float v) {
+        // The lowest of all hollows, with ridges that are not quite sharp.
+        constexpr float soft = 0.03f;
+        double sum = 0;   // of numbers down to 1e-100
+        for (const Blow& b : blows) {
+            const vec2 d = between(b.at, vec2(u, v) * wide);
+            if (d.x < reach && d.y < reach) sum += std::exp(static_cast<double>(-(b.up + glm::dot(d, d) / (2 * b.ball)) / soft));
+        }
+        return -soft * static_cast<float>(std::log(sum));
+    });
+    // book-end: hammer
+    save_normal("copper_normal.jpg", height, wide / n, 92);
     const Field stain(n, n, [](float u, float v) {
         return ramp(-0.15f, 0.45f, fbm2(vec2(u, v) * 4.0f, 4, 4, 6, 71) + 0.25f * noise2(vec2(u * 22.0f, v * 2.0f), 22, 2, 72));
     });
@@ -156,9 +193,9 @@ void water()   // 1.2 m wide; slow ripples a millimetre high
     constexpr int n = 512;
     const Field height(n, n, [](float u, float v) {
         const float bend = 0.10f * noise2(vec2(u, v) * 2.0f, 2, 2, 81);
-        return 0.55f * noise2(vec2((u + bend) * 5.0f, v * 7.0f), 5, 7, 82) + 0.12f * noise2(vec2(u * 15.0f, (v + bend) * 13.0f), 15, 13, 83);
+        return 0.93f * noise2(vec2((u + bend) * 5.0f, v * 7.0f), 5, 7, 82) + 0.20f * noise2(vec2(u * 15.0f, (v + bend) * 13.0f), 15, 13, 83);
     });
-    save_normal("water_normal.jpg", height, 1200.0f / n * 2.5f, 96);
+    save_normal("water_normal.jpg", height, 1200.0f / n / kWaterSteeper, 96);
 }
 
 // Left half: a large split leaf with holes. Right half: a small vine leaf.

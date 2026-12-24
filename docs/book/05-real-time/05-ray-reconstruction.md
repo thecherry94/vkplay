@@ -224,14 +224,14 @@ chapter](06-choosing-lamps.md#checking-it) show.
 {{figure: figures/05-ray-reconstruction.png}}
 
     vkplay --model assets/models/showcase/showcase.gltf --camera 0.3,1.35,-1.4,28,-10
-           --set renderer=1 --set upscaler=3 --set quality=3 --frames 60 ...
+           --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+           --size 1920x1080 --set renderer=1 --set upscaler=3 --set quality=3 --frames 60 ...
 
 The left third is all the network gets from one frame. The middle is its picture
 after 60 of them, the right one the reference with 1500 paths per pixel. Colour
 and brightness are right (for the whole court within 2 % on average), and the
-grain is gone. What is lost is what the guides do not tell it: the vat is
-hammered, and the small flat dents, which show only in reflections, are
-smoothed away.
+grain is gone. The dents of the vat show only in reflections, and they are there. That was not
+always so: see [below](#what-went-wrong).
 
 ## What went wrong
 
@@ -302,6 +302,18 @@ when DLSS is really wanted, and then it is asked whether the list is still right
 at once: our first list was one name short, and the program said which.
 
 {{code: src/base/ngx.cpp#ngx-extensions}}
+
+**A polished vat.** The vat in the court is hammered, but nobody could see it. In the reference its dents were there, faint; the network wiped them
+away. We took that for a limit of the network and wrote so in this chapter. Then somebody walked through the court to see what a
+visitor would notice, and the vat was the first thing after the walls: it looked like plastic. The dents leaned by 0.9
+degrees, and that little the network seems to take for noise. Real hammer marks are deeper. A hammer with a
+round face of 22 cm radius that leaves marks of 4 cm makes them 1 mm deep, and their rims lean by 5 degrees. Dents like these,
+with a typical lean of 3 degrees, come through. The first trial only made the old dents three times deeper, and then everybody saw something else: they lay in level rows, like bricks. There had been
+one blow in every square of a grid. Now blows fall anywhere, but not twice in the same place, and where two hollows overlap the deeper one is left.
+
+{{code: tools/showcase_textures.cpp#hammer}}
+
+If a detail matters, the material has to say it loudly enough to be heard above one path per pixel.
 
 ## Further reading
 
