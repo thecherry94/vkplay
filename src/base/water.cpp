@@ -1,5 +1,7 @@
 #include "base/water.h"
 
+#include "base/compute.h"
+#include "base/compute_images.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/pipeline.h"
@@ -18,11 +20,12 @@ static_assert(sizeof(WaterData) == 16 * (5 + kRings + kSwell));
 
 // Must match Push in shaders/water_light.slang.
 struct Push {
-    VkDeviceAddress water;
-    uint32_t cells_x, cells_z;
+    VkDeviceAddress water, net;
     glm::vec4 to_sun;
+    uint32_t cells_x, cells_z;
     uint32_t mistake;
 };
+constexpr VkShaderStageFlags kStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
 
 constexpr double kTurn = 2 * std::numbers::pi;
 
@@ -62,10 +65,11 @@ bool parse_pool(std::string_view text, Pool& pool, uint32_t& line)
             out.bottom = v[5];
             found = true;
             if (!within(v[2] - v[0], 0.1f, 1000) || !within(v[3] - v[1], 0.1f, 1000) || !within(v[4] - v[5], 0.01f, 100)) return false;
-        } else if (name == "fall" && count == 4) {
+        } else if (name == "fall" && count == 5) {
             out.fall = {v[0], v[1]};
             out.strength = v[2];
             out.foam = v[3];
+            out.from = v[4];
             if (!within(v[2], 0, 10) || !within(v[3], 0.001f, 10)) return false;
         } else if (name == "swell" && count == 1) {
             out.swell = v[0];
@@ -92,7 +96,7 @@ std::optional<Pool> pool_of_model(const std::filesystem::path& model)
     Pool pool;
     uint32_t line = 0;
     if (!read_file(file, bytes) || !parse_pool({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, pool, line)) {
-        log_warn("the water lies still: line {} of '{}' is not `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam` or `swell slope`", line, path_text(file));
+        log_warn("the water lies still: line {} of '{}' is not `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` or `swell slope`", line, path_text(file));
         return {};
     }
     return pool;
@@ -128,7 +132,7 @@ WaterData water_at(const Pool& pool, const MaterialData& material, double clock,
     w.level = {pool.level, pool.bottom, waves ? 1.0f : 0.0f, 0};
     w.fall = {pool.fall, pool.strength, pool.foam};
     w.clearness = {glm::vec3(material.base_color), material.clear > 0 ? material.clear : 1.333f};
-    w.churn.x = static_cast<float>(std::fmod(std::max(clock, 0.0), 2700.0));      // 3000 lives of the foam
+    w.churn = {std::fmod(std::max(clock, 0.0), 2700.0), pool.from, 0, 0};         // 3000 lives of the foam
     const double depth = pool.level - pool.bottom;
     const auto phase = [&](double per_metre, double start) {
         return static_cast<float>(std::remainder(start - std::fmod(wave_speed(per_metre, depth) * clock, kTurn), kTurn));
@@ -203,7 +207,7 @@ glm::mat4 afloat(const WaterData& w, const glm::mat4& world)
 
 bool water_create(Gpu& gpu, TextureTable& table, Water& out)
 {
-    const VkPushConstantRange range = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
+    const VkPushConstantRange range = {kStages, 0, sizeof(Push)};
     const VkPipelineLayoutCreateInfo layout = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
     if (vkCreatePipelineLayout(gpu.device, &layout, nullptr, &out.layout) != VK_SUCCESS) {
         log_error("water: cannot create a pipeline layout");
@@ -211,6 +215,8 @@ bool water_create(Gpu& gpu, TextureTable& table, Water& out)
     }
     if (!graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
                                         .cull = VK_CULL_MODE_NONE, .adds = true, .layout = out.layout}, out.draw) ||
+        !compute_pipeline_create(gpu, "water_light.spv", "cs_net", out.layout, out.corners) ||
+        !buffer_create(gpu, sizeof(glm::vec4) * (kPatternCells.x + 1) * (kPatternCells.y + 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, out.net) ||
         !image_create(gpu, {.extent = kPatternSize, .format = VK_FORMAT_R16G16B16A16_SFLOAT,
                             .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, out.pattern) ||
         !picture_sampler_create(gpu, out.sampler)) {
@@ -226,9 +232,12 @@ bool water_create(Gpu& gpu, TextureTable& table, Water& out)
 void water_destroy(Gpu& gpu, Water& water)
 {
     for (GpuBuffer& frame : water.frames) buffer_destroy(gpu, frame);
+    buffer_destroy(gpu, water.net);
     image_destroy(gpu, water.pattern);
     if (water.sampler) vkDestroySampler(gpu.device, water.sampler, nullptr);
-    if (water.draw) vkDestroyPipeline(gpu.device, water.draw, nullptr);
+    for (VkPipeline pipeline : {water.draw, water.corners}) {
+        if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
+    }
     if (water.layout) vkDestroyPipelineLayout(gpu.device, water.layout, nullptr);
     water = {};
 }
@@ -242,6 +251,15 @@ VkDeviceAddress water_draw(Gpu& gpu, Water& water, VkCommandBuffer cmd, uint32_t
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "water");
     constexpr VkPipelineStageFlags2 kReaders = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    const Push push = {address, buffer_address(gpu, water.net), to_sun, kPatternCells.x, kPatternCells.y, mistake};
+    vkCmdPushConstants(cmd, water.layout, kStages, 0, sizeof(push), &push);
+    if (sun) {
+        // The frame before may still be reading the net.
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, water.corners);
+        vkCmdDispatch(cmd, (kPatternCells.x + 8) / 8, (kPatternCells.y + 8) / 8, 1);
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_READ_BIT);
+    }
     image_barrier(cmd, water.pattern.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kReaders, 0,
                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
     const VkRenderingAttachmentInfo color = {
@@ -262,8 +280,6 @@ VkDeviceAddress water_draw(Gpu& gpu, Water& water, VkCommandBuffer cmd, uint32_t
     if (sun) {
         set_viewport_scissor(cmd, kPatternSize);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, water.draw);
-        const Push push = {address, kPatternCells.x, kPatternCells.y, to_sun, mistake};
-        vkCmdPushConstants(cmd, water.layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(cmd, 6 * kPatternCells.x * kPatternCells.y, 1, 0, 0);
     }
     vkCmdEndRendering(cmd);

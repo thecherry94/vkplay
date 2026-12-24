@@ -243,11 +243,11 @@ void floating(uint32_t mistake)
 
     Pool pool;
     uint32_t line = 0;
-    expect(parse_pool("# a pool\npool 0 0 2 1  0.1 -0.4\nfall 1 0.5 1.2 0.05 # stream\nswell 0.01\n", pool, line) && pool.level == 0.1f && pool.strength == 1.2f && pool.swell == 0.01f, "a file is read");
+    expect(parse_pool("# a pool\npool 0 0 2 1  0.1 -0.4\nfall 1 0.5 1.2 0.05 0.5 # stream\nswell 0.01\n", pool, line) && pool.level == 0.1f && pool.strength == 1.2f && pool.swell == 0.01f, "a file is read");
     bool refused = true;
     uint32_t wrong_line = 0;
-    for (const char* text : {"", "swell 0.01", "pool 0 0 2 1 0.1", "pool 2 0 0 1 0.1 -0.4", "pool 0 0 2 1 -0.4 0.1", "pool 0 0 2 1 0.1 nan", "pool 0 0 2 1 0.1 -0.4\nfall 5 5 1 0.05", "pool 0 0 2 1 0.1 -0.4\npool 0 0 2 1 0.1 -0.4",
-                             "pool 0 0 2 1 0.1 -0.4\nfall 1 0.5 -1 0.05", "pool 0 0 2 1 0.1 -0.4\nswell 1e30", "pond 1 2 3"}) {
+    for (const char* text : {"", "swell 0.01", "pool 0 0 2 1 0.1", "pool 2 0 0 1 0.1 -0.4", "pool 0 0 2 1 -0.4 0.1", "pool 0 0 2 1 0.1 nan", "pool 0 0 2 1 0.1 -0.4\nfall 5 5 1 0.05 0.5", "pool 0 0 2 1 0.1 -0.4\npool 0 0 2 1 0.1 -0.4",
+                             "pool 0 0 2 1 0.1 -0.4\nfall 1 0.5 -1 0.05 0.5", "pool 0 0 2 1 0.1 -0.4\nswell 1e30", "pond 1 2 3"}) {
         refused = refused && !parse_pool(text, pool, wrong_line);
     }
     expect(refused && pool.level == 0.1f, "damaged ones are refused, and leave the pool as it was");

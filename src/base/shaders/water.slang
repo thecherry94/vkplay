@@ -18,7 +18,7 @@ public struct Water {
     public float4 clearness;                // rgb: what a centimetre leaves, a: index of refraction
     public float4 rings[RINGS];             // 2 pi / length, slope, phase, 1 / reach
     public float4 swell[SWELL];             // 2 pi / length along x and z, slope, phase
-    public float4 churn;                    // x: seconds, for the foam
+    public float4 churn;                    // x: seconds, for foam and stream; y: from which height the stream falls
 };
 
 // Deliberate mistakes (--set break=N).
@@ -80,7 +80,7 @@ public float2 water_slope(Water* w, float2 at, float finest, uint mistake)
 // together, drift outwards and burst within a second. So: spots at the middles of cells, whose
 // pattern grows from the middle; three such patterns, each a third of its life behind the
 // other, fade in and out in turns.
-static const float kFoamLasts = 0.9, kFoamCell = 0.007;      // seconds; metres
+static const float kFoamLasts = 0.9, kFoamCell = 0.014;      // seconds; metres
 uint foam_bits(int2 cell, uint number)
 {
     uint h = uint(cell.x) * 0x8da6b343u ^ uint(cell.y) * 0xd8163841u ^ number * 0xcb1ab31fu;
@@ -107,16 +107,16 @@ public float foam_at(Water* w, float2 at)
             const float2 middle = float2(other) + float2(h & 0xffff, h >> 16) / 65535.0;
             nearest = min(nearest, length(place - middle) * (0.8 + 0.6 * float(h >> 8 & 0xff) / 255));
         }
-        // Old foam is thin: only the middles of the spots are left.
-        const float reach = 0.62 * (1 - age * age) + 0.12;
-        const float spread = 1 - smoothstep(0.35, 1.0 + 0.5 * age, r / wide);
-        white = max(white, (1 - smoothstep(0.6 * reach, reach, nearest)) * spread * smoothstep(0, 0.15, age));
+        // Far out, and when they are old, there are fewer and smaller ones: only the middles of the spots are left.
+        const float out = r / wide, reach = 0.62 * saturate(1.05 - 0.70 * out - 0.45 * age * age);
+        // With sharp edges: a pixel shows foam or water, and seldom has to leave it to chance.
+        white = max(white, (1 - smoothstep(0.85 * reach, reach + 0.01, nearest)) * smoothstep(0, 0.10, age) * (reach > 0.08 ? 1 : 0));
     }
     // Below that a cloud of small bubbles, too many to be seen one by one.
-    return saturate(max(white, 0.45 * exp(-2.5 * r * r / (wide * wide))));
+    return saturate(max(white, 0.12 * exp(-3 * r * r / (wide * wide))));
 }
-// What it is made of: water and air, which together throw nearly all light back.
-public Surface foam_surface() { return {float3(0.82, 0.85, 0.86), 0, 0.7, float3(0, 1, 0)}; }
+// What it is made of: water and air, which together throw most light back.
+public Surface foam_surface() { return {float3(0.66, 0.74, 0.74), 0, 0.6, float3(0, 1, 0)}; }
 
 // The same place boils: short waves without any order.
 float2 churned(Water* w, float2 at)
@@ -140,6 +140,22 @@ public float3 water_normal(Water* w, float2 at, float finest, uint mistake)
     return normalize(float3(-slope.x, 1, -slope.y));
 }
 
+// book-begin: stream
+// The stream is no rod of glass: it trembles, and carries its dents down with it. How long a bit of water has been
+// falling tells which moment of the spout's trembling it brings along. The dents grow on the way.
+float3 streamed(Water* w, float3 n, float3 position)
+{
+    const float2 off = position.xz - w.fall.xy;
+    const float down = w.churn.y - position.y;
+    if (!(w.level.z > 0 && w.fall.z > 0) || position.y < w.level.x + 0.001 || down < 0 || dot(off, off) > 0.25 * 0.25) return n;
+    const float left = w.churn.x - sqrt(2 * down / 9.81);       // when it left the spout
+    const float around = atan2(n.z, n.x);
+    float dent = 0;
+    for (uint i = 0; i < 4; ++i) dent += sin(left * (61 + 29.3 * i) + around * float(1 + i % 3) + 2.1 * i) * (i % 2 == 0 ? 1 : 0.7);
+    return normalize(n + float3(0, 0.22 * dent * saturate(down / (w.churn.y - w.level.x)), 0));
+}
+// book-end: stream
+
 // Whether this place on a clear body, with this normal, is the surface of the pool.
 public bool on_pool(Water* w, float3 n, float3 position) { return abs(n.y) > 0.9 && abs(position.y - w.level.x) < 0.002 && in_pool(w, position.xz); }
 
@@ -150,7 +166,7 @@ public float3 dark_colour(float3 clearness) { return 0.03 * pow(max(clearness, 1
 // The normal of a clear body's face, waved if it is that. `n` points to where the light comes from.
 public float3 waved(Water* w, float3 n, float3 position, float finest, uint mistake)
 {
-    if (!on_pool(w, n, position)) return n;
+    if (!on_pool(w, n, position)) return streamed(w, n, position);
     return water_normal(w, position.xz, finest, mistake) * (n.y > 0 ? 1 : -1);
 }
 

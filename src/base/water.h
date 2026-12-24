@@ -23,10 +23,10 @@ struct Pool {
     float level = 0, bottom = 0;    // heights of the surface and of the ground
     // Where something falls in: the place, how much (1: a thin stream), and how wide the foam is.
     glm::vec2 fall = {};
-    float strength = 0, foam = 0.05f;
+    float strength = 0, foam = 0.05f, from = 0;     // from: the height at which it begins to fall
     float swell = 0;                // how steep the gentle waves are that are always there
 };
-// Lines `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam` and `swell slope`; # starts a comment.
+// Lines `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` and `swell slope`; # starts a comment.
 // On false, `line` is the one that is wrong, and `pool` stays as it was.
 bool parse_pool(std::string_view text, Pool& pool, uint32_t& line);
 // That of a model: from water.txt in its folder. None if there is no such file, or (with a warning) if it is damaged.
@@ -44,7 +44,7 @@ struct WaterData {
     glm::vec4 clearness = {1, 1, 1, 1.333f};    // what a centimetre leaves, index of refraction
     glm::vec4 rings[kRings] = {};               // 2 pi / length, slope, phase, 1 / reach
     glm::vec4 swell[kSwell] = {};               // 2 pi / length along x and z, slope, phase
-    glm::vec4 churn = {};                       // x: seconds, for the foam; starts again after 45 minutes
+    glm::vec4 churn = {};                       // x: seconds, for foam and stream; starts again after 45 minutes; y: from which height the stream falls
 };
 // clock: seconds. The same clock, the same water. waves: false: it lies still.
 WaterData water_at(const Pool& pool, const MaterialData& material, double clock, bool waves);
@@ -65,10 +65,11 @@ double wave_speed(double per_metre, double depth);       // radians per second
 // The pattern of the sun on the bottom: 1 where as much light arrives as below still water.
 // Beside it, times that light: how far from where still water would let it in it has really come in, in metres along x and z.
 constexpr VkExtent2D kPatternSize = {512, 288};
-constexpr glm::uvec2 kPatternCells = {400, 220};         // of the surface, each of which carries its light down
+constexpr glm::uvec2 kPatternCells = {320, 176};         // of the net on the surface; each carries its light down
 struct Water {
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline draw = VK_NULL_HANDLE;
+    VkPipeline corners = VK_NULL_HANDLE, draw = VK_NULL_HANDLE;
+    GpuBuffer net;
     GpuImage pattern;
     VkSampler sampler = VK_NULL_HANDLE;
     uint32_t number = 0;                                // of the pattern in the texture table

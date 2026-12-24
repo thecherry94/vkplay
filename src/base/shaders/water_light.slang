@@ -5,17 +5,30 @@
 // So no light is lost and none invented, and the mean of the picture is 1. With the light goes
 // where it came in: from there one has to look whether something stands in the sun, so
 // that the edge of a shadow trembles with the waves above it.
-import clear;
 import water;
 
 // Must match Push in base/water.cpp.
 struct Push {
     Water* water;
-    uint2 cells;
+    float4* net;                // of each corner of the net: where its light comes in and where it lands, x and z each
     float4 to_sun;
+    uint2 cells;
     uint mistake;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
+
+// Each corner belongs to six triangles, and the slope of the water is the dear part of it. So
+// first every corner once.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_net(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy > push.cells)) return;
+    Water* w = push.water;
+    // The net reaches a little beyond the walls: light that lands inside may have begun there.
+    const float2 size = w.rect.zw - w.rect.xy, from = w.rect.xy + size * (1.1 * float2(id.xy) / float2(push.cells) - 0.05);
+    push.net[id.y * (push.cells.x + 1) + id.x] = float4(from, lands(w, push.to_sun.xyz, from, push.mistake));
+}
 
 struct Carried {
     float4 position : SV_Position;
@@ -31,21 +44,20 @@ Carried vs_light(uint id : SV_VertexID)
     const uint cell = id / 6, corner = id % 6;
     const uint2 at = uint2(cell % push.cells.x, cell / push.cells.x);
     static const uint2 corners[6] = {uint2(0, 0), uint2(1, 0), uint2(1, 1), uint2(0, 0), uint2(1, 1), uint2(0, 1)};
-    // The net reaches a little beyond the walls: light that lands inside may have begun there.
-    const float2 size = w.rect.zw - w.rect.xy, step = 1.1 * size / float2(push.cells), first = w.rect.xy - 0.05 * size;
-    float2 landed[3], from[3];
+    float4 ways[3];
     for (uint i = 0; i < 3; ++i) {
-        from[i] = first + float2(at + corners[corner / 3 * 3 + i]) * step;
-        landed[i] = lands(w, push.to_sun.xyz, from[i], push.mistake);
+        const uint2 c = at + corners[corner / 3 * 3 + i];
+        ways[i] = push.net[c.y * (push.cells.x + 1) + c.x];
     }
-    const float2 a = landed[1] - landed[0], b = landed[2] - landed[0];
+    const float2 a = ways[1].zw - ways[0].zw, b = ways[2].zw - ways[0].zw;
     const float area = abs(a.x * b.y - a.y * b.x);
+    const float2 size = w.rect.zw - w.rect.xy, step = 1.1 * size / float2(push.cells);
+    const float4 way = ways[corner % 3];
     Carried o;
-    const float2 place = (landed[corner % 3] - w.rect.xy) / size * 2 - 1;
-    o.position = float4(place, 0, 1);
+    o.position = float4((way.zw - w.rect.xy) / size * 2 - 1, 0, 1);
     // A triangle squeezed to a line would be infinitely bright, and a pixel has only so many of them.
     o.gathered = step.x * step.y / max(area, 0.02 * step.x * step.y);
-    o.aside = from[corner % 3] - landed[corner % 3];
+    o.aside = way.xy - way.zw;
     return o;
 }
 // book-end: carried

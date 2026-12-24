@@ -2,7 +2,7 @@
 # Metres. The numbers belong to basin() and spout() in tools/make_showcase.cpp.
 # pool x0 z0 x1 z1  level bottom: between its tiles, the surface, the ground
 pool  -0.4505 0.8305 1.8505 2.0695  0.085 -0.413
-# fall x z  strength foam: where the stream from the spout falls in, 1: a stream as thin as that; how wide the foam is
-fall  1.44 1.23  1.7 0.065
+# fall x z  strength foam from: where the stream from the spout falls in, 1: a thin one; how wide the foam is; the height of the spout
+fall  1.44 1.23  1.7 0.075  0.485
 # swell: how steep the gentle waves are that are always there
 swell 0.012
