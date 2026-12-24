@@ -245,7 +245,7 @@ Seven per cent is much. Steps of three centimetres miss fine tongues. Those have
 of them flickers: three metres from the vat `eye.py` reads 25 with them, 12 with three centimetres.
 
 **In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.4 to 0.6 steps
-of 255 apart, and their mean light less than 0.1 %. In a third pair the fire is so close that four pixels share their work, and once they are forbidden to (551): 0.9 steps. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
+of 255 apart, and their mean light less than 0.1 %. In a third pair the fire is so close that four pixels share their work, and once they are forbidden to (551): 0.7 steps. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
 beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
@@ -301,7 +301,7 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 433 | flames are shown without the film | hues down to 15 degrees: salmon |
 | 434 | flames do not know what the hour does to the exposure | at dusk another picture |
 | 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
-| 550 | four pixels share their work, however far away the fire is | the room 2.1 steps of 255 off instead of 0.4 |
+| 550 | four pixels share their work, however far away the fire is | the room 2.0 steps of 255 off instead of 0.4 |
 | 552 | steps are stretched to fit each line of sight | stripes on a brick, see above |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
 
