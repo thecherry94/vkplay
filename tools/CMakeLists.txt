@@ -18,6 +18,10 @@ target_link_libraries(make_path_scene PRIVATE vkplay_base)
 add_executable(model_stats model_stats.cpp)
 target_link_libraries(model_stats PRIVATE vkplay_base)
 
+# What opening a scene costs the processor, step by step.
+add_executable(opening_times opening_times.cpp)
+target_link_libraries(opening_times PRIVATE vkplay_base)
+
 # What scene data weighs on the GPU, and what packing it costs in precision.
 add_executable(data_stats data_stats.cpp)
 target_link_libraries(data_stats PRIVATE vkplay_base bc7enc)

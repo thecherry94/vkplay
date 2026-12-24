@@ -8,6 +8,7 @@
 #include "base/gpu.h"
 #include "base/headless.h"
 #include "base/image_io.h"
+#include "base/laps.h"
 #include "base/log.h"
 #include "base/pfm.h"
 #include "base/platform.h"
@@ -72,6 +73,9 @@ struct App {
     double wheel = 0.0;          // mouse wheel notches since the last frame
     bool looking = false;        // right mouse button held: the mouse turns the camera
     double look_x = 0.0, look_y = 0.0;
+
+    Laps opening;                // from the start of the program to its first picture
+    bool open = false;           // it is there
 
     float frame_ms = static_cast<float>(kFixedTimeStep * 1000.0);   // shown in the panel
     double stats_start = 0.0;
@@ -199,6 +203,15 @@ bool save_screenshot(App& app, const std::string& file)
     return true;
 }
 // book-end: screenshot
+
+// How long a person has waited, and for what. Called when a frame has been handed over; only the first counts.
+void tell_first_picture(App& app)
+{
+    if (app.open) return;
+    app.open = true;
+    app.opening.lap("first frame");
+    log_info("the first picture came {:.0f} ms after the start: {}", app.opening.all_ms(), app.opening.text());
+}
 
 // book-begin: frame
 // Builds the UI for the coming frame. Returns true if there is one to draw.
@@ -351,6 +364,7 @@ bool run_headless(App& app)
             if (vkDeviceWaitIdle(app.gpu.device) != VK_SUCCESS || !save(index - 1)) app.failed = true;
         }
     // book-end: record
+        if (index > 0) tell_first_picture(app);
         gpu_timers_begin_frame(app.timers, cmd, slot);
         follow_path(app, index);
         const bool ui_on = prepare_ui(app, dt);
@@ -379,6 +393,7 @@ bool run_benchmark(App& app)
     std::chrono::duration<double, std::milli> at_work{};        // of the processor
     const bool ok = headless_run(app.gpu, total, [&](VkCommandBuffer cmd, uint32_t slot, uint64_t index) {
         const Clock::time_point begin = Clock::now();
+        if (index > 0) tell_first_picture(app);
         if (index == Benchmark::kWarmupFrames) start = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
         follow_path(app, index);
@@ -537,6 +552,7 @@ bool main_loop(App& app)
         if (ui_on && !recorded) ui_cancel_frame();   // the frame was abandoned before recording
         if (result == FrameResult::Failed) return false;
         if (result == FrameResult::Skipped) continue;
+        tell_first_picture(app);
         app.scene_time += dt;
         if (!starts.empty()) app.input_ages.push_back((glfwGetTime() - app.input_at) * 1000.0);
     }
@@ -571,9 +587,11 @@ bool place_camera(App& app)
     return load_flight(app);
 }
 
-bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
+bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, const Laps& opening)
 {
     App app = {.options = options, .gpu = gpu, .scene = scene};
+    app.opening = opening;
+    const auto lap = [&](const char* name) { app.opening.lap(name); return true; };
 
     // The UI is shown in a window, and in a screenshot only when asked for,
     // so image tests see the scene alone. Without a window it gets no input
@@ -587,13 +605,13 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
                     (headless || (create_window(app) && presenter_create(gpu, app.surface, app.presenter))) &&
                     gpu_timers_create(gpu, app.timers) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
-                    (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) &&
+                    (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && lap("window") &&
                     apply_settings(app) &&
                     scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .model = options.model,
                                        .environment = options.environment,
-                                       .interactive = !headless && !options.selftest && options.pace_frames == 0}) &&
+                                       .interactive = !headless && !options.selftest && options.pace_frames == 0}) && lap("scene") &&
                     place_camera(app) &&
-                    scene.resize(gpu, app.display.extent) &&
+                    scene.resize(gpu, app.display.extent) && lap("its images") &&
                     (!headless                        ? main_loop(app)
                      : options.benchmark_path.empty() ? run_headless(app)
                                                       : run_benchmark(app));
@@ -614,6 +632,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless)
 
 int app_run(const Options& options, Scene& scene)
 {
+    Laps opening;
     log_open("vkplay.log");
     // Only a visible window needs the window system.
     const bool headless = options.list_gpus || !options.screenshot_path.empty() || !options.benchmark_path.empty();
@@ -633,9 +652,10 @@ int app_run(const Options& options, Scene& scene)
     };
     Gpu gpu;
     bool ok = gpu_create(desc, gpu);
+    opening.lap("card");
     if (ok) {
         if (!options.inject_error.empty()) gpu_inject_error(gpu, options.inject_error);
-        if (!options.list_gpus) ok = run_scene(options, gpu, scene, headless);
+        if (!options.list_gpus) ok = run_scene(options, gpu, scene, headless, opening);
         gpu_destroy(gpu);
     }
     if (!headless) glfwTerminate();
