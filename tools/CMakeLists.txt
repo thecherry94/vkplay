@@ -72,9 +72,17 @@ target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
 # assets/models/cat: a cast of one, all our own.
 add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_cat PRIVATE vkplay_base stb)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    add_test(NAME cat_is_what_is_written COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_cat> -DMODELS=${CMAKE_SOURCE_DIR}/assets/models
+        -DOUT=${TEST_OUT}/runs/cat_again -P ${CMAKE_SOURCE_DIR}/tests/cat_again.cmake)
+endif()
 
 add_executable(check_people check_people.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
+# Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
+# others (scripts/fetch-people.cmake) only the cats are followed.
+add_test(NAME people_town COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500)
+set_tests_properties(people_town PROPERTIES TIMEOUT 600)
 
 # What it needs for a person made by others: cloth, joints for it, and a reader for their files.
 add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)

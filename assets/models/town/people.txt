@@ -1,0 +1,148 @@
+# Who is in the streets at night, and what they do (src/base/people.h). Metres, seconds, degrees; yaw 0 looks along -z, 90 along -x.
+# Switched on with --set people=1. walk.txt is the walk down the long street from which most of them are seen.
+# All rounds fit into 500 seconds, so check_people has seen every meeting there will ever be.
+cast downloaded/people/people.gltf        # scripts/fetch-people.cmake; without it only the cat is there
+cast models/cat/cat.gltf
+
+# ---- Down the long street and back again.
+person suit man_suit
+  gait walk_neutral_02
+  tall 1.02
+  carries umbrella_black hand_left umbrella_idle_02
+  takes 125
+  begins 95.5
+  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
+person coat woman_coat
+  gait walk_neutral
+  tall 0.98
+  carries umbrella_mustard hand_left umbrella_idle_01
+  takes 125
+  begins 79.5
+  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
+person boots woman_boots
+  gait walk_neutral_01
+  carries umbrella_red hand_left umbrella_idle_01
+  takes 125
+  begins 10
+  round 40.0 0 -37  40.0 0 -103  39.2 0 -106.5  36.4 0 -106.5  35.6 0 -103  35.6 0 -37  36.6 0 -31.5  39.0 0 -31.5
+
+# ---- Around the block: long street, back street, west street, the street before the lane, and the square.
+person denim man_denim
+  drenched
+  gait walk_neutral
+  tall 1.03
+  takes 250
+  begins 19
+  round 39.3 0 -37  39.3 0 -94.4  37.6 0 -95.9  -46.2 0 -95.9  -47.9 0 -94.4  -47.9 0 -19.4  -46.2 0 -17.9  -5 0 -17.9  -3 0 -17.0  2 0 -17.0  5 0 -17.9  26 0 -17.9  30 0 -20.6  33.5 0 -23.0  38.2 0 -23.6  39.3 0 -26.5
+person beard man_beard
+  drenched
+  gait walk_neutral_02
+  takes 250
+  begins 20
+  round 36.25 0 -92.0  36.25 0 -37  34.0 0 -29.5  33.6 0 -25.5  30.6 0 -22.6  26 0 -19.4  8.5 0 -19.4  7 0 -19.45  4.2 0 -20.66  3.95 0.112 -20.77  3.0 0.112 -21.18  -3 0.112 -21.18  -3.95 0.112 -20.77  -4.2 0 -20.66  -7 0 -19.45  -8.5 0 -19.4  -44.5 0 -19.4  -46.2 0 -21  -46.2 0 -92.6  -44.6 0 -94.2  34.6 0 -94.2
+
+person hood man_hood                      # no umbrella, and in a hurry
+  drenched
+  gait walk_fast_02
+  takes 166.6666667
+  begins 1
+  round 38.5 0 -37  38.5 0 -93.6  36.9 0 -95.1  -45.5 0 -95.1  -47.0 0 -93.6  -47.0 0 -20.2  -45.5 0 -18.7  -5 0 -18.4  -3 0 -17.0  2 0 -17.0  5 0 -18.6  26 0 -18.6  30 0 -21.4  33.5 0 -23.8  37.6 0 -24.4  38.5 0 -27
+
+# ---- Before the shops.
+person fruit woman_knit
+  from 34.38 0.112 -58.0 140
+  takes 31.25
+  stands idle_look_around_01 gestic_thoughtful_01 idle_neutral_02 idle_touch_hair_01 idle_look_around_02
+person grocer man_vest
+  from 34.28 0.112 -55.2 5
+  takes 50
+  stands gestic_listen_neutral_01 idle_neutral_02
+person tells man_curls
+  from 41.75 0.112 -56.9 170
+  takes 62.5
+  stands gestic_talk_neutral_01 gestic_talk_relaxed_01
+person listens woman_leather
+  from 41.80 0.112 -55.7 -5
+  takes 50
+  stands gestic_listen_neutral_01 gestic_listen_accept_01 gestic_listen_neutral_02
+person texts man_jacket
+  from 34.75 0.112 -76.0 150
+  takes 50
+  stands cell_phone_textmessage idle_look_around_03
+person books woman_glasses
+  tall 0.97
+  from 34.32 0.112 -72.0 158
+  takes 25
+  stands idle_neutral_09 gestic_thoughtful_01 idle_look_around_01
+person laundry woman_skirt
+  from 32.0 0.112 -48.4 -130
+  takes 62.5
+  stands idle_waiting_02 idle_touch_face_01
+
+# ---- The square.
+person cook woman_cook
+  from 42.28 0 -29.62 150
+  takes 50
+  stands work_table idle_look_around_02 work_mid
+person eats man_suit
+  tint 0.9 0.75 0.55
+  from 41.94 0 -27.45 -8
+  takes 41.6666667
+  stands gestic_listen_neutral_02 idle_neutral_02
+person waits woman_leather
+  tint 0.5 0.7 0.9
+  from 40.60 0 -28.20 -52
+  takes 31.25
+  stands gestic_talk_neutral_01 idle_look_around_03
+person bench woman_skirt                  # sits in the rain, under an umbrella, and waits
+  tint 0.55 0.7 0.95
+  carries umbrella_navy hand_left umbrella_idle_01
+  from 35.875 0 -25.52 -160
+  takes 31.25
+  stands sit_chair_idle_neutral_01
+person tree1 man_vest
+  tint 0.55 0.75 0.65
+  from 39.65 0 -20.55 -45
+  takes 50
+  stands gestic_talk_relaxed_01 idle_neutral_02
+person tree2 woman_knit
+  tint 0.6 0.7 1.1
+  from 40.30 0 -21.20 135
+  takes 50
+  stands gestic_listen_neutral_02 gestic_listen_accept_01 gestic_listen_neutral_01
+person errand woman_boots                 # from the bookshop in the east to the laundry and back
+  tint 0.8 1.1 0.9
+  carries umbrella_teal hand_left umbrella_idle_01
+  takes 125
+  begins 40
+  from 65.2 0 -19.4 180
+  stands idle_look_around_01 idle_neutral_02
+  walks 60 0 -20.8  52 0 -20.8  44 0 -18.7  36 0 -17.12  28 0 -17.05  23 0 -18.6  17 0 -19.6  14.6 0 -20.45  14.4 0.112 -20.85  14.2 0.112 -21.05
+  stands idle_look_around_03 idle_neutral_09
+  walks 15.6 0.112 -21.0  17.2 0.112 -20.80  17.6 0 -20.50  20 0 -19.0  28 0 -17.6  36 0 -17.7  44 0 -19.4  52 0 -21.6  62 0 -21.4  65.2 0 -19.4
+person drinks man_jacket                  # between a stall and a machine that sells drinks
+  tint 0.75 0.85 1.0
+  carries umbrella_grey hand_left umbrella_idle_02
+  takes 100
+  begins 30
+  from 44.4 0 -15.7 -126
+  stands idle_look_around_01 idle_neutral_02
+  walks 42.6 0 -16.6  36 0 -16.1  28 0 -16.05  23 0 -17.5  17.6 0 -17.6  16.1 0 -17.35
+  turns 180
+  stands idle_look_around_02 idle_neutral_01
+  walks 17.8 0 -18.1  23 0 -17.9  28 0 -16.05  36 0 -16.0  42.6 0 -16.8  44.4 0 -15.7
+
+# ---- And two who have time.
+person cat cat
+  takes 62.5
+  begins 12
+  from 41.55 0.112 -59.0 50
+  stands sit_wash sit_look
+  walks 40.80 0.112 -59.635  40.70 0 -59.72  37.6 0 -62.6  36.4 0 -65.1  35.25 0 -65.40  35.05 0.112 -65.43  34.25 0.112 -65.5
+  stands sit_look
+  walks 35.05 0.112 -65.5  35.25 0 -65.5  36.6 0 -65.3  39.6 0 -61.4  40.65 0 -61.3  40.88 0.112 -61.28  41.6 0.112 -61.2  41.55 0.112 -59.0
+person bookcat cat
+  tint 1.5 0.85 0.45
+  from 33.75 0.112 -70.4 -100
+  takes 25
+  stands sit_look sit_wash sit_still

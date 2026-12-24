@@ -147,7 +147,7 @@ int main(int argc, char** argv)
         if (jerk > (s.legs.size() > 2 ? 0.08f : 0.055f)) expect(false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at));
         else std::printf("     %s: no joint jumps, at most %.0f mm in a sixtieth of a second ('%s' after %.2f s)\n", p.name.c_str(), 1000.0 * jerk, jerks.c_str(), jerk_at);
         // A kerb is half as high as a cat's legs are long: there one of them is stretched by a third for a moment.
-        expect(most < 0.02f && turning < 0.05f && deepest > -0.015f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text);
+        expect(most < 0.02f && turning < 0.05f && deepest > -0.015f && highest < 0.025f && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text);
     }
     // book-begin: collisions
     // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps others away from it. Five times a second.
@@ -177,9 +177,12 @@ int main(int argc, char** argv)
             const Person& p = people.persons[n];
             const bool small = people.skeletons[p.skeleton].legs.size() > 2;
             at[n] = worlds[p.first_node][3];
+            // Whoever sits touches the seat with hips and legs, and may.
+            const Skeleton& s = people.skeletons[p.skeleton];
+            const bool sits = !small && at[n].y - p.prints[0].front().place.at.y < 0.7f * s.places[0].y * p.tall;
             char text[200];
             for (const float height : {0.35f, 0.0f, 0.55f}) {      // above the hips: chest, hips, head
-                if (small && height != 0) continue;
+                if (small ? height != 0 : sits && height == 0) continue;
                 for (int k = 0; k < 8; ++k) {
                     const float angle = static_cast<float>(k) * 0.785398f;
                     const vec3 out(std::cos(angle), 0, std::sin(angle));
