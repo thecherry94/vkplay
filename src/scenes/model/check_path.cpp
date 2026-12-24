@@ -8,6 +8,7 @@
 //   check_path near <a.png> <right.png> <whole> <most> <all>
 //                                                is the light of the whole right to <whole> percent, that of 95 in 100
 //                                                blocks to <most> and that of every block to <all> percent?
+//   check_path surfaces <a.png> <b.png> <percent>    the same surfaces, but for so many pixels at their edges?
 //   check_path furnace <a.png> <light>           is everything as bright as the uniform light around it?
 //   check_path bias <right.pfm> <other.pfm> <least> <most> <region>
 //                                                two pictures in linear light with the same random numbers: does the light
@@ -49,6 +50,24 @@ bool same_size(const Picture& a, const Picture& b)
     if (a.width == b.width && a.height == b.height) return true;
     std::printf("the pictures differ in size\n");
     return false;
+}
+
+// Two ways to find what a pixel shows, without any noise. Where an outline passes
+// close to the middle of a pixel, they may decide differently.
+bool surfaces(const Picture& a, const Picture& b, double allowed)
+{
+    if (!same_size(a, b)) return false;
+    size_t differ = 0;
+    for (uint32_t y = 0; y < a.height; ++y) {
+        for (uint32_t x = 0; x < a.width; ++x) {
+            int most = 0;
+            for (int c = 0; c < 3; ++c) most = std::max(most, std::abs(a.stored(x, y, c) - b.stored(x, y, c)));
+            differ += most > 3;
+        }
+    }
+    const double percent = 100.0 * static_cast<double>(differ) / (static_cast<double>(a.width) * a.height);
+    std::printf("%.2f %% of the pixels differ, %.2f are allowed\n", percent, allowed);
+    return percent <= allowed;
 }
 
 // book-begin: same
@@ -309,6 +328,9 @@ int main(int argc, char** argv)
     } else if (mode == "raster" && (argc == 4 || (argc == 6 && std::string(argv[4]) == "--allowed"))) {
         if (!read(argv[2], p[0]) || !read(argv[3], p[1])) return 1;
         ok = like_raster(p[0], p[1], argc == 6 ? std::atof(argv[5]) : 0.0);
+    } else if (mode == "surfaces" && argc == 5) {
+        if (!read(argv[2], p[0]) || !read(argv[3], p[1])) return 1;
+        ok = surfaces(p[0], p[1], std::atof(argv[4]));
     } else if (mode == "noise" && argc == 7) {
         for (int i = 0; i < 4; ++i) {
             if (!read(argv[2 + i], p[i])) return 1;

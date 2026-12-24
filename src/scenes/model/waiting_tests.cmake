@@ -6,16 +6,17 @@
 set(waiting_lane --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr
     --camera 0.1,1.15,4.9,0,-4 --size 320x186 --frames 4 --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set auto_exposure=1
     --set fog=0.04 --set steam=1 --set rain=1 --set moving_shadows=1)
-foreach(way raster:0:1:1 own:2:1:1 plain:2:0:0 reconstructed:2:3:1)
+foreach(way raster:0:1:1:0 own:2:1:1:0 plain:2:0:0:0 reconstructed:2:3:1:0 view_rays:2:1:1:1)
     string(REPLACE ":" ";" way ${way})
     list(GET way 0 name)
     list(GET way 1 renderer)
     list(GET way 2 upscaler)
     list(GET way 3 denoise)
+    list(GET way 4 view_rays)
     if(upscaler EQUAL 3 AND NOT VKPLAY_DLSS_RR)
         continue()
     endif()
-    vkplay_run_test(waiting_gpu_${name} CODE 0 ARGS ${waiting_lane} --set renderer=${renderer} --set upscaler=${upscaler} --set denoise=${denoise}
+    vkplay_run_test(waiting_gpu_${name} CODE 0 ARGS ${waiting_lane} --set renderer=${renderer} --set upscaler=${upscaler} --set denoise=${denoise} --set view_rays=${view_rays}
         --validate-shaders --screenshot ${TEST_OUT}/waiting_gpu_${name}.png)
     set_tests_properties(waiting_gpu_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
 endforeach()

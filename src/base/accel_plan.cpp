@@ -36,7 +36,7 @@ bool needs_baking(const glm::mat4& world)
 bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, AccelPlan& plan, AccelMesh& mesh)
 {
     const Primitive& p = data.primitives[primitive];
-    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, false, primitive};
+    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, false, data.materials[p.material].double_sided, primitive};
     part.pane = data.materials[p.material].pane > 0.0f;
     if (part.pane) part.opaque = false;
     if (!mesh.parts.empty() && mesh.parts.back().pane != part.pane) {
@@ -76,8 +76,9 @@ glm::mat4 transform_of(const VkAccelerationStructureInstanceKHR& instance)
 
 // book-begin: instances
 // Structure `number`, placed once.
-VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, bool baked, bool pane)
+VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, const AccelMesh& mesh)
 {
+    const bool baked = mesh.baked, pane = mesh.parts.front().pane;
     VkAccelerationStructureInstanceKHR instance = {};
     set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
@@ -86,7 +87,10 @@ VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, 
     // mirroring transform has no effect. A baked object has been
     // mirrored before it got here.
     const bool flip = baked && is_mirrored(node.world);
-    instance.flags = (VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR |
+    // Light meets both sides of everything. Only the camera looks through the backs of what
+    // has one side (find_visible in traced.slang), and asks the hardware to.
+    const bool one_sided = std::ranges::none_of(mesh.parts, [](const AccelPart& part) { return part.two_sided; });
+    instance.flags = ((one_sided ? 0 : VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR) |
                       (flip ? VK_GEOMETRY_INSTANCE_TRIANGLE_FLIP_FACING_BIT_KHR : 0)) & 0xff;
     instance.accelerationStructureReference = number;   // the address follows once it is built
     return instance;
@@ -142,7 +146,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
         }
         out.moving += moves;
         moving_parts += moves ? range.primitive_count : 0;
-        out.instances.push_back(place(number, node, baked, out.meshes[number].parts.front().pane));
+        out.instances.push_back(place(number, node, out.meshes[number]));
     }
     // If something moves, the top level is built in every frame, by whoever
     // moves it. Those who do that count parts. If they know of none, nobody

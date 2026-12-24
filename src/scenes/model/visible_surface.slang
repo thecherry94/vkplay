@@ -1,0 +1,89 @@
+// The surface that the camera sees in a pixel, and what the G-buffer keeps of it.
+// Two ways lead here: model.slang draws every triangle, traced.slang sends one
+// ray. From here on they are the same.
+module visible_surface;
+
+import gbuffer;
+import model_frame;
+import motion;
+import pbr;
+import rain_rings;
+import scene_data;
+import wet;
+
+// book-begin: seen
+// Where it is. A rasterizer blends the numbers of the three corners, and takes the
+// slopes from the pixels beside this one; a ray has to work both out.
+public struct Seen {
+    public float3 from_camera;
+    public float3 normal, tangent, bitangent;   // in the world
+    public float2 uv;
+    public float3 plane;                        // the triangle's own normal, on the viewer's side
+    public bool front;
+    public float2 uv_x, uv_y;                   // how much that changes to the next pixel right, and down,
+    public float3 at_x, at_y;                   //   on the plane of the triangle
+};
+// What its textures show there, each filtered over the pixel.
+public struct Texels {
+    public float4 base, metal_rough, normal, occlusion, emissive;
+    public float smooth_around;                 // roughness a hand's breadth around; only if something is wet
+};
+// book-end: seen
+
+// How large a piece of the triangle the pixel covers, and how fine the texture lies on it (log2).
+float covered(Seen p) { return length(cross(p.at_x, p.at_y)); }
+float fineness(Seen p) { return 0.5 * log2(max(abs(p.uv_x.x * p.uv_y.y - p.uv_x.y * p.uv_y.x), 1e-20) / max(covered(p), 1e-20)); }
+// The mip level for Texels::smooth_around.
+public float level_around(Seen p, Material m) { return cone_level(fineness(p) - 2, m.more.y, 1); }
+
+// book-begin: surface
+// `moves`: its object can, and `came` is how far the point has come by itself since the last frame.
+// `rained`: there may be wet things, or rings on puddles. A shader that can say no has less to carry.
+public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, Material m, Seen p, Texels t, bool moves, float3 came, bool rained)
+{
+    float3 n = normalize(p.normal);
+    const float3 facing = p.front ? n : -n;
+    if (m.textures.z != 0) {
+        float3 bump = normal_from_map(t.normal.xy);
+        bump.xy *= m.params.y;
+        n = normalize(normalize(p.tangent) * bump.x + normalize(p.bitangent) * bump.y + n * bump.z);
+    }
+    if (!p.front) n = -n;   // the back of a sheet that has two sides
+    n = seen_normal(n, -normalize(p.from_camera), p.plane);
+
+    Surface s;
+    s.base_color = m.base_color.rgb * t.base.rgb;
+    s.metallic = saturate(m.emissive_metallic.a * t.metal_rough.b);
+    s.roughness = saturate(m.params.x * t.metal_rough.g);
+    s.n = n;
+    if (rained && frame.rain.wet > 0) {
+        const float3 world = p.from_camera + frame.view.camera.xyz;
+        Home home = home_in_world(world);
+        if (moves) {
+            const Instance instance = load_instance(object);
+            home = (instance.geometry.w & kBends) != 0 ? home_in_texture(p.uv, fineness(p), p.tangent, p.bitangent, facing) : home_in_object(instance, world);
+        }
+        WetPlace w;
+        w.position = world;
+        w.facing = facing;
+        w.home = home;
+        w.porosity = m.porosity;
+        w.grain = m.grain;
+        w.smooth_around = m.params.x * t.smooth_around;
+        w.footprint = sqrt(covered(p));
+        wetted(s, frame.rain, w);
+        s.n = seen_normal(s.n, -normalize(p.from_camera), p.plane);
+    }
+    if (rained && frame.rain.amount > 0) {
+        const ViewRays view = frame.view;
+        const float footprint = level_footprint(p.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
+        s.n = seen_normal(ringed(frame.rain, s.n, s.roughness, p.from_camera + view.camera.xyz, footprint), -normalize(p.from_camera), p.plane);
+    }
+    const float occlusion = 1 + m.params.z * (t.occlusion.r - 1);
+    const float3 emissive = m.emissive_metallic.rgb * t.emissive.rgb;
+
+    const MotionCamera camera = frame.motion;
+    const float2 motion = motion_vector(p.from_camera, where_it_was(p.from_camera, camera, came), camera);
+    return gbuffer_pack(s, p.plane, occlusion, emissive, motion);
+}
+// book-end: surface

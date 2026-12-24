@@ -1,5 +1,7 @@
 #include "scenes/model/model_scene.h"
 
+#include "scenes/model/gbuffer_rays.h"
+
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/auto_exposure.h"
@@ -163,6 +165,9 @@ private:
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
     bool realtime() const { return renderer_ == 2 && (view_ == 0 || view_ > kLastSurfaceView); }
     bool adding_up() const { return realtime() && add_up_; }
+    // Light is traced through panes, and then they do not belong into the
+    // G-buffer. Where it is not, they are plates.
+    bool sees_through() const { return path_tracing() || realtime(); }
     // Every frame a new picture for Ray Reconstruction, instead of one that
     // gets better the longer nothing changes.
     bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
@@ -239,6 +244,7 @@ private:
     VkSampler sampler_ = VK_NULL_HANDLE;
     Model model_;
     SceneAccel accel_;
+    uint64_t placed_triangles_ = 0;           // in the scene, each copy counted
     std::unique_ptr<ModelData> data_;         // until the structures are built
     Laps loading_;                            // what took how long until then
     FastTriangles triangles_;                 // only if asked for at the start
@@ -268,6 +274,7 @@ private:
     VkPipeline lighting_ = VK_NULL_HANDLE;
     GpuBuffer frame_data_[kFramesInFlight];   // one per frame in flight
     GBuffer gbuffer_;
+    GBufferRays gbuffer_rays_;
     GpuImage hdr_;
     Tonemap tonemap_;
     Bloom bloom_;                 // its images exist while it is used
@@ -321,6 +328,8 @@ private:
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
+    std::optional<bool> view_rays_;           // --set view_rays: the G-buffer by rays; if nobody has said, where there is much to draw
+    bool by_view_rays() const { return view_rays_.value_or(placed_triangles_ > kMostTrianglesDrawn); }
     float speed_ = 1.0f;        // of the animation: 0 = everything rests, 1 = as in the file
     float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
@@ -448,6 +457,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         return false;
     }
     loading_.lap("upload and sky");
+    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     drips_ = drips_find(data, rain_map_, static_cast<uint32_t>(break_));
@@ -464,7 +474,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) && sky_motion_create(gpu, sky_motion_, moves()) &&
-           taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
+           taa_create(gpu, taa_) && create_pipelines(gpu) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && (!travels() || moving_shadows_create(gpu, shadows_)) && guides_create(gpu, table_.layout, guides_);
 }
@@ -1247,8 +1257,14 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
+    if (by_view_rays() && moves()) gbuffer_rays_wait(frame.cmd);
     gbuffer_begin(frame.cmd, gbuffer_, hdr_);
-    draw_geometry(frame, frame_data);
+    if (by_view_rays()) {
+        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, path_scene(), !sees_through());
+        if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
+    } else {
+        draw_geometry(frame, frame_data);
+    }
     sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -1361,11 +1377,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     };
     std::vector<const ModelDraw*> visible;
-    // Light is traced through panes, and then they do not belong into the
-    // G-buffer. Where it is not, they are plates.
-    const bool see_through = path_tracing() || realtime();
     for (const ModelDraw& draw : model_.draws) {
-        if (draw.pane && see_through) continue;
+        if (draw.pane && sees_through()) continue;
         if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
@@ -1456,9 +1469,12 @@ void ModelScene::ui()
         }
         fast_ui();
     } else {
-        ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
-        ImGui::Checkbox("skip objects out of view", &culling_);
-        ImGui::Checkbox("draw depth first", &depth_first_);
+        if (bool rays = by_view_rays(); ImGui::Checkbox("find the surfaces by view rays", &rays)) view_rays_ = rays;
+        if (!by_view_rays()) {
+            ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
+            ImGui::Checkbox("skip objects out of view", &culling_);
+            ImGui::Checkbox("draw depth first", &depth_first_);
+        }
     }
     if (realtime()) {
         const auto slider = [](const char* name, uint32_t& value, uint32_t least, uint32_t most) {
@@ -1610,6 +1626,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
+    else if (name == "view_rays") view_rays_ = value != 0.0f;
     else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
@@ -1709,6 +1726,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, upscaled_);
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
+    gbuffer_rays_destroy(gpu, gbuffer_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);

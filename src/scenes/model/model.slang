@@ -2,11 +2,8 @@
 // texture table is bound; everything else is read through buffer addresses.
 import gbuffer;
 import model_frame;
-import motion;
-import pbr;
-import rain_rings;
 import scene_data;
-import wet;
+import visible_surface;
 
 // Must match Push in model_scene.cpp.
 struct Push {
@@ -57,64 +54,24 @@ float4 sample(uint number, float2 uv)
     return bias == 0 ? textures[number].Sample(uv) : textures[number].SampleBias(uv, bias);
 }
 
-// book-begin: surface
+// book-begin: drawn-surface
 // `came`: how far the point has come by itself since the last frame.
 GBufferTargets surface_of(VsOut i, bool front, bool masked, bool moves = false, float3 came = 0)
 {
     const Material m = load_material(push.material);
-    const float4 base = m.base_color * sample(m.textures.x, i.uv);
-    if (masked && base.a < m.params.w) discard;
-
-    const float4 metal_rough = sample(m.textures.y, i.uv);
-    float3 n = normalize(i.normal);
-    if (m.textures.z != 0) {
-        float3 t = normal_from_map(sample(m.textures.z, i.uv).xy);
-        t.xy *= m.params.y;
-        n = normalize(normalize(i.tangent) * t.x + normalize(i.bitangent) * t.y + n * t.z);
-    }
-    if (!front) n = -n;   // the back of a sheet that has two sides
-    const float3 plane = triangle_normal(i.from_camera);
-    n = seen_normal(n, -normalize(i.from_camera), plane);
-
-    Surface s;
-    s.base_color = base.rgb;
-    s.metallic = saturate(m.emissive_metallic.a * metal_rough.b);
-    s.roughness = saturate(m.params.x * metal_rough.g);
-    s.n = n;
-    if (push.frame.rain.wet > 0) {
-        const float3 facing = front ? normalize(i.normal) : -normalize(i.normal), world = i.from_camera + push.frame.view.camera.xyz;
-        const float2 u1 = ddx(i.uv), u2 = ddy(i.uv);
-        const float covered = length(cross(ddx(i.from_camera), ddy(i.from_camera)));       // of the surface, by this pixel
-        const float density = 0.5 * log2(max(abs(u1.x * u2.y - u1.y * u2.x), 1e-20) / max(covered, 1e-20));
-        Home home = home_in_world(world);
-        if (moves) {
-            const Instance instance = load_instance(push.instance);
-            home = (instance.geometry.w & kBends) != 0 ? home_in_texture(i.uv, density, i.tangent, i.bitangent, facing) : home_in_object(instance, world);
-        }
-        WetPlace p;
-        p.position = world;
-        p.facing = facing;
-        p.home = home;
-        p.porosity = m.porosity;
-        p.grain = m.grain;
-        p.smooth_around = m.params.x * textures[m.textures.y].SampleLevel(i.uv, cone_level(density - 2, m.more.y, 1)).g;
-        p.footprint = sqrt(covered);
-        wetted(s, push.frame.rain, p);
-        s.n = seen_normal(s.n, -normalize(i.from_camera), plane);
-    }
-    if (push.frame.rain.amount > 0) {
-        const ViewRays view = push.frame.view;
-        const float footprint = level_footprint(i.from_camera, 2 * length(view.down.xyz) / float(view.size.y));
-        s.n = seen_normal(ringed(push.frame.rain, s.n, s.roughness, i.from_camera + view.camera.xyz, footprint), -normalize(i.from_camera), plane);
-    }
-    const float occlusion = 1 + m.params.z * (sample(m.textures.w, i.uv).r - 1);
-    const float3 emissive = m.emissive_metallic.rgb * sample(m.more.x, i.uv).rgb;
-
-    const MotionCamera camera = push.frame.motion;
-    const float2 motion = motion_vector(i.from_camera, where_it_was(i.from_camera, camera, came), camera);
-    return gbuffer_pack(s, plane, occlusion, emissive, motion);
+    Texels t = {};
+    t.base = sample(m.textures.x, i.uv);
+    if (masked && m.base_color.a * t.base.a < m.params.w) discard;
+    t.metal_rough = sample(m.textures.y, i.uv);
+    if (m.textures.z != 0) t.normal = sample(m.textures.z, i.uv);
+    t.occlusion = sample(m.textures.w, i.uv);
+    t.emissive = sample(m.more.x, i.uv);
+    const Seen p = {i.from_camera, i.normal, i.tangent, i.bitangent, i.uv, triangle_normal(i.from_camera), front,
+                    ddx(i.uv), ddy(i.uv), ddx(i.from_camera), ddy(i.from_camera)};
+    if (push.frame.rain.wet > 0) t.smooth_around = textures[m.textures.y].SampleLevel(i.uv, level_around(p, m)).g;
+    return visible_surface(push.frame, push.instance, m, p, t, moves, came, true);
 }
-// book-end: surface
+// book-end: drawn-surface
 
 [shader("fragment")]
 GBufferTargets fs_main(VsOut i, bool front : SV_IsFrontFace)

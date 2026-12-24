@@ -266,7 +266,7 @@ static void test_list()
     check("two swapped", "another number", [](List& l) { std::swap(l[0], l[1]); });
     check("another structure", "another structure", [](List& l) { l[0].accelerationStructureReference += 256; });
     check("a number for an address", "another structure", [](List& l) { l[0].accelerationStructureReference = 1; });
-    check("other flags", "other flags", [](List& l) { l[2].flags = 0; });
+    check("other flags", "other flags", [](List& l) { l[2].flags ^= VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR; });
     check("another mask", "other flags", [](List& l) { l[2].mask = 2; });
     check("a row of the shader binding table", "other flags", [](List& l) { l[2].instanceShaderBindingTableRecordOffset = 1; });
     check("no number", "inverse", [&](List& l) { l[0].transform.matrix[0][0] = nan; });
