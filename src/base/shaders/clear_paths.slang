@@ -110,11 +110,11 @@ PathSurface thing_at(Frame f, Hit hit, float3 origin, float3 direction, inout Co
 }
 
 // book-begin: sun-on-thing
-// The sun on what is seen, by its middle, so that its edge is no source of noise. in_water: it
-// lies in the pool, and the light has come down through waves.
-float3 sun_on(Frame f, PathSurface p, float3 v, float3 origin, bool in_water, inout uint gave_up)
+// The sun on what is seen. Behind the face any point of it, as on surfaces seen directly, so that
+// shadows have soft edges; in the mirror only its middle, whose edge is then no source of noise.
+// in_water: it lies in the pool, and the light has come down through waves.
+float3 sun_on(Frame f, PathSurface p, float3 v, float3 origin, bool in_water, float3 to_sun, inout uint gave_up)
 {
-    const float3 to_sun = f->paths.to_sun.xyz;
     if (!any(f->paths.sun_light.rgb > 0) || to_sun.y <= 0) return 0;
     if (!in_water) {
         const float height = dot(p.surface.n, to_sun);
@@ -123,14 +123,14 @@ float3 sun_on(Frame f, PathSurface p, float3 v, float3 origin, bool in_water, in
         return light * reaching(f, origin, to_sun, 1e9, gave_up);
     }
     Water* w = f->paths.water;
-    const SunInWater s = sun_in_water(w, p.position, to_sun, f->paths.options.z);
+    SunInWater s = sun_in_water(w, p.position, f->paths.to_sun.xyz, f->paths.options.z);
     const float height = dot(p.surface.n, s.direction);
     if (!(height > 0) || dot(p.geometric_normal, s.direction) <= 0) return 0;
-    const float pattern = w.level.z > 0 ? sample_finest(uint(w.level.w), s.pattern).r : 1;
+    const float pattern = with_waves(w, s, w.level.w > 0 ? sample_finest(uint(w.level.w), s.pattern) : float4(1, 0, 0, 0), f->paths.options.z);
     // Only above the surface something can be in the way: a leaf that floats, a wall. In the water of
     // ours there is nothing, and it would be one ray more.
     const float3 arrives = f->paths.options.z == kSunThroughStone ? float3(1) : reaching(f, s.enters, to_sun, 1e9, gave_up);
-    return brdf(p.surface, v, s.direction) * f->paths.sun_light.rgb * s.share * arrives * (height * lerp(1, pattern, s.gathered));
+    return brdf(p.surface, v, s.direction) * f->paths.sun_light.rgb * s.share * arrives * (height * pattern);
 }
 // book-end: sun-on-thing
 
@@ -140,14 +140,13 @@ float3 sun_on(Frame f, PathSurface p, float3 v, float3 origin, bool in_water, in
 // should be, and from below the surface throws back whatever comes too flat.
 float3 rest_of_light(Frame f, PathSurface p, float3 v, float3 origin, bool in_water, float3 clearness, inout Random random, inout uint gave_up)
 {
-    if (f->paths.options.x <= 1) return 0;
     const uint mistake = f->paths.options.z;
     float3 light = 0;
     const float3 u = float3(random_next(random), random_next(random), random_next(random));
     const BrdfSample b = brdf_sample(p.surface, v, u);
     const float level = in_water ? f->paths.water.level.x : 0;
     const float index = in_water ? f->paths.water.clearness.a : 1;
-    if (b.pdf > 0 && dot(p.geometric_normal, b.direction) > 0) {
+    if (f->paths.options.x > 1 && b.pdf > 0 && dot(p.geometric_normal, b.direction) > 0) {
         float3 from = origin, towards = b.direction, passes = 1;
         if (in_water && towards.y > 0) {
             // First to the surface, unless a wall of the pool is nearer.
@@ -172,7 +171,7 @@ float3 rest_of_light(Frame f, PathSurface p, float3 v, float3 origin, bool in_wa
         }
         float first = 0;
         // So small a chance tells the path that lamps and sky are somebody else's business: they are asked below.
-        light = b.weight * passes * limited(f, arriving_light(f, from, towards, 1e-8, 2, p.surface.metallic > MOSTLY_METAL, random, first, gave_up));
+        light = b.weight * passes * limited(f, arriving_light(f, from, towards, 1e-8, 1, p.surface.metallic > MOSTLY_METAL, random, first, gave_up));
         if (in_water && towards.y <= 0) light *= absorbed(clearness, min(first, 2), mistake);
     }
 
@@ -219,7 +218,29 @@ void trace_clear(uint3 id)
     Random random = mirror_random(f, pixel);
     uint gave_up = 0;
 
+    // Foam lies on the water like a sheet with holes: chance decides which of the two a pixel shows.
+    if (has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position)) {
+        const float white = foam_at(f->paths.water, g.position.xz);
+        if (white > 0 && random_next(random) < white) {
+            PathSurface p = {foam_surface(), g.position, g.geometric_normal, float3(0)};
+            const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye), colour = returned(p.surface, v);
+            const float2 u = float2(random_next(random), random_next(random));
+            const float3 exact = sun_on(f, p, v, origin, false, f->paths.to_sun.w > 0 ? towards_sun(f->paths.to_sun.xyz, f->paths.to_sun.w, u) : f->paths.to_sun.xyz, gave_up);
+            const float3 light = rest_of_light(f, p, v, origin, false, float3(1), random, gave_up);
+            mirror_place[pixel] = float4(g.position - eye, 1e-4);
+            mirror_normals[pixel] = float4(oct_encode(p.surface.n), oct_encode(g.geometric_normal));
+            mirror_color[pixel] = float4(colour, 0);
+            mirror_direct[pixel] = float4(usable(f, exact), p.surface.roughness);
+            if (has(f, kMirrorsMove)) mirror_came[pixel] = 0;
+            specular_light[pixel] = float4(usable(f, light / max(colour, 1e-3)), 1e-4);
+            diffuse_light[pixel] = float4(float3(0), SKY_DISTANCE);
+            if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
+            return;
+        }
+    }
+
     // What lies behind the face.
+    const float2 u = float2(random_next(random), random_next(random));
     const Material m = load_material(f->paths.scene.materials + uint(marked - kClearMark));
     const float share = face_share(dot(n, v), 1 / max(-m.emissive_metallic.a, 1), mistake);
     const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, uint(marked - kClearMark), eye, gave_up);
@@ -232,7 +253,8 @@ void trace_clear(uint3 id)
         p = thing_at(f, b.hit, b.origin, b.direction, cone);
         in_water = b.inside && has_pool(f->paths) && in_pool(f->paths.water, p.position.xz) && p.position.y < f->paths.water.level.x;
         colour = returned(p.surface, -b.direction);
-        exact = p.emission + sun_on(f, p, -b.direction, p.position + p.geometric_normal * leaving_offset(p.position, b.origin), in_water, gave_up);
+        exact = p.emission + sun_on(f, p, -b.direction, p.position + p.geometric_normal * leaving_offset(p.position, b.origin), in_water,
+                                      f->paths.to_sun.w > 0 ? towards_sun(f->paths.to_sun.xyz, f->paths.to_sun.w, u) : f->paths.to_sun.xyz, gave_up);
     } else if (f->paths.sun_light.w > 0) {
         exact = environment_light(f->paths.environment, b.direction) * f->paths.sun_light.w;
     }
@@ -251,7 +273,7 @@ void trace_clear(uint3 id)
         q = thing_at(f, hit, origin, mirrored, cone);
         further = hit.t;
         shown_colour = returned(q.surface, -mirrored);
-        shown = q.emission + sun_on(f, q, -mirrored, q.position + q.geometric_normal * leaving_offset(q.position, origin), false, gave_up);
+        shown = q.emission + sun_on(f, q, -mirrored, q.position + q.geometric_normal * leaving_offset(q.position, origin), false, f->paths.to_sun.xyz, gave_up);
     } else if (f->paths.sun_light.w > 0) {
         shown = environment_light(f->paths.environment, mirrored) * f->paths.sun_light.w;
     }

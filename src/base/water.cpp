@@ -14,7 +14,7 @@
 
 namespace {
 
-static_assert(sizeof(WaterData) == 16 * (4 + kRings + kSwell));
+static_assert(sizeof(WaterData) == 16 * (5 + kRings + kSwell));
 
 // Must match Push in shaders/water_light.slang.
 struct Push {
@@ -128,6 +128,7 @@ WaterData water_at(const Pool& pool, const MaterialData& material, double clock,
     w.level = {pool.level, pool.bottom, waves ? 1.0f : 0.0f, 0};
     w.fall = {pool.fall, pool.strength, pool.foam};
     w.clearness = {glm::vec3(material.base_color), material.clear > 0 ? material.clear : 1.333f};
+    w.churn.x = static_cast<float>(std::fmod(std::max(clock, 0.0), 2700.0));      // 3000 lives of the foam
     const double depth = pool.level - pool.bottom;
     const auto phase = [&](double per_metre, double start) {
         return static_cast<float>(std::remainder(start - std::fmod(wave_speed(per_metre, depth) * clock, kTurn), kTurn));
@@ -150,8 +151,9 @@ WaterData water_at(const Pool& pool, const MaterialData& material, double clock,
 // book-end: water-at
 
 // book-begin: water-point
-WaterPoint water_point(const WaterData& w, glm::vec2 at)
+WaterPoint water_point(const WaterData& w, glm::vec2 at, float size)
 {
+    const auto carries = [&](float per_metre) { return std::clamp(2.0f - per_metre * size / 3.14159265f, 0.0f, 1.0f); };
     WaterPoint p = {};
     if (!(w.level.z > 0)) return p;
     const auto rings = [&](glm::vec2 from, float share, uint32_t count) {
@@ -159,7 +161,7 @@ WaterPoint water_point(const WaterData& w, glm::vec2 at)
         const float r = std::sqrt(glm::dot(off, off) + 0.03f * 0.03f), spread = share * std::sqrt(0.05f / r);
         for (uint32_t i = 0; i < count; ++i) {
             const glm::vec4 ring = w.rings[i];
-            const float steep = ring.y * spread * std::exp(-r * ring.w);
+            const float steep = ring.y * spread * std::exp(-r * ring.w) * carries(ring.x);
             p.height += steep / ring.x * std::cos(ring.x * r + ring.z);
             p.slope -= off / r * (steep * std::sin(ring.x * r + ring.z));
         }
@@ -182,6 +184,23 @@ WaterPoint water_point(const WaterData& w, glm::vec2 at)
 }
 // book-end: water-point
 
+// book-begin: afloat
+glm::mat4 afloat(const WaterData& w, const glm::mat4& world)
+{
+    const glm::vec3 at(world[3]);
+    const float above = at.y - w.level.x;
+    if (!(w.level.z > 0) || !(above > -kFloats && above < kFloats) || at.x < w.rect.x || at.z < w.rect.y || at.x > w.rect.z || at.z > w.rect.w) return world;
+    const float share = 1 - glm::smoothstep(0.4f * kFloats, kFloats, above);
+    const WaterPoint p = water_point(w, {at.x, at.z}, 0.03f);
+    // The surface's own axes take the place of the level ones; the thing is turned about where it lies.
+    const glm::vec3 up = glm::normalize(glm::vec3(-p.slope.x * share, 1, -p.slope.y * share)), x = glm::normalize(glm::vec3(up.y, -up.x, 0)), z = glm::cross(x, up);
+    const glm::mat3 turn(x, up, z);
+    glm::mat4 now = glm::mat4(turn * glm::mat3(world));
+    now[3] = glm::vec4(at + glm::vec3(0, p.height * share, 0), 1);
+    return now;
+}
+// book-end: afloat
+
 bool water_create(Gpu& gpu, TextureTable& table, Water& out)
 {
     const VkPushConstantRange range = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
@@ -190,9 +209,9 @@ bool water_create(Gpu& gpu, TextureTable& table, Water& out)
         log_error("water: cannot create a pipeline layout");
         return false;
     }
-    if (!graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16_SFLOAT,
+    if (!graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
                                         .cull = VK_CULL_MODE_NONE, .adds = true, .layout = out.layout}, out.draw) ||
-        !image_create(gpu, {.extent = kPatternSize, .format = VK_FORMAT_R16_SFLOAT,
+        !image_create(gpu, {.extent = kPatternSize, .format = VK_FORMAT_R16G16B16A16_SFLOAT,
                             .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT}, out.pattern) ||
         !picture_sampler_create(gpu, out.sampler)) {
         return false;

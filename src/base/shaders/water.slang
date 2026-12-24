@@ -4,6 +4,7 @@
 module water;
 
 import clear;
+import pbr;
 
 public static const uint RINGS = 12, SWELL = 6;
 static const uint WALLED = 6;               // so many of the rings are long enough to come back from the walls
@@ -17,13 +18,15 @@ public struct Water {
     public float4 clearness;                // rgb: what a centimetre leaves, a: index of refraction
     public float4 rings[RINGS];             // 2 pi / length, slope, phase, 1 / reach
     public float4 swell[SWELL];             // 2 pi / length along x and z, slope, phase
+    public float4 churn;                    // x: seconds, for the foam
 };
 
 // Deliberate mistakes (--set break=N).
 public static const uint kWallsSwallow = 504,       // rings vanish at the walls
                          kNoFocus = 505,            // the sun shines through waves as through a level surface
                          kSunStraight = 506,        // and is not bent on its way in
-                         kSunUndimmed = 507;        // nor weakened by the water
+                         kSunUndimmed = 507,        // nor weakened by the water
+                         kShadowsStill = 514;       // shadows on the ground have the edges that still water would give them
 
 public bool in_pool(Water* w, float2 at) { return w.level.z >= 0 && all(at >= w.rect.xy) && all(at <= w.rect.zw); }
 
@@ -68,9 +71,68 @@ public float2 water_slope(Water* w, float2 at, float finest, uint mistake)
         const float4 s = w.swell[i];
         slope -= s.xy * (s.z / max(length(s.xy), 1e-3) * sin(dot(s.xy, at) + s.w));
     }
-    return slope;
+    return slope + churned(w, at);
 }
 // book-end: rings
+
+// book-begin: foam
+// Where the stream falls in it takes air along. The bubbles come up around it, white and close
+// together, drift outwards and burst within a second. So: spots at the middles of cells, whose
+// pattern grows from the middle; three such patterns, each a third of its life behind the
+// other, fade in and out in turns.
+static const float kFoamLasts = 0.9, kFoamCell = 0.007;      // seconds; metres
+uint foam_bits(int2 cell, uint number)
+{
+    uint h = uint(cell.x) * 0x8da6b343u ^ uint(cell.y) * 0xd8163841u ^ number * 0xcb1ab31fu;
+    h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+    h = (h ^ (h >> 12)) * 0x297a2d39u;
+    return h ^ h >> 15;
+}
+// The share of the surface that is white there, 0 to 1.
+public float foam_at(Water* w, float2 at)
+{
+    const float2 off = at - w.fall.xy;
+    const float r = length(off), wide = w.fall.w;
+    if (!(w.level.z > 0 && w.fall.z > 0) || r > 2 * wide) return 0;
+    float white = 0;
+    for (uint i = 0; i < 3; ++i) {
+        const float turns = w.churn.x / kFoamLasts + float(i) / 3, age = frac(turns);
+        const uint number = uint(floor(turns)) * 3 + i;
+        const float2 place = off / ((0.45 + 0.75 * age) * kFoamCell);
+        const int2 cell = int2(floor(place));
+        float nearest = 1;
+        for (int k = 0; k < 9; ++k) {
+            const int2 other = cell + int2(k % 3 - 1, k / 3 - 1);
+            const uint h = foam_bits(other, number);
+            const float2 middle = float2(other) + float2(h & 0xffff, h >> 16) / 65535.0;
+            nearest = min(nearest, length(place - middle) * (0.8 + 0.6 * float(h >> 8 & 0xff) / 255));
+        }
+        // Old foam is thin: only the middles of the spots are left.
+        const float reach = 0.62 * (1 - age * age) + 0.12;
+        const float spread = 1 - smoothstep(0.35, 1.0 + 0.5 * age, r / wide);
+        white = max(white, (1 - smoothstep(0.6 * reach, reach, nearest)) * spread * smoothstep(0, 0.15, age));
+    }
+    // Below that a cloud of small bubbles, too many to be seen one by one.
+    return saturate(max(white, 0.45 * exp(-2.5 * r * r / (wide * wide))));
+}
+// What it is made of: water and air, which together throw nearly all light back.
+public Surface foam_surface() { return {float3(0.82, 0.85, 0.86), 0, 0.7, float3(0, 1, 0)}; }
+
+// The same place boils: short waves without any order.
+float2 churned(Water* w, float2 at)
+{
+    const float2 off = at - w.fall.xy;
+    const float r2 = dot(off, off) / (w.fall.w * w.fall.w);
+    if (!(w.fall.z > 0) || r2 > 9) return 0;
+    float2 slope = 0;
+    for (uint i = 0; i < 5; ++i) {
+        const float towards = 2.39996 * i + 0.4, per_metre = 260 + 90 * i;
+        const float2 way = float2(cos(towards), sin(towards));
+        slope += way * sin(per_metre * dot(way, off) + w.churn.x * (23 + 7.3 * i) + 1.9 * i);
+    }
+    return slope * (0.16 * min(w.fall.z, 2) * exp(-r2));
+}
+// book-end: foam
 
 public float3 water_normal(Water* w, float2 at, float finest, uint mistake)
 {
@@ -78,12 +140,32 @@ public float3 water_normal(Water* w, float2 at, float finest, uint mistake)
     return normalize(float3(-slope.x, 1, -slope.y));
 }
 
-// The normal of a clear body's face, if it is the surface of this pool. `n` points to where the light comes from.
+// Whether this place on a clear body, with this normal, is the surface of the pool.
+public bool on_pool(Water* w, float3 n, float3 position) { return abs(n.y) > 0.9 && abs(position.y - w.level.x) < 0.002 && in_pool(w, position.xz); }
+
+// What the G-buffer holds of a clear body: only its front. What is behind it others look for (clear_paths.slang); whoever does not
+// know of that sees something dark that mirrors, as deep water is from far away.
+public float3 dark_colour(float3 clearness) { return 0.03 * pow(max(clearness, 1e-6), 50); }
+
+// The normal of a clear body's face, waved if it is that. `n` points to where the light comes from.
 public float3 waved(Water* w, float3 n, float3 position, float finest, uint mistake)
 {
-    if (!(abs(n.y) > 0.9) || abs(position.y - w.level.x) > 0.002 || !in_pool(w, position.xz)) return n;
+    if (!on_pool(w, n, position)) return n;
     return water_normal(w, position.xz, finest, mistake) * (n.y > 0 ? 1 : -1);
 }
+
+// book-begin: lands
+// Where light that comes in at this point of the surface lands on the bottom, given by the point through which it
+// would have come had the water been still. In that way the picture of it covers the surface, wherever the sun stands.
+public float2 lands(Water* w, float3 to_sun, float2 from, uint mistake)
+{
+    const float deep = w.level.x - w.level.y, ratio = 1 / w.clearness.a;
+    float3 still, waved;
+    bend(-to_sun, float3(0, 1, 0), ratio, 0, still);
+    bend(-to_sun, mistake == kNoFocus ? float3(0, 1, 0) : water_normal(w, from, 0, mistake), ratio, 0, waved);
+    return from + deep * (waved.xz / max(-waved.y, 0.05) - still.xz / max(-still.y, 0.05));
+}
+// book-end: lands
 
 // book-begin: sun-in-water
 // The sun for a place under water. A level surface bends all of its light by the same angle, and
@@ -93,7 +175,8 @@ public float3 waved(Water* w, float3 n, float3 position, float finest, uint mist
 // frame. It is asked with `enters`, so that it serves walls and bottom alike; on its
 // way down light is only half gathered half way down.
 public struct SunInWater {
-    public float3 enters;           // where a ray to the sun begins
+    public float3 enters;           // where a ray to the sun begins: half a centimetre below the surface, because petals sink into the troughs of waves.
+                                    // It must not stop at the water's own face
     public float3 direction;        // from the place towards the light, in the water
     public float3 share;            // of the sun's light on a surface that faces it
     public float2 pattern;          // where to look in the picture; 0 to 1
@@ -112,7 +195,18 @@ public SunInWater sun_in_water(Water* w, float3 at, float3 to_sun, uint mistake)
     const float passes = 1 - face_share(to_sun.y, ratio, 0);
     s.share = passes * to_sun.y / max(s.direction.y, 0.05) * (mistake == kSunUndimmed ? float3(1) : absorbed(w.clearness.rgb, way, mistake));
     s.pattern = (s.enters.xz - w.rect.xy) / max(w.rect.zw - w.rect.xy, 1e-3);
+    s.enters.y -= 0.005;
     s.gathered = mistake == kNoFocus ? 0 : saturate((w.level.x - at.y) / max(w.level.x - w.level.y, 1e-3));
     return s;
+}
+// What the picture says (`seen`): how much light there is of what still water would let through, and through where it comes.
+public float with_waves(Water* w, inout SunInWater s, float4 seen, uint mistake)
+{
+    if (!(w.level.z > 0)) return 1;
+    if (mistake != kShadowsStill) {
+        const float2 at = s.enters.xz + seen.yz / max(seen.x, 1e-3) * s.gathered;
+        s.enters.xz = clamp(at, w.rect.xy, w.rect.zw);
+    }
+    return lerp(1, seen.x, s.gathered);
 }
 // book-end: sun-in-water

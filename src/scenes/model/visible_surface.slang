@@ -60,9 +60,7 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     s.n = n;
     const uint flags = object.material_flags >> 24;
     if ((flags & kClear) != 0) {
-        // Only its front is drawn. What is behind it others look for (clear_paths.slang); whoever does not know
-        // of that sees something dark that mirrors, as deep water is from far away.
-        s.base_color = 0.03 * pow(max(m.base_color.rgb, 1e-6), 50);
+        s.base_color = dark_colour(m.base_color.rgb);
         if (frame.pool.x != 0) s.n = seen_normal(waved(frame.water, s.n, p.from_camera + frame.view.camera.xyz, sqrt(covered(p)), frame.options.z), -normalize(p.from_camera), p.plane);
     }
     if (rained && frame.rain.wet > 0 && (flags & kClear) == 0) {

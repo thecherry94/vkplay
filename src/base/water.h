@@ -44,6 +44,7 @@ struct WaterData {
     glm::vec4 clearness = {1, 1, 1, 1.333f};    // what a centimetre leaves, index of refraction
     glm::vec4 rings[kRings] = {};               // 2 pi / length, slope, phase, 1 / reach
     glm::vec4 swell[kSwell] = {};               // 2 pi / length along x and z, slope, phase
+    glm::vec4 churn = {};                       // x: seconds, for the foam; starts again after 45 minutes
 };
 // clock: seconds. The same clock, the same water. waves: false: it lies still.
 WaterData water_at(const Pool& pool, const MaterialData& material, double clock, bool waves);
@@ -52,11 +53,17 @@ struct WaterPoint {
     float height;
     glm::vec2 slope;
 };
-WaterPoint water_point(const WaterData& water, glm::vec2 at);
+// Of waves shorter than twice `size` only a part: a leaf lies across them.
+WaterPoint water_point(const WaterData& water, glm::vec2 at, float size = 0);
+// Where a thing is that lies on the water, or just above it: it rises, sinks and leans with the surface. Others stay where they are.
+glm::mat4 afloat(const WaterData& water, const glm::mat4& world);
+constexpr float kFloats = 0.05f;                // metres above the level; a thing that comes down is taken over by the waves on this last bit
+constexpr uint32_t kBreakSinks = 513;           // a deliberate mistake: things are a third of a second behind the waves that carry them
 // How many turns of a full circle a wave of this length makes in a second: gravity pulls long waves flat, the tension of the surface short ones.
 double wave_speed(double per_metre, double depth);       // radians per second
 
 // The pattern of the sun on the bottom: 1 where as much light arrives as below still water.
+// Beside it, times that light: how far from where still water would let it in it has really come in, in metres along x and z.
 constexpr VkExtent2D kPatternSize = {512, 288};
 constexpr glm::uvec2 kPatternCells = {400, 220};         // of the surface, each of which carries its light down
 struct Water {

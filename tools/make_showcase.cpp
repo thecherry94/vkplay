@@ -106,7 +106,8 @@ struct Rect {
 constexpr float kPoolTile = 0.0885f, kBottom = -0.415f;
 constexpr Rect kBasin = {0.70f - 13 * kPoolTile, 1.45f - 7 * kPoolTile, 0.70f + 13 * kPoolTile, 1.45f + 7 * kPoolTile};
 // Where the thin stream leaves the spout, how fast (level, along +Z), and how thick it is there.
-constexpr float kSpoutX = 1.44f, kSpoutY = 0.485f, kSpoutZ = 0.905f, kStreamSpeed = 0.65f, kStreamRadius = 0.0085f;
+// It falls in at z = 1.23: assets/models/showcase/water.txt says the same.
+constexpr float kSpoutX = 1.44f, kSpoutY = 0.485f, kSpoutZ = 1.03f, kStreamSpeed = 0.70f, kStreamRadius = 0.0125f, kFallsZ = 1.23f;
 
 void outer_wall(const char* name, float from, float to, const mat4& place, const char* above, const char* below, bool window)
 {
@@ -449,6 +450,14 @@ void window()
     g_file.object("window sill", {{"stone pale", stone({0.52f, 0.07f, 2.36f}, 0.016f, 0.003f, {4, 1, 14})}}, at(kRight + 0.155f, 1.285f, 1.4f));
 }
 
+// The petals on the water, which drift a little in the other file (falling_leaves).
+struct Petal {
+    int node;
+    vec3 at;
+    float angle;
+};
+std::vector<Petal> g_petals;
+
 // A closed box with sharp edges, for water: from one corner to the other.
 MeshData sharp_box(vec3 lo, vec3 hi)
 {
@@ -516,10 +525,10 @@ void spout()
     g_file.object("spout's post", {{"stone warm", moved(stone({0.24f, 0.44f, 0.205f}, 0.022f, 0.004f, {4, 6, 3}), at(kSpoutX, 0.40f, back))},
                                    {"stone pale", moved(stone({0.30f, 0.065f, 0.262f}, 0.020f, 0.003f, {5, 1, 4}), at(kSpoutX, 0.645f, back))}});
     const vec3 mouth = {kSpoutX, kSpoutY, kSpoutZ};
-    std::vector<Part> brass = {{"brass", finish(turned({{0, 0, true}, {0.040f, 0, true}, {0.042f, 0.006f}, {0.030f, 0.013f}, {0.021f, 0.018f}, {0, 0.018f}}, 32, 3, 1, 0.3f))}};
+    std::vector<Part> brass = {{"brass", finish(turned({{0, 0, true}, {0.046f, 0, true}, {0.048f, 0.007f}, {0.035f, 0.015f}, {0.025f, 0.021f}, {0, 0.021f}}, 32, 3, 1, 0.3f))}};
     brass[0].mesh = moved(brass[0].mesh, at(kSpoutX, kSpoutY + 0.012f, back + 0.099f) * turn(90, {1, 0, 0}));
-    const auto line = curve({{kSpoutX, kSpoutY + 0.012f, back + 0.06f}, {kSpoutX, kSpoutY + 0.016f, back + 0.13f}, {kSpoutX, kSpoutY + 0.008f, kSpoutZ - 0.03f}, mouth}, 6);
-    brass.push_back({"brass", finish(tube(line, [](float) { return 0.0125f; }, 20, false))});
+    const auto line = curve({{kSpoutX, kSpoutY + 0.012f, back + 0.06f}, {kSpoutX, kSpoutY + 0.022f, back + 0.19f}, {kSpoutX, kSpoutY + 0.011f, kSpoutZ - 0.03f}, mouth}, 6);
+    brass.push_back({"brass", finish(tube(line, [](float) { return 0.0165f; }, 20, false))});
     g_file.object("spout", brass);
 
     std::vector<vec3> path;
@@ -532,7 +541,7 @@ void spout()
     g_file.object("stream", {{"water", finish(tube(path, [&](float along) {
         const float down = 9.81f * falls * along;
         return kStreamRadius * std::sqrt(kStreamSpeed / std::sqrt(kStreamSpeed * kStreamSpeed + down * down));
-    }, 16, false), 80)}});
+    }, 20, false), 80)}});
 }
 
 void pool()
@@ -565,12 +574,20 @@ void pool()
         const float x = (u - 0.5f) * 2, wide_here = std::sin(kPi * std::pow(0.06f + 0.92f * v, 0.7f)) * 0.017f;
         return vec3(x * wide_here, 0.006f * x * x + 0.012f * (v - 0.4f) * (v - 0.4f), (0.5f - v) * 0.05f);
     }, [](float u, float v) { return vec2(u, v) * 0.2f; }));
-    const int petal_mesh = g_file.mesh("petal", {{"petal", petal}});
+    int petal_meshes[4];                // of four sizes, because what moves must not be stretched
+    for (int k = 0; k < 4; ++k) petal_meshes[k] = g_file.mesh("petal", {{"petal", moved(petal, glm::scale(mat4(1), vec3(0.87f + 0.14f * static_cast<float>(k))))}});
     for (int i = 0; i < 26; ++i) {
         // More of them where the draught pushed them together.
         const float a = std::pow(g_rng.unit(), 1.7f), b = std::pow(g_rng.unit(), 1.5f), angle = g_rng.in(0, 360), size = g_rng.in(0.8f, 1.35f);
         const float x = kPoolLeft + wide + 0.05f + a * (kPoolRight - kPoolLeft - 2 * wide - 0.1f), z = kPoolBack + wide + 0.05f + b * (kPoolFront - kPoolBack - 2 * wide - 0.1f);
-        g_file.node("petal", petal_mesh, at(x, kWater + 0.0015f, z) * turn_y(angle) * glm::scale(mat4(1), vec3(size)));
+        // Not where the stream falls in: there none would stay.
+        const vec2 fall(kSpoutX, kFallsZ);
+        vec2 place(x, z);
+        if (const vec2 off = place - fall; glm::length(off) < 0.30f) place = fall + glm::normalize(off) * 0.30f;
+        place = glm::clamp(place, vec2(kBasin.x0, kBasin.z0) + 0.07f, vec2(kBasin.x1, kBasin.z1) - 0.07f);
+        const int k = std::clamp(static_cast<int>((size - 0.8f) / 0.1375f), 0, 3);
+        const vec3 lies(place.x, kWater + 0.0015f, place.y);
+        g_petals.push_back({g_file.node_that_moves("petal", petal_meshes[k], at(lies.x, lies.y, lies.z) * turn_y(angle)), lies, angle});
     }
 }
 
@@ -1040,6 +1057,33 @@ void falling_leaves()
     g_file.next_file("_leaves");
     g_file.material({.name = "leaf yellow", .color = {0.62f, 0.37f, 0.045f}, .roughness = 0.55f, .both_sides = true});
     g_file.material({.name = "leaf half yellow", .color = {0.42f, 0.40f, 0.050f}, .roughness = 0.50f, .both_sides = true});
+    // The petals on the pool drift in small loops, and turn there and back. That they go up and down is the business
+    // of the waves (afloat in src/base/water.cpp).
+    {
+        constexpr float kAround = 48;
+        constexpr int kKeys = 12;
+        Rng drift(502);
+        std::vector<float> times;
+        for (int k = 0; k <= kKeys; ++k) times.push_back(kAround * static_cast<float>(k) / kKeys);
+        std::vector<Turning> turnings;
+        std::vector<Shifting> shiftings;
+        for (const Petal& p : g_petals) {
+            const float wide = drift.in(0.012f, 0.040f), start = drift.in(0, 2 * kPi), slim = drift.in(0.4f, 1.0f), turns = glm::radians(drift.in(12, 45)), other = drift.in(0, 2 * kPi);
+            Turning turning{p.node, {}, {}};
+            Shifting shifting{p.node, {}, {}};
+            for (const float t : times) {
+                const float a = 2 * kPi * t / kAround, speed = 2 * kPi / kAround;
+                const auto turned_by = [&](float b) { return glm::angleAxis(glm::radians(p.angle) + turns * (std::sin(b + other) - std::sin(other)), vec3(0, 1, 0)); };
+                shifting.values.push_back(p.at + wide * vec3(std::cos(a + start) - std::cos(start), 0, slim * (std::sin(a + start) - std::sin(start))));
+                shifting.slopes.push_back(wide * speed * vec3(-std::sin(a + start), 0, slim * std::cos(a + start)));
+                turning.values.push_back(turned_by(a));
+                turning.slopes.push_back((turned_by(a + 0.01f) - turned_by(a - 0.01f)) * (speed / 0.02f));
+            }
+            turnings.push_back(std::move(turning));
+            shiftings.push_back(std::move(shifting));
+        }
+        g_file.animation("petals", times, turnings, shiftings);
+    }
     Rng dice(501);
     constexpr float kLoop = 48, kLies = 26, kEvery = 1.0f / 8;
     constexpr int kLeaves = 15;

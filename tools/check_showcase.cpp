@@ -240,20 +240,21 @@ bool damage(ModelData& m, const std::string& what)
 // where one lies there is something below it.
 void check_leaves(ModelData& model)
 {
-    const auto still = static_cast<uint32_t>(model.instances.size()) - model.moving_instances;
-    const RayScene solid = ray_scene_build(model, 0, still);
+    // What leaves its place are the leaves. The petals on the pool only drift.
+    const uint32_t leaves = model.travelling_instances, still = static_cast<uint32_t>(model.instances.size()) - leaves;
+    const RayScene solid = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
     const auto place = [&](uint32_t i) {
         const Primitive& p = model.primitives[model.instances[still + i].primitive];
         return vec3(model.instances[still + i].world * glm::vec4((p.min + p.max) * 0.5f, 1));
     };
     constexpr float kStep = 1.0f / 60;
-    std::vector<vec3> before(model.moving_instances);
-    std::vector<int> through(model.moving_instances), astray(model.moving_instances);
+    std::vector<vec3> before(leaves);
+    std::vector<int> through(leaves), astray(leaves);
     size_t most = 0, flying = 0, steps = 0, jumps = 0;
     for (float time = 0; time < 96; time += kStep, ++steps) {
         pose_model(model, time);
         size_t now = 0;
-        for (uint32_t i = 0; i < model.moving_instances; ++i) {
+        for (uint32_t i = 0; i < leaves; ++i) {
             const vec3 at = place(i), way = at - before[i];
             const float metres = glm::length(way);
             before[i] = at;
@@ -276,10 +277,10 @@ void check_leaves(ModelData& model)
         most = std::max(most, now);
         flying += now;
     }
-    if (model.moving_instances == 0) problem("no leaf falls");
+    if (leaves == 0) problem("no leaf falls");
     if (most > 5) problem("{} leaves are in the air at the same time", most);
-    if (jumps < 2 * model.moving_instances || jumps > 2 * model.moving_instances + 2) problem("{} leaves come back in two rounds of {}", jumps, model.moving_instances);
-    log_info("{} leaves, {:.1f} in the air on average, {} at most", model.moving_instances, static_cast<double>(flying) / static_cast<double>(steps), most);
+    if (jumps < 2 * leaves || jumps > 2 * leaves + 2) problem("{} leaves come back in two rounds of {}", jumps, leaves);
+    log_info("{} leaves, {:.1f} in the air on average, {} at most", leaves, static_cast<double>(flying) / static_cast<double>(steps), most);
 }
 
 }   // namespace

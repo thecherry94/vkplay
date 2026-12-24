@@ -79,7 +79,11 @@ void cs_guides_clear(uint3 id : SV_DispatchThreadID)
     const float3 flat = in_water ? float3(0, 1, 0) : g.surface.n;
     const float share = face_share(saturate(dot(flat, -ahead)), 1 / 1.4, 0);
 
-    diffuse_image[pixel] = float4(max(exists ? color.rgb : float3(0.5), 1e-4), 1);
+    // Foam is there in one frame and not in the next, as chance will have it. The guides must not tremble with it: they get its share.
+    const float white = push.pool != 0 && on_pool(push.water, g.geometric_normal, g.position) ? foam_at(push.water, g.position.xz) : 0;
+    const bool foamy = place.w < 1e-3;
+    const float3 below = foamy ? float3(0.3, 0.5, 0.5) : exists ? color.rgb : float3(0.5);
+    diffuse_image[pixel] = float4(max(lerp(below, foam_surface().base_color, white), 1e-4), 1);
     specular_image[pixel] = float4(share.xxx, 1);
     const float3 normal = exists ? oct_decode(behind_normals[pixel].xy) : -ahead;
     normal_roughness_image[pixel] = float4(normalize(lerp(normal, g.surface.n, share)), lerp(exists ? behind_direct[pixel].a : 0, g.surface.roughness, share));

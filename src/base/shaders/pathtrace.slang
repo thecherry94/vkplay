@@ -106,15 +106,15 @@ float3 sun_under_water(PathFrame f, PathSurface p, float3 v, float3 origin, floa
 {
     Water* w = f.water;
     const uint mistake = f.options.z;
-    const SunInWater s = sun_in_water(w, p.position, l, mistake);
+    SunInWater s = sun_in_water(w, p.position, l, mistake);
+    const float pattern = with_waves(w, s, w.level.w > 0 ? sample_finest(uint(w.level.w), s.pattern) : float4(1, 0, 0, 0), mistake);
     const float cosine = dot(p.surface.n, s.direction);
     if (!(cosine > 0) || dot(p.geometric_normal, s.direction) <= 0) return 0;
     bool too_many;
     if (ray_blocked_checked(world, f.scene, origin, s.enters - origin, 0, 1, too_many)) return 0;
-    const float3 share = arriving(f, s.enters, l, gave_up, false);
+    const float3 share = light_through(world, f.scene, s.enters, l, 0, 1e9, mistake, gave_up, false, kSolidThings | kPanes);
     if (!any(share > 0)) return 0;
-    const float pattern = w.level.w > 0 && w.level.z > 0 ? sample_finest(uint(w.level.w), s.pattern).r : 1;
-    return brdf(p.surface, v, s.direction) * f.sun_light.rgb * s.share * share * (cosine * lerp(1, pattern, s.gathered));
+    return brdf(p.surface, v, s.direction) * f.sun_light.rgb * s.share * share * (cosine * pattern);
 }
 
 // Light that reaches a surface straight from the sun and the surroundings,
@@ -303,18 +303,22 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             if (bent && (i == 0 || sun_by_chance_only(f))) light += through * sun_by_chance(f, direction);     // else the last surface has asked
         }
         if (!hit.found) break;
+        bool foamy = false;
         if (is_clear(f.scene, hit.instance)) {
-            if (++faces > MAX_FACES) {
-                ++gave_up;
-                break;
-            }
+            if (++faces > MAX_FACES) break;     // for ever around in a ball: its triangles only pretend to be round
             PathSurface face = surface_at(f.scene, hit, direction);
-            if (has_pool(f)) face.surface.n = waved(f.water, face.surface.n, face.position, 0, mistake);
-            cross_face(f.scene, hit, face, mistake, origin, direction, through, medium, random);
-            bent = true;
-            found_by_bounce = 0;
-            --i;                // that was no bounce
-            continue;
+            if (has_pool(f)) {
+                const float white = hit.front && on_pool(f.water, face.surface.n, face.position) ? foam_at(f.water, face.position.xz) : 0;
+                foamy = white > 0 && random_next(random) < white;
+                face.surface.n = waved(f.water, face.surface.n, face.position, 0, mistake);
+            }
+            if (!foamy) {
+                cross_face(f.scene, hit, face, mistake, origin, direction, through, medium, random);
+                bent = true;
+                found_by_bounce = 0;
+                --i;                // that was no bounce
+                continue;
+            }
         }
         // book-end: next-hit
 
@@ -325,6 +329,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.surface.metallic = 1;
             p.emission = 0;
         }
+        if (foamy) p.surface = foam_surface();
         light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.

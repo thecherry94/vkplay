@@ -222,11 +222,11 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
 }
 
 public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false)
+                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false, uint kinds = kEverything)
 {
     Passing passing = {true, float3(1), 0, mistake, 0, float3(1), {}, straight, float3(0)};
     bool too_many;
-    const bool found = search(data, origin, direction, t_min, t_max, false, true, kEverything, passing, too_many).found;
+    const bool found = search(data, origin, direction, t_min, t_max, false, true, kinds, passing, too_many).found;
     gave_up += too_many ? 1 : 0;
     return found || too_many ? float3(0) : passing.through * exp(min(passing.log_left, 0));
 }

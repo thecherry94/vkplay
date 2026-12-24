@@ -1175,7 +1175,13 @@ bool ModelScene::move_things(const SceneFrame& frame)
 {
     const uint32_t version = moving_.version;
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
-    moving_step(moving_, clock_, since_cut_ == 0, break_);
+    // What lies on the pool goes up and down with it.
+    std::function<glm::mat4(const glm::mat4&)> on_water;
+    if (pool_ && waves_) {
+        const WaterData water = water_at(*pool_, water_material_, clock_ + (break_ == static_cast<int>(kBreakSinks) ? 0.35 : 0.0), true);
+        on_water = [water](const glm::mat4& world) { return afloat(water, world); };
+    }
+    moving_step(moving_, clock_, since_cut_ == 0, break_, on_water);
     moving_draws(moving_, model_.draws, break_);
     if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself

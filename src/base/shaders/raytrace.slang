@@ -216,12 +216,12 @@ public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, f
 // rays that met more panes than MAX_PANES, or too many holes; for them all is dark.
 // straight: clear bodies let light through as well, without bending it; otherwise they are walls.
 public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false)
+                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false, uint kinds = kEverything)
 {
     float3 through = 1, log_left = 0;
     uint panes = 0, candidates = 0;
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> q;
-    q.TraceRayInline(scene, RAY_FLAG_NONE, kEverything, make_ray(origin, direction, t_min, t_max));
+    q.TraceRayInline(scene, RAY_FLAG_NONE, kinds, make_ray(origin, direction, t_min, t_max));
     while (q.Proceed()) {
         if (++candidates > MAX_CANDIDATES) {
             ++gave_up;

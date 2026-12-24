@@ -8,7 +8,7 @@ import glass;
 
 // As many faces of clear bodies one path passes or is thrown back by, all in
 // all. A bottle has four on the way through.
-public static const uint MAX_FACES = 24;
+public static const uint MAX_FACES = 32;
 
 // Deliberate mistakes (--set break=N); more are where clear bodies are used.
 public static const uint kStraightOn = 500,         // light is not bent

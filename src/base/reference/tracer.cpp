@@ -137,12 +137,19 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
 
         const Surface& s = p.surface;
         const dvec3 v = -direction;
-        // The sun. The triangle's plane decides whether it is above the surface.
-        if (glm::dot(p.plane_normal, job.sun) > 0.0 && glm::dot(s.n, job.sun) > 0.0 && set.sun_light != dvec3(0.0)) {
-            const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, p.position, job.sun, job.rules);
-            const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : glm::dot(s.n, job.sun);
+        // The sun, or a random point of it. The triangle's plane decides whether it is above the surface.
+        dvec3 sun = job.sun;
+        if (set.sun_size > 0.0) {
+            dvec3 x, y;
+            frame_of(sun, x, y);
+            const double r = std::sqrt(random.next()) * std::tan(glm::radians(set.sun_size) / 2.0), phi = 2.0 * kPi * random.next();
+            sun = glm::normalize(sun + r * (std::cos(phi) * x + std::sin(phi) * y));
+        }
+        if (glm::dot(p.plane_normal, sun) > 0.0 && glm::dot(s.n, sun) > 0.0 && set.sun_light != dvec3(0.0)) {
+            const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, p.position, sun, job.rules);
+            const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : glm::dot(s.n, sun);
             const double times = set.mistake == Mistake::SunTwice ? 2.0 : 1.0;
-            light += throughput * brdf(s, v, job.sun, job.material) * set.sun_light * arriving * (cosine * times);
+            light += throughput * brdf(s, v, sun, job.material) * set.sun_light * arriving * (cosine * times);
         }
 
         // Onwards in a random direction. Dividing by how likely it was to be
