@@ -194,6 +194,10 @@ for the second. Nobody lit them, and they showed what the memory had held before
 worked out once more for this chapter and was -37 in blue. Now the pixel is known by the number of its material. And in the mode that adds up frames for tests, the images start at
 -10000, so that what nobody writes is seen at once.
 
+**One sample instead of a thousand.** The reference adds up pictures of the same moment. Since the waves run, no two frames of the court are the same moment, and it rightly starts anew in each. So
+three old tests held real time against a "reference" of a single sample, and the films' truths would have been made like that as well. For rain the program had said so all along; for water it had been forgotten. Now it says so, tests
+hold the clock with `time=`, and the truth of a film's frame *i* is that of *i*/60 s. Checked: frame 40 is 5.2 steps of 255 from the truth of its own moment, and 7.0 and 7.1 from those one frame before and after.
+
 **A race that was none.** The validation layers said that this pass reads an image that the paths had just written. They had not. The layers judge by
 *file*, not by entry point, and somewhere else in the paths' file there is a line that writes to it. Telling them so took one line that never runs. On the processor it did run,
 and turned all glass black. Three tests with deliberate mistakes had passed meanwhile, because a picture that is wrong anyway is wrong with a mistake, too.
