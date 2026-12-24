@@ -161,12 +161,12 @@ In the picture, a camera that stands still, no rain: by how many of 255 steps do
 | in its own scene | 0.27 |
 | as a street of the town | 0.73 |
 | the fog draws from places that see the fog | 0.46 |
-| and more groups | 0.38 |
+| and more groups | 0.37 |
 | no lamps in the fog at all | 0.30 |
 
 ## What went wrong
 
-**The question that found it.** After the fog had learned to use regions, soft patches were still left in the mist. We measured with 16 and with 32 looks at lamps instead of 8. That halved them and cost 1.2 ms. Then somebody asked a better question: the lane by itself never had such patches, so why
+**The question that found it.** After the fog had learned to use regions, soft patches were still left in the mist. We measured with 16 and with 32 looks at lamps instead of 8. With 32 the patches were a third weaker, for 1.2 ms. Then somebody asked a better question: the lane by itself never had such patches, so why
 the same lane in the town? The same camera, the same lamps close by. It could not be a matter of more looks. A map of where the picture changed showed the rest at a glance: all patches were in the *sky*.
 
 A line of sight into the sky is ten kilometres long. The places were spread along it as if the fog were everywhere alike. But fog lies on the ground, and nearly all one sees of it is in the first twenty metres. So all of them stood kilometres beyond the last house and asked which lamps were close.
