@@ -68,7 +68,8 @@ Philipp likes to work.
   the book with its gain. No gain, no code. The slow and simple path
   tracer stays as the reference; fast versions are checked against it.
 - **`quality=3` is the standard to look at** (2026-12-24): in a blind test of the walk through the lane at `quality` 1, 2, 3 and 4 Philipp said "All look fine". `show` uses 3, a quarter of the pixels. 4, a ninth, is
-  a little softer close up (hammered copper, drops on the coat), and flickers no more than the others. Measurements of a change go on at 1 **and** 3, as `passes.py` does.
+  too few: in a second blind test, close up, Philipp said of six clips that one "is a little more blurry", and it was the face at 4. On the vat it was not noticed, and it flickers no more than the others. It stays the way
+  out for a card that is too slow. Measurements of a change go on at 1 **and** 3, as `passes.py` does.
 - Licensing is no concern for now, it is a side project. (Still do not
   commit other people's models, SDKs or binaries: CMake fetches them.)
 - Work with many parallel agents, at full speed; only one program on the
