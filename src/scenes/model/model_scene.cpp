@@ -1395,10 +1395,11 @@ bool ModelScene::draw(const SceneFrame& output)
     rain_on_panes(*gpu_);
     clock_runs_ = moves() || steams() || rains() || burns() || (pool_ && waves_);
     flicker(output.cmd);
-    if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
-        realtime_.in_sum = 0;               // no two frames have the same rings
+    const bool waves = pool_ && waves_, rings = rains() && rings_;
+    if ((rings || waves) && hold_ < 0.0f && since_cut_ > 0) {
+        realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
         if (path_tracing() && !fresh_paths() && !told_about_clock_) {
-            log_warn("rings spread, so the reference starts again in every frame; --set time=<seconds> stops the clock");
+            log_warn("{}, so the reference starts again in every frame; --set time=<seconds> stops the clock", rings ? "rings spread" : "water moves");
             told_about_clock_ = true;
         }
     }

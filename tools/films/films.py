@@ -203,8 +203,10 @@ def main():
                 picture = folder(clip, "truth") / f"f_{i:04d}.png"
                 if args.again or not picture.exists():
                     # Among the lamps of many copies, the right ones are rarely found without regions.
+                    # In the court water moves: the truth holds the clock where the film has it in this frame.
                     render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8",
-                                                           *(["light_regions=1"] if COPIES > 1 else [])], picture)
+                                                           *(["light_regions=1"] if COPIES > 1 else []),
+                                                           *([f"time={i / eye.FRAMES_PER_SECOND:.6f}"] if CLIPS[clip][3] == "court" else [])], picture)
             print(clip, "done", flush=True)
     elif args.what == "film":
         for clip in clips:

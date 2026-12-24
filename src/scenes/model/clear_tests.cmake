@@ -128,6 +128,9 @@ foreach(mistake 0 515)
 endforeach()
 set_tests_properties(pool_gpu_owner_515_is_somebody PROPERTIES PASS_REGULAR_EXPRESSION "pixels with light below 0")
 
+# While the waves run, the reference cannot add anything up. It says so.
+vkplay_run_test(pool_gpu_running CODE 0 REGEX "water moves, so the reference starts again" ARGS ${pool_scene} --size 160x96 --frames 3 --set renderer=1 --screenshot ${TEST_OUT}/pool_gpu_running.png)
+
 # Every upscaler, and every resize.
 set(clear_walk ${clear_scene} --size 640x360 --frames 16 --path move:0.02,0,0 --set renderer=2)
 vkplay_run_test(clear_gpu_taa CODE 0 ARGS ${clear_walk} --set upscaler=1 --set scale=0.5 --screenshot ${TEST_OUT}/clear_gpu_taa.png)

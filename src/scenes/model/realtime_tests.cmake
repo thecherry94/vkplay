@@ -9,7 +9,8 @@
 add_executable(compare_light compare_light.cpp)
 target_link_libraries(compare_light PRIVATE vkplay_base)
 
-set(REALTIME_COURT --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf)
+# The clock stands: the waves of its pool move, and then the reference would start again in every frame.
+set(REALTIME_COURT --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf --set time=2)
 set(REALTIME_SUN --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53)
 
 # ---- The mean of many frames is the reference -----------------------------
