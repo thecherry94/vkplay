@@ -81,14 +81,13 @@ brightness beyond which it shows no more: red gets there first, then green. We d
 The more light a flame sends out, the less one sees through it.
 
 **Four pixels together.** From close by a fire fills the picture, and two million lines of sight with 24 steps each take 0.7 ms. A GPU always draws pixels in squares of two by two, and lets the four
-look at each other's results. So each takes eight steps only. The two on one diagonal take theirs a quarter into each step, the two on the other three quarters. What eight steps get wrong is then too much on one diagonal and too little on
-the other. This chessboard is all that is taken out. Everything else a pixel has seen stays its own, so the picture is as fine as before.
+look at each other's results. They look through the same tongue of flame at nearly the same place. So each asks at six places only, no two of them at the same ones, and all four show the mean.
 
 **Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, and that is small: at `quality=3` one of its pixels is as large as four
 of the picture. Its rays are also shifted a little in every frame. So the four nearest are asked, and each counts by how close it is.
 
-**At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. Where the four
-disagree by more than two centimetres, and flames are before them or behind, four rays go through the pixel itself and ask the world. That is a narrow seam, so it costs little. There the four pixels of a square do not share either, for one may see flames and its neighbour a brick.
+**At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
+summed up twice on the way: as far as the nearest of the four, and from there to the farthest. If there is any light in the second sum, four rays go through the pixel itself and ask how much of it is open. That is a narrow seam, and the rays take 0.02 ms.
 
 ### Light
 
@@ -246,20 +245,19 @@ beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
 
-**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction, in ms. On and off in turns, median of three or four rounds:
+**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction, in ms. On and off in turns, median of three rounds:
 
-| | the pass | the whole frame |
-|---|---|---|
-| right before the vat, 1.7 metres away | 0.28 | 0.26 more |
-| 2.9 metres away, as in the picture above | 0.09 | 0.05 to 0.07 more |
-| the whole court, the fire at its far side | 0.01 to 0.03 | 0.03 more |
-| the fire behind one's back | 0.005 | 0.02 more |
-| the lane | 0.004 | lost in the noise |
+| | the pass | the whole frame, `quality=1` | `quality=3` |
+|---|---|---|---|
+| right before the vat, 1.7 metres away | 0.30 | 0.14 more | 0.29 more |
+| 2.9 metres away, as in the picture above | 0.13 | 0.15 more | 0.19 more |
+| the whole court, the fire at its far side | 0.05 | 0.03 more | 0.06 more |
+| the lane | 0.004 | 0.06 more | 0.04 more |
 
     python tools/measure/passes.py off=build/linux-release on=build/linux-release:particles=1
-        --view fire court lane --quality 1 --rounds 3 --frames 400
+        --view fire court lane --quality 1 --rounds 3 --frames 300
 
-In the lane the same frame took from 9.8 to 10.5 ms with nothing changed, so there only the passes tell something. A gust costs nothing: rain takes 0.16 ms and steam 0.05, with wind and without. Nearly all of
+Whole frames of the same picture differ by up to 0.6 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
 the pass are flames. The sparks' way, with all its rays, takes less than 0.01 ms.
 
 **Does the picture follow the light?** Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
@@ -292,7 +290,7 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 428 | the wind blows indoors as well | the plume below a roof leans |
 | 429 | rain leans against the wind | drops 0.018 instead of 0.0006 off |
 | 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.5 % too little light in the room |
-| 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps off instead of 0.9 |
+| 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps of 255 off instead of 0.9 |
 | 433 | flames are shown without the film | hues down to 15 degrees: salmon |
 | 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
@@ -308,7 +306,7 @@ and on a second look like one cut out of paper: one orange all over, hard feet, 
 collects light on its way *through* the flame, and all that was wrong is gone without being repaired: thin edges are dim because they are thin.
 
 **A fire that lit nothing.** In the first version only the embers flickered. The flames were beautiful, and the vat above them stayed as it was. Of the light on the front of the copper 1 % came from the fire. A flame has to be a lamp. Now the floor
-before the hearth gets a fifth of its light from the fire, and the tiles beside it two thirds.
+before the hearth gets a tenth of its light from the fire, the bricks of the rim a fifth, and the tiles beside it two thirds.
 
 **Eleven times too bright.** Then the flames became lamps, with a brightness that looked right on paper. The bricks turned pink and white. The test that adds up both, written because of it,
 said: the ring gives 3.2 times the light of its flames, the heap 11.2 times. With the right numbers nothing had to be tuned any more.
@@ -323,13 +321,16 @@ mistake now switches off both.
 there, and for the fine noise only where that can still change the answer. It is the same fire, and 0.20 ms. Then somebody walked up to the vat, as people
 do, and it was 0.69. Since four pixels share their work it is 0.28 there, and 0.09 from where it had been measured first.
 
+**Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
+did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. Now no pixel takes more steps than its neighbours, and it is 0.29.
+
 **Pink fire.** Somebody looked at the first film and said at once: the embers are pink. We looked for a wrong colour and found none. They sent out what a body at 1500 Kelvin does, 1 : 0.30 : 0.03 of red, green and blue.
 
 {{figure: figures/06-pink-fire.png}}
 
 It was the [tone mapper](../02-real-scenes/04-hdr-and-tone-mapping.md). Ours bleaches what is too bright by adding as much green as blue. That keeps the hue of most things, but an orange three times as bright as white becomes 252, 178, 133, and that is salmon.
 Red bricks in the light of a fire do the same. We left it as it is, since everything else in our scenes is tuned to it, and chose the fire to suit it: flames are filmed as told above, their lamps are yellower at the same brightness, and the
-embers too, at a third of it. The price is that the logs above the embers now look slightly olive. Whether bright colours should keep their hue everywhere is a question of its own.
+embers too, at a third of it. The price is that the fire lights the floor before it with a tenth instead of a fifth, and that the logs above the embers look slightly olive. Whether bright colours should keep their hue everywhere is a question of its own.
 
 **Old program, new shaders.** A struct that program and shaders share had grown by 16 bytes, and the `static_assert` that guards it stopped the build, but nobody read the message: the old program ran with the new shaders, read addresses from the wrong place, and the driver reported a fault.
 Since then `scripts/dev.sh` draws nothing from a folder whose last build has failed.
