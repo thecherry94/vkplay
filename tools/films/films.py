@@ -188,6 +188,7 @@ def main():
     args = parser.parse_args(own)
     global COPIES
     COPIES = args.copies
+    args.exe = args.exe.resolve()       # it runs in its own folder
     clips = args.clip or [name for name, clip in CLIPS.items() if clip[3] == args.scene]
     os.environ.setdefault("DISABLE_VULKAN_OBS_CAPTURE", "1")
 
