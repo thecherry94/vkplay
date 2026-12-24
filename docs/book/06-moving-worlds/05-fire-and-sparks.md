@@ -73,15 +73,16 @@ how well it burns: high here, low there, in some places not at all, and that cha
 first shifted by a coarse noise that rises with the gas, and then asked for a finer one: noise that is bent by noise. Low down, near the wood, nothing is
 torn. Further up there is less heat, and the noise bites pieces out of it, until single tongues come loose.
 
-**Light on the way.** What a line of sight meets is added up, in 24 steps, and the order does not matter. What is thin is
-dim: the edges fade by themselves. It is brightest and yellow low down, where it is hottest, and red at the tips.
+**Light on the way.** What a line of sight meets is added up, in steps of three centimetres, and the order does not matter. What is thin is
+dim: the edges fade by themselves. It is brightest and yellow low down, where it is hottest, and red at the tips. All steps are of one length, wherever the sight ends, for a reason told [below](#what-went-wrong).
 
 **What film makes of it.** Real flames are orange all through. In photographs they are red at the tips and yellow, nearly white, at the foot, because each layer of a film has a
 brightness beyond which it shows no more: red gets there first, then green. We do the same with the sum of each line of sight, after the exposure, for that is what film sees. And what glows with soot is not clear.
 The more light a flame sends out, the less one sees through it.
 
-**Four pixels together.** From close by a fire fills the picture, and two million lines of sight with 24 steps each take 0.7 ms. A GPU always draws pixels in squares of two by two, and lets the four
-look at each other's results. They look through the same tongue of flame at nearly the same place. So each asks at six places only, no two of them at the same ones, and all four show the mean.
+**Four pixels together.** From close by a fire fills the picture, and two million lines of sight take 0.7 ms. A GPU always draws pixels in squares of two by two, and lets the four
+look at each other's results. They look through the same tongue of flame at nearly the same place. So each takes every fourth step only, no two of them the same ones, and all four show the mean. That is true from close by. From seven metres a tongue is a few
+pixels wide, and one would see the squares. So they share only as long as a pixel is narrower than 3.2 millimetres at the fire, which in a picture of 1080 rows is up to 3 metres away. Farther off each looks for itself, and there are fewer of them.
 
 **Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, and that is small: at `quality=3` one of its pixels is as large as four
 of the picture. Its rays are also shifted a little in every frame. So the four nearest are asked, and each counts by how close it is.
@@ -229,7 +230,9 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | the lowest spark over a floor | 3 mm above it |
 | 20 sparks a second wanted | 19.7 come |
 | after one second | half of the sparks of a fire are higher than 1 m |
-| flames from all sides and from above, against 1500 small steps in double precision | 12 % off on average, for single thin tongues more |
+| flames from all sides and from above, against 1500 small steps in double precision | 6 to 7 % off on average for a ring, 2 to 3 % for a heap, for single thin tongues more |
+| flames on a level brick: how much their light goes up and down from one row of pixels to the next | 1.6 % of it, where 1.2 % are real; with steps that fit each way 3.7 % |
+| four pixels that share their steps, past the edge of the empty middle, against the same four alone | 2 % of the brightest light off at worst |
 | bright flames behind our tone mapper, at three exposures | hues from 33 degrees up, where 0 is red and 60 yellow; without the film 15 |
 | light of the lamps, against the light of the flames they stand for | 1.01 times as much |
 | which piece shines how much | alike by 0.92, where 1 is the same |
@@ -238,27 +241,30 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | every drop of slanting rain | 0.0006 off, as straight rain |
 | a loose contact in an hour | 257 times, every 10.4 to 18.1 s, for 1.1 s; at most four changes in any second |
 
-Twelve per cent is much. The shader's 24 steps miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing.
+Seven per cent is much. Steps of three centimetres miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing. Steps of four centimetres would save another 0.015 to 0.035 ms. In a single picture they look the same. But a film
+of them flickers: three metres from the vat `eye.py` reads 25 with them, 12 with three centimetres.
 
-**In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.9 to 2.1 steps
-of 255 apart, since four pixels of the GPU share their work and those of the processor do not (without that it was 0.2 and 0.6), and their mean light less than 0.1 %. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
+**In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.3 to 0.6 steps
+of 255 apart, and their mean light less than 0.1 %. In a third pair the fire is so close that four pixels share their work, and once they are forbidden to (551): 0.7 steps. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
 beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
 
-**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction, in ms. On and off in turns, median of three rounds:
+**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction: the pass that draws flames and sparks, in ms. Median of four rounds, builds taking turns:
 
-| | the pass | the whole frame, `quality=1` | `quality=3` |
+| how far away the fire is | `quality=1` | `quality=3` | before the squares and stripes [below](#what-went-wrong) were gone |
 |---|---|---|---|
-| right before the vat, 1.7 metres away | 0.31 | 0.35 more | 0.23 more |
-| 2.9 metres away, as in the picture above | 0.12 | 0.05 more | 0.19 more |
-| the whole court, the fire at its far side | 0.05 | 0.19 more | 0.05 more |
-| the lane | 0.004 | 0.18 more | 0.09 more |
+| 2.2 metres | 0.17 | 0.16 | 0.18 |
+| 2.9 metres, as in the picture above | 0.12 | 0.12 | 0.12 |
+| 3.4 metres: here each pixel looks for itself | 0.18 | 0.17 | 0.11 |
+| 6.3 metres, from the edge of the pool | | 0.10 | 0.05 |
+| 8.4 metres, where `show.sh court` begins | 0.09 | 0.09 | 0.05 |
+| none, only the sign in the lane | 0.004 | 0.004 | 0.004 |
 
     python tools/measure/passes.py off=build/linux-release on=build/linux-release:particles=1
-        --view fire court lane --quality 1 --rounds 3 --frames 300
+        --view fire lane --quality 1 3 --rounds 4 --frames 300
 
-Whole frames of the same picture differ by up to 0.7 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
+The whole frame takes 0.1 to 0.15 ms longer with a fire at 2.9 metres. But whole frames of the same picture differ by up to 0.7 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
 the pass are flames. The sparks' way, with all its rays, takes less than 0.01 ms.
 
 **Does the picture follow the light?** (Measured at `quality=1`, before the embers became yellower.) Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
@@ -283,7 +289,7 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 420 | nothing stops a spark | 5 m below the floor |
 | 421 | there is no air | they fall back into the fire, 0.00 instead of 0.99 m high after a second |
 | 422 | a new spark goes on where the last one ended | 13 are elsewhere |
-| 423 | the fire stands still | flames 0.086 instead of 0.008 off |
+| 423 | the fire stands still | flames 0.086 instead of 0.004 off |
 | 424 | flames are seen through walls | 0.018 off |
 | 425 | sparks are seen through walls | up to 40 steps of 255 in a block of pixels |
 | 426 | a mirror image is seen where there is no water | up to 13 steps |
@@ -291,10 +297,12 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 428 | the wind blows indoors as well | the plume below a roof leans |
 | 429 | rain leans against the wind | drops 0.018 instead of 0.0006 off |
 | 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.4 % too little light in the room |
-| 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps of 255 off instead of 0.9 |
+| 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 1.9 steps of 255 off instead of 1.1 |
 | 433 | flames are shown without the film | hues down to 15 degrees: salmon |
 | 434 | flames do not know what the hour does to the exposure | at dusk another picture |
 | 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
+| 550 | four pixels share their work, however far away the fire is | the room 2.0 steps of 255 off instead of 0.3 |
+| 552 | steps are stretched to fit each line of sight | stripes on a brick, see above |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
 
 ## What went wrong
@@ -321,13 +329,32 @@ mistake now switches off both.
 
 **Questions in the wrong order.** The flames first took 0.35 ms. Most steps of a line of sight are beside the fire, and each of them had asked six noises before it found out. Now it asks first how far away the ring is, then whether anything burns
 there, and for the fine noise only where that can still change the answer. It is the same fire, and 0.20 ms. Then somebody walked up to the vat, as people
-do, and it was 0.69. Since four pixels share their work it is 0.28 there, and 0.09 from where it had been measured first.
+do, and it was 0.69. When four pixels shared their work it was 0.28 there, and 0.09 from where it had been measured first.
 
 **Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
-did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. Now no pixel takes more steps than its neighbours, and it is 0.31.
+did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
 
 **A grid on a distant fire.** From three metres the flames were smooth, from six they had a grid of dots, two pixels wide. There the round flank of the vat was taken for one long edge. Between its nearest and farthest depth lay a few centimetres, less than from one step to the next, so it was luck
 how much light fell between them. We had looked at one distance only. Now a slope is no edge.
+
+**And another one.** Later a film of the court, seen from the edge of the pool, had a grid again. We had repaired one cause and not asked whether it was the only one.
+
+{{figure: figures/06-flames-grid.png}}
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 0.7,1.65,3,20,-3
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+        --set bloom=0.05 --set renderer=2 --set upscaler=3 --set quality=3
+        --set particles=1 --frames 90 --size 1920x1080 (left with --set break=550)
+
+Two more were left. The first was in the open: four pixels that share their work show the same light, and so a fire seen from seven metres was made of squares of 2 × 2. A test had even seen it. It compares the GPU with the processor, and when sharing was introduced its limit was
+widened, with a comment that explained why the two differ. The explanation was right, and it was the fault.
+
+The second were stripes on the level rim of the hearth, and they stayed when nobody shared. We suspected the depths, since the stripes lay where flames meet the brick. Then we rebuilt that rim in the test on the processor, where the depths are exact, and the stripes were there. The 24 steps were stretched so that the last one ended where the sight ends. On a level
+brick it ends a little farther away in each row of pixels. So all steps shifted a little from row to row, the last ones most, and flames five centimetres thick are met by two or three steps only, sometimes by one more, sometimes by one less. The first repair fitted the steps to the way through the whole fire, as if no brick were there. It changed next to nothing: the fire stands on that
+brick, so its lower end is the brick once more. Now all steps are three centimetres long, whatever they meet, and those behind the brick are left out.
+
+And that brought a fault of its own. Nothing burns in the middle of a ring, so a line of sight leaps over it, now by whole steps. At the edge of the middle one pixel leaps over nine steps and its neighbour over ten. If the two share their work, both then ask at the same place, and nobody at the next one. From close by one saw fine upright lines. Mesa's driver had let it pass, a little below the limit of the test; on the card the test failed.
+Four pixels that share now leap by multiples of four.
 
 **Pink fire.** Somebody looked at the first film and said at once: the embers are pink. We looked for a wrong colour and found none. They sent out what a body at 1500 Kelvin does, 1 : 0.30 : 0.03 of red, green and blue.
 
@@ -337,6 +364,7 @@ It was the [tone mapper](../02-real-scenes/04-hdr-and-tone-mapping.md). Ours ble
 Red bricks in the light of a fire do the same. We left it as it is, since everything else in our scenes is tuned to it, and chose the fire to suit it: flames are filmed as told above, their lamps are yellower at the same brightness, and the
 embers too, at a third of it. The price is that the fire lights the floor before it with a tenth instead of a fifth, and that the logs above the embers look slightly olive. And if a picture is exposed much
 more, as in the court at dusk, the bricks deep in the hearth turn a little pink all the same. Whether bright colours should keep their hue everywhere is a question of its own.
+We tried on finished pictures what *Gran Turismo 7* does in its way: half of our curve, and half of one that bends each colour by itself. The bricks are orange then, and the embers yellow. In the court by day, in the lane and in the town two to four pixels in a hundred change, most of them lamps and sunlit cloth. It would be a decision about all our pictures, so it waits for somebody who may take it.
 
 **Old program, new shaders.** A struct that program and shaders share had grown by 16 bytes, and the `static_assert` that guards it stopped the build, but nobody read the message: the old program ran with the new shaders, read addresses from the wrong place, and the driver reported a fault.
 Since then `scripts/dev.sh` draws nothing from a folder whose last build has failed.
@@ -344,6 +372,8 @@ Since then `scripts/dev.sh` draws nothing from a folder whose last build has fai
 **A file no card may refuse.** Not every GPU lets four pixels share. We asked at the start whether this one does, and chose the shader by the answer. That was not enough. Sparks and flames
 were compiled into one file, and Vulkan wants a card to be able to do *everything* a file asks for, also what is never called. Such a card would not even have had sparks. Ours can do it, so no picture was wrong and no test
 that draws complained. One that only reads the compiled files did. The shared flames now have a file of their own.
+
+That was not enough either. In that file lay the vertex shaders, too, unused. There are cards that let pixels share, but not corners, and they judge a file as a whole. Ours can do both. Mesa's driver for the processor cannot, and its validation said so. Now the file holds the one shader that shares.
 
 **A leaf nobody saw.** The first leaves had the green of the vine. In the shade of the court they were dark spots on dark stones. A leaf that falls has turned yellow. So have ours.
 

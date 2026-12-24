@@ -40,7 +40,7 @@ typealias Frame = ConstantBuffer<ParticlesFrame, ScalarDataLayout>;
 [[vk::binding(7, 1)]] Texture2D<float4> mirrored_distance;     // how far from a mirror the thing is that one sees in it
 
 // Deliberate mistakes (--set break=N).
-static const uint kSparksThroughWalls = 425, kMirroredEverywhere = 426, kSparksAlwaysWide = 427, kCoarseEdges = 432;
+static const uint kSparksThroughWalls = 425, kMirroredEverywhere = 426, kSparksAlwaysWide = 427, kCoarseEdges = 432, kSquaresShow = 550, kNobodyShares = 551;
 
 uint source_of(uint spark)
 {
@@ -50,6 +50,7 @@ uint source_of(uint spark)
     return 0;
 }
 
+#ifndef FOUR_TOGETHER
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_sparks(uint3 id : SV_DispatchThreadID)
@@ -63,6 +64,7 @@ void cs_sparks(uint3 id : SV_DispatchThreadID)
     }
     frame.sparks[id.x] = spark_now(world, frame.scene, source, b, frame.options.x, frame.options.z, frame.sparks[id.x]);
 }
+#endif
 
 // ---- What stands before it --------------------------------------------------------
 
@@ -208,6 +210,7 @@ float3 spark_at(SparkLine l, float2 at)
 }
 // book-end: spark-line
 
+#ifndef FOUR_TOGETHER
 [shader("vertex")]
 SparkLine vs_sparks(uint corner : SV_VertexID, uint number : SV_InstanceID)
 {
@@ -222,6 +225,7 @@ SparkLine vs_sparks(uint corner : SV_VertexID, uint number : SV_InstanceID)
 
 [shader("fragment")]
 float4 fs_sparks(SparkLine l) : SV_Target { return float4(spark_at(l, l.position.xy), 0); }
+#endif
 
 // ---- Flames ------------------------------------------------------------------------
 
@@ -230,6 +234,7 @@ struct FirePlace {
     nointerpolation uint2 shown : SHOWN;
 };
 
+#ifndef FOUR_TOGETHER
 [shader("vertex")]
 FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
 {
@@ -240,6 +245,7 @@ FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
     o.shown = frame.shown[number].xy;
     return o;
 }
+#endif
 
 // book-begin: flames-at
 // Where the eye looks through a pixel, and between which distances its sight ends.
@@ -261,13 +267,13 @@ Sight sight_of(float2 at)
 }
 
 // The light of a fire along it: up to the nearer end, and behind that up to the farther one. share: of it that comes to the eye.
-float3 flames_in(uint2 shown, Sight s, out float3 behind, out float3 share, uint steps = STEPS, float offset = 0.5)
+float3 flames_in(uint2 shown, Sight s, out float3 behind, out float3 share, uint pixels = 1, uint mine = 0)
 {
     const FlameBed bed = frame.fires[shown.x];
     float3 way = s.way, eye = frame.view.camera.xyz;
     share = 1;
     behind = 0;
-    if (shown.y == 0) return flames_along(bed, eye, way, 0, s.edge ? s.metres : float2(dot(s.around.metres, s.around.shares)), frame.clock.x, frame.clock.z, frame.options.z, behind, steps, offset);
+    if (shown.y == 0) return flames_along(bed, eye, way, 0, s.edge ? s.metres : float2(dot(s.around.metres, s.around.shares)), frame.clock.x, frame.clock.z, frame.options.z, behind, pixels, mine);
     // In water: the same fire, seen by an eye as far below the water as ours is above it.
     float from, to;
     const float level = frame.waters[shown.y - 1];
@@ -275,7 +281,7 @@ float3 flames_in(uint2 shown, Sight s, out float3 behind, out float3 share, uint
     if (!any(share > 0)) return 0;
     eye.y = 2 * level - eye.y;
     way.y = -way.y;
-    return flames_along(bed, eye, way, from, float2(to), frame.clock.x, frame.clock.z, frame.options.z, behind, steps, offset);
+    return flames_along(bed, eye, way, from, float2(to), frame.clock.x, frame.clock.z, frame.options.z, behind, pixels, mine);
 }
 
 float4 flames_shown(Sight s, float2 at, float3 light, float3 behind, float3 share)
@@ -293,18 +299,26 @@ float4 flames_at(uint2 shown, float2 at)
 }
 // book-end: flames-at
 
+#ifndef FOUR_TOGETHER
 [shader("fragment")]
 float4 fs_flames(FirePlace i) : SV_Target { return flames_at(i.shown, i.position.xy); }
-
-#ifdef FOUR_TOGETHER
+#else
 // book-begin: flames-shared
-// A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
+// A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. From close by a flame looks alike in all
 // of them. So each asks at only a quarter of the places, no two at the same ones, and all four take the mean. For that, at an edge,
 // all must look equally far. How much of what is behind an edge a pixel shows is its own affair.
 float3 of_all_four(float3 own) { return 0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)); }
+// From afar a tongue of flame is only a few pixels wide, and one would see the squares. But then there are few pixels as well.
+static const float NOBODY_SEES = 0.0032;     // metres: how wide a pixel may be at the fire
+bool squares_show(FlameBed bed)
+{
+    if (frame.options.z == kSquaresShow || frame.options.z == kNobodyShares) return frame.options.z == kNobodyShares;
+    return 2 * length(frame.view.down.xyz) / float(frame.view.size.y) * distance(frame.view.camera.xyz, bed.middle.xyz) > NOBODY_SEES;
+}
 [shader("fragment")]
 float4 fs_flames_shared(FirePlace i) : SV_Target
 {
+    if (squares_show(frame.fires[i.shown.x])) return flames_at(i.shown, i.position.xy);
     Sight s = sight_of(i.position.xy);
     const float2 m = s.metres, x = QuadReadAcrossX(m), y = QuadReadAcrossY(m), d = QuadReadAcrossDiagonal(m);
     s.metres = float2(min(min(m.x, x.x), min(y.x, d.x)), max(max(m.y, x.y), max(y.y, d.y)));
@@ -312,12 +326,13 @@ float4 fs_flames_shared(FirePlace i) : SV_Target
     s.edge = edge + QuadReadAcrossX(edge) + QuadReadAcrossY(edge) + QuadReadAcrossDiagonal(edge) > 0;
     const uint2 place = uint2(i.position.xy) & 1;
     float3 behind, share;
-    const float3 light = flames_in(i.shown, s, behind, share, STEPS / 4, (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4);
+    const float3 light = flames_in(i.shown, s, behind, share, 4, place.x * 2 + (place.x ^ place.y));
     return flames_shown(s, i.position.xy, of_all_four(light), of_all_four(behind), share);
 }
 // book-end: flames-shared
 #endif
 
+#ifndef FOUR_TOGETHER
 // The same picture without a rasterizer, for tests on the processor: every pixel asks every fire and every spark.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> picture;
 [shader("compute")]
@@ -343,3 +358,4 @@ void cs_particles(uint3 id : SV_DispatchThreadID)
     }
     picture[id.xy] = float4(behind + light, picture[id.xy].a);
 }
+#endif

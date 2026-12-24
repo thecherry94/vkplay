@@ -3,7 +3,7 @@ import flames;
 
 struct Line {
     float4 from;                // w: where one begins to see
-    float4 way;
+    float4 way;                 // w: 0: alone; 1 to 4: which one of four that look together
     float4 ends;
 };
 struct Probe {
@@ -22,7 +22,8 @@ void cs_flames(uint3 id : SV_DispatchThreadID)
     if (id.x >= probe.count) return;
     const Line l = probe.lines[id.x];
     float3 behind;
-    const float3 light = flames_along(*probe.bed, l.from.xyz, l.way.xyz, l.from.w, l.ends.xy, probe.seconds, probe.strength, probe.mistake, behind);
+    const float3 light = flames_along(*probe.bed, l.from.xyz, l.way.xyz, l.from.w, l.ends.xy, probe.seconds, probe.strength, probe.mistake, behind,
+                                      l.way.w > 0 ? 4 : 1, l.way.w > 0 ? uint(l.way.w) - 1 : 0);
     probe.light[id.x] = float4(light + behind,
                                flame_burns(*probe.bed, l.from.xz - probe.bed->middle.xz, probe.seconds));
 }

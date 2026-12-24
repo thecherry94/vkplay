@@ -49,7 +49,7 @@ public:
         pass(cs_scatter, size_, 0, nullptr, &found_[now]);
         pass(cs_remember, size_, 0, nullptr, &mean_[now]);
         CpuImage* light_found = &mean_[now];
-        for (uint32_t i = 0; i < s.passes; ++i) {
+        for (uint32_t i = 0; i < fog_passes(s, data.lights); ++i) {
             pass(cs_blur, size_, 1 << i, light_found, &blurred_[i % 2]);
             light_found = &blurred_[i % 2];
         }

@@ -333,7 +333,7 @@ ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSetting
     for (uint32_t i = 0; i < lines.flames.size(); ++i) {
         const FlameLine& l = lines.flames[i];
         f.fires[i] = {.middle = glm::vec4(l.middle, l.radius), .shape = {l.width, l.height, l.lean, kFlamePhase * i}};
-        const float reach = l.radius + l.width + std::max(l.lean, 0.0f) + 0.121f, high = 1.9f * l.height;       // flames_reach, FLAMES_HIGH in flames.slang
+        const float reach = l.radius + l.width + std::max(l.lean, 0.0f) + 0.121f, high = 1.3f * f.clock.z * l.height;       // flames_reach, flames_high in flames.slang
         for (uint32_t water = 0; settings.flames && water <= waters; ++water) {
             float low = l.middle.y, top = low + high;
             if (water > 0) {
@@ -375,18 +375,19 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
     }
     const std::vector<uint32_t> nobody(kMostSparks * sizeof(SparkState) / 4, 0xffffffff);
     GraphicsPipelineDesc desc = {
-        .shader_file = gpu.quads_share ? "flames_shared.spv" : "particles.spv",
+        .shader_file = "particles.spv",
         .vertex_entry = "vs_flames",
         .fragment_entry = gpu.quads_share ? "fs_flames_shared" : "fs_flames",
+        .fragment_file = gpu.quads_share ? "flames_shared.spv" : nullptr,
         .color_format = picture,
         .cull = VK_CULL_MODE_NONE,
         .adds = true,
         .layout = out.layout,
     };
     if (!graphics_pipeline_create(gpu, desc, out.flames)) return false;
-    desc.shader_file = "particles.spv";
     desc.vertex_entry = "vs_sparks";
     desc.fragment_entry = "fs_sparks";
+    desc.fragment_file = nullptr;
     return graphics_pipeline_create(gpu, desc, out.sparks) && compute_pipeline_create(gpu, "particles.spv", "cs_sparks", out.layout, out.follow) &&
            buffer_create_with_data(gpu, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, nobody.data(), nobody.size() * 4, out.states);
 }
