@@ -72,13 +72,15 @@ No wave is remembered from frame to frame. Where it is follows from the clock al
 **What floats.** Petals and leaves lie on the surface. The program knows the same waves as the shader, asks how high the water stands below each, and
 lifts and tilts it. Of waves shorter than the petal it feels little, because it lies across them.
 
-**Foam.** The stream takes air along, and where it falls in, the bubbles come up again. They are white spots at the middles of cells, whose pattern
-grows outwards. Three such patterns, each a third of its life behind the other, take turns. The same place boils: five short waves
+**Foam.** The stream takes air along, and where it falls in, the bubbles come up again: a closed white patch, which drifts outwards, is torn into strands there, and vanishes. A strand
+is a line on a map. Take a noise, a landscape of soft hills, and draw the line where it has its middle height. Bend the landscape with a second noise, and the line
+curls. In the middle of the patch nearly all is white, further out only what is close to the line. The pattern grows from the middle. Three of them, each a third of its life behind
+the other, fade in and out in turns. The same place boils: five short waves
 without any order lean the surface there. The stream itself trembles, too. A bit of water keeps the dent that it got at the spout, so the
 time it has been falling tells which dent it has.
 
-**Which picture gets the path.** Two pictures meet in each pixel, the ground and what the surface mirrors. For both the program finds the
-surface, its colour, its glow and the sky without any chance. The ground always gets its sun. But only one of the two gets a
+**Which picture gets the path.** Two pictures meet in each pixel, the ground and what the surface mirrors, and where there is foam a third. For each the program finds the
+surface, its colour, its glow and the sky without any chance. The ground and the foam always get their sun. But only one of them gets a
 [path](03-real-time-paths.md) for all other light, as likely as its light will count.
 
 **What Ray Reconstruction is told.** The network must know where each thing was a frame ago. The ground of a pool does not move on the screen
@@ -144,13 +146,14 @@ shaded one 8 to 16 % too dark, because paths under water are shorter by one surf
 | 513 | petals are a third of a second behind the waves | `water_on_cpu_513` |
 | 514 | shadows have the edges of still water | `water_on_cpu_514` |
 | 515 | which program lights a pixel is asked for its place | `pool_gpu_owner_515` |
+| 516 | patterns of foam come and go at once | `water_on_cpu_516` |
 
 **What it costs**, RTX 3080, Ray Reconstruction at quality 3, 1920x1080, against the same court with the black slab:
 
 | view | more than before |
 |---|---|
-| the pool fills a third of the picture | 0.43 ms |
-| from the kerb, with a bottle and a glass before it | 0.32 ms |
+| the pool fills a third of the picture | 0.43 to 0.46 ms |
+| from the kerb, with a bottle and a glass before it | 0.33 ms |
 | the pool is out of view | 0.02 ms |
 
 {{figure: figures/05-pool-dusk.png}}
@@ -177,7 +180,7 @@ the program held three copies of all the path code. What helped, in ms:
 | no ray to ask whether a wall of the pool is nearer than the surface: its four walls are known | 0.56 |
 | paths under water shorter by one surface | 0.51 |
 | lamps first and the path last, so that nothing of the surface is remembered under way | 0.42 |
-| a program for the pool alone, another for bottles (by then the scene had some) | 0.43 instead of 0.53 |
+| a program for the pool alone, another for bottles (by then the scene had some) | 0.44 instead of 0.54 |
 
 What did not: following only half of the paths where the sun shines, 0.02 ms, since 32 threads wait for the longest anyway. And sending this
 pass off *before* the paths instead of after them, which made the lane 0.35 to 0.5 ms slower: the short pass held up the long one.
@@ -199,8 +202,13 @@ Only the one without a mistake failed.
 **The compiler gave up.** Slang 2026.23 ended with an internal error when the pool's data, a struct with arrays, was copied out of memory inside the
 loop of a path. Handing on the address instead works, and reads less.
 
-**Snow.** The first foam was a white ball with a soft edge. Whether a pixel shows foam or water was left to chance, and Ray Reconstruction makes grain of
-that. Now the spots have sharp edges, and chance decides only in the thin cloud between them.
+**Salt.** Chance decided whether a pixel shows foam or water. In the reference that is right, for it takes the mean of hundreds of tries. In real time each pixel has one, and Ray Reconstruction kept what it
+got: the foam looked like scattered salt, in the third version still. Now foam is a third picture beside the ground and the mirror image. Each pixel gets as much of it as is white
+there, and always with its sun. It costs nothing that could be measured. The pattern, too, was finer than a pixel. A test now walks through 150 frames: nothing may change by more than a
+fifth from one to the next, nor by half within a millimetre (`water_on_cpu`).
+
+**A shadow cut with a knife.** The new foam was half in the shade, and the edge was a straight, hard line. In the reference it was soft. Foam had been given the middle of the sun only. It gets any
+point of the sun now, as all that is seen directly.
 
 ## Further reading
 

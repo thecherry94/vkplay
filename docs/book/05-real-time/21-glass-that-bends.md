@@ -109,6 +109,11 @@ and every later one had black glass. The program looks up its shaders in a table
 the second frame the entry was there, so a pool seemed to be there, without a shader, and the renderer fell back to one that knows no glass. A test that compares
 twelve frames of the card with twelve of the processor found it.
 
+**A dull wedge in the base.** In a film the thick base of the tumbler lacked a piece. It had straight edges, and one saw the stone in it. The way through the glass was
+right: the stone *was* in the glass. The kerb is uneven by some millimetres, and the smooth outline of the base swings 5 mm below its corners. Where stone reaches into glass there is no
+air between them, and nothing is thrown back. All seven glasses stood in the stone, by 0.5 to 5.5 mm. With things that are not clear nobody would ever have seen it. Now each stands where the stone
+is most level, on its highest place, and `check_showcase` looks below every glass (`showcase_check_catches_sunk`).
+
 **Two suns.** The reference pictures had the sun's shadow with a hard edge, the renderer's a soft one. One path tracer had learned that the sun has a
 size when it is met by chance, and still aimed at its middle. Both are the same sun now.
 
