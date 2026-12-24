@@ -29,7 +29,8 @@ tested, what is open and in which order to go on.
 
 To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
 without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
-(the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light).
+(the dyer's court by day, with a fire and falling leaves; `court-dusk`: the fire is its light),
+`scripts/show.ps1 town` (a flight through the quarter around the lane: 219 houses, a square, a long street).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
 ours):** one program on the GPU at a time, also across agents (`ctest -j1`
@@ -249,6 +250,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: solid glass that
   bends light, frosted glass (book, 5.15).
 - **Large worlds** (book, 7.1): `--set copies=N` puts the model there N times, sharing meshes and textures; a yardstick, not a town (the lane fits 115 times; mistake 360).
+  The town itself (book, 7.3): `assets/models/town`, written by `make_town` (`tools/town/`; `--person` puts the real person into its lane, `scripts/dev.sh person` does both), checked by `check_town` (`--catch <damage>`, `--ray a b`). It names
+  the lane's files, so it needs `night_alley` beside it, and `night_alley*` cannot change without making the town anew. Committed files come from GCC. A material named in `particles.txt` must not be used for anything else. `sheltered` in a
+  material also means: does not count for the rain map and the lamp regions. In scenes with more than 128 groups of lamps the fog asks the regions too (`by_region` 2; mistakes 460-462).
   `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
   Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
   repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
@@ -568,6 +572,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `benchmarks/` | Committed benchmark baselines |
 | `tools/` | Small programs that produce committed files; `model_stats` (counts, load time, tangents of glTF files) |
 | `assets/models/showcase/` | "The dyer's court", our own scene for pictures we may publish: `poses.txt`, `SOURCES.md`. Written by `tools/make_showcase.cpp`, checked by `check_showcase` |
+| `assets/models/town/` | The quarter of a town around that lane: `poses.txt`, `flight.txt`, `walk.txt`, `SOURCES.md`; about 30 MB with its figures, and that is the limit |
 | `assets/models/night_alley/` | "The umbrella mender's lane", our night scene: `poses.txt`, `flight.txt`, `SOURCES.md`. Written by `make_night_alley` (`tools/night_alley/`), checked by `check_night_alley`. The four files `night_alley*.gltf/.bin` belong together |
 | `tools/person.*`, `cloth.*`, `cloth_joints.*` | People from FBX files, of which nothing is believed; cloth that falls while a scene is made; joints that move a skin the way it fell |
 | `tools/films/` | Films against the reference, see above; `eye.py` how well an eye sees what, `follow.py` the camera taken out |
@@ -688,14 +693,15 @@ RenderDoc is installed for frame inspection.
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move; fire and sparks |
-| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: 64 lanes at 7 % more time than one |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: a town of 219 houses, at 5.6 ms a frame |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog, a time of day, clouds |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |
 
 From step 2 on, performance is checked the way images are: frame-time
-numbers for a fixed scene, size and camera, and a regression fails.
+numbers for a fixed scene, size and camera, and a regression fails. `max_at` in the JSON is the frame of the slowest reading; a single slow one some seconds after
+the start is the heat of the RTX 3080 (see `dev.sh`, `heat`), not the code.
 Target on this laptop GPU: 1080p output with at least 60 frames per second,
 also with path-traced light (upscaling allowed). `src/base` is the
 engine in embryo: a capability enters it when a scene first needs it.
