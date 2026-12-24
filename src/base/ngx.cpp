@@ -145,6 +145,39 @@ void ngx_wait_for_everything(VkCommandBuffer cmd)
     vkCmdPipelineBarrier2(cmd, &dependency);
 }
 
+// Why this computer cannot have it, in words, or `otherwise`. Asked only once it is known that it cannot:
+// the answer takes a third of a second, as long as starting.
+std::string NgxSession::unsupported(const std::string& otherwise) const
+{
+    const NVSDK_NGX_FeatureDiscoveryInfo about = discovery(feature_);
+    NVSDK_NGX_FeatureRequirement requirement = {};
+    if (NVSDK_NGX_VULKAN_GetFeatureRequirements(gpu_.instance, gpu_.physical, &about, &requirement) != NVSDK_NGX_Result_Success) return otherwise;
+    const uint32_t lacking = static_cast<uint32_t>(requirement.FeatureSupported);
+    if (lacking & NVSDK_NGX_FeatureSupportResult_AdapterUnsupported) return std::format("{} has no {} (an RTX GPU is needed)", gpu_.name, feature_.name);
+    if (lacking & NVSDK_NGX_FeatureSupportResult_DriverVersionUnsupported) return "the NVIDIA driver is too old";
+    if (lacking & NVSDK_NGX_FeatureSupportResult_OSVersionBelowMinimumSupported) {
+        requirement.MinOSVersion[sizeof(requirement.MinOSVersion) - 1] = '\0';
+        return std::format("the operating system is too old (at least {})", requirement.MinOSVersion);
+    }
+    return otherwise;
+}
+
+// Whether ngx_device_extensions still lists all that the library wants.
+bool NgxSession::extensions_known(std::string& why_not) const
+{
+    const NVSDK_NGX_FeatureDiscoveryInfo about = discovery(feature_);
+    uint32_t count = 0;
+    VkExtensionProperties* asked = nullptr;
+    if (NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements(gpu_.instance, gpu_.physical, &about, &count, &asked) != NVSDK_NGX_Result_Success || !asked) return true;
+    const std::vector<std::string> enabled = ngx_device_extensions(feature_, gpu_.physical);
+    for (const std::string& name : usable_names(asked, count)) {
+        if (std::ranges::find(enabled, name) != enabled.end()) continue;
+        why_not = std::format("this version of {} needs {}, which is missing in ngx_device_extensions", feature_.library, name);
+        return false;
+    }
+    return true;
+}
+
 // book-begin: availability
 bool NgxSession::start(std::string& why_not, bool verbose)
 {
@@ -165,42 +198,10 @@ bool NgxSession::start(std::string& why_not, bool verbose)
     }
 
     const ValidationOrigin origin("NGX start");
+    // The pinned library asks for no more than we know of. That takes 10 ms, so it is only looked after where errors are looked for.
+    if (gpu_.messenger && !extensions_known(why_not)) return false;
     Common& shared = common();
     shared.info.LoggingInfo.MinimumLoggingLevel = verbose ? NVSDK_NGX_LOGGING_LEVEL_ON : NVSDK_NGX_LOGGING_LEVEL_OFF;
-
-    // Answers without starting anything. When it has no answer, starting
-    // will tell.
-    const NVSDK_NGX_FeatureDiscoveryInfo about = discovery(feature_);
-    NVSDK_NGX_FeatureRequirement requirement = {};
-    if (NVSDK_NGX_VULKAN_GetFeatureRequirements(gpu_.instance, gpu_.physical, &about, &requirement) ==
-        NVSDK_NGX_Result_Success) {
-        const uint32_t lacking = static_cast<uint32_t>(requirement.FeatureSupported);
-        if (lacking & NVSDK_NGX_FeatureSupportResult_AdapterUnsupported) {
-            why_not = std::format("{} has no {} (an RTX GPU is needed)", properties.deviceName, feature_.name);
-            return false;
-        }
-        if (lacking & NVSDK_NGX_FeatureSupportResult_DriverVersionUnsupported) {
-            why_not = "the NVIDIA driver is too old";
-            return false;
-        }
-        if (lacking & NVSDK_NGX_FeatureSupportResult_OSVersionBelowMinimumSupported) {
-            requirement.MinOSVersion[sizeof(requirement.MinOSVersion) - 1] = '\0';
-            why_not = std::format("the operating system is too old (at least {})", requirement.MinOSVersion);
-            return false;
-        }
-    }
-
-    uint32_t count = 0;
-    VkExtensionProperties* asked = nullptr;
-    if (NVSDK_NGX_VULKAN_GetFeatureDeviceExtensionRequirements(gpu_.instance, gpu_.physical, &about, &count, &asked) ==
-            NVSDK_NGX_Result_Success && asked) {
-        const std::vector<std::string> enabled = ngx_device_extensions(feature_, gpu_.physical);
-        for (const std::string& name : usable_names(asked, count)) {
-            if (std::ranges::find(enabled, name) != enabled.end()) continue;
-            why_not = std::format("this version of {} needs {}, which is missing in ngx_device_extensions", feature_.library, name);
-            return false;
-        }
-    }
 
     if (g_users > 0 && g_device != gpu_.device) {
         why_not = "NGX is already in use on another device";
@@ -213,7 +214,7 @@ bool NgxSession::start(std::string& why_not, bool verbose)
             gpu_.physical, gpu_.device, vkGetInstanceProcAddr, vkGetDeviceProcAddr, &shared.info,
             NVSDK_NGX_Version_API);
         if (result != NVSDK_NGX_Result_Success) {
-            why_not = std::format("NGX does not start: {}", ngx_result_text(result));
+            why_not = unsupported(std::format("NGX does not start: {}", ngx_result_text(result)));
             return false;
         }
     }
@@ -241,7 +242,7 @@ bool NgxSession::start(std::string& why_not, bool verbose)
     if (result != NVSDK_NGX_Result_Success || !available) {
         int reason = static_cast<int>(NVSDK_NGX_Result_Fail);
         capabilities->Get(feature_.init_result, &reason);
-        why_not = std::format("NGX refuses it on this system: {}", ngx_result_text(static_cast<NVSDK_NGX_Result>(reason)));
+        why_not = unsupported(std::format("NGX refuses it on this system: {}", ngx_result_text(static_cast<NVSDK_NGX_Result>(reason))));
         return false;
     }
     return true;
@@ -298,7 +299,7 @@ VkExtent2D NgxSession::render_size(VkExtent2D output, UpscalerQuality quality)
 // NVIDIA's updater: five programs for each feature, at every start, whether
 // DLSS is wanted or not. They may outlive ours, and once 5000 of them ate all
 // memory during a night of tests. NgxSession::start, which wakes it anyway,
-// asks whether this list is still right.
+// asks whether this list is still right, if validation is on.
 std::vector<std::string> ngx_device_extensions(const NgxFeature& feature, VkPhysicalDevice device)
 {
     VkPhysicalDeviceProperties properties = {};

@@ -50,6 +50,7 @@ add_library(vkplay_base STATIC
     pathtracer.cpp
     pfm.cpp
     pipeline.cpp
+    pipeline_batch.cpp
     platform.cpp
     presenter.cpp
     rain.cpp
@@ -67,6 +68,7 @@ add_library(vkplay_base STATIC
     taa.cpp
     texture_bake.cpp
     texture_cache.cpp
+    texture_finisher.cpp
     texture_image.cpp
     texture_table.cpp
     tangents.cpp

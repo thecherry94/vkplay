@@ -1,11 +1,11 @@
 #include "base/compute.h"
 
 #include "base/log.h"
+#include "base/pipeline_batch.h"
 #include "base/shader.h"
 #include "base/shader_stats.h"
 
-bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout,
-                             VkPipeline& out, uint32_t constant)
+static bool make(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout, VkPipeline& out, uint32_t constant)
 {
     VkShaderModule module = VK_NULL_HANDLE;
     if (!shader_load(gpu, shader_file, module)) return false;
@@ -33,4 +33,14 @@ bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entr
     }
     if (gpu.shader_stats) log_info("shader {} ({}): {}", entry, constant, shader_stats(gpu, out));
     return true;
+}
+
+bool compute_pipeline_create(Gpu& gpu, const char* shader_file, const char* entry, VkPipelineLayout layout,
+                             VkPipeline& out, uint32_t constant)
+{
+    if (gpu.pipelines && !gpu.shader_stats) {   // the log tells of them in their order
+        gpu.pipelines->add([=, &gpu, &out] { return make(gpu, shader_file, entry, layout, out, constant); }, constant != 0);
+        return true;
+    }
+    return make(gpu, shader_file, entry, layout, out, constant);
 }

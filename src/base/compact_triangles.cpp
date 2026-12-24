@@ -65,18 +65,35 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 }
 
 // book-begin: compact
+namespace {
+
+// Which objects have triangles of their own that lie in the world.
+struct Sharing {
+    size_t still;                           // so many objects never move
+    ShareTriangles share;
+    std::vector<uint32_t> placed;           // how often each primitive stands somewhere
+
+    Sharing(const ModelData& data, ShareTriangles wanted)
+        : still(data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
+    {
+        uint64_t in_all = 0;                // if each had its own
+        for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+        if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
+        for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
+    }
+    bool in_the_world(const ModelData& data, size_t n) const
+    {
+        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
+    }
+};
+
+}   // namespace
+
 bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share)
 {
     out = {};
-    const size_t still = data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size());
-    std::vector<uint32_t> placed(data.primitives.size());                // how often each stands somewhere
-    uint64_t in_all = 0;                                                 // if each had its own
-    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
-    if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
-    for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
-    const auto in_the_world = [&](size_t n) {
-        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
-    };
+    const Sharing sharing(data, share);
+    const auto in_the_world = [&](size_t n) { return sharing.in_the_world(data, n); };
     // Where the triangles of each begin, and whether they are to be written: those that
     // are kept once are written for the first object that has them.
     constexpr uint64_t kNowhere = UINT64_MAX;
@@ -144,3 +161,12 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
     return true;
 }
 // book-end: compact
+
+bool compact_will_be_placed(const ModelData& data, ShareTriangles share)
+{
+    const Sharing sharing(data, share);
+    for (size_t n = 0; n < data.instances.size(); ++n) {
+        if (!sharing.in_the_world(data, n)) return true;
+    }
+    return false;
+}

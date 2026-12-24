@@ -176,6 +176,14 @@ bool realtime_paths_create(Gpu& gpu, VkDescriptorSetLayout textures, RealtimePat
 bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bool moves, bool travels, bool panes);
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 
+// Which variant of the shaders these settings need: a sum of FastFeature and what is told besides.
+// s: within the limits. Of the scene only this counts: whether there are triangles, lamps, rain and panes,
+// and what is shared, moves or deforms. travels: as for realtime_paths_resize.
+uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels);
+// Makes that variant now, instead of in the first frame that wants it. These shaders are the largest of all, so
+// whoever knows early what they will be, while others are still being made, saves seconds at the first start.
+void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features);
+
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
 // bound, not used. frame: counts up; restarts after a cut. The last paths may still be on their
 // way when it returns: others can send rays beside them, and before anybody reads `signals` belongs a compute_barrier.

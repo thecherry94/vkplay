@@ -503,15 +503,28 @@ std::string light_regions_problem(const LightListData& list, const LightRegionsD
     return "";
 }
 
-LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out)
+LightListMade light_list_make(const ModelData& data)
 {
-    LightListData list = light_list_build(data);
-    const std::string problem = light_list_problem(data, list);
-    if (!problem.empty()) {
+    LightListMade made = {.list = light_list_build(data), .regions = {}};
+    if (const std::string problem = light_list_problem(data, made.list); !problem.empty()) {
         // Right pictures all the same, only noisier.
         log_error("the list of lights is wrong and not used: {}", problem);
         return {};
     }
+    if (made.list.lights.empty()) return {};
+    // Without these the choice is the same everywhere.
+    made.regions = light_regions_build(made.list, data);
+    if (const std::string wrong = light_regions_problem(made.list, made.regions); !wrong.empty()) {
+        log_error("the regions of the lights are wrong and not used: {}", wrong);
+        made.regions = {};
+    }
+    return made;
+}
+
+LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
+{
+    LightListData& list = made.list;
+    const LightRegionsData& regions = made.regions;
     if (list.lights.empty()) return {};
     const VkBufferUsageFlags usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
     const auto upload = [&](const auto& items, GpuBuffer& buffer) {
@@ -524,13 +537,7 @@ LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out)
     }
     out.count = static_cast<uint32_t>(list.lights.size());
     log_info("{} glowing triangles to choose from", out.count);
-
-    // Without these the choice is the same everywhere.
-    const LightRegionsData regions = light_regions_build(list, data);
-    if (const std::string wrong = light_regions_problem(list, regions); !wrong.empty()) {
-        log_error("the regions of the lights are wrong and not used: {}", wrong);
-        return list;
-    }
+    if (regions.groups.empty()) return std::move(list);
     bool ok = upload(regions.groups, out.groups) && upload(regions.group_of, out.group_of) && upload(regions.members, out.members) &&
               upload(regions.slots, out.slots);
     if (ok) {
@@ -541,11 +548,11 @@ LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out)
     if (!ok) {
         log_warn("no memory for the regions of the lights, going on without");
         for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
-        return list;
+        return std::move(list);
     }
     log_info("in {} groups, for {} x {} x {} regions of {:.2f} m, {:.1f} MiB", regions.groups.size(), regions.size.x, regions.size.y, regions.size.z,
              1 / regions.per_metre, static_cast<double>(regions.slots.size() * sizeof(RegionSlot)) / (1024.0 * 1024.0));
-    return list;
+    return std::move(list);
 }
 
 LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)

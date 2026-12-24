@@ -11,6 +11,8 @@
 #include <string>
 #include <string_view>
 
+class PipelineBatch;
+
 struct Gpu {
     VkInstance instance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;
@@ -27,6 +29,7 @@ struct Gpu {
     bool micromaps = false;           // opacity micromaps: holes decided without a shader
     bool rays_before_ada = false;     // an NVIDIA card with ray tracing hardware older than Ada's, see fast_worth_it
     bool shader_stats = false;        // compute_pipeline_create asks what became of each shader (shader_stats.h)
+    PipelineBatch* pipelines = nullptr;     // if there is one, it makes all pipelines (pipeline_batch.h)
     // How long gpu_run_commands waits before it ends the program; 0 = for
     // ever. For tests: see there.
     uint32_t wait_limit_seconds = 0;

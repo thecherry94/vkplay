@@ -49,6 +49,9 @@ public:
     NVSDK_NGX_Handle* handle = nullptr;            // the feature, set up for one pair of sizes
 
 private:
+    std::string unsupported(const std::string& otherwise) const;
+    bool extensions_known(std::string& why_not) const;
+
     Gpu& gpu_;
     const NgxFeature& feature_;
     bool started_ = false;

@@ -2,6 +2,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 #include <fstream>
@@ -14,6 +17,8 @@ std::filesystem::path executable_dir()
     if (length == 0 || length == std::size(buffer)) return std::filesystem::current_path();
     return std::filesystem::path(buffer).parent_path();
 }
+
+void thread_steps_back() { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); }
 #else
 std::filesystem::path executable_dir()
 {
@@ -21,6 +26,9 @@ std::filesystem::path executable_dir()
     const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
     return ec ? std::filesystem::current_path() : self.parent_path();
 }
+
+// Linux counts each thread as a process of its own here.
+void thread_steps_back() { setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 19); }
 #endif
 
 std::string path_text(const std::filesystem::path& path)

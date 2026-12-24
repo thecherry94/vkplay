@@ -134,10 +134,16 @@ struct LightList {
     GpuBuffer regions, groups, group_of, members, slots;   // may be missing
     uint32_t count = 0;
 };
+// Everything about the lamps that needs no GPU, checked: what must not reach one is empty, and the log says why.
+struct LightListMade {
+    LightListData list;
+    LightRegionsData regions;
+};
+LightListMade light_list_make(const ModelData& data);
 // Leaves `out` empty if there is nothing to choose from, or if the list must
 // not reach the GPU (logged), or no memory for it: paths then find lamps by
 // chance, which is no failure. Returns what is on the GPU now.
-LightListData light_list_create(Gpu& gpu, const ModelData& data, LightList& out);
+LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out);
 // candidates: 0. by_region: each region has a table of its own, if there are any.
 LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region);
 void light_list_destroy(Gpu& gpu, LightList& list);

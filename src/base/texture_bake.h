@@ -5,6 +5,7 @@
 
 #include "base/texture_image.h"
 
+#include <atomic>
 #include <cstdint>
 
 // What shaders read from a texture. One texture can serve several uses.
@@ -41,6 +42,11 @@ TextureFormat texture_format(const TextureRole& role, uint32_t width, uint32_t h
 // threads.
 TextureImage texture_bake(Pixels pixels, bool srgb, const TextureRole& role, Pixels normals, bool compress,
                           uint32_t threads = 1);
+
+// The second half of texture_bake by itself: `plain` is what it makes without `compress`, and the result
+// is what it makes with it. This half takes ten times as long. If `stop` becomes true meanwhile, it
+// ends soon, with an image without levels.
+TextureImage texture_compress(const TextureImage& plain, TextureFormat format, uint32_t threads = 1, const std::atomic<bool>* stop = nullptr);
 
 // The way back, as the GPU does it: 8-bit RGBA, for measuring what
 // compression costs. Channels the format does not have are 0, alpha 255.

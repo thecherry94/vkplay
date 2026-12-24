@@ -107,13 +107,11 @@ uint64_t cost(const Mesh& mesh)
     return total;
 }
 
-}   // namespace
-
-// book-begin: mikktspace
-TangentResult tangents_mikktspace(std::vector<ModelVertex>& vertices, std::vector<uint32_t>& indices, uint64_t& budget)
+// Triangles without an area are kept from MikkTSpace: they have no say, and it
+// searches through all others for each of them. None at all if no triangle has
+// a texture that is stretched over it.
+Mesh mesh_from(const std::vector<ModelVertex>& vertices, const std::vector<uint32_t>& indices)
 {
-    // Triangles without an area are kept from it: they have no say, and it
-    // searches through all others for each of them.
     Mesh mesh = {.vertices = vertices, .indices = indices, .triangles = {}, .tangents = {}};
     bool textured = false;
     for (size_t i = 0; i + 2 < indices.size(); i += 3) {
@@ -122,7 +120,23 @@ TangentResult tangents_mikktspace(std::vector<ModelVertex>& vertices, std::vecto
         mesh.triangles.push_back(static_cast<uint32_t>(i / 3));
         textured = textured || (b.u - a.u) * (c.v - a.v) != (c.u - a.u) * (b.v - a.v);
     }
-    if (!textured) return TangentResult::NoTextureCoordinates;
+    if (!textured) mesh.triangles.clear();
+    return mesh;
+}
+
+}   // namespace
+
+uint64_t tangents_steps(const std::vector<ModelVertex>& vertices, const std::vector<uint32_t>& indices)
+{
+    const Mesh mesh = mesh_from(vertices, indices);
+    return mesh.triangles.empty() ? 0 : cost(mesh);
+}
+
+// book-begin: mikktspace
+TangentResult tangents_mikktspace(std::vector<ModelVertex>& vertices, std::vector<uint32_t>& indices, uint64_t& budget)
+{
+    Mesh mesh = mesh_from(vertices, indices);
+    if (mesh.triangles.empty()) return TangentResult::NoTextureCoordinates;
     const uint64_t steps = cost(mesh);
     if (steps > budget) return TangentResult::TooExpensive;
     budget -= steps;
