@@ -71,6 +71,7 @@ struct Walker {
     uint32_t ground_count = 0;
     float ceiling = 1e9f;                  // the lowest thing above his head
     std::array<float, kWalkerDirections> edges = {};       // in each direction: the height at which to look for an edge; 0: there is none
+    glm::vec2 asked_at = {};               // where he was when he asked for all this
     bool knows = false;                    // there has been an answer
 
     uint32_t mistake = 0;                  // a deliberate one, for tests

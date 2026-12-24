@@ -25,6 +25,7 @@ constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them a
 constexpr float kPushes = 1.5f;                // m/s: how quickly something that came too close moves him away
 constexpr float kLate = 0.12f;                 // seconds by which a jump may come too late, or too early
 constexpr float kLongestFall = 4.0f;           // seconds
+constexpr float kKnown = 0.45f;                // metres from where he asked: up to here the answers say what is around him
 constexpr float kReach = 1.3f, kDown = 3.0f, kUp = 1.8f;       // how long the rays are: outwards, below the feet, from the chest up
 constexpr float kHeadRoom = 0.08f;             // above his head
 constexpr float kKneels = 0.10f;               // seconds in which most of it is done
@@ -185,114 +186,259 @@ void walker_rays(const Walker& w, std::span<WorldRay, kWalkerRays> out)
 }
 // book-end: ask
 
-// book-begin: learn
+// ---- What the answers mean -----------------------------------------------------------
+namespace {
+
+// The answers with the rays that asked for them, and where each of them is.
+struct Answers {
+    const Walker& w;
+    std::span<const WorldRay, kWalkerRays> rays;
+    std::span<const WorldHit> hits;
+    vec2 then;                  // where he was when he asked: there all rays outwards begin
+
+    static size_t outwards(uint32_t k, size_t i) { return k * kOneDirection + i; }                               // height i, or the one that looks for an edge
+    static size_t down(uint32_t k, size_t i) { return k * kOneDirection + kWalkerHeights.size() + 1 + i; }       // ring i
+    static constexpr size_t kMiddle = kWalkerDirections * kOneDirection, kFirstUp = kMiddle + 1;
+
+    float ceiling(uint32_t up) const { return hits[kFirstUp + up].t < 0 ? 1e9f : rays[kFirstUp + up].from.y + hits[kFirstUp + up].t; }
+    // Whether he fits in there, on ground of that height.
+    bool has_room(uint32_t up, float height) const
+    {
+        const float above = ceiling(up);
+        return above > height + w.tall + kHeadRoom || above < height + 0.1f;
+    }
+    // Whether something stands between him and ground of that height on ring i. What a ray outwards has met lower than
+    // that ground is the front of a step, not a wall.
+    bool behind_wall(uint32_t k, size_t i, float height) const
+    {
+        for (size_t j = 0; j <= kWalkerHeights.size(); ++j) {
+            const size_t n = outwards(k, j);
+            if (hits[n].t >= 0 && hits[n].t < kWalkerRings[i] && height < rays[n].from.y) return true;
+        }
+        return false;
+    }
+};
+
+Walker::Wall wall_at(const Walker& w, vec2 at, float height, float top)
+{
+    return {at, vec2(0), height < w.feet.y + 0.6f ? kKneeRadius : kBodyRadius, top};
+}
+
+// What the rays that fall have found in one direction.
+struct Column {
+    std::array<float, kWalkerRings.size()> ground;       // where a step leads to; kNothing elsewhere
+    float wall = 1e9f, away = 1e9f;                      // how high it is where that ends, if one knows, and how far away
+};
+
+// book-begin: learn-ground
+// From the feet to the outside, from one place to the next. Whatever is higher by more than a leg is lifted, or leaves
+// no room for his head, is a wall, and what lies behind it does not matter. What is lower by more than a step is not
+// the same ground: at the edge of a roof there is no ramp. In the air he may come down on anything.
+Column learn_ground(Walker& w, const Answers& a, uint32_t k)
+{
+    Column column;
+    column.ground.fill(kNothing);
+    bool somebody = false;
+    float last = w.feet.y;
+    for (size_t i = 0; i < kWalkerRings.size(); ++i) {
+        const size_t n = Answers::down(k, i);
+        const vec2 at = flat(a.rays[n].from);
+        // Nobody climbs onto somebody.
+        const float head = a.rays[n].from.y - a.hits[n].moving_t;
+        if (a.hits[n].moving_t >= 0 && !somebody && head > w.feet.y + 0.12f && w.mistake != kBreakNoHeights) {
+            w.moving[w.moving_count++] = wall_at(w, at, head, 1e9f);
+            somebody = true;
+        }
+        const float height = a.rays[n].from.y - a.hits[n].t;
+        if (a.hits[n].t < 0 || column.away < 1e9f) continue;
+        if (a.behind_wall(k, i, height)) break;
+        const bool too_high = height > std::max(last, w.feet.y) + lift(w) || height > w.feet.y + lift(w) + kSteepest * kWalkerRings[i];
+        if (too_high || (height > w.feet.y + 0.02f && !a.has_room(up_there(k, i), height))) {
+            column.away = kWalkerRings[i];
+            if (too_high) column.wall = height;
+            continue;
+        }
+        if (w.stands && height < last - kStepDown) continue;
+        w.ground[w.ground_count++] = {at, height, kWalkerRings[i]};       // rays are the thinner the further away
+        column.ground[i] = last = height;
+    }
+    return column;
+}
+// book-end: learn-ground
+
+// book-begin: learn-walls
+// Outwards. Where a ray and the next one meet the same flat piece of wall, there is wall between them, too.
+void learn_walls(Walker& w, const Answers& a, uint32_t k, const Column& column)
+{
+    const uint32_t beside = (k + 1) % kWalkerDirections;
+    float edge = 1e9f;
+    for (size_t i = 0; i <= kWalkerHeights.size(); ++i) {
+        const size_t n = Answers::outwards(k, i), m = Answers::outwards(beside, i);
+        const WorldHit &hit = a.hits[n], &next = a.hits[m];
+        const float height = a.rays[n].from.y;
+        const bool level = height == a.rays[m].from.y;
+        if (hit.moving_t >= 0) {
+            Walker::Wall& wall = w.moving[w.moving_count++] = wall_at(w, a.then + direction(k) * hit.moving_t, height, 1e9f);
+            const vec2 way = direction(beside) * next.moving_t - direction(k) * hit.moving_t;
+            if (level && next.moving_t >= 0 && glm::length(way) < 0.15f) reach(wall, way);
+        }
+        if (hit.t < 0) continue;
+        // The front of a step that he can take is no wall.
+        const size_t ring = static_cast<size_t>(std::lower_bound(kWalkerRings.begin(), kWalkerRings.end(), hit.t) - kWalkerRings.begin());
+        if (ring < kWalkerRings.size() && column.ground[ring] > height) continue;
+        const bool top_known = column.wall > height && hit.t < column.away;
+        Walker::Wall& wall = w.walls[w.wall_count++] = wall_at(w, a.then + direction(k) * hit.t, height, top_known ? column.wall : 1e9f);
+        const vec2 way = direction(beside) * next.t - direction(k) * hit.t;
+        const bool same = std::abs(glm::dot(way, flat(hit.normal))) < 0.01f && std::abs(glm::dot(way, flat(next.normal))) < 0.01f;
+        if (level && next.t >= 0 && glm::length(way) < 0.30f && same) reach(wall, way);
+        if (i == kWalkerHeights.size()) edge = hit.t;
+    }
+    // The edge of what is too high is somewhere between the ray that fell onto it and the one before. Until a ray has
+    // looked for it, it is as far away as he is now: he gets no closer, but is not pushed back either.
+    const float looked_at = w.edges[k];
+    w.edges[k] = 0;
+    if (column.away > 1 || w.mistake == kBreakNoHeights) return;
+    if (column.wall < 1e9f) w.edges[k] = column.wall - 0.015f;
+    if (std::abs(looked_at - w.edges[k]) < 0.05f && edge < column.away + 0.03f) return;
+    Walker::Wall& wall = w.walls[w.wall_count++] = wall_at(w, a.then + direction(k) * column.away, std::min(column.wall, w.feet.y + 1), column.wall);
+    wall.radius = std::min(wall.radius, glm::distance(wall.centre, flat(w.feet)));
+}
+// book-end: learn-walls
+
+}   // namespace
+
 void walker_learn(Walker& w, std::span<const WorldRay, kWalkerRays> rays, std::span<const WorldHit> hits)
 {
-    if (hits.size() < kWalkerRays) return;
+    // None; or from somewhere else, because he has been put back since he asked.
+    if (hits.size() < kWalkerRays || glm::distance(rays[Answers::kMiddle].from, w.feet) > 4) return;
+    const Answers a = {w, rays, hits, flat(rays[0].from)};
+    const float middle = hits[Answers::kMiddle].t < 0 ? kNothing : rays[Answers::kMiddle].from.y - hits[Answers::kMiddle].t;
     if (!w.knows && w.waits) {
         // The first answer. Is there ground below the camera, so that he stands there, or kneels?
-        const size_t middle = kWalkerRays - kWalkerUp - 1;
-        const float eyes = w.feet.y + kEyeHeight, below = hits[middle].t < 0 ? kNothing : rays[middle].from.y - hits[middle].t;
-        if (below > w.feet.y - kStepUp && below < eyes - 0.2f) {
-            w.feet.y = below;
-            w.eyes_off = eyes - below - kEyeHeight;
-            w.stands = true;
-        } else {
-            w.waits = false;
-        }
+        const float eyes = w.feet.y + kEyeHeight;
+        w.stands = middle > w.feet.y - kStepUp && middle < eyes - 0.2f;
+        w.waits = w.stands;
+        if (w.stands) w.feet.y = middle, w.eyes_off = eyes - middle - kEyeHeight;
     }
     w.knows = true;
+    w.asked_at = a.then;
     w.wall_count = w.moving_count = w.ground_count = 0;
-
-    // The rays start at his axis, where he was then.
-    const vec2 then = flat(rays[0].from);
-    const vec2 moved_on = w.mistake == kBreakAnswersAreDistances ? flat(w.feet) - then : vec2(0);
-    const auto radius_at = [&](float height) { return height < w.feet.y + 0.6f ? kKneeRadius : kBodyRadius; };
-    const auto add = [&](Walker::Walls& walls, uint32_t& count, vec2 at, float height, float top) { return &(walls[count++] = {at + moved_on, vec2(0), radius_at(height), top}); };
-
-    // What is above him, and whether there is room for him on ground of that height.
-    const size_t up = kWalkerRays - kWalkerUp;
-    const auto ceiling = [&](uint32_t k) { return hits[up + k].t < 0 ? 1e9f : rays[up + k].from.y + hits[up + k].t; };
-    const auto has_room = [&](uint32_t k, float height) { const float above = ceiling(k); return above > height + w.tall + kHeadRoom || above < height + 0.1f; };
     w.ceiling = 1e9f;
-    for (uint32_t k = 0; k < 9; ++k) w.ceiling = std::min(w.ceiling, ceiling(k));
+    for (uint32_t up = 0; up < 9; ++up) w.ceiling = std::min(w.ceiling, a.ceiling(up));
+    if (middle < w.feet.y + lift(w) && (!w.stands || middle > w.feet.y - kStepDown)) w.ground[w.ground_count++] = {a.then, middle, 0.02f};
+    for (uint32_t k = 0; k < kWalkerDirections; ++k) learn_walls(w, a, k, learn_ground(w, a, k));
 
-    size_t n = 0;
-    for (uint32_t k = 0; k < kWalkerDirections; ++k) {
-        const vec2 d = direction(k), beside = direction((k + 1) % kWalkerDirections);
-        // Downwards, from the feet to the outside, from one place to the next. Whatever is higher by more than a leg is
-        // lifted, or leaves no room for his head, is a wall, and what lies behind it does not matter. What is lower by more than a step is not the same
-        // ground: at the edge of a roof there is no ramp. In the air he may come down on anything.
-        n = k * kOneDirection + kWalkerHeights.size() + 1;
-        std::array<float, kWalkerRings.size()> ground;       // that a step leads to
-        ground.fill(kNothing);
-        float last = w.feet.y, wall_height = 1e9f, wall_away = 1e9f;
-        bool somebody = false;
-        for (size_t i = 0; i < kWalkerRings.size(); ++i, ++n) {
-            const WorldHit& hit = hits[n];
-            const float from = rays[n].from.y, height = from - hit.t;
-            // Nobody climbs onto somebody.
-            if (hit.moving_t >= 0 && !somebody && from - hit.moving_t > w.feet.y + 0.12f && w.mistake != kBreakNoHeights) {
-                add(w.moving, w.moving_count, flat(rays[n].from), from - hit.moving_t, 1e9f);
-                somebody = true;
-            }
-            if (hit.t < 0 || wall_away < 1e9f) continue;
-            // Ground behind a wall does not carry him. (Above what a ray outwards has met it is a step, not a wall.)
-            bool behind = false;
-            for (size_t j = 0; j <= kWalkerHeights.size(); ++j) {
-                const WorldHit& before = hits[k * kOneDirection + j];
-                behind = behind || (before.t >= 0 && before.t < kWalkerRings[i] && height < rays[k * kOneDirection + j].from.y);
-            }
-            if (behind) break;
-            const bool too_high = height > std::max(last, w.feet.y) + lift(w) || height > w.feet.y + lift(w) + kSteepest * kWalkerRings[i];
-            if (too_high || (height > w.feet.y + 0.02f && !has_room(up_there(k, i), height))) {
-                wall_height = too_high ? height : 1e9f, wall_away = kWalkerRings[i];
-                continue;
-            }
-            if (w.stands && height < last - kStepDown) continue;
-            w.ground[w.ground_count++] = {flat(rays[n].from) + moved_on, height, kWalkerRings[i]};       // rays are the thinner the further away
-            ground[i] = last = height;
-        }
-
-        // Outwards. Where this ray and the next one meet the same flat piece of wall, there is wall between them, too.
-        n = k * kOneDirection;
-        float edge = 1e9f;
-        for (size_t i = 0; i <= kWalkerHeights.size(); ++i, ++n) {
-            const WorldHit& hit = hits[n];
-            const size_t next = (n + kOneDirection) % (kOneDirection * kWalkerDirections);
-            const float height = rays[n].from.y;
-            const bool level = height == rays[next].from.y;
-            if (hit.moving_t >= 0) {
-                Walker::Wall* wall = add(w.moving, w.moving_count, then + d * hit.moving_t, height, 1e9f);
-                const vec2 way = beside * hits[next].moving_t - d * hit.moving_t;
-                if (level && hits[next].moving_t >= 0 && glm::length(way) < 0.15f) reach(*wall, way);
-            }
-            if (hit.t < 0) continue;
-            // The front of a step that he can take is no wall.
-            const size_t ring = static_cast<size_t>(std::lower_bound(kWalkerRings.begin(), kWalkerRings.end(), hit.t) - kWalkerRings.begin());
-            if (ring < kWalkerRings.size() && ground[ring] > height) continue;
-            Walker::Wall* wall = add(w.walls, w.wall_count, then + d * hit.t, height, wall_height > height && hit.t < wall_away ? wall_height : 1e9f);
-            const vec2 way = beside * hits[next].t - d * hit.t;
-            const bool same = std::abs(glm::dot(way, flat(hit.normal))) < 0.01f && std::abs(glm::dot(way, flat(hits[next].normal))) < 0.01f;
-            if (level && hits[next].t >= 0 && glm::length(way) < 0.30f && same) reach(*wall, way);
-            if (i == kWalkerHeights.size()) edge = hit.t;
-        }
-        // The edge of what is too high is somewhere between the ray that fell onto it and the one before. Until a ray
-        // has looked for it, it is as far away as he is now: he gets no closer, but is not pushed back either.
-        const float looked_at = w.edges[k];
-        w.edges[k] = 0;
-        if (wall_away > 1 || w.mistake == kBreakNoHeights) continue;
-        if (wall_height < 1e9f) w.edges[k] = wall_height - 0.015f;
-        if (std::abs(looked_at - w.edges[k]) > 0.05f || edge > wall_away + 0.03f) {
-            Walker::Wall* wall = add(w.walls, w.wall_count, then + d * wall_away, std::min(wall_height, w.feet.y + 1), wall_height);
-            wall->radius = std::min(wall->radius, glm::distance(wall->centre, flat(w.feet)));
-        }
-    }
-    n = kOneDirection * kWalkerDirections;
-    if (const float height = rays[n].from.y - hits[n].t; hits[n].t >= 0 && height < w.feet.y + lift(w) && (!w.stands || height > w.feet.y - kStepDown)) w.ground[w.ground_count++] = {then + moved_on, height, 0.02f};
-    ++n;
+    if (w.mistake != kBreakAnswersAreDistances) return;
+    const vec2 moved_on = flat(w.feet) - a.then;
+    for (Walker::Wall& wall : w.walls) wall.centre += moved_on;
+    for (Walker::Ground& ground : w.ground) ground.at += moved_on;
 }
-// book-end: learn
+
+// ---- Moving --------------------------------------------------------------------------
+namespace {
+
+// book-begin: sideways
+// One small step along the ground or through the air, towards where he wants to go: metres per second.
+void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
+{
+    const vec2 before = flat(w.feet);
+    vec2 velocity = flat(w.velocity);
+    // A slope makes the way longer, and uphill is work.
+    if (stood.carries && glm::length(wish) > 0) {
+        const float slope = std::clamp(glm::dot(stood.slope, glm::normalize(wish)), -kSteepStairs, kSteepStairs);
+        wish *= std::exp(-kEffort * std::max(slope, 0.0f)) / std::sqrt(1 + slope * slope);
+    }
+    const float time = w.stands ? kGetsGoing : kInAir;
+    const float left = w.mistake == kBreakPerFrame ? 0.8f : left_after(h, time);
+    vec2 at = before + wish * h + (velocity - wish) * time * (1 - left);
+    velocity = wish + (velocity - wish) * left;
+
+    // Not through walls. Whoever is too close already is not thrown back but led away.
+    const vec2 free = at;
+    push_away(w, at, velocity);
+    // Two walls that leave no room between them: no further, unless it gets better.
+    const auto walls = std::span(w.walls).first(w.wall_count);
+    vec2 unused(0);
+    const float deep = deepest(w, walls, at, unused);
+    if (deep > 0.02f && deep > deepest(w, walls, before, unused) && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
+    const float most = glm::distance(free, before) + kPushes * h, much = glm::distance(at, free);
+    if (much > most) at = free + (at - free) * (most / much);
+    // Nor further than he knows, if the answers do not come.
+    if (const float away = glm::distance(at, w.asked_at); away > kKnown) at = w.asked_at + (at - w.asked_at) * (kKnown / away);
+
+    w.feet.x = at.x, w.feet.z = at.y;
+    w.velocity.x = velocity.x, w.velocity.z = velocity.y;
+}
+// book-end: sideways
+
+// book-begin: up-and-down
+// Stands on the ramp, or falls, or lands. stood: the footing before he moved sideways.
+void move_up_and_down(Walker& w, const Footing& stood, float h)
+{
+    if (w.wants_jump > 0 && (w.stands || (!w.jumped && w.in_air < kLate))) {
+        w.velocity.y = kJumpSpeed;
+        w.stands = false, w.jumped = true;
+        w.wants_jump = 0, w.in_air = 0;
+    }
+    const Footing now = footing_at(w, flat(w.feet));
+    if (w.stands && now.carries) {
+        // He follows the ramp as he moves along it. Only what he has just learned about it takes a moment.
+        const float off = stood.carries ? stood.height - w.feet.y : 0;
+        w.feet.y = now.height - off * left_after(h, kFollows);
+        return;
+    }
+    if (w.stands) w.stands = false, w.in_air = 0, w.velocity.y = 0;
+    w.in_air += h;
+    w.feet.y += w.velocity.y * h - 0.5f * kGravity * h * h;
+    w.velocity.y = std::max(w.velocity.y - kGravity * h, -kFastestFall);
+    if (w.feet.y + w.tall + kHeadRoom > w.ceiling && w.velocity.y > 0) w.velocity.y = 0;
+    if (!now.carries || w.velocity.y > 0 || w.feet.y > now.height) return;
+
+    // The feet stop, the eyes do not: they go on as fast as they came, until the knees have caught them.
+    w.eyes_off += w.feet.y - now.height;
+    w.eyes_speed = std::max(w.velocity.y, -kHardestLanding);
+    if (w.mistake == kBreakStiffKnees) w.eyes_off = w.eyes_speed = 0;
+    w.feet.y = now.height;
+    w.velocity.y = 0;
+    w.stands = true, w.jumped = false;
+    w.in_air = 0;
+    const auto end = std::remove_if(w.ground.begin(), w.ground.begin() + w.ground_count, [&](const Walker::Ground& g) { return g.height < now.height - kStepDown; });
+    w.ground_count = static_cast<uint32_t>(end - w.ground.begin());
+}
+// book-end: up-and-down
+
+// Knees: a spring that comes to rest without swinging. Solved exactly, for any length of a step. And kneeling, and
+// getting up again as far as there is room.
+void bend(Walker& w, bool kneel, float h)
+{
+    const float pull = w.eyes_speed + kKnees * w.eyes_off, fades = std::exp(-kKnees * h);
+    w.eyes_off = (w.eyes_off + pull * h) * fades;
+    w.eyes_speed = (w.eyes_speed - kKnees * pull * h) * fades;
+    const float wanted = kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, kKneelingHeight, kBodyHeight);
+    w.tall = wanted + (w.tall - wanted) * left_after(h, kKneels);
+}
+
+// Whoever has fallen out of the world is put back: not to the last place, which was its edge, but to the one before.
+WalkerFate fate_of(Walker& w)
+{
+    if (w.stands && (!w.has_stood || glm::distance(w.feet, w.safe[0]) > 1.0f)) {
+        w.safe[1] = w.has_stood ? w.safe[0] : w.feet;
+        w.safe[0] = w.feet;
+        w.has_stood = true;
+    }
+    if (w.stands || w.in_air < kLongestFall || w.mistake == kBreakNeverBack) return WalkerFate::Fine;
+    if (!w.has_stood) return WalkerFate::NoGround;
+    const Walker old = w;
+    w = Walker{};
+    w.feet = w.safe[0] = w.safe[1] = old.safe[1];
+    w.has_stood = w.stands = true;
+    w.waits = false;
+    w.mistake = old.mistake;
+    w.held_jump = old.held_jump;
+    return WalkerFate::PutBack;
+}
+
+}   // namespace
 
 // book-begin: step
 WalkerFate walker_step(Walker& w, const FlyInput& input, CameraPose& pose, float dt)
@@ -312,98 +458,15 @@ WalkerFate walker_step(Walker& w, const FlyInput& input, CameraPose& pose, float
     w.wants_jump = input.jump && !w.held_jump ? kLate : std::max(w.wants_jump - dt, 0.0f);
     w.held_jump = input.jump;
 
-    const int ticks = w.mistake == kBreakPerFrame ? 1 : std::max(static_cast<int>(std::ceil(dt / kTick - 0.01f)), 1);
-    const float h = dt / static_cast<float>(ticks);
     WalkerFate fate = WalkerFate::Fine;
-    for (int tick = 0; tick < ticks; ++tick) {
-        const vec2 before = flat(w.feet);
-        vec2 velocity = flat(w.velocity);
-
-        // Knees: a spring that comes to rest without swinging. Solved exactly, for any length of a step.
-        const float pull = w.eyes_speed + kKnees * w.eyes_off, fades = std::exp(-kKnees * h);
-        w.eyes_off = (w.eyes_off + pull * h) * fades;
-        w.eyes_speed = (w.eyes_speed - kKnees * pull * h) * fades;
-        // Kneeling, and getting up as far as there is room.
-        const float wanted = input.kneel ? kKneelingHeight : std::clamp(w.ceiling - kHeadRoom - w.feet.y, kKneelingHeight, kBodyHeight);
-        w.tall = wanted + (w.tall - wanted) * left_after(h, kKneels);
-
-        // Along the ground. A slope makes the way longer, and uphill is work.
-        vec2 target = wish;
-        const Footing stood = w.stands ? footing_at(w, before) : Footing{};
-        if (stood.carries && glm::length(wish) > 0) {
-            const float slope = std::clamp(glm::dot(stood.slope, glm::normalize(wish)), -kSteepStairs, kSteepStairs);
-            target *= std::exp(-kEffort * std::max(slope, 0.0f)) / std::sqrt(1 + slope * slope);
-        }
-        const float time = w.stands ? kGetsGoing : kInAir;
-        const float left = w.mistake == kBreakPerFrame ? 0.8f : left_after(h, time);
-        vec2 at = before + target * h + (velocity - target) * time * (1 - left);
-        velocity = target + (velocity - target) * left;
-
-        // Not through walls. Whoever is too close already is not thrown back but led away.
-        const vec2 free = at;
-        push_away(w, at, velocity);
-        // Two walls that leave no room between them: no further, unless it gets better.
-        const auto walls = std::span(w.walls).first(w.wall_count);
-        vec2 unused(0);
-        if (const float deep = deepest(w, walls, at, unused); deep > 0.02f && deep > deepest(w, walls, before, unused) && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
-        const float most = glm::distance(free, before) + kPushes * h, much = glm::distance(at, free);
-        if (much > most) at = free + (at - free) * (most / much);
-        w.feet.x = at.x, w.feet.z = at.y;
-
-        // Up and down.
-        const bool may_jump = w.stands || (!w.jumped && w.in_air < kLate);
-        if (w.wants_jump > 0 && may_jump) {
-            w.velocity.y = kJumpSpeed;
-            w.stands = false, w.jumped = true;
-            w.wants_jump = 0, w.in_air = 0;
-        }
-        const Footing now = footing_at(w, at);
-        if (w.stands && now.carries) {
-            // He follows the ramp as he moves along it. Only what he has just learned about it takes a moment.
-            const float off = stood.carries ? stood.height - w.feet.y : 0;
-            w.feet.y = now.height - off * left_after(h, kFollows);
-        } else if (w.stands) {
-            w.stands = false, w.in_air = 0;
-            w.velocity.y = 0;
-        }
-        if (!w.stands) {
-            w.in_air += h;
-            w.feet.y += w.velocity.y * h - 0.5f * kGravity * h * h;
-            w.velocity.y = std::max(w.velocity.y - kGravity * h, -kFastestFall);
-            if (w.feet.y + w.tall + kHeadRoom > w.ceiling && w.velocity.y > 0) w.velocity.y = 0;
-            if (now.carries && w.velocity.y <= 0 && w.feet.y <= now.height) {
-                // The feet stop, the eyes do not: they go on as fast as they came, until the knees have caught them.
-                const bool stiff = w.mistake == kBreakStiffKnees;
-                w.eyes_off = stiff ? 0 : w.eyes_off + w.feet.y - now.height;
-                w.eyes_speed = stiff ? 0 : std::max(w.velocity.y, -kHardestLanding);
-                w.feet.y = now.height;
-                w.velocity.y = 0;
-                w.stands = true, w.jumped = false;
-                w.in_air = 0;
-                w.ground_count = static_cast<uint32_t>(std::remove_if(w.ground.begin(), w.ground.begin() + w.ground_count, [&](const Walker::Ground& g) { return g.height < now.height - kStepDown; }) - w.ground.begin());
-            }
-        }
-        w.velocity.x = velocity.x, w.velocity.z = velocity.y;
-
-        // Where to put him if he falls out of the world: not the last place, which was its edge, but the one before.
-        if (w.stands && (!w.has_stood || glm::distance(w.feet, w.safe[0]) > 1.0f)) {
-            w.safe[1] = w.has_stood ? w.safe[0] : w.feet;
-            w.safe[0] = w.feet;
-            w.has_stood = true;
-        }
-        if (!w.stands && w.in_air > kLongestFall && w.mistake != kBreakNeverBack) {
-            fate = w.has_stood ? WalkerFate::PutBack : WalkerFate::NoGround;
-            if (!w.has_stood) break;
-            const Walker old = w;
-            w = Walker{};
-            w.feet = old.safe[1];
-            w.safe[0] = w.safe[1] = old.safe[1];
-            w.has_stood = w.stands = true;
-            w.waits = false;
-            w.mistake = old.mistake;
-            w.held_jump = old.held_jump;
-            break;
-        }
+    const int ticks = w.mistake == kBreakPerFrame ? 1 : std::max(static_cast<int>(std::ceil(dt / kTick - 0.01f)), 1);
+    for (int tick = 0; tick < ticks && fate == WalkerFate::Fine; ++tick) {
+        const float h = dt / static_cast<float>(ticks);
+        bend(w, input.kneel, h);
+        const Footing stood = w.stands ? footing_at(w, flat(w.feet)) : Footing{};
+        move_sideways(w, stood, wish, h);
+        move_up_and_down(w, stood, h);
+        fate = fate_of(w);
     }
     pose.position = w.feet + vec3(0, w.tall - (kBodyHeight - kEyeHeight) + w.eyes_off, 0);
     return fate;

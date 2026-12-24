@@ -169,6 +169,21 @@ Ride ride(const Walk& w, int rate)
     return r;
 }
 
+// Answers that stop coming, as when a frame cannot be drawn: he does not walk on blindly.
+void without_answers()
+{
+    const World world = floor_and({{{-9, 0, -4}, {9, 4, -3}}});
+    CameraPose pose = at(0, 0);
+    Walker w = walker_begin(pose);
+    std::array<WorldRay, kWalkerRays> rays;
+    std::vector<WorldHit> hits;
+    walker_rays(w, rays);
+    for (const WorldRay& ray : rays) hits.push_back(world.ask(ray, 0));
+    walker_learn(w, rays, hits);
+    for (int frame = 0; frame < 300; ++frame) walker_learn(w, rays, {}), walker_step(w, forward(true), pose, 1.0f / 60);
+    CHECK(w.stands && w.feet.z < -0.3f && w.feet.z > -0.6f, "%.3f", w.feet.z);
+}
+
 // ---- What should happen --------------------------------------------------------------
 void open_floor()
 {
@@ -488,6 +503,7 @@ int main(int argc, char** argv)
                                  {"ground", ground}, {"falling", falling}, {"beginning", beginning}, {"somebody", somebody}};
     if (argc > 2) g_trace_what = argv[2], g_trace_rate = argc > 3 ? std::atoi(argv[3]) : 60;
     for (const Scene& s : kScenes) s.run();
+    without_answers();
     how_long();
     if (g_wrong) std::printf("%d wrong\n", g_wrong);
     if (g_wrong || argc > 1) return g_wrong ? 1 : 0;
