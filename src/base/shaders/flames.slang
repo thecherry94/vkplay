@@ -15,8 +15,8 @@ public struct FlameBed {
 // Deliberate mistakes (--set break=N).
 static const uint kFireStands = 423, kFireThroughWalls = 424, kFireNotFilmed = 433, kStepsStretched = 552;
 
-static const float STEP = 0.03;         // metres along a line of sight,
-static const uint STEPS = 48;           //   and so many at most
+static const float STEP = 0.03;         // metres along a line of sight. Longer in a fire so large that
+static const uint STEPS = 52;           //   so many of them would not lead through it
 static const float RISES = 1.5;         // metres per second
 static const float PUSHED = 0.085;      // metres that the turning air pushes a flame aside, at most, along each axis
 
@@ -108,7 +108,7 @@ public float4 flame_shown(float3 light, float exposure, uint mistake)
 // book-begin: flames-along
 // What a line of sight collects up to the nearer of two ends, and `behind`: what there is between them. Where a flame meets
 // something solid, it fades over its last 3 cm.
-// All steps are of one length, and those behind the end are left out. If they were stretched to fit each way, neighbours
+// All steps in a fire are of one length, and those behind the end are left out. If they were stretched to fit each way, neighbours
 // would ask at slightly other places, the more the farther along, and one would see stripes, as on a level brick.
 // pixels: so many look together, this one is number `mine` of them, and each asks at its share of the places.
 public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, float2 ends, float seconds, float strength, uint mistake, out float3 behind,
@@ -123,11 +123,15 @@ public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, 
     if (mistake == kStepsStretched) part.y = min(part.y, ends.y);
     if (!(part.x < min(part.y, ends.y))) return 0;
     // Nothing burns in the middle of a ring.
-    float2 hole = through_cylinder(d, way, max(bed.middle.w - bed.shape.x - 1.42 * PUSHED, 0), -1, 100);
+    const float inner = max(bed.middle.w - bed.shape.x - 1.42 * PUSHED, 0), outer = flames_reach(bed);
+    float2 hole = through_cylinder(d, way, inner, -1, 100);
     hole = clamp(hole, part.x, part.y);
     float left_out = max(hole.y - hole.x, 0);
-    const float step = mistake == kStepsStretched ? (part.y - part.x - left_out) / 24 : STEP, fade = max(step, 0.03);
-    if (mistake != kStepsStretched) left_out = floor(left_out / step) * step;       // whole steps: how much is left out changes fast at its edge
+    const float longest = length(float2(2 * sqrt(outer * outer - inner * inner), flames_high(bed, strength)));       // of all ways through this fire
+    const float step = mistake == kStepsStretched ? (part.y - part.x - left_out) / 24 : max(STEP, longest / STEPS), fade = max(step, 0.03);
+    // Only whole steps are left out, since how many there are changes fast at the edge. And only as many as leave each pixel at its own share of the places.
+    const float leap = step * float(pixels);
+    if (mistake != kStepsStretched) left_out = floor(left_out / leap) * leap;
     float3 light = 0;
     for (uint i = mine; i < STEPS; i += pixels) {
         float t = part.x + (float(i) + 0.5) * step;

@@ -489,8 +489,37 @@ Stripes stripes(bool upwards, uint32_t mistake)
     return {s.seen / light, s.real / light};
 }
 
+// Squares of four pixels in a row, seen from close by, past both edges of the empty middle: how far the mean of four that share their
+// steps is from the mean of the same four alone, at worst, as a share of the brightest.
+double sharing()
+{
+    const FlameLine f = {{0, 0, 0}, 0.3f, 0.08f, 0.6f, 0.05f};
+    const dvec3 eye(0, 0.6, 1.1);
+    std::vector<Line> alone, shared;
+    for (int row = 0; row < 40; ++row) {
+        for (int square = 0; square < 200; ++square) {
+            for (int k = 0; k < 4; ++k) {
+                const dvec3 at(-0.3 + 0.003 * square + 0.0015 * (k & 1), 0.1 + 0.012 * row + 0.0015 * (k >> 1), 0);
+                const vec4 way(glm::normalize(at - eye), 0);
+                alone.push_back({vec4(eye, 0), way, vec4(100)});
+                shared.push_back({vec4(eye, 0), way + vec4(0, 0, 0, k + 1), vec4(100)});
+            }
+        }
+    }
+    const std::vector<vec4> a = ask({.flame = f}, alone), b = ask({.flame = f}, shared);
+    double worst = 0, brightest = 0;
+    for (size_t i = 0; i < a.size(); i += 4) {
+        const double one = double(a[i].x + a[i + 1].x + a[i + 2].x + a[i + 3].x) / 4, four = double(b[i].x + b[i + 1].x + b[i + 2].x + b[i + 3].x) / 4;
+        worst = std::max(worst, std::abs(one - four));
+        brightest = std::max(brightest, one);
+    }
+    return worst / brightest;
+}
+
 void flames()
 {
+    const double apart = sharing();
+    expect(apart < 0.04, text("four pixels that share their steps see what they see alone, %.4f of the brightest off at worst", apart));
     for (const bool upwards : {true, false}) {
         const Stripes even = stripes(upwards, 0), stretched = stripes(upwards, 552);
         const char* where = upwards ? "above a brick" : "beside the empty middle";
@@ -508,6 +537,10 @@ void flames()
             expect(o.mean > 0.2 * o.light, text("%s, %u, %s: noticed, %.4f off", name, mistake, what, o.mean));
         }
     }
+
+    // A fire so large that three centimetres at a time would not lead through it: coarser, but whole.
+    const Off large = off({{{0, 0, 0}, 0, 1.5f, 1.6f, 0}, 5.3, 1.1}, 0);
+    expect(large.mean < 0.12 * large.light, text("a bonfire: %.4f off on average, %.2f at worst, of %.3f", large.mean, large.worst, large.light));
 
     // The band of lamps gives as much light as the flames it stands for, all in all, and where they burn.
     for (const auto& [name, f] : {std::pair("a ring", ring), std::pair("a heap", heap)}) {

@@ -232,6 +232,7 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | after one second | half of the sparks of a fire are higher than 1 m |
 | flames from all sides and from above, against 1500 small steps in double precision | 6 to 7 % off on average for a ring, 2 to 3 % for a heap, for single thin tongues more |
 | flames on a level brick: how much their light goes up and down from one row of pixels to the next | 1.6 % of it, where 1.2 % are real; with steps that fit each way 3.7 % |
+| four pixels that share their steps, past the edge of the empty middle, against the same four alone | 2 % of the brightest light off at worst |
 | bright flames behind our tone mapper, at three exposures | hues from 33 degrees up, where 0 is red and 60 yellow; without the film 15 |
 | light of the lamps, against the light of the flames they stand for | 1.01 times as much |
 | which piece shines how much | alike by 0.92, where 1 is the same |
@@ -351,6 +352,9 @@ widened, with a comment that explained why the two differ. The explanation was r
 The second were stripes on the level rim of the hearth, and they stayed when nobody shared. We suspected the depths, since the stripes lay where flames meet the brick. Then we rebuilt that rim in the test on the processor, where the depths are exact, and the stripes were there. The 24 steps were stretched so that the last one ended where the sight ends. On a level
 brick it ends a little farther away in each row of pixels. So all steps shifted a little from row to row, the last ones most, and flames five centimetres thick are met by two or three steps only, sometimes by one more, sometimes by one less. The first repair fitted the steps to the way through the whole fire, as if no brick were there. It changed next to nothing: the fire stands on that
 brick, so its lower end is the brick once more. Now all steps are three centimetres long, whatever they meet, and those behind the brick are left out.
+
+And that brought a fault of its own. Nothing burns in the middle of a ring, so a line of sight leaps over it, now by whole steps. At the edge of the middle one pixel leaps over nine steps and its neighbour over ten. If the two share their work, both then ask at the same place, and nobody at the next one. From close by one saw fine upright lines. Mesa's driver had let it pass, a little below the limit of the test; on the card the test failed.
+Four pixels that share now leap by multiples of four.
 
 **Pink fire.** Somebody looked at the first film and said at once: the embers are pink. We looked for a wrong colour and found none. They sent out what a body at 1500 Kelvin does, 1 : 0.30 : 0.03 of red, green and blue.
 
