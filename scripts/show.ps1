@@ -4,7 +4,7 @@
 #   scripts/show.ps1 dry             the same without rain (or move the slider "rain" in the panel)
 #   scripts/show.ps1 flight          the camera walks through the rainy lane by itself
 #   scripts/show.ps1 still           the lane without wind and without anybody
-#   scripts/show.ps1 court           the dyer's court by day
+#   scripts/show.ps1 court           the dyer's court by day, with a fire and falling leaves
 # Hold the right mouse button to look, W A S D to move: that ends the flight,
 # F2 starts it again. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
@@ -27,12 +27,13 @@ if ($Scene -ne "court") {
     if ($Scene -eq "still") { $model = "$folder/night_alley.gltf" }
     $options += @("--model", $model, "--environment", "$folder/night_sky.hdr",
                   "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
-                  "--set", "steam=1")
+                  "--set", "steam=1", "--set", "particles=1")
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
     $options += if ($Scene -in "lane", "dry") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
 } else {
-    $options += @("--model", (Join-Path $root "assets/models/showcase/showcase.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
-                  "--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5")
+    $options += @("--model", (Join-Path $root "assets/models/showcase/showcase_leaves.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
+                  "--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5",
+                  "--set", "bloom=0.05", "--set", "particles=1")
 }
 if ($More) { $options += $More }
 & $program @options

@@ -56,6 +56,7 @@ struct ParticleLines {
     std::vector<FlameLine> flames;
     std::vector<SparkLine> sparks;
     std::vector<GlowLine> glows;
+    glm::vec2 wind = {};        // wind x z: metres per second in the hardest gust (wind.h), for rain and steam as well
     std::vector<float> waters;  // water y: here level water stands, in which all of it is mirrored
     bool empty() const { return flames.empty() && sparks.empty() && glows.empty(); }
 };
@@ -64,6 +65,12 @@ bool parse_particles(std::string_view text, ParticleLines& out, uint32_t& line);
 // Those of a model. Nothing if there is no such file, or (with a warning) if it is damaged.
 ParticleLines particles_of_model(const std::filesystem::path& model);
 // book-end: particles-file
+
+struct ParticleSettings {
+    bool flames = true, sparks = true, wind = false;
+    float glow = -1;            // of everything that flickers; below 0: as it does by itself
+    uint32_t mistake = 0;       // see particles.slang, sparks.slang, flames.slang
+};
 
 // ---- How brightly it glows ----------------------------------------------------
 
@@ -92,8 +99,9 @@ struct Flicker {
 };
 // Before the list of lamps is made. A name that no material has is a warning.
 std::vector<Flicker> flickers_of(const ParticleLines& lines, ModelData& data);
-// Before anything reads the materials. on: false: as in the file. glow: see ParticleSettings. True if something has changed.
-bool flicker_record(std::span<Flicker> flickers, const ParticleLines& lines, double clock, bool on, float glow, VkCommandBuffer cmd, const GpuBuffer& materials);
+// Before anything reads the materials. on: false: as in the file. True if something has changed.
+bool flicker_record(std::span<Flicker> flickers, const ParticleLines& lines, double clock, bool on, const ParticleSettings& settings, VkCommandBuffer cmd,
+                    const GpuBuffer& materials);
 // For the fog (FogSettings::switched): where a loose contact has just switched its lamp.
 glm::vec4 switched_lamp(std::span<const Flicker> flickers, const ParticleLines& lines);
 // book-end: flicker
@@ -106,7 +114,9 @@ struct FlameBed {
 };
 struct SparkSource {
     glm::vec4 from, towards;
-    glm::uvec4 slots, turn;
+    glm::uvec4 slots;
+    glm::uvec2 turn;
+    glm::vec2 wind;
 };
 struct SparkState {
     glm::vec3 place;
@@ -138,15 +148,11 @@ double flame_burns(const FlameLine& flame, uint32_t number, glm::dvec3 place, do
 // of all lamps but in no structure for rays (kLightUnseen). Each piece of it is as bright as the flames there.
 // clock: below 0: as bright as they are on average.
 std::vector<LightTriangle> flame_lamps(const ParticleLines& lines, double clock);
-// Brings the first lamps of the list up to date. light: times their light.
-void flame_lamps_record(const ParticleLines& lines, double clock, float light, VkCommandBuffer cmd, const GpuBuffer& lamps, uint32_t count);
+// Brings the first `count` lamps of the list up to date. on: false: they are dark.
+void flame_lamps_record(const ParticleLines& lines, double clock, bool on, const ParticleSettings& settings, VkCommandBuffer cmd, const GpuBuffer& lamps,
+                        uint32_t count);
 // book-end: flame-lamps
 
-struct ParticleSettings {
-    bool flames = true, sparks = true;
-    float glow = -1;            // of everything that flickers; below 0: as it does by itself
-    uint32_t mistake = 0;       // see particles.slang, sparks.slang, flames.slang
-};
 // All but the addresses. distance: how far away mirrored things are; without an image nothing is seen in water.
 ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSettings& settings, const ViewRays& output, const glm::mat4& view_proj,
                                const ViewRays& drawn, double clock, const MirrorDistance& distance);

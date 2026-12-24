@@ -5,6 +5,8 @@
 // size: which lamps are near a wall is worked out once, for the file as it is.
 #include "alley.h"
 
+#include "base/wind.h"
+
 #include <glm/ext/quaternion_exponential.hpp>
 
 #include <cmath>
@@ -33,7 +35,7 @@ std::vector<Movement> movements = [] {   // the first is the wind
 Rng chance(77);                    // its own, so that a still lane does not depend on it
 
 // How strong the wind is, -1 .. 1.
-float wind(float time) { return 0.50f * std::sin(kOnce * time) + 0.30f * std::sin(2 * kOnce * time + 1.9f) + 0.20f * std::sin(3 * kOnce * time + 4.1f); }
+float wind(float time) { return wind_wave(time); }
 
 // How far something at `at` is turned out of its rest, for any time.
 // book-begin: sways
@@ -41,7 +43,7 @@ std::function<quat(float)> swaying(vec3 at, const Sway& s)
 {
     // Two axes: one carries the lower end where the wind blows, the other across.
     const vec3 down(0, -1, 0), forward = glm::cross(down, glm::normalize(s.blown)), aside = glm::cross(down, forward);
-    const float lag = at.z / 1.5f;   // the wind walks down the lane
+    const float lag = at.z / kGustWalks;   // the wind walks down the lane
     static float swings, start, start_aside;
     if (!s.together) swings = static_cast<float>(s.swings) + std::floor(chance.in(0, 2.99f)), start = chance.in(0, 2 * kPi), start_aside = chance.in(0, 2 * kPi);
     return [=, swings = swings, start = start, start_aside = start_aside](float time) {

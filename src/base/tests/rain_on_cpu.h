@@ -22,11 +22,12 @@ public:
     {
         return rain_data(map_, reinterpret_cast<VkDeviceAddress>(map_.squares.data()), amount, clock, mistake, wet);
     }
-    void draw(CpuGBuffer& gbuffer, CpuImage& picture, const PathScene& scene, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {})
+    void draw(CpuGBuffer& gbuffer, CpuImage& picture, const PathScene& scene, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {},
+              glm::vec2 leans = RainFrame().leans)
     {
         if (!(rain.amount > 0)) return;
         uint32_t turns = 0;
-        RainFrame data = rain_frame(grid_, rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns);
+        RainFrame data = rain_frame(grid_, rain, output, {gbuffer.depth.width, gbuffer.depth.height}, light, scene, lamps, past_, turns, leans);
         data.stored = reinterpret_cast<VkDeviceAddress>(cells_.data());
         data.rows = reinterpret_cast<VkDeviceAddress>(rows_.data());
         data.splashes = reinterpret_cast<VkDeviceAddress>(rows_.data() + size_t{kRainDirections} * kRainRows);

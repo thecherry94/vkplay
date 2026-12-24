@@ -12,8 +12,9 @@ case "${1:-}" in lane | dry | flight | still | court) scene=$1; shift ;; esac
 # DLSS the program takes our own denoiser and says so.
 options=(--set renderer=2 --set upscaler=3 --set quality=1 --size 1920x1080)
 if [ "$scene" = court ]; then
-    options+=(--model assets/models/showcase/showcase.gltf --camera 4.2,1.65,3.75,50,-3
-        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5)
+    options+=(--model assets/models/showcase/showcase_leaves.gltf --camera 4.2,1.65,3.75,50,-3
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+        --set bloom=0.05 --set particles=1)
 else
     folder=assets/models/night_alley
     model=$folder/night_alley_walker.gltf
@@ -23,7 +24,7 @@ else
     [ "$scene" = still ] && model=$folder/night_alley.gltf
     options+=(--model "$model" --environment "$folder/night_sky.hdr"
         --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
-        --set steam=1)
+        --set steam=1 --set particles=1)
     case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
     case "$scene" in
         lane | dry) options+=(--camera 0.1,1.15,4.9,0,-4) ;;

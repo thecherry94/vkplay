@@ -68,6 +68,8 @@ bool parse_line(std::string_view rest, ParticleLines& out)
         out.sparks.push_back({.kind = SparkKind::Fire, .from = at, .radius = v[3], .rate = v[4], .towards = {0, v[5], 0}});
     } else if (kind == "contact" && count == 7 && out.sparks.size() < kMostSparkSources && glm::length(glm::vec3(v[3], v[4], v[5])) <= 20 && within(v[6], 6, 3600)) {
         out.sparks.push_back({.kind = SparkKind::Contact, .from = at, .radius = 0.01f, .towards = {v[3], v[4], v[5]}, .every = v[6]});
+    } else if (kind == "wind" && count == 2 && glm::length(glm::vec2(v[0], v[1])) <= 30) {
+        out.wind = {v[0], v[1]};
     } else if (kind == "water" && count == 1 && out.waters.size() < kMostWaters) {
         out.waters.push_back(v[0]);
     } else {
@@ -195,12 +197,13 @@ std::vector<Flicker> flickers_of(const ParticleLines& lines, ModelData& data)
     return out;
 }
 
-bool flicker_record(std::span<Flicker> flickers, const ParticleLines& lines, double clock, bool on, float glow, VkCommandBuffer cmd, const GpuBuffer& materials)
+bool flicker_record(std::span<Flicker> flickers, const ParticleLines& lines, double clock, bool on, const ParticleSettings& settings, VkCommandBuffer cmd,
+                    const GpuBuffer& materials)
 {
     const VkPipelineStageFlags2 all = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     bool changed = false;
     for (Flicker& f : flickers) {
-        const float level = !on ? 1.0f : glow >= 0 ? glow : glow_level(lines, f.follows, clock);
+        const float level = !on ? 1.0f : settings.glow >= 0 ? settings.glow : glow_level(lines, f.follows, clock);
         f.before = f.level;
         if (level == f.level) continue;
         // The frame before may still be reading.
@@ -270,8 +273,10 @@ std::vector<LightTriangle> flame_lamps(const ParticleLines& lines, double clock)
     return lamps;
 }
 
-void flame_lamps_record(const ParticleLines& lines, double clock, float light, VkCommandBuffer cmd, const GpuBuffer& lamps, uint32_t count)
+void flame_lamps_record(const ParticleLines& lines, double clock, bool on, const ParticleSettings& settings, VkCommandBuffer cmd, const GpuBuffer& lamps,
+                        uint32_t count)
 {
+    const float light = !on || !settings.flames ? 0.0f : settings.glow >= 0 ? settings.glow : 1.0f;
     const std::vector<LightTriangle> now = flame_lamps(lines, std::max(clock, 0.0));
     if (count == 0 || now.size() != count) return;
     const VkPipelineStageFlags2 all = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, transfer = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
@@ -318,7 +323,8 @@ ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSetting
             const ContactTurn turn = contact_turn(clock, s.every);
             f.sources[f.options.y++] = {.from = glm::vec4(s.from, s.radius), .towards = glm::vec4(s.towards, 0),
                                         .slots = {f.options.w, slots_of(s), fire ? kLongestSpark : steps_of(s.every), static_cast<uint32_t>(s.kind)},
-                                        .turn = {turn.fails * kStepsPerSecond, turn.again * kStepsPerSecond, 0, 0}};
+                                        .turn = {turn.fails * kStepsPerSecond, turn.again * kStepsPerSecond},
+                                        .wind = settings.wind ? lines.wind : glm::vec2(0)};
             f.options.w += slots_of(s);
         }
     }

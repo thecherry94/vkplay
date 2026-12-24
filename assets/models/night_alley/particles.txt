@@ -4,3 +4,5 @@
 contact -1.56 2.93 -0.57   0.3 -0.3 0.5  14
 glow contact glow gold
 water 0.0
+# wind x z: metres per second in the hardest gust (src/base/wind.h), switched on with --set wind=1. For rain and steam, too
+wind 0.35 -1.75

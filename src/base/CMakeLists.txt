@@ -79,6 +79,7 @@ add_library(vkplay_base STATIC
     vk_util.cpp
     vertex_pack.cpp
     vma_impl.cpp
+    wind.cpp
 )
 # Includes are written from src/: "base/gpu.h", "scenes/scenes.h".
 target_include_directories(vkplay_base PUBLIC ${CMAKE_SOURCE_DIR}/src)

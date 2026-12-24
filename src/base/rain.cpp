@@ -13,7 +13,7 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && sizeof(RainFrame) == 408);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && sizeof(RainFrame) == 416);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
@@ -69,7 +69,7 @@ RainGrid rain_grid(const RainMap& map)
 
 // book-begin: rain-turns
 RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light, const PathScene& scene,
-                     uint32_t lamps, RainPast& past, uint32_t& turns)
+                     uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans)
 {
     const uint32_t count = grid.cells.x * grid.cells.y * grid.cells.z;
     const AirLit lit = air_lit({.lamps = lamps}, light, scene);
@@ -95,6 +95,7 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
         .lights = scene.lights,
         .rain = rain,
     };
+    out.leans = leans;
     out.lights.candidates = scene.lights.count > 0 ? std::min(lamps, kMaxLightCandidates) : 0;
     past.lit = lit;
     past.next = count > 0 ? (past.next + turns) % count : 0;
@@ -180,12 +181,13 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 
 // book-begin: draw-rain
 void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips)
+                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips,
+                glm::vec2 leans)
 {
     if (!(rain.amount > 0.0f) || rain.parts == 0 || !pass.cells.buffer) return;
     pass.traced = true;
     uint32_t turns = 0;
-    RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns);
+    RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
     data.stored = buffer_address(gpu, pass.cells);
     data.rows = buffer_address(gpu, pass.rows);
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;

@@ -39,6 +39,7 @@ struct RainFrame {
     VkDeviceAddress rows = 0, splashes = 0; // of all directions, one after the other
     VkDeviceAddress drips = 0, drip_sectors = 0;    // DripsNear of this frame
     VkDeviceAddress drip_rows = 0;          // which of them are in each direction
+    glm::vec2 leans = {0.045f, -0.02f};     // with the wind: metres along x and z for each metre of height (rain_leans in wind.h)
 };
 
 // The grid of light over the ground that the map knows: cubes, as small as
@@ -57,7 +58,7 @@ struct RainPast {
 // The next frame, and how many cells have their turn in it: all of them at
 // first, then as many as are due. depth: size of the G-buffer.
 RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light,
-                     const PathScene& scene, uint32_t lamps, RainPast& past, uint32_t& turns);
+                     const PathScene& scene, uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans = RainFrame().leans);
 
 // Rings on puddles after denoiser and upscaler (shaders/rings_after.slang).
 // Must match RingsFrame there.
@@ -109,7 +110,8 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 // In two parts, as the fog. rain_trace finds the light in the air, and which drops are where, beside
 // others (see fog_trace). output: the view at the size of the finished picture, without jitter.
 void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {});
+                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {},
+                glm::vec2 leans = RainFrame().leans);
 // Into `picture`, of that size, in GENERAL and written by compute shaders, before and after.
 void rain_draw(RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture);
 

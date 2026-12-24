@@ -39,6 +39,7 @@
 #include "base/taa.h"
 #include "base/tonemap.h"
 #include "base/upscaler.h"
+#include "base/wind.h"
 #include "base/vk_util.h"
 
 #include <imgui.h>
@@ -214,6 +215,7 @@ private:
     FogSettings fog_now() const;
     void trace_air(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void add_fog(const SceneFrame& frame);
+    void flicker(VkCommandBuffer cmd);
     void find_shadows(const SceneFrame& frame, const ViewRays& view);
     void lay_shadows(const SceneFrame& frame, const GpuImage& picture);
     // Drops need the depth of what is seen; the reference has none.
@@ -344,6 +346,7 @@ private:
     bool streaks_ = true, splashes_ = true, drips_on_ = true, pane_drops_on_ = true;
     std::vector<Plume> plumes_;     // from the file beside the model
     bool particles_on_ = false;
+    bool wind_on_ = false;          // gusts, from the same file
     ParticleSettings particle_settings_;
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
@@ -466,6 +469,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     ParticleLines particles = particles_of_model(file);
     flickers_ = flickers_of(particles, *data_);
     rain_map_ = rain_map_build(data, static_cast<uint32_t>(break_));
+    plumes_find_wind(plumes_, rain_map_);
     loading_.lap("rain map");
     panes_ = model_has_panes(data);
     pane_shapes_ = pane_shapes(data);
@@ -534,8 +538,9 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     loading_.lap("structures");
     // Flames light the scene if they burn from the start.
     const std::vector<LightTriangle> flames = burns() ? flame_lamps(particles_.lines, -1) : std::vector<LightTriangle>();
-    flame_lamps_ = static_cast<uint32_t>(flames.size());
-    moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_, flames));
+    const LightListData lamps = light_list_create(gpu, *data_, lights_, flames);
+    flame_lamps_ = lamps.unseen;
+    moving_lamps(moving_, *data_, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     loading_.lap("lamps");
     if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, share_triangles_, triangles_);
@@ -1037,7 +1042,8 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
 {
     if (!air_shows()) return;
     const auto number = static_cast<uint32_t>(since_cut_);
-    if (steams()) steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam_settings_, fog_now());
+    if (steams()) steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_,
+                              wind_on_ ? plumes_blown(plumes_, particles_.lines.wind, clock_, static_cast<uint32_t>(break_)) : plumes_, steam_settings_, fog_now());
     const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
     if (burns()) {
         particle_settings_.mistake = static_cast<uint32_t>(break_);
@@ -1045,7 +1051,8 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
     }
     if (rains()) {
         rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, whole, light, choose_lights_ ? fog_settings_.lamps : 0,
-                   rain_falling(), drips_on_ ? drips_near(drips_, output.camera_position, whole.ahead) : DripsNear());
+                   rain_falling(), drips_on_ ? drips_near(drips_, output.camera_position, whole.ahead) : DripsNear(),
+                   wind_on_ ? rain_leans(wind_at(particles_.lines.wind, clock_, output.camera_position.z), static_cast<uint32_t>(break_)) : RainFrame().leans);
     }
     fog_trace(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, fog_now());
 }
@@ -1059,6 +1066,16 @@ void ModelScene::add_fog(const SceneFrame& frame)
     steam_draw(steam_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_.light);
 }
 // book-end: fog
+
+// Fire and signs with a loose contact shine as they do at this moment. Before anybody reads a lamp or a material.
+void ModelScene::flicker(VkCommandBuffer cmd)
+{
+    if (flickers_.empty() && flame_lamps_ == 0) return;
+    const bool changed = flicker_record(flickers_, particles_.lines, clock_, burns(), particle_settings_, cmd, model_.materials);
+    if (flame_lamps_ > 0) flame_lamps_record(particles_.lines, clock_, burns(), particle_settings_, cmd, lights_.lights, flame_lamps_);
+    if (changed || (burns() && hold_ < 0.0f)) paths_.used = false;      // no sum of light that changes
+    switched_lamp_ = switched_lamp(flickers_, particles_.lines);
+}
 
 // book-begin: moving-shadows
 // The shadows of moving things are not in the light that denoisers and upscalers
@@ -1150,9 +1167,7 @@ bool ModelScene::draw(const SceneFrame& output)
     if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     if (rains() && pane_drops_on_ && !rained_panes_.empty()) pane_drops_on_ = pane_drops_create(*gpu_, table_.layout, std::exchange(rained_panes_, {}), pane_drops_);
     clock_runs_ = moves() || steams() || rains() || burns();
-    if (flame_lamps_ > 0 && lights_.count > 0) flame_lamps_record(particles_.lines, clock_, !burns() || !particle_settings_.flames ? 0.0f : std::max(particle_settings_.glow, -1.0f) < 0 ? 1.0f : particle_settings_.glow, output.cmd, lights_.lights, flame_lamps_);
-    if (flicker_record(flickers_, particles_.lines, clock_, burns(), particle_settings_.glow, output.cmd, model_.materials)) paths_.used = false;    // no sum of light that changes
-    switched_lamp_ = switched_lamp(flickers_, particles_.lines);
+    flicker(output.cmd);
     if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
         realtime_.in_sum = 0;               // no two frames have the same rings
         if (path_tracing() && !fresh_paths() && !told_about_clock_) {
@@ -1607,6 +1622,7 @@ void ModelScene::fog_ui()
         ImGui::SliderFloat("steam", &steam_settings_.amount, 0.0f, 3.0f, steam_settings_.amount > 0.0f ? "%.2f" : "off", ImGuiSliderFlags_AlwaysClamp);
     }
     if (!particles_.lines.empty()) ImGui::Checkbox("fire and sparks", &particles_on_);
+    if (particles_.lines.wind != glm::vec2(0) && ImGui::Checkbox("wind", &wind_on_)) particle_settings_.wind = wind_on_;
     ImGui::SliderFloat("fog", &fog_settings_.density, 0.0f, 0.2f, fog_settings_.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     if (fog_settings_.density <= 0.0f) return;
     ImGui::SliderFloat("fog height", &fog_settings_.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
@@ -1651,6 +1667,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "pane_drops") pane_drops_on_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "particles") particles_on_ = value != 0.0f;
+    else if (name == "wind") wind_on_ = particle_settings_.wind = value != 0.0f;
     else if (name == "flames") particle_settings_.flames = value != 0.0f;
     else if (name == "glow") particle_settings_.glow = value >= 0.0f ? std::min(value, 10.0f) : -1.0f;
     else if (name == "sparks") particle_settings_.sparks = value != 0.0f;

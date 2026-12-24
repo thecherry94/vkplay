@@ -265,8 +265,8 @@ void check_leaves(ModelData& model)
             if (metres > 3.0f * kStep) problem("leaf {} moves at {:.1f} m/s after {:.2f} s", i, metres / kStep, time);
             if (metres > 1e-4f) {
                 ++now;
-                // Between the other leaves of the vine it may do as it likes.
-                if (at.y < 4.0f && ray_is_blocked(solid, at - way, way / metres, 0, metres) && ++through[i] == 1) {
+                // Between the other leaves of the vine, which hang down to 2.8 m, it may do as it likes.
+                if (at.y < 2.8f && ray_is_blocked(solid, at - way, way / metres, 0, metres) && ++through[i] == 1) {
                     problem("leaf {} falls through something at {:.2f} {:.2f} {:.2f}", i, at.x, at.y, at.z);
                 }
             } else if (at.y < 4.0f && !ray_is_blocked(solid, at + vec3(0, 0.03f, 0), {0, -1, 0}, 0, 0.09f) && ++astray[i] == 1) {

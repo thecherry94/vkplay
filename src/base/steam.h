@@ -20,6 +20,7 @@ struct Plume {
     float density = 5.0f;       // share of light lost per metre in the middle of the lower end
     float speed = 0.5f;         // metres per second upwards
     glm::vec2 lean = {};        // how far the wind has carried it at the top: metres along x and z
+    bool outside = false;       // gusts get to it (wind.h)
 };
 constexpr uint32_t kMaxPlumes = 8;          // MAX_PLUMES in steam.slang
 constexpr uint32_t kSteamCells = 256;       // CELLS_PER_PLUME

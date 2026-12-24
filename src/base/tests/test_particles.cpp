@@ -3,6 +3,7 @@
 // second time, in double precision, and added up in small steps; the shader takes 24. Every
 // deliberate mistake must be noticed by the test it is listed with.
 #include "base/particles.h"
+#include "base/wind.h"
 #include "base/tests/cpu_shader.h"
 
 #include <glm/glm.hpp>
@@ -45,16 +46,16 @@ void files()
     ParticleLines lines;
     uint32_t line = 0;
     expect(parse_particles("# nothing but words\n\nflames 1 2 3  0.5 0.1 0.4 0.05  # a ring\nsparks 0 1 0, 0.2 12 2.5\r\ncontact 0 3 0 0.1 -0.3 0 14\n"
-                           "glow fire old embers  # in the hearth\nglow contact tube\nwater -0.25\n", lines, line) && line == 0,
+                           "glow fire old embers  # in the hearth\nglow contact tube\nwater -0.25\nwind 0.5 -2\n", lines, line) && line == 0,
            "a file with one line of each kind is understood");
     expect(lines.flames.size() == 1 && lines.flames[0].middle == vec3(1, 2, 3) && lines.flames[0].lean == 0.05f && lines.sparks.size() == 2 &&
                lines.sparks[0].towards.y == 2.5f && lines.sparks[1].kind == SparkKind::Contact && lines.sparks[1].every == 14 && lines.glows.size() == 2 &&
-               lines.glows[0].material == "old embers" && lines.waters.size() == 1 && lines.waters[0] == -0.25f,
+               lines.glows[0].material == "old embers" && lines.waters.size() == 1 && lines.waters[0] == -0.25f && lines.wind == glm::vec2(0.5f, -2.0f),
            "and every number is where it belongs");
     const std::pair<const char*, const char*> wrong[] = {
         {"flames 1 2 3 0.5 0.1 0.4\n", "a number is missing"}, {"flames 1 2 3 0.5 0.1 0.4 0 7\n", "one too many"}, {"flames 1 2 3 0.5 0 0.4 0\n", "a fire without a width"},
         {"flames 1 2 nan 0.5 0.1 0.4 0\n", "no number"}, {"flames 1 2 3x 0.5 0.1 0.4 0\n", "a letter behind a number"}, {"fire 1 2 3 0.5 0.1 0.4 0\n", "an unknown word"},
-        {"sparks 0 0 0 0.1 1e9 2\n", "far too many sparks"}, {"contact 0 0 0 0 0 0 1\n", "a contact that never rests"}, {"glow fire \n", "nobody glows"}, {"glow sun x\n", "follows nobody"},
+        {"sparks 0 0 0 0.1 1e9 2\n", "far too many sparks"}, {"contact 0 0 0 0 0 0 1\n", "a contact that never rests"}, {"glow fire \n", "nobody glows"}, {"glow sun x\n", "follows nobody"}, {"wind 40 0\n", "a hurricane"},
         {"flames 0 0 0 1 1 1 0\nflames 0 0 0 1 1 1 0\nflames 0 0 0 1 1 1 0\nflames 0 0 0 1 1 1 0\nflames 0 0 0 1 1 1 0\n", "a fifth fire"},
         {"sparks 0 0 0 1 200 1\nsparks 0 0 0 1 200 1\nsparks 0 0 0 1 200 1\n", "more sparks than there are numbers for"},
     };
@@ -288,6 +289,51 @@ void sparks()
     expect(gone > 0 && first >= gone - 1 && first <= gone + 5, text("the light goes at step %d, the first spark flies at step %d", gone, first));
 }
 
+// ---- Wind ------------------------------------------------------------------------------
+
+void wind()
+{
+    const glm::vec2 strongest = {0.5f, -2.0f};
+    double calm = 0, most = 0, off = 0;
+    for (int i = 0; i < 2400; ++i) {
+        const double t = i / 100.0;
+        const float now = glm::length(wind_at(strongest, t, 0));
+        calm += now < 0.01f ? 1 / 2400.0 : 0;
+        most = std::max(most, double(now));
+        off = std::max({off, double(glm::length(wind_at(strongest, t, 0) - wind_at(strongest, t + 1, -kGustWalks))), double(glm::length(wind_at(strongest, t, 3) - wind_at(strongest, t + 2400, 3)))});
+    }
+    expect(calm > 0.5 && calm < 0.9 && std::abs(most - glm::length(strongest)) < 0.01, text("it is calm for %.0f %% of the time, and the hardest gust is as hard as wanted (%.2f m/s)", 100 * calm, most));
+    expect(off < 1e-4, "a gust walks down the lane, and comes again after 24 seconds");
+
+    // Sparks from the contact's second turn, 0.6 s after it has failed, in the gust and without.
+    const auto middle = [&](bool blows) {
+        ParticleLines lines = one_contact();
+        lines.wind = strongest;
+        Flight f{lines};
+        f.settings.wind = blows;
+        f.follow(contact_turn(17, 14).begins + contact_turn(17, 14).fails + 0.6);
+        dvec3 sum(0);
+        int count = 0;
+        for (uint32_t k = 0; k < f.count(); ++k) {
+            if (f.states[k].turn == kNobody) continue;
+            sum += dvec3(f.states[k].place);
+            ++count;
+        }
+        return sum / double(std::max(count, 1));
+    };
+    const dvec3 carried = middle(true) - middle(false);
+    expect(carried.z < -0.1 && carried.x > 0.02, text("a gust carries sparks %.0f cm with it", 100 * glm::length(carried)));
+
+    // One plume in the open and one below a roof.
+    RainMap map = {.corner = {-5, -5}, .per_metre = 1, .size = {10, 10}, .squares = std::vector<RainSquare>(100, RainSquare{0})};
+    for (size_t i = 0; i < 100; ++i) map.squares[i].height = i % 10 >= 5 ? 3.0f : 0.0f;
+    std::vector<Plume> plumes = {{.base = {-2.5f, 0, 0}, .height = 2, .lean = {0.1f, 0}}, {.base = {2.5f, 0, 0}, .height = 2, .lean = {0.1f, 0}}};
+    plumes_find_wind(plumes, map);
+    const std::vector<Plume> blown = plumes_blown(plumes, strongest, 18), all = plumes_blown(plumes, strongest, 18, 428);
+    expect(blown[0].lean.y < -0.5f && blown[1].lean == plumes[1].lean, text("steam in the open is blown %.1f m aside, below a roof it is not", glm::length(blown[0].lean - plumes[0].lean)));
+    expect(all[1].lean != plumes[1].lean, "428, it blows indoors as well: noticed");
+}
+
 // ---- Flames ---------------------------------------------------------------------------
 
 double corner(int64_t x, int64_t y, int64_t z)
@@ -468,6 +514,7 @@ int main()
     files();
     levels();
     sparks();
+    wind();
     flames();
     std::printf(g_failures == 0 ? "fire and sparks are right\n" : "%d WRONG\n", g_failures);
     return g_failures == 0 ? 0 : 1;

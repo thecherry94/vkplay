@@ -939,6 +939,8 @@ glm::quat turned(const Fall& f, float t)
 void falling_leaves()
 {
     g_file.next_file("_leaves");
+    g_file.material({.name = "leaf yellow", .color = {0.62f, 0.37f, 0.045f}, .roughness = 0.55f, .both_sides = true});
+    g_file.material({.name = "leaf half yellow", .color = {0.42f, 0.40f, 0.050f}, .roughness = 0.50f, .both_sides = true});
     Rng dice(501);
     constexpr float kLoop = 48, kLies = 26, kEvery = 1.0f / 8;
     constexpr int kLeaves = 15;
@@ -952,7 +954,12 @@ void falling_leaves()
     };
     for (int i = 0; i < kLeaves; ++i) {
         const float size = dice.in(0.085f, 0.115f);
-        const int mesh = g_file.mesh("fallen leaf", {{"leaf", moved(leaf(size, size, 0.55f, 0.16f, {0.5f, 0}, {1.0f, 0.5f}, 2, 3), at(0, 0.10f * size, -0.45f * size))}});
+        const float curled = dice.in(0.5f, 1.4f);
+        const MeshData yellowed = finish(sheet(6, 8, [&](float u, float v) {
+            const float x = (u - 0.5f) * 2, wide = 0.29f * std::sin(kPi * std::pow(0.02f + 0.96f * v, 0.72f));
+            return size * vec3(-x * wide, 0.09f * std::abs(x) - curled * 0.30f * (v - 0.4f) * (v - 0.4f), v - 0.5f);
+        }, [](float u, float v) { return vec2(u, v); }), 80);
+        const int mesh = g_file.mesh("fallen leaf", {{i % 4 == 1 ? "leaf half yellow" : "leaf yellow", yellowed}});
         const Fall f = {ways[i].first, ways[i].second, dice.in(0.16f, 0.30f), dice.in(0.42f, 0.62f), dice.in(0, 2 * kPi), dice.in(0, 2 * kPi), dice.in(4.6f, 6.2f)};
         const float loose = kLoop * (static_cast<float>(i) + dice.in(0, 0.7f)) / kLeaves;      // on the film's clock
         const float phase0 = std::fmod(kLoop - loose, kLoop);                                   // how long that was ago when the film starts
@@ -960,7 +967,7 @@ void falling_leaves()
         std::vector<std::pair<float, float>> keys;                                              // time in the film, and that
         const auto key = [&](float phase, bool after_jump = false) {
             const float time = std::fmod(phase - phase0 + kLoop, kLoop);
-            keys.push_back({time + (after_jump ? 0.002f : 0.0f), after_jump ? -1.0f : phase});
+            keys.push_back({time + (after_jump ? 0.0002f : 0.0f), after_jump ? -1.0f : phase});
         };
         for (int k = 0; static_cast<float>(k) * kEvery <= f.lasts + kEvery; ++k) key(static_cast<float>(k) * kEvery);
         key(f.lasts + kLies);
@@ -969,7 +976,7 @@ void falling_leaves()
         keys.push_back({0.0f, first});
         keys.push_back({kLoop, first});
         std::sort(keys.begin(), keys.end());
-        keys.erase(std::unique(keys.begin(), keys.end(), [](auto a, auto b) { return b.first - a.first < 0.001f; }), keys.end());
+        keys.erase(std::unique(keys.begin(), keys.end(), [](auto a, auto b) { return b.first - a.first < 0.0001f; }), keys.end());
         if (keys.back().first < kLoop) keys.back().first = kLoop;
 
         const auto place = [&](float phase) { return phase < 0 ? f.from : fallen(f, phase); };

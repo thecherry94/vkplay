@@ -176,7 +176,7 @@ int with_person(const std::filesystem::path& from, const std::filesystem::path& 
     if (!alley::person_walks(from, out / "textures", options)) return 1;
     if (options.only_walk) return 0;
     // What lies beside the lane's file is looked for beside this one as well.
-    for (const char* name : {"poses.txt", "flight.txt", "steam.txt"}) fs::copy_file(lane / name, out / name, fs::copy_options::overwrite_existing, error);
+    for (const char* name : {"poses.txt", "flight.txt", "steam.txt", "particles.txt"}) fs::copy_file(lane / name, out / name, fs::copy_options::overwrite_existing, error);
     return alley::file.write_last(out, shared, "night_alley", "make_night_alley") ? 0 : 1;
 }
 

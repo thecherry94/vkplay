@@ -24,8 +24,9 @@ public struct SparkSource {
     public float4 from;         // the middle of the place they come from, w: its radius
     public float4 towards;      // metres per second. From a fire: upwards in y, the speed of the hot air
     public uint4 slots;         // x: its first spark, y: how many, z: steps after which each is born again, w: SparkKind
-    public uint4 turn;          // of a loose contact: x: the step of its turn in which it fails,
+    public uint2 turn;          // of a loose contact: x: the step of its turn in which it fails,
                                 // y: that in which it does so once more
+    public float2 wind;         // metres per second along x and z in the hardest gust
 };
 // Must match SparkState. What is kept of each.
 public struct Spark {
@@ -125,15 +126,24 @@ public float3 swirl(float3 p, float seconds)
 }
 // book-end: swirl
 
+// The gusts of base/wind.h.
+float2 wind_at(float2 strongest, float seconds, float z)
+{
+    const float t = 2 * 3.14159265 / 24 * (seconds + z / 1.5);
+    return strongest * smoothstep(0.1, 0.7, -(0.5 * sin(t) + 0.3 * sin(2 * t + 1.9) + 0.2 * sin(3 * t + 4.1)));
+}
+
 // What the air does at a place.
 public float3 air_at(SparkSource source, float3 p, float seconds)
 {
-    if (source.slots.w != kThrownByFire) return 0.35 * swirl(p, seconds);
+    const float2 gust = wind_at(source.wind, seconds, p.z);
+    const float3 wind = float3(gust.x, 0, gust.y);
+    if (source.slots.w != kThrownByFire) return wind + 0.35 * swirl(p, seconds);
     // Hot air rises over a fire in a column that gets wider and slower.
     const float3 d = p - source.from.xyz;
     const float high = max(d.y, 0), wide = source.from.w + 0.08 + 0.2 * high;
     const float inside = exp(-dot(d.xz, d.xz) / (wide * wide));
-    return float3(0, source.towards.y * inside * exp(-high / 3.5), 0) + 0.45 * swirl(p, seconds);
+    return wind + float3(0, source.towards.y * inside * exp(-high / 3.5), 0) + 0.45 * swirl(p, seconds);
 }
 
 // book-begin: spark-step
