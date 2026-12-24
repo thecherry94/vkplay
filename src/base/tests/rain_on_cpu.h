@@ -35,14 +35,13 @@ public:
         data.drip_sectors = reinterpret_cast<VkDeviceAddress>(drips.sectors.data());
         if (drips.drips.empty()) data.rain.parts &= ~kDrips;
         if (data.options.x == 0) std::fill(cells_.begin(), cells_.end(), glm::vec4(0));
-        const RainFrame* push = &data;
         struct {
-            const void* push;
+            const void* frame;
             CpuImage *depth, *picture;
             void* tlas;
             CpuGBufferImages gbuffer;
             const void* world;
-        } globals = {&push, &gbuffer.depth, &picture, nullptr, CpuGBufferImages(gbuffer), world_};
+        } globals = {&data, &gbuffer.depth, &picture, nullptr, CpuGBufferImages(gbuffer), world_};
         CpuGroups cells = {{0, 0, 0}, {(turns + 63) / 64, 1, 1}};
         cs_rain_light(&cells, nullptr, &globals);
         CpuGroups directions = {{0, 0, 0}, {kRainDirections / 64, 1, 1}};

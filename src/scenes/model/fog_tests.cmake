@@ -38,6 +38,26 @@ foreach(light room panel)
     set_tests_properties(fog_gpu_${light}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fog_gpu_${light};fog_cpu_${light}")
 endforeach()
 
+# Rays from groups of 32 threads find the same fog as from groups of 64, bit for
+# bit. 340: half as large, but not twice as many.
+foreach(case 64:0:0 32:1:0 break_340:1:340)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 small)
+    list(GET case 2 mistake)
+    vkplay_run_test(fog_gpu_groups_${name} CODE 0 ARGS --model ${fog_room} --camera ${realtime_room_pose} --validate --set renderer=2 --size 320x186 --frames 2
+        ${fog_light_panel} ${fog_on} --set fast_groups=${small} --set break=${mistake} --screenshot ${TEST_OUT}/fog_gpu_groups_${name}.pfm)
+    set_tests_properties(fog_gpu_groups_${name} PROPERTIES FIXTURES_SETUP fog_gpu_groups)
+endforeach()
+foreach(case 32:agree break_340:is_caught)
+    string(REPLACE ":" ";" case ${case})
+    list(GET case 0 name)
+    list(GET case 1 end)
+    add_test(NAME fog_gpu_groups_${name}_${end} COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fog_gpu_groups_64.pfm ${TEST_OUT}/fog_gpu_groups_${name}.pfm)
+    set_tests_properties(fog_gpu_groups_${name}_${end} PROPERTIES FIXTURES_REQUIRED fog_gpu_groups)
+endforeach()
+set_tests_properties(fog_gpu_groups_break_340_is_caught PROPERTIES WILL_FAIL ON)
+
 set(fog_scene --scene model --validate --size 641x359)
 # Switched on and off again it leaves no trace.
 vkplay_run_test(fog_gpu_never CODE 0 ARGS ${fog_scene} --camera ${MODEL_POSE} --frames 8 --screenshot ${TEST_OUT}/fog_gpu_never.png)

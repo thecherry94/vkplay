@@ -351,6 +351,8 @@ of the pixels in the court differ, nearly all by 1 in 255, three in a thousand b
 
 {{code: src/scenes/model/realtime_tests.cmake#one-lamp}}
 
+The same was then done for everything [around the paths](19-the-rest-of-the-frame.md).
+
 **So that it stays.** No picture shows when a shader remembers too much, and the next idea will add a few numbers. So a test counts, without a graphics card, and
 fails above 540 bytes for the paths (496 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
 The tests are `remembered_*`. The counting itself is tested on shaders so small that one can count by hand (`live_values`, mistakes 282 to 284).

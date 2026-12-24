@@ -60,6 +60,11 @@ card needed. Good for finding the place and for comparing two versions; what the
 The number is the sum of the features, as in the log. In the Linux container slangc is `build/linux-release/_deps/slang-src/bin/slangc`. Test: `live_values`
 (mistakes 282 to 284), on `live_test.slang`, which is small enough to count by hand.
 
+`passes.py` says where the time of a frame goes, pass by pass, for two or more builds or settings that take turns. Its views are the
+scenes as `show.sh` shows them, among them the whole walk through the lane. Use it to judge a change that should save time:
+
+    python tools/measure/passes.py before=<folder of the old build> now=build/release --view walk court --quality 1 3
+
 `wet.py` in this folder asks the same of wet surfaces and splashes, and compares with the reference, since drops sparkle in every film alike.
 Its options are at its top.
 `glass.py` does the same for thin glass: soundness from harmless to demanding, stills, and the lane with panes beside the lane without.

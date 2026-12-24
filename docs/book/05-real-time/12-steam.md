@@ -105,7 +105,7 @@ takes 3000 steps:
 | the camera inside the steam of the manhole | 0.11 | 1.15 | 15.72 |
 
 In the first version, inside a plume took 1.96 ms, and the light 0.34: the same rays, but for a quarter
-of the threads.
+of the threads. It is still a pass with far too few of them, and now runs [beside others](19-the-rest-of-the-frame.md).
 
 **Mistakes made on purpose**, each caught:
 

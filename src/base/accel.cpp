@@ -388,12 +388,12 @@ VkAccelerationStructureGeometryKHR list_geometry(VkDeviceAddress list)
     };
 }
 
-VkAccelerationStructureBuildGeometryInfoKHR top_build_info(const VkAccelerationStructureGeometryKHR& geometry)
+VkAccelerationStructureBuildGeometryInfoKHR top_build_info(const VkAccelerationStructureGeometryKHR& geometry, bool moves = false)
 {
     return {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR,
         .type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
-        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
+        .flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR | (moves ? VkFlags(VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) : 0u),
         .mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
         .geometryCount = 1,
         .pGeometries = &geometry,
@@ -408,9 +408,10 @@ bool Builder::make_turns()
     const uint32_t count = static_cast<uint32_t>(plan.instances.size());
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
     const VkAccelerationStructureGeometryKHR no_list = list_geometry(0);          // the size depends on the count alone
-    const VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(no_list);
+    const VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(no_list, true);
     VkAccelerationStructureBuildSizesInfoKHR size = {.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
     vkGetAccelerationStructureBuildSizesKHR(gpu.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, &count, &size);
+    const VkDeviceSize scratch = std::max<VkDeviceSize>({size.buildScratchSize, size.updateScratchSize, 1});
     std::vector<AccelRebuild> checks;
     for (AccelTurn& turn : out.turns) {
         std::vector<VkAccelerationStructureKHR> created;
@@ -419,7 +420,7 @@ bool Builder::make_turns()
         if (!created.empty()) turn.tlas = created[0];
         const VkDeviceSize bytes = plan.instances.size() * sizeof(plan.instances[0]);
         if (!made ||
-            !create_aligned(gpu, std::max<VkDeviceSize>(size.buildScratchSize, 1), alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) ||
+            !create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) ||
             !create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
                             true, turn.list) ||
             !buffer_write(gpu, turn.list, plan.instances.data(), bytes)) {
@@ -429,7 +430,7 @@ bool Builder::make_turns()
             .list = {buffer_address(gpu, turn.list), turn.list.size},
             .scratch = {buffer_address(gpu, turn.scratch), turn.scratch.size},
             .structure = {structure_address(gpu, turn.tlas), size.accelerationStructureSize},
-            .scratch_needed = size.buildScratchSize,
+            .scratch_needed = scratch,
             .structure_needed = size.accelerationStructureSize,
             .count = plan.instances.size(),
         });
@@ -570,7 +571,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
 
 // book-begin: accel-move
 VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
-                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown)
+                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every)
 {
     AccelTurn& turn = accel.turns[slot];
     const std::vector<AccelPlaced> moving = accel_place_moving(accel.moving, worlds, shown);
@@ -579,8 +580,15 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
     if (!buffer_write(gpu, turn.list, moving.data(), moving.size() * sizeof(AccelPlaced), still)) return VK_NULL_HANDLE;
 
     const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, turn.list));
-    VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry);
+    VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
     info.dstAccelerationStructure = turn.tlas;
+    const bool refit = accel_may_refit(moving, turn.placed, turn.age, every);
+    if (refit) {                                // in place, as in accel_bend
+        info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+        info.srcAccelerationStructure = turn.tlas;
+    }
+    turn.age = refit ? turn.age + 1 : 0;
+    turn.placed = moving;
     info.scratchData.deviceAddress = buffer_address(gpu, turn.scratch);
     const VkAccelerationStructureBuildRangeInfoKHR range = {.primitiveCount = accel.objects};
     const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;

@@ -10,10 +10,12 @@
 
 #include <vector>
 
-// A top level that is built anew whenever its turn comes, and all that needs.
+// A top level that is refitted or built anew whenever its turn comes, and all that needs.
 struct AccelTurn {
     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
     GpuBuffer memory, list, scratch;                        // `list`: every object, written by the CPU
+    std::vector<AccelPlaced> placed;                        // those that move, as they were at its last turn
+    uint32_t age = kNeverBuilt;                             // refits since it was built
 };
 
 // book-begin: accel-bent
@@ -52,10 +54,10 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits);
 
 // For scenes in which something moves, in every frame before the first ray:
-// records the build of this slot's top level, with the moving objects at these
-// places. Returns it, ready for compute shaders that come later in `cmd`; or
+// records the build or the refit of this slot's top level, with the moving objects
+// at these places. `every`: refits between two builds, 0 = never again. Returns it, ready for compute shaders that come later in `cmd`; or
 // nothing, and the reason in the log, if that would not be safe: then no ray
 // may be traced in this frame. The slot's last frame must have finished.
 VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t slot,
-                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown);
+                                      std::span<const glm::mat4> worlds, std::span<const uint8_t> shown, uint32_t every = kRefits);
 void accel_destroy(Gpu& gpu, SceneAccel& accel);

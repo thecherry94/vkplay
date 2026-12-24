@@ -584,7 +584,10 @@ void check_moving(Gpu& gpu, const ModelData& data)
     MovingScene scene = moving_scene(own, loaded.model.moving, loaded.model.draws);
     CHECK(loaded.accel.tlas == VK_NULL_HANDLE && !scene.objects.empty() && moving_create(gpu, scene, loaded.model, buffers));
     // 1 s: the flipper has no width; from then on it is its own mirror image.
-    const double moments[] = {0, 0.37, 1, 1.7, 2.9, 2.9, 3.5};
+    // The slots take turns. Built anew are both at first, the one that sees the
+    // flipper go and come, and the other after two refits.
+    const double moments[] = {0, 0.37, 1, 1.7, 2.9, 2.9, 3.5, 3.9};
+    const uint32_t ages[] = {0, 0, 0, 1, 0, 2, 1, 0};
     uint32_t frame = 0;
     size_t hidden = 0, mirrored = 0;
     for (const double time : moments) {
@@ -592,9 +595,10 @@ void check_moving(Gpu& gpu, const ModelData& data)
         moving_step(scene, time, false);
         const uint32_t slot = frame++ % kFramesInFlight;
         const bool ran = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-            loaded.tlas = accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown);
+            loaded.tlas = accel_move(gpu, loaded.accel, cmd, slot, scene.worlds, scene.shown, 2);
             if (loaded.tlas && !moving_upload(gpu, buffers, cmd, slot, scene, loaded.model, {})) loaded.tlas = VK_NULL_HANDLE;
         });
+        CHECK(loaded.accel.turns[slot].age == ages[frame - 1]);
         if (!ran || !loaded.tlas) {
             std::printf("FAIL moving scene: cannot move things to %.2f s\n", time);
             ++g_failures;

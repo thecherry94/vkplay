@@ -621,6 +621,7 @@ int app_run(const Options& options, Scene& scene)
     const GpuDesc desc = {
         .validate = options.validate || kDebugBuild,
         .validate_required = options.validate,
+        .validate_shaders = options.validate_shaders,
         .present = !headless,
         .selector = options.gpu,
         .shader_stats = options.shader_stats,

@@ -36,6 +36,7 @@ struct Gpu {
 struct GpuDesc {
     bool validate = false;            // enable the validation layers if present
     bool validate_required = false;   // fail instead of warn when they are missing
+    bool validate_shaders = false;    // synchronisation validation also looks at what shaders read and write
     bool present = true;              // false = never shows anything: no window system needed
     std::string selector;             // empty = auto; all digits = index; else part of the name
     bool shader_stats = false;        // log what the driver tells about each compute shader, if it does
@@ -66,6 +67,11 @@ uint32_t validation_error_count();
 // cause nor repair that, so it is logged but not counted as an error. As soon
 // as one image of ours is involved, it counts.
 bool validation_is_vendors_own(std::string_view origin, std::string_view id, std::string_view text);
+
+// Whether a message says no more than that two dispatches write the same image or buffer without a
+// barrier between them. The layer cannot know which pixels each of them writes. Ours write different
+// ones, and do not wait for each other on purpose. Only asked for with validate_shaders.
+bool validation_is_side_by_side(std::string_view id, std::string_view text);
 
 // While one of these exists, validation messages from this thread also name
 // `what`: for libraries that make Vulkan calls of their own on our device.

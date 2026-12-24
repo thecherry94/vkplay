@@ -63,6 +63,8 @@ ParseResult parse_options(std::span<const char* const> args)
             o.help = true;
         } else if (arg == "--validate") {
             o.validate = true;
+        } else if (arg == "--validate-shaders") {
+            o.validate = o.validate_shaders = true;
         } else if (arg == "--shader-stats") {
             o.shader_stats = true;
         } else if (arg == "--selftest") {
@@ -256,6 +258,8 @@ const char* usage_text()
            "  --gpu <index|name>   pick a GPU by index or by part of its name\n"
            "  --list-gpus          list the GPUs and which one would be used, then exit\n"
            "  --validate           enable the Vulkan validation layers (always on in Debug builds)\n"
+           "  --validate-shaders   the same, and look for missing barriers between what shaders\n"
+           "                       write and what others read of it\n"
            "  --shader-stats       log what the driver tells about each compute shader: registers, size\n"
            "  --inject-error <validation|sync|many|memory>\n"
            "                       testing: commit a deliberate Vulkan usage error, once or many\n"

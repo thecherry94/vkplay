@@ -335,13 +335,17 @@ if(Python3_Interpreter_FOUND)
     # 3080 has registers for about 510 bytes a thread. Above 590 of ours it put so
     # much aside that the lane lost a sixth of its speed, and no picture shows that.
     # 32238: a lamp is weighed against none; then it was too much.
-    foreach(case "cs_paths_small 97774 540" "cs_mirrors_small 97774 580" "cs_panes_small 97774 590" "cs_paths_small 32238 540")
+    # The rays in the air have registers enough since their frame comes from a
+    # uniform buffer; behind an address the fog needed 332 bytes, the others 420 and 376.
+    foreach(case "realtime_paths cs_paths_small 97774 540" "realtime_paths cs_mirrors_small 97774 580" "realtime_paths cs_panes_small 97774 590"
+            "realtime_paths cs_paths_small 32238 540" "fog cs_scatter_small 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 360")
         string(REPLACE " " ";" case ${case})
-        list(GET case 0 entry)
-        list(GET case 1 features)
-        list(GET case 2 most)
+        list(GET case 0 file)
+        list(GET case 1 entry)
+        list(GET case 2 features)
+        list(GET case 3 most)
         add_test(NAME remembered_${entry}_${features} COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_SOURCE_DIR}/tools/measure/live.py
-            ${CMAKE_BINARY_DIR}/shaders/realtime_paths.spv ${entry} ${features} --at-most ${most})
+            ${CMAKE_BINARY_DIR}/shaders/${file}.spv ${entry} ${features} --at-most ${most})
     endforeach()
     set_tests_properties(remembered_cs_paths_small_32238 PROPERTIES PASS_REGULAR_EXPRESSION "TOO MUCH")
     # What an eye sees of a film, on films with known answers. The film tools

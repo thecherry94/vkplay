@@ -24,15 +24,14 @@ public:
         if (!fog_light) air.density = 0;
         SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !fresh_ && frame > 0 ? &past_ : nullptr, clock);
         data.cells = reinterpret_cast<VkDeviceAddress>(cells_.data());
-        const SteamFrame* push = &data;
         struct {
-            const void* push;
+            const void* frame;
             CpuImage *depth, *hdr;
             void* tlas;
             CpuImage* fog_light;
             CpuGBufferImages gbuffer;
             const void* world;
-        } globals = {&push, &gbuffer.depth, &hdr, nullptr, fog_light ? fog_light : &hdr, CpuGBufferImages(gbuffer), world_};
+        } globals = {&data, &gbuffer.depth, &hdr, nullptr, fog_light ? fog_light : &hdr, CpuGBufferImages(gbuffer), world_};
         CpuGroups shares = {{0, 0, 0}, {data.options.z * kSteamCells * kSteamShares / 64, 1, 1}}, cells = {{0, 0, 0}, {data.options.z * kSteamCells / 64, 1, 1}};
         cs_steam_light(&shares, nullptr, &globals);
         cs_steam_remember(&cells, nullptr, &globals);

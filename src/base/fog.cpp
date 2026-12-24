@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace {
 
@@ -15,14 +16,12 @@ static_assert(offsetof(FogFrame, environment) % 16 == 8);
 
 // Must match Push in shaders/fog.slang.
 struct Push {
-    VkDeviceAddress frame;
     uint32_t first_row, row_count;
     int32_t spacing;
-    uint32_t unused;
 };
 
 // Bindings as in shaders/fog.slang.
-constexpr uint32_t kWorld = 6, kFound = 7, kPastFound = 8, kPastMean = 9, kFrom = 10, kTo = 11;
+constexpr uint32_t kWorld = 6, kFound = 7, kPastFound = 8, kPastMean = 9, kFrom = 10, kTo = 11, kFrame = 12;
 
 template <typename Use>
 void for_each_image(Fog& fog, Use use)
@@ -116,14 +115,16 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out)
             .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
         });
     }
+    bindings.push_back(pass_frame_binding(kFrame));
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
         !pass_layout_create(gpu, textures, out.set_layout, sizeof(Push), out.layout)) {
         return false;
     }
     for (GpuBuffer& frame : out.frames) {
-        if (!buffer_create(gpu, sizeof(FogFrame), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, frame)) return false;
+        if (!buffer_create(gpu, sizeof(FogFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
     return compute_pipeline_create(gpu, "fog.spv", "cs_scatter", out.layout, out.scatter) &&
+           compute_pipeline_create(gpu, "fog.spv", "cs_scatter_small", out.layout, out.scatter_small) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_remember", out.layout, out.remember) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_blur", out.layout, out.blur) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_apply", out.layout, out.apply);
@@ -146,7 +147,7 @@ void fog_destroy(Gpu& gpu, Fog& fog)
 {
     for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
     for (GpuBuffer& frame : fog.frames) buffer_destroy(gpu, frame);
-    for (VkPipeline pipeline : {fog.scatter, fog.remember, fog.blur, fog.apply}) {
+    for (VkPipeline pipeline : {fog.scatter, fog.scatter_small, fog.remember, fog.blur, fog.apply}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (fog.layout) vkDestroyPipelineLayout(gpu.device, fog.layout, nullptr);
@@ -154,23 +155,38 @@ void fog_destroy(Gpu& gpu, Fog& fog)
     fog = {};
 }
 
-// book-begin: draw
-void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-              const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings)
+// book-begin: trace
+namespace {
+
+// One pass over a picture, or over bands of it. Images bound for an earlier pass stay bound.
+void fog_pass(const Fog& fog, VkCommandBuffer cmd, VkPipeline pipeline, VkExtent2D extent, std::span<const PathBand> bands, int32_t spacing,
+              std::initializer_list<PassImage> images, uint32_t group_rows = 8)
 {
-    const VkExtent2D size = fog.mean[0].extent;
+    pass_images_push(cmd, fog.layout, images);
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    for (const PathBand& band : bands) {
+        const Push push = {band.first_row, band.row_count, spacing};
+        vkCmdPushConstants(cmd, fog.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+        vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + group_rows - 1) / group_rows, 1);
+    }
+}
+
+}   // namespace
+
+void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+               const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings)
+{
     const FogSettings s = fog_settings_checked(settings);
     fog.light = nullptr;
     if (!fog.mean[0].image || s.density == 0.0f) return;
-    const uint32_t past = fog.newest, now = 1 - fog.newest;
     const bool remembers = !fog.fresh && (frame > 0 || s.mistake == kBreakFogIgnoresCut);
     const FogFrame data = fog_frame(s, view, remembers ? &fog.past : nullptr, light, scene, frame);
     buffer_write(gpu, fog.frames[slot], &data, sizeof(data));
-
     if (fog.fresh) for_each_image(fog, [&](const GpuImage& image) { image_to_general(cmd, image); });
-    // The previous frame's passes must be done with the images written now,
-    // and whoever has lit the picture with that.
-    compute_barrier(cmd);
+    fog.newest = 1 - fog.newest;
+    fog.fresh = false;
+    fog.traced = true;
+    fog.past = {view, air_lit(s, light, scene)};
 
     const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
@@ -186,41 +202,42 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fog.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, fog.layout, 1, gbuffer, hdr, {&world, 1});
-
-    // One pass over a picture. Images bound for an earlier pass stay bound.
-    const auto pass = [&](VkPipeline pipeline, VkExtent2D extent, std::span<const PathBand> bands, int32_t spacing, std::initializer_list<PassImage> images) {
-        pass_images_push(cmd, fog.layout, images);
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-        for (const PathBand& band : bands) {
-            const Push push = {buffer_address(gpu, fog.frames[slot]), band.first_row, band.row_count, spacing, 0};
-            vkCmdPushConstants(cmd, fog.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
-        }
-        compute_barrier(cmd);
-    };
-    const PathBand everything[] = {{0, size.height, 0}}, picture[] = {{0, hdr.extent.height, 0}};
-
-    uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
-    pass(fog.scatter, size, fog_bands(size, data.lights.candidates > 0), 0, {{kTo, &fog.found[now], true}});
+    pass_frame_push(cmd, fog.layout, kFrame, fog.frames[slot], sizeof(FogFrame));
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
+    // Groups of 8 x 4 pixels instead of 8 x 8 are twice as many.
+    const VkExtent2D size = fog.mean[0].extent;
+    fog_pass(fog, cmd, s.small_groups ? fog.scatter_small : fog.scatter, size, fog_bands(size, data.lights.candidates > 0), 0,
+             {{kTo, &fog.found[fog.newest], true}}, s.small_groups && s.mistake != kBreakFogRowsMissing ? 4 : 8);
     gpu_timer_end(timers, cmd, timer);
+}
+// book-end: trace
 
-    timer = gpu_timer_begin(timers, cmd, "fog filter");
-    pass(fog.remember, size, everything, 0,
-         {{kFound, &fog.found[now]}, {kPastFound, &fog.found[past]}, {kPastMean, &fog.mean[past]}, {kTo, &fog.mean[now], true}});
+// book-begin: draw
+void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const FogSettings& settings)
+{
+    if (!std::exchange(fog.traced, false)) return;
+    const uint32_t now = fog.newest, past = 1 - now;
+    const VkExtent2D size = fog.mean[0].extent;
+    const PathBand everything[] = {{0, size.height, 0}}, picture[] = {{0, hdr.extent.height, 0}};
+    gbuffer_push(cmd, fog.layout, 1, gbuffer, hdr);
+    pass_frame_push(cmd, fog.layout, kFrame, fog.frames[slot], sizeof(FogFrame));
+
+    uint32_t timer = gpu_timer_begin(timers, cmd, "fog filter");
+    fog_pass(fog, cmd, fog.remember, size, everything, 0,
+             {{kFound, &fog.found[now]}, {kPastFound, &fog.found[past]}, {kPastMean, &fog.mean[past]}, {kTo, &fog.mean[now], true}});
+    compute_barrier(cmd);
     const GpuImage* found = &fog.mean[now];
-    for (uint32_t i = 0; i < s.passes; ++i) {
-        pass(fog.blur, size, everything, 1 << i, {{kFrom, found}, {kTo, &fog.blurred[i % 2], true}});
+    for (uint32_t i = 0; i < fog_settings_checked(settings).passes; ++i) {
+        fog_pass(fog, cmd, fog.blur, size, everything, 1 << i, {{kFrom, found}, {kTo, &fog.blurred[i % 2], true}});
+        compute_barrier(cmd);
         found = &fog.blurred[i % 2];
     }
     gpu_timer_end(timers, cmd, timer);
 
     timer = gpu_timer_begin(timers, cmd, "fog mix");
-    pass(fog.apply, hdr.extent, picture, 0, {{kFrom, found}});
+    fog_pass(fog, cmd, fog.apply, hdr.extent, picture, 0, {{kFrom, found}});
+    compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
-
-    fog.newest = now;
     fog.light = found;
-    fog.fresh = false;
-    fog.past = {view, air_lit(s, light, scene)};
 }
 // book-end: draw
