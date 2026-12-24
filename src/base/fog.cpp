@@ -92,7 +92,7 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const FogPast* pr
         .moved = glm::vec4(glm::vec3(view.camera) - glm::vec3(before.camera), 0.0f),
         .light = light,
         .medium = {s.density, 1.0f / s.height, s.forward, 0.0f},
-        .switched = s.mistake == kBreakOldLight ? glm::vec4(0) : s.switched,
+        .switched = s.mistake == kBreakOldLight || s.mistake == kBreakFogNotTold ? glm::vec4(0) : s.switched,
         .options = {frame, memory > 1 ? 1u : 0u, memory, s.mistake},
         .vertices = scene.vertices,
         .indices = scene.indices,

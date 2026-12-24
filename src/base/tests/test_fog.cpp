@@ -274,6 +274,39 @@ double old_light_left(const Change& c, uint32_t mistake)
 }
 
 // A sun that travels, or gets weaker step by step, must not make the air restless.
+// One lamp of several goes out, as a sign with a loose contact does. How much of what it gave the fog is left in the next
+// frame, where one looks past it within a metre? The mean of many tries, since one frame is noisy.
+double haze_left(uint32_t mistake)
+{
+    const World before = lamp_world();
+    World after = before;
+    after.lamps[0].light = after.lamps[1].light = glm::vec3(0);         // the two halves of the first
+    const LightTriangle& lamp = before.lamps[0];
+    FogSettings s = {.density = 0.05f, .height = 10, .forward = 0.5f, .frames = 16, .passes = 0, .mistake = mistake}, told = s;
+    told.switched = glm::vec4(lamp.corner + 0.5f * (lamp.edge1 + lamp.edge2), 3.0f);
+    const ViewRays v = view_of({.position = {0, 1.7f, 2}}, kPicture);
+    CpuGBuffer g = gbuffer_of(before, v);
+    std::vector<size_t> close;
+    for (uint32_t i = 0; i < kPicture.width * kPicture.height; ++i) {
+        const dvec3 d = glm::normalize(ray_of(v, i % kPicture.width, i / kPicture.width)), to = dvec3(told.switched) - dvec3(v.camera);
+        if (glm::length(to - std::max(glm::dot(to, d), 0.0) * d) < 1) close.push_back(i);
+    }
+    double was = 0, now = 0, right = 0;
+    for (uint32_t i = 0; i < 24; ++i) {
+        CpuFog fog(kPicture, &before.box), fresh(kPicture, &before.box);
+        const auto add = [&](CpuFog& to, const World& w, uint32_t f, const FogSettings& air, double* sum) {
+            CpuImage hdr = filled(kPicture, 0);
+            to.draw(g, hdr, w.scene(), v, w.light, f, air);
+            for (const size_t p : close) *sum += hdr.pixels[p].r;
+        };
+        double scrap = 0;
+        for (uint32_t f = 0; f < 20; ++f) add(fog, before, 100 * i + f, s, f == 19 ? &was : &scrap);
+        add(fog, after, 100 * i + 20, told, &now);
+        add(fresh, after, 100 * i + 20, told, &right);
+    }
+    return (now - right) / (was - right);
+}
+
 void slow_light()
 {
     const auto lit = [](double degrees, float strength) {
@@ -504,6 +537,8 @@ int main(int argc, char** argv)
         expect(left == 0 && left_171 > 0.5, text("%s: %.0f %% of the old light left, %.0f %% if nobody notices (171)", c.what, 100 * left, 100 * left_171));
     }
     slow_light();
+    const double haze = haze_left(0), haze_431 = haze_left(kBreakFogNotTold);
+    expect(haze < 0.5 * haze_431 && haze_431 > 0.8, text("a lamp goes out: %.0f %% of its haze left in the next frame, %.0f %% if the fog is not told (431)", 100 * haze, 100 * haze_431));
 
     lamps();
     bounds();

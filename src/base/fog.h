@@ -39,6 +39,7 @@ constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
 // Mistakes made on this side: what was seen before a cut stays; light that has
 // changed is remembered (steam does the same).
 constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
+constexpr uint32_t kBreakFogNotTold = 431;          // nobody says that a lamp was switched
 constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
 FogSettings fog_settings_checked(FogSettings settings);
 

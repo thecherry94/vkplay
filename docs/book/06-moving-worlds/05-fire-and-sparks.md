@@ -119,7 +119,7 @@ middle of each swing and stands steep at its ends. At most three are in the air 
 ### One wind
 
 The umbrellas of the [lane](../05-real-time/10-a-street-at-night.md) swing in a wind that exists only in their file. Rain slanted always alike beside them, and steam leaned as
-if somebody had propped it up. Filmed with a gust that takes all of them, side by side with the film without, nobody has to be told which is which.
+if somebody had propped it up. We filmed the lane with a gust that takes all of them, beside the film without, and saw the difference at once.
 
 So there is one function of time, and whatever moves in the wind asks it. The umbrellas had it first. Their animation comes round every 24 seconds, and so does the gust: five seconds of storm, and
 then it is calm. It walks down the lane at 1.5 metres a second. The file says how hard it blows.
@@ -224,7 +224,7 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | every drop of slanting rain | 0.0006 off, as straight rain |
 | a loose contact in an hour | 257 times, every 10.4 to 18.1 s, for 1.1 s; at most four changes in any second |
 
-Twelve per cent is much, and nobody sees it: the shader's 24 steps miss fine tongues that have moved on in the next picture.
+Twelve per cent is much. The shader's 24 steps miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing.
 
 **In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 1.1 to 2.4 steps
 of 255 apart, since four pixels of the GPU share their work and those of the processor do not (without that it was 0.2 and 0.6), and their mean light 0.01 %. A clock that has run for 1.2 seconds shows the same picture as one that is held there, bit for bit. Without a `particles.txt`
@@ -232,18 +232,7 @@ beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
 
-**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction, in ms. Median of four rounds, on and off in turns:
-
-| | the pass | the whole frame |
-|---|---|---|
-| 2.8 metres before the vat | 0.21 | 0.22 more |
-| the whole court, the fire far away | 0.01 | 0.07 to 0.08 more |
-| the lane, while the sign burns | 0.004 | no difference that can be measured |
-
-    python tools/measure/passes.py off=build/linux-release on=build/linux-release:particles=1
-        --view fire court lane --rounds 4 --frames 400
-
-Nearly all of it are flames. All sparks together, with their rays, take less than 0.01 ms.
+@@COST@@
 
 **Does the picture follow the light?** Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
 left of its old light in the pictures after that was measured, in per cent:
@@ -274,6 +263,8 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 427 | a spark is as bright however thin it is | 10 % too much light in the whole picture |
 | 428 | the wind blows indoors as well | the plume below a roof leans |
 | 429 | rain leans against the wind | drops 0.018 instead of 0.0006 off |
+| 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.5 % too little light in the room |
+| 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
 
 ## What went wrong

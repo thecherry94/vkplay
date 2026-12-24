@@ -408,12 +408,37 @@ void check_regions()
 
 }   // namespace
 
+// Lamps that are no part of the model (flames): first in the list, marked, chosen by their light, and nobody's instance.
+void check_unseen()
+{
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    const LightListData plain = light_list_build(data);
+    const LightTriangle flame = {.corner = {0, 5, 0}, .edge1 = {1, 0, 0}, .edge2 = {0, 1, 0}, .light = glm::vec3(4)};
+    const LightTriangle flames[] = {flame, flame};
+    const LightListData list = light_list_build(data, flames);
+    CHECK(plain.unseen == 0 && list.unseen == 2 && list.lights.size() == plain.lights.size() + 2);
+    double sum = 0;
+    for (size_t i = 0; i < list.lights.size(); ++i) {
+        const LightTriangle& l = list.lights[i];
+        CHECK(((l.flags & kLightUnseen) != 0) == (i < 2) && (l.instance == kNoLight) == (i < 2));
+        sum += chance(l);
+    }
+    CHECK(std::abs(sum - 1) < 1e-5);
+    // Rays that hit the model's lamps still find them in the list.
+    CHECK(plain.first[0] == 0 && list.first[0] == 2);
+    // A flame of half a square metre that is four times as bright: as likely as two of the square's halves.
+    CHECK(std::abs(chance(list.lights[0]) / chance(list.lights[2]) - 4 * area(flame) / area(list.lights[2])) < 1e-4);
+    CHECK(light_list_build(ModelData{}, flames).lights.size() == 2);         // a scene with no other lamp
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
     check_sizes();
     check_textures();
     check_nothing();
+    check_unseen();
     check_many();
     check_damage();
     check_moving(argv[1]);
