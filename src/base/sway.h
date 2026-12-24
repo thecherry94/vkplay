@@ -39,6 +39,14 @@ struct SwayPlace {                  // must match SwayPlace in sway.slang
 };
 static_assert(sizeof(SwayPlace) == 48);
 
+// book-begin: wind-turns
+// To bend three million triangles and to refit the boxes around them takes 2.4 ms on an RTX 3080. So the meshes take turns: half of the triangles in one
+// frame, the others in the next. Nobody sees that blades tremble thirty times a second and not sixty; how plants lean is new in every frame. Says for
+// each mesh whose turn it is in: 1 or 2; 0 for those that wind does not bend.
+std::vector<uint8_t> wind_turns(const ModelData& data);
+// book-end: wind-turns
+constexpr uint32_t kTurnShift = 30;     // the turn of a mesh stands above the place of its ways (ways.slang)
+
 // One mesh that is bent: one job for each of its materials.
 struct BendJob {
     uint32_t count = 0, first_rest = 0, first_way = 0, first_vertex = 0, first_attribute = 0, attribute_words = 0;
@@ -47,6 +55,7 @@ struct BendJob {
     glm::vec2 place = {};           // where it stands, if it does so only once
     float turned = 0;               // and how far its X axis is turned to the left, in radians
     bool alone = false;
+    uint32_t turn = 1;              // wind_turns
 };
 struct LeanPush {                   // must match LeanPush in sway.slang
     VkDeviceAddress places = 0, instances = 0, movement = 0, list = 0;
@@ -74,7 +83,7 @@ struct SwayTables {
     std::vector<SwayPlace> places;
     std::vector<uint32_t> rest;     // of the meshes that are bent, as they are in the file
     std::vector<BendJob> jobs;
-    std::vector<uint32_t> first_way;        // of each instance that sways: where the ways of its vertices begin; kNoWay if it only leans
+    std::vector<uint32_t> first_way;        // of each instance that sways: where the ways of its vertices begin, and above that its turn; kNoWay if it only leans
     uint32_t bent_vertices = 0;
 };
 constexpr uint32_t kNoWay = UINT32_MAX;
@@ -93,6 +102,8 @@ struct Sway {
     uint32_t calm = 0;              // so many frames in a row nothing has been to do, because there is no wind
     float clock = 0;                // of the last frame
     bool started = false;
+    uint32_t frames = 0;
+    uint32_t turns = 0;             // whose turn it was in the last frame: 1, 2, 3 for both, 0 for nobody
 };
 bool sway_create(Gpu& gpu, const SwayTables& tables, Sway& out);        // tables that sway_problem has seen
 void sway_destroy(Gpu& gpu, Sway& sway);

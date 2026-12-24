@@ -1,6 +1,7 @@
 #include "base/accel_plan.h"
 
 #include "base/log.h"
+#include "base/sway.h"
 
 #include <algorithm>
 #include <cmath>
@@ -130,6 +131,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
     uint64_t moving_parts = 0, swaying_parts = 0;
     // Meshes that bend get the last numbers. Those bent by a skin come last anyway; those that wind bends are put aside.
     std::vector<AccelMesh> windy;
+    const std::vector<uint8_t> turns = wind_turns(data);
     std::vector<std::pair<size_t, uint32_t>> places_of_windy;           // object, number in `windy`
     for (const NodeData& node : data.nodes) {
         const MeshRange& range = data.meshes[node.mesh];
@@ -145,7 +147,7 @@ bool accel_plan(const ModelData& data, AccelPlan& out)
             }
             if (number == UINT32_MAX) {
                 number = shared[node.mesh] = static_cast<uint32_t>(windy.size());
-                windy.push_back({.bends = true});
+                windy.push_back({.turn = turns[node.mesh], .bends = true});
                 for (uint32_t i = 0; i < range.primitive_count; ++i) if (!add_part(data, range.first_primitive + i, nullptr, out, windy.back())) return false;
             }
             places_of_windy.push_back({out.instances.size(), number});

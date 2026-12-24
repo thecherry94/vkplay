@@ -26,6 +26,7 @@ struct AccelPart {
 struct AccelMesh {
     std::vector<AccelPart> parts;
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
+    uint8_t turn = 0;                     // when the wind bends it (wind_turns in sway.h); 0: in every frame
     bool bends = false;                   // a skin or the wind deforms it: refitted or built anew while running
 };
 struct AccelPlan {

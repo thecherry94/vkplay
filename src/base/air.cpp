@@ -192,8 +192,8 @@ AirNear air_near(const AirTables& tables, double sun, double direct, double veil
     near_ground.lost = p.lost - kStraightOn * p.haze;
     near_ground.molecules = direct * p.molecules * light / near_ground.lost;
     near_ground.haze = direct * p.haze * light / near_ground.lost;
-    // Through clouds light comes from all sides, weakened by the height of the sun.
-    near_ground.clear = scattered * ((direct + veiled) * air_around(tables, 0, sun) + veiled * std::max(sun, 0.0) * light / (4 * kPi)) / near_ground.lost;
+    // Through clouds light comes evenly from the sky's half of all directions, less the lower the sun stands.
+    near_ground.clear = scattered * ((direct + veiled) * air_around(tables, 0, sun) + veiled * std::max(sun, 0.0) * light / (2 * kPi)) / near_ground.lost;
     return near_ground;
 }
 AirBetween air_between(const AirNear& air, double kilometres, double cosine)

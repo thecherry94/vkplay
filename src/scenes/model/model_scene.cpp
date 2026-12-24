@@ -1230,7 +1230,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
     if (!accel_.bent.blas.empty()) {
         const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
         const bool never = accel_.bent.ages[0] == kNeverBuilt, forgotten = break_ == kBreakNoRefit && !never;
-        if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(*gpu_, accel_, frame.cmd, refits_);
+        if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(*gpu_, accel_, frame.cmd, refits_, sway_.turns);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     if (!ok) {
@@ -1527,6 +1527,7 @@ WaysRef ModelScene::ways()
     if (skinning_.first_way.buffer) {
         ways.bent = buffer_address(*gpu_, skinning_.ways);
         ways.first_way = buffer_address(*gpu_, skinning_.first_way);
+        ways.turns = sway_.turns;
     }
     return ways;
 }
@@ -1686,7 +1687,7 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
     const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
     const uint32_t first_moving = moving_.first_instance - moving_.swaying;
     const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= first_moving; };
-    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(*gpu_, skinning_, draw.instance - first_moving) : 0; };
+    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(*gpu_, skinning_, draw.instance - first_moving, sway_.turns) : 0; };
     const auto is_bent = [&](const ModelDraw& draw) { return own_way(draw) != 0; };
 
     const Frustum frustum = frustum_from(frame.view_proj);

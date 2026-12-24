@@ -207,6 +207,7 @@ bool Builder::make_bent()
         sizes.push_back(b.size);
         bent.triangles.push_back(static_cast<uint32_t>(total));
         bent.ages.push_back(kNeverBuilt);
+        bent.turns.push_back(plan.meshes[plan.meshes.size() - bent.blas.size() + bent.turns.size()].turn);
     }
     if (!create_structures(gpu, sizes, VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR, bent.memory, out.blas)) return false;
     const VkDeviceSize alignment = limits.minAccelerationStructureScratchOffsetAlignment;
@@ -541,11 +542,13 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 }
 
 // book-begin: accel-bend
-bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every)
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every, uint32_t turns)
 {
     AccelBent& bent = accel.bent;
     const std::vector<uint8_t> builds = accel_choose_builds(bent.ages, bent.triangles, every);
     if (!safe(accel_bend_problem(bent.ages, builds, bent.blas.size()))) return false;
+    // What wind bends takes turns: whose vertices are as they were, needs nothing.
+    const auto rests = [&](size_t i) { return bent.turns[i] != 0 && (bent.turns[i] & turns) == 0 && bent.ages[i] != kNeverBuilt; };
     const VkAccelerationStructureKHR* structures = accel.blas.data() + (accel.blas.size() - bent.blas.size());
     const VkDeviceAddress scratch = buffer_address(gpu, bent.scratch);
 
@@ -556,6 +559,7 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
         std::vector<VkAccelerationStructureBuildGeometryInfoKHR> infos;
         std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> ranges;
         for (size_t i = batch.first; i < batch.end; ++i) {
+            if (rests(i)) continue;
             VkAccelerationStructureBuildGeometryInfoKHR info = build_info(bent.blas[i], true);
             if (!builds[i]) {                   // in place: the old one becomes the new one
                 info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
@@ -566,10 +570,11 @@ bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every
             infos.push_back(info);
             ranges.push_back(bent.blas[i].ranges.data());
         }
+        if (infos.empty()) continue;
         vkCmdBuildAccelerationStructuresKHR(cmd, static_cast<uint32_t>(infos.size()), infos.data(), ranges.data());
         barrier(cmd, kBuild, kWrite, kBuild, kRead | kWrite);
     }
-    for (size_t i = 0; i < builds.size(); ++i) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
+    for (size_t i = 0; i < builds.size(); ++i) if (!rests(i)) bent.ages[i] = builds[i] ? 0 : bent.ages[i] + 1;
     return true;
 }
 // book-end: accel-bend

@@ -11,10 +11,11 @@ import way_within;
 public struct WaysRef {
     public StoredMovement* movement;    // of the instances from first_moving on
     public float* bent;                 // the way of every bent vertex, three numbers each, seen from its mesh
-    public uint* first_way;             // where in `bent` those of an instance begin, from first_moving on
+    public uint* first_way;             // where in `bent` those of an instance begin, from first_moving on; the upper two bits: its turn, 0 = always
     public uint first_moving;           // instances from this one on sway or move
     public uint first_traveller;        // and those from this one on leave their place, the others only sway or turn there
-    public uint unused[2];
+    public uint turns;                  // whose turn it was to be bent by the wind in this frame, two bits (wind_turns in base/sway.h)
+    public uint unused;
 };
 
 // book-begin: way-of
@@ -28,15 +29,16 @@ public float3 way_of(Hit hit, SceneRef scene, WaysRef ways)
     const Instance instance = load_instance(scene.instances + hit.instance);
     const float3 weights = float3(1 - hit.bary.x - hit.bary.y, hit.bary);
     const bool bends = (instance.geometry.w & kBends) != 0;
-    const uint first = bends ? ways.first_way[number] : 0;
+    const uint word = bends ? ways.first_way[number] : 0, first = word & 0x3fffffff, turn = word >> 30;
+    const bool bent = bends && (turn == 0 || (turn & ways.turns) != 0);     // else it is as it was in the last frame
     float3 point = 0, own = 0;
     for (uint i = 0; i < 3; ++i) {
         point += weights[i] * load_corner(scene, instance, 3 * hit.triangle + i).position_u.xyz;
-        if (!bends) continue;
+        if (!bent) continue;
         float* way = ways.bent + 3 * (first + scene.indices[instance.geometry.x + 3 * hit.triangle + i]);
         own += weights[i] * float3(way[0], way[1], way[2]);
     }
     const float3 came = way_come(ways.movement + number, point);
-    return bends ? came + way_within(ways.movement[number], instance, own) : came;
+    return bent ? came + way_within(ways.movement[number], instance, own) : came;
 }
 // book-end: way-of

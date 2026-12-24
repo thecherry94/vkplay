@@ -150,7 +150,7 @@ static void test_gust()
     }
     CHECK(worst < 0.02f && least == 0 && most > 0.9f);
     std::printf("gusts: mean %.2f\n", mean);
-    CHECK(mean > 0.15f && mean < 0.45f);                   // mostly calm, now and then hard
+    CHECK(mean > 0.2f && mean < 0.5f);                   // mostly calm, now and then hard
     CHECK(wind_clock(4096.0 * 3 + 7) == 7 && wind_clock(-3) == 0);
 }
 
@@ -287,7 +287,17 @@ static void test_tables()
     AccelPlan plan;
     CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
-    CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 0u) && sway_problem(m, packed, t).empty());
+    CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 1u << kTurnShift) && sway_problem(m, packed, t).empty());
+    // Half of the triangles in one frame, half in the next, and structures know it as well as vertices.
+    {
+        ModelData many;
+        for (const uint32_t triangles : {900u, 100u, 400u, 300u, 250u, 7u}) {
+            many.meshes.push_back({static_cast<uint32_t>(many.primitives.size()), 1, triangles == 7 ? Windy::No : Windy::Tree});
+            many.primitives.push_back({.index_count = 3 * triangles});
+        }
+        CHECK((wind_turns(many) == std::vector<uint8_t>{1, 1, 2, 2, 2, 0}));
+        CHECK(plan.meshes[0].turn == t.jobs[0].turn && t.jobs[0].turn == 1);
+    }
     const auto refused = [&](const auto& harm, const char* why) {
         SwayTables lies = t;
         harm(lies);
@@ -300,6 +310,7 @@ static void test_tables()
     CHECK(refused([](SwayTables& l) { l.places[2].instance = 9; }, "is not one that sways"));
     CHECK(refused([](SwayTables& l) { l.places[1].up.y = std::nanf(""); }, "impossible numbers"));
     CHECK(refused([](SwayTables& l) { l.jobs[0].count = 5; }, "the ways of another mesh"));
+    CHECK(refused([](SwayTables& l) { l.jobs[0].turn = 3, l.first_way.assign(4, 3u << kTurnShift); }, "never its turn"));
     CHECK(refused([](SwayTables& l) { l.jobs[0].first_attribute += 1; }, "into other vertices"));
     CHECK(refused([](SwayTables& l) { l.first_way[3] = 7; }, "ways of another mesh"));
     CHECK(refused([](SwayTables& l) { l.rest.pop_back(); }, "resting vertices are missing"));

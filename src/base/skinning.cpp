@@ -30,7 +30,7 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     if (model.skins.empty() && model.sway.jobs.empty()) return true;
     const uint32_t of_skins = rest_vertices(model);
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    for (const uint32_t way : model.sway.first_way) out.starts.push_back(way == kNoWay ? kNoWay : of_skins + way);
+    for (const uint32_t way : model.sway.first_way) out.starts.push_back(way == kNoWay ? kNoWay : of_skins + way);          // the turn stands above
     out.starts.resize(out.starts.size() + scene.instances.size() - model.skins.size(), kNoWay);
     for (const SkinJob& job : model.skins) out.starts.push_back(job.first_rest);
     if (!buffer_create(gpu, (of_skins + model.sway.bent_vertices) * kWayBytes, shader | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out.ways) ||
@@ -103,9 +103,11 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
 }
 // book-end: record
 
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number)
+VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number, uint32_t turns)
 {
-    return number < skinning.starts.size() && skinning.starts[number] != kNoWay ? buffer_address(gpu, skinning.ways) + skinning.starts[number] * kWayBytes : 0;
+    if (number >= skinning.starts.size() || skinning.starts[number] == kNoWay) return 0;
+    const uint32_t turn = skinning.starts[number] >> kTurnShift, first = skinning.starts[number] & ((1u << kTurnShift) - 1);
+    return turn == 0 || (turn & turns) != 0 ? buffer_address(gpu, skinning.ways) + first * kWayBytes : 0;
 }
 
 VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model)

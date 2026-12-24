@@ -25,6 +25,7 @@ struct AccelTurn {
 struct AccelBent {
     std::vector<AccelBlas> blas;                            // `scratch`: enough for a build and for a refit
     std::vector<uint32_t> triangles, ages;                  // ages: frames since it was built, kNeverBuilt at first
+    std::vector<uint8_t> turns;                             // AccelMesh::turn
     AccelScratch places;
     GpuBuffer memory, scratch;
 };
@@ -51,8 +52,8 @@ bool accel_build(Gpu& gpu, const ModelData& data, const Model& model, SceneAccel
 // For scenes in which something bends, after its vertices were written in `cmd`
 // and before accel_move: records a build or a refit of each of its structures.
 // `every`: see accel_choose_builds. False, and the reason in the log, if that
-// would not be safe: then nothing may be traced in this frame.
-bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits);
+// would not be safe: then nothing may be traced in this frame. turns: of what the wind bends, those whose turn it is (Sway::turns).
+bool accel_bend(Gpu& gpu, SceneAccel& accel, VkCommandBuffer cmd, uint32_t every = kRefits, uint32_t turns = 3);
 
 // For scenes in which something moves, in every frame before the first ray:
 // records the build or the refit of this slot's top level, with the moving objects
