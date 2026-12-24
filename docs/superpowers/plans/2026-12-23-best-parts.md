@@ -125,6 +125,10 @@ Air, 1 (b) to (e): cells fixed to the world that know how much light there is an
 an empty particle system. After it solid glass (behind the mirrors' guides) and moving puddles (air, 6: Remix, MIT) are small steps.
 
 ## 3. A large world (step 7)
+**Begun on 2026-12-24** (book, 7.1): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden
+things cost most (26 % of the frame at 64), and larger lamp regions hardly show. Next, in this order: loading (6.4 s at 64, of it 3.6 for drips, one lane after the other), lamp tables that grow with the copies
+(71 MiB), a scene with *different* houses and far views, then levels of detail and textures on demand. Measure on the laptop where drawing and rays cross (`kMostTrianglesDrawn`).
+
 Not by hiding what is hidden: the raster half is 2 to 4 % of our frame. Memory and rays come first. In the order of the note's table, 7.1 to 7.8: a dense test scene
 that measures all others; **one triangle table per mesh**; levels of detail that raster and rays share (after Timberdoodle, Apache 2.0); textures on demand (after
 Wicked Engine, MIT).

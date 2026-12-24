@@ -231,9 +231,15 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   porosity is guessed. `{"sheltered": 1}`: rain never gets to it, such as a face under a hood. Dry scenes keep their path shaders (`kWetInShader`). The map knows walls and rooms (`rain_rooms.*`): indoors it is dry, and under a
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
-  what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces; the log says when there are more). Rays see panes only if
+  what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces at a time). Rays see panes only if
   they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: solid glass that
   bends light, frosted glass (book, 5.15).
+- **Large worlds** (book, 7.1): `--set copies=N` puts the model there N times, sharing meshes and textures; a yardstick, not a town (the lane fits 115 times; mistake 360).
+  `python tools/measure/copies.py` prints what grows: 64 lanes cost 7 % more than one on the RTX 3080 (7.18 ms against 6.68). A share of the frame is true only for the scene it was measured in.
+  Above 2^20 placed triangles three things change by themselves: one ray per pixel fills the G-buffer (`view_rays=0/1`; `gbuffer_rays.*`, `traced.slang`; both ways end in `visible_surface.slang`; mistakes 364-366),
+  repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
+- `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
+- Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
@@ -520,6 +526,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
+| `src/base/model_copies.*`, `src/scenes/model/gbuffer_rays.*`, `traced.slang`, `visible_surface.slang` | One model many times; the G-buffer by view rays; what both ways to a visible surface share |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/rain.*`, `rain_map.*`, `rain_rings.slang` | Rain, where it falls, rings on puddles, splashes |
 | `src/base/pane_drops.*`, `pane_water.slang`, `drips.*` | Rain on window panes; water that drips from edges |
@@ -599,7 +606,7 @@ From step 2:
   animations are missing; a damaged part of an animation is left out with a warning.
 - The surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
-- Objects hidden behind others are still drawn (no occlusion culling).
+- Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
 From motion and TAA (step 5):
 
@@ -660,7 +667,7 @@ RenderDoc is installed for frame inspection.
 | 4 | Reference path tracer: slow but correct, the ground truth all real-time work is measured against | done but for the Intel GPU |
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move |
-| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | |
+| 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: 64 lanes at 7 % more time than one |
 | 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
