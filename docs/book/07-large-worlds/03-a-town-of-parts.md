@@ -133,7 +133,7 @@ The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane,
 | from 640×360 (`quality=3`) | @Q3@ ms | @Q3MAX@ |
 | from 1280×720 (`quality=1`) | @Q1@ ms | @Q1MAX@ |
 
-**No two alike.** `town_scene` looks for every sign that is lit from behind, and asks how far it is to the next with the same mesh. Among @SIGNS@ signs the closest two of a kind are @APART@ metres apart. With less than 30 the check fails.
+**No two alike.** `town_scene` looks at every sign and every board, finds out which part of the large picture it shows, and asks how far it is to the next that shows the same. Among 269 of them the closest two of a kind are 30.2 metres apart. With less than 30 the check fails.
 
 {{code: tools/check_town.cpp#twins}}
 
@@ -169,6 +169,10 @@ A line of sight into the sky is ten kilometres long. The places were spread alon
 for free ways found it in ten seconds.
 
 **A check that always said yes.** The same check had printed *8 ways are free* the day it was written, below the errors it had just reported. Nobody read the errors, because they came after forty others.
+
+**The same board twice.** The first version of the check for twins compared *meshes*, and only those of signs with light in them. It was content: 49 metres at least. Then we looked at a film of the walk, and above the laundry hung the same wooden board as across the street. A shop
+that was closed had drawn number 3 of the lit signs, could not light it, and hung up board number 3 instead, which nobody had written down. And a wide board and a narrow one with the same letters are two meshes. When the check compared what is *written* there, it found 35 pairs, the closest 5.7 metres
+apart. A check only knows the mistakes one has thought of; so somebody still has to look.
 
 **A wall of towers.** The first far town was so high that the quarter lay in a hole between skyscrapers. It was right by the numbers, blocks of 9 to 27 metres. But the eye compares. Now they are a third lower and fewer windows are lit, and hills stand behind them.
 
