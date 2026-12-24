@@ -9,10 +9,12 @@
 #   scripts/show.ps1 court-dusk      the same after sunset: the fire is its light
 #   scripts/show.ps1 town            the quarter around the lane, in the rain: the camera goes from the lane over
 #                                    the square, down the long street and back over the roofs
+#   scripts/show.ps1 land            a walk through a meadow in the wind, with woods, hills and a hamlet; made at the
+#                                    first start, which takes half a minute more
 # Hold the right mouse button to look, W A S D to move: that ends the flight,
 # F2 starts it again. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town", "land")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,7 +24,14 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
 $options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
-if ($Scene -eq "town") {
+if ($Scene -eq "land") {
+    # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
+    $folder = Join-Path $root "assets/made/land"
+    & (Join-Path $root "build/release/make_land.exe") fresh $folder
+    if ($LASTEXITCODE -ne 0) { throw "The land could not be made" }
+    $options += @("--model", "$folder/land.gltf", "--flight", "$folder/walk.txt", "--set", "time_of_day=15.5", "--set", "day_of_year=170", "--set", "day_speed=0",
+                  "--set", "clouds=0.3", "--set", "wind=1", "--set", "exposure=1", "--set", "auto_exposure=1")
+} elseif ($Scene -eq "town") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"
     $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"

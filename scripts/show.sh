@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Opens one of our own scenes in a window: the same as show.ps1, with the same
 # words and settings (the test show_scripts_agree compares them). Runs inside
-# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town]
+# the container; from outside: scripts/dev.sh show [dry|dusk|flight|still|court|court-dusk|town|land]
 set -eu
 cd "$(dirname "$0")/.."
 
 scene=lane
-case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town) scene=$1; shift ;; esac
+case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town | land) scene=$1; shift ;; esac
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
@@ -21,6 +21,12 @@ if [ "$scene" = court ] || [ "$scene" = court-dusk ]; then
     else
         options+=(--set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5)
     fi
+elif [ "$scene" = land ]; then
+    # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
+    folder=assets/made/land
+    build/linux-release/make_land fresh "$folder"
+    options+=(--model "$folder/land.gltf" --flight "$folder/walk.txt" --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0
+        --set clouds=0.3 --set wind=1 --set exposure=1 --set auto_exposure=1)
 elif [ "$scene" = town ]; then
     folder=assets/models/town
     model=$folder/town.gltf
