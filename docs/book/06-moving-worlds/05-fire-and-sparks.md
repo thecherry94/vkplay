@@ -232,7 +232,21 @@ beside the model all pictures stay what they were, bit for bit.
 
 `showcase_leaves` follows the fifteen leaves for two rounds: none falls through anything solid, each lies on something, and three are in the air at most.
 
-@@COST@@
+**What it costs** on the RTX 3080 at 1920×1080, with Ray Reconstruction, in ms. On and off in turns, median of three or four rounds:
+
+| | the pass | the whole frame |
+|---|---|---|
+| right before the vat, 1.7 metres away | 0.28 | 0.26 more |
+| 2.9 metres away, as in the picture above | 0.09 | 0.05 to 0.07 more |
+| the whole court, the fire at its far side | 0.01 to 0.03 | 0.03 more |
+| the fire behind one's back | 0.005 | 0.02 more |
+| the lane | 0.004 | lost in the noise |
+
+    python tools/measure/passes.py off=build/linux-release on=build/linux-release:particles=1
+        --view fire court lane --quality 1 --rounds 3 --frames 400
+
+In the lane the same frame took from 9.8 to 10.5 ms with nothing changed, so there only the passes tell something. A gust costs nothing: rain takes 0.16 ms and steam 0.05, with wind and without. Nearly all of
+the pass are flames. The sparks' way, with all its rays, takes less than 0.01 ms.
 
 **Does the picture follow the light?** Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
 left of its old light in the pictures after that was measured, in per cent:
