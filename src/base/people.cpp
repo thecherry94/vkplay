@@ -666,8 +666,16 @@ void Planner::prints()
             if (stands(i).empty()) stretch.prints[leg] = static_cast<uint32_t>(all.size());
         }
         if (all.empty()) {
-            problem = "a foot never stands";
-            return;
+            // Crossed legs of somebody who sits: a foot that never touches the ground stays where it is all the same.
+            for (Stretch& stretch : out.stretches) {
+                pose = s.rest;
+                sample(people, of(stretch).clip, 0, pose);
+                const Placed foot = placed(people, s, pose, s.legs[leg].foot);
+                const Footing there{{foot.at.x, 0, foot.at.z}, yaw_towards(foot.turn * glm::inverse(placed(people, s, s.rest, s.legs[leg].foot).turn) * vec3(0, 0, -1))};
+                if (all.empty()) all.assign(3, {-1e9, 1e9, street(out, s, stretch, pose[0], 0) * sized(there, out.tall)});
+                stretch.prints[leg] = 1, stretch.places[leg] = {there, there};
+            }
+            continue;
         }
         // The round before and the one after.
         // Somebody who never lifts it.

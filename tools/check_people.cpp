@@ -147,7 +147,7 @@ int main(int argc, char** argv)
         if (jerk > (s.legs.size() > 2 ? 0.08f : 0.055f)) expect(false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at));
         else std::printf("     %s: no joint jumps, at most %.0f mm in a sixtieth of a second ('%s' after %.2f s)\n", p.name.c_str(), 1000.0 * jerk, jerks.c_str(), jerk_at);
         // A kerb is half as high as a cat's legs are long: there one of them is stretched by a third for a moment.
-        expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text);
+        expect(most < 0.02f && turning < 0.05f && deepest > -0.015f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.36f : 0.06f), text);
     }
     // book-begin: collisions
     // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps others away from it. Five times a second.

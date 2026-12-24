@@ -49,6 +49,8 @@ constexpr const char* kMovements[] = {
     // Standing. All begin and end in the same pose.
     "idle_neutral_01", "idle_neutral_02", "idle_neutral_05", "idle_neutral_09", "idle_breathe_02", "idle_look_around_01", "idle_look_around_02", "idle_look_around_03", "idle_touch_face_01", "idle_touch_hair_01", "idle_waiting_02",
     "cell_phone_textmessage", "cell_phone_talk_02", "gestic_talk_neutral_01", "gestic_talk_relaxed_01", "gestic_listen_neutral_01", "gestic_listen_neutral_02", "gestic_listen_accept_01", "gestic_thoughtful_01", "work_mid", "work_table",
+    // Sitting, always in the same pose.
+    "sit_chair_idle_neutral_01",
     // For their left arm alone.
     "umbrella_idle_01", "umbrella_idle_02",
 };
