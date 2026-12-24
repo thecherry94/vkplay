@@ -341,7 +341,7 @@ LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, gl
     if (list.lights.empty()) return {};
     LightRegionsData r;
     std::vector<Piece> pieces = {piece(list, 0, static_cast<uint32_t>(list.lights.size()))};
-    while (pieces.size() < kMaxLightGroups) {
+    while (pieces.size() < light_groups_for(list.lights.size())) {
         const auto worst = std::max_element(pieces.begin(), pieces.end(), [](const Piece& a, const Piece& b) { return a.need() < b.need(); });
         if (!(worst->need() > 0)) break;
         const uint32_t cut = best_cut(list, *worst), first = worst->first, count = worst->count;

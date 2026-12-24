@@ -63,11 +63,27 @@ void check_copies(const char* name, const ModelData& one, uint32_t copies)
     const auto start = std::chrono::steady_clock::now();
     const LightListData list = light_list_build(many);
     const LightRegionsData regions = light_regions_build(list, many);
+    // How far apart the lamps of one group lie, a mean by their power: that is how finely a region can choose.
+    double spread = 0, power = 0;
+    for (const LightGroup& group : regions.groups) {
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        double of_group = 0;
+        for (uint32_t i = group.first; i < group.first + group.count; ++i) {
+            const LightTriangle& l = list.lights[i];
+            if (!(l.density > 0)) continue;
+            lo = glm::min(lo, l.corner);
+            hi = glm::max(hi, l.corner);
+            of_group += l.density * glm::length(glm::cross(l.edge1, l.edge2));
+        }
+        if (of_group > 0) spread += of_group * glm::length(hi - lo), power += of_group;
+    }
+    spread /= std::max(power, 1e-30);
+    CHECK(spread < 12);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     CHECK(light_list_problem(many, list).empty());
     CHECK(light_regions_problem(list, regions).empty());
-    std::printf("%s, %u copies: %zu objects, %zu of them resting nodes, %zu glowing triangles in %zu groups, regions of %.2f m, %.0f ms\n", name, copies,
-                many.instances.size(), resting, list.lights.size(), regions.groups.size(), regions.per_metre > 0 ? 1 / regions.per_metre : 0.0f, ms);
+    std::printf("%s, %u copies: %zu objects, %zu of them resting nodes, %zu glowing triangles in %zu groups, of %.1f m, regions of %.2f m, %.0f ms\n", name, copies,
+                many.instances.size(), resting, list.lights.size(), regions.groups.size(), spread, regions.per_metre > 0 ? 1 / regions.per_metre : 0.0f, ms);
 }
 
 // No two copies have a place in common.
