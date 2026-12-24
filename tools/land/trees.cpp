@@ -10,7 +10,7 @@
 namespace land {
 
 //                         name    bark    leaves          height from radius widest lobes tips lobe leaf  leaves shoot droop thick
-const TreeKind kLime = {"lime", "bark", "lime leaves", 15.5f, 3.0f, 6.0f, 0.36f, 64, 105, 1.50f, 0.088f, 11, 0.36f, 0.55f, 0.42f};
+const TreeKind kLime = {"lime", "bark", "lime leaves", 15.5f, 3.0f, 6.0f, 0.36f, 64, 112, 1.50f, 0.098f, 11, 0.36f, 0.6f, 0.40f};
 
 namespace {
 
@@ -198,7 +198,7 @@ MeshData wood(const Tree& t, const Detail& detail)
                 float r = thick[i];
                 if (from < 0) {                 // roots begin where the trunk ends
                     const float low = std::exp(-std::max(path[i].y, 0.0f) / 0.42f);
-                    r *= 1 + low * (0.55f + 0.38f * std::sin(5 * a + 1)) + 0.05f * std::sin(3 * a + 2 * path[i].y);
+                    r *= 1 + low * (0.30f + 0.26f * std::sin(5 * a + 1)) + 0.06f * std::sin(3 * a + 2 * path[i].y);
                 }
                 const vec3 out = side * std::cos(a) + across * std::sin(a);
                 m.vertices.push_back({path[i] + out * r, out, {around * static_cast<float>(s) / static_cast<float>(sides), along}});
@@ -253,9 +253,9 @@ MeshData shoot_mesh(const TreeKind& k, int number, const Detail& detail, uint64_
     const float larger = 1 / std::sqrt(detail.share);
     for (int i = 0; i < k.per_shoot; ++i) {
         const float t = (static_cast<float>(i) + 0.8f) / static_cast<float>(k.per_shoot), side = i % 2 ? 1.0f : -1.0f;
-        const float open = i + 1 == k.per_shoot ? 0.1f * side : side * rng.in(0.75f, 1.25f), hangs = k.droop * rng.in(0.35f, 1.25f);
-        const float size = k.leaf * rng.in(0.72f, 1.15f) * (1.05f - 0.35f * t);
-        const vec3 way(std::cos(open), -hangs, std::sin(open)), up = vec3(0.25f, 1, 0) + 0.45f * anywhere_on_ball(rng);
+        const float open = i + 1 == k.per_shoot ? 0.1f * side : side * rng.in(0.45f, 1.40f), hangs = k.droop * rng.in(0.1f, 1.5f);
+        const float size = k.leaf * rng.in(0.6f, 1.2f) * (1.05f - 0.35f * t);
+        const vec3 way(std::cos(open), -hangs, std::sin(open)), up = vec3(0.25f, 1, 0) + 0.65f * anywhere_on_ball(rng);
         const int picture = static_cast<int>(rng.next() % 4);
         const vec3 stalk = at(t) + vec3(0, 0, side * 0.018f);
         if (rng.unit() > detail.share) continue;

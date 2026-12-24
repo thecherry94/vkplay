@@ -19,7 +19,7 @@ constexpr float kCell = 30;                     // metres
 constexpr int kRounds = 130;
 constexpr float kYears = 2.0e5f;                // that one round stands for
 constexpr float kCuts = 3.2e-6f;                // how easily the rock gives way
-constexpr float kCreeps = 0.030f;               // square metres a year
+constexpr float kCreeps = 0.075f;               // square metres a year
 
 struct Relief {
     std::vector<float> height = std::vector<float>(static_cast<size_t>(kCells) * kCells);
@@ -31,7 +31,7 @@ float uplift(float x, float z)
 {
     const float north = -z, bent = north + 700 * noise2({x / 2600, 0.5f}, 0, 0, 41);
     const float hills = 0.55f * ramp(900, 2600, bent) + 0.75f * ramp(3000, 5600, bent) + 0.42f * ramp(150, 1500, -bent);
-    return 1.0e-4f * (0.10f + hills) * (1 + 0.55f * noise2({x / 1900, z / 1900}, 0, 0, 42));
+    return 1.45e-4f * (0.08f + hills) * (1 + 0.55f * noise2({x / 1900, z / 1900}, 0, 0, 42));
 }
 
 Relief carve()
@@ -94,9 +94,9 @@ Relief carve()
             const float lifted = r.height[i] + kYears * uplift(place(at % kCells), place(at / kCells));
             if (lifted > r.height[below]) r.height[i] = (lifted + cut * r.height[below]) / (1 + cut);
         }
-        for (int pass = 0; pass < 6; ++pass) {
+        for (int pass = 0; pass < 40; ++pass) {
             const std::vector<float> was = r.height;
-            const float part = kCreeps * kYears / 6 / (kCell * kCell);
+            const float part = kCreeps * kYears / 40 / (kCell * kCell);
             for (int z = 1; z + 1 < kCells; ++z) {
                 for (int x = 1; x + 1 < kCells; ++x) {
                     const size_t i = cell(x, z);

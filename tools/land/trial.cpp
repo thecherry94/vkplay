@@ -10,6 +10,7 @@
 //       1 2 4 8  squares of that many metres
 //       thin     squares of 2 m; a third of the blades, wider
 //       one      squares of 2 m, blades of two pieces
+//   Any of them with "+sways" at its end: every object turns by two degrees and back, each at its own time. That says what it costs if everything moves by its matrix.
 #include "land.h"
 
 #include <algorithm>
@@ -37,11 +38,22 @@ std::vector<int> bough_of(const Tree& t, float thin, int& count)
 
 }   // namespace
 
-bool write_trial(const std::string& form, const std::filesystem::path& dir)
+bool write_trial(const std::string& whole_form, const std::filesystem::path& dir)
 {
     ModelFile& f = file();
+    const bool sways = whole_form.ends_with("+sways");
+    const std::string form = whole_form.substr(0, whole_form.size() - (sways ? 6 : 0));
+    const std::vector<float> times = {0, 1, 2, 3, 4};
+    std::vector<Turning> turnings;
+    const auto place = [&](const char* name, int mesh, const mat4& at) {
+        if (!sways) return f.node(name, mesh, at);
+        Turning t{f.node_that_moves(name, mesh, at), {}, std::vector<glm::quat>(times.size(), glm::quat(0, 0, 0, 0))};
+        for (float time : times) t.values.push_back(glm::normalize(glm::angleAxis(0.035f * std::sin(time * kPi / 2 + at[3].x * 0.3f), vec3(0, 0, 1)) * glm::quat_cast(glm::mat3(at))));
+        turnings.push_back(t);
+    };
     const bool grass = form.starts_with("meadow ");
     f.object("ground", {{"soil", finish(sheet(16, 16, [](float u, float v) { return vec3(200 * u - 100, 0, 100 - 200 * v); }, [](float u, float v) { return vec2(u, v) * 100.0f; }))}});
+    if (sways) f.next_file("_moving");
     Rng rng(11);
     if (grass) {
         const std::string what = form.substr(7);
@@ -55,7 +67,7 @@ bool write_trial(const std::string& form, const std::filesystem::path& dir)
         }
         for (float z = size / 2; z < wide; z += size) {
             for (float x = size / 2; x < wide; x += size) {
-                f.node("meadow", squares[rng.next() % squares.size()], at(x - wide / 2, 0, z - wide / 2) * turn_y(90.0f * static_cast<float>(rng.next() % 4)));
+                place("meadow", squares[rng.next() % squares.size()], at(x - wide / 2, 0, z - wide / 2) * turn_y(90.0f * static_cast<float>(rng.next() % 4)));
             }
         }
     } else {
@@ -107,10 +119,11 @@ bool write_trial(const std::string& form, const std::filesystem::path& dir)
             pieces.push_back(f.mesh("tree", parts));
         }
         for (int i = 0; i < 25; ++i) {
-            const mat4 place = at(11.0f * static_cast<float>(i % 5 - 2), 0, 11.0f * static_cast<float>(i / 5 - 2)) * turn_y(rng.in(0, 360));
-            for (int piece : pieces) f.node("tree", piece, place);
+            const mat4 stands = at(11.0f * static_cast<float>(i % 5 - 2), 0, 11.0f * static_cast<float>(i / 5 - 2)) * turn_y(rng.in(0, 360));
+            for (int piece : pieces) place("tree", piece, stands);
         }
     }
+    if (sways) f.animation("wind", times, turnings);
     std::printf("%zu triangles stored, %zu shown, %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
     return f.write(dir, "trial", "make_land");
 }

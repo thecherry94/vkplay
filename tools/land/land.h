@@ -91,12 +91,14 @@ struct Beside { float across, along; };     // metres from the middle of the tra
 Beside beside_track(vec2 at);
 vec2 on_track(float along, vec2& way);
 float ground_height(vec2 at);
+float track_height(vec2 at, const Beside& b);        // the same with its ruts
 float wooded(vec2 at);                      // 0 open land to 1 wood
-inline constexpr float kNearCover = 1600, kFarCover = 10400;    // metres that the pictures of the land from above are wide
+inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide
 void grounds();
 void meadow();
 void trees();
 void rocks();
+bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
 void materials();
 bool write_pictures(const std::filesystem::path& out);
 

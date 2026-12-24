@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <format>
+#include <fstream>
 
 namespace land {
 
@@ -96,7 +98,7 @@ void trees()
     const auto plant = [&](vec2 at, float size, float turned) {
         const float far = std::abs(beside_track(at).across) + std::max(std::abs(at.y) - 170, 0.0f);
         const std::vector<int>& of = meshes[far < 32 ? 0 : far < 140 ? 1 : far < 520 ? 2 : 3];
-        f.node("lime", of[rng.next() % of.size()], glm::translate(mat4(1), {at.x, ground_height(at) - 0.05f, at.y}) * turn_y(turned) * glm::scale(mat4(1), vec3(size, size * rng.in(0.92f, 1.1f), size)));
+        f.node("lime", of[rng.next() % of.size()], glm::translate(mat4(1), {at.x, ground_height(at) - 0.05f, at.y}) * turn_y(turned) * glm::scale(mat4(1), vec3(size, size * rng.in(0.92f, 1.2f), size)));
     };
     plant({13.5f, -22}, 1.0f, 40);          // the one that stands by itself
     for (const vec2 at : {vec2(-46, -70), {-55, -78}, {-49, -88}, {58, -120}, {66, -112}, {74, -124}, {-38, 74}, {44, 60}, {52, 52}}) plant(at, rng.in(0.7f, 1.05f), rng.in(0, 360));
@@ -108,38 +110,37 @@ void trees()
         if ((edge || rng.unit() < 0.05f) && wooded(at) < 0.5f && std::abs(beside_track(at).across) > 60) plant(at, rng.in(0.45f, 1.0f), rng.in(0, 360));
     }
 
-    // Woods in pieces of 64 metres, each some fifty trees that are one mesh.
-    constexpr float kPiece = 64;
-    constexpr int kPieces = 6;
+    // Woods: on this side of the valley tree by tree, further away in pieces of 48 metres, each some forty trees that are one mesh.
+    constexpr float kPiece = 48, kApart = 8;
+    constexpr int kPieces = 8, kSide = 6;
     std::vector<int> woods[2];
     for (int d = 0; d < 2; ++d) {
         for (int i = 0; i < kPieces; ++i) {
-            std::vector<Part> parts;
-            MeshData leaves, stems;
+            MeshData leaves;
             Rng here(300 + static_cast<uint64_t>(i));
-            for (int z = 0; z < 8; ++z) {
-                for (int x = 0; x < 8; ++x) {
-                    const mat4 place = at((static_cast<float>(x) + here.in(0.15f, 0.85f)) * 8 - 32, -0.3f, (static_cast<float>(z) + here.in(0.15f, 0.85f)) * 8 - 32) * turn_y(here.in(0, 360)) *
-                                       glm::scale(mat4(1), vec3(0.78f, 1.25f, 0.78f) * here.in(0.8f, 1.2f));
-                    const Detail detail = d == 0 ? Detail{2, 0.022f, 0.10f, 3} : Detail{2, 0.0035f, 9, 3};
-                    const Tree& t = limes[here.next() % kSame];
-                    append(leaves, moved(foliage(t, detail), place));
-                    if (d == 0) append(stems, moved(wood(t, detail), place));
-                }
+            for (int j = 0; j < kSide * kSide; ++j) {
+                const vec2 cell(static_cast<float>(j % kSide) + here.in(0.1f, 0.9f), static_cast<float>(j / kSide) + here.in(0.1f, 0.9f));
+                const mat4 place = at(cell.x * kApart - kPiece / 2, -0.3f, cell.y * kApart - kPiece / 2) * turn_y(here.in(0, 360)) * glm::scale(mat4(1), vec3(0.8f, here.in(0.95f, 1.5f), 0.8f) * here.in(0.7f, 1.15f));
+                append(leaves, moved(foliage(limes[here.next() % kSame], d == 0 ? Detail{2, 0.012f, 9, 3} : Detail{2, 0.0035f, 9, 3}), place));
             }
-            parts.push_back({"lime leaves", std::move(leaves)});
-            if (d == 0) parts.push_back({"bark", std::move(stems)});
-            woods[d].push_back(f.mesh("wood", parts));
+            woods[d].push_back(f.mesh("wood", {{"lime leaves", leaves}}));
         }
     }
     int pieces = 0;
-    for (float z = -5000; z < 2200; z += kPiece) {
-        for (float x = -4600; x < 4600; x += kPiece) {
+    for (float z = -6600; z < 3000; z += kPiece) {
+        for (float x = -5600; x < 5600; x += kPiece) {
             const vec2 at(x, z);
             const float far = glm::length(at);
-            if (wooded(at) < 0.5f || far > 5000) continue;
-            f.node("wood", woods[far > 1100][rng.next() % kPieces], on_slope(at, kPiece, quarter(rng), vec3(1)));
-            ++pieces;
+            if (far > 700) {
+                if (wooded(at) < 0.5f) continue;
+                f.node("wood", woods[far > 1500][rng.next() % kPieces], on_slope(at, kPiece, quarter(rng), vec3(1)));
+                ++pieces;
+                continue;
+            }
+            for (int j = 0; j < kSide * kSide; ++j) {
+                const vec2 one = at - kPiece / 2 + kApart * vec2(static_cast<float>(j % kSide) + rng.in(0.1f, 0.9f), static_cast<float>(j / kSide) + rng.in(0.1f, 0.9f));
+                if (wooded(one) > rng.unit()) plant(one, rng.in(0.6f, 1.05f), rng.in(0, 360));
+            }
         }
     }
     std::printf("%d pieces of wood\n", pieces);
@@ -179,6 +180,33 @@ void rocks()
                           {{-17, -30}, 0.9f, 0.4f}, {{23, 22}, 1.2f, 0.5f}, {{-26, 38}, 0.7f, 0.3f}, {{21, -72}, 1.3f, 0.5f}, {{23, -70}, 0.7f, 0.3f}}) {
         f.node("rock", kinds[rng.next() % kinds.size()], glm::translate(mat4(1), {s.at.x, ground_height(s.at) + 0.45f * s.size - s.sunk, s.at.y}) * turn_y(rng.in(0, 360)) * turn(rng.in(-14, 14), {1, 0, 0}) * glm::scale(mat4(1), vec3(s.size)));
     }
+}
+
+bool write_poses(const std::filesystem::path& dir)
+{
+    // yaw: 0 looks north, 90 west.
+    struct Pose { const char *name, *what; vec2 at; float eye, yaw, pitch; };
+    static constexpr Pose poses[] = {
+        {"track", "from the south, towards the lime tree", {-1.6f, 40}, 1.65f, -9, 1},
+        {"crown", "up into the lime tree", {9.6f, -17.5f}, 1.6f, -35, 50},
+        {"flowers", "among them, against the light", {-12, 14}, 0.75f, 52, 1},
+        {"valley", "where the land falls away", {8, -112}, 1.65f, 12, -4},
+        {"rocks", "beside the track", {-3.2f, 13.5f}, 1.35f, 44, -10},
+    };
+    std::string text = "# name | camera, for vkplay --model land.gltf --camera ...\n";
+    for (const Pose& p : poses) text += std::format("{} | {:.2f},{:.2f},{:.2f},{:g},{:g} | {}\n", p.name, p.at.x, ground_height(p.at) + p.eye, p.at.y, p.yaw, p.pitch, p.what);
+    // Somebody walks 1.35 m a second, in one of the ruts, and looks where the way goes, now and then to the side.
+    std::string walk = "# Along the track. seconds x y z yaw pitch\n";
+    for (int i = 0; i <= 40; ++i) {
+        const float seconds = 3.0f * static_cast<float>(i), along = 118 + 1.35f * seconds;
+        vec2 way, ahead;
+        const vec2 on = on_track(along, way), next = on_track(along + 7, ahead), at = on - 0.72f * vec2(way.y, -way.x), to = glm::normalize(next - on);
+        const float aside = 16 * std::sin(0.13f * seconds) + 6 * std::sin(0.31f * seconds + 1);
+        walk += std::format("{:.1f} {:.2f} {:.2f} {:.2f} {:.1f} {:.1f}\n", seconds, at.x, track_height(at, beside_track(at)) + 1.65f, at.y, glm::degrees(std::atan2(-to.x, -to.y)) + aside, 1 + 3 * std::sin(0.21f * seconds));
+    }
+    std::ofstream(dir / "poses.txt", std::ios::binary) << text;
+    std::ofstream(dir / "walk.txt", std::ios::binary) << walk;
+    return std::filesystem::exists(dir / "walk.txt");
 }
 
 }   // namespace land

@@ -215,7 +215,7 @@ void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, floa
         strewn(kind == Sward::Flowers ? 70.0f : 115.0f, [&](vec3 at) {
             const int grass = which++ % 5 < 3 ? 0 : which % 2 ? 1 : 2;
             const float high = grass == 0 ? rng.in(0.62f, 1.02f) : rng.in(0.48f, 0.86f);
-            head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < 0.45f ? DryStalk : Stalk), grass);
+            head(m, rng, stalk(m, rng, at, high, wider * 0.0021f, rng.unit() < 0.25f ? DryStalk : Stalk), grass);
         });
         const float many = kind == Sward::Flowers ? 1.0f : 0.12f;
         strewn(26 * many, [&](vec3 at) { daisy(m, rng, at); });

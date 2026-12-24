@@ -44,7 +44,7 @@ void meadow_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {
         {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.52f, 0.13f, 0.27f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.40f, 0.31f, 0.13f}, {0.26f, 0.17f, 0.145f}, {0.42f, 0.33f, 0.17f}, {0.20f, 0.25f, 0.085f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
+        {0.13f, 0.23f, 0.045f}, {0.32f, 0.27f, 0.125f}, {0.22f, 0.155f, 0.125f}, {0.31f, 0.265f, 0.14f}, {0.18f, 0.23f, 0.08f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
         {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
     constexpr int kWide = 256, kHigh = 512;
     save_color(name, kWide, kHigh, [](int px, int py) {
@@ -66,15 +66,16 @@ void bark()
     // Long ridges that part and meet again, with furrows between them: lines of a noise that is drawn out along the trunk.
     constexpr int kSize = 1024;
     const Field height(kSize, kSize, [](float u, float v) {
-        const float bend = 0.55f * noise2({u * 6, v * 3}, 6, 3, 71) + 0.2f * noise2({u * 14, v * 9}, 14, 9, 72);
-        const float furrow = std::abs(noise2({u * 18 + bend, v * 3 + 0.3f * bend}, 18, 3, 73)), ridge = ramp(0.02f, 0.34f, furrow);
-        const float plates = std::abs(noise2({u * 20 + bend, v * 11}, 20, 11, 74));
-        return ridge * (0.72f + 0.28f * ramp(0.02f, 0.12f, plates)) + 0.12f * fbm2({u * 64, v * 40}, 64, 40, 3, 75);
+        const float bend = 0.8f * noise2({u * 7, v * 5}, 7, 5, 71) + 0.45f * noise2({u * 22, v * 16}, 22, 16, 72);
+        const float wide = std::abs(noise2({u * 22 + bend, v * 5 + 0.5f * bend}, 22, 5, 73)), narrow = std::abs(noise2({u * 47 + 1.6f * bend, v * 13 + bend}, 47, 13, 78));
+        const float ridge = std::min(ramp(0.0f, 0.30f, wide), 0.45f + 0.55f * ramp(0.0f, 0.22f, narrow));
+        const float plates = std::abs(noise2({u * 26 + bend, v * 24 + bend}, 26, 24, 74));
+        return ridge * (0.80f + 0.20f * ramp(0.0f, 0.10f, plates)) + 0.22f * fbm2({u * 50, v * 34}, 50, 34, 5, 75);
     });
     save_color("land_bark.jpg", kSize, kSize, [&](int x, int y) {
         const float h = height.at(x, y), u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
-        vec3 c = glm::mix(vec3(0.045f, 0.034f, 0.026f), vec3(0.205f, 0.170f, 0.135f), ramp(0.05f, 0.95f, h));
-        c *= 1 + 0.25f * fbm2({u * 9, v * 9}, 9, 9, 4, 76);
+        vec3 c = glm::mix(vec3(0.058f, 0.046f, 0.036f), vec3(0.180f, 0.155f, 0.128f), saturate(1.05f * h));
+        c *= 1 + 0.45f * fbm2({u * 9, v * 9}, 9, 9, 6, 76);
         const float moss = ramp(0.12f, 0.42f, fbm2({u * 5, v * 4}, 5, 4, 4, 77)) * ramp(0.25f, 0.7f, h);
         return glm::mix(c, vec3(0.125f, 0.150f, 0.075f), 0.55f * moss);
     });

@@ -31,5 +31,5 @@ int main(int argc, char** argv)
     land::meadow();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
-    return f.write(dir, "land", "make_land") ? 0 : 1;
+    return f.write(dir, "land", "make_land") && land::write_poses(dir) ? 0 : 1;
 }

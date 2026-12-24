@@ -12,8 +12,8 @@ namespace land {
 namespace {
 
 // Where on the carved land our meadow lies: on a spur above the main valley.
-constexpr vec2 kPlace(-180, 960);
-constexpr float kFineX = 26, kFineZ = 96, kFar = 5200;
+constexpr vec2 kPlace(-120, 520);
+constexpr float kFineX = 26, kFineZ = 96;
 
 const std::vector<vec2>& track()
 {
@@ -81,22 +81,23 @@ float wooded(vec2 at)
     const float dx = carved_height(c + vec2(30, 0)) - carved_height(c - vec2(30, 0)), dz = carved_height(c + vec2(0, 30)) - carved_height(c - vec2(0, 30));
     const float steep = std::sqrt(dx * dx + dz * dz) / 60, high = carved_height(c);
     const float likes = 5.0f * (steep - 0.15f) + 0.0022f * (high - 150) + 0.95f * noise2(at / 520.0f, 0, 0, 56) + 0.35f * noise2(at / 130.0f, 0, 0, 57);
-    return ramp(0.0f, 0.06f, likes) * ramp(230, 330, glm::length(at));
+    return ramp(0.0f, 0.06f, likes) * ramp(230, 290, glm::length(at) + 60 * noise2(at / 60.0f, 0, 0, 59));
 }
 
 void grounds()
 {
     // Fine in the middle, then each line a tenth further from the one before.
-    const auto lines = [](float fine, float step) {
+    const auto lines = [](float fine, float step, float low, float high) {
         std::vector<float> l;
         for (float x = -fine; x <= fine + 0.01f; x += step) l.push_back(x);
-        for (float x = fine, s = step; x < kFar;) s *= 1.09f, x += s, l.push_back(x), l.push_back(-x);
+        for (float x = fine, s = step; x < high;) s *= 1.09f, x += s, l.push_back(x);
+        for (float x = -fine, s = step; x > low;) s *= 1.09f, x -= s, l.push_back(x);
         std::ranges::sort(l);
         return l;
     };
-    const std::vector<float> xs = lines(kFineX, 0.5f), zs = lines(kFineZ, 0.8f);
+    const std::vector<float> xs = lines(kFineX, 0.5f, -5800, 5800), zs = lines(kFineZ, 0.8f, -6700, 4500);
     std::vector<vec3> grid;
-    for (float z : zs) for (float x : xs) grid.push_back({x, track_height({x, z}, beside_track({x, z})), z});
+    for (float z : zs) for (float x : xs) grid.push_back({x, ground_height({x, z}) - 0.16f * ramp(1.3f, 0.9f, std::abs(beside_track({x, z}).across)), z});      // the track lies above
     const size_t row = xs.size();
     const auto normal = [&](size_t i, size_t j) {
         const auto at = [&](size_t a, size_t b) { return grid[std::min(b, zs.size() - 1) * row + std::min(a, row - 1)]; };
@@ -142,9 +143,9 @@ void grounds()
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
         for (int i = 0; i <= kAcross; ++i) {
-            const float s = 2.6f * (static_cast<float>(i) / kAcross - 0.5f), wavy = 0.10f * noise2({along / 1.1f, s > 0 ? 1.5f : 7.5f}, 0, 0, 58);
+            const float s = 2.5f * (static_cast<float>(i) / kAcross - 0.5f), wavy = 0.10f * noise2({along / 1.1f, s > 0 ? 1.5f : 7.5f}, 0, 0, 58);
             const vec2 p = on + right * s;
-            const float tucked = 0.035f - 0.11f * ramp(0.98f, 1.24f, std::abs(s) + wavy);
+            const float tucked = 0.035f - 0.11f * ramp(0.94f, 1.22f, std::abs(s) + wavy);
             strip.vertices.push_back({{p.x, track_height(p, {s, along}) + tucked, p.y}, {}, vec2(s, along) / 2.6f});
         }
     }
