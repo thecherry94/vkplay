@@ -1,5 +1,7 @@
 #include "base/model_data.h"
 
+#include "base/model_places.h"
+
 #include "base/image_io.h"
 #include "base/load_warnings.h"
 #include "base/log.h"
@@ -47,7 +49,7 @@ namespace {
 // Extensions a file may ask for. Those for materials and textures can be
 // used in ways we cannot show; that is found out when they are read.
 constexpr std::string_view kKnownExtensions[] = {
-    "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
+    "EXT_mesh_gpu_instancing", "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
     "KHR_materials_dispersion", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_iridescence",
     "KHR_materials_pbrSpecularGlossiness", "KHR_materials_sheen", "KHR_materials_specular",
     "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_volume", "KHR_mesh_quantization",
@@ -1440,6 +1442,7 @@ bool Loader::scene()
         uint32_t moving;                // the parent's number among the moving nodes
     };
     std::vector<Visit> stack;
+    std::vector<glm::mat4> places;
     std::vector<uint32_t> moving_of(data->nodes_count, kNoNode);
     bool any_skin = false;
     const glm::mat4 origin(1.0f);
@@ -1475,19 +1478,30 @@ bool Loader::scene()
                     return false;
                 }
             }
+            places.assign(1, origin);
+            if (node->has_mesh_gpu_instancing) {
+                const std::string wrong = moving != kNoNode || node->skin ? "places its mesh many times and moves" : model_places(*node, kMaxInstances, places);
+                if (!wrong.empty()) {
+                    log_error("cannot load '{}': the object '{}' {}", name, printable(node->name), wrong);
+                    return false;
+                }
+            }
             const size_t in_file = cgltf_mesh_index(data, node->mesh);
             const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
             for (const uint32_t mesh : {static_cast<uint32_t>(in_file), panes_of[in_file]}) {
                 if (mesh == UINT32_MAX || out.meshes[mesh].primitive_count == 0) continue;
                 const auto [first, count] = out.meshes[mesh];
-                if (out.instances.size() + count > kMaxInstances) {
+                if (out.instances.size() + places.size() * count > kMaxInstances) {
                     log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                     return false;
                 }
                 any_skin = any_skin || skin != kNoSkin;
-                out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
-                out.nodes.back().name = printable(node->name);
-                for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
+                for (const glm::mat4& place : places) {
+                    const glm::mat4 there = node->has_mesh_gpu_instancing ? world * place : world;
+                    out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), there, moving, skin});
+                    out.nodes.back().name = printable(node->name);
+                    for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, there});
+                }
             }
         }
         for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world, moving});

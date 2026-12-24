@@ -41,6 +41,7 @@ add_library(vkplay_base STATIC
     model.cpp
     model_copies.cpp
     model_data.cpp
+    model_places.cpp
     motion.cpp
     moving.cpp
     moving_shadows.cpp
@@ -232,6 +233,10 @@ add_test(NAME drips COMMAND test_drips ${CMAKE_SOURCE_DIR}/assets/models)
 add_executable(test_light_list tests/test_light_list.cpp)
 target_link_libraries(test_light_list PRIVATE vkplay_base)
 add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
+
+add_executable(test_model_places tests/test_model_places.cpp)
+target_link_libraries(test_model_places PRIVATE vkplay_base)
+add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_places)
 
 add_executable(test_model_copies tests/test_model_copies.cpp)
 target_link_libraries(test_model_copies PRIVATE vkplay_base)
