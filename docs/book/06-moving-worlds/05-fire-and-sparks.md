@@ -130,7 +130,7 @@ then it is calm. It walks down the lane at 1.5 metres a second. The file says ho
 - **Sparks** get the wind as part of the air that drags them.
 
 **What it leaves out.** Rain has one slant in the whole picture, that of the place of the camera. Single sparks light nothing. Fire and sparks are not seen in mirrors that are not level water, and the reference path tracer has only their lamps. Flames throw no heat haze, and
-nothing burns down.
+nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as of [all that move fast](01-things-that-move.md).
 
 {{figure: figures/06-loose-contact.png}}
 
