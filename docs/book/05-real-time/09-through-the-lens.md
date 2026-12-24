@@ -142,7 +142,7 @@ described below:
     vkplay --model assets/models/showcase/showcase.gltf --camera 0.3,1.35,-1.4,28,-10
         --set renderer=2 --set night=1 --set clouds=0.5 --set stars=1 --set moon=1
         --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
-        --frames 64 --screenshot vat.pfm
+        --size 720x405 --frames 64 --screenshot vat.pfm
     camera_on_cpu vat.pfm --auto 0.8 --bloom 0.2 --strips 0.42 --out 05-bloom.png
 
 Both are off unless asked for, so that every other picture and test stays what
