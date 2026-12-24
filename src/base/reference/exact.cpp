@@ -539,11 +539,120 @@ void add_pane_probes(ExactScene& scene, const std::string& which)
 }
 // book-end: pane-probes
 
+// book-begin: clear-probes
+// The share that one face of a body throws back, from the halves of the light by Snell's law
+// alone, as Fresnel found them. `inside`: the angle there, `refraction`: of the body.
+double face_from_inside(double inside, double refraction)
+{
+    const double sine = refraction * std::sin(inside);
+    if (sine >= 1.0) return 1.0;
+    const double n = refraction, c = std::cos(inside), o = std::sqrt(1.0 - sine * sine);
+    return 0.5 * (std::pow((n * c - o) / (n * c + o), 2.0) + std::pow((c - n * o) / (c + n * o), 2.0));
+}
+
+void add_clear_probes(ExactScene& scene, const std::string& which)
+{
+    // What a centimetre leaves; the metres along the way decide.
+    const auto left = [](dvec3 clearness, double metres) { return glm::exp(glm::log(clearness) * 100.0 * metres); };
+    if (which == "slab") {
+        // A wall of two colours behind a slab 30 cm thick. The slab shifts what one sees: each ray
+        // would meet the other colour if it went straight on. Light that goes back and forth
+        // inside comes out further on, and that much is always on the other colour.
+        const dvec3 clearness = {0.99, 0.97, 0.94}, near = {2, 1, 0.5}, far = {0.5, 1, 3};
+        for (const double degrees : {20.0, 45.0, 65.0}) {
+            for (const double side : {1.0, -1.0}) {
+                const double out = glm::radians(degrees), in = std::asin(std::sin(out) / 1.5), thick = 0.3;
+                const dvec3 way = {side * std::sin(out), 0.0, -std::cos(out)};
+                const double shift = thick * (std::tan(out) - std::tan(in));
+                // From the wall backwards: half the shift beyond the line between the colours if nothing bent it.
+                const dvec3 eye = dvec3(side * 0.5 * shift, 0.0, -2.0) - way * (3.0 / std::cos(out));
+                const double f = face_from_inside(in, 1.5);
+                const dvec3 through = left(clearness, thick / std::cos(in)), again = f * f * through * through;
+                const dvec3 first = side > 0.0 ? near : far, later = side > 0.0 ? far : near;
+                const dvec3 light = (1.0 - f) * (1.0 - f) * through * (first + later * again / (1.0 - again));
+                scene.probes.push_back({std::format("at {} degrees, {}", degrees, side > 0.0 ? "to the right" : "to the left"), eye, way, light, 5e-4});
+            }
+        }
+    } else if (which == "white") {
+        // In light that is the same from everywhere glass without a tint cannot be seen: whatever
+        // it bends or throws back, the same light comes from there. (Near the rim of the ball a few
+        // paths never get out: it is made of triangles whose normals pretend to be round.)
+        scene.settings.surroundings = {true, dvec3(1.0)};
+        for (const dvec3 at : {dvec3(100, 0, 0), dvec3(103, 0, 0)}) {
+            for (const dvec3 d : {dvec3(0.1, 0.05, -1), dvec3(0.35, -0.2, -0.9), dvec3(-0.4, 0.3, 0.8)}) {
+                const dvec3 way = glm::normalize(d), aside = glm::normalize(glm::cross(way, dvec3(0, 1, 0)));
+                for (const double off : {0.0, 0.15, 0.3}) {
+                    scene.probes.push_back({std::format("{} cm beside the middle at {}", off * 100, at.x), at - way * 2.0 + aside * off, way, dvec3(1.0), 1e-6});
+                }
+            }
+        }
+    } else if (which == "glow") {
+        // Something that glows in the water: what gets out is spread over more directions
+        // than it had inside, so it is weaker by n * n, not only by what the surface keeps.
+        const dvec3 clearness = {0.985, 0.995, 0.999}, glow = {3, 2, 1};
+        for (const double degrees : {0.0, 40.0, 70.0}) {
+            const double out = glm::radians(degrees), in = std::asin(std::sin(out) / 1.33);
+            const dvec3 way = {std::sin(out), -std::cos(out), 0.0};
+            scene.probes.push_back({std::format("seen at {} degrees", degrees), dvec3(500, 0, 0) - way * 1.5, way,
+                                    glow * (1.0 - face_from_inside(in, 1.33)) * left(clearness, 0.4 / std::cos(in)) / (1.33 * 1.33), 1e-3});
+        }
+    } else {
+        // The bottom of a wide pool, 40 cm deep. Light enters through every spot of the surface,
+        // is squeezed into a cone, and what the bottom sends back upwards too flat never gets out.
+        // All of it is a sum over the angle to the vertical, in the water.
+        const double n = 1.33, deep = 0.4;
+        const dvec3 clearness = {0.985, 0.995, 0.999}, bottom = {0.8, 0.6, 0.4};
+        const Rule rule = gauss(400);
+        const double critical = std::asin(1.0 / n);
+        dvec3 returned(0.0), sky(0.0);
+        for (size_t i = 0; i < rule.x.size(); ++i) {
+            for (const auto& [from, to] : {std::pair{0.0, critical}, std::pair{critical, 0.5 * kPi}}) {
+                const double a = from + (to - from) * rule.x[i], w = (to - from) * rule.w[i] * 2.0 * std::sin(a) * std::cos(a);
+                const double f = face_from_inside(a, n);
+                const dvec3 way = left(clearness, deep / std::cos(a));
+                returned += w * f * way * way;
+                sky += w * (1.0 - f) * n * n * way;
+            }
+        }
+        dvec3 falls = sky;                                  // divided by pi
+        double around = 1.0;
+        if (which.starts_with("sun")) {
+            // A sun 20 degrees across, piece by piece; each keeps its own angle.
+            scene.settings.sun_light = {3.0, 2.88, 2.7};
+            scene.settings.sun_size = 20.0;
+            scene.settings.sun_elevation = 50.0;
+            const dvec3 sun = to_sun(scene.settings), x = glm::normalize(glm::cross(sun, dvec3(0, 1, 0))), y = glm::cross(sun, x);
+            falls = dvec3(0.0);
+            constexpr int kRings = 60, kSpokes = 120;
+            for (int i = 0; i < kRings; ++i) {
+                for (int k = 0; k < kSpokes; ++k) {
+                    const double r = std::sqrt((i + 0.5) / kRings) * std::tan(glm::radians(10.0)), phi = 2.0 * kPi * (k + 0.5) / kSpokes;
+                    const dvec3 l = glm::normalize(sun + r * (std::cos(phi) * x + std::sin(phi) * y));
+                    const double in = std::asin(std::sqrt(1.0 - l.y * l.y) / n);
+                    falls += scene.settings.sun_light * l.y * (1.0 - face_from_inside(in, n)) * left(clearness, deep / std::cos(in)) / (kPi * kRings * kSpokes);
+                }
+            }
+            around = 0.0;
+        } else {
+            scene.settings.surroundings = {true, dvec3(1.0)};
+        }
+        const dvec3 sends = bottom * falls / (1.0 - bottom * returned);
+        for (const double degrees : {0.0, 30.0, 60.0, 80.0}) {
+            const double out = glm::radians(degrees), in = std::asin(std::sin(out) / n), f = face_from_inside(in, n);
+            const dvec3 way = {std::sin(out), -std::cos(out), 0.0};
+            scene.probes.push_back({std::format("seen at {} degrees", degrees), dvec3(300, 0, 0) - way * 1.5, way,
+                                    f * around + (1.0 - f) * left(clearness, deep / std::cos(in)) * sends / (n * n), 1e-3});
+        }
+    }
+}
+// book-end: clear-probes
+
 }   // namespace
 
 const std::vector<std::string> kExactScenes = {"floor",          "floor_uniform", "floor_corrected", "furnace",         "sphere",
                                                "sphere_lambert", "squares",       "squares_lambert", "mirror",
-                                               "panes_sun",      "panes_wall",    "panes_white",     "panes_lamp"};
+                                               "panes_sun",      "panes_wall",    "panes_white",     "panes_lamp",
+                                               "clear_slab",     "clear_white",   "clear_glow",      "clear_pool_lambert", "clear_sun_lambert"};
 
 bool exact_scene(const std::string& name, ExactScene& out)
 {
@@ -571,6 +680,8 @@ bool exact_scene(const std::string& name, ExactScene& out)
         add_square_probes(out, out.settings.material.lambert);
     } else if (out.file == "panes") {
         add_pane_probes(out, name.substr(6));
+    } else if (out.file == "clear") {
+        add_clear_probes(out, name.substr(6));
     } else {
         add_mirror_probes(out);
     }

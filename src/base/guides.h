@@ -8,6 +8,8 @@
 #include "base/image.h"
 #include "base/pathtracer.h"   // PathScene
 
+struct LightSignals;             // base/realtime_paths.h
+
 struct Guides {
     // All at render size.
     GpuImage diffuse_albedo, specular_albedo, normal_roughness;   // R16G16B16A16_SFLOAT
@@ -21,6 +23,7 @@ struct Guides {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline surfaces = VK_NULL_HANDLE, reflections = VK_NULL_HANDLE, panes = VK_NULL_HANDLE;
     VkPipeline through_mirrors = VK_NULL_HANDLE, through_mirrors_moving = VK_NULL_HANDLE;
+    VkPipeline clear = VK_NULL_HANDLE;
 };
 
 // What Ray Reconstruction is told about what is seen in mirrors.
@@ -47,3 +50,6 @@ void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuff
 // Once cs_find_panes has found the panes (LightSignals::pane): their share in both
 // albedos. Only in scene.pane_areas, and leaves the images as guides_draw does.
 void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage& pane, const PathScene& scene);
+// The same for clear bodies, once cs_clear has found what is seen in them: all guides, but only in scene.clear_areas.
+void guides_clear(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const LightSignals& signals, const PathScene& scene, VkDeviceAddress view,
+                  VkDeviceAddress motion, uint32_t mistake = 0);

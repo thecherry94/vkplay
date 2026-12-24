@@ -184,6 +184,18 @@ double pane_mirrors(double cosine, double refraction, bool one_face)
 }
 // book-end: pane
 
+// book-begin: face
+FaceShares face_shares(double cosine, double from, double to)
+{
+    const double outside = std::acos(std::clamp(cosine, 0.0, 1.0)), sine = std::sin(outside) * from / to;
+    if (sine >= 1.0) return {1.0, 0.0};
+    const double inside = std::asin(sine);
+    if (outside < 1e-6) return {std::pow((to - from) / (to + from), 2.0), 1.0};
+    const double along = std::sin(outside - inside) / std::sin(outside + inside), across = std::tan(outside - inside) / std::tan(outside + inside);
+    return {0.5 * (along * along + across * across), std::cos(inside)};
+}
+// book-end: face
+
 void frame_of(dvec3 n, dvec3& x, dvec3& y)
 {
     x = glm::normalize(glm::cross(std::abs(n.x) < 0.7 ? dvec3(1, 0, 0) : dvec3(0, 0, 1), n));

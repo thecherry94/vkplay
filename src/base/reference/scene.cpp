@@ -259,6 +259,8 @@ SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 
     p.surface.metallic = std::clamp(m.metallic * metal_rough.b, 0.0, 1.0);
     p.surface.roughness = std::clamp(m.roughness * metal_rough.g, 0.0, 1.0);
     p.pane = double(m.pane);
+    p.clear = double(m.clear);
+    p.front = glm::dot(t.normal, direction) <= 0.0;
     p.emission = dvec3(m.emissive) * dvec3(sample(scene, m.tex_emissive, uv));
 
     dvec3 n = glm::normalize(blend(&Corner::normal));

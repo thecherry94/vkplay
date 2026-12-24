@@ -9,7 +9,8 @@
 add_executable(compare_light compare_light.cpp)
 target_link_libraries(compare_light PRIVATE vkplay_base)
 
-set(REALTIME_COURT --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf)
+# The clock stands: the waves of its pool move, and then the reference would start again in every frame.
+set(REALTIME_COURT --model ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf --set time=2)
 set(REALTIME_SUN --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53)
 
 # ---- The mean of many frames is the reference -----------------------------
@@ -109,9 +110,9 @@ function(realtime_converges name)
         endif()
     endforeach()
 endfunction()
-# (Thin glass is a simplification in real time, see glass_tests.cmake.)
+# (Glass and water are simplified in real time, see glass_tests.cmake and clear_tests.cmake.)
 set(realtime_exact ${REFERENCE_SCENES})
-list(REMOVE_ITEM realtime_exact panes panes_metal glass glass_night)
+list(REMOVE_ITEM realtime_exact panes panes_metal glass glass_night bottles bottles_night clear)
 foreach(name ${realtime_exact})
     realtime_converges(${name})
 endforeach()
@@ -249,9 +250,9 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     # --fov that is three pixels per frame.
     realtime_cpu_view(moving 3.8,1.65,3.75,50,-3 22.5 --frames 21 --path move:0.02,0,0)
     realtime_cpu_view(jittered 3.8,1.65,3.75,50,-3 24.5 --frames 21 --path move:0.02,0,0 --set jitter=1)
-    # The pool, walking past it: 8.9, but 13.0 with the light filtered on the
-    # water instead of on what is seen in it (rt_mirrors=0).
-    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 10 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
+    # The pool, walking past it: 11.5, but 21.1 with the light filtered on the
+    # water instead of on what is seen in it and through it (rt_mirrors=0).
+    realtime_cpu_view(pool 0.0,0.75,3.3,0,-24 13 --fov 14 --size 128x72 --frames 14 --path move:0.02,0,0 --set jitter=1)
 endif()
 
 # How much water returns. Everywhere else the share that a material returns is

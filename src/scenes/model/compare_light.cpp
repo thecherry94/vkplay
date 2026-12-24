@@ -3,10 +3,11 @@
 // Error: root mean square of stored 8-bit values after exposure, as a viewer
 // sees it (base/tests/picture_error.h). --mean-within: the mean light may be
 // off by this share. --better-than: the error must be smaller than FACTOR
-// times that of the other picture.
+// times that of the other picture. Light below 0 is always wrong: nobody has written that pixel (show_unwritten in realtime_paths.h).
 #include "base/pfm.h"
 #include "base/tests/picture_error.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -25,7 +26,7 @@ bool read(const char* file, double exposure, Picture& out, double& mean)
         mean += c.r + c.g + c.b;
         out.pixels.push_back(c * std::exp2(exposure));
     }
-    return std::isfinite(mean) && mean >= 0;
+    return std::isfinite(mean);
 }
 
 }   // namespace
@@ -63,7 +64,10 @@ int main(int argc, char** argv)
     const PictureError error = picture_error(picture, right, 16);
     const double off = mean / right_mean - 1;
     std::printf("error %.3f, worst tile %.3f, mean light off by %+.2f %%\n", error.rms, error.worst_tile, off * 100);
-    bool ok = (at_most == 0 || error.rms <= at_most) && (mean_within == 0 || std::abs(off) <= mean_within);
+    size_t unwritten = 0;
+    for (const glm::dvec3& c : picture.pixels) unwritten += std::min({c.r, c.g, c.b}) < -0.001;
+    if (unwritten > 0) std::printf("%zu pixels with light below 0\n", unwritten);
+    bool ok = unwritten == 0 && (at_most == 0 || error.rms <= at_most) && (mean_within == 0 || std::abs(off) <= mean_within);
     if (!other_file.empty()) {
         const double other_error = picture_error(other, right, 16).rms;
         std::printf("the other picture's error: %.3f\n", other_error);

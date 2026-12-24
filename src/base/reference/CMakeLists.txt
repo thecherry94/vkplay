@@ -16,11 +16,24 @@ add_executable(test_reference ../tests/test_reference.cpp)
 target_link_libraries(test_reference PRIVATE vkplay_reference)
 add_test(NAME reference_parts COMMAND test_reference ${scenes} ${TEST_OUT}/runs/reference_parts)
 
+# Water and the faces of glass: the shader's own code against this library's formulas, single rays and known numbers.
+add_executable(test_water ../tests/test_water.cpp)
+target_link_libraries(test_water PRIVATE vkplay_reference)
+vkplay_shader_on_cpu(test_water ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_water_probe.slang ask_water ask_face ask_shadow ask_foam)
+add_test(NAME water_on_cpu COMMAND test_water)
+# Seen to be wrong: 500 light goes straight on, 501 no tint, 502 no total reflection, 504 rings vanish at the walls,
+# 505 light is not gathered, 506 the sun is not bent, 507 nor weakened, 513 petals are late, 514 shadows have the edges of still water, 516 foam jumps.
+foreach(mistake 500 501 502 504 505 506 507 513 514 516)
+    add_test(NAME water_on_cpu_${mistake} COMMAND test_water ${mistake})
+    set_tests_properties(water_on_cpu_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "[1-9][0-9]* wrong")
+endforeach()
+
 # The tracer on scenes whose answer is known without it. --precision: too few
 # samples must not count as "right".
 foreach(case floor:200000:0.0025 floor_uniform:200000:0.0025 floor_corrected:200000:0.0025 furnace:200000:0.004
         sphere:60000:0.005 sphere_lambert:60000:0.005 squares:1000000:0.003 squares_lambert:1000000:0.003 mirror:4000000:0.0002
-        panes_sun:400000:0.0008 panes_wall:1000000:0.0006 panes_white:400000:0.0012 panes_lamp:4000000:0.0025)
+        panes_sun:400000:0.0008 panes_wall:1000000:0.0006 panes_white:400000:0.0012 panes_lamp:4000000:0.0025
+        clear_slab:1000000:0.002 clear_white:20000:0.001 clear_glow:200000:0.002 clear_pool_lambert:1000000:0.002 clear_sun_lambert:4000000:0.006)
     string(REPLACE ":" ";" case ${case})
     list(GET case 0 name)
     list(GET case 1 samples)
@@ -35,7 +48,7 @@ endforeach()
 # These answers notice mistakes too.
 add_test(NAME reference_exact_notices COMMAND reference exact sphere_lambert ${scenes} --mistake 3 --samples 20000)
 set_tests_properties(reference_exact_notices PROPERTIES PASS_REGULAR_EXPRESSION "sphere_lambert: WRONG")
-foreach(pair 14:panes_wall 14:panes_white 15:panes_sun)
+foreach(pair 14:panes_wall 14:panes_white 15:panes_sun 16:clear_slab 17:clear_slab 17:clear_pool_lambert 18:clear_glow)
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)
     list(GET pair 1 name)
@@ -69,6 +82,8 @@ set(REFERENCE_FEW_lamps_day2 --must-find 0.025)
 set(REFERENCE_FEW_panes_metal --must-find 0.01)
 set(REFERENCE_FEW_glass --must-find 0.025)
 set(REFERENCE_FEW_glass_night --must-find 0.08)
+set(REFERENCE_FEW_bottles --must-find 0.05)
+set(REFERENCE_FEW_bottles_night --must-find 0.05)
 foreach(name ${REFERENCE_SCENES} ${REFERENCE_PLAIN_SCENES})
     reference_check(reference_passes_${name} catch ${name} 128 0)
 endforeach()

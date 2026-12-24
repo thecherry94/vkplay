@@ -56,7 +56,7 @@ if ($Scene -eq "town") {
         $options += @("--set", "time_of_day=18.6", "--set", "day_speed=0", "--set", "clouds=0.35",
                       "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5")
     } else {
-        $options += @("--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5")
+        $options += @("--set", "sun_azimuth=62", "--set", "sun_elevation=60", "--set", "sun_size=0.53", "--set", "exposure=1.5")
     }
 }
 if ($More) { $options += $More }

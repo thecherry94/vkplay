@@ -16,7 +16,9 @@ namespace {
 static_assert(sizeof(PathEnvironment) == 56 && offsetof(PathEnvironment, size) == 24);
 static_assert(offsetof(PathFrame, options) == 128 && offsetof(PathFrame, vertices) == 160 &&
               offsetof(PathFrame, counters) == 192 && offsetof(PathFrame, environment) == 200 && offsetof(PathFrame, triangles) == 256 &&
-              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && sizeof(PathFrame) == 368);
+              offsetof(PathFrame, lights) == 272 && offsetof(PathFrame, rain) == 320 && offsetof(PathFrame, water) == 368 &&
+              offsetof(PathFrame, behind_glass) == 376 && offsetof(PathFrame, water_moment) == 380 &&
+              sizeof(PathFrame) == 384);
 
 // Must match PathCounters in shaders/pathtrace.slang.
 struct PathCounters {
@@ -259,7 +261,8 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 {
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
-    s.panes = scene.panes;
+    s.panes = scene.panes || scene.clear;
+    if (scene.clear) s.features = 0;        // pathfast.slang does not know them
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,
@@ -285,12 +288,15 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
         .first_triangles = scene.first_triangles,
         .lights = scene.lights,
         .rain = scene.rain,
+        .behind_glass = (s.sun_by_chance ? 1u : 0u) | (scene.water ? 2u : 0u),
+        .water_moment = scene.water_moment,
     };
     frame.lights.candidates = s.light_candidates;
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;
     frame.counters = buffer_address(gpu, tracer.counters[slot]);
+    frame.water = scene.water;              // another buffer in every frame
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
 
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;

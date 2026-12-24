@@ -99,6 +99,15 @@ constexpr float kBand = 1.12f;                                   // up to here t
 constexpr float kRoofLeft = -2.35f, kRoofRight = 3.85f, kRoofBack = -0.65f, kRoofFront = 3.45f;
 constexpr float kPoolLeft = -0.75f, kPoolRight = 2.15f, kPoolBack = 0.55f, kPoolFront = 2.35f;
 constexpr float kWater = 0.085f;
+struct Rect {
+    float x0, z0, x1, z1;
+};
+// Inside of the pool, between its tiles: 26 x 14 of them, 6 rows deep. The water is 50 cm deep.
+constexpr float kPoolTile = 0.0885f, kBottom = -0.415f;
+constexpr Rect kBasin = {0.70f - 13 * kPoolTile, 1.45f - 7 * kPoolTile, 0.70f + 13 * kPoolTile, 1.45f + 7 * kPoolTile};
+// Where the thin stream leaves the spout, how fast (level, along +Z), and how thick it is there.
+// It falls in at z = 1.23: assets/models/showcase/water.txt says the same.
+constexpr float kSpoutX = 1.44f, kSpoutY = 0.485f, kSpoutZ = 1.03f, kStreamSpeed = 0.70f, kStreamRadius = 0.0125f, kFallsZ = 1.23f;
 
 void outer_wall(const char* name, float from, float to, const mat4& place, const char* above, const char* below, bool window)
 {
@@ -267,9 +276,6 @@ void tiles()
     }
 }
 
-struct Rect {
-    float x0, z0, x1, z1;
-};
 // Cuts a floor into slabs: always the longer side, never exactly in the middle.
 void split_floor(const Rect& r, float limit, std::vector<Rect>& out)
 {
@@ -289,9 +295,15 @@ void split_floor(const Rect& r, float limit, std::vector<Rect>& out)
 void floors()
 {
     // The ground everything stands on; closes the building below.
-    MeshData ground = rounded_box({10.0f, 0.4f, 9.0f}, 0.01f, {1.3f}, {28, 1, 25});
+    // A wall with a hole for the pool, laid flat.
+    const std::vector<float> xs = steps(-5.0f, 5.0f, 0.36f, {kBasin.x0 - 0.17f, kBasin.x1 + 0.17f}), zs = steps(-4.4f, 4.6f, 0.36f, {-kBasin.z0 + 0.14f, -kBasin.z1 - 0.14f});
+    MeshData ground = wall_panel(xs, zs, [&](int i, int j) {
+        const float x = (xs[i] + xs[i + 1]) / 2, z = -(zs[j] + zs[j + 1]) / 2;
+        return !(x > kBasin.x0 - 0.17f && x < kBasin.x1 + 0.17f && z > kBasin.z0 - 0.14f && z < kBasin.z1 + 0.14f);
+    }, 0.4f, 0.01f, 1.3f);
+    ground = moved(ground, at(0, -0.2195f, 0) * turn(-90, {1, 0, 0}));
     displace(ground, [](vec3 p) { return vec3(0, 0.006f * noise3(p * 5.0f, 11), 0); });
-    g_file.object("ground", {{"mortar", finish(moved(ground, at(0, -0.217f, -0.1f)))}});
+    g_file.object("ground", {{"mortar", finish(std::move(ground))}});
 
     // Slabs in the court, around the pool.
     std::vector<Rect> slabs;
@@ -438,6 +450,100 @@ void window()
     g_file.object("window sill", {{"stone pale", stone({0.52f, 0.07f, 2.36f}, 0.016f, 0.003f, {4, 1, 14})}}, at(kRight + 0.155f, 1.285f, 1.4f));
 }
 
+// The petals on the water, which drift a little in the other file (falling_leaves).
+struct Petal {
+    int node;
+    vec3 at;
+    float angle;
+};
+std::vector<Petal> g_petals;
+
+// A closed box with sharp edges, for water: from one corner to the other.
+MeshData sharp_box(vec3 lo, vec3 hi)
+{
+    MeshData m;
+    for (int axis = 0; axis < 3; ++axis) {
+        for (const bool upper : {false, true}) {
+            const vec3 middle = (lo + hi) * 0.5f, half = (hi - lo) * 0.5f;
+            vec3 n(0), u(0), v(0);
+            n[axis] = upper ? 1.0f : -1.0f;
+            u[(axis + 1) % 3] = 1;
+            v = glm::cross(n, u);
+            const uint32_t first = static_cast<uint32_t>(m.vertices.size());
+            for (const vec2 c : {vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, 1)}) m.vertices.push_back({middle + (n + u * c.x + v * c.y) * half, n, (c + 1.0f) * 0.5f});
+            m.indices.insert(m.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+        }
+    }
+    return m;
+}
+
+// book-begin: basin
+// The inside of the pool: glazed tiles on five sides, around them mortar that nobody sees, and
+// the water, a closed body of its own. It reaches 5 mm into the tiles, so that light in it
+// always meets a tile and never the water's own side.
+void basin()
+{
+    const float s = kPoolTile / kTile, front = 0.0335f * s;             // the glaze stands that far before the plane of a patch
+    const auto scale = glm::scale(mat4(1), vec3(s));
+    const auto wall_color = [](int i, int j) { return j == 5 ? "tile blue" : j == 4 ? "tile cream" : (i + j) % 7 == 0 ? "tile green" : "tile teal"; };
+    const int along = g_file.mesh("pool wall, long", glazed(26, 6, wall_color)), across = g_file.mesh("pool wall, short", glazed(14, 6, wall_color));
+    g_file.node("pool wall", along, at(kBasin.x0, kBottom, kBasin.z0 - front) * scale);
+    g_file.node("pool wall", along, at(kBasin.x1, kBottom, kBasin.z1 + front) * turn_y(180) * scale);
+    g_file.node("pool wall", across, at(kBasin.x0 - front, kBottom, kBasin.z1) * turn_y(90) * scale);
+    g_file.node("pool wall", across, at(kBasin.x1 + front, kBottom, kBasin.z0) * turn_y(-90) * scale);
+    // A cream field with a frame, and a diamond in the middle.
+    const int bottom = g_file.mesh("pool bottom", glazed(26, 14, [](int i, int j) {
+        const int edge = std::min({i, 25 - i, j, 13 - j});
+        const float away = std::abs(static_cast<float>(i) - 12.5f) + std::abs(static_cast<float>(j) - 6.5f);
+        if (edge == 0) return "tile blue";
+        if (edge == 2) return "tile teal";
+        return away < 2 ? "tile blue" : away > 3 && away < 5 ? "tile teal" : "tile cream";
+    }));
+    g_file.node("pool bottom", bottom, at(kBasin.x0, kBottom + 0.002f - front, kBasin.z1) * turn(-90, {1, 0, 0}) * scale);
+
+    std::vector<Part> tub;
+    const float out = 0.15f, in = 0.040f, low = kBottom - 0.185f, high = -0.055f;       // `in`: behind the glaze
+    const Rect outside = {kBasin.x0 - out, kBasin.z0 - out, kBasin.x1 + out, kBasin.z1 + out};
+    const auto block = [&](vec3 lo, vec3 hi) { tub.push_back({"mortar", moved(finish(rounded_box(hi - lo, 0.004f, {1.3f})), glm::translate(mat4(1), (lo + hi) * 0.5f))}); };
+    block({outside.x0, low, outside.z0}, {outside.x1, kBottom - 0.030f, outside.z1});
+    block({outside.x0 + 0.004f, low + 0.05f, outside.z0 + 0.004f}, {kBasin.x0 - in, high, outside.z1 - 0.004f});
+    block({kBasin.x1 + in, low + 0.05f, outside.z0 + 0.004f}, {outside.x1 - 0.004f, high, outside.z1 - 0.004f});
+    block({outside.x0 + 0.05f, low + 0.055f, outside.z0 + 0.008f}, {outside.x1 - 0.05f, high - 0.004f, kBasin.z0 - in});
+    block({outside.x0 + 0.05f, low + 0.055f, kBasin.z1 + in}, {outside.x1 - 0.05f, high - 0.004f, outside.z1 - 0.008f});
+    g_file.object("tub", tub);
+
+    const float into = 0.005f;
+    g_file.object("water", {{"water", sharp_box({kBasin.x0 - into, kBottom - into + 0.002f, kBasin.z0 - into}, {kBasin.x1 + into, kWater, kBasin.z1 + into})}});
+}
+// book-end: basin
+
+// A post of stone on the kerb, a spout of brass, and the water that falls from it into the pool:
+// faster and thinner on its way down, because as much has to pass everywhere.
+void spout()
+{
+    const float back = kPoolBack + 0.135f;
+    g_file.object("spout's post", {{"stone warm", moved(stone({0.24f, 0.44f, 0.205f}, 0.022f, 0.004f, {4, 6, 3}), at(kSpoutX, 0.40f, back))},
+                                   {"stone pale", moved(stone({0.30f, 0.065f, 0.262f}, 0.020f, 0.003f, {5, 1, 4}), at(kSpoutX, 0.645f, back))}});
+    const vec3 mouth = {kSpoutX, kSpoutY, kSpoutZ};
+    std::vector<Part> brass = {{"brass", finish(turned({{0, 0, true}, {0.046f, 0, true}, {0.048f, 0.007f}, {0.035f, 0.015f}, {0.025f, 0.021f}, {0, 0.021f}}, 32, 3, 1, 0.3f))}};
+    brass[0].mesh = moved(brass[0].mesh, at(kSpoutX, kSpoutY + 0.012f, back + 0.099f) * turn(90, {1, 0, 0}));
+    const auto line = curve({{kSpoutX, kSpoutY + 0.012f, back + 0.06f}, {kSpoutX, kSpoutY + 0.022f, back + 0.19f}, {kSpoutX, kSpoutY + 0.011f, kSpoutZ - 0.03f}, mouth}, 6);
+    brass.push_back({"brass", finish(tube(line, [](float) { return 0.0165f; }, 20, false))});
+    g_file.object("spout", brass);
+
+    std::vector<vec3> path;
+    const float falls = std::sqrt(2 * (kSpoutY - kWater - 0.0006f) / 9.81f);
+    constexpr int kPieces = 24;
+    for (int i = 0; i <= kPieces; ++i) {
+        const float t = falls * static_cast<float>(i) / kPieces;
+        path.push_back(mouth + vec3(0, -0.5f * 9.81f * t * t, kStreamSpeed * t + 0.0005f));
+    }
+    g_file.object("stream", {{"falling water", finish(tube(path, [&](float along) {
+        const float down = 9.81f * falls * along;
+        return kStreamRadius * std::sqrt(kStreamSpeed / std::sqrt(kStreamSpeed * kStreamSpeed + down * down));
+    }, 20, false), 80)}});
+}
+
 void pool()
 {
     std::vector<Part> kerb;
@@ -458,20 +564,30 @@ void pool()
     side({kPoolLeft + h, kPoolBack + wide}, {kPoolLeft + h, kPoolFront - wide}, 2);
     side({kPoolRight - h, kPoolBack + wide}, {kPoolRight - h, kPoolFront - wide}, 2);
     g_file.object("pool kerb", kerb);
-    MeshData surface = rounded_box({kPoolRight - kPoolLeft - wide, 0.2f, kPoolFront - kPoolBack - wide}, 0.01f, {1.2f}, {1, 1, 1});
-    g_file.object("water", {{"water", finish(std::move(surface))}}, at((kPoolLeft + kPoolRight) / 2, kWater - 0.1f, (kPoolBack + kPoolFront) / 2));
+    const Rng dice = g_rng;             // what comes later keeps its places
+    g_rng = Rng(85);
+    basin();
+    g_rng = dice;
 
     // Petals from the vine, floating.
     MeshData petal = finish(sheet(4, 5, [](float u, float v) {
         const float x = (u - 0.5f) * 2, wide_here = std::sin(kPi * std::pow(0.06f + 0.92f * v, 0.7f)) * 0.017f;
         return vec3(x * wide_here, 0.006f * x * x + 0.012f * (v - 0.4f) * (v - 0.4f), (0.5f - v) * 0.05f);
     }, [](float u, float v) { return vec2(u, v) * 0.2f; }));
-    const int petal_mesh = g_file.mesh("petal", {{"petal", petal}});
+    int petal_meshes[4];                // of four sizes, because what moves must not be stretched
+    for (int k = 0; k < 4; ++k) petal_meshes[k] = g_file.mesh("petal", {{"petal", moved(petal, glm::scale(mat4(1), vec3(0.87f + 0.14f * static_cast<float>(k))))}});
     for (int i = 0; i < 26; ++i) {
         // More of them where the draught pushed them together.
         const float a = std::pow(g_rng.unit(), 1.7f), b = std::pow(g_rng.unit(), 1.5f), angle = g_rng.in(0, 360), size = g_rng.in(0.8f, 1.35f);
         const float x = kPoolLeft + wide + 0.05f + a * (kPoolRight - kPoolLeft - 2 * wide - 0.1f), z = kPoolBack + wide + 0.05f + b * (kPoolFront - kPoolBack - 2 * wide - 0.1f);
-        g_file.node("petal", petal_mesh, at(x, kWater + 0.0015f, z) * turn_y(angle) * glm::scale(mat4(1), vec3(size)));
+        // Not where the stream falls in: there none would stay.
+        const vec2 fall(kSpoutX, kFallsZ);
+        vec2 place(x, z);
+        if (const vec2 off = place - fall; glm::length(off) < 0.30f) place = fall + glm::normalize(off) * 0.30f;
+        place = glm::clamp(place, vec2(kBasin.x0, kBasin.z0) + 0.07f, vec2(kBasin.x1, kBasin.z1) - 0.07f);
+        const int k = std::clamp(static_cast<int>((size - 0.8f) / 0.1375f), 0, 3);
+        const vec3 lies(place.x, kWater + 0.0015f, place.y);
+        g_petals.push_back({g_file.node_that_moves("petal", petal_meshes[k], at(lies.x, lies.y, lies.z) * turn_y(angle)), lies, angle});
     }
 }
 
@@ -495,7 +611,7 @@ void door()
         parts.push_back({"brass", moved(finish(turned({{0.034f, 0, true}, {0.030f, 0.010f}, {0.012f, 0.016f}, {0.012f, 0.028f}, {0, 0.032f}}, 16, 3, 1, 0.1f)), at(x * 0.24f, 1.155f, 0.020f) * turn(90, {1, 0, 0}))});
     }
     // Frame: posts and a lintel in front of the wall.
-    for (float x : {-1.0f, 1.0f}) parts.push_back({"beam", moved(timber({0.17f, high + 0.12f, 0.17f}), at(x * (wide / 2 + 0.085f), high / 2 + 0.03f, 0))});
+    for (float x : {-1.0f, 1.0f}) parts.push_back({"beam", moved(timber({0.17f, high + 0.12f, 0.17f}), at(x * (wide / 2 + 0.0868f), high / 2 + 0.03f, 0))});
     parts.push_back({"beam", moved(timber({wide + 0.62f, 0.22f, 0.21f}), at(0, high + 0.17f, 0))});
     g_file.object("door", parts, at(0, 0, kFront - 0.01f) * turn_y(180));
 }
@@ -712,7 +828,7 @@ void yarn()
         for (int k = 0; k < count; ++k) {
             // Strands lie around a common middle and change places on the way.
             const uint32_t seed = g_rng.next();
-            const float around = static_cast<float>(k) * 2.39996f, off = 0.021f * std::sqrt((static_cast<float>(k) + 0.3f) / count);
+            const float around = static_cast<float>(k) * 2.4011f, off = 0.021f * std::sqrt((static_cast<float>(k) + 0.3f) / count);
             const float own_length = length * g_rng.in(0.94f, 1.03f), radius = g_rng.in(0.0085f, 0.0115f);
             std::vector<vec3> loop;
             for (int j = 0; j < n; ++j) {
@@ -780,6 +896,29 @@ void ewer()
     parts.push_back({"brass", finish(tube(curve({{0, 0.360f, -0.036f}, {0, 0.400f, -0.085f}, {0, 0.385f, -0.145f}, {0, 0.300f, -0.170f}, {0, 0.215f, -0.140f}, {0, 0.180f, -0.112f}}, 8), [](float t) { return 0.0085f + 0.003f * std::cos(t * 2 * kPi); }, 12, false))});
     parts.push_back({"brass", finish(tube(curve({{0, 0.140f, 0.105f}, {0, 0.175f, 0.165f}, {0, 0.270f, 0.200f}, {0, 0.345f, 0.225f}, {0, 0.375f, 0.262f}}, 8), [](float t) { return 0.021f - 0.012f * t; }, 14, false))});
     g_file.object("ewer", parts, at(-0.33f, 0.197f, 2.215f) * turn_y(64));
+}
+
+// Bottles and glasses of real glass: hollow, with walls of 3 to 5 mm and a thick foot. Closed bodies, down the inside and back.
+MeshData glass_bottle(float s) { return finish(turned({{0, 0.004f * s, true}, {0.030f * s, 0, true}, {0.042f * s, 0.002f * s}, {0.046f * s, 0.012f * s}, {0.046f * s, 0.165f * s}, {0.040f * s, 0.195f * s}, {0.020f * s, 0.228f * s}, {0.0150f * s, 0.250f * s}, {0.0145f * s, 0.292f * s, true}, {0.0185f * s, 0.294f * s}, {0.0185f * s, 0.306f * s}, {0.0165f * s, 0.310f * s}, {0.0115f * s, 0.309f * s}, {0.0110f * s, 0.250f * s}, {0.0165f * s, 0.226f * s}, {0.0365f * s, 0.192f * s}, {0.0425f * s, 0.163f * s}, {0.0425f * s, 0.016f * s}, {0.036f * s, 0.009f * s, true}, {0, 0.013f * s}}, 40, 4, 1, 0.2f)); }
+MeshData tumbler(float s) { return finish(turned({{0, 0, true}, {0.030f * s, 0, true}, {0.0335f * s, 0.003f * s}, {0.041f * s, 0.105f * s}, {0.0402f * s, 0.1075f * s}, {0.0388f * s, 0.1075f * s}, {0.0380f * s, 0.105f * s}, {0.0305f * s, 0.018f * s}, {0.025f * s, 0.0135f * s}, {0, 0.012f * s}}, 48, 4, 1, 0.2f)); }
+
+void glasses()
+{
+    // y: the height of what it stands on. The smooth outline of a base swings a little below its corners, by up to 5 mm, so its true lowest point counts.
+    const auto put = [](const char* name, int mesh, const MeshData& shape, float x, float y, float z, float s) {
+        const float lowest = std::ranges::min(shape.vertices, {}, [](const Vertex& v) { return v.position.y; }).position.y;
+        g_file.node(name, mesh, at(x, y + 0.0002f - lowest * s, z) * glm::scale(mat4(1), vec3(s)));
+    };
+    const MeshData bottle = glass_bottle(1), cup = tumbler(1);
+    const int green = g_file.mesh("green bottle", {{"glass green", bottle}}), amber = g_file.mesh("amber bottle", {{"glass amber", bottle}});
+    const int blue = g_file.mesh("blue bottle", {{"glass blue", bottle}}), clear = g_file.mesh("clear bottle", {{"glass clear", bottle}});
+    const int glass = g_file.mesh("tumbler", {{"glass clear", cup}});
+    // On the window sill, before the lattice. Stone is uneven by some millimetres: each stands where it is most level, on the highest
+    // place below it and not in it (check_glasses in check_showcase.cpp).
+    put("green bottle", green, bottle, 4.815f, 1.32015f, 1.02f, 1.05f), put("clear bottle", clear, bottle, 4.760f, 1.32065f, 1.17f, 0.92f), put("amber bottle", amber, bottle, 4.800f, 1.31968f, 1.31f, 0.98f);
+    put("blue bottle", blue, bottle, 4.770f, 1.32029f, 1.62f, 0.72f), put("tumbler", glass, cup, 4.760f, 1.32016f, 1.755f, 1.0f);
+    // And by the pool, where somebody has been drinking.
+    put("tumbler", glass, cup, 0.36f, 0.20250f, 2.225f, 1.0f), put("green bottle", green, bottle, 0.58f, 0.20419f, 2.265f, 0.95f);
 }
 
 void bucket_and_bench()
@@ -941,6 +1080,33 @@ void falling_leaves()
     g_file.next_file("_leaves");
     g_file.material({.name = "leaf yellow", .color = {0.62f, 0.37f, 0.045f}, .roughness = 0.55f, .both_sides = true});
     g_file.material({.name = "leaf half yellow", .color = {0.42f, 0.40f, 0.050f}, .roughness = 0.50f, .both_sides = true});
+    // The petals on the pool drift in small loops, and turn there and back. That they go up and down is the business
+    // of the waves (afloat in src/base/water.cpp).
+    {
+        constexpr float kAround = 48;
+        constexpr int kKeys = 12;
+        Rng drift(502);
+        std::vector<float> times;
+        for (int k = 0; k <= kKeys; ++k) times.push_back(kAround * static_cast<float>(k) / kKeys);
+        std::vector<Turning> turnings;
+        std::vector<Shifting> shiftings;
+        for (const Petal& p : g_petals) {
+            const float wide = drift.in(0.012f, 0.040f), start = drift.in(0, 2 * kPi), slim = drift.in(0.4f, 1.0f), turns = glm::radians(drift.in(12, 45)), other = drift.in(0, 2 * kPi);
+            Turning turning{p.node, {}, {}};
+            Shifting shifting{p.node, {}, {}};
+            for (const float t : times) {
+                const float a = 2 * kPi * t / kAround, speed = 2 * kPi / kAround;
+                const auto turned_by = [&](float b) { return glm::angleAxis(glm::radians(p.angle) + turns * (std::sin(b + other) - std::sin(other)), vec3(0, 1, 0)); };
+                shifting.values.push_back(p.at + wide * vec3(std::cos(a + start) - std::cos(start), 0, slim * (std::sin(a + start) - std::sin(start))));
+                shifting.slopes.push_back(wide * speed * vec3(-std::sin(a + start), 0, slim * std::cos(a + start)));
+                turning.values.push_back(turned_by(a));
+                turning.slopes.push_back((turned_by(a + 0.01f) - turned_by(a - 0.01f)) * (speed / 0.02f));
+            }
+            turnings.push_back(std::move(turning));
+            shiftings.push_back(std::move(shifting));
+        }
+        g_file.animation("petals", times, turnings, shiftings);
+    }
     Rng dice(501);
     constexpr float kLoop = 48, kLies = 26, kEvery = 1.0f / 8;
     constexpr int kLeaves = 15;
@@ -1045,7 +1211,14 @@ void all_materials()
     add({.name = "copper", .metallic = 1, .base = "copper_base.jpg", .normal = "copper_normal.jpg", .orm = "copper_orm.jpg", .normal_scale = 0.8f});
     add({.name = "brass", .color = {0.887f, 0.690f, 0.320f}, .roughness = 0.16f, .metallic = 1});
     add({.name = "iron", .color = {0.40f, 0.38f, 0.37f}, .roughness = 0.52f, .metallic = 1});
-    add({.name = "water", .color = {0.020f, 0.034f, 0.032f}, .roughness = 0.045f, .normal = "water_normal.jpg", .normal_scale = 0.6f / kWaterSteeper});
+    // What a centimetre leaves: after half a metre down and half a metre up 30 % of the red, 78 % of the green.
+    add({.name = "water", .color = {0.988f, 0.9975f, 0.9978f}, .roughness = 0.045f, .clear = 1.333f});
+    add({.name = "falling water", .color = {0.988f, 0.9975f, 0.9978f}, .roughness = 0.045f, .clear = 1.333f});        // of its own: the pool's pixels are known by theirs
+    // Glass of bottles, by the centimetre; their walls are 4 mm thick.
+    add({.name = "glass clear", .color = {0.945f, 0.975f, 0.960f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass green", .color = {0.180f, 0.560f, 0.230f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass amber", .color = {0.640f, 0.230f, 0.030f}, .roughness = 0.03f, .clear = 1.52f});
+    add({.name = "glass blue", .color = {0.055f, 0.200f, 0.700f}, .roughness = 0.03f, .clear = 1.52f});
     add({.name = "dye", .color = {0.020f, 0.030f, 0.085f}, .roughness = 0.07f, .normal = "water_normal.jpg", .normal_scale = 0.5f / kWaterSteeper});
     add({.name = "dye red", .color = {0.20f, 0.022f, 0.020f}, .roughness = 0.07f});
     add({.name = "leaf", .roughness = 0.42f, .base = "leaves_base.png", .normal = "leaves_normal.jpg", .both_sides = true, .holes = true});
@@ -1095,6 +1268,12 @@ int main(int argc, char** argv)
     roofs();
     window();
     pool();
+    {
+        const Rng dice = g_rng;
+        g_rng = Rng(86);
+        spout();
+        g_rng = dice;
+    }
     door();
     cloths();
     vat();
@@ -1104,6 +1283,7 @@ int main(int argc, char** argv)
     yarn();
     table();
     ewer();
+    glasses();
     bucket_and_bench();
     plants();
     falling_leaves();

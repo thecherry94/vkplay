@@ -33,6 +33,9 @@ enum class Mistake {
     SixteenBounces,           // not a mistake but the limit planned for the GPU
     PaneOfOneFace,            // thin glass mirrors as little as one face of it
     PanesBlockTheSun,
+    StraightThrough,          // clear bodies do not bend light
+    NoAbsorption,             // and take none, however thick they are
+    RadianceKept,             // light is as dense inside of them as outside
     Count,
 };
 const char* mistake_name(Mistake mistake);
@@ -48,6 +51,7 @@ struct Settings {
     // The renderer's defaults.
     double sun_azimuth = 47.49, sun_elevation = 36.39;   // degrees
     dvec3 sun_light = dvec3(3.0, 2.88, 2.7);             // on a surface facing it
+    double sun_size = 0.0;                               // across, degrees; 0: a point. Behind glass and water only a sun of a size is ever found
     Surroundings surroundings;
     // How often light may be scattered between its source and the eye; 0: no
     // limit. With 1, surfaces show direct light only. Light arriving after

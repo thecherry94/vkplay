@@ -45,10 +45,12 @@
 #include "base/upscaler.h"
 #include "base/wind.h"
 #include "base/vk_util.h"
+#include "base/water.h"
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -76,6 +78,8 @@ struct FrameData {
     glm::vec4 jitter;   // xy: pixels, z: added to the texture level
     glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
     RainData rain;
+    VkDeviceAddress water;
+    glm::uvec2 pool;
 };
 
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
@@ -173,6 +177,7 @@ private:
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
+    VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return buffer_address(*gpu_, frame_data_[frame.slot]); }
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
@@ -316,6 +321,14 @@ private:
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
+    bool clear_ = false;                      // there are clear bodies: solid glass, water
+    std::optional<Pool> pool_;                // one of them, with a surface that moves
+    MaterialData water_material_;
+    Water water_;
+    VkDeviceAddress water_now_ = 0;           // WaterData of this frame
+    uint32_t pool_material_ = 0;              // see mark_pool
+    std::vector<VkRect2D> clear_areas_, pool_areas_;      // where on the screen clear bodies may be, and the water of the pool
+    bool waves_ = true, sun_by_chance_ = false;
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
     std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
     PaneSheets pane_sheets_;                  //   in this frame
@@ -563,6 +576,12 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     plumes_ = plumes_of_model(file);
     flickers_ = flickers_of(particles_.lines, *data_);
     panes_ = model_has_panes(data);
+    clear_ = model_has_clear(data);
+    if (clear_) pool_ = pool_of_model(file);
+    if (pool_) {
+        if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;
+        else pool_.reset();
+    }
     pane_shapes_ = pane_shapes(data);
     begin_beside(gpu);
 
@@ -576,10 +595,12 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     loading_.lap("upload and sky");
     for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
+    if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
+    if (pool_ && !water_create(gpu, table_, water_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -630,10 +651,10 @@ void ModelScene::begin_beside(Gpu& gpu)
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = !flames.empty() || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
-                       .panes = panes_, .moves = moves};
+                       .clear = clear_, .panes = panes_, .moves = moves};
     scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
-    realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels));
+    realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
 }
 // book-end: beside
 
@@ -895,6 +916,7 @@ PathSettings ModelScene::path_settings() const
         .features = fast(),
         .light_candidates = choose_lights_ && lights_.count > 0 ? count(light_candidates_) : 0,
         .furnace = furnace_,
+        .sun_by_chance = sun_by_chance_,
     };
 }
 
@@ -1164,7 +1186,13 @@ bool ModelScene::move_things(const SceneFrame& frame)
 {
     const uint32_t version = moving_.version;
     const std::vector<glm::mat4> old_worlds = break_ == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
-    moving_step(moving_, clock_, since_cut_ == 0, break_);
+    // What lies on the pool goes up and down with it.
+    std::function<glm::mat4(const glm::mat4&)> on_water;
+    if (pool_ && waves_) {
+        const WaterData water = water_at(*pool_, water_material_, clock_ + (break_ == static_cast<int>(kBreakSinks) ? 0.35 : 0.0), true);
+        on_water = [water](const glm::mat4& world) { return afloat(water, world); };
+    }
+    moving_step(moving_, clock_, since_cut_ == 0, break_, on_water);
     moving_draws(moving_, model_.draws, break_);
     if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
@@ -1387,12 +1415,13 @@ bool ModelScene::draw(const SceneFrame& output)
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(speed_);
     if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
     rain_on_panes(*gpu_);
-    clock_runs_ = moves() || steams() || rains() || burns();
+    clock_runs_ = moves() || steams() || rains() || burns() || (pool_ && waves_);
     flicker(output.cmd);
-    if (rains() && rings_ && hold_ < 0.0f && since_cut_ > 0) {
-        realtime_.in_sum = 0;               // no two frames have the same rings
+    const bool waves = pool_ && waves_, rings = rains() && rings_;
+    if ((rings || waves) && hold_ < 0.0f && since_cut_ > 0) {
+        realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
         if (path_tracing() && !fresh_paths() && !told_about_clock_) {
-            log_warn("rings spread, so the reference starts again in every frame; --set time=<seconds> stops the clock");
+            log_warn("{}, so the reference starts again in every frame; --set time=<seconds> stops the clock", rings ? "rings spread" : "water moves");
             told_about_clock_ = true;
         }
     }
@@ -1410,6 +1439,15 @@ bool ModelScene::draw(const SceneFrame& output)
         // At night the moon stands where the sun would.
         .sun_light = glm::vec4(in_day() ? moment_.light : wanted_night() && break_ != kBreakSunAtNight ? moon_light(moon_) : glm::vec3(1.0f, 0.96f, 0.90f) * sun_strength_, sky_),
     };
+
+    if (pool_) {
+        WaterData water = water_at(*pool_, water_material_, clock_, waves_);
+        water.churn.z = static_cast<float>(pool_material_);
+        // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
+        const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
+        const bool sun = glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0;
+        water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, sun && in_view, static_cast<uint32_t>(break_));
+    }
 
     // book-begin: renderers
     if (path_tracing() && !fresh_paths()) {
@@ -1457,6 +1495,11 @@ PathScene ModelScene::path_scene()
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
         .deforms = bends(),
+        .clear = clear_,
+        .clear_areas = clear_areas_,
+        .pool_areas = pool_areas_,
+        .water = water_now_,
+        .water_moment = pool_ && waves_ ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,
@@ -1513,8 +1556,14 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .night_horizon = glm::vec4(sky.horizon, 0),
         .night_ground = glm::vec4(sky.ground, 0),
         .rain = rain_now(),
+        .water = water_now_,
+        .pool = {pool_ ? 1 : 0, 0},
     };
     add_motion(frame, data);
+    if (clear_ && realtime()) {
+        clear_areas_ = clear_areas(model_.draws, frame.view_proj, frame.extent);
+        pool_areas_ = pool_areas(model_.draws, frame.view_proj, frame.extent);
+    }
     if (panes_ && realtime()) {
         pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
         pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(break_));
@@ -1572,6 +1621,7 @@ void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, cons
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     tell_less(realtime_settings_less(wanted_realtime(), settings));
+    realtime_.show_unwritten = add_up_;
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
     realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
                         static_cast<uint32_t>(since_cut_), settings, first);
@@ -1582,6 +1632,8 @@ void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, con
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     uint32_t timer = 0;
+    if (kind_ == UpscalerKind::RayReconstruction && clear_) guides_clear(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals, path_scene(), frame_data_address(frame) + offsetof(FrameData, view),
+                                                                          frame_data_address(frame) + offsetof(FrameData, motion), static_cast<uint32_t>(break_));
     if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
     filtered_ = unfiltered(realtime_);
     if (own_denoiser()) {
@@ -1863,6 +1915,7 @@ void ModelScene::fog_ui()
     }
     if (!particles_.lines.empty()) ImGui::Checkbox("fire and sparks", &particles_on_);
     if (particles_.lines.wind != glm::vec2(0) && ImGui::Checkbox("wind", &wind_on_)) particle_settings_.wind = wind_on_;
+    if (pool_) ImGui::Checkbox("waves", &waves_);
     ImGui::SliderFloat("fog", &fog_settings_.density, 0.0f, 0.2f, fog_settings_.density > 0.0f ? "%.3f per metre" : "off", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     if (fog_settings_.density <= 0.0f) return;
     ImGui::SliderFloat("fog height", &fog_settings_.height, 0.5f, 200.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
@@ -1905,6 +1958,8 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "splashes") splashes_ = value != 0.0f;
     else if (name == "drips") drips_on_ = value != 0.0f;
     else if (name == "pane_drops") pane_drops_on_ = value != 0.0f;
+    else if (name == "waves") waves_ = value != 0.0f;
+    else if (name == "sun_by_chance") sun_by_chance_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "particles") particles_on_ = value != 0.0f;
     else if (name == "breeze") breeze_ = value > 0.0f ? std::min(value, 2.0f) : 0.0f;
@@ -2034,6 +2089,7 @@ void ModelScene::destroy(Gpu& gpu)
     auto_exposure_destroy(gpu, metered_);
     fog_destroy(gpu, fog_);
     steam_destroy(gpu, steam_);
+    water_destroy(gpu, water_);
     particles_destroy(gpu, particles_);
     rain_destroy(gpu, rain_);
     pane_drops_destroy(gpu, pane_drops_);

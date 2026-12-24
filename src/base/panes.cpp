@@ -198,7 +198,9 @@ bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExten
     return true;
 }
 
-std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture)
+namespace {
+
+std::vector<VkRect2D> areas_of(bool ModelDraw::* kind, std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture)
 {
     std::vector<Area> areas;
     const auto add = [&](Area area) {
@@ -216,7 +218,7 @@ std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::ma
     };
     for (const ModelDraw& draw : draws) {
         Area area;
-        if (!draw.pane || draw.hidden || !box_on_screen(draw.min, draw.max, view_proj, picture, area)) continue;
+        if (!(draw.*kind) || draw.hidden || !box_on_screen(draw.min, draw.max, view_proj, picture, area)) continue;
         add(area);
         if (areas.size() <= kMaxPaneAreas) continue;
         // One too many: the two whose common rectangle holds the least besides them.
@@ -237,3 +239,9 @@ std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::ma
     for (const Area& a : areas) out.push_back({{a.x0, a.y0}, {static_cast<uint32_t>(a.x1 - a.x0), static_cast<uint32_t>(a.y1 - a.y0)}});
     return out;
 }
+
+}   // namespace
+
+std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::pane, draws, view_proj, picture); }
+std::vector<VkRect2D> clear_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::clear, draws, view_proj, picture); }
+std::vector<VkRect2D> pool_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::pool, draws, view_proj, picture); }

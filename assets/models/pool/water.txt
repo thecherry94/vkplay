@@ -1,0 +1,4 @@
+# The pool of the test scene (make_pool in tools/make_reference_scenes.cpp). Metres; see src/base/water.h.
+pool  -0.8 -0.5 0.8 0.5  0.1 -0.35
+fall  0.5 -0.2  1.0 0.05  0.6
+swell 0.03

@@ -29,7 +29,7 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 static constexpr const char* kPlacesWanted = ", \"EXT_mesh_gpu_instancing\"";
 std::string ModelFile::extensions() const
 {
-    return std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_places ? kPlacesWanted : "");
+    return std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") + (has_places ? kPlacesWanted : "");
 }
 
 int ModelFile::view(const void* data, size_t size, int stride)
@@ -86,6 +86,18 @@ void ModelFile::material(const Material& m)
     if (m.pane > 0) {
         s += std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}}}, ", m.pane);
         has_panes = true;
+    }
+    if (m.clear > 0) {
+        // The base colour would tint each face, the attenuation colour what lies between them. Its
+        // distance has to be short enough for a colour in four digits, and long enough not to be black.
+        materials += s + std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}, "
+                                     "\"KHR_materials_volume\": {{\"thicknessFactor\": 0.05, \"attenuationDistance\": 0.01, \"attenuationColor\": [{:.6g}, {:.6g}, {:.6g}]}}}}, "
+                                     "\"pbrMetallicRoughness\": {{\"metallicFactor\": 0, \"roughnessFactor\": {:.4g}}}}}",
+                                     m.clear, m.color.x, m.color.y, m.color.z, m.roughness);
+        has_panes = has_clear = true;
+        smooth_materials.insert(m.name);
+        material_index[m.name] = material_count++;
+        return;
     }
     if (m.light) s += std::format("\"emissiveTexture\": {{\"index\": {}}}, ", texture(m.light));
     if (m.normal) s += std::format("\"normalTexture\": {{\"index\": {}, \"scale\": {:.4g}}}, ", texture(m.normal), m.normal_scale);

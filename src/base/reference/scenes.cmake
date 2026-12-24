@@ -53,6 +53,12 @@ set(REFERENCE_panes panes dark 100,0.6,0.8,4,-14 ${as_rendered})
 set(REFERENCE_panes_metal panes dark 400,0.9,1.6,0,-32 ${as_rendered})
 set(REFERENCE_glass glass sun+sky 0.3,1.25,2.7,6,-14 ${as_rendered})
 set(REFERENCE_glass_night glass dark 0.3,1.25,2.7,6,-14 ${as_rendered})
+# Closed bodies of glass, and water in a tank, by a large sun and by a lamp. What light does behind
+# them nobody can aim at, so it has to be large to be found.
+set(REFERENCE_bottles bottles sun+sky 0.1,1.35,2.45,3,-24 ${as_rendered} --sun-size 24)
+set(REFERENCE_bottles_night bottles dark 0.1,1.35,2.45,3,-24 ${as_rendered})
+# Something that glows in water: what gets out is weaker by the square of the index of refraction.
+set(REFERENCE_clear clear dark 500,1.2,1.0,0,-60 ${as_rendered})
 # Light from everywhere: whatever does not vanish in it gains or loses energy.
 # Smooth metals in the first, rough ones in the second. The reference for the
 # second is not quite white, because it uses the same fitted polynomials as
@@ -61,7 +67,7 @@ set(REFERENCE_glass_night glass dark 0.3,1.25,2.7,6,-14 ${as_rendered})
 # test_pbr compares the fit with its integral.
 set(REFERENCE_furnace furnace white 0.2,1,3.2,0,-14 ${as_rendered})
 set(REFERENCE_furnace_rough furnace_rough white 0.2,1,3.2,0,-14 ${as_rendered})
-set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough panes panes_metal glass glass_night furnace furnace_rough)
+set(REFERENCE_SCENES floor sphere squares mirror corner sheet relief metals panel lamps bumps corner2 sphere1 squares2 lamps1 lamps_day lamps_day2 rough panes panes_metal glass glass_night bottles bottles_night clear furnace furnace_rough)
 set(REFERENCE_floor_plain floor sun+sky 0,2.6,2.2,0,-52)
 set(REFERENCE_metals_plain metals sky 0,1.3,2.9,0,-18)
 set(REFERENCE_PLAIN_SCENES floor_plain metals_plain)

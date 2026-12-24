@@ -13,7 +13,7 @@ struct Push {
     FrameData* frame;
     SceneRef scene;
     WaysRef ways;               // all 0 if nothing can move
-    uint kinds;                 // of things a ray stops at: kSolidThings, or panes as well
+    uint kinds;                 // of things a ray stops at: kSolidThings and kClearThings, or panes as well
     uint unused;
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;

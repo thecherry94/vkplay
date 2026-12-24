@@ -103,7 +103,8 @@ void moving_lamps_step(MovingScene& scene);
 // come is counted from the last call; `cut`: from here, because there is no
 // last picture to compare with. An object that is flat, or beyond all sensible
 // numbers, is not shown: rays need the inverse of its transform.
-void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0);
+// afloat: what else moves a thing, given where the animation has it; for what lies on water.
+void moving_step(MovingScene& scene, double time, bool cut, int mistake = 0, const std::function<glm::mat4(const glm::mat4&)>& afloat = {});
 
 // Brings the draw calls up to date: bounds, winding, whether to draw at all.
 void moving_draws(const MovingScene& scene, std::vector<ModelDraw>& draws, int mistake = 0);

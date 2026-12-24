@@ -48,6 +48,7 @@ foreach(line ${lines})
     string(REGEX MATCH "^([a-z]+) *\\| *(.*)$" matched "${line}")
     set(view ${CMAKE_MATCH_1})
     separate_arguments(options UNIX_COMMAND "${CMAKE_MATCH_2}")
+    list(APPEND options --set time=2)       # the waves of the pool stand still, or the reference would start again in every frame
     if(VIEWS AND NOT view IN_LIST VIEWS)
         continue()
     endif()
