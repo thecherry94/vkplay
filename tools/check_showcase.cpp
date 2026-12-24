@@ -159,6 +159,7 @@ float slope_of(const TextureData& t)
 // ripples are hardly higher than one such step, the water is a mosaic of level plates.
 void check_water(const ModelData& model)
 {
+    if (water_of(model) < 0) return problem("there is no water with a normal map");
     const MaterialData& m = model.materials[water_of(model)];
     const TextureData& t = model.textures[m.tex_normal];
     std::set<uint8_t> values[2];
@@ -183,6 +184,7 @@ int copper_of(const ModelData& model)
 }
 void check_copper(const ModelData& model)
 {
+    if (copper_of(model) < 0) return problem("there is no metal with a normal map");
     const MaterialData& m = model.materials[copper_of(model)];
     const TextureData& t = model.textures[m.tex_normal];
     const float lean = glm::degrees(std::atan(slope_of(t) * m.normal_scale)), across = evenly_lined(t, false), down = evenly_lined(t, true);
