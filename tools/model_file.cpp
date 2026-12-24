@@ -29,7 +29,8 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 static constexpr const char* kPlacesWanted = ", \"EXT_mesh_gpu_instancing\"";
 std::string ModelFile::extensions() const
 {
-    return std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") + (has_places ? kPlacesWanted : "");
+    return std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") +
+           (has_leaves ? ", \"KHR_materials_specular\", \"KHR_materials_diffuse_transmission\"" : "") + (has_places ? kPlacesWanted : "");
 }
 
 int ModelFile::view(const void* data, size_t size, int stride)
@@ -86,6 +87,13 @@ void ModelFile::material(const Material& m)
     if (m.pane > 0) {
         s += std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}}}, ", m.pane);
         has_panes = true;
+    }
+    if (m.leaf > 0 || m.bare) {
+        const vec3 through = m.color * m.leaf_tint;
+        s += std::format("\"extensions\": {{\"KHR_materials_specular\": {{\"specularFactor\": {}}}, \"KHR_materials_diffuse_transmission\": {{\"diffuseTransmissionFactor\": {:.4g}, "
+                         "\"diffuseTransmissionColorFactor\": [{:.4g}, {:.4g}, {:.4g}]{}}}}}, ",
+                         m.bare ? 0 : 1, m.leaf, through.x, through.y, through.z, m.base ? std::format(", \"diffuseTransmissionColorTexture\": {{\"index\": {}}}", texture(m.base)) : "");
+        has_leaves = true;
     }
     if (m.clear > 0) {
         // The base colour would tint each face, the attenuation colour what lies between them. Its

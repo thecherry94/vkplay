@@ -234,15 +234,16 @@ void birch_bark()
 
 void materials(bool of_a_tree)
 {
+    constexpr vec3 kThroughLeaves = {1.4f, 1.15f, 0.5f};     // yellower than what they throw back
     ModelFile& f = file();
     f.porosity["bark"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
                        {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
-                       {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true},
-                       {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true},
+                       {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
+                       {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "soil", .base = "land_soil.jpg"},
-                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true},
+                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.png"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.png"},
                        {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg"},
@@ -257,8 +258,8 @@ void materials(bool of_a_tree)
                        {.name = "asphalt", .color = vec3(0.115f, 0.112f, 0.108f), .roughness = 0.92f},
                        {.name = "water", .color = vec3(0.020f, 0.028f, 0.018f), .roughness = 0.08f},
                        {.name = "hay", .color = vec3(0.42f, 0.33f, 0.155f)},
-                       {.name = "near cover", .base = "land_near.jpg"},
-                       {.name = "far cover", .base = "land_far.jpg"}}) {
+                       {.name = "near cover", .base = "land_near.jpg", .bare = true},
+                       {.name = "far cover", .base = "land_far.jpg", .bare = true}}) {
         m.sheltered = true;
         if (of_a_tree && std::string(m.name) == "meadow") break;            // what follows has pictures that a single tree is not given
         f.material(m);
