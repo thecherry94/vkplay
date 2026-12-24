@@ -124,7 +124,7 @@ person drinks man_jacket                  # between a stall and a machine that s
   tint 0.75 0.85 1.0
   carries umbrella_grey hand_left umbrella_idle_02
   takes 100
-  begins 30
+  begins 84
   from 44.4 0 -15.7 -126
   stands idle_look_around_01 idle_neutral_02
   walks 42.6 0 -16.6  36 0 -16.1  28 0 -16.05  23 0 -17.5  17.6 0 -17.6  16.1 0 -17.35
