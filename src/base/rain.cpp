@@ -13,7 +13,7 @@ namespace {
 
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
-              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && offsetof(RainFrame, first_direction) == 416 && offsetof(RainFrame, near_first) == 424 && sizeof(RainFrame) == 456);
+              offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && sizeof(RainFrame) == 416);
 static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
@@ -67,50 +67,7 @@ RainGrid rain_grid(const RainMap& map)
     return {glm::vec4(map.corner.x, lowest, map.corner.y, 1 / side), glm::uvec3(cells())};
 }
 
-// book-begin: rain-directions
-// Seen from above, the four corners of the picture enclose all that is in it; unless one looks
-// so steeply that the point straight above or below is in the picture, and with it every direction.
-// Drops lean with the wind, and so does "straight above" for them. What falls from edges does not.
-RainDirections rain_directions(const ViewRays& output, glm::vec2 leans)
-{
-    const glm::vec3 right = output.right, down = output.down, ahead = output.forward;
-    const auto from_above = [](glm::vec3 v, glm::vec2 lean) { return glm::vec2(v.x, v.z) - lean * v.y; };
-    const auto shorter_way = [](float turn) { return turn - 4 * std::round(turn / 4); };
-    const float middle = compass(from_above(ahead, {}));
-    float least = 0, most = 0;
-    for (const glm::vec2 lean : {glm::vec2(0), leans}) {
-        // Where the way straight up meets the picture: -1 to 1 are inside.
-        const glm::vec3 place = glm::inverse(glm::mat3(right, down, ahead)) * glm::vec3(lean.x, 1, lean.y);
-        if (std::abs(place.x) < 1.05f * std::abs(place.z) && std::abs(place.y) < 1.05f * std::abs(place.z)) return {};
-        const float own = compass(from_above(ahead, lean)), aside = shorter_way(own - middle);
-        if (std::abs(aside) > 0.5f) return {};
-        for (const float x : {-1.0f, 1.0f}) {
-            for (const float y : {-1.0f, 1.0f}) {
-                const float turn = aside + shorter_way(compass(from_above(ahead + x * right + y * down, lean)) - own);
-                least = std::min(least, turn), most = std::max(most, turn);
-            }
-        }
-    }
-    constexpr float kPerTurn = kRainDirections / 4 / 64.0f;     // groups
-    const int first = static_cast<int>(std::floor((middle + least) * kPerTurn - 0.02f)), last = static_cast<int>(std::floor((middle + most) * kPerTurn + 0.02f));
-    constexpr int kAll = kRainDirections / 64;
-    if (last - first + 1 >= kAll) return {};
-    return {static_cast<uint32_t>((first + kAll) % kAll), static_cast<uint32_t>(last - first + 1)};
-}
-// book-end: rain-directions
-
 // book-begin: rain-turns
-RainTurns rain_turns(const RainGrid& grid, glm::vec3 camera, uint32_t frame)
-{
-    // Eight frames for everybody, so that there is light at once, wherever one looks.
-    if (frame < 8 || grid.cells.x == 0) return {.count = grid.cells};
-    const uint32_t cells = grid.cells.x * grid.cells.y * grid.cells.z, every = (cells + kRainCellsPerFrame - 1) / kRainCellsPerFrame;
-    const glm::vec3 there = (camera - glm::vec3(grid.corner)) * grid.corner.w, last = glm::vec3(grid.cells) - 1.0f;
-    const float reach = kRainLitWithin * grid.corner.w;
-    const glm::uvec3 first = glm::clamp(glm::floor(there - reach), glm::vec3(0), last), end = glm::clamp(glm::floor(there + reach), glm::vec3(0), last);
-    return {.first = first, .count = end - first + 1u, .every = every, .turn = frame % every};
-}
-
 RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light, const PathScene& scene,
                      uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans)
 {
@@ -121,14 +78,14 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
     const uint32_t most = scene.moves ? std::clamp(120 * kRainCellsPerFrame / std::max(count, 1u), 8u, kRainMemory) : kRainMemory;
     const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, most, rain.mistake);
     if (memory == 1) past.turns = 0;        // other light: from the beginning
-    if (past.turns == 0) past.began = glm::vec3(output.camera);
-    const RainTurns now = rain_turns(grid, rain.mistake == kBreakRainLitWhereItBegan ? past.began : glm::vec3(output.camera), past.turns);
-    turns = now.threads();
+    // Eight frames for everybody, so that there is light at once; after that a
+    // few cells at a time.
+    turns = past.turns < 8 ? count : std::min(kRainCellsPerFrame, count);
     RainFrame out = {
         .view = output,
         .light = light,
         .grid = grid.corner,
-        .cells = {grid.cells, 0},
+        .cells = {grid.cells, past.next},
         .options = {past.turns, memory, depth.width, depth.height},
         .vertices = scene.vertices,
         .indices = scene.indices,
@@ -139,10 +96,9 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
         .rain = rain,
     };
     out.leans = leans;
-    out.near_first = {now.first, now.every};
-    out.near_count = {now.count, now.turn};
     out.lights.candidates = scene.lights.count > 0 ? std::min(lamps, kMaxLightCandidates) : 0;
     past.lit = lit;
+    past.next = count > 0 ? (past.next + turns) % count : 0;
     ++past.turns;
     return out;
 }
@@ -232,9 +188,6 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     pass.traced = true;
     uint32_t turns = 0;
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
-    RainDirections directions = rain_directions(output, leans);
-    if (rain.mistake == kBreakNarrowCompass) directions = {directions.first + directions.groups / 4, directions.groups / 2};
-    data.first_direction = directions.first * 64;
     data.stored = buffer_address(gpu, pass.cells);
     data.rows = buffer_address(gpu, pass.rows);
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;
@@ -276,7 +229,7 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.shine);
     vkCmdDispatch(cmd, (turns + 63) / 64, 1, 1);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.look);
-    vkCmdDispatch(cmd, directions.groups, 1, 1);
+    vkCmdDispatch(cmd, kRainDirections / 64, 1, 1);
     gpu_timer_end(timers, cmd, timer);
 }
 

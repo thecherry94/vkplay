@@ -41,7 +41,7 @@ struct RainFrame {
     ViewRays view;              // at output size
     float4 to_sun, sun_light;   // as in PathLight
     float4 grid;                // xyz: corner of the first cell of light, w: cells per metre
-    uint4 cells;                // xyz: how many along each axis
+    uint4 cells;                // xyz: how many along each axis, w: the first one whose turn it is
     uint4 options;              // x: number of the frame, y: most frames in the mean, zw: size of the depth picture
     SceneRef scene;
     float4* light;              // per cell; rgb: light, w: frames in the mean
@@ -54,8 +54,6 @@ struct RainFrame {
     uint* drip_sectors;         // where the numbers of each sector of the compass begin, and behind that the numbers
     uint* drip_rows;            // MOST_DRIPS for each direction: how many, then their numbers
     float2 leans;               // with the wind: metres per metre of height
-    uint first_direction, unused;   // cs_rain_rows begins with this one: the others are not in the picture
-    uint4 near_first, near_count;   // the cells around the camera. Each has a turn once in near_first.w frames; this is number near_count.w
 };
 typealias Frame = ConstantBuffer<RainFrame, ScalarDataLayout>;
 [[vk::binding(7, 1)]] Frame whole_frame;    // not behind an address, see fog.slang
@@ -99,15 +97,11 @@ static const uint kSprayHangs = 217, kSplashesOnNothing = 218;
 void cs_rain_light(uint3 id : SV_DispatchThreadID)
 {
     const Frame f = whole_frame;
-    // Of eight cells in a row one has its turn, if near_first.w is 8, and in the next row it is another. Which one depends
-    // on its place in the world, so that nobody is left out when the camera moves on. The last thread of a row may be one too many.
-    const uint3 first = f.near_first.xyz, count = f.near_count.xyz;
-    const uint every = max(f.near_first.w, 1), in_row = max((count.x + every - 1) / every, 1), row = id.x / in_row;
-    const uint y = row / max(count.z, 1), z = row % max(count.z, 1);
-    const uint skipped = (f.near_count.w + every - (first.x + 3 * (first.y + y) + 5 * (first.z + z)) % every) % every, x = skipped + id.x % in_row * every;
-    if (x >= count.x || y >= count.y) return;
-    const uint3 cell = first + uint3(x, y, z), cells = f.cells.xyz;
-    const uint number = (cell.y * cells.z + cell.z) * cells.x + cell.x;
+    const uint3 cells = f.cells.xyz;
+    const uint count = cells.x * cells.y * cells.z;
+    if (count == 0) return;
+    const uint number = (f.cells.w + id.x) % count;
+    const uint3 cell = uint3(number % cells.x, number / (cells.x * cells.z), number / cells.x % cells.z);
     const AirLight air = {f.scene, f.environment, f.to_sun, f.sun_light, 0, true, false};
 
     Random random = random_start(uint2(number, 78), f.options.x);
@@ -171,11 +165,11 @@ float compass(float2 d)
 void cs_rain_rows(uint3 id : SV_DispatchThreadID)
 {
     const Frame f = whole_frame;
-    const uint direction = (f.first_direction + id.x) % DIRECTIONS;
-    const float2 o = upright(f.view.camera.xyz), d = of_compass((float(direction) + 0.5) * (4.0 / DIRECTIONS));
+    if (id.x >= DIRECTIONS) return;
+    const float2 o = upright(f.view.camera.xyz), d = of_compass((float(id.x) + 0.5) * (4.0 / DIRECTIONS));
     // f.rows[first + i], not a pointer to the first row that is kept: at that
     // Intel's compiler (Vulkan 1.4.348) crashes, and the program with it.
-    const uint first = direction * MOST_SQUARES;
+    const uint first = id.x * MOST_SQUARES;
     // Two neighbouring directions are at most 2 * 4 / DIRECTIONS apart. A drop
     // is as wide as the widest pixel that may see it, which is the farthest.
     const float opens = 4.0 / DIRECTIONS, wide = max(pixel_angle(f) * TO, DROP);
@@ -207,10 +201,10 @@ void cs_rain_rows(uint3 id : SV_DispatchThreadID)
     }
     f.rows[first].count = count;
     uint splashes = 0;
-    if ((f.rain.parts & 2) != 0) splashes_along(f, direction, o, d, splashes);
-    if ((f.rain.parts & 4) != 0) drips_along(f, direction, d, splashes);
-    if (splashes == 0) f.splashes[direction * MOST_SPLASHES].bits = 0;
-    else f.splashes[direction * MOST_SPLASHES].bits |= splashes << 24;
+    if ((f.rain.parts & 2) != 0) splashes_along(f, id.x, o, d, splashes);
+    if ((f.rain.parts & 4) != 0) drips_along(f, id.x, d, splashes);
+    if (splashes == 0) f.splashes[id.x * MOST_SPLASHES].bits = 0;
+    else f.splashes[id.x * MOST_SPLASHES].bits |= splashes << 24;
 }
 // book-end: rain-rows
 
