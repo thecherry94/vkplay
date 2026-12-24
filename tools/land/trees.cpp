@@ -13,7 +13,7 @@ namespace land {
 
 // Heights and crowns after plants.md. A lime in the open keeps its lower boughs; a birch hangs; a spruce is a cone.
 //                           name     bark          habit           height from radius widest lobes tips lobe leaf  outline leaves shoot droop shade thick picture
-const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.080f, 0, 11, 0.36f, 0.6f, 95, 0.46f, 0, 8, 24};
+const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.074f, 0, 12, 0.36f, 0.6f, 95, 0.46f, 0, 8, 24};
 const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 9, 0.26f, 0.3f, 90, 0.52f, 8, 8, 26};
 const TreeKind kBirch =  {"birch",  "birch bark", Habit::Weeping, 17.5f, 3.2f, 3.5f, 0.30f, 66, 58, 0.95f, 0.060f, 2, 17, 0.55f, 0.9f, 40, 0.17f, 16, 4, 27};
 const TreeKind kSpruce = {"spruce", "bark",       Habit::Conifer, 22.0f, 0.7f, 3.9f, 0.00f, 0, 0, 0, 0.170f, 3, 13, 0.50f, 0.5f, 0, 0.22f, 30, 2, 29};
@@ -361,8 +361,8 @@ MeshData shoot_mesh(const TreeKind& k, int shape, int light, const Detail& detai
             const vec3 way(std::cos(a), rng.in(-0.45f, 0.15f), std::sin(a));
             const mat4 at = frame(0.05f * way, way, vec3(0, 1, 0) + 0.4f * anywhere_on_ball(rng));
             const int color = picture(false);
-            const float size = 1.75f * k.leaf * rng.in(0.8f, 1.2f) * larger;
-            if (rng.unit() <= share) leaf(m, at, size, color, k.outline, false);
+            const float size = 1.62f * k.leaf * rng.in(0.7f, 1.25f) * larger;
+            if (rng.unit() <= share) leaf(m, at, size, color, k.outline, detail.folded);
         }
         return m;
     }
@@ -459,7 +459,7 @@ CrownNumbers crown_numbers(const Tree& t, const Detail& detail)
     return n;
 }
 
-const Detail kDetails[4] = {{}, {false, 0.42f, 0.008f, 8}, {false, 0.07f, 0.03f, 5, true}, {false, 0.012f, 0.10f, 3, true}};
+const Detail kDetails[4] = {{}, {false, 0.38f, 0.008f, 8}, {false, 0.05f, 0.03f, 5, true}, {false, 0.006f, 0.10f, 3, true}};
 
 bool write_tree(const std::string& name, const std::filesystem::path& dir)
 {

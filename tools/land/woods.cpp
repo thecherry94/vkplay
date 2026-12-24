@@ -2,10 +2,12 @@
 #include "land.h"
 
 #include "../paint.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <tuple>
 
@@ -13,16 +15,20 @@ namespace land {
 
 namespace {
 
-// Each kind has grown a few times; whatever is seen from afar takes one of those.
+// Each kind has grown a few times, all beside each other; whatever is seen from afar takes one of those.
+constexpr int kDifferent = 3;
 const Tree& grown(const TreeKind& kind, int which)
 {
-    static std::map<std::pair<std::string, int>, Tree> all;
-    const auto [found, isnew] = all.try_emplace({kind.name, which});
-    if (isnew) {
-        found->second = grow(kind, 1 + static_cast<uint64_t>(which));
-        if (which % 2 && std::string(kind.name) == "lime") ++found->second.kind.far_picture;      // two greens
-    }
-    return found->second;
+    static const TreeKind kinds[] = {kLime, kOak, kBirch, kSpruce, kBush};
+    static const std::vector<Tree> all = [] {
+        std::vector<Tree> trees(std::size(kinds) * kDifferent);
+        share_work(static_cast<uint32_t>(trees.size()), work_threads(), [&](uint32_t i) { trees[i] = grow(kinds[i / kDifferent], 1 + i % kDifferent); });
+        ++trees[1].kind.far_picture;            // limes have two greens
+        return trees;
+    }();
+    size_t k = 0;
+    while (std::string(kinds[k].name) != kind.name) ++k;
+    return all[k * kDifferent + static_cast<size_t>(which)];
 }
 
 void plant(const TreeKind& kind, vec2 at, float size, Rng& rng)
@@ -42,7 +48,7 @@ const TreeKind& any_broad(Rng& rng)
 int tree_for(const TreeKind& kind, float away, Rng& rng)
 {
     static std::map<std::tuple<std::string, int, int>, int> made;
-    const int d = away < 34 ? 0 : away < 150 ? 1 : away < 520 ? 2 : 3, different = d == 0 ? 1 : d == 1 ? 2 : 3, which = static_cast<int>(rng.next() % static_cast<uint32_t>(different));
+    const int d = away < 18 ? 0 : away < 130 ? 1 : away < 480 ? 2 : 3, different = d < 2 ? 1 : d == 2 ? 2 : kDifferent, which = static_cast<int>(rng.next() % static_cast<uint32_t>(different));
     const auto [found, isnew] = made.try_emplace({kind.name, d, which});
     if (isnew) found->second = file().mesh(kind.name, tree_parts(grown(kind, which), kDetails[d]));
     return found->second;
@@ -99,26 +105,25 @@ void woods()
     }
 
     // Further away in pieces of 46 metres, 36 trees that are one mesh, and at the edges in pieces of 15.
-    std::vector<int> pieces[2][3][2];                 // how far, broad or mixed or spruce, large or small
-    constexpr Detail afar[2] = {{false, 0.0030f, 9, 3, true}, {false, 0.0005f, 9, 3, true}};
-    for (int d = 0; d < 2; ++d) {
-        for (int kind = 0; kind < 3; ++kind) {
-            for (int small = 0; small < 2; ++small) {
-                const int side = small ? 2 : 6;
-                for (int i = 0; i < 3; ++i) {
-                    MeshData leaves;
-                    Rng here(static_cast<uint64_t>(300 + 100 * small + 10 * kind + i));
-                    for (int j = 0; j < side * side; ++j) {
-                        const vec2 cell(static_cast<float>(j % side) + here.in(0.1f, 0.9f), static_cast<float>(j / side) + here.in(0.1f, 0.9f)), off = (cell - static_cast<float>(side) / 2) * kApart;
-                        const TreeKind& of = kind == 2 || (kind == 1 && here.unit() < 0.4f) ? kSpruce : any_broad(here);
-                        const float size = here.in(0.72f, 1.12f);
-                        append(leaves, moved(foliage(grown(of, static_cast<int>(here.next() % 2)), afar[d]), at(off.x, -0.4f, off.y) * turn_y(here.in(0, 360)) * glm::scale(mat4(1), vec3(size, size * here.in(0.9f, 1.2f), size))));
-                    }
-                    pieces[d][kind][small].push_back(f.mesh("wood", {{"far leaves", leaves}}));
-                }
-            }
+    constexpr Detail afar[2] = {{false, 0.0020f, 9, 3, true}, {false, 0.0003f, 9, 3, true}};
+    struct Piece { int far, kind, small; MeshData leaves; };        // kind: broad, mixed, spruce
+    std::vector<Piece> made;
+    constexpr int kPieces = 2;                   // of each sort
+    for (int i = 0; i < 2 * 3 * 2 * kPieces; ++i) made.push_back({i / (6 * kPieces), i / (2 * kPieces) % 3, i / kPieces % 2, {}});
+    grown(kLime, 0);
+    share_work(static_cast<uint32_t>(made.size()), work_threads(), [&](uint32_t i) {
+        Piece& p = made[i];
+        const int side = p.small ? 2 : 6;
+        Rng here(300 + i % (6 * kPieces));       // the same trees from near and far
+        for (int j = 0; j < side * side; ++j) {
+            const vec2 cell(static_cast<float>(j % side) + here.in(0.1f, 0.9f), static_cast<float>(j / side) + here.in(0.1f, 0.9f)), off = (cell - static_cast<float>(side) / 2) * kApart;
+            const TreeKind& of = p.kind == 2 || (p.kind == 1 && here.unit() < 0.4f) ? kSpruce : any_broad(here);
+            const float size = here.in(0.72f, 1.12f), high = size * here.in(0.9f, 1.2f), turn = here.in(0, 360);
+            append(p.leaves, moved(foliage(grown(of, static_cast<int>(here.next() % 2)), afar[p.far]), at(off.x, -0.4f, off.y) * turn_y(turn) * glm::scale(mat4(1), vec3(size, high, size))));
         }
-    }
+    });
+    std::vector<int> pieces[2][3][2];
+    for (const Piece& p : made) pieces[p.far][p.kind][p.small].push_back(f.mesh("wood", {{"far leaves", p.leaves}}));
     int large = 0, little = 0;
     for (float z = -6600; z < 4300; z += kPiece) {
         for (float x = -5700; x < 5700; x += kPiece) {

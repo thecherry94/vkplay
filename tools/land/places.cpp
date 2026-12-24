@@ -50,7 +50,7 @@ Place square(vec2 at, float size, float turn, float tall, vec2 lean)
 // What grows where: patches of 5 to 30 metres that run into each other.
 Sward growing(vec2 at, Rng& rng)
 {
-    const float grows[] = {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.1f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f,
+    const float grows[] = {0.13f, noise2(at / 17.0f, 0, 0, 63) * 1.15f - 0.07f, noise2(at / 27.0f, 0, 0, 64) * 1.25f - 0.08f, noise2(at / 21.0f, 0, 0, 71) * 1.25f - 0.10f,
                            noise2(at / 19.0f, 0, 0, 72) * 1.2f - 0.12f, noise2(at / 13.0f, 0, 0, 73) * 1.2f - 0.12f};
     int most = 0;
     float best = -1;
