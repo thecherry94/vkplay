@@ -137,7 +137,8 @@ The quarter has sixteen times the triangles and eighteen times the lamps of the 
 That is what a tree of boxes does: sixteen times as much is four steps more on the way down.
 
 Once in a run or so a frame takes 6 to 11 ms longer than the others. We looked for the place in the flight and found none: it is another frame each time, one run had no such frame, and the lane alone has them as well. But they had something in common: nearly all came about four seconds after the start. So we asked
-the card for its clock and its power four times a second. It begins with 318 watts, is too hot two seconds later, and slows itself down to 250. While its clock jumps up and down until it has found a rate it can keep, there comes the slow frame. No change to the scene would have cured that. To see it, the
+the card for its clock and its power four times a second (`nvidia-smi --query-gpu=clocks.sm,power.draw,clocks_event_reasons.active -lms 250`). It begins with 318 watts. After two seconds it reports *software thermal slowdown* and goes down to 250. While its clock jumps between 1650 and 1770 MHz, until it has found a rate it can keep, there comes
+the slow frame. The records of a whole day say the same; the processor of the card is never above 75 °C then, so it is probably its memory that gets too hot. It is the heat of this one card, and no change to the scene would have cured it. To see it, the
 benchmark had to learn to say not only how slow the slowest frame was but *which* one.
 
 **No two alike.** `town_scene` looks at every sign and every board, finds out which part of the large picture it shows, and asks how far it is to the next that shows the same. Among 269 of them the closest two of a kind are 30.2 metres apart. With less than 30 the check fails.
@@ -148,7 +149,10 @@ benchmark had to learn to say not only how slow the slowest frame was but *which
 
 {{code: tools/check_town.cpp#free-way}}
 
-**Harm on purpose.** Eight tests damage the town before they check it: a stall in the road, a missing ground, a sign beside its twin, a wall inside out. Each must be noticed.
+**One loose contact.** The sign of the lane's noodle bar flickers now and then. A small file beside the model says which *material* does that, by its name. In the lane one sign has it. In the town, which took its colours from the lane, 17 other things had it as well, the gate and the tower among them, and all would have failed in the same
+moment. `town_scene` asks where such a material hangs, and how far from the contact.
+
+**Harm on purpose.** Nine tests damage the town before they check it: a stall in the road, a missing ground, a sign beside its twin, a wall inside out. Each must be noticed.
 
 **The same file again.** `town_is_what_is_written` runs the program once more and compares every byte.
 
