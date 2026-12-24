@@ -179,7 +179,7 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     const GSurface g = load_surface(pixel, frame.view);
     float3 light;
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
-    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0);   // 0.2159 is stored as 128
+    else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0) + sun_disc(push.night, ray, frame.to_sun, frame.sun_light.rgb);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
     else light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
     hdr[pixel] = float4(light, 1);

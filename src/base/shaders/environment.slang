@@ -13,8 +13,8 @@ public struct EnvironmentRef {
     public float4* texels;    // rgb: light; w: chance per solid angle
     public float2* rows;      // alias table over rows, then the edges of the rows
     public float2* columns;   // one alias table per row
-    public uint4 size;        // width, height; all 0: no environment, black
-    public float4 params;     // x: all light, summed over the sphere; y: the brightest texel
+    public uint4 size;        // width, height of the picture; of the grid of cells one chooses from. All 0: no environment, black
+    public float4 params;     // x: all light, summed over the sphere; y: the brightest texel; z: 1: an eye sees the sun's disc
 };
 
 public struct EnvironmentSample {
@@ -80,6 +80,10 @@ uint alias_choose(float2* table, uint first, uint count, inout float u)
     return min(uint(entry.y), count - 1);
 }
 
+// Where the chances of the cells begin: with a cell for every texel they are
+// in the texels, otherwise behind them.
+uint first_chance(EnvironmentRef e) { return e.size.z == e.size.x ? 0 : e.size.x * e.size.y; }
+
 // Directions come out as often as light comes from them; u is a pair of
 // random numbers in [0, 1). Within a cell all directions are equally likely,
 // so the density is one number per cell and nothing is divided by a sine,
@@ -88,7 +92,7 @@ public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
 {
     EnvironmentSample s = {float3(0, 1, 0), float3(0), 0};
     if (any(e.size.xy == 0)) return s;
-    const uint width = e.size.x, height = e.size.y;
+    const uint width = e.size.z, height = e.size.w;
     const uint row = alias_choose(e.rows, 0, height, u.y);
     const uint column = alias_choose(e.columns, row * width, width, u.x);
 
@@ -99,7 +103,7 @@ public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
     const float around = 2 * sqrt(half_angle.x * half_angle.y);
     const float bearing = 2 * PI * ((float(column) + unit(u.x)) / float(width) - 0.5);
     s.direction = float3(around * sin(bearing), half_angle.y - half_angle.x, -around * cos(bearing));
-    s.pdf = e.texels[row * width + column].w;
+    s.pdf = e.texels[first_chance(e) + row * width + column].w;
     s.light = environment_light(e, s.direction);
     return s;
 }
@@ -109,7 +113,24 @@ public EnvironmentSample environment_sample(EnvironmentRef e, float2 u)
 public float environment_pdf(EnvironmentRef e, float3 direction)
 {
     if (any(e.size.xy == 0)) return 0;
-    const float2 at = image_position(direction) * float2(e.size.xy);
-    const uint x = min(uint(at.x), e.size.x - 1), y = min(uint(at.y), e.size.y - 1);
-    return e.texels[y * e.size.x + x].w;
+    const float2 at = image_position(direction) * float2(e.size.zw);
+    const uint x = min(uint(at.x), e.size.z - 1), y = min(uint(at.y), e.size.w - 1);
+    return e.texels[first_chance(e) + y * e.size.z + x].w;
 }
+
+// book-begin: disc
+// The sun itself, for eyes that look at it, straight or in the picture's
+// place behind everything. It is not in the picture: every surface sends its
+// own ray to the sun. `ray` need not have length 1; to_sun.w is the tangent
+// of the sun's radius. A disc is darker at its edge, by 60 % (limb darkening).
+// What 16 bits cannot hold is cut off; a lens overflows long before.
+public float3 sun_disc(EnvironmentRef e, float3 ray, float4 to_sun, float3 sun_light)
+{
+    if (e.params.z == 0 || !(to_sun.w > 0) || ray.y < 0) return 0;
+    const float3 d = normalize(ray);
+    const float ahead = dot(d, to_sun.xyz), aside = length(d - ahead * to_sun.xyz) / to_sun.w;
+    if (ahead <= 0 || aside >= 1.1) return 0;
+    const float edge = 1 - smoothstep(0.9, 1.1, aside), depth = sqrt(max(1 - aside * aside, 0));
+    return min(sun_light * ((0.4 + 0.6 * depth) / 0.8 * edge / (PI * to_sun.w * to_sun.w)), 30000);
+}
+// book-end: disc
