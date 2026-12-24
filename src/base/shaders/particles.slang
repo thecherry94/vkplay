@@ -309,7 +309,7 @@ float4 fs_flames(FirePlace i) : SV_Target { return flames_at(i.shown, i.position
 // all must look equally far. How much of what is behind an edge a pixel shows is its own affair.
 float3 of_all_four(float3 own) { return 0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)); }
 // From afar a tongue of flame is only a few pixels wide, and one would see the squares. But then there are few pixels as well.
-static const float NOBODY_SEES = 0.0024;     // metres: how wide a pixel may be at the fire
+static const float NOBODY_SEES = 0.0032;     // metres: how wide a pixel may be at the fire
 bool squares_show(FlameBed bed)
 {
     if (frame.options.z == kSquaresShow || frame.options.z == kNobodyShares) return frame.options.z == kNobodyShares;
