@@ -53,15 +53,15 @@ switch.
 
 **Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
 
-**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; six runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate:
+**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
 
-| | ms per frame |
-|---|---|
-| clouds at rest: only the other light | 0.03 ± 0.03 |
-| drifting clouds, held clock | 0.15 ± 0.04 |
-| drifting clouds, a clock 60 times as fast as a real one | 0.19 ± 0.05 |
+| | from 960×540 (`quality=3`) | from 1280×720 (`quality=1`) |
+|---|---|---|
+| clouds at rest: only the other light | 0.007 ± 0.003 | −0.02 ± 0.03 |
+| drifting clouds, held clock | 0.182 ± 0.003 | 0.19 ± 0.01 |
+| drifting clouds, a clock 60 times as fast as a real one | 0.183 ± 0.004 | 0.21 ± 0.02 |
 
-Painting the sky takes 0.044 ms, in every ninth frame 0.08. The maps are made beside the paths and take about 0.08 ms from them.
+Painting the sky takes 0.04 ms of it, in every ninth frame 0.08. The maps are made beside the paths, which take 0.14 ms longer for it. That is so whether one sees the sky or not.
 
 ## In our code
 
