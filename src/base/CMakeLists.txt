@@ -86,6 +86,7 @@ add_library(vkplay_base STATIC
     vk_util.cpp
     vertex_pack.cpp
     vma_impl.cpp
+    walker.cpp
     wind.cpp
 )
 # Includes are written from src/: "base/gpu.h", "scenes/scenes.h".
@@ -118,6 +119,10 @@ add_test(NAME camera COMMAND test_camera)
 add_executable(test_camera_path tests/test_camera_path.cpp)
 target_link_libraries(test_camera_path PRIVATE vkplay_base)
 add_test(NAME camera_path COMMAND test_camera_path)
+
+add_executable(test_walker tests/test_walker.cpp)
+target_link_libraries(test_walker PRIVATE vkplay_base)
+add_test(NAME walker COMMAND test_walker)
 
 add_executable(test_benchmark tests/test_benchmark.cpp)
 target_link_libraries(test_benchmark PRIVATE vkplay_base)

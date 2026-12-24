@@ -47,8 +47,12 @@ std::string format_camera_pose(const CameraPose& pose);
 struct FlyInput {
     glm::vec3 move = {};    // x: right, y: up (world), z: forward; each -1..1
     glm::vec2 look = {};    // degrees: x turns left, y looks up
-    bool fast = false;      // 4x speed
+    bool fast = false;      // 4x speed; on foot: running
+    bool jump = false;      // on foot only: the key is held (base/walker.h)
 };
+
+// Turns the head by input.look.
+void turn_camera(CameraPose& pose, const FlyInput& input);
 
 // Free-flight camera: turn, then move at `speed` metres per second for `dt`
 // seconds. Pitch stops at +-89 degrees so the view never flips over.

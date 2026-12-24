@@ -89,10 +89,15 @@ std::string format_camera_pose(const CameraPose& pose)
 }
 
 // book-begin: fly
-void fly_camera_update(CameraPose& pose, const FlyInput& input, float speed, float dt)
+void turn_camera(CameraPose& pose, const FlyInput& input)
 {
     pose.yaw = std::fmod(pose.yaw + input.look.x, 360.0f);
     pose.pitch = std::clamp(pose.pitch + input.look.y, -kMaxFlyPitch, kMaxFlyPitch);
+}
+
+void fly_camera_update(CameraPose& pose, const FlyInput& input, float speed, float dt)
+{
+    turn_camera(pose, input);
 
     // Forward follows the view, including up and down; sideways stays level;
     // "up" is the world's up, which is what feels right when flying.
