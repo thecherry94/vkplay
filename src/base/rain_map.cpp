@@ -141,7 +141,7 @@ void find_neighbours(RainMap& map)
 
 }   // namespace
 
-RainTriangles::RainTriangles(const ModelData& data) : data_(data)
+RainTriangles::RainTriangles(const ModelData& data, bool also_sheltered) : data_(data)
 {
     std::vector<bool> bends(data.instances.size());
     for (const NodeData& node : data.nodes) {
@@ -150,14 +150,15 @@ RainTriangles::RainTriangles(const ModelData& data) : data_(data)
     }
     for (uint32_t number = 0; number < data.instances.size(); ++number) {
         const Primitive& part = data.primitives[data.instances[number].primitive];
-        if (!bends[number] && !data.materials[part.material].alpha_mask && part.index_count >= 3) objects_.push_back(number);
+        const MaterialData& material = data.materials[part.material];
+        if (!bends[number] && !material.alpha_mask && (!material.sheltered || also_sheltered) && part.index_count >= 3) objects_.push_back(number);
     }
 }
 
 // book-begin: rain-map
 RainMap rain_map_build(const ModelData& data, uint32_t mistake)
 {
-    const RainTriangles triangles(data);
+    const RainTriangles triangles(data, mistake == kBreakFarCounts);
     glm::vec2 lo(1e30f), hi(-1e30f);
     std::mutex both;
     share_work(triangles.objects(), work_threads(), [&](uint32_t object) {

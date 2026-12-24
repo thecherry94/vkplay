@@ -88,7 +88,7 @@ struct LightRegionsData {
 // Empty if the list is. lo, hi: the space in which surfaces lie; outside, the
 // closest region is used.
 LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, glm::vec3 hi);
-LightRegionsData light_regions_build(const LightListData& list, const ModelData& data);     // around the whole model
+LightRegionsData light_regions_build(const LightListData& list, const ModelData& data);     // around the model, but for what is sheltered from rain wherever it is, as in rain_map.h
 std::string light_regions_problem(const LightListData& list, const LightRegionsData& regions);
 // book-end: regions
 

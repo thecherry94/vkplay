@@ -433,6 +433,7 @@ LightRegionsData light_regions_build(const LightListData& list, const ModelData&
     glm::vec3 lo(1e30f), hi(-1e30f);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
+        if (data.materials[p.material].sheltered) continue;         // the houses at the end of the world, see rain_map.h
         for (int i = 0; i < 8; ++i) {
             const glm::vec3 corner = instance.world * glm::vec4(i & 1 ? p.max.x : p.min.x, i & 2 ? p.max.y : p.min.y, i & 4 ? p.max.z : p.min.z, 1.0f);
             if (!plain(corner)) continue;
