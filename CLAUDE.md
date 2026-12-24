@@ -182,6 +182,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   panel (`src/scenes/model/change_tests.cmake`). Without `@`, `--set` is applied before `create()`. `compress_textures`
   (1/0) decides how the model scene is made.
 - Without a GPU: `ctest -R "_on_cpu$|^path_cpu_|^path_plan$" -E "_as_on_cpu$"`.
+  Each `path_cpu_*` uses all cores it gets: give the container three cores for each of ctest's `-j`, or `path_cpu_lamps_*` run out of time.
   Leave the `-E` out and ctest also starts the GPU renders those tests compare
   with; list with `-N` before running "CPU" tests beside GPU work. `path_on_cpu`
   runs the path tracer's own shader, translated to C++ by slangc.
