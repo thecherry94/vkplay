@@ -34,7 +34,8 @@ the renderer, which rebuilds its top level in each frame for the wind anyway.
    - each *stored* near kind (11 squares, one to three trees) is bent in a compute pass and refitted, once per frame, and all its places share it. Today what bends has one place, in the world; that has to change;
    - each near *square* leans with the gust that passes over it: one matrix, a shear. Far things stand still.
 5. **Lists instead of triangles in the file.** `EXT_mesh_gpu_instancing`, once for places (47,000 objects are 7 MB of text today) and once, with a mark in `extras`, for *melt this into one mesh when you load it*: a tree is its wood
-   and 8000 shoots, a square of meadow 500 tufts. 200 MB become an estimated 10.
+   and 8000 shoots, a square of meadow 500 tufts. The 214 MB of today are 200 MB of leaves
+   and blades; an estimated 20 are left (wood of four kinds 8, ground 4, lists 3, pictures 5 once their relief is no longer PNG).
 6. **Calm guides** for Ray Reconstruction, only if a film shows that it is needed.
 
 ## Budget (RTX 3080, 1920×1080, `quality=3`; the laptop takes 1.6 times as long)
@@ -50,7 +51,7 @@ the renderer, which rebuilds its top level in each frame for the wind anyway.
 | **frame** | **5.0 to 5.5; on the walk 5.5, 95 of 100 under 5.9, none above 6.2** | **6.9**, limit 8; laptop 11 of 16.7 |
 | card memory of the scene | 0.7 GB | 1.0 GB (what bends needs a second pose and structures for refits, four kinds of trees); 6 at most in all |
 | opening, shaders cached | 2.3 s | under 2, since less is read |
-| files | 200 MB, not committed | 10 to 15 MB, limit 25 |
+| files | 225 MB, not committed | about 20 MB, limit 25 |
 
 At `quality=1` the view along the track takes 8.7 ms. 1010 million triangles are placed, 4.4 million stored, in 47,000 objects. Light through leaves, land without a skin and the air were measured as trials that are not
 committed: `water-glass` changes the same shaders.
