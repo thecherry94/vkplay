@@ -327,7 +327,7 @@ if(Python3_Interpreter_FOUND)
     # The rays in the air have registers enough since their frame comes from a
     # uniform buffer; behind an address the fog needed 332 bytes, the others 420 and 376.
     foreach(case "realtime_paths cs_paths_small 97774 540" "realtime_paths cs_mirrors_small 97774 580" "realtime_paths cs_panes_small 97774 590"
-            "realtime_paths cs_paths_small 32238 540" "fog cs_scatter 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 360")
+            "realtime_paths cs_paths_small 32238 540" "fog cs_scatter_small 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 360")
         string(REPLACE " " ";" case ${case})
         list(GET case 0 file)
         list(GET case 1 entry)

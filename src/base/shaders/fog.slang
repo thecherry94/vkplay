@@ -143,9 +143,7 @@ float spread_out(uint2 pixel, uint frame)
 // book-end: steps
 
 // book-begin: scatter
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void cs_scatter(uint3 id : SV_DispatchThreadID)
+void scatter(uint3 id)
 {
     const uint2 pixel = uint2(id.x, id.y + push.first_row);
     if (any(pixel >= fog_extent()) || id.y >= push.row_count) return;
@@ -168,6 +166,14 @@ void cs_scatter(uint3 id : SV_DispatchThreadID)
     // Whatever is no plain number ends here: a comparison with NaN is false.
     to[pixel] = round_to_half(float4(select(light > 0, min(light, kMost), float3(0)), way.opacity));
 }
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void cs_scatter(uint3 id : SV_DispatchThreadID) { scatter(id); }
+// For kSmallGroups, see pathfast.slang.
+[shader("compute")]
+[numthreads(8, 4, 1)]
+void cs_scatter_small(uint3 id : SV_DispatchThreadID) { scatter(id); }
 // book-end: scatter
 
 // ---- Mean with earlier frames ---------------------------------------------------------

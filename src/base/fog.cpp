@@ -123,6 +123,7 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out)
         if (!buffer_create(gpu, sizeof(FogFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
     return compute_pipeline_create(gpu, "fog.spv", "cs_scatter", out.layout, out.scatter) &&
+           compute_pipeline_create(gpu, "fog.spv", "cs_scatter_small", out.layout, out.scatter_small) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_remember", out.layout, out.remember) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_blur", out.layout, out.blur) &&
            compute_pipeline_create(gpu, "fog.spv", "cs_apply", out.layout, out.apply);
@@ -145,7 +146,7 @@ void fog_destroy(Gpu& gpu, Fog& fog)
 {
     for_each_image(fog, [&](GpuImage& image) { image_destroy(gpu, image); });
     for (GpuBuffer& frame : fog.frames) buffer_destroy(gpu, frame);
-    for (VkPipeline pipeline : {fog.scatter, fog.remember, fog.blur, fog.apply}) {
+    for (VkPipeline pipeline : {fog.scatter, fog.scatter_small, fog.remember, fog.blur, fog.apply}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (fog.layout) vkDestroyPipelineLayout(gpu.device, fog.layout, nullptr);
@@ -188,20 +189,23 @@ void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     pass_frame_push(cmd, fog.layout, kFrame, fog.frames[slot], sizeof(FogFrame));
 
     // One pass over a picture. Images bound for an earlier pass stay bound.
-    const auto pass = [&](VkPipeline pipeline, VkExtent2D extent, std::span<const PathBand> bands, int32_t spacing, std::initializer_list<PassImage> images) {
+    const auto pass = [&](VkPipeline pipeline, VkExtent2D extent, std::span<const PathBand> bands, int32_t spacing, std::initializer_list<PassImage> images,
+                          uint32_t group_rows = 8) {
         pass_images_push(cmd, fog.layout, images);
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         for (const PathBand& band : bands) {
             const Push push = {band.first_row, band.row_count, spacing};
             vkCmdPushConstants(cmd, fog.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
-            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + 7) / 8, 1);
+            vkCmdDispatch(cmd, (extent.width + 7) / 8, (band.row_count + group_rows - 1) / group_rows, 1);
         }
         compute_barrier(cmd);
     };
     const PathBand everything[] = {{0, size.height, 0}}, picture[] = {{0, hdr.extent.height, 0}};
 
     uint32_t timer = gpu_timer_begin(timers, cmd, "fog rays");
-    pass(fog.scatter, size, fog_bands(size, data.lights.candidates > 0), 0, {{kTo, &fog.found[now], true}});
+    // Groups of 8 x 4 pixels instead of 8 x 8 are twice as many.
+    pass(s.small_groups ? fog.scatter_small : fog.scatter, size, fog_bands(size, data.lights.candidates > 0), 0, {{kTo, &fog.found[now], true}},
+         s.small_groups && s.mistake != kBreakFogRowsMissing ? 4 : 8);
     gpu_timer_end(timers, cmd, timer);
 
     timer = gpu_timer_begin(timers, cmd, "fog filter");

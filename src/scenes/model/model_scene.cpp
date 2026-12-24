@@ -940,6 +940,7 @@ void ModelScene::add_fog(const SceneFrame& frame, const ViewRays& view, const Pa
     FogSettings settings = fog_settings_;
     settings.mistake = static_cast<uint32_t>(break_);
     if (!choose_lights_) settings.lamps = 0;
+    settings.small_groups = (fast() & kSmallGroups) != 0;
     if (asked_.fog) fog_draw(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, static_cast<uint32_t>(since_cut_), settings);
     if (!steams()) return;
     steam_draw(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, asked_.fog ? fog_.light : nullptr, view, light,

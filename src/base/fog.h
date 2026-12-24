@@ -29,12 +29,14 @@ struct FogSettings {
     uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
     uint32_t frames = 32;       // in the mean; 1: no memory
     uint32_t passes = 3;        // of the blur, each twice as wide as the one before
+    bool small_groups = false;  // rays from groups of 32 threads (kSmallGroups in fast_paths.h); the same fog
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
 // Mistakes made on this side: what was seen before a cut stays; light that has
 // changed is remembered (steam does the same).
 constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
+constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
 FogSettings fog_settings_checked(FogSettings settings);
 
 // The light in the fog is found for one pixel in four.
@@ -80,7 +82,7 @@ FogFrame fog_frame(const FogSettings& checked, const ViewRays& view, const FogPa
 struct Fog {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
-    VkPipeline scatter = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
+    VkPipeline scatter = VK_NULL_HANDLE, scatter_small = VK_NULL_HANDLE, remember = VK_NULL_HANDLE, blur = VK_NULL_HANDLE, apply = VK_NULL_HANDLE;
     GpuBuffer frames[kFramesInFlight];  // FogFrame
     // At fog_size. rgb: light arriving in the fog, turned towards the camera;
     // a: of `found` the opacity of the fog up to the visible surface, of
