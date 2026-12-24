@@ -57,11 +57,22 @@ foreach(place room pond gust)
     vkplay_run_test(fire_gpu_${place} CODE 0 ARGS --model ${fire_model_${place}} --camera ${fire_pose_${place}} --validate --set renderer=2 ${fire_view}
         ${fire_light_${place}} --screenshot ${TEST_OUT}/fire_gpu_${place}.pfm)
     set_tests_properties(fire_gpu_${place} PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_${place})
-    # The GPU's four pixels share their looks into the flames (fs_flames_shared), and in a picture as small as this
-    # they do not see the same tongues: 2.4 in the room. The mean light agrees within 0.01 %.
-    add_test(NAME fire_gpu_${place}_as_on_cpu COMMAND compare_light ${TEST_OUT}/fire_gpu_${place}.pfm ${TEST_OUT}/fire_cpu_${place}_fire.pfm --at-most 2.8 --mean-within 0.01)
+    # From here each pixel of the GPU looks into the flames for itself, as those of the CPU do.
+    add_test(NAME fire_gpu_${place}_as_on_cpu COMMAND compare_light ${TEST_OUT}/fire_gpu_${place}.pfm ${TEST_OUT}/fire_cpu_${place}_fire.pfm --at-most 1 --mean-within 0.01)
     set_tests_properties(fire_gpu_${place}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fire_gpu_${place};fire_cpu_${place}")
 endforeach()
+
+# Four pixels share their looks into flames that are close. If they did it from afar as well (550), one would see squares.
+# Close by nobody may see whether they share or not (551).
+set(fire_near --model ${fire_model_room} --validate --set renderer=2 --size 1280x720 --frames 6 --set particles=1 --set sparks=0 --set time=6.5 ${fire_light_room} --camera 0,0.6,0.1,0,-15)
+vkplay_run_test(fire_gpu_squares CODE 0 ARGS --model ${fire_model_room} --camera ${fire_pose_room} --set renderer=2 ${fire_view} ${fire_light_room} --set break=550 --screenshot ${TEST_OUT}/fire_gpu_squares.pfm)
+vkplay_run_test(fire_gpu_near CODE 0 ARGS ${fire_near} --screenshot ${TEST_OUT}/fire_gpu_near.pfm)
+vkplay_run_test(fire_gpu_near_alone CODE 0 ARGS ${fire_near} --set break=551 --screenshot ${TEST_OUT}/fire_gpu_near_alone.pfm)
+set_tests_properties(fire_gpu_squares fire_gpu_near fire_gpu_near_alone PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_near)
+add_test(NAME fire_gpu_squares_show COMMAND compare_light ${TEST_OUT}/fire_gpu_squares.pfm ${TEST_OUT}/fire_cpu_room_fire.pfm --at-most 1 --mean-within 0.01)
+add_test(NAME fire_gpu_near_as_alone COMMAND compare_light ${TEST_OUT}/fire_gpu_near.pfm ${TEST_OUT}/fire_gpu_near_alone.pfm --at-most 1 --mean-within 0.01)
+set_tests_properties(fire_gpu_squares_show PROPERTIES FIXTURES_REQUIRED "fire_gpu_near;fire_cpu_room" PASS_REGULAR_EXPRESSION "light WRONG")
+set_tests_properties(fire_gpu_near_as_alone PROPERTIES FIXTURES_REQUIRED fire_gpu_near)
 
 # A clock that has run to a moment shows what a held one shows there. Switched on and off again, all of
 # it leaves no trace. And with every frame sent late, nothing two frames share is overwritten.

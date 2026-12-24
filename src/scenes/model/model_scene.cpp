@@ -1289,7 +1289,7 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
 void ModelScene::add_fog(const SceneFrame& frame)
 {
     if (!air_shows()) return;
-    fog_draw(fog_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_now());
+    fog_draw(fog_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_);
     steam_draw(steam_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_.light);
 }
 // book-end: fog

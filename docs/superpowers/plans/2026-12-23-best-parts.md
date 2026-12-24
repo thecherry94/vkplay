@@ -123,7 +123,7 @@ Each is one number or one line behind a switch, with a measurement. Sources: the
 **Looked at again on 2026-12-24** in trial films: smoke, dust and fog in puddles were not noticed or looked worse, so nothing is built for them; fire and sparks are there without a store (6.5). What follows is the older plan.
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
 **particles** (air, 4): smoke, sparks, dust, in a ray structure of their own, so that the path shader does not carry them. Gates: 0.3 ms for the store, 0.05 ms for
-an empty particle system. After it solid glass (behind the mirrors' guides) and moving puddles (air, 6: Remix, MIT) are small steps.
+an empty particle system. Solid glass and water that moves are **done** (5.20, 5.21, 2026-12-24).
 
 ## 3. A large world (step 7)
 **Begun on 2026-12-24** (book, 7.1): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden
@@ -144,7 +144,12 @@ A **real head and body** for the walker, with a recorded walk (**done** 2026-12-
 The tool that reads such files is there (`tools/person.*`). A face that moves needs morph targets, or more joints.
 
 ## 5. The sky (step 8)
-**Merged on 2026-12-24** (book, part 8), seen in `show.sh dusk`. Next there: a larger map or more rays for the edges of clouds (they are stepped like texels; outline 1.17, real ones 1.27 to 1.35), red specks in the undersides of clouds just after sunset, shadows of clouds that travel over a town instead of one number for all of it.
+**Merged on 2026-12-24** (book, part 8), seen in `show.sh dusk`. Next there: shadows of clouds that travel over a town instead of one number for all of it.
+Looked at and dropped on 2026-12-24, since nobody sees it in a film at normal size:
+- *Edges of clouds that are stepped like texels* (outline 1.17, real ones 1.27 to 1.35). Beside films with a map 16 times as fine and a picture of the sky 4 times as fine they cannot be told apart, not even from high above the roofs at dawn and dusk (`eye.py`: 1.2 in `show.sh dusk`, 2.6 to 3.4 with half the picture full of sky). Enlarged one sees steps, but Ray Reconstruction smooths them and haze hides the far ones.
+  If a scene ever needs it: the same number of texels as squares around the zenith, denser towards the horizon (`theta = 90 degrees * r^(1/2)` or `r^(2/3)`, Gran Turismo 7, slide 254), has half the texel size at the horizon for nothing. But then the eye has to read the maps themselves, since the picture of the sky is as coarse.
+- *Red specks in the undersides of clouds just after sunset*: there in the map, not found in films from 17:59 to 18:07 with 35 and 60 % of cover, and on to 18:16 with 35. Haze and the fading sun hide them.
+- *Clouds and land that do not shift with the camera*: calculated, not filmed. Somebody who walks 60 metres in 45 seconds would see a cloud two kilometres away shift by less than 2 degrees, while the wind moves it by nearly 13.
 The plan was: time of day from small tables (Hillaire, MIT), then clouds painted into the sky picture (after Wicked Engine, MIT), so that they light the scene and stand in puddles.
 
 ## Trials, on the CPU, whenever there is time

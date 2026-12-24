@@ -27,7 +27,7 @@ EARLIER = 0.75          # seconds rendered before a shot begins: until then the 
 NIGHT = ["--model", LANE / "night_alley_walker.gltf", "--environment", LANE / "night_sky.hdr"]
 RAIN = ["sun_strength=0", "exposure=1.5", "bloom=0.05", "fog=0.04", "fog_height=6", "steam=1", "rain=1"]
 DAY = ["--model", COURT / "showcase.gltf"]
-SUN = ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53", "bloom=0.05"]
+SUN = ["sun_azimuth=62", "sun_elevation=60", "sun_size=0.53", "bloom=0.05"]
 
 # In the order of the film. scene, settings, where the clock starts (the walker is at z = 5.35 - clock), seconds, and
 # the way of the camera: second, x, y, z, yaw, pitch. fade: "in", "out".

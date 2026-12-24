@@ -19,6 +19,16 @@ vkplay_run_test(town_gpu_fine_tables CODE 0 REGEX "regions of 6\\.[0-9]+ m.*rain
 vkplay_run_test(town_gpu_fine_tables_break_460 CODE 0 WITHOUT "squares of 0\\.2" ARGS ${town_night} --set break=460 --camera 8,1.6,-18.7,-90,3 --size 160x90 --frames 1
     --screenshot ${TEST_OUT}/town_gpu_fine_tables_break_460.png)
 set_tests_properties(town_gpu_fine_tables town_gpu_fine_tables_break_460 PROPERTIES TIMEOUT 120)
+# The light of bulbs in the mist over the square, and nothing else that lights it, after ten frames. It comes in puffs, which one more pass
+# of the blur spreads. With as many passes as in the lane (553) it is farther from what four times the lamps show after 64 frames.
+set(town_mist --model ${town}/town.gltf --camera 26,1.7,-19,-60,12 --size 480x270 --set light_regions=1 --set shadow_rays=0 --set sun_strength=0 --set sky=0 --set fog=0.04 --set fog_height=6)
+vkplay_run_test(town_gpu_mist CODE 0 ARGS ${town_mist} --frames 10 --screenshot ${TEST_OUT}/town_gpu_mist.pfm)
+vkplay_run_test(town_gpu_mist_break_553 CODE 0 ARGS ${town_mist} --frames 10 --set break=553 --screenshot ${TEST_OUT}/town_gpu_mist_break_553.pfm)
+vkplay_run_test(town_gpu_mist_right CODE 0 ARGS ${town_mist} --frames 64 --set fog_frames=64 --set fog_lamps=32 --set break=553 --screenshot ${TEST_OUT}/town_gpu_mist_right.pfm)
+set_tests_properties(town_gpu_mist town_gpu_mist_break_553 town_gpu_mist_right PROPERTIES RUN_SERIAL ON TIMEOUT 300 FIXTURES_SETUP town_gpu_mist)
+add_test(NAME town_gpu_mist_is_calm COMMAND compare_light ${TEST_OUT}/town_gpu_mist.pfm ${TEST_OUT}/town_gpu_mist_right.pfm --mean-within 0.02
+    --better-than ${TEST_OUT}/town_gpu_mist_break_553.pfm 0.85)
+set_tests_properties(town_gpu_mist_is_calm PROPERTIES FIXTURES_REQUIRED town_gpu_mist)
 # What rays find is what is drawn, among wet streets and over the roofs.
 view_rays(town_street 8 town/town 8,1.6,-18.7,-90,3 time=5 rain=1)
 view_rays(town_roofs 8 town/town 38,15,-60,170,-13 time=5 rain=1)

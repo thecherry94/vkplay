@@ -21,6 +21,7 @@ struct GraphicsPipelineDesc {
     const char* shader_file = nullptr;          // as for shader_load, e.g. "shapes.spv"
     const char* vertex_entry = "vs_main";
     const char* fragment_entry = "fs_main";
+    const char* fragment_file = nullptr;        // if the fragment shader is not in shader_file
     VertexLayout vertex;
     VkFormat color_format = VK_FORMAT_UNDEFINED;
     std::span<const VkFormat> color_formats;       // instead of color_format when several images are drawn into at once

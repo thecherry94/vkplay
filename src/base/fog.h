@@ -28,7 +28,7 @@ struct FogSettings {
     float forward = 0.6f;       // -0.9 to 0.9: how much light keeps its direction; 0: scattered evenly
     uint32_t lamps = 8;         // points on lamps looked at before a ray goes to one (light_list.h); 0: lamps do not light the fog
     uint32_t frames = 32;       // in the mean; 1: no memory
-    uint32_t passes = 3;        // of the blur, each twice as wide as the one before
+    uint32_t passes = 3;        // of the blur, each twice as wide as the one before; see also fog_passes
     bool small_groups = false;  // rays from groups of 32 threads (kSmallGroups in fast_paths.h); the same fog
     // A lamp that has just been switched: xyz where it is, w: up to how many metres from it the fog
     // forgets the light of earlier frames, the more the closer. 0: none.
@@ -43,7 +43,11 @@ constexpr uint32_t kBreakFogNotTold = 431;          // nobody says that a lamp w
 // Each colour of the sun is judged by itself, however little it adds to the light of the sky.
 constexpr uint32_t kBreakColoursAlone = 405;
 constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
+constexpr uint32_t kBreakFogAsInALane = 553;        // among very many lamps the blur is no wider than among few
 FogSettings fog_settings_checked(FogSettings settings);
+// The passes of the blur in this scene. Among so many lamps that the fog asks their regions, the bulb beside a line of sight is found
+// so rarely that its light comes in puffs. One more pass spreads them.
+uint32_t fog_passes(const FogSettings& checked, const LightListRef& lights);
 
 // The light in the fog is found for one pixel in four.
 VkExtent2D fog_size(VkExtent2D picture);
@@ -100,7 +104,8 @@ struct Fog {
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
-    bool traced = false;                // fog_trace has found something for fog_draw
+    bool traced = false;                // fog_trace has found something for fog_draw,
+    uint32_t passes = 0;                //   which blurs it so many times
     FogPast past;
 };
 
@@ -119,4 +124,4 @@ void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers
                const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);
 // Adds the fog, if fog_trace has found any, to `hdr`, in GENERAL and written by
 // compute shaders, before and after.
-void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const FogSettings& settings);
+void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr);
