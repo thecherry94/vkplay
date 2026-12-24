@@ -10,6 +10,7 @@ import compact;
 import environment;
 import glass;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
+__exported import leaves;
 __exported import path_surface;
 import pbr;
 import pbr_sample;
@@ -330,12 +331,18 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         if (foamy) p.surface = foam_surface();
+        if (f.options.w != 0 || way.mirrored || foamy) p.leaf.share = 0, p.surface.finish = kSkin;
         light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.
         if (i == bounces) break;
 
-        const float3 v = -direction;
+        float3 v = -direction;
+        const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, mistake);
+        if (leaf.share > 0) {           // one side by chance, for both
+            leaf_side(p.surface, p.geometric_normal, v, leaf, random_next(random) < 0.5);
+            through *= 2;
+        }
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
         const bool in_water = has_pool(f) && any(medium < 1) && in_pool(f.water, p.position.xz) && p.position.y < f.water.level.x;

@@ -257,7 +257,8 @@ struct Loader {
 
     int texture(const cgltf_texture_view& view, bool srgb, TextureUse use);
     void texture_roles();
-    void unsupported_extensions(const cgltf_material& source, bool glass);
+    void unsupported_extensions(const cgltf_material& source, bool glass, const MaterialData& leaf);
+    void leaf_from(const cgltf_material& source, MaterialData& m);
     bool glass_from(const cgltf_material& source, MaterialData& m);
     void clear_body(const cgltf_material& source, MaterialData& m);
     bool materials();
@@ -335,7 +336,7 @@ UvMapping uv_mapping(const cgltf_texture_view& view)
 
 // Extensions that make a material look different from what we draw. Values
 // that change nothing (a clear coat of strength 0) are fine.
-void Loader::unsupported_extensions(const cgltf_material& m, bool glass)
+void Loader::unsupported_extensions(const cgltf_material& m, bool glass, const MaterialData& leaf)
 {
     const auto lack = [&](bool used, const char* extension, const char* effect) {
         if (!used) return;
@@ -351,12 +352,12 @@ void Loader::unsupported_extensions(const cgltf_material& m, bool glass)
     };
     const cgltf_specular& s = m.specular;
     lack(m.has_ior && !all_metal && !glass && m.ior.ior != 1.5f, "KHR_materials_ior", "drawn with the usual index of refraction 1.5");
-    lack(m.has_specular && !all_metal &&
+    lack(m.has_specular && !all_metal && !leaf.bare &&
              (s.specular_factor != 1.0f || any(s.specular_color_factor, 1.0f) || s.specular_texture.texture || s.specular_color_texture.texture),
          "KHR_materials_specular", "drawn with the usual reflection of 4 %");
     lack(m.has_clearcoat && m.clearcoat.clearcoat_factor != 0.0f, "KHR_materials_clearcoat", "drawn without the coat");
     lack(m.has_transmission && !all_metal && !glass && m.transmission.transmission_factor != 0.0f, "KHR_materials_transmission", "drawn opaque");
-    lack(m.has_diffuse_transmission && !all_metal && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
+    lack(m.has_diffuse_transmission && !all_metal && !(leaf.leaf > 0.0f) && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
          "KHR_materials_diffuse_transmission", "drawn opaque");
     lack(m.has_volume && !all_metal && !glass && m.volume.thickness_factor != 0.0f, "KHR_materials_volume", "drawn as a surface");
     lack(m.has_sheen && any(m.sheen.sheen_color_factor, 0.0f), "KHR_materials_sheen", "drawn without it");
@@ -420,6 +421,35 @@ void Loader::clear_body(const cgltf_material& source, MaterialData& m)
     m.double_sided = false;
 }
 // book-end: load-clear
+// book-begin: load-leaf
+// Leaves, petals, paper: part of the light goes through and is scattered on the far side. The file gives that light a colour of its own, picture included. Ours has
+// the picture of the base colour, times a tint, which is what a leaf needs. And things without a skin: of a meadow half a kilometre away
+// no blade mirrors the horizon as a flat sheet would.
+void Loader::leaf_from(const cgltf_material& source, MaterialData& m)
+{
+    const cgltf_diffuse_transmission& t = source.diffuse_transmission;
+    const cgltf_specular& s = source.specular;
+    const bool lets_through = source.has_diffuse_transmission && t.diffuse_transmission_factor > 0.0f, bare = source.has_specular && s.specular_factor == 0.0f && !s.specular_texture.texture;
+    if (!(lets_through || bare) || source.unlit || m.metallic >= 1.0f) return;
+    if (m.emissive != glm::vec3(0.0f) || out.materials.size() > kMostLeafMaterial) {
+        warnings.add("a leaf that glows, or is not among the first 2000 materials, is drawn like any other surface", source.name);
+        return;
+    }
+    m.bare = bare;
+    m.metallic = 0.0f;
+    if (!lets_through) return;
+    m.leaf = std::min(t.diffuse_transmission_factor, 1.0f);
+    const cgltf_texture* picture = source.has_pbr_metallic_roughness ? source.pbr_metallic_roughness.base_color_texture.texture : nullptr;
+    if (t.diffuse_transmission_texture.texture || t.diffuse_transmission_color_texture.texture != picture) {
+        warnings.add("the light that a leaf lets through has the picture of its base colour, not one of its own", source.name);
+    }
+    for (int c = 0; c < 3; ++c) {
+        const float tint = t.diffuse_transmission_color_factor[c] / m.base_color[c];
+        m.leaf_tint[c] = std::isfinite(tint) ? std::clamp(tint, 0.0f, 16.0f) : 0.0f;
+    }
+}
+// book-end: load-leaf
+
 // glTF has no words for what rain does to a material, so our own files use
 // "extras", which anybody may fill with anything.
 float number_in(const char* extras, std::string_view quoted_name, float otherwise)
@@ -467,6 +497,7 @@ bool Loader::materials()
         m.grain = std::clamp(number_in(source.extras.data, "\"grain\"", 0.0f), 0.0f, 1.0f);
         m.sheltered = number_in(source.extras.data, "\"sheltered\"", 0.0f) > 0.0f;
         const bool glass = glass_from(source, m);
+        if (!glass) leaf_from(source, m);
         if (source.alpha_mode == cgltf_alpha_mode_blend && !glass) warnings.add("a transparent material is drawn opaque", source.name);
 
         // The first texture there is decides about the coordinates. One that
@@ -501,7 +532,7 @@ bool Loader::materials()
             m.base_color = glm::vec4(0, 0, 0, m.base_color.a);
             m.metallic = m.roughness = m.normal_scale = m.occlusion_strength = 1.0f;
         } else {
-            unsupported_extensions(source, glass);
+            unsupported_extensions(source, glass, m);
             if (source.has_pbr_metallic_roughness && pbr.metallic_roughness_texture.texture) {
                 if (fits_in(pbr.metallic_roughness_texture, "roughness")) {
                     m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false, kUseMetalRough);

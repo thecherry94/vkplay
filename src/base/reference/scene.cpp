@@ -258,6 +258,9 @@ SurfacePoint surface_at(const Scene& scene, const Hit& hit, dvec3 origin, dvec3 
     const glm::dvec4 metal_rough = sample(scene, m.tex_metal_rough, uv);
     p.surface.metallic = std::clamp(m.metallic * metal_rough.b, 0.0, 1.0);
     p.surface.roughness = std::clamp(m.roughness * metal_rough.g, 0.0, 1.0);
+    p.surface.leaf = double(m.leaf);
+    p.surface.leaf_tint = dvec3(m.leaf_tint);
+    p.surface.bare = m.bare;
     p.pane = double(m.pane);
     p.clear = double(m.clear);
     p.front = glm::dot(t.normal, direction) <= 0.0;

@@ -1,6 +1,7 @@
 // Unit tests for what the glTF loader computes and for what it says it
 // cannot do: tangents, texture transforms, vertex colours, material
 // extensions, warnings. On small files written here, honest and hostile.
+#include "base/model.h"
 #include "base/accel_plan.h"
 #include "base/load_warnings.h"
 #include "base/log.h"
@@ -367,7 +368,6 @@ static void test_material_extensions()
         {"KHR_materials_clearcoat", R"({"clearcoatRoughnessFactor":0.5})", R"({"clearcoatFactor":1})", true},
         {"KHR_materials_transmission", R"({"transmissionFactor":0})", R"({"transmissionFactor":0.4})", false},
         {"KHR_materials_transmission", "{}", R"({"transmissionFactor":1,"transmissionTexture":{"index":0}})", false},
-        {"KHR_materials_diffuse_transmission", "{}", R"({"diffuseTransmissionFactor":0.5})", false},
         {"KHR_materials_volume", R"({"thicknessFactor":0})", R"({"thicknessFactor":1})", false},
         {"KHR_materials_sheen", "{}", R"({"sheenColorFactor":[0,0,1]})", true},
         {"KHR_materials_iridescence", "{}", R"({"iridescenceFactor":1})", true},
@@ -443,6 +443,36 @@ static void test_warnings()
 
 // Thin glass: which materials are panes, and that they get meshes and placed
 // nodes of their own, because rays tell whole objects apart, not their parts.
+// Leaves that light goes through, and things without a skin.
+static void test_leaves()
+{
+    ModelData m;
+    const auto leaf = [](const std::string& through, const std::string& more = "", const std::string& specular = "") {
+        return square(R"({"name":"lime","pbrMetallicRoughness":{"baseColorFactor":[0.2,0.4,0.1,1],"baseColorTexture":{"index":0},"metallicFactor":0})" + more + R"(,"extensions":{"KHR_materials_diffuse_transmission":{)" +
+                      through + "}" + specular + "}}");
+    };
+    const std::string picture = R"(,"diffuseTransmissionColorTexture":{"index":0})", bare = R"(,"KHR_materials_specular":{"specularFactor":0})";
+    CHECK(leaf(R"("diffuseTransmissionFactor":0.5,"diffuseTransmissionColorFactor":[0.3,0.4,0.05])" + picture).load(m) && !says("[warn]"));
+    CHECK(m.materials[0].leaf == 0.5f && close_to(m.materials[0].leaf_tint, {1.5f, 1.0f, 0.5f}) && !m.materials[0].bare && model_has_leaves(m));
+    // What the card gets says the same, and can be taken neither for glass nor for metal.
+    const float half = gpu_leaf(m.materials[0]);
+    CHECK(half == -0.25f && gpu_materials(m, std::vector<uint32_t>(m.textures.size(), 1))[0].emissive[0] == m.materials[0].leaf_tint.r);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0.5)" + picture, "", bare).load(m) && !says("[warn]") && m.materials[0].bare && gpu_leaf(m.materials[0]) == -0.75f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0)", "", bare).load(m) && !says("[warn]") && m.materials[0].bare && m.materials[0].leaf == 0.0f && gpu_leaf(m.materials[0]) == -0.625f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":7)" + picture).load(m) && m.materials[0].leaf == 1.0f && gpu_leaf(m.materials[0]) == -0.375f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0)").load(m) && !model_has_leaves(m) && gpu_leaf(m.materials[0]) == 0.0f);
+    // A picture of its own we cannot draw, and nothing that glows is a leaf: `emissive` is where the card finds the tint.
+    CHECK(leaf(R"("diffuseTransmissionFactor":0.5)").load(m) && says("has the picture of its base colour") && m.materials[0].leaf == 0.5f);
+    CHECK(leaf(R"("diffuseTransmissionFactor":0.5)" + picture, R"(,"emissiveFactor":[1,0,0])").load(m) && says("a leaf that glows") && !model_has_leaves(m));
+    CHECK(square(R"({"pbrMetallicRoughness":{"baseColorFactor":[0,0,0,1],"metallicFactor":0},"extensions":{"KHR_materials_diffuse_transmission":{"diffuseTransmissionFactor":0.5}}})").load(m) &&
+          m.materials[0].leaf_tint == glm::vec3(0));                    // no division by black
+    std::string many;
+    for (uint32_t i = 0; i <= kMostLeafMaterial; ++i) many += "{},";
+    File late = leaf(R"("diffuseTransmissionFactor":0.5)" + picture);
+    late.materials = many + late.materials;
+    CHECK(late.load(m) && says("not among the first") && m.materials.back().leaf == 0.0f);
+}
+
 static void test_glass()
 {
     ModelData m;
@@ -593,6 +623,7 @@ int main(int argc, char** argv)
     test_vertex_colours();
     test_material_extensions();
     test_glass();
+    test_leaves();
     test_warnings();
     test_pictures_and_areas();
     if (g_failures == 0) std::printf("all model feature tests passed\n");

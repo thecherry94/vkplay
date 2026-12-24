@@ -58,6 +58,8 @@ struct Job {
     {
         material.pdf_without_masking = set.mistake == Mistake::WrongPdf;
         material.roughness_not_squared = set.mistake == Mistake::RoughnessNotSquared;
+        material.leaf_opaque = set.mistake == Mistake::LeafOpaque;
+        material.leaf_untinted = set.mistake == Mistake::LeafUntinted;
         if (set.mistake == Mistake::OneBounceTooFew && bounces > 0) --bounces;
         if (set.mistake == Mistake::SixteenBounces) bounces = 16;
     }
@@ -145,9 +147,11 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
             const double r = std::sqrt(random.next()) * std::tan(glm::radians(set.sun_size) / 2.0), phi = 2.0 * kPi * random.next();
             sun = glm::normalize(sun + r * (std::cos(phi) * x + std::sin(phi) * y));
         }
-        if (glm::dot(p.plane_normal, sun) > 0.0 && glm::dot(s.n, sun) > 0.0 && set.sun_light != dvec3(0.0)) {
+        const bool behind = s.leaf > 0.0 && glm::dot(p.plane_normal, sun) < 0.0;      // a leaf is lit from both sides
+        const double sun_side = behind ? -1.0 : 1.0;
+        if (sun_side * glm::dot(p.plane_normal, sun) > 0.0 && sun_side * glm::dot(s.n, sun) > 0.0 && set.sun_light != dvec3(0.0)) {
             const dvec3 arriving = set.mistake == Mistake::SunNotBlocked ? dvec3(1.0) : light_through(job.scene, p.position, sun, job.rules);
-            const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : glm::dot(s.n, sun);
+            const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : std::abs(glm::dot(s.n, sun));
             const double times = set.mistake == Mistake::SunTwice ? 2.0 : 1.0;
             light += throughput * brdf(s, v, sun, job.material) * set.sun_light * arriving * (cosine * times);
         }
@@ -159,16 +163,18 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
         double density;
         if (set.uniform_directions) {
             dvec3 x, y;
-            frame_of(s.n, x, y);
+            const dvec3 up = s.leaf > 0.0 && u.z < 0.5 ? -s.n : s.n;
+            frame_of(up, x, y);
             const double r = std::sqrt(1.0 - u.x * u.x);
-            next = x * (r * std::cos(2.0 * kPi * u.y)) + y * (r * std::sin(2.0 * kPi * u.y)) + s.n * u.x;
-            density = 0.5 / kPi;
+            next = x * (r * std::cos(2.0 * kPi * u.y)) + y * (r * std::sin(2.0 * kPi * u.y)) + up * u.x;
+            density = (s.leaf > 0.0 ? 0.25 : 0.5) / kPi;
         } else {
             if (!sample_direction(s, v, u, job.material, next)) return light;
             density = sample_density(s, v, next, job.material);
         }
-        if (glm::dot(p.plane_normal, next) <= 0.0 || !(density > 0.0)) return light;   // into the triangle
-        const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : glm::dot(s.n, next);
+        const double next_side = s.leaf > 0.0 && glm::dot(s.n, next) < 0.0 ? -1.0 : 1.0;
+        if (next_side * glm::dot(p.plane_normal, next) <= 0.0 || !(density > 0.0)) return light;   // into the triangle
+        const double cosine = set.mistake == Mistake::MissingCosine ? 1.0 : std::abs(glm::dot(s.n, next));
         throughput *= brdf(s, v, next, job.material) * (cosine / density);
 
         // Russian roulette: give up paths that matter little, and let the
@@ -231,6 +237,7 @@ const char* mistake_name(Mistake mistake)
         "colour squared", "one bounce too few", "sky from below",     "back not flipped",         "sun not blocked",
         "no normal map",  "holes filled",       "roughness not squared", "at most 16 bounces",
         "a pane of one face", "panes block the sun", "straight through clear bodies", "no absorption", "radiance kept",
+        "leaves let no light through", "and do not colour it",
     };
     static_assert(std::size(kNames) == size_t(Mistake::Count));
     return kNames[size_t(mistake)];

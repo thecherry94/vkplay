@@ -4,6 +4,7 @@
 import clear;
 import environment;
 import gbuffer;
+import leaves;
 import material_split;
 import mirrors;
 import pbr;
@@ -226,7 +227,8 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     RealtimeFrame* f = compose.frame;
     const uint2 pixel = id.xy;
     if (any(pixel >= f->paths.view.size.xy)) return;
-    const GSurface g = load_surface(pixel, f->paths.view);
+    GSurface g = load_surface(pixel, f->paths.view);
+    const Leaf leaf = leaf_at(g.exists ? lit[pixel].a : 1, f->paths.scene.materials, g.surface, f->paths.options.z);
     const float4 sun_light = f->paths.sun_light;
     float3 light;
     const float4 pane = pane_here(f, pixel);
@@ -250,7 +252,9 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
         const float3 mirrored = pane.a > 0 ? diffuse.rgb * shares.specular : mirror_place[pixel].w > 0 ? mirrored_light(pixel, g, v, f) : specular.rgb * shares.specular;
         light = lit[pixel].rgb;
         light += diffuse.rgb * (f->paths.options.z == kColorForgotten ? float3(1) : shares.diffuse) + mirrored;
-        light += brdf(g.surface, v, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
+        float3 back = v;
+        if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);       // the side that the sun is on
+        light += brdf(g.surface, back, l) * sun_light.rgb * (saturate(dot(g.surface.n, l)) * visible * (f->paths.options.z == kSunByPathToo ? 2 : 1)) * sun_tint(pane);
         if (pane.a > 0) light = through_pane(f, pixel, pane, light);
         if (f->show.x != 0) light = single_part(f->show.x, pixel, diffuse.rgb, specular, visible);
     }

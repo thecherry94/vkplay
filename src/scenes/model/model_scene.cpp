@@ -322,6 +322,7 @@ private:
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
     bool clear_ = false;                      // there are clear bodies: solid glass, water
+    bool leaves_ = false;                     // light goes through some things, or they have no skin
     std::optional<Pool> pool_;                // one of them, with a surface that moves
     MaterialData water_material_;
     Water water_;
@@ -577,6 +578,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     flickers_ = flickers_of(particles_.lines, *data_);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
+    leaves_ = model_has_leaves(data);
     if (clear_) pool_ = pool_of_model(file);
     if (pool_) {
         if (const MaterialData* filled = water_in_pool(data, *pool_)) water_material_ = *filled;
@@ -651,7 +653,7 @@ void ModelScene::begin_beside(Gpu& gpu)
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = !flames.empty() || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
-                       .clear = clear_, .panes = panes_, .moves = moves};
+                       .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
     realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
@@ -1500,6 +1502,7 @@ PathScene ModelScene::path_scene()
         .pool_areas = pool_areas_,
         .water = water_now_,
         .water_moment = pool_ && waves_ ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
+        .leaves = leaves_,
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,

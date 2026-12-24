@@ -23,12 +23,15 @@ struct GpuMaterial {
     float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
     float emissive[3];
     float normal_scale;
-    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass or a clear body, minus its index of refraction
+    float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass or a clear body, minus its index of refraction; or gpu_leaf
     uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
     uint8_t porosity, grain;           // 255: 1; 254: 254 / 255 of kCoarsestGrain, or kSheltered
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);
+// Leaves and what is bare are no metals and do not glow. So what they are is kept in `metallic`, between -1 and 0, and the tint
+// of a leaf in `emissive`. 0 for everything else.
+float gpu_leaf(const MaterialData& material);
 
 // Must match StoredInstance in shaders/scene_data.slang.
 struct GpuInstance {
@@ -71,6 +74,8 @@ void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& 
 // Whether there is thin glass anywhere, and whether there are clear bodies.
 bool model_has_panes(const ModelData& data);
 bool model_has_clear(const ModelData& data);
+// Whether there are leaves that light goes through, or things without a skin.
+bool model_has_leaves(const ModelData& data);
 
 // One draw call.
 struct ModelDraw {

@@ -36,6 +36,7 @@ void guides_of_surfaces(uint3 id : SV_DispatchThreadID)
     s.metallic = q.base_metal.a;
     s.roughness = q.v_roughness.w;
     s.n = q.normal.xyz;
+    s.finish = kSkin;
     const float3 v = q.v_roughness.xyz;
 
     Answer a;

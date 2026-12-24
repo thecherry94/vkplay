@@ -81,6 +81,7 @@ set(PATH_CPU_FEW_glass_night --must-find 0.015)
 set(PATH_CPU_FEW_bottles --must-find 0.015)
 set(PATH_CPU_FEW_clear --allowance 0.001)       # 500 m from the origin rays start a third of a millimetre off; so much less water
 set(PATH_CPU_FEW_bottles_night --must-find 0.015)
+set(PATH_CPU_FEW_leaves_night --must-find 0.015)
 # path_cpu_reference(<name of the test> <scene> <samples> [name=value ...])
 function(path_cpu_reference which name samples)
     reference_scene(scene ${name})
@@ -123,6 +124,10 @@ foreach(fast 0 1)
     path_cpu_reference(glass_night_fast_${fast} glass_night 1024 fast=${fast})
 endforeach()
 # Clear bodies. The faster paths do not know them; the program takes the slow ones then.
+foreach(fast 0 1)
+    path_cpu_reference(leaves_fast_${fast} leaves 512 fast=${fast})
+    path_cpu_reference(leaves_night_fast_${fast} leaves_night 1024 fast=${fast})
+endforeach()
 path_cpu_reference(bottles bottles 1024)
 path_cpu_reference(bottles_night bottles_night 1024)
 path_cpu_reference(clear clear 256)
@@ -151,7 +156,7 @@ endforeach()
 # the shader's own numbers; src/base/reference/CMakeLists.txt shows which
 # scene is best at which kind of mistake. A picture that is merely too noisy
 # to judge does not count as caught: smooth metals make mistake 21 explode.
-set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night 503:clear)
+set(PATHTRACE_MISTAKES 20:floor 21:sphere 22:metals 23:sheet 24:floor 25:corner 26:corner 190:panes 191:panes 192:glass 193:glass 194:panes_metal 500:bottles_night 501:bottles_night 502:bottles_night 503:clear 536:leaves 537:leaves 538:leaves)
 foreach(pair ${PATHTRACE_MISTAKES})
     string(REPLACE ":" ";" pair ${pair})
     list(GET pair 0 mistake)

@@ -127,6 +127,7 @@ struct PathScene {
     std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths
     VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
     uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
+    bool leaves = false;                                 // there are leaves that light goes through, or things without a skin
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
     PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
@@ -160,6 +161,7 @@ constexpr uint32_t kLampsInShader = 256;
 constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
 constexpr uint32_t kPanesInShader = 16384;  // there is thin glass (shaders/glass.slang)
 constexpr uint32_t kClearInShader = 131072; // there are clear bodies (shaders/clear.slang)
+constexpr uint32_t kLeavesInShader = 524288;    // there are leaves that light goes through, or things without a skin (shaders/leaves.slang)
 constexpr uint32_t kPoolAlone = 262144;     // clear_paths.slang for the pixels of the pool, and for no others
 
 struct PathTracer {

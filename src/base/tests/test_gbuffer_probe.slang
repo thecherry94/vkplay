@@ -42,6 +42,7 @@ GBufferTargets fs_fill(float4 position : SV_Position)
     s.metallic = t.base_metal.a;
     s.roughness = t.normal_roughness.w;
     s.n = t.normal_roughness.xyz;
+    s.finish = kSkin;
     return gbuffer_pack(s, t.geometric_occlusion.xyz, t.geometric_occlusion.w, t.emission.rgb, 0);
 }
 
@@ -69,6 +70,7 @@ GBufferTargets fs_triangle(VsOut i)
     s.metallic = 0;
     s.roughness = 1;
     s.n = float3(0, 1, 0);
+    s.finish = kSkin;
     return gbuffer_pack(s, triangle_normal(i.from_camera), 1, 0, 0);
 }
 

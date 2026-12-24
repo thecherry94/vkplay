@@ -112,6 +112,17 @@ bool model_has_clear(const ModelData& data)
     return std::ranges::any_of(data.instances, [&](const Instance& i) { return data.materials[data.primitives[i.primitive].material].clear > 0.0f; });
 }
 
+bool model_has_leaves(const ModelData& data)
+{
+    return std::ranges::any_of(data.instances, [&](const Instance& i) { return gpu_leaf(data.materials[data.primitives[i.primitive].material]) < 0.0f; });
+}
+
+float gpu_leaf(const MaterialData& m)
+{
+    if (!(m.leaf > 0.0f) && !m.bare) return 0.0f;
+    return -(0.25f * std::clamp(m.leaf, 0.0f, 1.0f) + (m.bare ? 0.625f : 0.125f));
+}
+
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers)
 {
     const auto number = [&](int texture) {
@@ -123,12 +134,13 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
         // factor of 0 everything is a hole.
         float cutoff = 0.0f;
         if (m.alpha_mask && m.alpha_cutoff > 0.0f) cutoff = m.base_color.a > 0.0f ? m.alpha_cutoff / m.base_color.a : 1e30f;
+        const glm::vec3 glow = gpu_leaf(m) < 0.0f ? m.leaf_tint : m.emissive;
         materials.push_back({
             .base_color = {m.base_color.r, m.base_color.g, m.base_color.b},
             .alpha_cutoff = cutoff,
-            .emissive = {m.emissive.r, m.emissive.g, m.emissive.b},
+            .emissive = {glow.r, glow.g, glow.b},
             .normal_scale = m.normal_scale,
-            .metallic = m.pane > 0.0f ? -m.pane : m.clear > 0.0f ? -m.clear : m.metallic,
+            .metallic = m.pane > 0.0f ? -m.pane : m.clear > 0.0f ? -m.clear : gpu_leaf(m) < 0.0f ? gpu_leaf(m) : m.metallic,
             .roughness = m.roughness,
             .occlusion_strength = m.occlusion_strength,
             .tex_base_color = number(m.tex_base_color),

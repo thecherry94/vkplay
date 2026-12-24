@@ -157,6 +157,9 @@ Thing thing_at(Frame f, Hit hit, float3 origin, float3 direction, Cone cone, out
     }
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);
     emission = p.emission;
+    // A leaf behind glass that bends light is seen by what it throws back alone.
+    if (has(f, kLeavesInShader)) p.surface.base_color *= 1 - p.leaf.share;
+    else p.surface.finish = kSkin;
     return {p.surface, p.position, p.geometric_normal, p.position + p.geometric_normal * leaving_offset(p.position, origin), -direction, false};
 }
 

@@ -253,6 +253,7 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
     if (scene.rain.wet > 0.0f) features |= kWetInShader;
     if (s.panes) features |= kPanesInShader;
     if (scene.clear) features |= kClearInShader;
+    if (scene.leaves) features |= kLeavesInShader;
     if (s.moving_shadows && scene.moves && travels) features |= kMovingShadows;
     return features;
 }

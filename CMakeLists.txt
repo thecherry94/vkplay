@@ -338,11 +338,13 @@ if(Python3_Interpreter_FOUND)
     # (the sum of its features as --shader-stats shows it): the driver of the RTX
     # 3080 has registers for about 510 bytes a thread. Above 590 of ours it put so
     # much aside that the lane lost a sixth of its speed, and no picture shows that.
+    # 622062: the same with leaves that light goes through.
     # 32238: a lamp is weighed against none; then it was too much.
     # The rays in the air have registers enough since their frame comes from a
     # uniform buffer; behind an address the fog needed 332 bytes, the others 420 and 376.
     # Glass and water, for the court: 459246 is the pool alone, which fills pictures and has to fit; 197102 bottles and streams, few pixels.
     foreach(case "realtime_paths cs_paths_small 97774 540" "realtime_paths cs_mirrors_small 97774 580" "realtime_paths cs_panes_small 97774 590"
+            "realtime_paths cs_paths_small 622062 540" "realtime_paths cs_mirrors_small 622062 580"
             "realtime_paths cs_paths_small 32238 540" "fog cs_scatter_small 0 310" "steam cs_steam_light 0 390" "rain cs_rain_light 0 360"
             "clear_paths cs_clear_small 459246 540" "clear_paths cs_clear_small 197102 690")
         string(REPLACE " " ";" case ${case})

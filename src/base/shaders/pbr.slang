@@ -18,7 +18,31 @@ public struct Surface {
     public float metallic;      // 0 or 1, in between only at texture edges
     public float roughness;     // perceptual, as artists paint it
     public float3 n;
+    public uint finish;         // kSkin and so on
 };
+// Most things have a skin that mirrors, and light that gets through it is scattered inside. On the far side of a leaf
+// light comes out of such a skin that has got in on the other one, where it can mirror nothing to us. And what is bare has no skin at all: a meadow
+// far away, drawn as one sheet, does not mirror the horizon at a flat angle as a sheet would.
+public static const uint kSkin = 0, kFarSide = 1, kBare = 2;
+
+// book-begin: leaf-side
+// A leaf is two surfaces in one. Of the light that gets into it, `share` comes out on the far side, in its colour times `tint`.
+public struct Leaf {
+    public float share;         // 0: no leaf
+    public float3 tint;
+};
+// Whoever follows light chooses one of the two by chance, `behind`, and goes on with that alone, for twice the light. For the far side
+// the leaf is turned over, and the direction to the viewer with it: from here on it is a surface like any other.
+public void leaf_side(inout Surface s, inout float3 plane, inout float3 v, Leaf leaf, bool behind)
+{
+    s.base_color *= behind ? leaf.share * leaf.tint : float3(1 - leaf.share);
+    if (!behind) return;
+    v -= 2 * dot(v, s.n) * s.n;
+    s.n = -s.n;
+    plane = -plane;
+    if (s.finish == kSkin) s.finish = kFarSide;
+}
+// book-end: leaf-side
 
 // book-begin: seen-normal
 // A bump in a normal map is only painted on. Seen flat, the far side of a real
@@ -104,7 +128,7 @@ public float3 surface_f0(Surface s)
 public float3 brdf_specular(Surface s, float3 v, float3 l)
 {
     const float nl = dot(s.n, l), nv = dot(s.n, v);
-    if (!(nl > kMinCosine && nv > kMinCosine)) return 0;
+    if (!(nl > kMinCosine && nv > kMinCosine) || s.finish != kSkin) return 0;
     const float3 h = normalize(v + l);
     const float alpha = ggx_alpha(s.roughness);
     return f_schlick(surface_f0(s), dot(v, h)) * (d_ggx(s.n, h, alpha) * v_smith(nv, nl, alpha));
@@ -158,7 +182,7 @@ public float3 brdf_multiple(Surface s, float3 v, float3 l)
 {
     const float nl = dot(s.n, l), nv = dot(s.n, v);
     const float strength = multiple_strength(s.roughness);
-    if (!(nl > kMinCosine && nv > kMinCosine) || strength <= 0) return 0;
+    if (!(nl > kMinCosine && nv > kMinCosine) || strength <= 0 || s.finish != kSkin) return 0;
     const float mean_lost = mean_lost_share(s.roughness);
     return multiple_color(s, mean_lost) *
            (strength * lost_share(nv, s.roughness) * lost_share(nl, s.roughness) / (kPi * mean_lost));
@@ -169,7 +193,7 @@ public float3 brdf_multiple(Surface s, float3 v, float3 l)
 public float3 multiple_scattering_albedo(Surface s, float nv)
 {
     const float strength = multiple_strength(s.roughness);
-    if (strength <= 0) return 0;
+    if (strength <= 0 || s.finish != kSkin) return 0;
     return multiple_color(s, mean_lost_share(s.roughness)) * (strength * lost_share(saturate(nv), s.roughness));
 }
 // book-end: multiple-scattering
@@ -184,6 +208,7 @@ public float3 brdf_diffuse(Surface s, float3 v, float3 l)
 {
     const float nl = dot(s.n, l), nv = dot(s.n, v);
     if (!(nl > kMinCosine && nv > kMinCosine)) return 0;
+    if (s.finish == kBare) return s.base_color * ((1 - s.metallic) / kPi);
     const float enter = 1 - f_schlick(float3(kDielectricF0), nl).x;
     const float leave = 1 - f_schlick(float3(kDielectricF0), nv).x;
     return s.base_color * ((1 - s.metallic) * enter * leave * 21 / (20 * kPi * (1 - kDielectricF0)));
