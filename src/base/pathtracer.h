@@ -40,7 +40,7 @@ struct PathSettings {
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
     uint32_t features = 0;           // FastFeature; 0: the reference, pathtrace.slang
     uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
-    bool panes = false;              // there is thin glass; pathtracer_draw looks for itself
+    bool panes = false;              // there is thin glass, or a clear body; pathtracer_draw looks for itself
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
     bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
     bool one_frame = false;          // a whole picture in every frame; set by path_settings_one_frame
@@ -71,7 +71,7 @@ constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0)
 {
     return 3 * bounces + 1 + bounces * lamp_rays(light_candidates);
 }
-// At each pane that it passes, a ray is traced anew. So many in a row are allowed
+// At each pane and each face of a clear body that it passes, a ray is traced anew. So many in a row are allowed
 // for in every dispatch; MAX_PANES + 1 of them, as rare as they are, take three times as long.
 constexpr uint32_t kPanesInARow = 3;
 constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0)
@@ -122,6 +122,7 @@ struct PathScene {
     LightListRef lights;                                 // may be empty
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
+    bool clear = false;                                  // there are clear bodies: solid glass, water
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
     PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths

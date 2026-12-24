@@ -259,7 +259,8 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
 {
     PathSettings s = path_settings_checked(settings);
     if (scene.lights.count == 0) s.light_candidates = 0;
-    s.panes = scene.panes;
+    s.panes = scene.panes || scene.clear;
+    if (scene.clear) s.features = 0;        // pathfast.slang does not know them
     counters_collect(gpu, tracer, slot);   // of the frame last recorded in this slot, which has finished
 
     const uint32_t features = fast_possible(s.features, scene.triangles != 0 && scene.first_triangles != 0, gpu.micromaps,

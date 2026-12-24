@@ -20,6 +20,7 @@
 //                      and against one of its 8 x 8 regions (the same if not given)
 //   --must-find <share>   a picture so noisy that a bias of this size could hide in it is refused (0.005)
 //   --light sun+sky | sky | dark | white      default sun+sky (the renderer's); white: uniform light of 1
+//   --sun-size <degrees>   across; 0, a point, is never found through glass or water
 //   --multi-scatter none | kulla-conty | turquin | renderer
 //   --mistake <n>      make this one on purpose
 //   --uniform          choose directions evenly
@@ -104,6 +105,8 @@ bool parse(int argc, char** argv, Arguments& a)
             if (value == "sky" || value == "dark" || value == "white") a.settings.sun_light = dvec3(0.0);
             if (value == "dark" || value == "white") a.settings.surroundings = {true, dvec3(value == "white" ? kWhite : 0.0)};
             ok = value == "sun+sky" || value == "sky" || value == "dark" || value == "white";
+        } else if (arg == "--sun-size") {
+            ok = number(value, a.settings.sun_size) && a.settings.sun_size >= 0.0 && a.settings.sun_size <= 90.0;
         } else if (arg == "--multi-scatter") {
             a.settings.material.multi_scatter = value == "kulla-conty" ? MultiScatter::KullaConty
                                                 : value == "turquin"   ? MultiScatter::Turquin

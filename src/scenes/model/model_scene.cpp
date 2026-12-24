@@ -313,6 +313,7 @@ private:
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
+    bool clear_ = false;                      // there are clear bodies: solid glass, water
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
     std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
     PaneSheets pane_sheets_;                  //   in this frame
@@ -554,6 +555,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     plumes_ = plumes_of_model(file);
     flickers_ = flickers_of(particles_.lines, *data_);
     panes_ = model_has_panes(data);
+    clear_ = model_has_clear(data);
     pane_shapes_ = pane_shapes(data);
     begin_beside(gpu);
 
@@ -1435,6 +1437,7 @@ PathScene ModelScene::path_scene()
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
         .deforms = deforms(),
+        .clear = clear_,
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,

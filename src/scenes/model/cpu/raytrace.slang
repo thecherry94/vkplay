@@ -8,7 +8,7 @@ module raytrace;
 import glass;
 import scene_data;
 
-public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
+public static const uint kSolidThings = 1, kPanes = 2, kStayingThings = 4, kClearThings = 8, kEverything = kSolidThings | kPanes | kClearThings;
 
 public struct Hit {
     public bool found;
@@ -98,6 +98,7 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
 
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+public bool is_clear(SceneRef data, uint instance) { return (instance_flags(data, instance) & kClear) != 0; }
 
 public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, float3 direction, uint mistake)
 {
@@ -162,7 +163,7 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
             const bool pane = (triangle.ids.z & kPane) != 0;
-            const uint kind = pane ? kPanes : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
+            const uint kind = pane ? kPanes : (triangle.ids.z & kClear) != 0 ? kClearThings : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
             if ((kinds & kind) == 0) continue;
             if (pane && passing.asked && passing.mistake != kPanesBlock) {
                 if (++passing.panes > MAX_PANES) {

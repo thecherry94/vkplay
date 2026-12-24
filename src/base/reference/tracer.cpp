@@ -38,7 +38,10 @@ SceneRules scene_rules(Mistake m)
             .normal_map_ignored = m == Mistake::NormalMapIgnored,
             .holes_filled = m == Mistake::HolesFilled,
             .one_face = m == Mistake::PaneOfOneFace,
-            .panes_block = m == Mistake::PanesBlockTheSun};
+            .panes_block = m == Mistake::PanesBlockTheSun,
+            .straight_on = m == Mistake::StraightThrough,
+            .no_absorption = m == Mistake::NoAbsorption,
+            .radiance_kept = m == Mistake::RadianceKept};
 }
 
 // What stays the same for all paths.
@@ -60,6 +63,15 @@ struct Job {
     }
 };
 
+// The sun, if a path that nobody has aimed happens to meet it: a disc at distance 1,
+// everywhere as bright.
+dvec3 sun_found(const Job& job, dvec3 direction)
+{
+    const double size = std::tan(glm::radians(job.settings.sun_size) / 2.0), ahead = glm::dot(direction, job.sun);
+    if (size <= 0.0 || ahead <= 0.0 || glm::length(direction / ahead - job.sun) >= size) return dvec3(0.0);
+    return job.settings.sun_light / (kPi * size * size * ahead * ahead * ahead);
+}
+
 // book-begin: path
 // Light arriving at `origin` from `direction`, by one random path.
 dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
@@ -68,13 +80,46 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
     const bool limited = set.bounces > 0 || set.mistake == Mistake::SixteenBounces;
     uint32_t panes = 0;
     dvec3 light(0.0), throughput(1.0);   // collected; share of what is found next that reaches the eye
+    dvec3 clearness(1.0);                // what a centimetre of what is around here leaves of the light
+    double index = 1.0;                  // and its index of refraction
+    bool bent = false;                   // since the last scattering
+    uint32_t faces = 0;
     for (uint32_t scattered = 0;; ++scattered) {
-        const Hit hit = closest_hit(job.scene, origin, direction, scattered > 0, job.rules);
+        const Hit hit = closest_hit(job.scene, origin, direction, scattered > 0 || bent, job.rules);     // the way out of glass begins at a back
         if (hit.triangle == kNothing) {
             if (set.mistake == Mistake::SkyFromBelow) direction.y = -direction.y;
-            return light + throughput * surroundings_light(set.surroundings, direction);
+            return light + throughput * (surroundings_light(set.surroundings, direction) + (bent ? sun_found(job, direction) : dvec3(0.0)));
         }
         SurfacePoint p = surface_at(job.scene, hit, origin, direction, job.rules);
+        if (clearness != dvec3(1.0) && !job.rules.no_absorption) throughput *= glm::pow(clearness, dvec3(hit.t * 100.0));
+        if (p.clear > 0.0) {
+            // A face between two substances. The ray's own length is 1 here, always.
+            if (++faces > 256) return light;
+            const double to = p.front ? p.clear : 1.0;
+            const double cosine = -glm::dot(p.surface.n, direction);
+            const FaceShares face = face_shares(cosine, index, to);
+            dvec3 on = glm::reflect(direction, p.surface.n);
+            bool passes = face.cosine_on > 0.0 && random.next() >= face.mirrors;
+            if (passes) {
+                // Along the face the direction shrinks by the ratio of the indices; the rest goes straight down.
+                const dvec3 along = (direction + p.surface.n * cosine) * (index / to);
+                const dvec3 way = job.rules.straight_on ? direction : along - p.surface.n * face.cosine_on;
+                passes = glm::dot(way, p.plane_normal) < 0.0;
+                if (passes) on = way;
+            }
+            if (passes) {
+                if (!job.rules.radiance_kept) throughput *= (index / to) * (index / to);
+                index = to;
+                clearness = p.front ? p.surface.base : dvec3(1.0);
+            } else if (glm::dot(on, p.plane_normal) <= 0.0) {
+                on = glm::reflect(direction, p.plane_normal);
+            }
+            origin = p.position;
+            direction = glm::normalize(on);
+            bent = true;
+            --scattered;
+            continue;
+        }
         if (p.pane > 0.0) {
             // Thin glass: chance decides between its two shares of the light.
             if (random.next() >= pane_mirrors(glm::dot(p.plane_normal, direction), p.pane, job.rules.one_face)) {
@@ -128,6 +173,7 @@ dvec3 radiance(const Job& job, dvec3 origin, dvec3 direction, Random& random)
         }
         origin = p.position;
         direction = next;
+        bent = false;
     }
 }
 // book-end: path
@@ -177,7 +223,7 @@ const char* mistake_name(Mistake mistake)
         "none",           "missing cosine",     "wrong pdf",          "no roulette compensation", "sun twice",
         "colour squared", "one bounce too few", "sky from below",     "back not flipped",         "sun not blocked",
         "no normal map",  "holes filled",       "roughness not squared", "at most 16 bounces",
-        "a pane of one face", "panes block the sun",
+        "a pane of one face", "panes block the sun", "straight through clear bodies", "no absorption", "radiance kept",
     };
     static_assert(std::size(kNames) == size_t(Mistake::Count));
     return kNames[size_t(mistake)];

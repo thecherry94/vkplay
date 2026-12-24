@@ -5,6 +5,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 what is
 // declared here.
+import clear;
 import compact;
 import environment;
 import glass;
@@ -196,6 +197,46 @@ Hit next_thing(SceneRef scene, bool camera, inout float3 origin, float3 ray, flo
 }
 // book-end: next-thing
 
+// The sun's own light, for a ray that nobody has aimed. The same sun as in towards_sun:
+// a disc that is as bright everywhere, at distance 1 as large as its tangent says.
+float3 sun_by_chance(PathFrame f, float3 direction)
+{
+    const float ahead = dot(direction, f.to_sun.xyz), size = f.to_sun.w;
+    if (f.options.w != 0 || !(size > 0) || ahead <= 0 || length(direction - ahead * f.to_sun.xyz) >= size * ahead) return 0;
+    return f.sun_light.rgb / (kPi * size * size * ahead * ahead * ahead);
+}
+
+// book-begin: cross-face
+// A path meets a face of a clear body. As with a pane, chance decides whether it is thrown
+// back or goes on, as often as the face does either, so the shares need no weights. But
+// here the way on is another one, and light that enters gets denser: what came from the
+// whole sky is squeezed into a cone, and what one sees is light per angle. Hence n * n; on the
+// way out it gets as thin again.
+// medium: what a centimetre of what the path is in leaves of the light; 1: air.
+// So nobody can aim at anything from in there, or from behind a face: which way light
+// would have to go, nobody knows. Whatever such a path finds, it finds by chance,
+// and all of it counts.
+void cross_face(SceneRef scene, Hit hit, PathSurface p, uint mistake, inout float3 origin, inout float3 direction, inout float3 through, inout float3 medium, inout Random random)
+{
+    const Material m = load_material(scene.materials + (scene.instances[hit.instance].material_flags & 0xffffff));
+    const float index = max(-m.emissive_metallic.a, 1), ratio = hit.front ? 1 / index : index;
+    const float share = face_share(dot(p.surface.n, -direction), ratio, mistake);
+    float3 on;
+    const bool passes = bend(direction, p.surface.n, ratio, mistake, on) && random_next(random) >= share;
+    float3 side = -p.geometric_normal;          // where the path goes on
+    if (!passes || dot(on, side) <= 0) {        // the shading normal may lean so far that the way on is none
+        on = reflect(direction, p.surface.n);
+        if (dot(on, p.geometric_normal) <= 0) on = reflect(direction, p.geometric_normal);
+        side = p.geometric_normal;
+    } else {
+        medium = hit.front ? m.base_color.rgb : float3(1);
+        if (mistake != kRadianceKept) through *= ratio * ratio;
+    }
+    origin = p.position + side * leaving_offset(p.position, origin);
+    direction = on;
+}
+// book-end: cross-face
+
 // book-begin: path
 // The light that one random path brings to a pixel. At most `bounces`
 // surfaces scatter it.
@@ -214,21 +255,38 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
     float3 light = 0;            // collected so far
     float3 through = 1;          // the share of any further light that reaches the camera
     float3 origin = f.view.camera.xyz, direction = normalize(ray);
-    float found_by_bounce = 0;   // probability with which the last bounce chose `direction`
+    float found_by_bounce = 0;   // probability with which the last bounce chose `direction`; 0: nobody has aimed at what it finds
+    float3 medium = 1;           // what a centimetre of the glass or water around leaves of the light
+    uint faces = 0;              // of clear bodies, met so far
+    bool bent = false;           // since the last bounce, or on the way from the camera
 
     for (uint i = 0; i <= bounces; ++i) {
         // book-begin: next-hit
         Way way;
-        const Hit hit = next_thing(f.scene, i == 0, origin, i == 0 ? ray : direction, i == 0 ? f.view.camera.w : 0, f.options.w == 0, mistake, random, way);
+        const bool camera = i == 0 && !bent;
+        const Hit hit = next_thing(f.scene, camera, origin, camera ? ray : direction, camera ? f.view.camera.w : 0, f.options.w == 0, mistake, random, way);
         gave_up += way.lost ? 1 : 0;
         through *= way.through;
+        if (hit.found && any(medium < 1)) through *= absorbed(medium, hit.t, mistake);
         if (!hit.found && !way.lost) {
             float weight = 1;    // from the camera there was no other way to find it
-            if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
+            if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
             if (f.sun_light.w > 0) light += through * surroundings(f, direction) * weight;
-            if (i == 0) light += through * sun_disc(f.environment, direction, f.to_sun, f.sun_light.rgb);
+            if (i == 0 && !bent) light += through * sun_disc(f.environment, direction, f.to_sun, f.sun_light.rgb);
+            if (bent) light += through * sun_by_chance(f, direction);
         }
         if (!hit.found) break;
+        if (is_clear(f.scene, hit.instance)) {
+            if (++faces > MAX_FACES) {
+                ++gave_up;
+                break;
+            }
+            cross_face(f.scene, hit, surface_at(f.scene, hit, direction), mistake, origin, direction, through, medium, random);
+            bent = true;
+            found_by_bounce = 0;
+            --i;                // that was no bounce
+            continue;
+        }
         // book-end: next-hit
 
         PathSurface p = surface_at(f.scene, hit, direction, f.rain.wet > 0 ? kWetCloseBy : kDry);
@@ -261,6 +319,7 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         through *= b.weight;
         found_by_bounce = b.pdf;
         direction = b.direction;
+        bent = false;
         // book-end: bounce
 
         // book-begin: roulette

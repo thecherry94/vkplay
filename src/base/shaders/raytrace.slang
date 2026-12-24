@@ -34,7 +34,7 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 // Which things a ray sees: a bit of the instances' masks, as in accel_plan.h.
 // Rays that do not ask for panes pass them without a stop, as if there were none.
 // Solid things that never leave their place are also kStayingThings.
-public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
+public static const uint kSolidThings = 1, kPanes = 2, kStayingThings = 4, kClearThings = 8, kEverything = kSolidThings | kPanes | kClearThings;
 
 // book-begin: pane-at
 // What a pane does with light that meets this point of it. Not bent by any
@@ -58,6 +58,7 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
 }
 
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+public bool is_clear(SceneRef data, uint instance) { return (instance_flags(data, instance) & kClear) != 0; }
 // book-end: pane-at
 
 public RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)

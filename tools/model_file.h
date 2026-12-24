@@ -25,6 +25,7 @@ struct Material {
     const char* light = nullptr;        // emissive picture
     bool both_sides = false, holes = false;
     float pane = 0;                     // thin glass: its index of refraction; color is the tint
+    float clear = 0;                    // a closed body that bends light, solid glass or water: likewise; color is what one centimetre of it leaves
     bool sheltered = false;             // rain does not get to it, wherever it goes
 };
 
@@ -80,7 +81,7 @@ struct ModelFile {
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;
-    bool has_panes = false;
+    bool has_panes = false, has_clear = false;
     // How much of a material water gets into, 0 to 1, by name; once there is any, the others say 0
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;

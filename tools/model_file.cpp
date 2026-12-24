@@ -77,6 +77,18 @@ void ModelFile::material(const Material& m)
         s += std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}}}, ", m.pane);
         has_panes = true;
     }
+    if (m.clear > 0) {
+        // The base colour would tint each face, the attenuation colour what lies between them. Its
+        // distance has to be short enough for a colour in four digits, and long enough not to be black.
+        materials += s + std::format("\"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {:.4g}}}, "
+                                     "\"KHR_materials_volume\": {{\"thicknessFactor\": 0.05, \"attenuationDistance\": 0.01, \"attenuationColor\": [{:.6g}, {:.6g}, {:.6g}]}}}}, "
+                                     "\"pbrMetallicRoughness\": {{\"metallicFactor\": 0, \"roughnessFactor\": {:.4g}}}}}",
+                                     m.clear, m.color.x, m.color.y, m.color.z, m.roughness);
+        has_panes = has_clear = true;
+        smooth_materials.insert(m.name);
+        material_index[m.name] = material_count++;
+        return;
+    }
     if (m.light) s += std::format("\"emissiveTexture\": {{\"index\": {}}}, ", texture(m.light));
     if (m.normal) s += std::format("\"normalTexture\": {{\"index\": {}, \"scale\": {:.4g}}}, ", texture(m.normal), m.normal_scale);
     if (m.orm) s += std::format("\"occlusionTexture\": {{\"index\": {}}}, ", texture(m.orm));
@@ -327,7 +339,7 @@ std::string ModelFile::json(const std::string& name, const std::string& generato
         "  \"samplers\": [{{\"magFilter\": 9729, \"minFilter\": 9987, \"wrapS\": 10497, \"wrapT\": 10497}}],\n"
         "  \"images\": [{}\n  ],\n  \"textures\": [{}\n  ],\n  \"meshes\": [{}\n  ],\n  \"accessors\": [{}\n  ],\n"
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
-        generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), pictures,
+        generator, std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : ""), roots, optional("animations", animations, e.animations), optional("skins", skins, e.skins), list, part(materials, e.materials), pictures,
         part(textures, e.textures), part(meshes, e.meshes), part(accessors, e.accessors), part(views, e.views), buffers);
 }
 
