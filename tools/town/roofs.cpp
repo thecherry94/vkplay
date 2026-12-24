@@ -162,7 +162,7 @@ int on_roof(OnRoof what, int variant)
         case OnRoof::Laundry: {     // two posts with crossbars, lines, a sheet left out in the rain
             for (float s : {-1.0f, 1.0f}) put(parts, "steel", rod({s * 1.3f, 0.01f, 0}, {s * 1.3f, 1.95f, 0}, 0.022f, 7)), put(parts, "steel", rod({s * 1.3f, 1.92f, -0.5f}, {s * 1.3f, 1.92f, 0.5f}, 0.016f, 6)), put(parts, "concrete", cuboid({0.32f, 0.12f, 0.32f}, 2.4f), at(s * 1.3f, 0.06f, 0));
             for (float z : {-0.45f, 0.0f, 0.45f}) put(parts, "plastic pale", rod({-1.3f, 1.93f, z}, {1.3f, 1.93f, z}, 0.007f, 4));
-            static constexpr const char* cloths[] = {"cloth white", "awning cream", "cloth blue", "cloth white", "cloth teal", "cloth red"};
+            static constexpr const char* cloths[] = {"cloth white", "awning cream", "cloth blue", "cloth white", "washing teal", "washing red"};
             for (int i = 0; i < 4; ++i) {
                 const float wide = 0.35f + 0.45f * static_cast<float>((i + variant) % 2);
                 put(parts, cloths[(i * 2 + variant) % 6], curtain(wide, 0.7f + 0.2f * static_cast<float>(i % 3), 2, 0.03f, 890 + static_cast<uint32_t>(i + 9 * variant)), at(-1.15f + 0.62f * static_cast<float>(i), 1.925f, i % 2 ? -0.45f : 0.45f));

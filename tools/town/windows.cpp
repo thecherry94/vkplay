@@ -56,7 +56,7 @@ void little_room(Parts& parts, float w, float h, int kind)
         put(parts, "globe warm", ball(0.17f, 10, 6), at(-w * 0.10f, high - 0.36f, middle - 0.1f));
         put(parts, "cable", rod({-w * 0.10f, high, middle - 0.1f}, {-w * 0.10f, high - 0.2f, middle - 0.1f}, 0.004f, 4));
         put(parts, "cable", rod({-x, h * 0.93f, front - 0.42f}, {x, h * 0.93f, front - 0.42f}, 0.004f, 4));
-        static constexpr const char* cloths[] = {"cloth white", "cloth blue", "awning cream", "cloth red"};
+        static constexpr const char* cloths[] = {"cloth white", "cloth blue", "awning cream", "washing red"};
         for (int i = 0; i < 4; ++i) {
             const float wide = 0.24f + 0.05f * static_cast<float>(i % 2);
             put(parts, cloths[i], curtain(wide, 0.36f + 0.09f * static_cast<float>((i * 3) % 4), 2, 0.012f, 850 + static_cast<uint32_t>(i)), at(-x + 0.10f + (2 * x - 0.35f) * static_cast<float>(i) / 4, h * 0.93f, front - 0.42f));
@@ -170,7 +170,7 @@ int balcony(int variant)   // 2.3 m wide, 0.95 m deep, its floor at y = 0
         put(parts, "steel", rod({-w / 2 + 0.05f, 2.05f, d - 0.25f}, {w / 2 - 0.05f, 2.05f, d - 0.25f}, 0.013f, 6));
         for (float s : {-1.0f, 1.0f}) put(parts, "steel", rod({s * (w / 2 - 0.10f), 2.05f, d - 0.25f}, {s * (w / 2 - 0.10f), 2.22f, 0.0f}, 0.010f, 5));
         if (variant % 2 == 0) {
-            static constexpr const char* cloths[] = {"cloth white", "cloth blue", "cloth red", "awning cream", "cloth teal"};
+            static constexpr const char* cloths[] = {"cloth white", "cloth blue", "washing red", "awning cream", "washing teal"};
             float x = -w / 2 + 0.16f;
             for (int i = 0; i < 5; ++i) {
                 const float wide = 0.26f + 0.07f * static_cast<float>((i * 2 + variant) % 3);

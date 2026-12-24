@@ -208,13 +208,13 @@ bool damage(ModelData& m, const std::string& what)
         m.textures[0].width -= 1;
     } else if (what == "lamp") {
         for (MaterialData& material : m.materials) material.emissive *= 3.0f;
-    } else if (what == "inside_out") {      // the largest thing that has a street before it
-        uint32_t largest = 0;
-        for (uint32_t i = 0; i < m.instances.size(); ++i) {
-            const auto size = [&](uint32_t k) { const Bounds b = bounds_of(m.primitives[m.instances[k].primitive], m.instances[k].world); const vec3 s = b.high - b.low; return b.low.z > -200 && b.high.x < 60 && s.x < 20 && s.z < 20 && !m.materials[m.primitives[m.instances[k].primitive].material].double_sided ? s.x * s.y * s.z : 0.0f; };
-            if (size(i) > size(largest)) largest = i;
-        }
-        Primitive& p = m.primitives[m.instances[largest].primitive];
+    } else if (what == "inside_out") {      // a piece of the long street's road
+        const auto piece = std::ranges::find_if(m.instances, [&](const Instance& i) {
+            const Bounds b = bounds_of(m.primitives[i.primitive], i.world);
+            return std::abs(b.high.y) < 0.01f && std::abs(b.low.y) < 0.01f && b.low.x < 38 && b.high.x > 38 && b.low.z < -60 && b.high.z > -60;
+        });
+        if (piece == m.instances.end()) return false;
+        const Primitive& p = m.primitives[piece->primitive];
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
     } else if (what == "coplanar") {        // one part has a triangle twice
         Primitive& p = m.primitives[m.instances[m.instances.size() / 2].primitive];

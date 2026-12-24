@@ -60,7 +60,7 @@ make a street look good; we placed shops, and between them shutters, so that the
 with a round sign. One always sees the next one. The street lamps have hoods like umbrellas, because of who lives in the lane.
 
 **Where a formula ends.** Our [own shapes](../02-real-scenes/10-a-real-scene.md) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
-in Blender, a script without a window, and keep a thousand triangles of each.
+in Blender, by a script and without a window, and keep about a thousand triangles of each.
 
 **What the renderer had to learn.** Three things, and all are about lamps that are somewhere else.
 
@@ -71,15 +71,19 @@ them, which is true of what nobody sees closely, and neither table counts them.
 *The fog.* [Fog](../05-real-time/11-light-in-the-air.md) looks at eight points on lamps and sends a ray to one. It drew them from the list of all lamps. In the lane that was good enough. In a town with 157 000 glowing triangles, nearly all
 of these points are in other streets. The lamp close by is found once in many frames, and then it counts for all the times it was missed: coloured dots in the haze around every sign.
 
-Regions know which lamps are close. But close to what? A line of sight runs through many regions. So eight places on the line are asked, as far apart as makes each stand for an eighth of the fog one sees, and each draws one lamp. Now a lamp may be
-drawn by one place although another would have drawn it far more often. If it were weighed by the chance of the one that drew it, it would again count too much. What counts is how likely it is for all eight together,
+Regions know which lamps are close. But close to what? A line of sight runs through many regions. So four places on the line are asked, as far apart as makes each stand for a quarter of the fog one sees, and they take turns in drawing lamps. Now a lamp may be
+drawn by one place although another would have drawn it far more often. If it were weighed by the chance of the one that drew it, it would again count too much. What counts is how likely it is for all four together,
 
-    p = (p₁ + p₂ + … + p₈) / 8
+    p = (p₁ + p₂ + p₃ + p₄) / 4
 
-This is the *balance heuristic* of Eric Veach, and it holds however badly one of the eight guesses.
+This is the *balance heuristic* of Eric Veach, and it holds however badly one of the four guesses. (With eight places a single frame was off by 164 % instead of 167. So four it is.)
 
 *The groups.* The regions do not name lamps but groups of them, and there was one group for every 1024 glowing triangles. A string of bulbs, two signs and a shop were one group then. Whoever wanted the bulb beside him got
 the shop. Now a scene with many lamps has a group for every 256, and twice as many regions. The lane is too small for either and stays as it was.
+
+{{figure: figures/07-roofs.png}}
+
+(The figures: `vkplay --model assets/models/town/town.gltf` with the poses `gate` and `roofs` of `assets/models/town/poses.txt`, and with what `scripts/show.sh town` sets.)
 
 ## In our code
 
@@ -141,8 +145,8 @@ The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane,
 
 **The same file again.** `town_is_what_is_written` runs the program once more and compares every byte.
 
-**The fog.** `fog_on_cpu` puts two lamps among 600 others that are four kilometres away. The mean of a thousand frames is right to 0.6 %. A single frame is off by 164 % now, and was by 1717 %. With mistake 461 a lamp is not
-paid for being close, with mistake 462 the eight places lie evenly along the line.
+**The fog.** `fog_on_cpu` puts two lamps among 600 others that are four kilometres away. The mean of a thousand frames is right to 0.6 %. A single frame is off by 167 % now, and was by 1717 %. With mistake 461 a lamp is not
+paid for being close, with mistake 462 the four places lie evenly along the line.
 
 In the picture, a camera that stands still, no rain: by how many of 255 steps do patches of 16 pixels change from frame to frame?
 
@@ -159,7 +163,7 @@ In the picture, a camera that stands still, no rain: by how many of 255 steps do
 **The question that found it.** After the fog had learned to use regions, soft patches were still left in the mist. We measured with 16 and with 32 looks at lamps instead of 8. That halved them and cost 1.2 ms. Then somebody asked a better question: the lane by itself never had such patches, so why
 the same lane in the town? The same camera, the same lamps close by. It could not be a matter of more looks. A map of where the picture changed showed the rest at a glance: all patches were in the *sky*.
 
-A line of sight into the sky is ten kilometres long. The eight places were spread along it as if the fog were everywhere alike. But fog lies on the ground, and nearly all one sees of it is in the first twenty metres. So all eight stood kilometres beyond the last house and asked which lamps were close.
+A line of sight into the sky is ten kilometres long. The places were spread along it as if the fog were everywhere alike. But fog lies on the ground, and nearly all one sees of it is in the first twenty metres. So all of them stood kilometres beyond the last house and asked which lamps were close.
 
 **Shelves in the road.** The garage has a shelf on its left wall and one on its right. The second is the first, turned round. Its place on the wall was turned as well, and so it hung in the street, a metre and a half up, three times in the town. We had looked at every shop from the front, at close range, and never seen it. The check
 for free ways found it in ten seconds.

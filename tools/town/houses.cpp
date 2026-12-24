@@ -15,7 +15,7 @@ namespace town {
 
 using glm::vec4;
 
-std::vector<Placed> houses;
+int house_count = 0;
 std::vector<ShopPlaced> shops_placed;
 
 namespace {
@@ -52,7 +52,7 @@ const Style& style(int number)
 }
 
 constexpr float kGround = 3.72f, kFloorHigh = 2.85f, kThick = 0.30f, kParapet = 0.85f;
-constexpr float kLap = 0.01f;                           // walls overlap so much at a corner: there must be no slit, however thin
+constexpr float kLap = 0.08f;                           // so far do the walls behind reach into the front's: who looks along a wall must find no slit
 
 // ---- Chance that remembers ---------------------------------------------------------------
 
@@ -124,8 +124,7 @@ void wall_with_holes(Parts& parts, const Wall& wall, float width, float height, 
         rectangle(high, {h.x0, h.y0, 0}, {w, 0, 0}, {0, 0, -kThick}), rectangle(high, {h.x0, h.y1, -kThick}, {w, 0, 0}, {0, 0, kThick});
     }
     const float all = height + 0.15f;
-    constexpr float in = 0.002f;                        // not in one plane with the next wall
-    rectangle(high, {width / 2 - in, -0.15f, 0}, {0, 0, -kThick}, {0, all, 0}), rectangle(high, {-width / 2 + in, -0.15f, -kThick}, {0, 0, kThick}, {0, all, 0});
+    rectangle(high, {width / 2, -0.15f, 0}, {0, 0, -kThick}, {0, all, 0}), rectangle(high, {-width / 2, -0.15f, -kThick}, {0, 0, kThick}, {0, all, 0});
     rectangle(high, {-width / 2, height, 0}, {width, 0, 0}, {0, 0, -kThick});
     if (roof < height) rectangle(high, {width / 2, roof - 0.03f, -kThick}, {-width, 0, 0}, {0, height - roof + 0.03f, 0});
     put(parts, wall.front, std::move(high), where);
@@ -278,7 +277,6 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
         x += spot.front.width;
     }
     const vec2 here = on_plan(place);
-    std::vector<vec2> hanging;                          // x and the half width of what hangs over the pavement
     for (const Spot& spot : spots) {
         const vec4 stand = place * vec4(spot.x + 0.8f, 0, 4.2f, 1);         // where one sees it well
         shops_placed.push_back({static_cast<int>(spot.shop), {stand.x, stand.z}, glm::degrees(std::atan2(place[2].x, place[2].z)) + 9});
@@ -290,8 +288,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
             const int sign = fresh(taken_signs, here + vec2(spot.x * 0.1f, 0), kLongSigns + kBoards, 60, [](int i) { return 100 + i; }) - 100;
             const bool lit = sign < kLongSigns && !closed;
             const bool old = h.style == 0;
-            if (closed && roll(0.5f)) {
-            } else file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
+            if (!closed || roll(0.5f)) file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
             if (!closed && spot.shop != Shop::Arcade && (spot.shop == Shop::Grocer || spot.shop == Shop::Books || roll(0.55f))) {
                 const int kind = old ? 5 : static_cast<int>(dice.next() % 7);
                 file().node("awning", awning(kind, std::round(covers * 2) / 2), above * at(0, 3.02f, 0));
@@ -305,7 +302,6 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
                 }
             }
         }
-        hanging.push_back({spot.x, f.width / 2});
     }
     // Bare pieces of wall between them.
     x = -width / 2;
@@ -432,7 +428,7 @@ void roof_things(const House& h, float height)
 }   // namespace
 
 // book-begin: house
-float house(const House& h)
+void house(const House& h)
 {
     const Style& s = style(h.style);
     const Wall& wall = kWalls[h.wall];
@@ -446,7 +442,7 @@ float house(const House& h)
         // Behind the front: three walls. At a corner one of them is a front, too.
         for (float side : {-1.0f, 1.0f}) {
             const bool open = side < 0 ? h.open_left : h.open_right;
-            const mat4 where = at(side * h.width / 2, 0, -kThick - (h.depth - kThick) / 2) * turn_y(90 * side);
+            const mat4 where = at(side * (h.width / 2 + 0.002f), 0, (kLap - kThick - h.depth) / 2) * turn_y(90 * side);       // 2 mm outside: not in one plane with the end of the front
             if (open) {
                 House other = h;
                 other.seed = h.seed * 7 + 5, other.signs = h.signs && roll(0.5f);
@@ -457,7 +453,7 @@ float house(const House& h)
                 bare_side(h.place * where, h.depth - kThick, body, kGround + 1.0f);
             }
         }
-        put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * h.width, v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.width, -v * height) / wall.side_uv; }), at(0, 0, -h.depth) * turn_y(180));
+        put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * h.width, v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.width, -v * height) / wall.side_uv; }), at(0, 0, 0.004f - h.depth) * turn_y(180));       // nor this one with the end of a side
     }
     bare_side(h.place * at(0, 0, -h.depth) * turn_y(180), h.width, body, kGround + 1.0f);
     if (s.tiles) {
@@ -475,14 +471,13 @@ const mat4 roof = h.place * at(0, height + 0.02f, -h.depth / 2) * glm::scale(mat
         // The parapet: the walls go on above the roof, here are their insides and tops.
         const float in = 0.16f, z0 = h.plain ? 0.0f : -kThick;
         for (float side : {-1.0f, 1.0f}) put(parts, wall.side, cuboid({in, kParapet, h.depth + z0 - 0.02f}, wall.side_uv), at(side * (h.width / 2 - in / 2 - 0.004f), body + kParapet / 2 + 0.008f, (z0 - h.depth) / 2));
-        put(parts, wall.side, cuboid({h.width - 2 * in - 0.02f, kParapet, in}, wall.side_uv), at(0, body + kParapet / 2 + 0.008f, -h.depth + in / 2 + 0.004f));
+        put(parts, wall.side, cuboid({h.width - 2 * in - 0.02f, kParapet, in}, wall.side_uv), at(0, body + kParapet / 2 + 0.008f, -h.depth + in / 2 + 0.010f));
         if (h.plain) put(parts, wall.side, cuboid({h.width - 2 * in - 0.02f, kParapet, in}, wall.side_uv), at(0, body + kParapet / 2 + 0.008f, -in / 2 - 0.004f));
         roof_things(h, body);
     }
     for (Part& p : parts) p.mesh = packed(p.mesh);
     file().object("house", parts, h.place);
-    houses.push_back({h, s.tiles ? height + tile_roof_height(h.depth) : height});
-    return height;
+    ++house_count;
 }
 // book-end: house
 
@@ -499,7 +494,7 @@ void under_the_railway(const House& h)
     put(parts, "roof grey", moved(sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * h.width, 0, (0.5f - v) * h.depth); }, [](float u, float v) { return vec2(u, v) * 3.0f; }), at(0, high + 0.006f, -h.depth / 2)));
     for (Part& p : parts) p.mesh = packed(p.mesh);
     file().object("house", parts, h.place);
-    houses.push_back({h, high});
+    ++house_count;
 }
 
 // ---- All of them ---------------------------------------------------------------------------------
@@ -538,7 +533,6 @@ void row(vec2 from, vec2 to, const Row& r)
         const vec2 here = on_plan(h.place);
         h.wall = fresh(taken_walls, here, static_cast<int>(s.walls.size()), 21, [&](int i) { return s.walls[static_cast<size_t>(i)]; });
         h.roof = static_cast<int>(dice.next() % 12), h.windows = static_cast<int>(dice.next() % 6), h.seed = dice.next() % 4096;
-        h.back = 0;
         h.open_left = first && r.open_left, h.open_right = last && r.open_right;
         // One shop, and beside it what still fits: a bar, the stairs to the flats, a door.
         const int shop = fresh(taken_shops, here, static_cast<int>(r.shops.size()), 32, [&](int i) { return static_cast<int>(r.shops[static_cast<size_t>(i)]); });

@@ -142,7 +142,7 @@ void noodles(Parts& parts, int variant)   // 3.8 x 2.45: a paper door under clot
     // On the counter.
     for (float x : {-0.35f, -1.05f, -1.60f}) {
         put(parts, "lacquer", turned({{0, 0, true}, {0.034f, 0, true}, {0.038f, 0.09f, true}, {0, 0.085f}}, 10, 1, 1, 0.2f), at(s * x, 1.025f, 0.06f));
-        for (int i = 0; i < 5; ++i) put(parts, "wood light", rod(vec3(s * x, 1.09f + 0.0006f * static_cast<float>(i), 0.06f), vec3(s * x + 0.018f * std::cos(static_cast<float>(i) * 1.3f), 1.232f + 0.0014f * static_cast<float>(i), 0.06f + 0.018f * std::sin(static_cast<float>(i) * 1.3f)), 0.003f, 4));
+        for (int i = 0; i < 5; ++i) put(parts, "wood light", rod(vec3(s * x + 0.006f * std::cos(static_cast<float>(i) * 1.3f), 1.09f + 0.0006f * static_cast<float>(i), 0.06f + 0.006f * std::sin(static_cast<float>(i) * 1.3f)), vec3(s * x + 0.018f * std::cos(static_cast<float>(i) * 1.3f), 1.232f + 0.0014f * static_cast<float>(i), 0.06f + 0.018f * std::sin(static_cast<float>(i) * 1.3f)), 0.003f, 4));
         put(parts, "glass brown", bottle(0.15f, 0.028f), at(s * x + 0.12f, 1.025f, 0.05f));
     }
     put(parts, "porcelain", bowl(0.095f), at(-s * 0.72f, 1.026f, 0.08f));
@@ -373,7 +373,7 @@ void tea(Parts& parts, int variant)   // 4.2 x 2.5: an old house front of laths,
     put(parts, "paper lit", picture(2.55f, 1.62f, {0.27f, 0.30f}, {0.48f, 0.70f}), at(-s * 0.74f, 1.42f, -0.14f));
     put(parts, "cedar dark", cuboid({2.62f, 0.50f, 0.08f}, 1.13f), at(-s * 0.74f, 0.36f, -0.08f));
     for (int i = 0; i < 38; ++i) put(parts, "wood dark", cuboid({i % 4 ? 0.024f : 0.042f, 1.62f, 0.042f}, 1.1f), at(-s * 0.74f + 2.52f * (static_cast<float>(i) / 37 - 0.5f), 1.42f, -0.055f));
-    for (float y : {0.64f, 1.42f, 2.24f}) put(parts, "wood dark", cuboid({2.62f, 0.05f, 0.05f}, 1.1f), at(-s * 0.74f, y, -0.09f));
+    for (float y : {0.64f, 1.42f, 2.24f}) put(parts, "wood dark", cuboid({2.60f, 0.05f, 0.05f}, 1.1f), at(-s * 0.74f, y, -0.088f));
     for (float x : {-2.05f, 2.05f, s * 0.62f}) put(parts, "wood dark", plank({0.11f, h, 0.13f}, 0.006f), at(x, h / 2, -0.05f));
     put(parts, "wood dark", plank({w - 0.02f, 0.16f, 0.14f}, 0.006f), at(0, h - 0.083f, -0.05f));
     paper_door(parts, s * 1.34f, 1.34f, 2.18f, -0.10f, true);

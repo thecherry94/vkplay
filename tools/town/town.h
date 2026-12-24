@@ -47,11 +47,7 @@ extern Rng dice;                                    // decides about the town; p
 
 // The plan. Streets are named from house to house.
 inline constexpr float kPave = 0.112f;              // how high one stands beside a street, as in the lane
-struct Street {
-    const char* name;
-    vec2 from, to;                                  // x and z of its two corners
-};
-inline constexpr float kWestB = -44, kSquareX0 = 24, kSquareX1 = 52, kSquareZ0 = -36, kSquareZ1 = -6;
+inline constexpr float kSquareX0 = 24, kSquareX1 = 52, kSquareZ0 = -36, kSquareZ1 = -6;
 inline constexpr float kLongX0 = 33.4f, kLongX1 = 42.6f, kLongEnd = -200;
 inline constexpr float kBackZ0 = -98, kBackZ1 = -92, kWestX0 = -50, kWestX1 = -44;
 inline constexpr float kTrainZ0 = -136, kTrainZ1 = -128, kTrainHigh = 6.6f;
@@ -77,8 +73,7 @@ MeshData sign_picture(int number, float width, float height);        // number <
 MeshData sign_ground(int number, float width, float height);         // only the colour of a wide one, for the rest of its board
 inline constexpr int kBoards = 16;                  // painted boards, 4 : 1
 MeshData board_picture(int number, float width, float height);
-inline constexpr int kWindowPictures = 16;
-MeshData window_picture(int number, float width, float height);
+MeshData window_picture(int number, float width, float height);       // 16 of them
 inline constexpr float kRoadWide = 5.6f, kRoadLong = 11.2f, kSettsWide = 11.2f;      // metres that the pictures of the ground cover
 // Fronts of things on shelves: the first 32 are backs of books, tall and narrow, the others packets. A box of that size around
 // the origin, whose sides have the colour of its front.
@@ -157,24 +152,20 @@ struct House {
     mat4 place;                                     // x along the front, z out of it, y = 0 the ground
     float width, depth;
     int floors;                                     // with the ground floor
-    int wall, back, roof, style, windows;           // numbers of tables in houses.cpp
+    int wall, roof, style, windows;                 // numbers of tables in houses.cpp
     std::vector<int> shops;                         // of Shop, from left to right; empty: a bare wall
     bool open_left = false, open_right = false;     // stands at a corner
     bool signs = true, plain = false;               // plain: nobody comes near; only what one sees from above
     uint64_t seed = 0;
 };
-struct Placed {                                     // for the checks, and to see what may stand beside what
-    House house;
-    float height;
-};
-extern std::vector<Placed> houses;
+extern int house_count;
 struct ShopPlaced {
     int shop;                                       // of Shop
     vec2 stand;                                     // x and z of somebody who looks at it
     float yaw;
 };
 extern std::vector<ShopPlaced> shops_placed;
-float house(const House& h);                        // returns how high it is
+void house(const House& h);
 void under_the_railway(const House& h);             // only its front and its walls: the railway is its roof
 void quarter();                                     // all of them
 

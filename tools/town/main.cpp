@@ -50,8 +50,8 @@ int main(int argc, char** argv)
 
     for (const town::ShopPlaced& s : town::shops_placed) if (list) std::printf("%d %.2f,1.60,%.2f,%.1f,1\n", s.shop, s.stand.x, s.stand.y, s.yaw);
     const ModelFile& f = alley::file;
-    std::printf("%zu houses; %zu triangles stored, %zu shown, both without the lane's; %d materials, %d meshes, %d objects; %zu .bin files\n",
-                town::houses.size(), f.triangles_stored, f.triangles_shown, f.material_count, f.mesh_count, f.node_count, f.bins.size());
+    std::printf("%d houses; %zu triangles stored, %zu shown, both without the lane's; %d materials, %d meshes, %d objects; %zu .bin files\n",
+                town::house_count, f.triangles_stored, f.triangles_shown, f.material_count, f.mesh_count, f.node_count, f.bins.size());
     if (!f.write_after(out, person ? "town_person" : "town", "make_town")) return 1;
     // What lies beside the town's file is looked for beside this one as well.
     for (const char* name : {"poses.txt", "flight.txt", "walk.txt", "steam.txt"}) if (person) fs::copy_file(dir / name, out / name, fs::copy_options::overwrite_existing, error);

@@ -147,7 +147,7 @@ void poles(vec2 from, vec2 to, float step, float lamps)
 int street_lamp()
 {
     return once("street lamp", [](Parts& parts) {
-        put(parts, "stair paint", turned({{0.13f, 0, true}, {0.13f, 0.10f, true}, {0.075f, 0.16f}, {0.060f, 0.55f}, {0.072f, 0.60f}, {0.045f, 0.66f}, {0.038f, 3.2f, true}, {0, 3.2f}}, 14, 2, 1, 1.0f));
+        put(parts, "stair paint", turned({{0.13f, 0, true}, {0.13f, 0.10f, true}, {0.075f, 0.16f}, {0.060f, 0.55f}, {0.072f, 0.60f}, {0.045f, 0.66f, true}, {0.038f, 3.2f, true}, {0, 3.2f}}, 14, 2, 1, 1.0f));
         put(parts, "stair paint", pipe({{0, 3.15f, 0}, {0, 3.62f, 0}, {0.12f, 3.95f, 0}, {0.42f, 4.08f, 0}, {0.68f, 3.95f, 0}, {0.72f, 3.78f, 0}}, 0.026f, 8, 4));
         put(parts, "stair paint", pipe({{0, 3.30f, 0}, {0.22f, 3.40f, 0}, {0.34f, 3.62f, 0}, {0.30f, 3.85f, 0}}, 0.012f, 6, 3));
         // Eight ribs, cloth between them, the bulb below.
