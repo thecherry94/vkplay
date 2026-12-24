@@ -139,17 +139,18 @@ Noise& noise()
 }
 
 constexpr glm::uvec2 kSmall = {256, 64};
+constexpr int kPlaces = 12;                // so many skies for a mean
 
 float from_half(uint32_t bits) { return glm::unpackHalf1x16(static_cast<uint16_t>(bits)); }
 
-std::vector<vec4> map_of(const CloudField& field, vec3 to_light)
+std::vector<vec4> map_of(const CloudField& field, vec3 to_light, glm::uvec2 size = kSmall)
 {
-    std::vector<glm::uvec2> packed(size_t{kSmall.x} * kSmall.y);
-    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_light, 0.05f), .size = {kSmall, 0, kSmall.y / 2}};
+    std::vector<glm::uvec2> packed(size_t{size.x} * size.y);
+    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_light, 0.05f), .size = {size, 0, size.y / 2}};
     const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
-    share_work(kSmall.y / 2 * kSmall.x / 32, work_threads(), [&](uint32_t tile) {
+    share_work(size.y / 2 * size.x / 32, work_threads(), [&](uint32_t tile) {
         Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
-        const uint32_t x = tile % (kSmall.x / 32), y = tile / (kSmall.x / 32);
+        const uint32_t x = tile % (size.x / 32), y = tile / (size.x / 32);
         CpuGroups groups = {{x, y, 0}, {x + 1, y + 1, 1}};
         cs_clouds(&groups, nullptr, &globals);
     });
@@ -191,10 +192,11 @@ void light_and_cover()
         closes = closes && g.open < before;
         // One sky may be emptier than another. On average they are as asked, also at places where the curve was not measured.
         double open = 0;
-        for (const float where : {5.0f, 14.0f, 27.0f, 40.0f}) {
+        for (int i = 0; i < kPlaces; ++i) {
+            const float where = 5 + 8.1f * static_cast<float>(i);
             CloudField f = cloud_field(clouds_checked({.amount = amount}), 0, 180);
             f.offset.x = where, f.offset.y = -1.3f * where;
-            open += on_the_ground(map_of(f, sun)).open / 4;
+            open += on_the_ground(map_of(f, sun)).open / kPlaces;
         }
         expect(std::abs(1 - open - static_cast<double>(amount)) < 0.1, text("asked for %.0f %% of cover, got %.0f %% on average", 100 * static_cast<double>(amount), 100 * (1 - open)));
         before = g.open;
@@ -203,6 +205,30 @@ void light_and_cover()
     }
     expect(closes, "more clouds, less open sky");
     expect(sane, "no direction gives more light than there is");
+}
+
+// The outline of a cloud gets longer the closer one looks. Lovejoy (1982) measured a fractal dimension of 1.35 on
+// pictures of real clouds and rain, from one kilometre to a thousand. A pebble has 1, and our first clouds had 1.03.
+void outline()
+{
+    std::printf("the outline of the clouds\n");
+    constexpr glm::uvec2 kFine = {2048, 512};
+    const std::vector<vec4> map = map_of(cloud_field(clouds_checked({.amount = 0.45f}), 0, 180), glm::normalize(vec3(0.5f, 0.8f, 0.3f)), kFine);
+    // How many squares of so many texels the outline passes through. High up, where a texel is nearly as wide as high
+    // and clouds do not hide each other.
+    const auto passes = [&](uint32_t side) {
+        uint32_t count = 0;
+        for (uint32_t y = 96 / side; y < 320 / side; ++y) {
+            for (uint32_t x = 0; x < kFine.x / side; ++x) {
+                bool cloud = false, sky = false;
+                for (uint32_t i = 0; i < side * side; ++i) (map[size_t{y * side + i / side} * kFine.x + x * side + i % side].w < 0.5f ? cloud : sky) = true;
+                count += cloud && sky;
+            }
+        }
+        return count * side / (side - 1.0);      // an edge between two squares is in neither
+    };
+    const double dimension = std::log(passes(2) / passes(32)) / std::log(16.0);
+    expect(dimension > 1.1 && dimension < 1.4, text("dimension %.2f, that of real clouds is 1.35, of a pebble 1", dimension));
 }
 
 // A map that is read further to windward shows what a new map shows, which is why it may be a second old.
@@ -352,21 +378,23 @@ int main(int argc, char** argv)
     if (argc > 1 && std::string(argv[1]) == "sun") return before_the_sun(argc, argv), 0;
     if (argc > 2 && std::string(argv[1]) == "look") return look(argc, argv);
     if (argc > 1) {
-        for (float k = 0.10f; k < 1.01f; k += 0.05f) {
+        for (float k = 0.25f; k < 0.90f; k += 0.025f) {
             double open = 0;
-            for (const float where : {0.0f, 9.0f, 21.0f, 33.0f}) {
+            for (int i = 0; i < kPlaces; ++i) {
+                const float where = 7.3f * static_cast<float>(i);
                 CloudField f = cloud_field(clouds_checked({.amount = 1}), 0, 180);
                 f.layer.z = k;
                 f.offset.x = where, f.offset.y = 1.7f * where;
-                open += on_the_ground(map_of(f, {0, 1, 0})).open / 4;
+                open += on_the_ground(map_of(f, {0, 1, 0})).open / kPlaces;
             }
-            std::printf("%.2f %.3f\n", static_cast<double>(k), 1 - open);
+            std::printf("%.3f %.3f\n", static_cast<double>(k), 1 - open);
         }
         return 0;
     }
     turns();
     rest();
     light_and_cover();
+    outline();
     wind();
     const int missed = caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); });
     g_failures += missed;

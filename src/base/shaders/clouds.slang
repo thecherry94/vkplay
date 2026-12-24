@@ -13,6 +13,8 @@ static const float PI = 3.14159265358979, EARTH = 6360;
 static const uint LUMPS_SIZE = 128, WISPS_SIZE = 32;
 static const uint STEPS = 200;
 static const float WIDE_STEPS = 80, FINER = 5;
+static const float A_CLOUD = 1.0;         // kilometres: thicker than that hardly one is, however long the step that meets it
+static const float WANDER = 0.105;       // 3/4 (1 - 0.86): so much of what is lost on the way forward is really lost, since droplets send light ahead
 
 // Must match CloudFrame in base/clouds.h.
 struct CloudFrame {
@@ -107,20 +109,21 @@ float lobe(float g, float c) { return (1 - g * g) / (4 * PI * pow(max(1 + g * g 
 // little wider, and once more. (Wrenninge 2013, Hillaire 2016.) The rest has forgotten it
 // and wanders. Of that there is the more, the closer the side the sun shines on is, compared
 // with the way out on the other side. The numbers are fitted to light that wanders through layers of
-// cloud by chance (tools/sky/cloud_light.py): 40 % off, the first kind alone more than 100.
+// cloud by chance (tools/sky/cloud_light.py): 44 % off, the first kind alone more than 100.
 // before, behind: how much cloud lies towards the sun and away from it. `steep`: the sine of
-// the angle at which light falls onto the clouds.
+// the angle at which light falls onto the clouds. Whoever wanders takes the short way out, which is across a layer and
+// not along the light: hence `steep` in the line.
 float light_through(float before, float behind, float cosine, float steep)
 {
     float sum = 0, thickness = 1, strength = 1, g = 0.86;
     for (uint i = 0; i < 3; ++i) {
         sum += strength * exp(-thickness * before) * lobe(g, cosine);
         thickness *= 0.5;
-        strength *= 0.765;
-        g *= 0.926;
+        strength *= 0.782;
+        g *= 0.925;
     }
-    const float whole = before + behind, line = (0.026 * behind + 0.742) / (0.026 * whole + 2 * 0.742);
-    return sum + 3.143 * steep * line * (1 - exp(-0.128 * whole)) / (4 * PI);
+    const float whole = before + behind, line = (0.046 * steep * behind + 0.592) / (0.046 * steep * whole + 2 * 0.592);
+    return sum + 3.027 * steep * line * (1 - exp(-0.134 * whole)) / (4 * PI);
 }
 // book-end: many-times
 
@@ -141,17 +144,24 @@ float3 tile_direction(uint2 texel, uint2 size)
     return float3(sin(down) * sin(bearing), cos(down), -sin(down) * cos(bearing));
 }
 
-// How much cloud lies in one direction: looked for in `STEPS_THERE` steps that double, the first one `step` long.
-// The first `NEAR` of them, up to half a kilometre, take the cover of the place they start from. All reads are
-// under way at the same time (cloud_shape.slang).
-float cloud_towards<let STEPS_THERE : int, let NEAR : int>(CloudField field, float2 place, float height, float cover, float3 way, float first)
+// How much cloud lies in one direction: looked for in `ALL` steps that double, the first one `first` long. The first
+// `FINE` see the heads that shade each other, those up to `NEAR` lumps under the cover of the place they start from, and the
+// rest the mean of what is there. All reads are under way at the same time (cloud_shape.slang).
+float cloud_towards<let ALL : int, let FINE : int, let NEAR : int>(CloudField field, float2 place, float height, float cover, float3 way, float first)
 {
     float depth = 0;
     [ForceUnroll]
-    for (int k = 0; k < STEPS_THERE; ++k) {
+    for (int k = 0; k < ALL; ++k) {
         const float step = first * float(1 << k), away = 1.5 * step - first;          // to the middle of this step
         const float3 p = float3(place.x, height, place.y) + way * away;
-        depth += step * (k < NEAR ? cloud_rough_under(lumps, around, field, p.xz, p.y, 0, cover) : cloud_rough(lumps, around, field, p.xz, p.y, 0));
+        if (k < FINE) depth += step * cloud_at(lumps, wisps, around, field, p.xz, p.y, cover);
+        else if (k < NEAR) depth += step * cloud_rough(lumps, around, field, p.xz, p.y, cover, 0);
+        else {
+            // Half of it is what this one point says, half the mean around it. Points alone let rare rays through
+            // between all clouds, and a low sun shows them as red specks; means alone shade everything alike.
+            const float there = cloud_cover(lumps, around, field, p.xz);
+            depth += 0.5 * min(step, A_CLOUD) * (cloud_rough(lumps, around, field, p.xz, p.y, there, 0) + cloud_far(field, p.y, there));
+        }
     }
     return depth;
 }
@@ -175,7 +185,8 @@ float4 look_through(CloudFrame* f, float3 d, float start)
         const float height = height_after(eye, d.y, t);
         const float2 place = d.xz * t;
         const bool fine = length < wide;
-        const float thick = fine ? cloud_at(lumps, wisps, around, field, place, height) : cloud_rough(lumps, around, field, place, height, 0.05);
+        const float cover = cloud_cover(lumps, around, field, place);
+        const float thick = fine ? cloud_at(lumps, wisps, around, field, place, height, cover) : cloud_rough(lumps, around, field, place, height, cover, 0.20);
         if (!fine) {
             if (thick > 0) {
                 length = wide / FINER;
@@ -192,12 +203,13 @@ float4 look_through(CloudFrame* f, float3 d, float start)
         nothing = 0;
         // Ten kilometres towards the light, for in the evening one cloud stands in the shadow of another far away; two
         // the other way, where it is enough to know how far the way out is.
-        const float cover = cloud_cover(lumps, around, field, place);
-        const float2 depth = float2(cloud_towards<7, 3>(field, place, height, cover, f->to_light.xyz, 0.08), cloud_towards<4, 2>(field, place, height, cover, -f->to_light.xyz, 0.15));
-        const float up = saturate((height - field.layer.x) / field.layer.y), kept = exp(-thick * length), here = through * (1 - kept);
-        light.x += here * light_through(depth.x, depth.y, cosine, steep);
-        light.y += here * lerp(0.25, 1.0, up);
-        light.z += here * lerp(0.75, 0.10, sqrt(up));
+        const float before = cloud_towards<8, 3, 5>(field, place, height, cover, f->to_light.xyz, 0.04), behind = cloud_towards<4, 0, 2>(field, place, height, cover, -f->to_light.xyz, 0.15);
+        const float over = cloud_towards<3, 1, 3>(field, place, height, cover, float3(0, 1, 0), 0.10), under = cloud_towards<3, 1, 3>(field, place, height, cover, float3(0, -1, 0), 0.10);
+        const float kept = exp(-thick * length), here = through * (1 - kept);
+        // The light of a step is that in its middle, not at its brighter end.
+        light.x += here * light_through(before + 0.5 * thick * length, behind, cosine, steep);
+        // Light from above and from below wanders in from both sides and shares the cloud between them (two-stream theory).
+        light.yz += here * (0.5 + WANDER * float2(under, over)) / (1 + WANDER * (over + under));
         through *= kept;
     }
     return float4(light, through);

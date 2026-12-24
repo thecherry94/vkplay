@@ -66,9 +66,10 @@ def light_through(p, before, behind, cosine, sun, orders=3):
     for _ in range(orders):
         total = total + strength * np.exp(-thickness * before) * hg(g, cosine)
         thickness, strength, g = thickness * 0.5, strength * weaker, g * wider
-    whole = before + behind
-    line = (slows * behind + rim) / (slows * whole + 2 * rim)
-    return total + wanders * sun * line * (1 - np.exp(-begins * whole)) / (4 * np.pi)
+    # The way is measured across the layer, not along the light: whoever wanders takes the short way out.
+    whole, rest = (before + behind) * sun, behind * sun
+    line = (slows * rest + rim) / (slows * whole + 2 * rim)
+    return total + wanders * sun * line * (1 - np.exp(-begins * whole / sun)) / (4 * np.pi)
 
 
 def as_the_shader(p, thick, sun):

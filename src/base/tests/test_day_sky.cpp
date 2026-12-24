@@ -206,7 +206,7 @@ void a_whole_day()
     std::printf("a day and a night\n");
     const SkyColours night = {vec3(0.004f), vec3(0.05f), vec3(0.01f)};
     DaySettings s = {.moon = 1, .to_moon = glm::normalize(vec3(1, 1, 1))};
-    double light = 0, stops = 0, turned = 0, shown = 0;
+    double light = 0, stops = 0, turned = 0, shown = 0, steam = 0;
     DayMoment before = day_moment(tables(), {.hours = 23.999f, .moon = 1, .to_moon = s.to_moon}, night);
     for (int i = 0; i < 14400; ++i) {
         s.hours = static_cast<float>(i) / 600;
@@ -218,6 +218,7 @@ void a_whole_day()
         // The strong light may only be carried elsewhere while it is dark.
         if (glm::dot(now.to_light, before.to_light) < 0.99f) turned = std::max({turned, seen(now, now.light), seen(before, before.light)});
         shown = std::max(shown, seen(now, now.floor));
+        steam = std::max(steam, std::abs(static_cast<double>(now.steam - before.steam)));
         before = now;
     }
     expect(light < 0.03 && stops < 0.05, text("from step to step the light on things changes by %.4f, the exposure by %.3f stops at most", light, stops));
@@ -226,6 +227,7 @@ void a_whole_day()
     const DayMoment noon = day_moment(tables(), at_hour(12), {}), midnight = day_moment(tables(), {.hours = 0, .moon = 1}, night);
     expect(noon.stops < -10 && midnight.stops > -0.01f && glm::length(midnight.light - moon_light(1)) < 1e-6f, text("exposure %.1f stops at noon, %.3f at midnight", static_cast<double>(noon.stops), static_cast<double>(midnight.stops)));
     expect(glm::length(midnight.sky.horizon - night.horizon) < 1e-3f, "at midnight the sky is that of the night");
+    expect(midnight.steam == 1 && std::abs(noon.steam - 0.3f) < 1e-6f && steam < 3e-3, text("steam is thinner by day, and nobody sees it change: by %.5f from step to step", steam));
     const DaySettings odd = day_settings_checked({.hours = NAN, .latitude = 500, .day = -3, .north = INFINITY, .haze = NAN, .moon = -1});
     expect(odd.hours == 0 && odd.latitude == 89 && odd.day == 1 && odd.north == 0 && odd.haze == kUsualHaze && odd.moon == 0, "impossible settings are brought within their limits");
 }

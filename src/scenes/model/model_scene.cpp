@@ -1179,7 +1179,11 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
 {
     if (!air_shows()) return;
     const auto number = static_cast<uint32_t>(since_cut_);
-    if (steams()) steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam_settings_, fog_now());
+    if (steams()) {
+        SteamSettings steam = steam_settings_;
+        if (in_day() && !rains()) steam.amount *= moment_.steam;       // air in which it rains takes up nothing
+        steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_, plumes_, steam, fog_now());
+    }
     if (rains()) {
         const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
         rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, whole, light, choose_lights_ ? fog_settings_.lamps : 0,

@@ -50,6 +50,7 @@ struct DayMoment {
     glm::vec3 cloud_sun = {}, cloud_above = {}, cloud_below = {};   // what lights the clouds: the strong light as it is up there, the mean of the sky above, and of what lies below
     float open = 1.0f;                // share of the light that clouds let through, on the whole
     float stops = 0.0f;               // how to expose a picture at this hour: 0 by night, -11 at noon
+    float steam = 1.0f;               // share of steam that one sees: warm dry air by day takes it up before it has gone far
 };
 // What clouds leave of it, as the GPU has seen in the picture itself.
 struct CloudCover {

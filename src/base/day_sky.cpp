@@ -94,6 +94,7 @@ DayMoment day_moment(const AirTables& tables, const DaySettings& settings, const
     const vec3 ground = 0.16f * m.floor, horizon = glm::max(2.0f * (wall + 0.5f * ground) - ground, vec3(0));
     m.sky = {glm::max((sky - 0.3f * horizon) / 0.7f, vec3(0)) + night.zenith, horizon + night.horizon, ground + night.ground};
     m.stops = day_stops(std::numbers::pi_v<float> * luminance(m.floor));
+    m.steam = 1 - 0.7f * smooth(-8.0f, 4.0f, static_cast<float>(place.elevation));
     return m;
 }
 // book-end: moment

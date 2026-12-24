@@ -27,8 +27,10 @@ behind shows through. The colours are multiplied in when the sky is painted. The
 
 **The wind.** What one sees is up to eight seconds old. At ten metres per second a cloud has gone 80 metres by then. So the map is not read in the direction one looks, but where the cloud stood when the map was made: follow the ray up to the height of the undersides, which one sees best, go back against the wind, and look there. {{code: src/base/shaders/day_sky.slang#drift}}
 
-**What a cloud is made of.** Two pictures of noise in three dimensions, made once at the start: large lumps, with round heads on them, and small wisps that eat away at the edges. A rule adds what every cloud has in common: a flat lower side, where rising air has cooled down enough, and a top that rises the higher the more cloud
-there is. {{code: src/base/shaders/cloud_shape.slang#shape}}
+**What a cloud is made of.** Two pictures of noise in three dimensions, made once at the start. The first has large lumps. The second has round heads in three sizes; it is read twice, the second time almost four times as fine, so that there are heads from 300 metres down to 20. They eat away at the lumps: above they themselves stay standing, like a cauliflower, and
+below only the wisps between them do. A rule adds what every cloud has in common: a lower side that is almost level, where rising air has cooled down enough; a top that rises the higher the more cloud there is; and more water the higher the air has risen, so that a kilometre up a cloud is almost five times as dense. {{code: src/base/shaders/cloud_shape.slang#shape}}
+
+**Where a cloud ends.** A wide, soft pattern says where there are clouds at all. It must not say where one of them ends. It only sets how large a lump has to be, and where the pattern fades out no lump is large enough. So it is always a lump that ends a cloud.
 
 **Steps.** A ray takes wide steps through clear air. When it meets a cloud it goes back one step and begins again with fine ones. Otherwise the edge of a cloud is wherever a step happens to end, and neighbours disagree about it.
 
@@ -36,7 +38,13 @@ there is. {{code: src/base/shaders/cloud_shape.slang#shape}}
 that look good.
 
 We let light wander through layers of cloud by chance and compared. The usual sum, with the best weights there are, is off by more than a factor of two. The reason is not the weights. The sum only knows how much cloud lies between a point and the sun. But light that wanders does not remember the sun. What counts is which side is closer: the lit one, or the
-one behind, where light gets out and is lost. Two more numbers for that, a straight line from one side to the other, and the error falls from 118 % to 41. {{code: src/base/shaders/clouds.slang#many-times}}
+one behind, where light gets out and is lost. Two more numbers for that, a straight line from one side to the other, and the error falls from 118 % to 44. {{code: src/base/shaders/clouds.slang#many-times}}
+
+The line is drawn across the cloud and not along the light, since whoever wanders takes the short way out. Drawn along the light it fits just as well on average, 41 %, but it is less than half as steep, because it has to suit a low sun whose light crosses the layer at a slant. Then the dark side of a cloud is not dark.
+
+**Steps towards the sun.** Eight of them, each twice as long as the one before, from 40 metres to five kilometres. The first three see the small heads, so that these shade each other. The next two see lumps. The last three are longer than a cloud, and one point says little about kilometres; half of what they say is the mean around it.
+
+**Light from above and from below** wanders in from both sides and shares the cloud between them, by the same straight line. It gives a cloud its dark belly.
 
 One sees the difference in bad weather. Before, a closed cover was as blue as the sky above it. Now it is grey.
 
@@ -73,12 +81,29 @@ Settings: `clouds` (share of the sky they cover), `wind` (m/s), `wind_from` (com
 `clouds_on_cpu` runs without a card.
 
 - Each map says when it was made, so what is shown is a time as well. It has to run as evenly as the clock. If a finished map is shown at once (mistake 407), it jumps by four seconds.
-- A map that is read further to windward has to look like a new one. After 200 metres of wind it is 2.5 % off; without the wind (408) 10.2 %.
-- `clouds=0.5` covers 46 % of the sky on average, 0.8 covers 77 %. A closed cover lets a quarter of the sunlight through, as an overcast day does.
+- A map that is read further to windward has to look like a new one. After 200 metres of wind it is 2.8 % off; without the wind (408) 7.8 %.
+- `clouds=0.5` covers 47 % of the sky on average, 0.8 covers 85 %. A closed cover lets 9 % of the sunlight through, as a dull day does.
 - `day_gpu_clouds_*`: clouds that have drifted for five seconds against a run that begins at that moment, in the simple renderer and in the reference.
+- For eyes: `test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 1920` draws a part of the sky as the map holds it, on the processor and without a renderer, a denoiser or an upscaler behind it.
+- The outline has a fractal dimension between 1.1 and 1.4. The first clouds, with 1.03, fail.
 - A held clock ends all work, so that a reference can add up its samples.
 
 ## What went wrong
+
+**Clouds like watercolour.** The first version had good light, and clouds with an outline as smooth as a pebble. The obvious suspects were the size of the sky's picture, which has a third of the screen's pixels in each direction, and the denoiser. Neither had to do with it: marched in three times the resolution, without anything
+behind it, the cloud was just as smooth. There were three causes, all in the cloud:
+
+- It was cut off where the pattern of the cover ended, instead of fading out there. So the pattern drew the outline, and it is made of waves many kilometres long.
+- The small heads were turned round. Above they were eaten away and the gaps between them stayed. And they moved the edge by so little that nobody could have seen either.
+- The steps towards the sun did not know the heads, so nothing on the cloud had a dark side.
+
+Each was repaired by itself and looked at by itself, beside photographs.
+
+{{figure: figures/08-outlines.png}}
+
+    test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 960
+
+One can put a number on it. The outline of a cloud gets longer the closer one looks, and how fast is called its fractal dimension. In photographs taken from above it is 1.35 (Lovejoy, 1982), for a pebble it is 1. Our first clouds had 1.03, now they have 1.17. So real ones are still twice as ragged as ours.
 
 **Bad weather in blue.** The first closed cover was blue. The formula for wandering light had been taken over with weights that looked right by day, on single clouds. Thick clouds showed what it could not do. Only the comparison with light by chance said that no weights would have
 helped.
@@ -92,7 +117,7 @@ Three things helped, and one that seemed obvious did not:
 
 - *Ask later.* Without branches the card sends for all reads towards the sun at once. 0.41 ms were left.
 - *Begin at the right moment.* The paths take 3.7 ms and begin with a barrier. What starts before it is waited for; what starts right after it runs beside them.
-- *Read less in a row.* Close to a point its own cover will do. 25 reads instead of 48 for each lit point, and a thread took half as long.
+- *Read less in a row.* Close to a point its own cover will do. 25 reads instead of 48 for each lit point, and a thread took half as long. (The clouds of today need 38, and it pays.)
 - Half as many threads per frame changed nothing one could measure.
 
 And during these measurements the clouds were drawn twice in every frame, by an old call that had been left behind the paths. The sum of all passes was 0.5 ms shorter than the frame, and both suspects, a barrier and a pass, were innocent. Only a list of when each pass begins and ends showed the same name twice. Since then the work of a frame can be done only once.
@@ -107,4 +132,5 @@ now.
 - Kentaro Suzuki, Kenichiro Yasutomi, [Realistic Real-time Sky Dome Rendering in Gran Turismo 7](https://www.polyphony.co.jp/publications/), GDC 2023: clouds as a map that holds light and not colours.
 - Andrew Schneider, [Nubis Cubed](https://advances.realtimerendering.com/s2023/Nubis%20Cubed%20(Advances%202023).pdf), SIGGRAPH 2023: clouds one can fly through, what they are made of and what they cost.
 - Magnus Wrenninge, Chris Kulla, Viktor Lundqvist, Oz: The Great and Volumetric, SIGGRAPH Talks 2013: the sum of ever thinner clouds that we measured ourselves against.
+- Shaun Lovejoy, [Area-Perimeter Relation for Rain and Cloud Areas](https://doi.org/10.1126/science.216.4542.185), Science 216, 1982: how ragged the outline of a cloud is, from one kilometre to a thousand.
 - Craig F. Bohren, Multiple scattering of light and some of its observable consequences, American Journal of Physics 55, 1987: why a cloud is white above and grey below, with a straight line and little else.

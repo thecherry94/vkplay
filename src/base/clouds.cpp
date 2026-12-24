@@ -104,7 +104,7 @@ CloudField cloud_field(const CloudSettings& s, double seconds, float north)
     const auto gone = static_cast<float>(static_cast<double>(s.wind) * seconds / 1000.0);
     // Where the shader has to cut the pattern of clouds so that they cover 0, 10, 20 .. 100 % of the
     // sky: its curve, measured (test_clouds curve) and turned round. The last one is thick, too.
-    constexpr float kCuts[] = {0.17f, 0.293f, 0.348f, 0.388f, 0.422f, 0.454f, 0.484f, 0.515f, 0.546f, 0.590f, 0.850f};
+    constexpr float kCuts[] = {0.240f, 0.382f, 0.433f, 0.467f, 0.498f, 0.527f, 0.559f, 0.595f, 0.640f, 0.697f, 0.900f};
     const float place = s.amount * 10;
     const auto low = std::min(static_cast<uint32_t>(place), 9u);
     const float cut = glm::mix(kCuts[low], kCuts[low + 1], place - static_cast<float>(low));
