@@ -68,7 +68,7 @@
 <path class="line thin dash view" d="M118.3 339.9L118.1 333.2L119.8 325.6L134.1 322.6L155.6 322.2L168.1 315.7L177.5 302.6L181.8 286.8L182 251.5L181.8 219.6L181.8 201.1L181.8 193.6L181.2 190.2L180.8 192.7L182.2 221.3L181.8 275.9"/>
 <circle class="solid view" cx="118.3" cy="339.9" r="4"/>
 <text class="small light" x="97.8" y="416.2">the lane</text>
-<text class="small" x="227.2" y="296.9">square</text>
+<text class="small" x="227.2" y="291.8">square</text>
 <text class="small" x="212.1" y="233">long street</text>
 <text class="small" x="47.4" y="167.5">back street</text>
 <text class="small quiet" x="218.8" y="118.8">railway</text>

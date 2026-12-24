@@ -164,7 +164,7 @@ void grocer(Parts& parts, int variant)   // 4.4 x 2.6: open, fruit on slanting c
             for (float s : {-1.0f, 1.0f}) put(parts, "wood light", cuboid({0.68f, 0.12f, 0.018f}, 1.1f), place * at(0, 0.052f, s * 0.226f)), put(parts, "wood light", cuboid({0.018f, 0.12f, 0.43f}, 1.1f), place * at(s * 0.329f, 0.054f, 0));
             const char* fruit = fruits[(i * 3 + row * 5 + variant) % 8];
             const float r = 0.050f + 0.008f * static_cast<float>((i + row) % 3);
-            const MeshData one = ball(r, 7, 3);
+            const MeshData one = ball(r, 7, 4);
             for (float px = -0.31f + r; px < 0.31f; px += r * 1.95f)
                 for (float pz = -0.21f + r; pz < 0.21f; pz += r * 1.95f) put(parts, fruit, one, place * at(px + chance.in(-0.006f, 0.006f), 0.012f + r + chance.in(0, 0.035f), pz));
             if ((i + row) % 2 == 0) put(parts, "menu", picture(0.14f, 0.11f, {0.1f, 0.40f + 0.13f * static_cast<float>(row)}, {0.9f, 0.52f + 0.13f * static_cast<float>(row)}), place * at(0.12f, 0.20f, -0.19f) * turn(-14, {1, 0, 0}));
@@ -430,7 +430,7 @@ void stairs(Parts& parts, int variant)   // 1.7 x 2.5: the way up to the flats, 
     put(parts, "steel dark", cuboid({w, 0.07f, 0.09f}), at(0, 2.47f, -0.08f));
 }
 
-void bar(Parts& parts, int variant)   // 1.3 x 2.35: a padded door, a porthole, and a lamp over it
+void bar(Parts& parts, int variant)   // 1.3 x 2.35: a padded door, a window to see who knocks, and a lamp over it
 {
     constexpr float w = 1.3f, h = 2.35f;
     static constexpr const char* doors[] = {"cloth red", "paint green", "cloth plum", "wood light", "enamel blue"};
@@ -439,9 +439,21 @@ void bar(Parts& parts, int variant)   // 1.3 x 2.35: a padded door, a porthole, 
     put(parts, "wood dark", cuboid({w + 0.02f, h, 0.05f}, 1.1f), at(0, h / 2 + 0.03f, -0.20f));
     put(parts, doors[k], rounded_box({0.86f, 2.02f, 0.055f}, 0.012f, {1.6f}), at(0.12f, kFloor + 1.01f, -0.155f));
     for (int row = 0; row < 7; ++row) for (int i = 0; i < 3; ++i) if (row != 4 && row != 5) put(parts, "brass", turned({{0.012f, 0, true}, {0, 0.008f}}, 6, 1, 1, 1), at(-0.16f + 0.28f * static_cast<float>(i), kFloor + 0.22f + 0.27f * static_cast<float>(row), -0.1275f) * turn(90, {1, 0, 0}));
-    const mat4 port = at(0.12f, kFloor + 1.46f, -0.127f) * turn(90, {1, 0, 0});
-    put(parts, "brass", turned({{0.125f, 0, true}, {0.16f, 0, true}, {0.155f, 0.018f}, {0.13f, 0.020f, true}, {0.125f, 0}}, 20, 1, 1, 1), port);
-    put(parts, glows[k], turned({{0.125f, 0.004f, true}, {0, 0.004f}}, 16, 1, 1, 1), port);
+    // The window: a porthole, a slit, or three small squares on their corners.
+    const auto pane = [&](vec2 size, const mat4& where) {
+        put(parts, "brass", cuboid({size.x + 0.05f, size.y + 0.05f, 0.016f}), where * at(0, 0, 0.004f));
+        put(parts, glows[k], cuboid({size.x, size.y, 0.006f}), where * at(0, 0, 0.012f));
+    };
+    const vec3 eye(0.12f, kFloor + 1.44f, -0.127f);
+    if (k % 3 == 0) {
+        const mat4 port = glm::translate(mat4(1), eye) * turn(90, {1, 0, 0});
+        put(parts, "brass", turned({{0.125f, 0, true}, {0.16f, 0, true}, {0.155f, 0.018f}, {0.13f, 0.020f, true}, {0.125f, 0}}, 20, 1, 1, 1), port);
+        put(parts, glows[k], turned({{0.125f, 0.004f, true}, {0, 0.004f}}, 16, 1, 1, 1), port);
+    } else if (k % 3 == 1) {
+        pane({0.09f, 0.50f}, glm::translate(mat4(1), eye));
+    } else {
+        for (int i = -1; i <= 1; ++i) pane({0.13f, 0.13f}, glm::translate(mat4(1), eye + vec3(0.235f * static_cast<float>(i), 0, 0)) * turn(45, {0, 0, 1}));
+    }
     put(parts, "brass", pipe({{-0.22f, 1.02f, -0.13f}, {-0.22f, 1.04f, -0.07f}, {-0.22f, 1.30f, -0.07f}, {-0.22f, 1.32f, -0.13f}}, 0.012f, 7));
     for (float s : {-1.0f, 1.0f}) put(parts, "wood dark", plank({0.09f, h, 0.15f}, 0.006f), at(s * (w / 2 - 0.045f), h / 2 + 0.02f, -0.10f));
     put(parts, "wood dark", plank({w - 0.02f, 0.10f, 0.144f}, 0.006f), at(0, h - 0.04f, -0.10f));
@@ -454,17 +466,26 @@ void bar(Parts& parts, int variant)   // 1.3 x 2.35: a padded door, a porthole, 
 
 }   // namespace
 
+namespace {
+
+struct Kind {
+    const char* name;
+    float width, height, depth;
+    int variants;
+    bool lights;
+};
+constexpr Kind kinds[] = {{"noodles", 3.8f, 2.45f, 2.6f, 2, true}, {"grocer", 4.4f, 2.6f, 3.2f, 1, true}, {"laundry", 4.4f, 2.5f, 2.7f, 1, true}, {"lamps", 3.6f, 2.5f, 2.4f, 2, true}, {"books", 3.8f, 2.5f, 2.7f, 1, true},
+                        {"garage", 3.9f, 2.75f, 4.4f, 2, true}, {"arcade", 4.4f, 2.6f, 3.2f, 1, true}, {"chemist", 5.0f, 2.6f, 3.5f, 1, true}, {"tea", 4.2f, 2.5f, 1.6f, 2, true}, {"shutter", 3.0f, 2.45f, 0.4f, 5, false},
+                        {"shutters", 3.4f, 2.6f, 0.4f, 2, false}, {"stairs", 1.7f, 2.5f, 3.0f, 2, true}, {"bar", 1.3f, 2.35f, 0.4f, 5, true}, {"door", 1.0f, 2.2f, 0.4f, 4, false}};
+// Which paints of some shops have other colours as well: the row in `paints` below, or none.
+int paint_row(Shop shop) { return shop == Shop::Noodles ? 0 : shop == Shop::Grocer ? 1 : shop == Shop::Arcade ? 2 : shop == Shop::Chemist ? 3 : -1; }
+
+}   // namespace
+
+int front_variants(Shop shop) { return kinds[static_cast<size_t>(shop)].variants * (paint_row(shop) < 0 ? 1 : 3); }
+
 Front front(Shop shop, int variant)
 {
-    struct Kind {
-        const char* name;
-        float width, height, depth;
-        int variants;
-        bool lights;
-    };
-    static constexpr Kind kinds[] = {{"noodles", 3.8f, 2.45f, 2.6f, 2, true}, {"grocer", 4.4f, 2.6f, 3.2f, 1, true}, {"laundry", 4.4f, 2.5f, 2.7f, 1, true}, {"lamps", 3.6f, 2.5f, 2.4f, 2, true}, {"books", 3.8f, 2.5f, 2.7f, 1, true},
-                                     {"garage", 3.9f, 2.75f, 4.4f, 2, true}, {"arcade", 4.4f, 2.6f, 3.2f, 1, true}, {"chemist", 5.0f, 2.6f, 3.5f, 1, true}, {"tea", 4.2f, 2.5f, 1.6f, 2, true}, {"shutter", 3.0f, 2.45f, 0.4f, 5, false},
-                                     {"shutters", 3.4f, 2.6f, 0.4f, 2, false}, {"stairs", 1.7f, 2.5f, 3.0f, 2, true}, {"bar", 1.3f, 2.35f, 0.4f, 5, true}, {"door", 1.0f, 2.2f, 0.4f, 4, false}};
     const Kind& k = kinds[static_cast<size_t>(shop)];
     const int v = variant % k.variants;
     const int mesh = once(std::format("front: {} {}", k.name, v), [&](Parts& parts) {
@@ -498,7 +519,7 @@ Front front(Shop shop, int variant)
                                                    {{"warm wall", "render cream", "paint green"}, {"room warm", "room cold", "room warm"}},                       // grocer
                                                    {{"glow pink", "glow ice", "glow gold"}, {"plastic blue", "cloth plum", "plastic red"}},                       // arcade
                                                    {{"plastic orange", "plastic teal", "plastic red"}, {"steel", "enamel white", "enamel blue"}}};                // chemist
-    const int row = shop == Shop::Noodles ? 0 : shop == Shop::Grocer ? 1 : shop == Shop::Arcade ? 2 : shop == Shop::Chemist ? 3 : -1, colour = variant / k.variants % 3;
+    const int row = paint_row(shop), colour = variant / k.variants % 3;
     int painted = mesh;
     if (row >= 0 && colour > 0) {
         const std::string name = std::format("front: {} {} in colour {}", k.name, v, colour);

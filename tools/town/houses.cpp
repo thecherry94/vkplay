@@ -61,7 +61,7 @@ struct Taken {
     vec2 at;
     int what;
 };
-std::vector<Taken> taken_signs, taken_shops, taken_walls;
+std::vector<Taken> taken_signs, taken_shops, taken_fronts, taken_walls;
 // One of `count`, not taken within so many metres; if all are, the one that is farthest away.
 int fresh(std::vector<Taken>& all, vec2 at, int count, float within, const std::function<int(int)>& name = [](int i) { return i; })
 {
@@ -262,7 +262,8 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     std::vector<Spot> spots;
     float all = 0;
     for (const int shop : shops) {
-        const Front f = front(static_cast<Shop>(shop), static_cast<int>(dice.next() % 60));
+        const auto numbered = [&](int variant) { return 100 * shop + variant; };        // the like of it as far away as can be
+        const Front f = front(static_cast<Shop>(shop), fresh(taken_fronts, on_plan(place), front_variants(static_cast<Shop>(shop)), 1000, numbered) - 100 * shop);
         if (all + f.width + 0.42f * static_cast<float>(spots.size() + 2) > width) continue;
         spots.push_back({f, static_cast<Shop>(shop), 0});
         all += f.width;
@@ -285,10 +286,11 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
         const mat4 above = place * at(spot.x, 0, 0);
         if (f.width > 2.5f) {
             const float covers = std::min(f.width + 0.3f, width - 0.1f);
-            const int sign = fresh(taken_signs, here + vec2(spot.x * 0.1f, 0), kLongSigns + kBoards, 60, [](int i) { return 100 + i; }) - 100;
-            const bool lit = sign < kLongSigns && !closed;
-            const bool old = h.style == 0;
-            if (!closed || !roll(0.5f)) file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
+            // Closed shops and old houses have a painted board, the others that or a sign lit from behind.
+            const bool old = h.style == 0, may_glow = !closed && !old;
+            const int sign = fresh(taken_signs, on_plan(above), may_glow ? kBoards + kLongSigns : kBoards, 60, [](int i) { return i < kBoards ? 300 + i : 100 + i - kBoards; });
+            const bool lit = sign < 300;
+            if (!closed || !roll(0.5f)) file().node("fascia", fascia(sign % 100, lit, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
             if (!closed && spot.shop != Shop::Arcade && (spot.shop == Shop::Grocer || spot.shop == Shop::Books || roll(0.55f))) {
                 const int kind = old ? 5 : static_cast<int>(dice.next() % 7);
                 file().node("awning", awning(kind, std::round(covers * 2) / 2), above * at(0, 3.02f, 0));

@@ -96,9 +96,9 @@ int stall(int variant)      // 2.4 m wide, open towards +z: a table, a cloth ove
             for (int k = 0; k < 5; ++k) {
                 const float x = -0.92f + 0.46f * static_cast<float>(k);
                 put(parts, "wood light", cuboid({0.42f, 0.09f, 0.60f}, 1.1f), at(x, 0.93f, 0.34f));
-                for (int i = 0; i < 26; ++i) {
+                for (int i = 0; i < 22; ++i) {
                     const float dx = chance.in(-0.16f, 0.16f), dy = chance.in(0, 0.07f), dz = chance.in(-0.25f, 0.25f);
-                    put(parts, goods[(k + variant) % 6], ball(0.042f, 7, 4), at(x + dx, 1.01f + dy, 0.34f + dz));
+                    put(parts, goods[(k + variant) % 6], ball(0.044f, 9, 5), at(x + dx, 1.01f + dy, 0.34f + dz) * turn(37 * static_cast<float>(i), {1, 0.4f, 0.2f}));      // each lies as it fell
                 }
             }
         }

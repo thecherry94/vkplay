@@ -101,6 +101,7 @@ struct Front {
 };
 enum class Shop { Noodles, Grocer, Laundry, Lamps, Books, Garage, Arcade, Chemist, Tea, Shutter, ShutterPair, Stairs, Bar, Door, Count };
 Front front(Shop shop, int variant);
+int front_variants(Shop shop);                      // so many of them differ
 
 enum class Opening { Sliding, Narrow, Tall, Caged, Strip, Lattice, Count };
 vec2 opening_size(Opening kind);

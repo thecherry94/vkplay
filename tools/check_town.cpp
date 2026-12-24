@@ -165,33 +165,45 @@ void check_closed(const RayScene& scene)
 // ---- No two alike --------------------------------------------------------------------------
 
 // book-begin: twins
-// What a walker remembers are signs, not walls. All of the town's signs that are lit from behind share one tall picture, and each design is a
-// mesh of its own. So: how far is it from one sign to the next with the same mesh?
+// What a walker remembers are signs, not walls. The signs that are lit from behind share one tall picture, the painted boards another.
+// The same design may hang there as several meshes, on a wide board and on a narrow one. So: which part of the picture does it show, and
+// how far is it to the next that shows the same?
 constexpr float kTwinsApart = 30.0f;        // metres; from there the second is a stamp-sized light among many
 
-bool is_sign(const ModelData& m, const NodeData& node)
+// A number for what is written on it; -1: no sign.
+int design(const ModelData& m, const NodeData& node)
 {
-    if (node.moving != kNoNode || node.skin != kNoSkin || node.world[3].y < 3.2f) return false;       // those on the ground are parts of vending machines and stalls
+    if (node.moving != kNoNode || node.skin != kNoSkin || node.world[3].y < 3.2f) return -1;       // those on the ground are parts of vending machines and stalls
     const MeshRange& mesh = m.meshes[node.mesh];
     for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
-        const MaterialData& material = m.materials[m.primitives[mesh.first_primitive + i].material];
-        if (material.tex_emissive >= 0 && m.textures[static_cast<size_t>(material.tex_emissive)].height == 4096) return true;
+        const Primitive& p = m.primitives[mesh.first_primitive + i];
+        const MaterialData& material = m.materials[p.material];
+        const auto high = [&](int texture) { return texture < 0 ? 0 : m.textures[static_cast<size_t>(texture)].height; };
+        const bool lit = high(material.tex_emissive) == 4096, painted = high(material.tex_base_color) == 2048 && material.tex_normal < 0;
+        if (!lit && !painted) continue;
+        vec2 low(1e9f), top(-1e9f);
+        for (uint32_t v = p.first_vertex; v < p.first_vertex + p.vertex_count; ++v) {
+            const vec2 uv(m.vertices[v].u, m.vertices[v].v);
+            low = glm::min(low, uv), top = glm::max(top, uv);
+        }
+        const vec2 middle = (low + top) / 2.0f;     // no two designs have it in the same twelfth and sixteenth
+        return (lit ? 0 : 1000) + 20 * static_cast<int>(middle.x * 12 + 0.25f) + static_cast<int>(middle.y * 16 + 0.25f);
     }
-    return false;
+    return -1;
 }
 
 void check_twins(const ModelData& m)
 {
-    std::map<uint32_t, std::vector<vec3>> places;
+    std::map<int, std::vector<vec3>> places;
     size_t signs = 0;
-    for (const NodeData& node : m.nodes) if (is_sign(m, node)) places[node.mesh].push_back(node.world[3]), ++signs;
+    for (const NodeData& node : m.nodes) if (const int what = design(m, node); what >= 0) places[what].push_back(node.world[3]), ++signs;
     float closest = 1e9f;
-    for (const auto& [mesh, all] : places) {
+    for (const auto& [what, all] : places) {
         for (size_t i = 0; i < all.size(); ++i) {
             for (size_t k = i + 1; k < all.size(); ++k) {
                 const float apart = glm::distance(all[i], all[k]);
                 closest = std::min(closest, apart);
-                if (apart < kTwinsApart) problem("the same sign at ({:.1f}, {:.1f}, {:.1f}) and only {:.1f} m further", all[i].x, all[i].y, all[i].z, apart);
+                if (apart < kTwinsApart) problem("the same {} at ({:.1f}, {:.1f}, {:.1f}) and ({:.1f}, {:.1f}, {:.1f}), only {:.1f} m apart", what < 1000 ? "sign" : "board", all[i].x, all[i].y, all[i].z, all[k].x, all[k].y, all[k].z, apart);
             }
         }
     }
@@ -236,7 +248,7 @@ bool damage(ModelData& m, const std::string& what)
         crate.primitive = static_cast<uint32_t>(m.primitives.size() - 1);
         m.instances.push_back(crate);
     } else if (what == "twins") {           // one sign more, across the street from itself
-        const auto one = std::ranges::find_if(m.nodes, [&](const NodeData& node) { return is_sign(m, node); });
+        const auto one = std::ranges::find_if(m.nodes, [&](const NodeData& node) { return design(m, node) >= 0; });
         if (one == m.nodes.end()) return false;
         NodeData again = *one;
         again.world[3].x += 8;

@@ -2067,7 +2067,7 @@ def town_plan():
     way = [tuple(map(float, line.split()[1:4:2])) for line in (root / "assets/models/town/flight.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
     d.path([at(x, z) for x, z in way], "line thin dash view")
     d.dot(*at(*way[0]), 4, "solid view")
-    for x, z, words, kind in ((-12, 37, "the lane", "small light"), (65, -34, "square", "small"), (56, -72, "long street", "small"), (-42, -111, "back street", "small"), (60, -140, "railway", "small quiet")):
+    for x, z, words, kind in ((-12, 37, "the lane", "small light"), (65, -37, "square", "small"), (56, -72, "long street", "small"), (-42, -111, "back street", "small"), (60, -140, "railway", "small quiet")):
         d.text(*at(x, z), words, kind)
     a, b = at(56, -200), at(106, -200)
     d.line(*a, *b, "line thin")

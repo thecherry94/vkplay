@@ -322,6 +322,11 @@ int tarpaulin(int variant)
         put(parts, cloths[variant % 3], crumpled(variant % 2 ? "tarpaulin high" : "tarpaulin low"), mat4(1), 75);
         // What lies below shows at the corners.
         if (variant % 2 == 0) put(parts, "plastic yellow", cuboid({0.60f, 0.32f, 0.42f}), at(-0.25f, 0.165f, -0.05f) * turn_y(6)), put(parts, "cardboard", cuboid({0.53f, 0.32f, 0.40f}, 0.7f), at(0.36f, 0.165f, 0.02f) * turn_y(-9));
+        else {
+            static constexpr const char* crates[] = {"plastic red", "plastic yellow", "cardboard"};     // the boxes it fell on, a little smaller
+            for (int i = 0; i < 3; ++i) put(parts, crates[(i + variant / 2) % 3], cuboid({0.56f, 0.345f, 0.46f}, 0.7f), at(-0.02f + 0.008f * static_cast<float>(i), 0.176f + 0.352f * static_cast<float>(i), 0) * turn_y(4 + 2 * static_cast<float>(i % 2)));
+            put(parts, "wood light", cuboid({0.46f, 0.51f, 0.42f}, 1.1f), at(0.52f, 0.258f, -0.06f) * turn_y(-12));
+        }
     });
 }
 
