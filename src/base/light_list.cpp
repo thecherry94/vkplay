@@ -551,6 +551,7 @@ LightListData light_list_create(Gpu& gpu, LightListMade made, LightList& out)
         for (GpuBuffer* buffer : {&out.regions, &out.groups, &out.group_of, &out.members, &out.slots}) buffer_destroy(gpu, *buffer);
         return std::move(list);
     }
+    out.by_region = light_regions_use(regions.groups.size());
     log_info("in {} groups, for {} x {} x {} regions of {:.2f} m, {:.1f} MiB", regions.groups.size(), regions.size.x, regions.size.y, regions.size.z,
              1 / regions.per_metre, static_cast<double>(regions.slots.size() * sizeof(RegionSlot)) / (1024.0 * 1024.0));
     return std::move(list);
@@ -560,7 +561,7 @@ LightListRef light_list_ref(Gpu& gpu, const LightList& list, bool by_region)
 {
     if (list.count == 0) return {};
     return {buffer_address(gpu, list.lights), buffer_address(gpu, list.table), buffer_address(gpu, list.first), list.count, 0,
-            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? 1u : 0u};
+            by_region && list.regions.buffer ? buffer_address(gpu, list.regions) : 0, by_region && list.regions.buffer ? list.by_region : 0};
 }
 
 void light_list_destroy(Gpu& gpu, LightList& list)

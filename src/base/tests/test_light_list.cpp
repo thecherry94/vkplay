@@ -353,6 +353,7 @@ void check_far_things()
     // The lane, a town of 160 000 glowing triangles, and 64 lanes.
     static_assert(light_groups_for(9090) == 128 && light_regions_for(9090) == 4096);
     static_assert(light_groups_for(160'000) == 625 && light_regions_for(160'000) == 8192 && light_groups_for(581'760) == 1024);
+    static_assert(light_regions_use(0) == 0 && light_regions_use(light_groups_for(9090)) == 1 && light_regions_use(light_groups_for(160'000)) == 2);
     ModelData data;
     add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
     const LightListData list = checked("a lamp", data);

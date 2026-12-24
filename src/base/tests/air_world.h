@@ -61,6 +61,7 @@ struct World {
     std::vector<LightTriangle> lamps;       // all chosen equally often
     std::vector<LightSlot> table;
     LightRegionsData regions;               // empty: the same table everywhere
+    uint32_t by_region = 2;                 // LightListRef::by_region, where there are any
 
     PathScene scene() const
     {
@@ -70,7 +71,7 @@ struct World {
         if (!lamps.empty()) s.lights = {.lights = at(lamps), .table = at(table), .count = uint32_t(lamps.size())};
         if (!regions.slots.empty()) {
             regions_ref = light_regions_ref(regions, at(regions.groups), at(regions.group_of), at(regions.members), at(regions.slots));
-            s.lights.regions = reinterpret_cast<VkDeviceAddress>(&regions_ref), s.lights.by_region = 1;
+            s.lights.regions = reinterpret_cast<VkDeviceAddress>(&regions_ref), s.lights.by_region = by_region;
         }
         return s;
     }

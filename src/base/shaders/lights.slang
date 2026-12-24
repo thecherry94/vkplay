@@ -49,7 +49,7 @@ public struct LightListRef {
     public uint count;
     public uint candidates;     // 0: nobody chooses, lamps are found by chance
     public LightRegions* regions;   // or null: the same table everywhere
-    public uint by_region;          // 1: there are regions. Asking the address would take 64-bit integers
+    public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
     public uint unused;
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4;

@@ -408,6 +408,9 @@ void lamps_of_a_town()
     expect(!town.regions.slots.empty() && close == 4, "the town has regions");
     expect(std::abs(from_close.together) < 0.01, text("among 600 other lamps the mean of many frames is off by %.2f %%", 100 * from_close.together));
     expect(from_close.one_frame < 0.25 * from_all.one_frame, text("one frame is off by %.0f %%, without regions by %.0f %%", 100 * from_close.one_frame, 100 * from_all.one_frame));
+    town.by_region = 1;
+    expect(LampPicture(town).off(s, 20).one_frame == before.off(s, 20).one_frame, "where there are few groups only surfaces ask the regions, the fog does what it did");
+    town.by_region = 2;
     s.mistake = 461;
     const auto unpaid = now.off(s, 100);
     // The same where one looks between houses into the sky. The line goes on for kilometres, its fog does not.
