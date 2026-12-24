@@ -67,9 +67,10 @@ float seen_from(FogLine line, float t)
 // book-begin: lamp-in-fog
 // Looks at some points on lamps, each with a place in the fog, and keeps one:
 // each as likely as the light it would bring if nothing were in the way,
-// weighted as in choose_light (lights.slang). The points are spread evenly
-// over the list of lamps and the places evenly over the angles, so that no two
-// candidates look at the same.
+// weighted as in choose_light (lights.slang). In a town most lamps are in other streets. Where the scene has regions, the
+// points are drawn from places along the line, as many metres apart as makes each see an equal share of the fog.
+// Otherwise the points are spread evenly over the list of lamps. The places are spread evenly over the angles, so that
+// no two candidates look at the same.
 public LampInFog choose_lamp_in_fog(LightListRef list, SceneRef scene, FogLine line, uint mistake, inout Random random)
 {
     LampInFog chosen = {};
@@ -77,8 +78,16 @@ public LampInFog choose_lamp_in_fog(LightListRef list, SceneRef scene, FogLine l
     float sum = 0, kept_target = 1, kept_share = 0;
     const uint candidates = light_tries(list);
     const float start = random_next(random);
+    float3 places[LAMP_PLACES] = {};
+    const float hidden = clamp(line.opacity, 1e-3, 0.999);
+    for (uint i = 0; i < LAMP_PLACES && list.by_region != 0; ++i) {
+        const float before = (float(i) + random_next(random)) / LAMP_PLACES;        // this share of the fog lies before it
+        places[i] = line.origin + line.length * saturate(log(1 - before * hidden) / log(1 - hidden)) * line.direction;
+    }
     for (uint i = 0; i < candidates; ++i) {
-        const LampPoint p = lamp_point(list, (float(i) + random_next(random)) / float(candidates), mistake, random);
+        LampPoint p;
+        if (list.by_region != 0) p = lamp_point_along(list, places, i % LAMP_PLACES, mistake, random);
+        else p = lamp_point(list, (float(i) + random_next(random)) / float(candidates), mistake, random);
         const float keep = random_next(random);
         const Angles a = angles_from(p.position, line);
         const float t = clamp(place_at(a, frac(start + 0.61803399 * float(i))), 0, line.length);

@@ -323,7 +323,7 @@ class LampPicture {
 public:
     static constexpr VkExtent2D kSize = {48, 28};
     static constexpr FogSettings kFog = {.density = 0.05f, .height = 10, .forward = 0.5f, .frames = 1, .passes = 0};
-    LampPicture() : world(lamp_world()), view(view_of({.position = {0, 1.7f, 2}}, kSize))
+    explicit LampPicture(World lit = lamp_world()) : world(std::move(lit)), view(view_of({.position = {0, 1.7f, 2}}, kSize))
     {
         for (uint32_t y = 1; y < kSize.height; y += 2) {        // the pixels that the fog looks at
             for (uint32_t x = 1; x < kSize.width; x += 2) {
@@ -379,6 +379,38 @@ void lamps()
     s = {.density = s.density, .lamps = 0};
     s.passes = 0;
     expect(std::abs(picture.off(s, 1).together + 1) < 1e-9, "without candidates no lamp lights the fog");
+}
+
+// The same two lamps in a town: 600 others are so far away that they light nothing here. Whoever draws from the list of all
+// lamps hardly ever finds the two. With regions the fog does, and what it sees is as bright.
+void lamps_of_a_town()
+{
+    World town = lamp_world();
+    const size_t close = town.lamps.size();
+    for (int i = 0; i < 600; ++i) {
+        const double turn = 0.0105 * i;
+        const glm::vec3 corner(4000 * std::cos(turn), 3, 4000 * std::sin(turn));
+        town.lamps.push_back({.corner = corner, .density = 0, .edge1 = {1, 0, 0}, .edge2 = {0, 1, 0}, .light = {8, 8, 8}});
+    }
+    LightListData list = {.lights = town.lamps, .table = town.table};
+    for (size_t i = 0; i < town.lamps.size(); ++i) {       // all are chosen equally often
+        LightTriangle& l = list.lights[i];
+        l.density = 2 / (static_cast<float>(town.lamps.size()) * glm::length(glm::cross(l.edge1, l.edge2)));
+    }
+    town.lamps = list.lights;
+    town.table.assign(town.lamps.size(), {.own = 1, .other = 0});
+    list.table = town.table;
+    const LampPicture before(town);
+    town.regions = light_regions_build(list, {-12, 0, -22}, {12, 8, 4});
+    const LampPicture now(town);
+    FogSettings s = LampPicture::kFog;
+    const auto from_all = before.off(s, 60), from_close = now.off(s, 1000);
+    expect(!town.regions.slots.empty() && close == 4, "the town has regions");
+    expect(std::abs(from_close.together) < 0.01, text("among 600 other lamps the mean of many frames is off by %.2f %%", 100 * from_close.together));
+    expect(from_close.one_frame < 0.25 * from_all.one_frame, text("one frame is off by %.0f %%, without regions by %.0f %%", 100 * from_close.one_frame, 100 * from_all.one_frame));
+    s.mistake = 461;
+    const auto unpaid = now.off(s, 100);
+    expect(std::abs(unpaid.together) > 0.2, text("lamps drawn more often because they are close are not paid for (461): off by %.0f %%", 100 * unpaid.together));
 }
 
 // How much noise more candidates save. No test, for the book: test_fog --lamps <frames>
@@ -506,6 +538,7 @@ int main(int argc, char** argv)
     slow_light();
 
     lamps();
+    lamps_of_a_town();
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
     std::printf("%s\n", g_failures == 0 ? "fog ok" : "fog WRONG");

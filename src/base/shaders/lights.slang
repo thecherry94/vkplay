@@ -63,7 +63,7 @@ static const float BEHIND = 0.05;
 // Deliberate mistakes (--set break=N) of this file and of those who use it.
 // Wrong arithmetic only, as in pathtrace.slang.
 public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83,
-                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281;
+                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281, kPlacesUnpaid = 461;
 
 // book-begin: solid-angle
 // From "per square metre of the lamp" to "per solid angle seen from here", in
@@ -216,6 +216,25 @@ public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake,
     p.density *= mistake == kRegionUnpaid ? 1 : factor;
     return p;
 }
+
+// book-begin: lamp-point-along
+// The same for a whole line of sight: each piece of it has other lamps close by. So some places on it are asked in
+// turn, and `whose` is the one that draws. But another of them may be likelier to draw the same lamp. What counts is how likely it
+// is for all of them together: the mean.
+public static const uint LAMP_PLACES = 8;
+public LampPoint lamp_point_along(LightListRef list, float3 places[LAMP_PLACES], uint whose, uint mistake, inout Random random)
+{
+    float factor;
+    const uint number = draw_lamp(list, places[whose], random, factor);
+    LampPoint p = point_on(list, number, mistake, random);
+    if (list.by_region == 0) return p;
+    const uint group = list.regions->group_of[number];
+    float all = 0;
+    for (uint i = 0; i < LAMP_PLACES; ++i) all += list.regions->slots[region_slots(list.regions, places[i]) + group].factor;
+    p.density *= mistake == kPlacesUnpaid ? 1 : all / LAMP_PLACES;
+    return p;
+}
+// book-end: lamp-point-along
 
 // book-begin: candidate
 // Such a point as a surface at `origin` sees it: what it takes to choose it.
