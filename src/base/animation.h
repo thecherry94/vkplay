@@ -11,8 +11,11 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
+
+struct People;
 
 constexpr uint32_t kNoNode = UINT32_MAX;
 
@@ -57,6 +60,8 @@ struct AnimationData {
     std::vector<AnimationClip> clips;      // all play at once; no two move the same node
     std::vector<NodePose> rest;            // of the nodes with keys, as in the file
     std::vector<MovingNode> nodes;
+    std::vector<std::string> names;        // of these nodes, as in the file; may be empty
+    std::shared_ptr<const People> people;  // those of the nodes that no key moves, but somebody who walks (people.h)
 };
 // book-end: animation-data
 

@@ -14,6 +14,7 @@
 #   scripts/dev.sh shell [command]      a shell in the container, without the graphics card
 #   scripts/dev.sh models               downloads the test models from the internet
 #   scripts/dev.sh person               downloads the person for the lane (77 MB) and makes his file
+#   scripts/dev.sh people               downloads the people for the town (1.5 GB), the one for the lane too
 #
 # The project is /vkplay in the container: give paths relative to its folder.
 # Only one of these at a time gets the graphics card; the others wait in line. After
@@ -34,7 +35,7 @@ fail() { printf 'dev.sh: %s\n' "$*" >&2; exit 1; }
 command=${1:-help}
 [ $# -gt 0 ] && shift
 case "$command" in
-    build | test | show | run | gpu | shell | models | person | check) ;;
+    build | test | show | run | gpu | shell | models | person | people | check) ;;
     help | --help) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) fail "there is no '$command'. scripts/dev.sh help lists what there is" ;;
 esac
@@ -357,6 +358,11 @@ person)
     need_image
     [ -x build/linux-release/make_night_alley ] || [ -n "$on_windows" ] || fail "vkplay is not built yet: scripts/dev.sh build"
     in_container cmake -P scripts/fetch-person.cmake
+    ;;
+people)
+    need_image
+    [ -x build/linux-release/make_people ] || [ -n "$on_windows" ] || fail "vkplay is not built yet: scripts/dev.sh build"
+    in_container cmake -P scripts/fetch-people.cmake
     ;;
 check)
     say "container tool    $("$engine" --version)"

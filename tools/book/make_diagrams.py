@@ -1957,6 +1957,41 @@ def bent_way():
     return d
 
 
+def footfalls():
+    """Which foot is on the ground when: a cat (tools/cat/main.cpp) and a person (tools/night_alley/walker.cpp), on the same clock."""
+    d = Drawing(300)
+    left, right, seconds = 118, 424, 2.5
+    x = lambda t: left + (right - left) * t / seconds
+    cat = [("right hind", 0.0, 0.65), ("right fore", 0.20, 0.69), ("left hind", 0.50, 0.65), ("left fore", 0.70, 0.69)]   # comes down, stands: in strides
+    person = [("right", 0.0, 0.62), ("left", 0.5, 0.62)]
+    top = 34
+    for title, stride, feet, kind in (("a cat, 0.5 m/s", 0.8, cat, "solid view"), ("a person, 1 m/s", 1.25, person, "solid light")):
+        d.text(left, top - 12, title, "strong")
+        for name, down, stands in feet:
+            d.text(left - 10, top + 12, name, "small end")
+            d.line(left, top + 8, right, top + 8, "line thin faint")
+            for n in range(-1, 5):
+                a, b = max((n + down) * stride, 0.0), min((n + down + stands) * stride, seconds)
+                if b > a:
+                    d.box(x(a), top + 1, x(b) - x(a), 14, kind, 3)
+            top += 24
+        top += 34
+    base = top - 22
+    d.line(left, base, right, base, "line thin quiet")
+    for i in range(6):
+        d.line(x(i * 0.5), base, x(i * 0.5), base + 5, "line thin quiet")
+        d.text(x(i * 0.5), base + 22, f"{num(i * 0.5)}", "small quiet middle")
+    d.text((left + right) / 2, base + 42, "seconds", "small quiet middle")
+    # How many paws carry the cat, and for how much of the time.
+    counts = {}
+    for i in range(2000):
+        t = i / 2000
+        n = sum(1 for _, down, stands in cat if (t - down) % 1 < stands)
+        counts[n] = counts.get(n, 0) + 1
+    FACTS["footfalls: per cent of the time on so many paws"] = {n: round(c / 20) for n, c in sorted(counts.items())}
+    return d
+
+
 def town_axes(d, top, bottom, left, right, most, ticks, unit):
     """1 to 64 copies, each step twice as many; upwards from 0 to `most`. Returns where a pair of numbers lies."""
     x = lambda copies: left + (right - left) * math.log2(copies) / 6
@@ -2191,7 +2226,7 @@ DIAGRAMS = {
     "region-spread": region_spread, "eye-speeds": eye_speeds,
     "path-rays": path_rays,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
-    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
+    "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way, "footfalls": footfalls,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
     "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
