@@ -16,6 +16,7 @@ case "\$*" in
     --version) echo "$tool version 1" ;;
     *CDISpecDirs*) [ -n "\${OLD_DOCKER:-}" ] && echo '[]' || echo '["/etc/cdi","/var/run/cdi"]' ;;
     *Runtimes*) echo "{\"runc\":{}\${NVIDIA_RUNTIME:+,\"nvidia\":{\}}}" ;;
+    run*"cmake --build"*) exit \${BUILD:-0} ;;
     run*nvidia_icd*) exit \${READY:-0} ;;
     ps*) [ -n "\${LEFT_OVER:-}" ] && echo 1234 ;;
     stop*) echo "STOPPED \$*" >> "$work/stopped.log" ;;
@@ -76,8 +77,13 @@ expect "the CPU on request" "lvp_icd" "!nvidia.com" "xvfb-run" -- VKPLAY_ENGINE=
 expect "a run without a fault" "!FAULT" "!an old one" "!waiting" "!HOLDS" -- VKPLAY_ENGINE=podman $wayland "$dev" show
 expect "a run after which the driver complains" "FAULT" "Xid (PCI:0000:01:00): 109" "!an old one" \
     -- VKPLAY_ENGINE=podman STUMBLES=1 $wayland "$dev" show
+expect "nothing is drawn after a fault" "driver-fault" "!RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
+grep -q "): 109" "$host/build/driver-fault" || { echo "FAIL the note does not say which fault"; failures=$((failures + 1)); }
+rm -f "$host/build/driver-fault"
+expect "until somebody has found the cause" "RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu true
 expect "a long run is stopped at the first fault" "FAULT" -- VKPLAY_ENGINE=podman STUMBLES=1 GOES_ON=2 VKPLAY_WATCH=0.3 $wayland "$dev" show
 grep -q "stop -t 2 vkplay-on-the-card" "$work/stopped.log" 2> /dev/null || { echo "FAIL the long run went on"; failures=$((failures + 1)); }
+rm -f "$host/build/driver-fault"
 # Killed while its run is on the card; the fault after that belongs to somebody else.
 : > "$work/stopped.log"
 env PATH="$work/bin:$PATH" HOME="$work" VKPLAY_HOST_ROOT="$host" XDG_RUNTIME_DIR="$work/run" VKPLAY_ENGINE=podman VKPLAY_WATCH=0.3 TURN=killed WAYLAND_DISPLAY=wayland-0 \
@@ -111,6 +117,14 @@ expect "no Vulkan driver inside" "nvidia_icd" "!show.sh" -- VKPLAY_ENGINE=podman
 
 expect "not built" "dev.sh build" "!show.sh" -- VKPLAY_ENGINE=podman READY=11 $wayland "$dev" show
 expect "check before the first build" "not built yet" "no Vulkan device" "!--list-gpus" -- VKPLAY_ENGINE=podman READY=11 $wayland "$dev" check
+
+expect "a build that fails" "!RUN" -- VKPLAY_ENGINE=podman BUILD=1 "$dev" build debug
+expect "nothing is drawn with half of it" "dev.sh build debug" "!RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" run debug
+expect "not by another command either" "linux-debug failed" "!RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" gpu build/linux-debug/some_test
+expect "the other build is whole" "RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" run
+expect "tests do not begin after it" "!ctest" -- VKPLAY_ENGINE=podman BUILD=1 DISPLAY=:0 "$dev" test debug -R x
+expect "until it is built" "!failed" -- VKPLAY_ENGINE=podman "$dev" build debug
+expect "then it is drawn again" "RUN" -- VKPLAY_ENGINE=podman $wayland "$dev" run debug
 
 computer no_toolkit; nvidia_driver; mkdir -p "$host/usr/bin" && printf '#!/bin/sh\n' > "$host/usr/bin/nvidia-ctk" && chmod +x "$host/usr/bin/nvidia-ctk"
 expect "toolkit there, card not described" "nvidia-ctk cdi generate" "!show.sh" -- VKPLAY_ENGINE=podman $wayland "$dev" show
