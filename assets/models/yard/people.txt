@@ -1,3 +1,4 @@
+# Cats for tests: one sits, one walks about and sits down, one goes in circles, one climbs a kerb.
 cast models/cat/cat.gltf
 person sits cat
   from 0 0 0 0
@@ -10,3 +11,6 @@ person walks cat
   walks 1.0 0 0.5
 person goes cat
   round -0.8 0 1.6  -0.8 0 -1.0  -1.6 0 -1.8  -2.6 0 -1.8  -3.4 0 -1.0  -3.4 0 1.6  -2.6 0 2.4  -1.6 0 2.4
+person climbs cat
+  begins 3
+  round 0.6 0 1.5  1.40 0 1.5  1.60 0.112 1.5  2.6 0.112 1.5  3.6 0.112 2.6  2.6 0.112 3.7  1.60 0.112 3.7  1.40 0 3.7  0.6 0 3.7  -0.4 0 2.6
