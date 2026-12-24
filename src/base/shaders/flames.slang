@@ -65,7 +65,7 @@ float pow2(float x) { return x * x; }
 float3 flame_light(float heat, float up)
 {
     const float3 color = glow_of(1450 + 750 * heat * (1 - 0.6 * up));
-    return color / color.r * (8 * heat * heat * (1.6 - up));
+    return color / color.r * (12 * heat * heat * (1.6 - up));
 }
 // book-end: flame-light
 

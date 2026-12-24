@@ -331,7 +331,7 @@ dvec3 glows(const FlameLine& f, double own, dvec3 p, double t, double strength)
     if (heat <= 0) return dvec3(0);
     const double kelvin = 1450 + 750 * heat * (1 - 0.6 * up);
     const auto planck = [&](double wave) { return std::pow(wave / 610e-9, -5) / (std::exp(0.014388 / (wave * kelvin)) - 1); };
-    return dvec3(1, planck(550e-9) / planck(610e-9), planck(465e-9) / planck(610e-9)) * (8 * heat * heat * (1.6 - up));
+    return dvec3(1, planck(550e-9) / planck(610e-9), planck(465e-9) / planck(610e-9)) * (12 * heat * heat * (1.6 - up));
 }
 
 struct Line {

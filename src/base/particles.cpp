@@ -28,7 +28,7 @@ constexpr VkShaderStageFlags kStages = VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_S
 constexpr uint32_t kContactSparks = 110;
 constexpr uint32_t kFlameLampPieces = 12;       // around each fire, two triangles each
 // What that band must send out to give as much light as the flames, for each metre that the fire is wide (test_particles adds them up).
-constexpr double kRingLight = 10.2, kHeapLight = 2.87;
+constexpr double kRingLight = 15.3, kHeapLight = 4.3;
 
 std::string_view next_word(std::string_view& rest)
 {
@@ -141,7 +141,7 @@ ParticleLines particles_of_model(const std::filesystem::path& model)
 // puffs twice a second (1.5 / sqrt(width in metres), Cetegen and Ahmed 1993), its single tongues faster and weaker.
 float fire_level(double clock)
 {
-    return static_cast<float>(1 + 0.20 * wander(clock * 1.1, 1) + 0.16 * wander(clock * 3.7, 2) + 0.07 * wander(clock * 9.0, 3));
+    return static_cast<float>(1 + 0.22 * wander(clock * 1.1, 1) + 0.20 * wander(clock * 3.7, 2) + 0.09 * wander(clock * 9.0, 3));
 }
 // book-end: fire-level
 

@@ -17,8 +17,9 @@ public struct Hit {
     public bool front;
 };
 
-public Hit trace_closest(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction, float t_min, float t_max)
+public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction, float t_min, float t_max, out bool gave_up)
 {
+    gave_up = false;
     Hit hit;
     hit.found = false;
     hit.instance = 0;

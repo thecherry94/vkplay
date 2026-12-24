@@ -152,7 +152,8 @@ void spark_step(RaytracingAccelerationStructure world, SceneRef scene, SparkSour
     const float metres = length(way);
     if (metres > 1e-6 && mistake != kNoBounce) {
         // Something there? Then it jumps off, with a third of its speed.
-        const Hit hit = trace_closest(world, scene, s.place, way / metres, 0, metres + 0.002);
+        bool gave_up;
+        const Hit hit = trace_closest_checked(world, scene, s.place, way / metres, 0, metres + 0.002, gave_up);
         if (hit.found) {
             const float3 n = hit_normal(scene, hit, way);
             s.place += way / metres * max(hit.t - 0.002, 0) + 0.001 * n;

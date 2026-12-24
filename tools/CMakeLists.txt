@@ -51,6 +51,10 @@ set(showcase ${CMAKE_SOURCE_DIR}/assets/models/showcase)
 file(MAKE_DIRECTORY ${TEST_OUT}/runs/showcase)
 add_test(NAME showcase_scene COMMAND check_showcase ${showcase}/showcase.gltf ${showcase}/poses.txt WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
 set_tests_properties(showcase_scene PROPERTIES TIMEOUT 300)
+# The leaves that fall in it, and leaves that would fall through walls.
+add_test(NAME showcase_leaves COMMAND check_showcase ${showcase}/showcase_leaves.gltf --leaves WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+add_test(NAME showcase_leaves_catches_aside COMMAND check_showcase ${showcase}/showcase_leaves.gltf --leaves --catch aside WORKING_DIRECTORY ${TEST_OUT}/runs/showcase)
+set_tests_properties(showcase_leaves showcase_leaves_catches_aside PROPERTIES TIMEOUT 300)
 # The check itself, on a scene damaged on purpose. In release builds only:
 # unoptimised, each run takes about a minute.
 if(CMAKE_BUILD_TYPE STREQUAL "Release")

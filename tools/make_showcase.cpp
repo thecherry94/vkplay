@@ -906,6 +906,91 @@ void plants()
     g_file.object("vine stem", {{"bark", finish(tube(curve(stem, 4), [](float t) { return 0.021f - 0.010f * t; }, 9, false, 0.5f))}});
 }
 
+// ---- Leaves that fall ----------------------------------------------------------
+
+// The same court in showcase_leaves.gltf, where now and then a leaf comes loose from the vine, swings to the ground
+// like a pendulum that slides down the air, and lies there for a while. Then it hangs in the vine again.
+// book-begin: falling-leaf
+struct Fall {
+    vec3 from, to;                  // in the vine, and where it lies
+    float swing, turns, start, about;   // metres to each side, swings per second, where in its swing it starts, which way they go
+    float lasts;                    // seconds
+};
+// Where it is `t` seconds after it came loose.
+vec3 fallen(const Fall& f, float t)
+{
+    const float s = std::clamp(t / f.lasts, 0.0f, 1.0f), wide = f.swing * glm::smoothstep(0.0f, 0.25f, s) * (1 - glm::smoothstep(0.90f, 1.0f, s));
+    const float angle = 2 * kPi * f.turns * t + f.start;
+    const float down = glm::mix(s * s * 3.0f, s, glm::smoothstep(0.0f, 0.3f, s));         // it takes a moment until the air carries it
+    // Lowest and fastest in the middle of a swing, where it glides.
+    const float dips = 0.35f * wide * (std::cos(2 * angle) - 1) * (1 - s);
+    return glm::mix(f.from, f.to, vec3(s, down, s)) + vec3(std::sin(f.about) * wide * std::sin(angle), dips, std::cos(f.about) * wide * std::sin(angle));
+}
+glm::quat turned(const Fall& f, float t)
+{
+    const float s = std::clamp(t / f.lasts, 0.0f, 1.0f), lies = glm::smoothstep(0.93f, 1.0f, s), hangs = 1 - glm::smoothstep(0.0f, 0.12f, s);
+    // At the ends of a swing it stands steep, with its edge towards the way back.
+    const float tilt = glm::mix(glm::mix(1.0f * std::sin(2 * kPi * f.turns * t + f.start), 1.35f, hangs), 0.06f, lies);
+    const vec3 axis(std::cos(f.about), 0, -std::sin(f.about));
+    return glm::angleAxis(-tilt, axis) * glm::angleAxis(f.start * 3 + 0.9f * std::min(t, f.lasts), vec3(0, 1, 0));
+}
+// book-end: falling-leaf
+
+void falling_leaves()
+{
+    g_file.next_file("_leaves");
+    Rng dice(501);
+    constexpr float kLoop = 48, kLies = 26, kEvery = 1.0f / 8;
+    constexpr int kLeaves = 15;
+    // From the edges of the opening, where the vine hangs, to free places on the floor and on the water.
+    const std::pair<vec3, vec3> ways[kLeaves] = {
+        {{1.75f, 4.35f, -0.60f}, {1.35f, 0.012f, -0.35f}}, {{3.80f, 4.20f, 0.70f}, {3.05f, 0.012f, 1.25f}}, {{-1.20f, 4.40f, -0.60f}, {-0.75f, 0.012f, -0.45f}},
+        {{2.60f, 4.10f, -0.58f}, {1.50f, kWater + 0.012f, 1.20f}}, {{3.80f, 4.35f, 0.10f}, {3.35f, 0.012f, -0.25f}}, {{3.10f, 4.30f, -0.60f}, {2.75f, 0.012f, 0.55f}},
+        {{-1.80f, 4.25f, -0.60f}, {-1.10f, 0.012f, -0.45f}}, {{3.78f, 4.30f, 1.40f}, {2.70f, 0.012f, 1.70f}}, {{2.20f, 4.35f, -0.60f}, {0.55f, 0.012f, 0.05f}},
+        {{3.78f, 4.15f, 1.55f}, {3.45f, 0.012f, 2.35f}}, {{1.50f, 4.20f, -0.60f}, {0.35f, kWater + 0.012f, 1.55f}}, {{3.40f, 4.25f, 3.40f}, {2.90f, 0.012f, 3.35f}},
+        {{-1.05f, 4.35f, -0.60f}, {-0.25f, 0.012f, -0.05f}}, {{3.80f, 4.40f, -0.30f}, {3.10f, 0.012f, 0.20f}}, {{1.40f, 4.20f, -0.60f}, {0.80f, 0.012f, -0.50f}},
+    };
+    for (int i = 0; i < kLeaves; ++i) {
+        const float size = dice.in(0.085f, 0.115f);
+        const int mesh = g_file.mesh("fallen leaf", {{"leaf", moved(leaf(size, size, 0.55f, 0.16f, {0.5f, 0}, {1.0f, 0.5f}, 2, 3), at(0, 0.10f * size, -0.45f * size))}});
+        const Fall f = {ways[i].first, ways[i].second, dice.in(0.16f, 0.30f), dice.in(0.42f, 0.62f), dice.in(0, 2 * kPi), dice.in(0, 2 * kPi), dice.in(4.6f, 6.2f)};
+        const float loose = kLoop * (static_cast<float>(i) + dice.in(0, 0.7f)) / kLeaves;      // on the film's clock
+        const float phase0 = std::fmod(kLoop - loose, kLoop);                                   // how long that was ago when the film starts
+        // Seconds since it came loose, from phase0 on, once around. A jump back into the vine is two keys right after each other.
+        std::vector<std::pair<float, float>> keys;                                              // time in the film, and that
+        const auto key = [&](float phase, bool after_jump = false) {
+            const float time = std::fmod(phase - phase0 + kLoop, kLoop);
+            keys.push_back({time + (after_jump ? 0.002f : 0.0f), after_jump ? -1.0f : phase});
+        };
+        for (int k = 0; static_cast<float>(k) * kEvery <= f.lasts + kEvery; ++k) key(static_cast<float>(k) * kEvery);
+        key(f.lasts + kLies);
+        key(f.lasts + kLies, true);
+        const float first = phase0 >= f.lasts + kLies ? -1.0f : phase0;
+        keys.push_back({0.0f, first});
+        keys.push_back({kLoop, first});
+        std::sort(keys.begin(), keys.end());
+        keys.erase(std::unique(keys.begin(), keys.end(), [](auto a, auto b) { return b.first - a.first < 0.001f; }), keys.end());
+        if (keys.back().first < kLoop) keys.back().first = kLoop;
+
+        const auto place = [&](float phase) { return phase < 0 ? f.from : fallen(f, phase); };
+        const auto rotation = [&](float phase) { return turned(f, std::max(phase, 0.0f)); };
+        const int node = g_file.node_that_moves("falling leaf", mesh, at(f.from.x, f.from.y, f.from.z) * glm::mat4_cast(rotation(0)));
+        std::vector<float> times;
+        Turning turning{node, {}, {}};
+        Shifting shifting{node, {}, {}};
+        for (const auto& [time, phase] : keys) {
+            constexpr float step = 0.01f;
+            const bool flies = phase > 0 && phase < f.lasts;
+            times.push_back(time);
+            turning.values.push_back(rotation(phase));
+            turning.slopes.push_back(flies ? (rotation(phase + step) - rotation(phase - step)) / (2 * step) : glm::quat(0, 0, 0, 0));
+            shifting.values.push_back(place(phase));
+            shifting.slopes.push_back(flies ? (place(phase + step) - place(phase - step)) / (2 * step) : vec3(0));
+        }
+        g_file.animation(std::format("leaf {}", i + 1), times, {turning}, {shifting});
+    }
+}
+
 void all_materials()
 {
     const auto add = [](const Material& m) { g_file.material(m); };
@@ -1012,6 +1097,7 @@ int main(int argc, char** argv)
     ewer();
     bucket_and_bench();
     plants();
+    falling_leaves();
     std::printf("%zu triangles stored, %zu shown; %d materials, %d meshes, %d objects, %d pictures; %.2f MB of geometry\n", g_file.triangles_stored,
                 g_file.triangles_shown, g_file.material_count, g_file.mesh_count, g_file.node_count, g_file.image_count, static_cast<double>(g_file.bins[0].size()) / 1e6);
     return g_file.write(dir, "showcase", "make_showcase") ? 0 : 1;

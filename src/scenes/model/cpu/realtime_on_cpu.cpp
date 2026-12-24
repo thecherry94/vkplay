@@ -62,6 +62,7 @@
 #include "base/tests/moving_shadows_on_cpu.h"
 #include "base/tests/picture_error.h"
 #include "base/tests/pane_drops_on_cpu.h"
+#include "base/tests/particles_on_cpu.h"
 #include "base/tests/rain_on_cpu.h"
 #include "base/tests/rings_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
@@ -110,6 +111,9 @@ struct Settings {
     FogSettings fog;
     SteamSettings steam;
     std::vector<Plume> plumes;
+    bool burns = false;
+    ParticleLines particles;
+    ParticleSettings fire;
     float rain = 0, wet = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
     bool streaks = true, splashes = true, drips = true, pane_drops = true;
@@ -123,7 +127,7 @@ struct Settings {
 class Renderer {
 public:
     Renderer(Scene& scene, const LightListData& lights, const LightRegionsRef* regions, const EnvironmentData& environment, VkExtent2D extent, const PathLight& light, uint32_t mistake)
-        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), shadows_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), rain_(rain_map_build(scene.data, mistake), &cpu_scene_)
+        : extent_(extent), light_(light), gbuffer_(extent), denoiser_(extent), shadows_(extent), objects_(scene), fog_(extent, &cpu_scene_), steam_(&cpu_scene_), particles_(&cpu_scene_), rain_(rain_map_build(scene.data, mistake), &cpu_scene_)
     {
         scene_ = {
             .vertices = address(scene.vertices.words),
@@ -188,10 +192,11 @@ public:
             shadows_.draw({.gbuffer = &gbuffer_, .lost = &lost_light, .whole = &whole_light, .way = &shadow_way, .pane = &pane, .diffuse = r.diffuse, .specular = r.specular,
                            .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0, .panes = panes_}}, hdr, s.shadows);
         }
+        const glm::mat4 view_proj = camera_projection(pose.fov_y, static_cast<float>(extent_.width) / static_cast<float>(extent_.height)) * camera_view(pose);
+        if (s.burns) particles_.draw(s.particles, s.fire, gbuffer_, hdr, s.paths.mirrors ? &mirror_place : nullptr, scene_, view_, view_proj, clock);
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
         if (s.pane_drops) {
-            const glm::mat4 view_proj = camera_projection(pose.fov_y, static_cast<float>(extent_.width) / static_cast<float>(extent_.height)) * camera_view(pose);
             cpu_pane_drops_draw(rained_panes_, gbuffer_, hdr, view_, view_proj, objects_.moving.instances, falls);
         }
         falls.parts = (s.streaks ? kStreaks : 0) | (s.splashes ? kSplashes : 0) | (s.drips && !drips_.empty() ? kDrips : 0);
@@ -423,6 +428,7 @@ private:
     CpuScene cpu_scene_ = {};   // draw() renews it; the fog keeps its address
     CpuFog fog_;
     CpuSteam steam_;
+    CpuParticles particles_;
     CpuRain rain_;
     std::vector<RainedPane> rained_panes_;
     std::vector<Drip> drips_;
@@ -574,7 +580,7 @@ int main(int argc, char** argv)
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
-                {"steam", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -629,7 +635,23 @@ int main(int argc, char** argv)
         if (!night) return environment_build_sky(out);
         return environment_build_night({.clouds = set["clouds"], .city = set["city"], .city_azimuth = set["city_azimuth"], .stars = set["stars"]}, out);
     };
-    if (!load(argv[1], scene, set["animation"]) || !surroundings(environment)) return 1;
+    const bool burns = set["particles"] != 0;
+    const ParticleLines particles = burns ? particles_of_model(argv[1]) : ParticleLines();
+    if (!load(argv[1], scene, set["animation"], flame_lamps(particles, -1)) || !surroundings(environment)) return 1;
+    std::vector<Flicker> flickers = flickers_of(particles, scene.data);
+    // As flame_lamps_record and flicker_record, for a lamp that is one colour all over as well.
+    const auto burn = [&](double clock) {
+        const float glow = set["glow"];
+        const std::vector<LightTriangle> flames = flame_lamps(particles, clock);
+        for (size_t i = 0; i < flames.size(); ++i) scene.lights.lights[i].light = flames[i].light * (set["flames"] == 0 ? 0.0f : glow >= 0 ? glow : 1.0f);
+        for (const Flicker& f : flickers) {
+            const glm::vec3 light = f.emissive * (glow >= 0 ? glow : glow_level(particles, f.follows, clock));
+            for (int k = 0; k < 3; ++k) scene.materials[f.material].emissive[k] = light[k];
+            for (LightTriangle& l : scene.lights.lights) {
+                if (l.instance != kNoLight && scene.data.primitives[scene.data.instances[l.instance].primitive].material == f.material) l.flags |= kLightVaries;
+            }
+        }
+    };
 
     const auto count = [&](const char* name) { return static_cast<uint32_t>(std::max(set[name], 0.0f)); };
     const float azimuth = glm::radians(set["sun_azimuth"]), elevation = glm::radians(set["sun_elevation"]);
@@ -649,6 +671,9 @@ int main(int argc, char** argv)
                 .passes = count("fog_passes"), .mistake = count("break")},
         .steam = {.amount = set["steam"]},
         .plumes = plumes_of_model(argv[1]),
+        .burns = burns,
+        .particles = particles,
+        .fire = {.flames = set["flames"] != 0, .sparks = set["sparks"] != 0, .mistake = count("break")},
         .rain = set["rain"],
         .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
         .rings = count("rings"),
@@ -702,6 +727,7 @@ int main(int argc, char** argv)
         // Once for both renderers: a second time, nothing would have moved.
         const double clock = set["time"] >= 0 ? set["time"] : set["from"] + frame / 60.0 * std::max(set["animate"], 0.0f);
         move(scene, clock, since_cut == 0, count("break"));
+        if (burns) burn(clock);
         if (many && (frame + 1 == frames || frame + 16 == frames)) {
             many->draw(pose, before, since_cut, clock, many_settings);
             if (frame + 16 == frames) late = {LateLight::means(light_of(*many, many_settings), extent), many->depth().pixels};

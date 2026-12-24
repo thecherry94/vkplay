@@ -1,4 +1,5 @@
 // Checks the showcase scene (tools/make_showcase.cpp) without a GPU:
+//   check_showcase <showcase_leaves.gltf> --leaves [--catch aside]     the leaves that fall in it
 //   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]
 // It loads without a warning; sizes and materials are sensible; the building
 // is closed except for its two openings; nothing is inside out; no two
@@ -235,10 +236,69 @@ bool damage(ModelData& m, const std::string& what)
     return true;
 }
 
+// Leaves that fall: never more than five at a time, in no hurry, through nothing solid; and
+// where one lies there is something below it.
+void check_leaves(ModelData& model)
+{
+    const auto still = static_cast<uint32_t>(model.instances.size()) - model.moving_instances;
+    const RayScene solid = ray_scene_build(model, 0, still);
+    const auto place = [&](uint32_t i) {
+        const Primitive& p = model.primitives[model.instances[still + i].primitive];
+        return vec3(model.instances[still + i].world * glm::vec4((p.min + p.max) * 0.5f, 1));
+    };
+    constexpr float kStep = 1.0f / 60;
+    std::vector<vec3> before(model.moving_instances);
+    std::vector<int> through(model.moving_instances), astray(model.moving_instances);
+    size_t most = 0, flying = 0, steps = 0, jumps = 0;
+    for (float time = 0; time < 96; time += kStep, ++steps) {
+        pose_model(model, time);
+        size_t now = 0;
+        for (uint32_t i = 0; i < model.moving_instances; ++i) {
+            const vec3 at = place(i), way = at - before[i];
+            const float metres = glm::length(way);
+            before[i] = at;
+            if (time == 0) continue;
+            if (metres > 1) {           // back into the vine
+                ++jumps;
+                continue;
+            }
+            if (metres > 3.0f * kStep) problem("leaf {} moves at {:.1f} m/s after {:.2f} s", i, metres / kStep, time);
+            if (metres > 1e-4f) {
+                ++now;
+                // Between the other leaves of the vine it may do as it likes.
+                if (at.y < 4.0f && ray_is_blocked(solid, at - way, way / metres, 0, metres) && ++through[i] == 1) {
+                    problem("leaf {} falls through something at {:.2f} {:.2f} {:.2f}", i, at.x, at.y, at.z);
+                }
+            } else if (at.y < 4.0f && !ray_is_blocked(solid, at + vec3(0, 0.03f, 0), {0, -1, 0}, 0, 0.09f) && ++astray[i] == 1) {
+                problem("leaf {} lies on nothing at {:.2f} {:.2f} {:.2f}", i, at.x, at.y, at.z);
+            }
+        }
+        most = std::max(most, now);
+        flying += now;
+    }
+    if (model.moving_instances == 0) problem("no leaf falls");
+    if (most > 5) problem("{} leaves are in the air at the same time", most);
+    if (jumps < 2 * model.moving_instances || jumps > 2 * model.moving_instances + 2) problem("{} leaves come back in two rounds of {}", jumps, model.moving_instances);
+    log_info("{} leaves, {:.1f} in the air on average, {} at most", model.moving_instances, static_cast<double>(flying) / static_cast<double>(steps), most);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
+    if (argc >= 3 && std::string(argv[2]) == "--leaves") {
+        const bool aside = argc == 5 && std::string(argv[4]) == "aside";
+        ModelData model;
+        if (!load_quietly(argv[1], aside ? "leaves_check_aside.log" : "leaves_check.log", model)) return 1;
+        for (const AnimationClip& clip : model.animation.clips) {       // all of it 2.5 m further to the right
+            for (const AnimationChannel& c : clip.channels) {
+                for (uint32_t k = 0; aside && c.target == KeyTarget::Translation && k < c.key_count; ++k) model.animation.values[c.first_value + 3 * k + 1].x += 2.5f;
+            }
+        }
+        check_leaves(model);
+        log_info("{} problems", problems());
+        return (problems() > 0) != aside;
+    }
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
         log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]");

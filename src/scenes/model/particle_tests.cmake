@@ -1,0 +1,65 @@
+# Fire and sparks in the renderer. Included from CMakeLists.txt after rain_tests.cmake.
+# particles_on_cpu tests every spark and what one sees in the flames without a GPU.
+# Here: does the GPU draw the same, and is it connected correctly?
+#
+# A model brings them in a file beside it, so each gets a folder. The room has a fire
+# before its boxes, sparks that jump off them, a fire behind the back wall that nobody may see,
+# and a panel that flickers with the fire. The pond is a level mirror with a fire above it.
+set(fire_room ${CMAKE_CURRENT_BINARY_DIR}/fire_room)
+set(fire_pond ${CMAKE_CURRENT_BINARY_DIR}/fire_pond)
+foreach(file path_scene.gltf path_scene.bin)
+    configure_file(${CMAKE_SOURCE_DIR}/assets/models/${file} ${fire_room}/${file} COPYONLY)
+endforeach()
+configure_file(${REFERENCE_MODELS}/mirror.gltf ${fire_pond}/mirror.gltf COPYONLY)
+file(GENERATE OUTPUT ${fire_room}/particles.txt CONTENT "flames 0 0.05 -1.0  0.3 0.08 0.6 0.05\nflames -0.9 0.3 -4.6  0.2 0.2 1.5 0   # behind the back wall\nsparks -0.5 0.3 -1.2  0.3 60 1.5\nsparks 1 0.5 -4.5  0.2 60 2   # there as well\nglow fire glowing panel\n")
+file(GENERATE OUTPUT ${fire_pond}/particles.txt CONTENT "flames 0.1 0.3 -0.2  0 0.25 0.5 0\nsparks 0.2 0.5 -0.1  0.3 80 1\nwater 0\n")
+
+# The same moment on the CPU and on the GPU. Without all of it (dark), with the fire of another moment (423),
+# or seen through walls (424, 425) it must be another picture; and in the pond without the mirror image,
+# or with one that is everywhere (426).
+set(fire_view --size 320x192 --frames 6 --set particles=1 --set time=3.3)
+set(fire_model_room ${fire_room}/path_scene.gltf)
+set(fire_pose_room ${realtime_room_pose})
+set(fire_light_room --set sun_strength=0 --set sky=0.2)
+set(fire_wrong_room dark break_423 break_424 break_425 unlit)
+set(fire_model_pond ${fire_pond}/mirror.gltf)
+set(fire_pose_pond 0,1.2,1.6,0,-30)
+set(fire_light_pond --set sun_strength=0)
+set(fire_wrong_pond dark break_426 break_427)
+foreach(place room pond)
+    foreach(way fire ${fire_wrong_${place}})
+        set(settings ${fire_view} ${fire_light_${place}})
+        if(way STREQUAL "dark")
+            list(APPEND settings --set particles=0)
+        elseif(way STREQUAL "unlit")            # the flames are there, but the panel stays as it is
+            list(APPEND settings --set glow=1)
+        elseif(way MATCHES "break_([0-9]+)")
+            list(APPEND settings --set break=${CMAKE_MATCH_1})
+        endif()
+        add_test(NAME fire_cpu_${place}_${way} COMMAND realtime_on_cpu ${fire_model_${place}} ${fire_pose_${place}} ${settings} --out ${TEST_OUT}/fire_cpu_${place}_${way}.pfm)
+        set_tests_properties(fire_cpu_${place}_${way} PROPERTIES PROCESSORS 8 TIMEOUT 400 FIXTURES_SETUP fire_cpu_${place})
+    endforeach()
+    foreach(way ${fire_wrong_${place}})
+        add_test(NAME fire_cpu_${place}_is_not_${way} COMMAND compare_light ${TEST_OUT}/fire_cpu_${place}_${way}.pfm ${TEST_OUT}/fire_cpu_${place}_fire.pfm --at-most 1 --mean-within 0.01)
+        set_tests_properties(fire_cpu_${place}_is_not_${way} PROPERTIES FIXTURES_REQUIRED fire_cpu_${place} PASS_REGULAR_EXPRESSION "light WRONG")
+    endforeach()
+    vkplay_run_test(fire_gpu_${place} CODE 0 ARGS --model ${fire_model_${place}} --camera ${fire_pose_${place}} --validate --set renderer=2 ${fire_view}
+        ${fire_light_${place}} --screenshot ${TEST_OUT}/fire_gpu_${place}.pfm)
+    set_tests_properties(fire_gpu_${place} PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_${place})
+    add_test(NAME fire_gpu_${place}_as_on_cpu COMMAND compare_light ${TEST_OUT}/fire_gpu_${place}.pfm ${TEST_OUT}/fire_cpu_${place}_fire.pfm --at-most 1.5 --mean-within 0.01)
+    set_tests_properties(fire_gpu_${place}_as_on_cpu PROPERTIES FIXTURES_REQUIRED "fire_gpu_${place};fire_cpu_${place}")
+endforeach()
+
+# A clock that has run to a moment shows what a held one shows there. Switched on and off again, all of
+# it leaves no trace. And with every frame sent late, nothing two frames share is overwritten.
+set(fire_scene --model ${fire_room}/path_scene.gltf --validate --size 641x359 --camera ${realtime_room_pose})
+vkplay_run_test(fire_gpu_never CODE 0 ARGS ${fire_scene} --frames 8 --screenshot ${TEST_OUT}/fire_gpu_never.png)
+vkplay_run_test(fire_gpu_was_on CODE 0 ARGS ${fire_scene} --frames 8 --set particles=1@2 --set particles=0@6 --screenshot ${TEST_OUT}/fire_gpu_was_on.png)
+add_test(NAME fire_gpu_leaves_no_trace COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fire_gpu_was_on.png ${TEST_OUT}/fire_gpu_never.png)
+vkplay_run_test(fire_gpu_ran CODE 0 ARGS ${fire_scene} --frames 73 --set particles=1 --screenshot ${TEST_OUT}/fire_gpu_ran.png)
+vkplay_run_test(fire_gpu_held CODE 0 ARGS ${fire_scene} --frames 2 --set particles=1 --set time=1.2 --screenshot ${TEST_OUT}/fire_gpu_held.png)
+add_test(NAME fire_gpu_ran_as_held COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fire_gpu_ran.png ${TEST_OUT}/fire_gpu_held.png)
+vkplay_run_test(fire_gpu_late CODE 0 ARGS ${fire_scene} --frames 73 --set particles=1 --late --screenshot ${TEST_OUT}/fire_gpu_late.png)
+add_test(NAME fire_gpu_late_as_ran COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fire_gpu_late.png ${TEST_OUT}/fire_gpu_ran.png)
+set_tests_properties(fire_gpu_never fire_gpu_was_on fire_gpu_ran fire_gpu_held fire_gpu_late PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_moments)
+set_tests_properties(fire_gpu_leaves_no_trace fire_gpu_ran_as_held fire_gpu_late_as_ran PROPERTIES FIXTURES_REQUIRED fire_gpu_moments)
