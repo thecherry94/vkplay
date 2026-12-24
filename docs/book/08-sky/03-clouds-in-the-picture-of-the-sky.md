@@ -103,7 +103,7 @@ Each was repaired by itself and looked at by itself, beside photographs.
 
     test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 960
 
-One can put a number on it. The outline of a cloud gets longer the closer one looks, and how fast is called its fractal dimension. In photographs taken from above it is 1.35 (Lovejoy, 1982), for a pebble it is 1. Our first clouds had 1.03, now they have 1.17. So real ones are still twice as ragged as ours.
+One can put a number on it. The outline of a cloud gets longer the closer one looks, and how fast is called its fractal dimension. In pictures taken from satellites it is 1.35 (Lovejoy, 1982), for small clouds others found 1.27, and for a pebble it is 1. Our first clouds had 1.03, now they have 1.17. So real ones are still more ragged than ours.
 
 **Bad weather in blue.** The first closed cover was blue. The formula for wandering light had been taken over with weights that looked right by day, on single clouds. Thick clouds showed what it could not do. Only the comparison with light by chance said that no weights would have
 helped.
