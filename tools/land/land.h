@@ -1,0 +1,86 @@
+// What the parts of the scene generator "open land" share.
+//
+// Seen from above, x to the east and z to the south, in metres. A path comes up a slope through a meadow, passes a lime
+// tree that stands by itself, and goes on to the edge where the land falls away to a valley. On the other side hills, one behind the
+// other. How high the ground is, water has decided (relief.cpp); near the path it is ours (ground.cpp).
+//
+// A plant is made of parts that are stored once: shoots with their leaves, tufts of grass. A tree is its wood and a list of
+// places for shoots; a piece of meadow is a list of places for tufts and flowers. Rays want each of them in one piece (docs/superpowers/research/plants.md),
+// so the lists are worked out to triangles before the file is written.
+#pragma once
+
+#include "../mesh_builder.h"
+#include "../model_file.h"
+
+#include <glm/gtc/constants.hpp>
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace land {
+
+using glm::mat4, glm::vec2, glm::vec3;
+inline constexpr float kPi = 3.14159265f;
+
+ModelFile& file();
+
+// ---- Shapes of plants (shapes.cpp) ---------------------------------------------------
+
+mat4 frame(vec3 at, vec3 forward, vec3 up, float size = 1);      // +X becomes `forward`, +Y as near to `up` as it can be
+vec3 anywhere_on_ball(Rng& rng);
+// A flat strip along a curve, as wide as `width(t)` says and across `side(t)`. Seen from both sides; its texture runs from v = 0 at the root to 1 and from u0 to u1 across.
+MeshData ribbon(const std::vector<vec3>& path, const std::vector<vec3>& sides, const std::vector<float>& widths, float u0, float u1);
+void triangle(MeshData& m, vec3 a, vec3 b, vec3 c, vec2 ta, vec2 tb, vec2 tc);
+void flat_normals(MeshData& m);         // each vertex gets the mean of its triangles
+
+// ---- Trees (trees.cpp) -----------------------------------------------------------------
+
+struct TreeKind {
+    const char *name, *bark, *leaves;   // materials
+    float height, crown_from, radius;   // metres; the crown's lower edge, and how far it reaches
+    float widest;                       // where it is widest, 0 at its lower edge to 1 at the top
+    int lobes, tips;                    // boughs that carry a cloud of leaves each, and how many ends each of them has
+    float lobe;                         // radius of such a cloud
+    float leaf;                         // length of a leaf
+    int per_shoot;                      // leaves
+    float shoot;                        // length of a shoot
+    float droop;                        // how far leaves hang, 0 to 1
+    float thick;                        // radius of the trunk
+};
+extern const TreeKind kLime;
+
+struct Shoot { mat4 at; int kind; };
+struct Tree {
+    TreeKind kind;
+    std::vector<vec3> nodes;            // of its wood; the first one is the foot
+    std::vector<int> below;             // the node each has grown from, -1 for the foot
+    std::vector<float> radius;
+    std::vector<Shoot> shoots;
+};
+inline constexpr int kShoots = 12;      // different ones for each kind of tree
+Tree grow(const TreeKind& kind, uint64_t seed);
+
+// How finely a tree is drawn. `share` of its leaves are kept and the others' area given to them, so that a crown stays as dense as it is
+// (Cook and others, "Stochastic Simplification of Aggregate Detail", 2007).
+struct Detail {
+    int leaf_triangles = 6;             // 6 or 2
+    float share = 1;
+    float thinnest = 0;                 // wood thinner than this is left out, radius in metres
+    int most_sides = 12;
+};
+MeshData wood(const Tree& tree, const Detail& detail);
+MeshData foliage(const Tree& tree, const Detail& detail);
+MeshData shoot_mesh(const TreeKind& kind, int number, const Detail& detail, uint64_t seed);
+
+// ---- Meadow (meadow.cpp) ----------------------------------------------------------------
+
+// A square of meadow around the origin, `size` metres wide. Tufts stand up to its edge and lean over it, so squares side by side leave no gap.
+enum class Sward { Tall, Flowers, Short, Count };
+void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density = 1, int blade_pieces = 4);
+
+// ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
+
+bool write_trial(const std::string& form, const std::filesystem::path& dir);
+
+}   // namespace land

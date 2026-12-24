@@ -1,0 +1,118 @@
+// Before anything was decided: the same plants in different forms, so that the card can say what each costs.
+//
+//   leaves <form>    25 lime trees of the same shape, 11 metres apart, as
+//       six      leaves of six triangles, each tree in one piece
+//       two      leaves of two triangles, as large
+//       card     a picture with holes for each shoot, two triangles
+//       boughs   as six, but each bough is an object of its own, as if it moved by itself
+//       few      a quarter of the leaves, each twice as large on both sides... of area, two triangles
+//   meadow <form>    60 by 60 metres of tall grass, 11 kinds of squares, as
+//       1 2 4 8  squares of that many metres
+//       thin     squares of 2 m; a third of the blades, wider
+//       one      squares of 2 m, blades of two pieces
+#include "land.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <map>
+
+namespace land {
+
+bool write_card(const std::filesystem::path& out, const MeshData& shoot, vec2 low, vec2 high);
+
+namespace {
+
+// The boughs of a tree: what hangs on the first wood thinner than `thin`. 0: the trunk and the thick wood.
+std::vector<int> bough_of(const Tree& t, float thin, int& count)
+{
+    std::vector<int> bough(t.nodes.size(), 0);
+    count = 1;
+    for (size_t n = 1; n < t.nodes.size(); ++n) {
+        const int above = bough[static_cast<size_t>(t.below[n])];
+        bough[n] = above > 0 ? above : t.radius[n] < thin ? count++ : 0;
+    }
+    return bough;
+}
+
+}   // namespace
+
+bool write_trial(const std::string& form, const std::filesystem::path& dir)
+{
+    ModelFile& f = file();
+    const bool grass = form.starts_with("meadow ");
+    f.object("ground", {{"soil", finish(sheet(16, 16, [](float u, float v) { return vec3(200 * u - 100, 0, 100 - 200 * v); }, [](float u, float v) { return vec2(u, v) * 100.0f; }))}});
+    Rng rng(11);
+    if (grass) {
+        const std::string what = form.substr(7);
+        const float size = what == "1" ? 1.0f : what == "4" ? 4.0f : what == "8" ? 8.0f : 2.0f, wide = 60;
+        std::vector<int> squares;
+        const int kinds = size < 4 ? 11 : 5;
+        for (int i = 0; i < kinds; ++i) {
+            std::vector<Part> parts;
+            sward(parts, i % 3 == 2 ? Sward::Flowers : Sward::Tall, size, 100 + static_cast<uint64_t>(i), what == "thin" ? 0.33f : 1, what == "one" ? 2 : 4);
+            squares.push_back(f.mesh("square", parts));
+        }
+        for (float z = size / 2; z < wide; z += size) {
+            for (float x = size / 2; x < wide; x += size) {
+                f.node("meadow", squares[rng.next() % squares.size()], at(x - wide / 2, 0, z - wide / 2) * turn_y(90.0f * static_cast<float>(rng.next() % 4)));
+            }
+        }
+    } else {
+        const std::string what = form.substr(7);
+        const Tree tree = grow(kLime, 1);
+        const Detail detail = {.leaf_triangles = what == "six" || what == "boughs" ? 6 : 2, .share = what == "few" ? 0.25f : 1.0f};
+        std::printf("%zu pieces of wood, %zu shoots, %zu leaves\n", tree.nodes.size(), tree.shoots.size(), tree.shoots.size() * static_cast<size_t>(tree.kind.per_shoot));
+        std::vector<int> pieces;
+        if (what == "boughs") {
+            int count = 0;
+            const std::vector<int> bough = bough_of(tree, 0.035f, count);
+            std::vector<Tree> alone(static_cast<size_t>(count));
+            // Shoots stand at nodes; whoever stands closest says to which bough one belongs.
+            std::map<std::tuple<float, float, float>, int> at_node;
+            for (size_t n = 0; n < tree.nodes.size(); ++n) at_node[{tree.nodes[n].x, tree.nodes[n].y, tree.nodes[n].z}] = bough[n];
+            for (Tree& a : alone) a.kind = tree.kind;
+            for (const Shoot& s : tree.shoots) alone[static_cast<size_t>(at_node[{s.at[3].x, s.at[3].y, s.at[3].z}])].shoots.push_back(s);
+            for (int b = 0; b < count; ++b) {
+                std::vector<int> number(tree.nodes.size(), -1);
+                Tree& a = alone[static_cast<size_t>(b)];
+                for (size_t n = 0; n < tree.nodes.size(); ++n) {
+                    if (bough[n] != b) continue;
+                    const int below = tree.below[n];
+                    if (b > 0 && a.nodes.empty()) number[static_cast<size_t>(below)] = 0, a.nodes.push_back(tree.nodes[static_cast<size_t>(below)]), a.below.push_back(-1), a.radius.push_back(tree.radius[n]);
+                    number[n] = static_cast<int>(a.nodes.size());
+                    a.nodes.push_back(tree.nodes[n]), a.below.push_back(below < 0 ? -1 : number[static_cast<size_t>(below)]), a.radius.push_back(tree.radius[n]);
+                }
+                std::vector<Part> parts = {{"bark", wood(a, detail)}, {"lime leaves", foliage(a, detail)}};
+                std::erase_if(parts, [](const Part& p) { return p.mesh.indices.empty(); });
+                if (!parts.empty()) pieces.push_back(f.mesh("bough", parts));
+            }
+            std::printf("%d boughs\n", count);
+        } else {
+            std::vector<Part> parts = {{"bark", wood(tree, detail)}};
+            if (what == "card") {
+                const MeshData shoot = shoot_mesh(tree.kind, 3, {}, 7);
+                vec2 low(1e9f), high(-1e9f);
+                for (const Vertex& v : shoot.vertices) low = glm::min(low, vec2(v.position.x, v.position.z)), high = glm::max(high, vec2(v.position.x, v.position.z));
+                if (!write_card(dir / "textures", shoot, low, high)) return false;
+                MeshData card, all;
+                card.vertices = {{{low.x, 0, low.y}, {0, 1, 0}, {0, 0}}, {{high.x, -0.05f, low.y}, {0, 1, 0}, {1, 0}}, {{high.x, -0.05f, high.y}, {0, 1, 0}, {1, 1}}, {{low.x, 0, high.y}, {0, 1, 0}, {0, 1}}};
+                card.indices = {0, 2, 1, 0, 3, 2};
+                for (const Shoot& s : tree.shoots) append(all, moved(card, s.at));
+                f.material({.name = "shoot card", .roughness = 0.46f, .base = "land_shoot.png", .both_sides = true, .holes = true});
+                parts.push_back({"shoot card", all});
+            } else {
+                parts.push_back({"lime leaves", foliage(tree, detail)});
+            }
+            pieces.push_back(f.mesh("tree", parts));
+        }
+        for (int i = 0; i < 25; ++i) {
+            const mat4 place = at(11.0f * static_cast<float>(i % 5 - 2), 0, 11.0f * static_cast<float>(i / 5 - 2)) * turn_y(rng.in(0, 360));
+            for (int piece : pieces) f.node("tree", piece, place);
+        }
+    }
+    std::printf("%zu triangles stored, %zu shown, %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);
+    return f.write(dir, "trial", "make_land");
+}
+
+}   // namespace land
