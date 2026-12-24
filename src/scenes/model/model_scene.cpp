@@ -466,6 +466,7 @@ private:
 };
 
 constexpr uint32_t kScreenshotSamples = 64;
+constexpr int kBreakFlamesMissTheHour = 434;   // a deliberate mistake: they are shown with the exposure somebody chose, without that of the hour
 constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: begin_beside overlooks the rain
 constexpr const char* kReconstruction = "DLSS Ray Reconstruction";
 
@@ -1220,7 +1221,7 @@ void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, co
     const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
     if (burns()) {
         particle_settings_.mistake = static_cast<uint32_t>(break_);
-        particle_settings_.exposure = std::exp2(stops_now());
+        particle_settings_.exposure = std::exp2(break_ == kBreakFlamesMissTheHour ? stops_now() - given_exposure() : stops_now());
         particles_trace(*gpu_, particles_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, whole, output.view_proj, view, clock_, mirror_distance(), particle_settings_);
     }
     if (rains()) {

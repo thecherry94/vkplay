@@ -293,6 +293,7 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.5 % too little light in the room |
 | 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps of 255 off instead of 0.9 |
 | 433 | flames are shown without the film | hues down to 15 degrees: salmon |
+| 434 | flames do not know what the hour does to the exposure | at dusk another picture |
 | 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
 
@@ -334,7 +335,8 @@ how much light fell between them. We had looked at one distance only. Now a slop
 
 It was the [tone mapper](../02-real-scenes/04-hdr-and-tone-mapping.md). Ours bleaches what is too bright by adding as much green as blue. That keeps the hue of most things, but an orange three times as bright as white becomes 252, 178, 133, and that is salmon.
 Red bricks in the light of a fire do the same. We left it as it is, since everything else in our scenes is tuned to it, and chose the fire to suit it: flames are filmed as told above, their lamps are yellower at the same brightness, and the
-embers too, at a third of it. The price is that the fire lights the floor before it with a tenth instead of a fifth, and that the logs above the embers look slightly olive. Whether bright colours should keep their hue everywhere is a question of its own.
+embers too, at a third of it. The price is that the fire lights the floor before it with a tenth instead of a fifth, and that the logs above the embers look slightly olive. And if a picture is exposed much
+more, as in the court at dusk, the bricks deep in the hearth turn a little pink all the same. Whether bright colours should keep their hue everywhere is a question of its own.
 
 **Old program, new shaders.** A struct that program and shaders share had grown by 16 bytes, and the `static_assert` that guards it stopped the build, but nobody read the message: the old program ran with the new shaders, read addresses from the wrong place, and the driver reported a fault.
 Since then `scripts/dev.sh` draws nothing from a folder whose last build has failed.

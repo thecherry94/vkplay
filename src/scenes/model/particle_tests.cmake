@@ -101,3 +101,17 @@ foreach(way fine coarse break_432)
     endif()
 endforeach()
 set_tests_properties(fire_cpu_edges_break_432 PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+
+# At dusk the hour brings an exposure of its own, and flames are filmed with it (434: they are not told). The two are
+# alike in all but the flames, so if nobody told them, this picture and the wrong one would be the same, bit for bit (they are 0.5 steps of 255 apart).
+foreach(way right break_434)
+    set(settings ${fire_view} --set time_of_day=18.6)
+    if(way STREQUAL "break_434")
+        list(APPEND settings --set break=434)
+    endif()
+    vkplay_run_test(fire_gpu_dusk_${way} CODE 0 ARGS --model ${fire_model_room} --camera ${fire_pose_room} --validate --set renderer=2 ${settings}
+        --screenshot ${TEST_OUT}/fire_gpu_dusk_${way}.pfm)
+    set_tests_properties(fire_gpu_dusk_${way} PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_dusk)
+endforeach()
+add_test(NAME fire_gpu_dusk_is_not_break_434 COMMAND compare_light ${TEST_OUT}/fire_gpu_dusk_break_434.pfm ${TEST_OUT}/fire_gpu_dusk_right.pfm --at-most 0.2 --mean-within 0.002)
+set_tests_properties(fire_gpu_dusk_is_not_break_434 PROPERTIES FIXTURES_REQUIRED fire_gpu_dusk PASS_REGULAR_EXPRESSION "light WRONG")

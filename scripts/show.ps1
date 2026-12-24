@@ -6,10 +6,11 @@
 #   scripts/show.ps1 flight          the camera walks through the rainy lane by itself
 #   scripts/show.ps1 still           the lane without wind and without anybody
 #   scripts/show.ps1 court           the dyer's court by day, with a fire and falling leaves
+#   scripts/show.ps1 court-dusk      the same after sunset: the fire is its light
 # Hold the right mouse button to look, W A S D to move: that ends the flight,
 # F2 starts it again. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -19,7 +20,7 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
 $options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
-if ($Scene -ne "court") {
+if ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
     $model = "$folder/night_alley_walker.gltf"
     # A real person walks there once scripts/fetch-person.cmake has fetched him.
@@ -39,8 +40,14 @@ if ($Scene -ne "court") {
     $options += if ($Scene -in "lane", "dry", "dusk") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
 } else {
     $options += @("--model", (Join-Path $root "assets/models/showcase/showcase_leaves.gltf"), "--camera", "4.2,1.65,3.75,50,-3",
-                  "--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5",
                   "--set", "bloom=0.05", "--set", "particles=1")
+    # At dusk the fire is the light of the court. The hour stands still.
+    if ($Scene -eq "court-dusk") {
+        $options += @("--set", "time_of_day=18.6", "--set", "day_speed=0", "--set", "clouds=0.35",
+                      "--set", "exposure=0.8", "--set", "auto_exposure=1", "--set", "exposure_strength=0.5")
+    } else {
+        $options += @("--set", "sun_azimuth=62", "--set", "sun_elevation=40", "--set", "sun_size=0.53", "--set", "exposure=1.5")
+    }
 }
 if ($More) { $options += $More }
 & $program @options
