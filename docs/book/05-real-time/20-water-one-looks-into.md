@@ -129,7 +129,7 @@ puts the light in the same places, and its mean is 1.0008.
 The picture with the net differs from it by 3.7 steps of 255, most of that the noise of chance, and its mean light by 0.06 %.
 
 **Real time against the reference**, 768 paths per pixel, in the court: the pool as a whole is within 2 %, its sunny ground 3 % and the
-shaded one 12 to 16 % too dark, because paths under water are shorter by one surface.
+shaded one 8 to 16 % too dark, because paths under water are shorter by one surface.
 
 | N | Mistake | Noticed by |
 |---|---|---|
