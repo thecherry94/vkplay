@@ -17,9 +17,11 @@
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
+#include "base/laps.h"
 #include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
+#include "base/model_copies.h"
 #include "base/motion.h"
 #include "base/moving.h"
 #include "base/moving_shadows.h"
@@ -138,6 +140,7 @@ public:
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_for_rays(Gpu& gpu);
+    void tell_sizes(Gpu& gpu) const;
     bool make_images(Gpu& gpu, VkExtent2D output);
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
@@ -229,6 +232,7 @@ private:
     Model model_;
     SceneAccel accel_;
     std::unique_ptr<ModelData> data_;         // until the structures are built
+    Laps loading_;                            // what took how long until then
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
@@ -313,6 +317,7 @@ private:
     float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
+    uint32_t copies_ = 1;                      // --set copies: the model so many times beside each other
     uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
@@ -413,10 +418,15 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
+    loading_ = {};
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE}, animation_)) return false;
+    loading_.lap("file");
+    if (!model_copies(*data_, copies_, static_cast<uint32_t>(break_))) return false;
+    loading_.lap("copies");
 
     plumes_ = plumes_of_model(file);
     rain_map_ = rain_map_build(data, static_cast<uint32_t>(break_));
+    loading_.lap("rain map");
     panes_ = model_has_panes(data);
     pane_shapes_ = pane_shapes(data);
 
@@ -428,10 +438,12 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         !make_surroundings(gpu)) {
         return false;
     }
+    loading_.lap("upload and sky");
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     drips_ = drips_find(data, rain_map_, static_cast<uint32_t>(break_));
     rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(break_));
+    loading_.lap("drips");
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
 
@@ -476,15 +488,43 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
+    loading_.lap("shaders");
     if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
+    loading_.lap("structures");
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
+    loading_.lap("lamps");
     if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
+    loading_.lap("triangles");
     fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
     log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
+    tell_sizes(gpu);
+    log_info("loading in ms: {}", loading_.text());
     data_.reset();
     return true;
+}
+
+// What lies in the card's memory, by kind. tools/measure/copies.py reads this line.
+void ModelScene::tell_sizes(Gpu& gpu) const
+{
+    const auto mib = [](std::initializer_list<const GpuBuffer*> buffers) {
+        VkDeviceSize bytes = 0;
+        for (const GpuBuffer* buffer : buffers) bytes += buffer->buffer ? buffer->size : 0;
+        return static_cast<double>(bytes) / (1024.0 * 1024.0);
+    };
+    double top = mib({&accel_.tlas_memory}), textures = 0;
+    for (const AccelTurn& turn : accel_.turns) top += mib({&turn.memory, &turn.scratch});
+    for (const GpuImage& image : model_.textures) {
+        VmaAllocationInfo info = {};
+        vmaGetAllocationInfo(gpu.allocator, image.allocation, &info);
+        textures += static_cast<double>(info.size) / (1024.0 * 1024.0);
+    }
+    log_info("on the card in MiB: structures {:.2f}, top level {:.2f}, triangles in one piece {:.2f}, vertices {:.2f}, indices {:.2f}, objects {:.2f}, "
+             "textures {:.2f}, lamps {:.2f}, lamp regions {:.2f}",
+             mib({&accel_.blas_memory, &accel_.micromap_memory, &accel_.bent.memory, &accel_.bent.scratch}), top, mib({&triangles_.triangles, &triangles_.first}),
+             mib({&model_.vertices, &model_.rest}), mib({&model_.indices}), mib({&model_.instances, &model_.materials}), textures,
+             mib({&lights_.lights, &lights_.table, &lights_.first}), mib({&lights_.regions, &lights_.groups, &lights_.group_of, &lights_.members, &lights_.slots}));
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -1529,6 +1569,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
+    else if (name == "copies") copies_ = static_cast<uint32_t>(whole(value, 1, 1 << 20));
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;

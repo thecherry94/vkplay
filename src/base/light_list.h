@@ -93,6 +93,8 @@ constexpr uint64_t kMaxLights = 1u << 20;
 // The corners are places in the world. Lamps that move are the last ones, and
 // moving.h brings them up to date in every frame.
 LightListData light_list_build(const ModelData& data);
+// Whether triangles of this material belong in it.
+bool light_glows(const MaterialData& material);
 
 // Says why shaders must not be given this list; empty = nothing found.
 std::string light_list_problem(const ModelData& data, const LightListData& list);

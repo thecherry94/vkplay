@@ -36,6 +36,7 @@ add_library(vkplay_base STATIC
     mesh_data.cpp
     mesh_gpu.cpp
     model.cpp
+    model_copies.cpp
     model_data.cpp
     motion.cpp
     moving.cpp
@@ -203,6 +204,10 @@ add_test(NAME drips COMMAND test_drips ${CMAKE_SOURCE_DIR}/assets/models)
 add_executable(test_light_list tests/test_light_list.cpp)
 target_link_libraries(test_light_list PRIVATE vkplay_base)
 add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
+
+add_executable(test_model_copies tests/test_model_copies.cpp)
+target_link_libraries(test_model_copies PRIVATE vkplay_base)
+add_test(NAME model_copies COMMAND test_model_copies ${CMAKE_SOURCE_DIR}/assets/models)
 set_tests_properties(light_list PROPERTIES FIXTURES_SETUP light_list)
 
 add_executable(test_path_plan tests/test_path_plan.cpp)

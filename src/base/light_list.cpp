@@ -129,13 +129,13 @@ bool plain(glm::dvec3 v)
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-bool glows(const MaterialData& m)
+}   // namespace
+
+bool light_glows(const MaterialData& m)
 {
     const glm::dvec3 e(m.emissive);
     return plain(e) && e.r >= 0 && e.g >= 0 && e.b >= 0 && glm::dot(e, kLuminance) > 0;
 }
-
-}   // namespace
 
 // book-begin: build
 LightListData light_list_build(const ModelData& data)
@@ -144,7 +144,7 @@ LightListData light_list_build(const ModelData& data)
     uint64_t count = 0;
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
-        if (glows(data.materials[p.material])) count += p.index_count / 3;
+        if (light_glows(data.materials[p.material])) count += p.index_count / 3;
     }
     if (count == 0) return list;
     if (count > kMaxLights) {
@@ -164,7 +164,7 @@ LightListData light_list_build(const ModelData& data)
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
         const MaterialData& m = data.materials[p.material];
-        list.first.push_back(number < firm && glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
+        list.first.push_back(number < firm && light_glows(m) && p.index_count >= 3 ? static_cast<uint32_t>(list.lights.size()) : kNoLight);
         if (list.first.back() == kNoLight) continue;
 
         const size_t texture = static_cast<size_t>(std::max(m.tex_emissive, 0));
