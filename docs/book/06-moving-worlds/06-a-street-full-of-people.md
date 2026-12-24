@@ -3,7 +3,7 @@
 ## Why
 
 The [town](../07-large-worlds/03-a-town-of-parts.md) had 219 houses, hundreds of lamps, fruit on the stands, and nobody who would have bought any. In
-one lane [somebody walked](04-somebody-walks.md). His walk had been worked out for this lane alone, and it took a minute and a half to make thirty seconds
+one lane [somebody walked](04-somebody-walks.md). His walk had been worked out for this lane alone, and it takes two minutes to make thirty seconds
 of it. A street needs twenty people. They come from somewhere, stop at a window, let others pass, and none of them may do it as the next one does.
 
 And a film shows them for twenty seconds, at a few metres. Nobody will look for pores. What everybody notices, without knowing why, is a foot that slides.
@@ -19,7 +19,7 @@ And a film shows them for twenty seconds, at a few metres. Nobody will look for 
 ## The idea
 
 **A cast and a script.** A theatre has actors, and a sheet of paper that says who comes in when. We do the same. The *cast* is a glTF file: fourteen people, and
-48 recorded movements for men and as many for women. The *script* is a small text file beside the scene:
+49 recorded movements for men and as many for women. The *script* is a small text file beside the scene:
 
     person hood man_hood                      # no umbrella, and in a hurry
       drenched
@@ -30,7 +30,7 @@ And a film shows them for twenty seconds, at a few metres. Nobody will look for 
       from 34.75 0.112 -76.0 150
       stands cell_phone_textmessage idle_look_around_03
 
-The scene knows nothing of either. Whoever has not fetched the library gets the same town with two cats in it.
+Whoever has not fetched the library gets the same town with two cats in it.
 
 **Everything follows from the clock.** Games usually ask in each frame: where was I, what am I doing, what comes next? We ask only: what time is it? Everybody's round is worked out
 once, when the scene is loaded, and begins again after a while. So a film is the same every time, and we can look at any second of it without playing the ones
@@ -47,8 +47,9 @@ place where a foot will stand: the *prints*. Then the body follows the way, each
 ## The details
 
 **Movements that fit.** The library was made for this. All men stand on one skeleton and all women on another, so a movement is stored once for everybody it fits. And every way of standing begins
-and ends in the same pose, to the millimetre. So do the first step, the last step and the turns, which end where the walk begins. We checked all of them, and needed no
-[blending](https://en.wikipedia.org/wiki/Slerp) between movements at all. If two do not fit, the person stays away and the log says which joint would jump, and by how much.
+and ends in the same pose. So do the first step, the last step and the turns, which end where the walk begins. For most of them that is exact. The women's turns ended up to 6 centimetres beside the walk, so
+the tool that makes the cast bends the first and the last six poses of each movement until they meet. After that nothing has to be
+[blended](https://en.wikipedia.org/wiki/Slerp) while the program runs. If two movements still do not fit, the person stays away, and the log says which joint would jump, and by how much.
 
 **When does a foot stand?** As long as any part of its sole rests: first the heel, then all of it, in the end the toes. We look at three points of each sole, thirty times a second. If one of them is near the
 ground and slower than 20 centimetres a second, the foot stands on it. In the middle of the time that all three rest, we ask where the body is along the way, and there the foot's print is.
@@ -60,7 +61,7 @@ swing the recording is laid out from the old print, at its end from the new one,
 nothing of that can be seen, because a print is a print. The same trick closes a round. If the last step ends eight centimetres beside the place where the first one began, the way is laid out again to a point eight
 centimetres to the other side, until less than a millimetre is left.
 
-**Turning towards something.** The library has turns by 60, 120 and 180 degrees. Somebody who needs 97 takes the one by 120, and turns 23 degrees less in the first two thirds of it, while the feet step about anyway.
+**Turning towards something.** The library has turns by 60, 120 and 180 degrees. Somebody who needs 97 takes the one by 120, and turns 23 degrees less during the first 70 per cent of it, while the feet step about anyway.
 
 **A leg has an end.** Close to straight, a knee is nervous: one millimetre more at the foot moves it by centimetres. So the last three hundredths of a leg are never used up. It gets a
 centimetre longer instead. It is said that people do not notice even a fifth more, if nobody points at the leg.
@@ -68,12 +69,12 @@ centimetre longer instead. It is said that people do not notice even a fifth mor
 **A kerb** is a step half way between two points of the way that have different heights. Prints keep clear of it: if the sole would hang over the edge, the step gets up to twelve centimetres longer or shorter, as ours
 do. The body is carried by the lower foot. For a cat the same kerb is half as high as its legs are long. Its front goes up first, and the back leans.
 
-**Soles.** What recorded these people saw markers on their shoes, not the soles. Even in the best of our recordings, a sole slides by 1 to 6 centimetres in a step and sinks into the ground by up to 3. How much of that would somebody
+**Soles.** Whatever recorded these people did not look at their soles. While they walk, a sole slides by up to 6 centimetres in a step and sinks into the ground by up to 3. How much of that would somebody
 see? In [an experiment](https://people.rennes.inria.fr/Ludovic.Hoyet/Documents/Articles/SCA2011.pdf), on a floor with a grid, people noticed 11 millimetres if the body was too slow for its feet, and 21 if it was too fast. So the tool that makes the cast repairs it. Of all that
 touches the ground one point always moves least: the heel, the ball, then the toes. Whatever *that* point has moved, the foot is moved back.
 
 **How few are enough?** Twenty people out of three walks look as varied as twenty with a walk each. That is what
-[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say. Copies of the same *face and jacket* are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
+[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same *face and jacket* are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
 
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
@@ -82,7 +83,7 @@ town fit into 500 seconds. So a program can follow everybody for 500 seconds and
 **Wet through.** [Rain](../05-real-time/14-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
 pixel of a jacket's picture which place on the body it covers, and paints a second picture of the same jacket, soaked. The script says who gets it: `drenched`.
 
-**The cat.** Its shape is one formula like the [umbrella mender's cat](../02-real-scenes/10-a-real-scene.md), its skeleton has 30 joints, and its walk comes from a study of 425 walking cats. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
+**The cat.** Its shape is one formula like the [umbrella mender's cat](../02-real-scenes/10-a-real-scene.md), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
@@ -137,9 +138,9 @@ And how a cat gets up, walks, and sits down:
 
 `check_people <scene>` follows everybody on the processor, for as long as one likes:
 
-- the part of each sole that rests may not slide by more than 2 cm in a step, or 4.5 for somebody who turns on that foot. In the town it is 1.5 at most;
+- the part of each sole that rests may not slide by more than 2 cm in a step, or 5 for somebody who turns on that foot. In the town it is 1.6 at most, and 4.5 in turns;
 - it stands on the ground that the *scene* has there, not where the script believes it;
-- no joint may be further than 5.5 cm from where its last two places point to. That finds every jump from one pose into another, wherever it comes from;
+- no joint may be further than 5.5 cm (a cat's: 8) from where its last two places point to. That finds every jump from one pose into another, wherever it comes from;
 - nobody walks into a wall, a lamp post or somebody else.
 
 {{code: tools/check_people.cpp#collisions}}
@@ -158,21 +159,21 @@ walks past. One per cent of the old picture shines through where it was.
 
 ## What went wrong
 
-**Legs of two metres.** The first walk back after a turn stretched its legs by 63 per cent. A print knew where the foot stands, but not which way it looks. For whoever walks on straight that makes no difference. After
+**Legs of a metre and a half.** The first walk back after a turn stretched its legs by 63 per cent. A print knew where the foot stands, but not which way it looks. For whoever walks on straight that makes no difference. After
 a turn by 180 degrees each foot was sent to the other side of the body.
 
-**Two answers to one question, again.** A foot that stands while one movement ends and the next begins was measured in both. The answers differed by up to 2 cm, because an ankle still moves a little while the sole is flat. So in the fast walk one foot
-jumped by 19 mm at every stride. Now a print is measured once, and handed on.
+**Two answers to one question, again.** A foot that stands while one movement ends and the next begins was measured in both. The answers differed by up to 2 cm, because an ankle still moves a little while the sole is flat. So a foot
+jumped by 2 cm at every stride. Now a print is measured once, and handed on.
 
 **The knee that turned round.** The turning of a thigh was calculated from the bone and the direction in which the knee points. When a cat sits, its shin lies exactly in that direction, and there the
-calculation has no answer: from one pose to the next the shin turned by 180 degrees around itself. Half way between the two, the paw was 19 cm above the cat. It lasted a sixtieth of a second. We only found it because the checker said "stands 187 mm above the ground". Now the bones turn with the plane in which the leg bends, which never lies along a bone.
+calculation has no answer: from one pose to the next the shin turned by 180 degrees around itself. Half way between the two, the paw was 19 cm above the ground. It lasted a sixtieth of a second. We only found it because the checker said "stands 187 mm above the ground". Now the bones turn with the plane in which the leg bends, which never lies along a bone.
 
 **A scar.** In the first film an umbrella's rib ran across the face of the man who held it. The library's hands hold an umbrella before the chest, and ours was too short for that. Its stick is now 21 cm longer.
 
 **An even load is not a lighter one.** Every [tree](03-skins.md) is built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
 one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back.
 
-**Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain treated him like a wall, and walls are wet only where water runs down.
+**Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.
 
 ## Further reading
 
@@ -180,5 +181,5 @@ one person per frame, always the same small load. Then it took 0.39 ms in *every
 - Martin Pražák, Ludovic Hoyet and Carol O'Sullivan, *Perceptual Evaluation of Footskate Cleanup*, 2011: how much sliding people see
 - Robin Adili and others, *Perception of Motion Variations in Large-Scale Virtual Human Crowds*, 2021
 - Rachel McDonnell and others, *Clone Attack! Perception of Crowd Variety*, 2008, and *Eye-catching Crowds: Saliency Based Selective Variation*, 2009
-- Eloy Gálvez-López, Ludovic Maes and Anick Abourachid, *The Search for Stability on Narrow Supports: an Experimental Study in Cats and Dogs*, 2011
+- Eloy Gálvez-López, Ludovic D. Maes and Anick Abourachid, *The Search for Stability on Narrow Supports: an Experimental Study in Cats and Dogs*, 2011
 - Mar Gonzalez-Franco and others, *The Rocketbox Library and the Utility of Freely Available Rigged Avatars*, 2020

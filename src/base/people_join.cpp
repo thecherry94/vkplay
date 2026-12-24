@@ -4,6 +4,7 @@
 #include "base/log.h"
 #include "base/model_data.h"
 #include "base/platform.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <map>
@@ -80,19 +81,24 @@ void add_moves(AnimationData& to, const AnimationData& from)
 
 }   // namespace
 
-// book-begin: people-join
-bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, bool rains, uint32_t mistake)
+void people_know(PeopleRead& read)
 {
-    auto people = std::make_shared<People>();
-    std::vector<uint32_t> first_node;      // of each cast, among all their joints
-    for (const ModelData& cast : casts) {
-        first_node.push_back(static_cast<uint32_t>(people->moves.nodes.size()));
-        add_moves(people->moves, cast.animation);
-    }
-    if (const std::string problem = skeletons_find(*people); !problem.empty()) {
+    read.people = std::make_shared<People>();
+    for (const ModelData& cast : read.casts) add_moves(read.people->moves, cast.animation);
+    if (const std::string problem = skeletons_find(*read.people); !problem.empty()) {
         log_warn("nobody is in the streets: {}", problem);
-        return false;
+        read.damaged = true;
     }
+}
+
+// book-begin: people-join
+bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t mistake)
+{
+    if (read.damaged || read.casts.empty()) return !read.damaged;
+    const std::vector<ModelData>& casts = read.casts;
+    const std::shared_ptr<People>& people = read.people;
+    std::vector<uint32_t> first_node = {0};      // of each cast, among all their joints
+    for (const ModelData& cast : casts) first_node.push_back(first_node.back() + static_cast<uint32_t>(cast.animation.nodes.size()));
     std::vector<Taken> taken;
     for (const ModelData& cast : casts) taken.push_back({cast, data, {}, {}});
     AnimationData& a = data.animation;
@@ -101,23 +107,37 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
     a.nodes.push_back({});
     a.names.emplace_back();
 
+    // Who has a body, and what they will do: that takes a while, and nobody has to wait for anybody else.
+    struct Coming {
+        size_t cast = 0;
+        const NodeData* body = nullptr;
+        uint32_t skeleton = 0;
+        Person person;
+        std::string problem;
+    };
+    std::vector<Coming> all(read.lines.people.size());
+    share_work(static_cast<uint32_t>(all.size()), work_threads(), [&](uint32_t n) {
+        Coming& c = all[n];
+        const PersonLine& line = read.lines.people[n];
+        for (size_t i = 0; i < casts.size() && !c.body; ++i) if ((c.body = find(casts[i], line.body)) != nullptr) c.cast = i;
+        if (!c.body || c.body->skin == kNoSkin) return;
+        const uint32_t some_joint = first_node[c.cast] + casts[c.cast].skins[c.body->skin].joints[0];
+        const std::vector<Skeleton>& s = people->skeletons;
+        while (c.skeleton < s.size() && (some_joint < s[c.skeleton].first || some_joint >= s[c.skeleton].first + s[c.skeleton].count)) ++c.skeleton;
+        c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
+    });
+
     uint32_t left_out = 0;
     size_t joints = 0;
-    for (const PersonLine& line : lines.people) {
-        size_t which = 0;
-        const NodeData* body = nullptr;
-        for (size_t i = 0; i < casts.size() && !body; ++i) if ((body = find(casts[i], line.body)) != nullptr) which = i;
+    for (size_t who = 0; who < all.size(); ++who) {
+        const PersonLine& line = read.lines.people[who];
+        auto& [which, body, skeleton, person, problem] = all[who];
         if (!body || body->skin == kNoSkin) {
             ++left_out;
             continue;
         }
         const ModelData& cast = casts[which];
         const SkinData& skin = cast.skins[body->skin];
-        uint32_t skeleton = 0;
-        const uint32_t some_joint = first_node[which] + skin.joints[0];
-        while (skeleton < people->skeletons.size() && (some_joint < people->skeletons[skeleton].first || some_joint >= people->skeletons[skeleton].first + people->skeletons[skeleton].count)) ++skeleton;
-        Person person;
-        std::string problem = person_plan(*people, line, skeleton, person, mistake);
         // The thing in the hand hangs there from a point of its own: "grip <thing>" below the hand's joint is where the cast holds it.
         const NodeData* thing = nullptr;
         if (problem.empty() && !line.carries.empty()) {
@@ -211,26 +231,26 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
         return left_out == 0;
     }
     log_info("{} people in the streets, {} joints; {} stay away", people->persons.size(), joints, left_out);
-    a.people = std::move(people);
+    a.people = people;
     model_moving_last(data);
     return true;
 }
 // book-end: people-join
 
-bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, bool rains, uint32_t mistake)
+PeopleRead people_read(const std::filesystem::path& model, const PictureSettings& pictures)
 {
+    PeopleRead read;
     const std::filesystem::path file = model.parent_path() / "people.txt";
     std::error_code error;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return true;
+    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return read;
     std::vector<uint8_t> bytes;
-    PeopleLines lines;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_people({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, lines, line)) {
+    if (!read_file(file, bytes) || !parse_people({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, read.lines, line)) {
         log_warn("nobody is in the streets: line {} of '{}' is none that base/people.h knows", line, path_text(file));
-        return false;
+        read.damaged = true;
+        return read;
     }
-    std::vector<ModelData> casts;
-    for (const std::string& name : lines.casts) {
+    for (const std::string& name : read.lines.casts) {
         // From the assets folder, which is somewhere above the model.
         std::filesystem::path found;
         for (std::filesystem::path up = std::filesystem::absolute(model, error).parent_path(); found.empty() && up.has_relative_path(); up = up.parent_path()) {
@@ -240,8 +260,16 @@ bool people_of_model(const std::filesystem::path& model, ModelData& data, const 
             log_info("'{}' has not been fetched (scripts/fetch-people.cmake); whoever is in it stays away", name);
             continue;
         }
-        if (!model_load(found, casts.emplace_back(), pictures, kEveryAnimation)) return false;
+        if (!model_load(found, read.casts.emplace_back(), pictures, kEveryAnimation)) {
+            read.damaged = true;
+            return read;
+        }
     }
-    if (casts.empty()) return true;
-    return people_join(data, casts, lines, rains, mistake);
+    if (!read.casts.empty()) people_know(read);
+    return read;
+}
+
+bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, bool rains, uint32_t mistake)
+{
+    return people_join(data, people_read(model, pictures), rains, mistake);
 }

@@ -1,0 +1,10 @@
+# Across the square at the height of somebody's eyes, 23 seconds: two errands cross, somebody waits on a bench, two eat at a stall.
+# seconds  x      y     z       yaw   pitch
+0    34.6 1.64  -9.8    3   0
+5    34.6 1.64 -12.0    2   0
+8.5  34.5 1.64 -14.2    0  -1
+11   34.2 1.63 -17.0   -8  -2
+14   34.1 1.62 -20.2  -22  -4
+17   34.7 1.62 -22.6  -58  -3
+20   36.6 1.62 -23.4  -84  -2
+23   38.0 1.62 -23.9  -62  -1

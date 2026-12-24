@@ -212,6 +212,7 @@ struct Loader {
     ModelData& out;
     const PictureSettings& settings;
     uint32_t only_animation = kAllAnimations;
+    bool cast = false;                    // kEveryAnimation: its movements never play together, one of them is chosen later
 
     LoadWarnings warnings;
     std::set<std::string, std::less<>> lacking;   // extensions used in a way we cannot show
@@ -1055,8 +1056,8 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
         }
         return k;
     };
-    const bool every = only_animation == kEveryAnimation;
-    if (every) only_animation = kAllAnimations;
+    cast = only_animation == kEveryAnimation;
+    if (cast) only_animation = kAllAnimations;
     if (only_animation != kAllAnimations && only_animation >= data->animations_count) {
         warnings.add(std::format("there is no animation {}, the file has {}; it is shown as without a choice", only_animation, data->animations_count), nullptr);
         only_animation = kAllAnimations;
@@ -1079,7 +1080,7 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
                 taken = taken || pose_of[cgltf_node_index(data, c.target_node)] != kNoNode;
             }
         }
-        if (taken && !every) {
+        if (taken && !cast) {
             warnings.add("only the first of several animations of an object is played", source.name);
             continue;
         }
@@ -1325,6 +1326,7 @@ constexpr float kTravels = 0.5f;           // metres
 constexpr uint32_t kLooks = 240;           // at so many moments
 void Loader::find_travellers()
 {
+    if (cast) return;          // whoever is taken from it travels
     float length = 0;
     for (const AnimationClip& clip : out.animation.clips) length = std::max(length, clip.length);
     struct Reach {

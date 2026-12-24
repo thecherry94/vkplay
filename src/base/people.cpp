@@ -1,5 +1,7 @@
 #include "base/people.h"
 
+#include "base/share_work.h"
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -218,8 +220,14 @@ Movement look_at(const People& people, const Skeleton& s, uint32_t clip)
     }
     std::vector<std::vector<std::array<vec3, 3>>> feet(s.legs.size());
     std::vector<std::vector<Placed>> ankles(s.legs.size());
+    // Only what the feet hang on, but for the last pose, which is compared with the first.
+    std::vector<bool> above(s.count);
+    for (const Leg& leg : s.legs) for (uint32_t j = leg.toes;; j = people.moves.nodes[s.first + j].parent - s.first) {
+        above[j] = true;
+        if (people.moves.nodes[s.first + j].parent == kNoNode) break;
+    }
     for (int i = 0; i <= looks; ++i) {
-        sample(people, clip, step * static_cast<float>(i), pose);
+        sample(people, clip, step * static_cast<float>(i), pose, i == looks ? nullptr : &above);
         if (i == 0) m.begin = hips(s, pose[0]);
         if (i == looks) m.end = hips(s, pose[0]);
         for (size_t leg = 0; leg < s.legs.size(); ++leg) {
@@ -315,8 +323,11 @@ std::string skeletons_find(People& people)
             const auto ours = [&](const AnimationChannel& ch) { return node_of[ch.pose] >= s.first && node_of[ch.pose] < s.first + s.count; };
             if (node < s.first || node >= s.first + s.count) continue;
             if (!std::all_of(clip.channels.begin(), clip.channels.end(), ours)) return std::format("the movement '{}' moves two skeletons", clip.name);
-            s.movements.emplace_back(clip.name, look_at(people, s, c));
+            s.movements.push_back({clip.name, {.clip = c}});
         }
+    }
+    for (Skeleton& s : people.skeletons) {
+        share_work(static_cast<uint32_t>(s.movements.size()), work_threads(), [&](uint32_t i) { s.movements[i].second = look_at(people, s, s.movements[i].second.clip); });
     }
     return {};
 }

@@ -154,7 +154,17 @@ void people_poses(const People& people, const std::vector<MovingNode>& nodes, do
 // Reads people.txt beside the model and puts everybody in it into `data`: like something the model's file had brought along.
 // Without that file, or without a cast, nothing changes. False: there is something, and it is damaged.
 bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, bool rains = false, uint32_t mistake = 0);
-bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, bool rains = false, uint32_t mistake = 0);
+
+// The same in two steps: the first reads, and another thread can do it while this one reads the model.
+struct PeopleRead {
+    PeopleLines lines;
+    std::vector<ModelData> casts;          // none: nobody is there
+    std::shared_ptr<People> people;        // what the casts can do; nobody does it yet
+    bool damaged = false;
+};
+PeopleRead people_read(const std::filesystem::path& model, const PictureSettings& pictures);
+void people_know(PeopleRead& read);        // `people`, from `casts`
+bool people_join(ModelData& data, const PeopleRead& read, bool rains = false, uint32_t mistake = 0);
 
 // Deliberate mistakes (--set break=N).
 constexpr uint32_t kBreakNoPrints = 480;       // feet go with the body, wherever the recording has them

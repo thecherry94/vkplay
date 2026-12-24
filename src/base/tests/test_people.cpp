@@ -199,13 +199,19 @@ struct Yard {
 };
 static ModelData g_yard;
 static std::vector<ModelData> g_cast;
+static PeopleRead with_cast(const PeopleLines& lines)
+{
+    PeopleRead read{.lines = lines, .casts = g_cast};
+    people_know(read);
+    return read;
+}
 static Yard yard_with(const std::string& text, uint32_t mistake = 0, bool rains = false)
 {
     Yard y{g_yard};
     PeopleLines lines;
     uint32_t line = 0;
     CHECK(parse_people(text, lines, line));
-    y.ok = people_join(y.model, g_cast, lines, rains, mistake) && y.model.animation.people;
+    y.ok = people_join(y.model, with_cast(lines), rains, mistake) && y.model.animation.people;
     return y;
 }
 static const char* const kCats = R"(person sits cat
@@ -364,7 +370,7 @@ static void test_joining()
     PeopleLines lines;
     uint32_t line = 0;
     CHECK(parse_people("person nobody dog\n stands sit_still\n", lines, line));
-    people_join(same, g_cast, lines);
+    people_join(same, with_cast(lines));
     CHECK(same.nodes.size() == nodes && same.moving_instances == 0 && !same.animation.people && same.animation.nodes.empty());
 }
 

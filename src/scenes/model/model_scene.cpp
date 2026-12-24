@@ -547,8 +547,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     const PictureSettings pictures = {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
                                       .impatient = impatient_.value_or(init.interactive)};
+    std::future<PeopleRead> others;
+    if (people_) others = std::async(std::launch::async, people_read, file, pictures);
     if (!model_load(file, *data_, pictures, animation_)) return false;
-    if (people_) people_of_model(file, *data_, pictures, rain_amount_ > 0.0f, static_cast<uint32_t>(break_));    // damaged: it has said so, and nobody is there
+    if (people_) people_join(*data_, others.get(), rain_amount_ > 0.0f, static_cast<uint32_t>(break_));    // damaged: it has said so, and nobody is there
     loading_.lap("file");
     if (!model_copies(*data_, copies_, static_cast<uint32_t>(break_))) return false;
     loading_.lap("copies");
