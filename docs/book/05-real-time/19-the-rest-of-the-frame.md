@@ -121,6 +121,9 @@ Only mirrors send a ray:
 The timestamps are written when everything before them is done. Without a barrier between two passes such a time says no longer how long a pass
 takes, but how much *longer* it all takes because of it. So the light in the steam seems to have become slower, and what runs beside it seems to cost next to nothing. Only their sum means something.
 
+The other ways to show the lane gain as well, although only Ray Reconstruction has guides: with our own denoiser and upscaler 6.58 ms become 6.11, with our denoiser and
+DLSS 7.33 become 6.83, and without any paths (`renderer=0`) 2.35 become 1.99.
+
 **Step by step**, each with all before it, from versions that took turns every eight frames within one run. The camera stands in the lane:
 
 | Step | quality 1 | quality 3 |
