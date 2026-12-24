@@ -128,7 +128,7 @@ an empty particle system. After it solid glass (behind the mirrors' guides) and 
 ## 3. A large world (step 7)
 **Begun on 2026-12-24** (book, 7.1): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden
 things cost most (26 % of the frame at 64), and larger lamp regions hardly show. **Loading is done** (7.2: first picture of 64 lanes after 1.1 s instead of 7.0, of one after 0.6 instead of 1.4, the very first start 5.5 instead of 27). Next, in this order: lamp tables that grow with the copies
-(71 MiB), a scene with *different* houses and far views, then levels of detail and textures on demand. Measure on the laptop where drawing and rays cross (`kMostTrianglesDrawn`).
+(71 MiB), a scene with *different* houses and far views (**done** on 2026-12-24, 7.3: `show town`, 219 houses, 7.5 million placed triangles, 5.8 to 6.2 ms at quality 3), then levels of detail and textures on demand. Measure on the laptop where drawing and rays cross (`kMostTrianglesDrawn`).
 
 Not by hiding what is hidden: the raster half is 2 to 4 % of our frame. Memory and rays come first. In the order of the note's table, 7.1 to 7.8: a dense test scene
 that measures all others; **one triangle table per mesh**; levels of detail that raster and rays share (after Timberdoodle, Apache 2.0); textures on demand (after
