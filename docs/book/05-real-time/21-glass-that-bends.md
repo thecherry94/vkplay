@@ -114,6 +114,11 @@ right: the stone *was* in the glass. The kerb is uneven by some millimetres, and
 air between them, and nothing is thrown back. All seven glasses stood in the stone, by 0.5 to 5.5 mm. With things that are not clear nobody would ever have seen it. Now each stands where the stone
 is most level, on its highest place, and `check_showcase` looks below every glass (`showcase_check_catches_sunk`).
 
+**One field in the middle.** The plan of the acceleration structures got a new field, "this part is clear", in the middle of a struct that was filled by position. So all values behind it moved up by one: "clear" got
+whether a thing has two sides, "two sides" got whether the part's number is not 0, and the number was 0 for all. The compiler said nothing, because each of these can be turned into the next. No picture
+showed it, in the court or in the lane, not in a single bit: the rays that light things ask the material for its sides, and those of the eye look a second time when they meet a back. Two small tests that
+only read the plan found it (`accel_plan`, `fast_rays`). Now the fields are filled by name.
+
 **Two suns.** The reference pictures had the sun's shadow with a hard edge, the renderer's a soft one. One path tracer had learned that the sun has a
 size when it is met by chance, and still aimed at its middle. Both are the same sun now.
 
