@@ -10,7 +10,7 @@ flickers. Nobody has to look at them to notice that they are not there.
 
     vkplay --model assets/models/showcase/showcase.gltf --camera 0.5,1.2,-0.45,19,-11
         --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.4
-        --set bloom=0.05 --set renderer=2 --set upscaler=3 --set quality=1
+        --set bloom=0.05 --set renderer=2 --set upscaler=3 --set quality=3
         --set particles=1 --set time=2 --set time=-1@1 --frames 118 --size 1920x1080 (here the middle of it)
 
 ## The idea
