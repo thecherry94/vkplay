@@ -81,6 +81,9 @@ This is the *balance heuristic* of Eric Veach, and it holds however badly one of
 *The groups.* The regions do not name lamps but groups of them, and there was one group for every 1024 glowing triangles. A string of bulbs, two signs and a shop were one group then. Whoever wanted the bulb beside him got
 the shop. Now a scene with many lamps has a group for every 256, and twice as many regions. And the fog asks the regions only in such a scene. One street has so few lamps that it finds the right ones anyway: with regions the lane cost 0.03 ms more, for a picture that nobody could tell from the one before. So it draws as before.
 
+*Puffs.* Something was still left, right beside the bulbs. Fog that is a hand's breadth away from a bulb glows fifty times as bright as fog at five metres. A line of sight that passes so close would have to ask for exactly this bulb. But a region is six metres wide and only knows who is in the neighbourhood, and there hang bright signs. So the bulb is
+seldom drawn, and then its light comes in a puff: beside it, or before the leaves of the tree, a glow appears and fades within half a second. For a scene that asks the regions the blur of the fog now takes [one step more](#checking-it), its widest one, which reads eight pixels away in the fog's small picture. That costs 0.01 ms from 960×540, 0.02 from 1280×720.
+
 {{figure: figures/07-roofs.png}}
 
 (The figures: `vkplay --model assets/models/town/town.gltf` with the poses `gate` and `roofs` of `assets/models/town/poses.txt`, and with what `scripts/show.sh town` sets.)
@@ -168,6 +171,19 @@ In the picture, a camera that stands still, no rain: by how many of 255 steps do
 | the fog draws from places that see the fog | 0.46 |
 | and more groups | 0.37 |
 | no lamps in the fog at all | 0.30 |
+
+And while one flies over the square, in the rain: how much of the puffs does an eye see? `eye.py` compares with a film in which each pixel of the fog looks at 32 times as many lamps. One second of the flight each, after 13 and after 17 seconds. The number 1 is just visible, in a laboratory;
+Philipp's limit lies between 11.5 and 15.8.
+
+| the fog over the square | seen |
+|---|---|
+| as before | 11.9, 14.4 |
+| it remembers 64 frames instead of 32 | 11.6, 14.0 |
+| it looks at 16 lamps instead of 8 | 12.5, 11.9 |
+| it believes nothing that is 16 times as bright as the mean so far | 11.5, 13.9, and 7 % of the light in the picture is missing |
+| **its blur takes a fourth step** | 9.2, 9.9 |
+
+`town_gpu_mist_is_calm` holds that for ten frames of the lamps' light alone: 3.7 steps of 255 off instead of 4.9 (mistake 553).
 
 ## What went wrong
 
