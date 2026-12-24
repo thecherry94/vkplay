@@ -1,6 +1,7 @@
 // Writes the scene "open land": a meadow in June, a lime tree, a valley and hills. Its plan is in land.h.
 //   make_land <dir> [pictures]         <dir>/land.gltf and land.bin; pictures: also those in <dir>/textures
 //   make_land map <dir>                map.png, the land from above
+//   make_land tree <kind> <dir>        lime, oak, birch, spruce or bush, as it is seen from four distances, beside each other
 //   make_land trial "<form>" <dir>     a trial (trial.cpp): the same plants in one of several forms
 #include "land.h"
 
@@ -10,9 +11,9 @@
 int main(int argc, char** argv)
 {
     if (argc == 3 && std::string(argv[1]) == "map") return land::write_map(argv[2]) ? 0 : 1;
-    const bool trial = argc == 4 && std::string(argv[1]) == "trial", pictures = argc == 3 && std::string(argv[2]) == "pictures";
+    const bool one_tree = argc == 4 && std::string(argv[1]) == "tree", trial = argc == 4 && (one_tree || std::string(argv[1]) == "trial"), pictures = argc == 3 && std::string(argv[2]) == "pictures";
     if (!trial && argc != 2 && !pictures) {
-        std::printf("usage: make_land <dir> [pictures]\n       make_land map <dir>\n       make_land trial \"leaves six|two|card|boughs|few\"|\"meadow 1|2|4|8|thin|one\" <dir>\n");
+        std::printf("usage: make_land <dir> [pictures]\n       make_land map <dir>\n       make_land tree lime|oak|birch|spruce|bush <dir>\n       make_land trial \"leaves six|two|card|boughs|few\"|\"meadow 1|2|4|8|thin|one\" <dir>\n");
         return 2;
     }
     const std::filesystem::path dir = argv[trial ? 3 : 1];
@@ -22,8 +23,9 @@ int main(int argc, char** argv)
         std::printf("cannot use the folder %s\n", dir.string().c_str());
         return 1;
     }
-    if (trial || pictures) if (!land::write_pictures(dir / "textures")) return 1;
-    land::materials();
+    if (trial || pictures) if (!land::write_pictures(dir / "textures", !one_tree)) return 1;
+    land::materials(one_tree);
+    if (one_tree) return land::write_tree(argv[2], dir) ? 0 : 1;
     if (trial) return land::write_trial(argv[2], dir) ? 0 : 1;
     land::grounds();
     land::rocks();

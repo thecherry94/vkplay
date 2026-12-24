@@ -36,21 +36,27 @@ void flat_normals(MeshData& m);         // each vertex gets the mean of its tria
 
 // ---- Trees (trees.cpp) -----------------------------------------------------------------
 
+enum class Habit { Broad, Weeping, Conifer, Bush };
 struct TreeKind {
-    const char *name, *bark, *leaves;   // materials
+    const char *name, *bark;            // a material
+    Habit habit;
     float height, crown_from, radius;   // metres; the crown's lower edge, and how far it reaches
     float widest;                       // where it is widest, 0 at its lower edge to 1 at the top
     int lobes, tips;                    // boughs that carry a cloud of leaves each, and how many ends each of them has
     float lobe;                         // radius of such a cloud
     float leaf;                         // length of a leaf
+    int outline;                        // of a leaf, a number of kOutlines in trees.cpp
     int per_shoot;                      // leaves
     float shoot;                        // length of a shoot
     float droop;                        // how far leaves hang, 0 to 1
+    int shade;                          // tufts of large leaves inside each cloud: they make it dark there, and the sky stays outside
     float thick;                        // radius of the trunk
+    int picture, tones, far_picture;    // the first of its leaves in the picture of all leaves, how many there are from sunny to shady, and that for afar
 };
-extern const TreeKind kLime;
+extern const TreeKind kLime, kOak, kBirch, kSpruce, kBush;
 
-struct Shoot { mat4 at; int kind; };
+// A shoot stands in the sun, in half light or in the shade.
+struct Shoot { mat4 at; int shape, light; };
 struct Tree {
     TreeKind kind;
     std::vector<vec3> nodes;            // of its wood; the first one is the foot
@@ -58,21 +64,28 @@ struct Tree {
     std::vector<float> radius;
     std::vector<Shoot> shoots;
 };
-inline constexpr int kShoots = 12;      // different ones for each kind of tree
+inline constexpr int kShapes = 16;      // different shoots of each kind; the last four are those tufts
 Tree grow(const TreeKind& kind, uint64_t seed);
 
 // How finely a tree is drawn. `share` of its leaves are kept and the others' area given to them, so that a crown stays as dense as it is
 // (Cook and others, "Stochastic Simplification of Aggregate Detail", 2007).
 struct Detail {
-    int leaf_triangles = 6;             // 6 or 2
+    bool folded = true;                 // leaves have their outline; otherwise they are two triangles
     float share = 1;
     float thinnest = 0;                 // wood thinner than this is left out, radius in metres
     int most_sides = 12;
-    int picture = -1;                   // all leaves have this colour (of 8), or any of the first four
+    bool from_afar = false;             // all leaves have one colour, that of the whole crown
 };
+extern const Detail kDetails[4];        // from the track, from the next field, from the other side of the valley, from the hills
+std::vector<Part> tree_parts(const Tree& tree, const Detail& detail);
 MeshData wood(const Tree& tree, const Detail& detail);
 MeshData foliage(const Tree& tree, const Detail& detail);
-MeshData shoot_mesh(const TreeKind& kind, int number, const Detail& detail, uint64_t seed);
+MeshData shoot_mesh(const TreeKind& kind, int shape, int light, const Detail& detail, uint64_t seed);
+
+// What a crown looks like in numbers: square metres of leaves above one of ground, and how much sky one sees through its middle from the side, 0 to 1.
+struct CrownNumbers { size_t leaves; float leaf_area_index, sky; };
+CrownNumbers crown_numbers(const Tree& tree, const Detail& detail);
+bool write_tree(const std::string& name, const std::filesystem::path& dir);     // one of each detail in a row, to be looked at
 
 // ---- Meadow (meadow.cpp) ----------------------------------------------------------------
 
@@ -100,8 +113,8 @@ void meadow();
 void trees();
 void rocks();
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track
-void materials();
-bool write_pictures(const std::filesystem::path& out);
+void materials(bool of_a_tree = false);
+bool write_pictures(const std::filesystem::path& out, bool all = true);
 
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 

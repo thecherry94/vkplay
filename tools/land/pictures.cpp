@@ -10,34 +10,42 @@ namespace land {
 
 namespace {
 
+// All leaves in one picture, 8 by 4. First those of a lime from sunny to shady, then an oak's, in the third row a birch's and a bush's; the last row has whole crowns
+// seen from afar, two of limes, then oak, birch, bush, spruce, and the twigs of a spruce close by.
+constexpr vec3 kGreens[32] = {
+    {0.112f, 0.240f, 0.026f}, {0.090f, 0.215f, 0.025f}, {0.078f, 0.200f, 0.024f}, {0.070f, 0.185f, 0.024f}, {0.062f, 0.172f, 0.022f}, {0.056f, 0.155f, 0.022f}, {0.047f, 0.135f, 0.021f}, {0.040f, 0.118f, 0.020f},
+    {0.120f, 0.205f, 0.030f}, {0.100f, 0.185f, 0.028f}, {0.085f, 0.170f, 0.027f}, {0.076f, 0.155f, 0.026f}, {0.068f, 0.142f, 0.025f}, {0.060f, 0.130f, 0.024f}, {0.050f, 0.112f, 0.022f}, {0.043f, 0.098f, 0.020f},
+    {0.125f, 0.235f, 0.035f}, {0.100f, 0.205f, 0.032f}, {0.082f, 0.180f, 0.030f}, {0.066f, 0.150f, 0.027f}, {0.095f, 0.200f, 0.030f}, {0.076f, 0.170f, 0.027f}, {0.062f, 0.145f, 0.025f}, {0.048f, 0.115f, 0.022f},
+    {0.074f, 0.175f, 0.030f}, {0.092f, 0.190f, 0.032f}, {0.078f, 0.145f, 0.030f}, {0.105f, 0.195f, 0.042f}, {0.070f, 0.150f, 0.030f}, {0.036f, 0.078f, 0.028f}, {0.048f, 0.100f, 0.030f}, {0.032f, 0.070f, 0.024f}};
+
 // From the stalk (x = 0) to the tip (1), y from -0.5 to 0.5.
-vec3 lime_leaf(int picture, float x, float y)
+vec3 leaf_color(int picture, float x, float y)
 {
-    static constexpr vec3 greens[] = {{0.066f, 0.190f, 0.022f}, {0.080f, 0.215f, 0.026f}, {0.055f, 0.165f, 0.020f}, {0.098f, 0.225f, 0.024f},
-                                      {0.075f, 0.170f, 0.032f}, {0.115f, 0.205f, 0.040f}, {0.050f, 0.120f, 0.032f}, {0.145f, 0.205f, 0.048f}};      // of whole trees far away
     const vec2 at(x * 9 + 31.0f * static_cast<float>(picture), y * 9);
-    vec3 c = greens[picture] * (1 + 0.22f * noise3(vec3(at * 0.7f, 1)) + 0.10f * noise3(vec3(at * 3.0f, 2)));
+    vec3 c = kGreens[picture] * (1 + 0.22f * noise3(vec3(at * 0.7f, 1)) + 0.10f * noise3(vec3(at * 3.0f, 2)));
+    if (picture >= 24) return c;
     // Veins: one along the middle, the others leave it at an angle and bend towards the tip.
     const float side = std::abs(y), along = x - 0.75f * side - 0.35f * side * side, apart = 0.115f;
     const float off = std::abs(along / apart - std::round(along / apart)) * apart, fine = std::abs(noise3(vec3(at * 5.0f, 3)));
     const float vein = std::max(ramp(0.012f, 0.004f, side), 0.75f * ramp(0.007f, 0.002f, off) * ramp(0.5f, 0.3f, side));
-    c = glm::mix(c, vec3(0.135f, 0.270f, 0.050f), 0.75f * vein + 0.12f * ramp(0.10f, 0.0f, fine));
+    c = glm::mix(c, 1.6f * kGreens[picture] + vec3(0.02f), 0.75f * vein + 0.12f * ramp(0.10f, 0.0f, fine));
     const float spot = noise3(vec3(at * 1.7f, 4 + static_cast<float>(picture)));                  // no leaf stays without a spot
     return glm::mix(c, vec3(0.16f, 0.10f, 0.03f), ramp(0.62f, 0.72f, spot));
 }
 
 constexpr vec3 kGreenWood(0.10f, 0.12f, 0.045f);
+vec3 leaves_at(vec2 uv)
+{
+    uv *= vec2(8, 4);
+    const int column = std::min(static_cast<int>(uv.x), 7), row = std::min(static_cast<int>(uv.y), 3);
+    const float x = (uv.x - static_cast<float>(column) - 0.04f) / 0.92f, y = (uv.y - static_cast<float>(row) - 0.5f) / 0.94f;
+    return x < 0.02f && std::abs(y) > 0.40f ? kGreenWood : leaf_color(row * 8 + column, x, y);       // the corners are for stems
+}
 
 void leaves(const char* name)
 {
-    constexpr int kSize = 1024;
-    save_color(name, 2 * kSize, kSize, [](int px, int py) {
-        const float u = (static_cast<float>(px) + 0.5f) / kSize * 2, v = (static_cast<float>(py) + 0.5f) / kSize * 2;
-        const int column = static_cast<int>(u), row = static_cast<int>(v);
-        const float x = (u - static_cast<float>(column) - 0.04f) / 0.92f, y = (v - static_cast<float>(row) - 0.5f) / 0.94f;
-        if (x < 0.02f && std::abs(y) > 0.40f) return kGreenWood;        // for stems
-        return lime_leaf(row * 4 + column, x, y);
-    }, 95);
+    constexpr int kWide = 2048, kHigh = 1024;
+    save_color(name, kWide, kHigh, [](int px, int py) { return leaves_at((vec2(px, py) + 0.5f) / vec2(kWide, kHigh)); }, 95);
 }
 
 // Upper half: 32 blades from root to tip, side by side. Lower half: 16 colours from dark to light, in the order of Swatch in meadow.cpp.
@@ -196,34 +204,53 @@ void covers()
     }
 }
 
+// White paper with black marks across it, and black where it has burst; everything runs around the trunk.
+void birch_bark()
+{
+    constexpr int kSize = 1024;
+    save_color("land_birch.jpg", kSize, kSize, [](int px, int py) {
+        const float u = (static_cast<float>(px) + 0.5f) / kSize, v = (static_cast<float>(py) + 0.5f) / kSize;
+        vec3 c = glm::mix(vec3(0.50f, 0.47f, 0.42f), vec3(0.66f, 0.65f, 0.61f), 0.5f + fbm2({u * 5, v * 30}, 5, 30, 4, 111));
+        const float marks = noise2({u * 14, v * 90}, 14, 90, 112) + 0.25f * noise2({u * 30, v * 120}, 30, 120, 113);
+        c = glm::mix(c, vec3(0.085f, 0.075f, 0.065f), 0.85f * ramp(0.44f, 0.56f, marks));
+        const float burst = noise2({u * 3, v * 5}, 3, 5, 114) + 0.5f * noise2({u * 9, v * 11}, 9, 11, 115) + 0.25f * noise2({u * 28, v * 30}, 28, 30, 116);
+        return glm::mix(c, vec3(0.040f, 0.034f, 0.030f), ramp(0.40f, 0.50f, burst));
+    });
+}
+
 }   // namespace
 
-void materials()
+void materials(bool of_a_tree)
 {
     ModelFile& f = file();
     f.porosity["bark"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
-                       {.name = "lime leaves", .roughness = 0.46f, .base = "land_lime.jpg", .both_sides = true},
-                       {.name = "far leaves", .roughness = 0.85f, .base = "land_lime.jpg", .both_sides = true},
-                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true},
+                       {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
+                       {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true},
+                       {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true},
                        {.name = "soil", .base = "land_soil.jpg"},
+                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.png"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.png"},
                        {.name = "near cover", .base = "land_near.jpg"},
                        {.name = "far cover", .base = "land_far.jpg"}}) {
         m.sheltered = true;
+        if (of_a_tree && std::string(m.name) == "meadow") break;            // what follows has pictures that a single tree is not given
         f.material(m);
     }
 }
 
-bool write_pictures(const std::filesystem::path& out)
+// Those that a single tree needs come first; `all`: the others as well.
+bool write_pictures(const std::filesystem::path& out, bool all)
 {
     paint_into(out);
-    leaves("land_lime.jpg");
-    meadow_colours("land_meadow.png");
+    leaves("land_leaves.jpg");
     bark();
+    birch_bark();
     soil();
+    if (!all) return paint_ok();
+    meadow_colours("land_meadow.png");
     track_ground();
     rock_faces();
     covers();
@@ -259,9 +286,7 @@ bool write_card(const std::filesystem::path& out, const MeshData& shoot, vec2 lo
                 const size_t pixel = static_cast<size_t>(y) * kSize + static_cast<size_t>(x);
                 if (high_up < top[pixel]) continue;
                 top[pixel] = high_up;
-                const vec2 uv = vec2(4, 2) * mix([](const Vertex& v) { return v.uv; });
-                const int column = std::min(static_cast<int>(uv.x), 3), row = std::min(static_cast<int>(uv.y), 1);
-                const vec3 color = uv.x < 0.02f ? kGreenWood : lime_leaf(row * 4 + column, (uv.x - static_cast<float>(column) - 0.04f) / 0.92f, (uv.y - static_cast<float>(row) - 0.5f) / 0.94f);
+                const vec3 color = leaves_at(mix([](const Vertex& v) { return v.uv; }));
                 for (int k = 0; k < 3; ++k) rgba[4 * pixel + static_cast<size_t>(k)] = byte(to_srgb(color[k]));
                 rgba[4 * pixel + 3] = 255;
             }

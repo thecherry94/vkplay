@@ -74,7 +74,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
     } else {
         const std::string what = form.substr(7);
         const Tree tree = grow(kLime, 1);
-        const Detail detail = {.leaf_triangles = what == "six" || what == "boughs" || what == "bends" ? 6 : 2, .share = what == "few" ? 0.25f : 1.0f};
+        const Detail detail = {.folded = what == "six" || what == "boughs" || what == "bends", .share = what == "few" ? 0.25f : 1.0f};
         std::printf("%zu pieces of wood, %zu shoots, %zu leaves\n", tree.nodes.size(), tree.shoots.size(), tree.shoots.size() * static_cast<size_t>(tree.kind.per_shoot));
         std::vector<int> pieces;
         std::vector<BentPart> bent;             // of the tree in the middle
@@ -100,7 +100,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
                     number[n] = static_cast<int>(a.nodes.size());
                     a.nodes.push_back(tree.nodes[n]), a.below.push_back(below < 0 ? -1 : number[static_cast<size_t>(below)]), a.radius.push_back(tree.radius[n]);
                 }
-                std::vector<Part> parts = {{"bark", wood(a, detail)}, {"lime leaves", foliage(a, detail)}};
+                std::vector<Part> parts = {{"bark", wood(a, detail)}, {"leaves", foliage(a, detail)}};
                 std::erase_if(parts, [](const Part& p) { return p.mesh.indices.empty(); });
                 if (what == "boughs" && !parts.empty()) pieces.push_back(f.mesh("bough", parts));
                 if (what == "boughs") continue;
@@ -116,7 +116,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
         if (what != "boughs") {
             std::vector<Part> parts = {{"bark", wood(tree, detail)}};
             if (what == "card") {
-                const MeshData shoot = shoot_mesh(tree.kind, 3, {}, 7);
+                const MeshData shoot = shoot_mesh(tree.kind, 3, 0, {}, 7);
                 vec2 low(1e9f), high(-1e9f);
                 for (const Vertex& v : shoot.vertices) low = glm::min(low, vec2(v.position.x, v.position.z)), high = glm::max(high, vec2(v.position.x, v.position.z));
                 if (!write_card(dir / "textures", shoot, low, high)) return false;
@@ -127,7 +127,7 @@ bool write_trial(const std::string& whole_form, const std::filesystem::path& dir
                 f.material({.name = "shoot card", .roughness = 0.46f, .base = "land_shoot.png", .both_sides = true, .holes = true, .sheltered = true});
                 parts.push_back({"shoot card", all});
             } else {
-                parts.push_back({"lime leaves", foliage(tree, detail)});
+                parts.push_back({"leaves", foliage(tree, detail)});
             }
             pieces.push_back(f.mesh("tree", parts));
         }
