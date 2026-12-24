@@ -164,7 +164,7 @@ than the chapter on [lamps](06-choosing-lamps.md): small ones were still found b
 flat angle, where nothing is seen but how much they return. The mean is 0.01 % off. In one frame
 sixteen looks scatter by up to 3 %, most where the water is rough.
 
-`realtime_cpu_pool` keeps it that way: error 6.7 in a view of the pool, 8.7
+`realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](20-water-one-looks-into.md) by now, and 21.1
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
 
