@@ -27,6 +27,7 @@ and one in units of what an eye can just see (eye.py):
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -41,9 +42,12 @@ from follow import follow, forward
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "films"
 MODELS = ROOT / "assets/models"
+# The court's sun is that of `show court`; its numbers stand there and nowhere else.
+COURT_SUN = re.findall(r"sun_(?:azimuth|elevation|size)=[\d.]+", (ROOT / "scripts/show.sh").read_text())
+assert len(COURT_SUN) == 3, "scripts/show.sh has no sun for the court, or more than one"
 # Name: model, further options, settings.
 SCENES = {
-    "court": (MODELS / "showcase/showcase.gltf", [], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]),
+    "court": (MODELS / "showcase/showcase.gltf", [], COURT_SUN),
     "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
 }
 SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
