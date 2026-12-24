@@ -44,6 +44,10 @@ void pipelines(Gpu& gpu)
     CHECK(compute_pipeline_create(gpu, "bloom.spv", "cs_bloom_up", bloom.layout, good));
     CHECK(!again->finish() && !none && good);
     vkDestroyPipeline(gpu.device, good, nullptr);
+    // A variant that cannot be made is no failure: there is a plain one to take instead.
+    again.emplace(gpu);
+    CHECK(compute_pipeline_create(gpu, "no-such-shader.spv", "cs_main", bloom.layout, none, 7));
+    CHECK(again->finish() && !none);
 
     // Whoever gives up early may destroy what the pipelines are made from right after the batch.
     again.emplace(gpu);

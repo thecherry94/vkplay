@@ -77,6 +77,35 @@ court, against paths of up to twelve surfaces:
 We take three. The missing light is a real error, not noise, and the
 reference shows it only if it is told to stop there as well.
 
+**Between walls of metal three are not enough.** A mean hides where an error sits. Under a table in the court stands a copper basin, and inside
+it was black. In the reference it is dark red. Most things swallow a good part of the light, so whatever comes fourth hardly counts. Copper gives back nearly all
+of the red, and in a basin it goes from wall to wall. After three surfaces most of it is still on its way:
+
+| surfaces | 3 | 6 | 8 |
+|---|---|---|---|
+| red light inside the basin, reference = 100 | 41 | 82 | 88 |
+
+Six for everybody would cost a sixth more time in every pixel, for the sake of one basin. So who gets more? Three rules were tried:
+
+| who may touch more surfaces | red | court | lane |
+|---|---|---|---|
+| whoever starts from metal: 3 more | 82 | +0.07 ms | +0.07 ms |
+| whoever has met nothing but metal: metal does not count | 68 | +0.03 | +0.04 |
+| whoever goes **from metal to metal**: 5 more | 59 | +0.02 | 0.00 |
+
+The first two pay in the lane for shutters and drainpipes, which see walls and look right already. The last pays only where the light is caught. It gives back the least on average, but it gives it
+where it was black: on the left wall red rises from 21 % to 64, on the right one from 40 to 86. Most of what is still missing belongs to the bottom, which looks out at the sky. That was never black, and is
+a little too blue.
+
+How does a path know that it may go on? A second number, *how many more for me*, would have to be remembered during each ray, in every pixel, and [that is what costs](02-faster-paths.md). So there is
+none. Such a path begins to count its surfaces at −4 instead of 1. At the first thing it meets, if that is no metal, it counts on from 1 like all others.
+
+{{figure: figures/05-basin.png}}
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera 3.35,1.0,1.9,-90,-38 --size 960x540 --frames 90 --set renderer=2 --set upscaler=3 --set quality=1
+        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=3
+    left: --set rt_metal_bounces=0; middle: as it is now; right: --set renderer=1 --set bounces=16 --set samples=1024
+
 **Limits.** One dispatch traces at most a million pieces of path, whatever the settings say; large
 pictures are cut into bands. That protects the driver, which Windows resets when one
 piece of work takes too long. A whole frame has a limit too, 240 million rays, against settings that
@@ -131,6 +160,9 @@ cost 2.4 ms, six 3.9 ms. The whole frame, shown at 1920x1080, takes 6.0 ms.
 were chosen on purpose](06-choosing-lamps.md), when a path sent no rays to them; later ones
 are in [One ray for all lights](07-one-ray-for-all-lights.md#checking-it).
 
+**The basin.** `realtime_cpu_basin_*` and `realtime_gpu_basin_*` look into it from above and compare the mean light with the reference: 12 % are missing, 20 without the longer paths. The
+limit is 15.
+
 To look at it: `--set renderer=2 --set denoise=0`, and the views 9 (diffuse),
 10 (specular) and 11 (sun).
 
@@ -143,6 +175,10 @@ instead of three, one of 3840 × 2160 of a single one. The dyer's court lost 22 
 night lane 6 %. The panel went on saying 3. The test had asked only for 1920 × 1080, and we
 always looked at pictures of that size. A review by somebody who did the multiplication found it. A
 safety limit that changes the picture must say that it does.
+
+**A loop that might not have ended.** The first version of the longer paths said: if this is the first thing met, and no metal, count from 1. And how does one know that it is the first? The distance to it is still 0. But if a
+ray ever met something at a distance of exactly 0, the next one would be the first again, and count from 1, for ever. A loop that does not end takes the driver down. No test had shown it; reading did. Now
+the count can only go up.
 
 **One percent too dark, on the GPU only.** The CPU agreed with the references, the
 GPU did not: five of thirteen scenes were off, one tile by 1.25 %. The CPU

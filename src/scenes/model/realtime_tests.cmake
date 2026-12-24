@@ -36,7 +36,7 @@ function(realtime_converges name)
         math(EXPR at "${at} + 1")
         list(GET scene_options ${at} bounces)
     endif()
-    set(settings --size ${REFERENCE_SIZE} --set rt_sum=1 --set rt_bounces=${bounces} ${realtime_light_${scene_light}})
+    set(settings --size ${REFERENCE_SIZE} --set rt_sum=1 --set rt_bounces=${bounces} --set rt_metal_bounces=0 ${realtime_light_${scene_light}})
     set(end is_right)
     set(suffix ${name})
     if(ARGN STREQUAL "by_chance")
@@ -203,6 +203,32 @@ foreach(mistake 0 61)
         endif()
     endforeach()
 endforeach()
+
+# ---- Between walls of metal --------------------------------------------------
+# The copper basin under the pigment table, seen from above. Its light has touched many surfaces.
+# With three per path (0) 20 % of it are missing, above all the red, and it looks black inside.
+set(basin_pose 3.95,0.66,1.9,-90,-42)
+add_test(NAME realtime_cpu_basin_truth COMMAND path_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf ${basin_pose}
+    ${TEST_OUT}/realtime_cpu_basin_truth.pfm ${REALTIME_SUN} --size 32x18 --set bounces=16 --set samples=256)
+vkplay_run_test(realtime_gpu_basin_truth CODE 0 ARGS ${REALTIME_COURT} --camera ${basin_pose} ${REALTIME_SUN} --size 64x36 --set renderer=1
+    --set bounces=16 --set samples=1024 --screenshot ${TEST_OUT}/realtime_gpu_basin_truth.pfm)
+foreach(more 0 5)
+    add_test(NAME realtime_cpu_basin_${more} COMMAND realtime_on_cpu ${CMAKE_SOURCE_DIR}/assets/models/showcase/showcase.gltf ${basin_pose}
+        ${REALTIME_SUN} --size 32x18 --exact 1 --set rt_sum=1 --set rt_metal_bounces=${more} --frames 256 --out ${TEST_OUT}/realtime_cpu_basin_${more}.pfm)
+    vkplay_run_test(realtime_gpu_basin_${more} CODE 0 ARGS ${REALTIME_COURT} --camera ${basin_pose} ${REALTIME_SUN} --size 64x36 --validate --set renderer=2
+        --set rt_sum=1 --set rt_metal_bounces=${more} --set samples=1024 --screenshot ${TEST_OUT}/realtime_gpu_basin_${more}.pfm)
+endforeach()
+foreach(where cpu gpu)
+    set(made realtime_${where}_basin_truth realtime_${where}_basin_0 realtime_${where}_basin_5)
+    set_tests_properties(${made} PROPERTIES FIXTURES_SETUP realtime_${where}_basin TIMEOUT 300)
+    foreach(more 0 5)
+        set(name realtime_${where}_basin_${more}_content)
+        add_test(NAME ${name} COMMAND compare_light ${TEST_OUT}/realtime_${where}_basin_${more}.pfm ${TEST_OUT}/realtime_${where}_basin_truth.pfm --mean-within 0.15)
+        set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED realtime_${where}_basin)
+    endforeach()
+    set_tests_properties(realtime_${where}_basin_0_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
+endforeach()
+set_tests_properties(realtime_cpu_basin_truth realtime_cpu_basin_0 realtime_cpu_basin_5 PROPERTIES PROCESSORS 8 TIMEOUT 900)
 
 # ---- The filtered picture --------------------------------------------------
 # On the CPU at a sixth of the real width and height, but as fine as there

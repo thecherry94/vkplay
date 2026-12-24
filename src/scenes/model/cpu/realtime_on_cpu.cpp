@@ -340,7 +340,7 @@ private:
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
         if (s.moving_shadows && travels()) s.features |= kMovingShadows;
         frame_ = {
-            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
+            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, s.more_for_metal}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
                       .lights = scene_.lights, .rain = scene_.rain},
@@ -568,7 +568,7 @@ int main(int argc, char** argv)
     const MovingShadowSettings m;
     const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
-    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
+    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_metal_bounces", as_float(p.more_for_metal)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
@@ -637,7 +637,7 @@ int main(int argc, char** argv)
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                              .sun_light = glm::vec4(night ? moon_light(set["moon"]) : glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
-        .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
+        .paths = {.bounces = count("rt_bounces"), .more_for_metal = count("rt_metal_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,

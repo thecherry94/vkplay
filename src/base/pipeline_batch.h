@@ -24,10 +24,11 @@ public:
     PipelineBatch(const PipelineBatch&) = delete;
     PipelineBatch& operator=(const PipelineBatch&) = delete;
 
-    // `large`: before all others that still wait.
-    void add(std::function<bool()> make, bool large);
-    // Waits for all. From then on pipelines are made at once again. False: at least one could
-    // not be made, and the log says which. `meanwhile` hears ten times a second how many are left.
+    // `variant`: of a shader that is there in a plain form as well. These are the largest, so they go before all others
+    // that still wait; and if one cannot be made, whoever draws takes the plain one.
+    void add(std::function<bool()> make, bool variant);
+    // Waits for all. From then on pipelines are made at once again. False: at least one that is no
+    // variant could not be made, and the log says which. `meanwhile` hears ten times a second how many are left.
     bool finish(const std::function<void(size_t left)>& meanwhile = {});
 
 private:
@@ -36,7 +37,11 @@ private:
     Gpu& gpu_;
     std::mutex mutex_;
     std::condition_variable more_, done_;
-    std::deque<std::function<bool()>> waiting_;
+    struct Job {
+        std::function<bool()> make;
+        bool variant;
+    };
+    std::deque<Job> waiting_;
     size_t unfinished_ = 0;
     bool good_ = true, closed_ = false;
     std::vector<std::jthread> threads_;         // last, so that they end before what they use

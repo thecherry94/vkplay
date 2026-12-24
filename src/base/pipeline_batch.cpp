@@ -19,11 +19,10 @@ PipelineBatch::~PipelineBatch()
 }
 
 // book-begin: batch
-void PipelineBatch::add(std::function<bool()> make, bool large)
+void PipelineBatch::add(std::function<bool()> make, bool variant)
 {
     const std::lock_guard lock(mutex_);
-    if (large) waiting_.push_front(std::move(make));
-    else waiting_.push_back(std::move(make));
+    waiting_.insert(variant ? waiting_.begin() : waiting_.end(), {std::move(make), variant});
     ++unfinished_;
     if (threads_.size() < std::min<size_t>(unfinished_, work_threads())) threads_.emplace_back([this] { work(); });
     more_.notify_one();
@@ -35,17 +34,17 @@ void PipelineBatch::work()
     while (true) {
         more_.wait(lock, [&] { return closed_ || !waiting_.empty(); });
         if (waiting_.empty()) return;
-        const std::function<bool()> make = std::move(waiting_.front());
+        const Job job = std::move(waiting_.front());
         waiting_.pop_front();
         lock.unlock();
         bool good = false;
         try {
-            good = make();
+            good = job.make();
         } catch (const std::exception& e) {     // an exception leaving a thread would end the program
             log_error("a pipeline cannot be made: {}", e.what());
         }
         lock.lock();
-        good_ = good_ && good;
+        good_ = good_ && (good || job.variant);
         if (--unfinished_ == 0) done_.notify_all();
     }
 }

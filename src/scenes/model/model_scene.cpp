@@ -1783,6 +1783,7 @@ bool ModelScene::set_realtime(std::string_view name, float value)
 {
     const auto count = [&](int least, uint32_t most) { return static_cast<uint32_t>(whole(value, least, static_cast<int>(most))); };
     if (name == "rt_bounces") realtime_settings_.bounces = count(1, kMaxRealtimeBounces);
+    else if (name == "rt_metal_bounces") realtime_settings_.more_for_metal = count(0, kMaxMoreForMetal);
     else if (name == "rt_sky_ray") realtime_settings_.sky_ray = value != 0.0f;
     else if (name == "rt_mirrors") realtime_settings_.mirrors = value != 0.0f;
     else if (name == "rt_mirror_blur") realtime_settings_.mirror_blur = count(0, 64);

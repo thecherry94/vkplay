@@ -90,6 +90,7 @@ RealtimeSettings realtime_settings_checked(RealtimeSettings s, VkExtent2D extent
 {
     const uint64_t pixels = std::max<uint64_t>(uint64_t{extent.width} * extent.height, 1);
     s.bounces = std::clamp(s.bounces, 1u, kMaxRealtimeBounces);
+    s.more_for_metal = std::min(s.more_for_metal, kMaxMoreForMetal);
     s.light_candidates = std::min(s.light_candidates, kMaxLightCandidates);
     s.later_candidates = std::min(s.later_candidates, kMaxLightCandidates);
     const auto too_much = [&] { return pixels * realtime_rays(s) > kMaxPictureRays; };
@@ -278,7 +279,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
             {
                 .view = view,
                 .light = light,
-                .options = {s.bounces, s.seed, s.mistake, 0},
+                .options = {s.bounces, s.seed, s.mistake, s.more_for_metal},
                 .limits = {s.most_light, static_cast<float>(features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                 .vertices = scene.vertices,
                 .indices = scene.indices,
