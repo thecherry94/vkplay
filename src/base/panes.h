@@ -14,6 +14,8 @@ constexpr size_t kMaxPaneAreas = 8;
 // common, at most kMaxPaneAreas. Their corners lie on multiples of 8 pixels,
 // but for the picture's own edges.
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture);
+// The same for clear bodies.
+std::vector<VkRect2D> clear_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture);
 // The one of a single box. False: none of it is in the picture.
 bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExtent2D picture, VkRect2D& out);
 

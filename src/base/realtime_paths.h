@@ -157,6 +157,7 @@ struct RealtimePaths {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
+    std::map<uint32_t, VkPipeline> clear;                        // only with kClearInShader
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;

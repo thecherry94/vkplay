@@ -124,6 +124,7 @@ struct PathScene {
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
     bool clear = false;                                  // there are clear bodies: solid glass, water
+    std::vector<VkRect2D> clear_areas;                   //   in this frame at most here on the screen; for real-time paths
     VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
     uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
     bool panes = false;                                  // there is thin glass,
@@ -158,6 +159,7 @@ struct PathFrame {
 constexpr uint32_t kLampsInShader = 256;
 constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
 constexpr uint32_t kPanesInShader = 16384;  // there is thin glass (shaders/glass.slang)
+constexpr uint32_t kClearInShader = 131072; // there are clear bodies (shaders/clear.slang)
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

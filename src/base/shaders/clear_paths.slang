@@ -284,7 +284,7 @@ void trace_clear(uint3 id)
     mirror_place[pixel] = float4(b.hit.found ? p.position - eye : b.direction * SKY_DISTANCE, max(way, 1e-4));
     mirror_normals[pixel] = b.hit.found ? float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal)) : float4(0);
     mirror_color[pixel] = float4(colour * left, b.inside ? 1 : 0);
-    mirror_direct[pixel] = float4(usable(f, exact), 0);
+    mirror_direct[pixel] = float4(usable(f, exact), b.hit.found ? p.surface.roughness : 0);      // the roughness is for the guides alone
     if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(b.hit.found ? way_of(b.hit, f->paths.scene, f->ways) : float3(0), 0);
     specular_light[pixel] = float4(usable(f, light / max(colour, 1e-3)), way);
     diffuse_light[pixel] = float4(usable(f, light_shown), further);

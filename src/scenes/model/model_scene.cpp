@@ -77,6 +77,8 @@ struct FrameData {
     glm::vec4 jitter;   // xy: pixels, z: added to the texture level
     glm::vec4 night_zenith, night_horizon, night_ground;   // SkyColours
     RainData rain;
+    VkDeviceAddress water;
+    glm::uvec2 pool;
 };
 
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
@@ -174,6 +176,7 @@ private:
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
     void draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_data);
+    VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return buffer_address(*gpu_, frame_data_[frame.slot]); }
     void light(const SceneFrame& frame, VkDeviceAddress frame_data);
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
     void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
@@ -320,6 +323,7 @@ private:
     MaterialData water_material_;
     Water water_;
     VkDeviceAddress water_now_ = 0;           // WaterData of this frame
+    std::vector<VkRect2D> clear_areas_;       // where on the screen clear bodies may be
     bool waves_ = true, sun_by_chance_ = false;
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
     std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
@@ -636,7 +640,7 @@ void ModelScene::begin_beside(Gpu& gpu)
     const bool moves = data.moving_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = !flames.empty() || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty(),
-                       .panes = panes_, .moves = moves};
+                       .clear = clear_, .panes = panes_, .moves = moves};
     scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
     realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels));
@@ -1458,6 +1462,7 @@ PathScene ModelScene::path_scene()
         .rain = rain_now(),
         .deforms = deforms(),
         .clear = clear_,
+        .clear_areas = clear_areas_,
         .water = water_now_,
         .water_moment = pool_ && waves_ ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .panes = panes_,
@@ -1518,8 +1523,11 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .night_horizon = glm::vec4(sky.horizon, 0),
         .night_ground = glm::vec4(sky.ground, 0),
         .rain = rain_now(),
+        .water = water_now_,
+        .pool = {pool_ ? 1 : 0, 0},
     };
     add_motion(frame, data);
+    if (clear_ && realtime()) clear_areas_ = clear_areas(model_.draws, frame.view_proj, frame.extent);
     if (panes_ && realtime()) {
         pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
         pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(break_));
@@ -1587,6 +1595,8 @@ void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, con
 {
     const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
     uint32_t timer = 0;
+    if (kind_ == UpscalerKind::RayReconstruction && clear_) guides_clear(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals, path_scene(), frame_data_address(frame) + offsetof(FrameData, view),
+                                                                          frame_data_address(frame) + offsetof(FrameData, motion), static_cast<uint32_t>(break_));
     if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
     filtered_ = unfiltered(realtime_);
     if (own_denoiser()) {
