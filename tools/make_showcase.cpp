@@ -904,16 +904,21 @@ MeshData tumbler(float s) { return finish(turned({{0, 0, true}, {0.030f * s, 0, 
 
 void glasses()
 {
-    const int green = g_file.mesh("green bottle", {{"glass green", glass_bottle(1)}}), amber = g_file.mesh("amber bottle", {{"glass amber", glass_bottle(1)}});
-    const int blue = g_file.mesh("blue bottle", {{"glass blue", glass_bottle(1)}}), clear = g_file.mesh("clear bottle", {{"glass clear", glass_bottle(1)}});
-    const int glass = g_file.mesh("tumbler", {{"glass clear", tumbler(1)}});
-    const auto put = [](const char* name, int mesh, float x, float y, float z, float s) { g_file.node(name, mesh, at(x, y, z) * glm::scale(mat4(1), vec3(s))); };
-    // On the window sill, before the lattice.
-    const float sill = 1.3215f;
-    put("green bottle", green, 4.790f, sill, 1.02f, 1.05f), put("clear bottle", clear, 4.765f, sill, 1.17f, 0.92f), put("amber bottle", amber, 4.800f, sill, 1.31f, 0.98f);
-    put("blue bottle", blue, 4.770f, sill, 1.62f, 0.72f), put("tumbler", glass, 4.760f, sill, 1.76f, 1.0f);
+    // y: the height of what it stands on. The smooth outline of a base swings a little below its corners, by up to 5 mm, so its true lowest point counts.
+    const auto put = [](const char* name, int mesh, const MeshData& shape, float x, float y, float z, float s) {
+        const float lowest = std::ranges::min(shape.vertices, {}, [](const Vertex& v) { return v.position.y; }).position.y;
+        g_file.node(name, mesh, at(x, y + 0.0002f - lowest * s, z) * glm::scale(mat4(1), vec3(s)));
+    };
+    const MeshData bottle = glass_bottle(1), cup = tumbler(1);
+    const int green = g_file.mesh("green bottle", {{"glass green", bottle}}), amber = g_file.mesh("amber bottle", {{"glass amber", bottle}});
+    const int blue = g_file.mesh("blue bottle", {{"glass blue", bottle}}), clear = g_file.mesh("clear bottle", {{"glass clear", bottle}});
+    const int glass = g_file.mesh("tumbler", {{"glass clear", cup}});
+    // On the window sill, before the lattice. Stone is uneven by some millimetres: each stands where it is most level, on the highest
+    // place below it and not in it (check_glasses in check_showcase.cpp).
+    put("green bottle", green, bottle, 4.815f, 1.32015f, 1.02f, 1.05f), put("clear bottle", clear, bottle, 4.760f, 1.32065f, 1.17f, 0.92f), put("amber bottle", amber, bottle, 4.800f, 1.31968f, 1.31f, 0.98f);
+    put("blue bottle", blue, bottle, 4.770f, 1.32029f, 1.62f, 0.72f), put("tumbler", glass, cup, 4.760f, 1.32016f, 1.755f, 1.0f);
     // And by the pool, where somebody has been drinking.
-    put("tumbler", glass, 0.42f, 0.2035f, 2.225f, 1.0f), put("green bottle", green, 0.56f, 0.2035f, 2.205f, 0.95f);
+    put("tumbler", glass, cup, 0.36f, 0.20250f, 2.225f, 1.0f), put("green bottle", green, bottle, 0.58f, 0.20419f, 2.265f, 0.95f);
 }
 
 void bucket_and_bench()

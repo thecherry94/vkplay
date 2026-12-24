@@ -47,6 +47,19 @@ void ask_shadow(uint3 id : SV_DispatchThreadID)
     push.answers[id.x] = a;
 }
 
+// first: how much of the surface is foam: there, a millimetre further along x, and along z.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void ask_foam(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= push.count) return;
+    const float2 at = push.questions[id.x].at.xy;
+    Answer a;
+    a.first = float4(foam_at(push.water, at, push.mistake), foam_at(push.water, at + float2(0.001, 0), push.mistake), foam_at(push.water, at + float2(0, 0.001), push.mistake), 0);
+    a.second = 0;
+    push.answers[id.x] = a;
+}
+
 // first: the way on behind a face, and whether there is one; second: x: the share that is thrown back, yzw: what so many metres (at.w) leave of light.
 [shader("compute")]
 [numthreads(64, 1, 1)]

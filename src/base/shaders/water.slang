@@ -26,7 +26,8 @@ public static const uint kWallsSwallow = 504,       // rings vanish at the walls
                          kNoFocus = 505,            // the sun shines through waves as through a level surface
                          kSunStraight = 506,        // and is not bent on its way in
                          kSunUndimmed = 507,        // nor weakened by the water
-                         kShadowsStill = 514;       // shadows on the ground have the edges that still water would give them
+                         kShadowsStill = 514,       // shadows on the ground have the edges that still water would give them
+                         kFoamJumps = 516;          // patterns of foam come and go at once
 
 public bool in_pool(Water* w, float2 at) { return w.level.z >= 0 && all(at >= w.rect.xy) && all(at <= w.rect.zw); }
 
@@ -76,11 +77,12 @@ public float2 water_slope(Water* w, float2 at, float finest, uint mistake)
 // book-end: rings
 
 // book-begin: foam
-// Where the stream falls in it takes air along. The bubbles come up around it, white and close
-// together, drift outwards and burst within a second. So: spots at the middles of cells, whose
-// pattern grows from the middle; three such patterns, each a third of its life behind the
-// other, fade in and out in turns.
-static const float kFoamLasts = 0.9, kFoamCell = 0.014;      // seconds; metres
+// Where the stream falls in it takes air along. The bubbles come up around it: a closed white patch in the middle, which
+// drifts outwards, is torn into strands there, and vanishes. A strand is the line along which a noise that
+// is itself bent by another has its middle value; the further out, the less beside that line is white.
+// The pattern grows from the middle, and three of them, each a third of its life behind the other, take
+// turns, softly, so that nothing jumps. Nothing is thinner than a few millimetres: a pixel is no smaller.
+static const float kFoamLasts = 2.4, kFoamCell = 0.027;      // seconds; metres
 uint foam_bits(int2 cell, uint number)
 {
     uint h = uint(cell.x) * 0x8da6b343u ^ uint(cell.y) * 0xd8163841u ^ number * 0xcb1ab31fu;
@@ -88,35 +90,42 @@ uint foam_bits(int2 cell, uint number)
     h = (h ^ (h >> 12)) * 0x297a2d39u;
     return h ^ h >> 15;
 }
+// Two numbers from 0 to 1 that change smoothly from place to place.
+float2 foam_noise(float2 at, uint number)
+{
+    const int2 cell = int2(floor(at));
+    float2 f = at - floor(at);
+    f = f * f * (3 - 2 * f);
+    float2 sum = 0;
+    for (int k = 0; k < 4; ++k) {
+        const int2 corner = int2(k & 1, k >> 1);
+        const uint h = foam_bits(cell + corner, number);
+        const float2 weight = lerp(1 - f, f, float2(corner));
+        sum += float2(h & 0xffff, h >> 16) / 65535.0 * (weight.x * weight.y);
+    }
+    return sum;
+}
 // The share of the surface that is white there, 0 to 1.
-public float foam_at(Water* w, float2 at)
+public float foam_at(Water* w, float2 at, uint mistake = 0)
 {
     const float2 off = at - w.fall.xy;
-    const float r = length(off), wide = w.fall.w;
-    if (!(w.level.z > 0 && w.fall.z > 0) || r > 2 * wide) return 0;
+    const float out = length(off) / max(w.fall.w, 1e-3);
+    if (!(w.level.z > 0 && w.fall.z > 0) || out > 2) return 0;
     float white = 0;
     for (uint i = 0; i < 3; ++i) {
         const float turns = w.churn.x / kFoamLasts + float(i) / 3, age = frac(turns);
         const uint number = uint(floor(turns)) * 3 + i;
-        const float2 place = off / ((0.45 + 0.75 * age) * kFoamCell);
-        const int2 cell = int2(floor(place));
-        float nearest = 1;
-        for (int k = 0; k < 9; ++k) {
-            const int2 other = cell + int2(k % 3 - 1, k / 3 - 1);
-            const uint h = foam_bits(other, number);
-            const float2 middle = float2(other) + float2(h & 0xffff, h >> 16) / 65535.0;
-            nearest = min(nearest, length(place - middle) * (0.8 + 0.6 * float(h >> 8 & 0xff) / 255));
-        }
-        // Far out, and when they are old, there are fewer and smaller ones: only the middles of the spots are left.
-        const float out = r / wide, reach = 0.62 * saturate(1.05 - 0.70 * out - 0.45 * age * age);
-        // With sharp edges: a pixel shows foam or water, and seldom has to leave it to chance.
-        white = max(white, (1 - smoothstep(0.85 * reach, reach + 0.01, nearest)) * smoothstep(0, 0.10, age) * (reach > 0.08 ? 1 : 0));
+        const float2 place = off / ((0.65 + 0.7 * age) * kFoamCell);
+        const float2 noise = foam_noise(place + 1.7 * (foam_noise(place * 0.55, number + 7) - 0.5), number);
+        const float strand = 1 - 1.25 * abs(2 * noise.x - 1), needed = -0.10 + 0.90 * smoothstep(0, 1.7, out + 0.5 * (noise.y - 0.5));
+        const float bubbles = 0.45 + 0.75 * foam_noise(place * 3.7, number + 13).x;
+        const float share = mistake == kFoamJumps ? 1.0 / 3 : (1 - cos(6.2831853 * age)) / 3;       // of all three together: 1
+        white += share * bubbles * smoothstep(needed - 0.15, needed + 0.30, strand);
     }
-    // Below that a cloud of small bubbles, too many to be seen one by one.
-    return saturate(max(white, 0.12 * exp(-3 * r * r / (wide * wide))));
+    return 0.9 * white * (1 - smoothstep(0.9, 2, out));
 }
 // What it is made of: water and air, which together throw most light back.
-public Surface foam_surface() { return {float3(0.66, 0.74, 0.74), 0, 0.6, float3(0, 1, 0)}; }
+public Surface foam_surface() { return {float3(0.52, 0.58, 0.58), 0, 0.6, float3(0, 1, 0)}; }
 
 // The same place boils: short waves without any order.
 float2 churned(Water* w, float2 at)

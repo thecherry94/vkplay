@@ -81,7 +81,7 @@ struct Behind {
     float way;                  // how far behind the face it seems to be: glass and water make things look closer
     bool inside;                // it lies in the body, as the ground of a pool does
     float3 clearness;           // of that body
-    bool foam;                  // it is no thing but the foam on the pool
+    bool foam;                  // it is no thing but the foam on the pool, in which the foot of the stream stands
 };
 
 Behind look_into(Frame f, float3 origin, float3 direction, float3 n, float3 geometric_normal, uint material, float3 eye, inout Random random, inout uint gave_up)
@@ -116,11 +116,8 @@ Behind look_into(Frame f, float3 origin, float3 direction, float3 n, float3 geom
         const float ratio = b.hit.front ? 1 / index : index;
         float3 normal = p.surface.n;
         if (has_pool(f->paths)) {
-            if (b.hit.front && on_pool(f->paths.water, p.geometric_normal, p.position)) {       // the foot of the stream stands in foam
-                const float white = foam_at(f->paths.water, p.position.xz);
-                b.foam = white > 0 && random_next(random) < white;
-                if (b.foam) return b;
-            }
+            b.foam = b.hit.front && on_pool(f->paths.water, p.geometric_normal, p.position) && foam_at(f->paths.water, p.position.xz) > 0.4;
+            if (b.foam) return b;
             normal = waved(f->paths.water, normal, p.position, 0, mistake);
         }
         float3 on;
@@ -283,46 +280,47 @@ void trace_clear(uint3 id)
     Random random = mirror_random(f, pixel);
     uint gave_up = 0;
 
-    // Foam lies on the water like a sheet with holes: chance decides whether a pixel shows it or what is below.
-    const float white = has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) ? foam_at(f->paths.water, g.position.xz) : 0;
-    const bool foam = white > 0 && random_next(random) < white;
+    // Foam lies on the water like a thin cloth: so much of it is white, and the rest is water. If chance decided which of
+    // both a pixel shows, foam would look like salt.
+    const float white = has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) ? foam_at(f->paths.water, g.position.xz, mistake) : 0;
     const float index = max(-load_material(f->paths.scene.materials + marked_material(marked)).emissive_metallic.a, 1);
-    const float share = foam ? 0 : face_share(dot(n, v), 1 / index, mistake);
+    const float thrown = face_share(dot(n, v), 1 / index, mistake), share = thrown * (1 - white);
 
-    // First the thing behind the face, then the one it mirrors. As a program both are one thing, a
+    // First the thing behind the face, then the one it mirrors, then the foam on it. As a program they are one thing, a
     // loop: all that follows is long, and each copy of it would cost registers in every pixel.
-    // What chance has no part in comes from both: glow, and the sky. The thing behind always
-    // gets its sun as well, whose pattern on the ground is half of the picture. All else goes to one of
+    // What chance has no part in comes from all: glow, and the sky. The thing behind and the foam always
+    // get their sun as well: its pattern on the ground is half of the picture. All else goes to one of
     // them, as likely as its light will count, and counts for more in return.
-    Thing it = {foam_surface(), g.position, g.geometric_normal, origin, v, false};
-    float3 exact = 0, clearness = 1, colour = 0, light = 0, times = 1;
-    float way = 1e-4, further = SKY_DISTANCE, chance = 0, rough = 0;
-    bool found = true, picks_mirrored = false;
-    for (uint i = 0; i < 2; ++i) {
+    const Thing foam = {foam_surface(), g.position, g.geometric_normal, origin, v, false};
+    Thing it = foam;
+    float3 exact = 0, clearness = 1, light = 0, times = 1;
+    float way = 1e-4, further = SKY_DISTANCE, counted = 0, rough = 0;
+    bool found = false, picks_behind = false;
+    for (uint i = 0; i < (white > 0 ? 3 : 2); ++i) {
         Hit hit = {};
         float3 from = origin, towards = 0, left = share, emission = 0;
-        bool in_foam = foam, inside = false;
-        if (i == 0 && !foam) {
+        bool in_foam = i == 2, inside = false;
+        if (i == 0) {
             const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, marked_material(marked), eye, random, gave_up);
             hit = b.hit;
             from = b.origin;
             towards = b.direction;
-            left = b.left * (mistake == kLayersAdded ? 1 : 1 - share);
+            left = b.left * ((mistake == kLayersAdded ? 1 : 1 - thrown) * (1 - white));
             in_foam = b.foam;
             inside = b.inside;
             clearness = b.clearness;
-            found = hit.found;
-            way = found ? min(b.way, SKY_DISTANCE) : SKY_DISTANCE;
+            way = hit.found ? min(b.way, SKY_DISTANCE) : SKY_DISTANCE;
         } else if (i == 1) {
-            if (!(share > 0)) break;
+            if (!(share > 0)) continue;
             towards = mirror_direction(v, n, g.geometric_normal);
             bool too_many;
             hit = trace_closest_checked(scene_world, f->paths.scene, origin, towards, 0, 1e9, too_many);
             gave_up += too_many ? 1 : 0;
-            in_foam = false;
             if (hit.found) further = hit.t;
+        } else {
+            left = white;
         }
-        if (!hit.found && !(i == 0 && foam)) {
+        if (!hit.found && i < 2) {
             if (f->paths.sun_light.w > 0) exact += environment_light(f->paths.environment, towards) * f->paths.sun_light.w * left;
             if (i == 0 && !behind_window) {
                 mirror_place[pixel] = float4(towards * SKY_DISTANCE, way);
@@ -332,15 +330,14 @@ void trace_clear(uint3 id)
             continue;
         }
 
-        Thing next = it;
+        Thing next = foam;
         if (hit.found) next = thing_at(f, hit, from, towards, mirror_cone(f, away, i == 0 ? 0 : g.surface.roughness), emission);
         if (in_foam) next.surface = foam_surface();
         exact += emission * left;
         const float3 returns = returned(next.surface, next.back), bright = float3(0.2126, 0.7152, 0.0722);
         if (i == 0) {
-            if (foam) left = 1;
             next.in_water = inside && has_pool(f->paths) && in_pool(f->paths.water, next.position.xz) && next.position.y < f->paths.water.level.x;
-            colour = returns * left;
+            const float3 colour = returns * left;
             rough = next.surface.roughness;
             times = behind_window ? left : left / max(colour, 1e-3);
             // To a filter it is what others see in a mirror (LightSignals). The roughness is for the guides alone.
@@ -348,22 +345,30 @@ void trace_clear(uint3 id)
                 mirror_place[pixel] = float4(next.position - eye, max(way, 1e-4));
                 mirror_normals[pixel] = float4(oct_encode(next.surface.n), oct_encode(next.geometric_normal));
                 mirror_color[pixel] = float4(colour, inside ? 1 : 0);
-                if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(foam ? float3(0) : way_of(hit, f->paths.scene, f->ways), 0);
+                if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(in_foam ? float3(0) : way_of(hit, f->paths.scene, f->ways), 0);
             }
+            picks_behind = true;
         } else {
-            const float counts = dot(colour, bright), other = dot(returns * share, bright);
-            chance = found ? clamp(other / max(counts + other, 1e-6), 0.12, 0.88) : 1;
-            picks_mirrored = random_next(random) < chance;
-            if (!picks_mirrored) break;
-            times = share / (mistake == kChoiceUnpaid ? 1 : chance);
+            const float counts = dot(returns * left, bright), chance = found ? clamp(counts / max(counted + counts, 1e-6), 0.12, 0.88) : 1;
+            const bool picks = random_next(random) < chance;
+            if (picks) light = 0, times = left / (mistake == kChoiceUnpaid ? 1 : chance), picks_behind = false;
+            else if (mistake != kChoiceUnpaid) light /= 1 - chance, times /= 1 - chance;
+            counted += counts;
+            if (!picks) {
+                if (i == 1) continue;
+                exact += sun_on(f, next, f->paths.to_sun.w > 0 ? towards_sun(to_sun, f->paths.to_sun.w, float2(random_next(random), random_next(random))) : to_sun, gave_up) * left;
+                break;
+            }
         }
+        if (i == 0) counted = dot(returns * left, bright);
+        found = true;
         it = next;
-        // Behind the face any point of the sun, as on surfaces seen directly, so that shadows have soft edges; in
+        // Behind the face and on foam any point of the sun, as on surfaces seen directly, so that shadows have soft edges; in
         // the mirror its middle, whose edge is no source of noise.
         const float2 u = float2(random_next(random), random_next(random));
-        const float3 sun = sun_on(f, it, i == 0 && f->paths.to_sun.w > 0 ? towards_sun(to_sun, f->paths.to_sun.w, u) : to_sun, gave_up);
-        if (i == 0) exact += sun * left;
-        else light = sun * times;
+        const float3 sun = sun_on(f, it, i != 1 && f->paths.to_sun.w > 0 ? towards_sun(to_sun, f->paths.to_sun.w, u) : to_sun, gave_up);
+        if (i == 1) light = sun * times;
+        else exact += sun * left;
     }
     // The sun itself, as bright as other smooth things show it.
     if (any(f->paths.sun_light.rgb > 0) && share > 0 && dot(n, to_sun) > 0 && dot(g.geometric_normal, to_sun) > 0) {
@@ -373,18 +378,15 @@ void trace_clear(uint3 id)
     }
     if (!behind_window) mirror_direct[pixel] = float4(usable(f, exact), rough);
 
-    if (found || picks_mirrored) {
-        if (!picks_mirrored && mistake != kChoiceUnpaid) times /= 1 - chance;
-        light += rest_of_light(f, it, clearness, times, random, gave_up);
-    }
+    if (found) light += rest_of_light(f, it, clearness, times, random, gave_up);
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
     if (behind_window) {
         diffuse_light[pixel] = float4(usable(f, exact + light), -1);       // below 0: the guides stay those of the glass itself
         return;
     }
     // The two pictures stay apart, for a filter that follows each its own way.
-    specular_light[pixel] = float4(picks_mirrored ? float3(0) : usable(f, light), way);
-    diffuse_light[pixel] = float4(picks_mirrored ? usable(f, light) : float3(0), further);
+    specular_light[pixel] = float4(picks_behind ? usable(f, light) : float3(0), way);
+    diffuse_light[pixel] = float4(picks_behind ? float3(0) : usable(f, light), further);
 }
 // book-end: trace-clear
 

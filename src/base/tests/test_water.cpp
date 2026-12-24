@@ -17,6 +17,7 @@
 extern "C" void ask_water(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void ask_face(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void ask_shadow(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void ask_foam(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
 
@@ -251,6 +252,33 @@ void floating(uint32_t mistake)
     const WaterData now = water_at(kPool, filling(), 1, true);
     const glm::mat4 kerb = glm::translate(glm::mat4(1), {2.0f, 0.087f, 1.0f}), high = glm::translate(glm::mat4(1), {1.0f, 0.2f, 1.0f});
     expect(afloat(now, kerb) == kerb && afloat(now, high) == high, "what lies beside the pool or is still in the air is left alone");
+
+    // Foam: close in the middle, torn further out, gone at twice its size. Nothing about it is finer than a pixel, or jumps from
+    // one frame to the next: that would be salt.
+    std::vector<Question> places;
+    constexpr int kFoamSide = 80;
+    for (int i = 0; i < kFoamSide * kFoamSide; ++i) {
+        const glm::vec2 off = (glm::vec2(i % kFoamSide, i / kFoamSide) + 0.5f) / float(kFoamSide) * 2.0f - 1.0f;
+        places.push_back({glm::vec4(kPool.fall + off * 2.2f * kPool.foam, 0, 0), {}});
+    }
+    float jumps = 0, steep = 0;
+    double middle = 0, ring = 0, outside = 0, middles = 0, rings = 0;
+    for (int frame = 0; frame < 150; ++frame) {
+        const std::vector<Answer> now_foam = ask(ask_foam, water_at(kPool, filling(), 20 + frame / 60.0, true), places, mistake);
+        const std::vector<Answer> next_foam = ask(ask_foam, water_at(kPool, filling(), 20 + (frame + 1) / 60.0, true), places, mistake);
+        for (size_t i = 0; i < places.size(); ++i) {
+            const glm::vec4 f = now_foam[i].first;
+            const float out = glm::length(glm::vec2(places[i].at) - kPool.fall) / kPool.foam;
+            jumps = std::max(jumps, std::abs(next_foam[i].first.x - f.x));
+            steep = std::max({steep, std::abs(f.y - f.x), std::abs(f.z - f.x)});
+            if (out < 0.4f) middle += f.x, ++middles;
+            else if (out > 1.0f && out < 1.4f) ring += f.x, ++rings;
+            else if (out > 2.0f) outside += f.x;
+        }
+    }
+    std::printf("foam: %.2f of the middle, %.2f further out; it changes by at most %.2f in a frame and %.2f in a millimetre\n", middle / middles, ring / rings, jumps, steep);
+    expect(middle / middles > 0.6 && middle / middles < 0.95 && ring / rings > 0.05 && ring / rings < 0.45 && outside == 0, "foam is close in the middle and torn further out");
+    expect(jumps < 0.2f && steep < 0.45f, "foam is soft, and nothing in it jumps");
 
     // Whose pixels are whose: the pool's by its material, if nothing else is made of it.
     const glm::vec4 r = kPool.rect;
