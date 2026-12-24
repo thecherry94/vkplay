@@ -597,7 +597,8 @@ void materials()
     }
     f.material({.name = "boards", .roughness = 0.5f, .base = "town_boards_base.jpg"});
     f.material({.name = "goods", .roughness = 0.42f, .base = "town_goods_base.jpg"});
-    f.material({.name = "far walls", .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.0f), .light = "town_far_light.jpg", .sheltered = true});
+    for (const auto& [name, tint] : {std::pair{"far walls", vec3(1)}, {"far walls ochre", vec3(1.0f, 0.80f, 0.55f)}, {"far walls brick", vec3(0.95f, 0.55f, 0.42f)}, {"far walls green", vec3(0.62f, 0.80f, 0.70f)}, {"far walls blue", vec3(0.55f, 0.68f, 0.90f)}})
+        f.material({.name = name, .color = tint, .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.0f), .light = "town_far_light.jpg", .sheltered = true});
     f.material({.name = "far roofs", .color = vec3(0.10f, 0.11f, 0.12f), .roughness = 0.45f, .sheltered = true});
     f.material({.name = "far ground", .color = vec3(0.04f), .roughness = 0.6f, .sheltered = true});
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});

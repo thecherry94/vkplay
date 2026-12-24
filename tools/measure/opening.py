@@ -30,7 +30,7 @@ WALKS = ["--model", PERSON, "--environment", LANE / "night_sky.hdr"] if PERSON.e
 SCENES = {
     "lane": ([*WALKS, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"]),       # as scripts/show.sh shows it
     "lanes": ([*WALKS, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1", "copies=64"]),
-    "town": (["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr", "--camera", "0.15,1.55,-8.4,0,2"], [*NIGHT, "rain=1"]),
+    "town": (["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr", "--camera", "0.15,1.55,-8.4,0,2"], [*NIGHT, "rain=1", "particles=1", "wind=1"]),
     "court": VIEWS["court"][:2],
 }
 TEXTURES = ROOT / "build/texture-cache"

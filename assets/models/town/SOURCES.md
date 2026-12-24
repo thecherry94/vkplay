@@ -16,6 +16,7 @@ closed the lane's cross street show nothing here, because the street goes on.
 | `town.gltf`, `town.bin`, `town_2.bin` | the lane, and the quarter around it |
 | `town_sky.hdr` | low clouds that the town lights from below |
 | `steam.txt` | eight places where steam rises, five of them in the lane |
+| `particles.txt` | the loose contact of the noodle bar's sign, and the wind, as in the lane |
 | `crumpled.txt` | seven things that have to fall, sag or crumple: tarpaulins, tied sheets, sacks |
 | `textures/town_*` | painted by our own code |
 

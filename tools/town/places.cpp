@@ -308,9 +308,17 @@ namespace {
 
 int far_block(int variant)
 {
+    static constexpr const char* far_walls[] = {"far walls", "far walls ochre", "far walls brick", "far walls green", "far walls blue"};
     return once(std::format("far block {}", variant), [&](Parts& p) {
-        const vec3 size(8 + 3 * static_cast<float>(variant % 3), 6 + 3.0f * static_cast<float>(variant % 4), 8 + 2 * static_cast<float>(variant % 2));
-        put(p, "far walls", shell(size, 24, true, false));
+        static constexpr float wide[] = {8, 12, 14};        // whole windows of 2 m
+        const vec3 size(wide[variant % 3], 6.7f + 3.0f * static_cast<float>(variant % 4), 8 + 2 * static_cast<float>(variant % 2));
+        // The picture begins with a floor and a window. Cut anywhere, a roof goes through the middle of a row of windows, and by daylight that is a castle.
+        MeshData walls = shell(size, 24, true, false);
+        vec2 begin(1e9f, -1e9f);
+        for (const Vertex& v : walls.vertices) begin = {std::min(begin.x, v.uv.x), std::max(begin.y, v.uv.y)};
+        const vec2 off = begin - glm::round(begin * vec2(12, 8)) / vec2(12, 8);
+        for (Vertex& v : walls.vertices) v.uv -= off;
+        put(p, far_walls[variant % 5], walls);
         put(p, "far roofs", shell({size.x, 0.02f, size.z}, 4), at(0, size.y, 0));
         put(p, "far roofs", shell({2.4f, 2.2f, 2.6f}, 4), at(size.x * 0.2f, size.y, -size.z * 0.15f));
         if (variant % 2) put(p, "far roofs", shell({1.6f, 1.9f, 1.6f}, 4), at(-size.x * 0.25f, size.y, size.z * 0.2f));
