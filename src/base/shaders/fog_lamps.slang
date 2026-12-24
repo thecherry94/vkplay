@@ -78,17 +78,16 @@ public LampInFog choose_lamp_in_fog(LightListRef list, SceneRef scene, FogLine l
     float sum = 0, kept_target = 1, kept_share = 0;
     const uint candidates = light_tries(list);
     const float start = random_next(random);
-    float3 places[LAMP_PLACES] = {};
+    float places[LAMP_PLACES] = {};                  // metres
     const float whole = optical_depth(line.medium, line.origin.y, line.direction.y, line.length);
     for (uint i = 0; i < LAMP_PLACES && list.by_region != 0; ++i) {
         // This share of the fog that one sees lies before the place. Towards the sky the line is endless, and nearly all of the fog is at its beginning.
         const float before = (float(i) + random_next(random)) / LAMP_PLACES;
-        const float t = mistake == kPlacesByMetres ? before * line.length : distance_at(line.medium, line.origin.y, line.direction.y, line.length, -log(1 - before * min(line.opacity, 0.9999)), whole);
-        places[i] = line.origin + t * line.direction;
+        places[i] = mistake == kPlacesByMetres ? before * line.length : distance_at(line.medium, line.origin.y, line.direction.y, line.length, -log(1 - before * min(line.opacity, 0.9999)), whole);
     }
     for (uint i = 0; i < candidates; ++i) {
         LampPoint p;
-        if (list.by_region != 0) p = lamp_point_along(list, places, i % LAMP_PLACES, mistake, random);
+        if (list.by_region != 0) p = lamp_point_along(list, line.origin, line.direction, places, i % LAMP_PLACES, mistake, random);
         else p = lamp_point(list, (float(i) + random_next(random)) / float(candidates), mistake, random);
         const float keep = random_next(random);
         const Angles a = angles_from(p.position, line);

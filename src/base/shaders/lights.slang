@@ -219,19 +219,20 @@ public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake,
 
 // book-begin: lamp-point-along
 // The same for a whole line of sight: each piece of it has other lamps close by. So some places on it are asked in
-// turn, and `whose` is the one that draws. But another of them may be likelier to draw the same lamp. What counts is how likely it
-// is for all of them together: the mean.
-public static const uint LAMP_PLACES = 8;
-public LampPoint lamp_point_along(LightListRef list, float3 places[LAMP_PLACES], uint whose, uint mistake, inout Random random)
+// turn (`places`: how many metres from its origin), and `whose` is the one that draws. But another of them may be
+// likelier to draw the same lamp. What counts is how likely it is for all of them together: the mean.
+public static const uint LAMP_PLACES = 4;
+public LampPoint lamp_point_along(LightListRef list, float3 origin, float3 direction, float places[LAMP_PLACES], uint whose, uint mistake, inout Random random)
 {
     float factor;
-    const uint number = draw_lamp(list, places[whose], random, factor);
-    LampPoint p = point_on(list, number, mistake, random);
-    if (list.by_region == 0) return p;
-    const uint group = list.regions->group_of[number];
-    float all = 0;
-    for (uint i = 0; i < LAMP_PLACES; ++i) all += list.regions->slots[region_slots(list.regions, places[i]) + group].factor;
-    p.density *= mistake == kPlacesUnpaid ? 1 : all / LAMP_PLACES;
+    const uint number = draw_lamp(list, origin + places[whose] * direction, random, factor);
+    if (list.by_region != 0 && mistake != kPlacesUnpaid) {
+        const uint group = list.regions->group_of[number];
+        factor = 0;
+        for (uint i = 0; i < LAMP_PLACES; ++i) factor += list.regions->slots[region_slots(list.regions, origin + places[i] * direction) + group].factor / LAMP_PLACES;
+    }
+    LampPoint p = point_on(list, number, mistake, random);         // only now: until here there is less to remember
+    p.density *= mistake == kPlacesUnpaid ? 1 : factor;
     return p;
 }
 // book-end: lamp-point-along
