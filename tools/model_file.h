@@ -88,6 +88,7 @@ struct ModelFile {
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
     std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, in metres
+    std::set<std::string> soft;              // materials that a body goes through ("extras": {"soft": 1}): leaves, cloth that hangs
 
     void material(const Material& m);
     // Parts of the same material become one. Returns the mesh's number.

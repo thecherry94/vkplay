@@ -42,7 +42,7 @@ vec2 direction(uint32_t k)
 vec2 look_up(uint32_t k)
 {
     if (k == 0) return vec2(0);
-    if (k < 9) return direction((k - 1) * 4) * kFootRadius;
+    if (k < 9) return direction((k - 1) * 4) * 0.24f;
     return k < 25 ? direction((k - 9) * 2) * 0.38f : direction((k - 25) * 2) * 0.65f;
 }
 // And which of them is the closest to ring i in direction k of those that go down.

@@ -565,6 +565,7 @@ void materials()
              {"render dark", 1.0f}, {"render cream", 1.0f}, {"concrete light", 0.8f}, {"concrete dark", 0.8f}, {"brick brown", 0.9f}, {"cedar dark", 0.8f}, {"cedar grey", 0.8f}, {"roof green", 0.3f}, {"roof grey", 0.6f},
              {"roof tiles", 0.4f}, {"roof tiles blue", 0.2f}, {"roof tiles brown", 0.5f}, {"boards", 0.5f}, {"bark", 0.9f}, {"cloth white", 0.8f}, {"cloth blue", 0.8f}, {"washing red", 0.8f}, {"washing teal", 0.8f}}) f.porosity[name] = much;
     f.grain["road a"] = f.grain["road b"] = 0.008f;
+    f.soft.insert({"ginkgo", "cloth white", "cloth blue", "washing red", "washing teal"});
     f.material(tinted("road a", "town_road_a", vec3(1), 1));
     f.material(tinted("road b", "town_road_b", vec3(1), 1));
     f.material(tinted("setts", "town_setts", vec3(1), 1));
