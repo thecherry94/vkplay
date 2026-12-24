@@ -78,6 +78,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
             float weight = 1;
             if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
             light += through * surroundings(*f, direction) * weight;
+            if (i == 0) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
         }
         if (!hit.found) break;
 

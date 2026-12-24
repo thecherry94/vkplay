@@ -56,23 +56,34 @@ std::vector<PathBand> fog_bands(VkExtent2D fog, bool lamps)
 
 AirLit air_lit(const FogSettings& s, const PathLight& light, const PathScene& scene)
 {
-    return {light, s.forward, scene.lights.count > 0 && s.lamps > 0, scene.environment.texels};
+    const bool by_the_clock = scene.environment.params.z > 0;       // see day_sky.h
+    return {light, s.forward, scene.lights.count > 0 && s.lamps > 0, scene.environment.texels, by_the_clock ? light.sun_light.w * scene.environment.params.x : 0.0f};
 }
 
 // book-begin: air-memory
-uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most)
+uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most, uint32_t mistake)
 {
     if (before.lamps != now.lamps || before.surroundings != now.surroundings) return 1;
-    // By which share the light has changed since the last frame, roughly.
+    // By which share the light has changed since the last frame, roughly. A clock that runs changes
+    // sun and sky in every frame, and then what counts is the light of both: a setting sun loses a tenth of
+    // itself from frame to frame when hardly anything of it is left.
+    const bool day = before.sky > 0 && now.sky > 0 && mistake != kBreakColoursAlone;
+    const float sky = day ? std::max(before.sky, now.sky) : 0.0f;
     float changed = 5.0f * std::abs(now.forward - before.forward);
-    const auto compare = [&](float a, float b) {
-        if (a != b) changed = std::max(changed, std::abs(a - b) / std::max(a, b));
+    const auto compare = [&](float a, float b, float besides) {
+        if (a != b) changed = std::max(changed, std::abs(a - b) / (std::max(a, b) + besides));
     };
     const PathLight &a = before.light, &b = now.light;
-    for (int i = 0; i < 4; ++i) compare(a.sun_light[i], b.sun_light[i]);    // the sun's colours, the sky's strength
+    for (int i = 0; i < 3; ++i) compare(a.sun_light[i], b.sun_light[i], sky);
+    compare(a.sun_light.w, b.sun_light.w, 0.0f);                            // the sky's strength
+    const float sun = std::max(a.sun_light.g, b.sun_light.g);
+    if (day) compare(before.sky, now.sky, sun);
     const glm::vec3 from = a.to_sun, to = b.to_sun;
-    if (from != to) changed = std::max(changed, 3.0f * std::atan2(glm::length(glm::cross(from, to)), glm::dot(from, to)));
-    // A mean of n frames is about n - 1 frames old. That much change is allowed.
+    const float suns_share = day ? sun / (sun + sky) : 1.0f;                // moving a light that is out changes nothing
+    if (from != to) changed = std::max(changed, 3.0f * suns_share * std::atan2(glm::length(glm::cross(from, to)), glm::dot(from, to)));
+    // A mean of n frames is about n - 1 frames old. That much change is allowed. Six times as much
+    // was tried for the running clock, to have less noise: the fog of the lane then ran 6.6 of 255 behind the
+    // light at 500 times the real speed, with this number 2.4.
     constexpr float kAllowed = 0.05f;
     if (!(changed * static_cast<float>(most - 1) > kAllowed)) return most;
     return 1 + static_cast<uint32_t>(kAllowed / changed);
@@ -83,7 +94,7 @@ FogFrame fog_frame(const FogSettings& s, const ViewRays& view, const FogPast* pr
                    uint32_t frame)
 {
     const ViewRays& before = previous ? previous->view : view;
-    const uint32_t memory = !previous ? 1 : s.mistake == kBreakOldLight ? s.frames : air_memory(previous->lit, air_lit(s, light, scene), s.frames);
+    const uint32_t memory = !previous ? 1 : s.mistake == kBreakOldLight ? s.frames : air_memory(previous->lit, air_lit(s, light, scene), s.frames, s.mistake);
     LightListRef lights = scene.lights;
     lights.candidates = lights.count > 0 ? s.lamps : 0;
     return {

@@ -76,7 +76,7 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
     // Where things move, lamps may, too. Then light is kept for two seconds
     // at 60 frames per second, not for the eight that a large scene takes.
     const uint32_t most = scene.moves ? std::clamp(120 * kRainCellsPerFrame / std::max(count, 1u), 8u, kRainMemory) : kRainMemory;
-    const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, most);
+    const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, most, rain.mistake);
     if (memory == 1) past.turns = 0;        // other light: from the beginning
     // Eight frames for everybody, so that there is light at once; after that a
     // few cells at a time.

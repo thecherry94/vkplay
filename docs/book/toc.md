@@ -99,3 +99,11 @@
 
 1. [A town out of one street](07-large-worlds/01-a-town-out-of-one-street.md)
 2. [Opening quickly](07-large-worlds/02-opening-quickly.md)
+
+## Part 8 — The sky
+
+{{figure: figures/08-clouds.png}}
+
+1. [The colour of the hour](08-sky/01-the-colour-of-the-hour.md)
+2. [Where the land ends](08-sky/02-where-the-land-ends.md)
+3. [Clouds in the picture of the sky](08-sky/03-clouds-in-the-picture-of-the-sky.md)

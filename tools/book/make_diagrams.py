@@ -2035,6 +2035,87 @@ def opening_order():
     return d
 
 
+# ---- The sky --------------------------------------------------------------------
+
+def sunlight_left(degrees, wave):
+    """The share of sunlight of one colour (micrometres) that reaches the ground, the sun standing so high.
+    The air is that of src/base/air.cpp: molecules, haze of optical depth 0.1, ozone."""
+    earth, top, steps = 6360.0, 100.0, 2000
+    up = math.sin(math.radians(degrees))
+    way = -earth * up + math.sqrt(earth * earth * (up * up - 1) + (earth + top) ** 2)
+    molecules, haze = 1.24062e-3 * wave ** -4, 0.1 / 1.2 * (wave / 0.55) ** -0.94
+    ozone = {0.620: 40.225e-26, 0.530: 24.47e-26, 0.450: 1.949e-26}[wave] * 300 * 2.687e20 / 15
+    lost = 0.0
+    for i in range(steps):
+        a, b = (i / steps) ** 2, ((i + 1) / steps) ** 2
+        t = way * (a + b) / 2
+        h = math.sqrt(earth * earth + t * t + 2 * earth * up * t) - earth
+        lost += (molecules * math.exp(-h / 8) + haze * math.exp(-h / 1.2) + ozone * max(0, 1 - abs(h - 25) / 15)) * way * (b - a)
+    return math.exp(-lost)
+
+
+def sun_colours():
+    """How much of the sun's light is left after its way through the air, over its height in the sky."""
+    d = Drawing(300)
+    left, right, top, bottom = 58, 424, 34, 240
+    x = lambda degrees: left + (right - left) * degrees / 60
+    y = lambda share: bottom - (bottom - top) * share
+    d.line(left, bottom, right, bottom, "line thin quiet")
+    for share in (0.25, 0.5, 0.75, 1.0):
+        d.line(left, y(share), right, y(share), "line thin faint")
+        d.text(left - 8, y(share) + 5, f"{share:.0%}", "small quiet end")
+    for degrees in (0, 10, 20, 30, 40, 50, 60):
+        d.line(x(degrees), bottom, x(degrees), bottom + 5, "line thin quiet")
+        d.text(x(degrees), bottom + 20, str(degrees), "small quiet middle")
+    d.text((left + right) / 2, bottom + 42, "height of the sun, degrees", "small quiet middle")
+    # Each name beside its own curve, where the curves lie far enough apart: at so many degrees, so far above or below.
+    for wave, color, name, words, off in ((0.450, "view", "blue light", 46, 22), (0.530, "normal", "green", 30, 18), (0.620, "light", "orange", 46, -9)):
+        d.path([(x(i / 2), y(sunlight_left(i / 2, wave))) for i in range(121)], f"line {color}")
+        d.text(x(words), y(sunlight_left(words, wave)) + off, name, f"small {color} middle")
+    for degrees in (60, 5, 1):
+        FACTS[f"sun-colours: orange, green, blue light left, sun at {degrees} degrees"] = tuple(round(sunlight_left(degrees, w), 3) for w in (0.620, 0.530, 0.450))
+    return d
+
+
+def cloud_maps():
+    """Three maps of clouds take turns (cloud_turn, cloud_blend in src/base/clouds.cpp): how much each of them shows,
+    over the number of the frame."""
+    frames, shown = 256, 4 * 256
+    d = Drawing(286)
+    left, right, row, high = 84, 424, 74, 46
+    x = lambda frame: left + (right - left) * frame / shown
+    older, newer, making = 0, 1, 2
+    share = {0: [], 1: [], 2: []}
+    made = []
+    for frame in range(shown):
+        done = frame % frames
+        if frame and done == 0:
+            older, newer, making = newer, making, older
+        blend = done / frames
+        for m in share:
+            share[m].append((1 - blend) if m == older else blend if m == newer else 0.0)
+        if done == 0:
+            made.append((making, frame))
+    for m in share:
+        base = 24 + row * m + high
+        d.text(left - 14, base - high / 2 + 5, f"map {'ABC'[m]}", "small end")
+        d.path([(x(0), base)] + [(x(f), base - high * s) for f, s in enumerate(share[m])] + [(x(shown), base)], "wash view", True)
+        d.path([(x(f), base - high * s) for f, s in enumerate(share[m])], "line view")
+        d.line(left, base, right, base, "line thin quiet")
+    for m, frame in made:
+        base = 24 + row * m + high
+        d.box(x(frame) + 1, base - 15, x(frames) - x(0) - 2, 13, "wash light")
+        d.text(x(frame + frames / 2), base - 20, "being made", "small light middle")
+    base = 24 + row * 2 + high
+    for i in range(5):
+        d.line(x(i * frames), 14, x(i * frames), base + 8, "line thin faint")
+        d.text(x(i * frames), base + 26, f"{i * frames}", "small quiet middle")
+    d.text((left + right) / 2, base + 46, "frame", "small quiet middle")
+    # What is shown is as old as the mean of both maps.
+    FACTS["cloud-maps: seconds a map takes at 60 frames per second; oldest sky shown"] = (round(frames / 60, 2), round(2 * frames / 60, 2))
+    return d
+
+
 DIAGRAMS = {
     "opening-order": opening_order,
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
@@ -2048,7 +2129,8 @@ DIAGRAMS = {
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
     "drop-lens": drop_lens, "drip-times": drip_times,
-    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer}
+    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer,
+    "sun-colours": sun_colours, "cloud-maps": cloud_maps}
 
 
 def all_diagrams():

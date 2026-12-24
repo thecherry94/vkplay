@@ -85,7 +85,7 @@ bool environment_build(const char* name, uint32_t width, uint32_t height, const 
     }
 
     out = {};
-    out.size = {width, height, 0, 0};
+    out.size = {width, height, width, height};
     out.texels.resize(count);
     out.columns.resize(count);
     out.rows.resize(2 * static_cast<size_t>(height) + 1);

@@ -164,6 +164,7 @@ include(glass_tests.cmake)
 
 # ---- Night --------------------------------------------------------------------
 include(night_tests.cmake)
+include(day_tests.cmake)
 
 # ---- Fog ----------------------------------------------------------------------
 include(fog_tests.cmake)

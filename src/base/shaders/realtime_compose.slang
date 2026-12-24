@@ -228,7 +228,8 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     float3 light;
     const float4 pane = pane_here(f, pixel);
     if (!g.exists) {
-        light = f->show.x != 0 ? float3(0) : sun_light.w * environment_light(f->paths.environment, view_ray(pixel, f->paths.view));
+        const float3 ray = view_ray(pixel, f->paths.view);
+        light = f->show.x != 0 ? float3(0) : sun_light.w * environment_light(f->paths.environment, ray) + sun_disc(f->paths.environment, ray, f->paths.to_sun, sun_light.rgb);
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);
