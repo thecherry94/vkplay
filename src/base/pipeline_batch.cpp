@@ -3,6 +3,8 @@
 #include "base/log.h"
 #include "base/share_work.h"
 
+#include <algorithm>
+#include <chrono>
 #include <exception>
 #include <utility>
 
@@ -48,11 +50,16 @@ void PipelineBatch::work()
     }
 }
 
-bool PipelineBatch::finish()
+bool PipelineBatch::finish(const std::function<void(size_t left)>& meanwhile)
 {
     {
         std::unique_lock lock(mutex_);
-        done_.wait(lock, [&] { return unfinished_ == 0; });
+        while (!done_.wait_for(lock, std::chrono::milliseconds(100), [&] { return unfinished_ == 0; })) {
+            const size_t left = unfinished_;
+            lock.unlock();
+            if (meanwhile) meanwhile(left);
+            lock.lock();
+        }
         closed_ = true;
         more_.notify_all();
     }

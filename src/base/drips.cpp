@@ -177,7 +177,7 @@ glm::vec2 middle(const RainMap& map, size_t square)
 // The map only knows to a square where the edge is. The triangles around know it exactly.
 // Each place gets those that come closer to the middle of its square than anybody will
 // look: 10 cm outwards, or 5 cm back. In the order of the model, whoever finds them.
-void find_triangles(const ModelData& data, const RainMap& map, std::vector<Place>& places)
+void find_triangles(const ModelData& data, const RainMap& map, std::vector<Place>& places, uint32_t mistake)
 {
     constexpr float kLooks = 0.12f;
     const int wide = static_cast<int>(map.size.x), high = static_cast<int>(map.size.y);
@@ -222,7 +222,7 @@ void find_triangles(const ModelData& data, const RainMap& map, std::vector<Place
                 for (uint32_t i = begins[square]; i < begins[square + 1]; ++i) {
                     const Area& look = looks[asks[i]];
                     // Both may share several squares. The first of them counts.
-                    if (at != glm::max(own.first, look.first)) continue;
+                    if (at != (mistake == kBreakDripsFirstSquare ? own.first : glm::max(own.first, look.first))) continue;
                     if (glm::any(glm::greaterThan(own.least, look.most)) || glm::any(glm::lessThan(own.most, look.least))) continue;
                     found[object].push_back({asks[i], t});
                 }
@@ -277,7 +277,7 @@ std::vector<Drip> drips_find(const ModelData& data, const RainMap& map, uint32_t
         if (glm::dot(out, out) > 0) places.push_back({.square = square, .area = area, .out = glm::normalize(out), .triangles = {}});
     }
 
-    find_triangles(data, map, places);
+    find_triangles(data, map, places, mistake);
     std::vector<std::optional<Drip>> found(places.size());
     share_work(static_cast<uint32_t>(places.size()), work_threads(), [&](uint32_t number) {
         const Place& place = places[number];

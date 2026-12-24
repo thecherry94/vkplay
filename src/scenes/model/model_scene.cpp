@@ -265,6 +265,7 @@ private:
     std::future<LightListMade> lamps_made_;
     std::future<CompactTriangles> triangles_made_;
     std::optional<PipelineBatch> pipelines_made_;
+    std::function<void(const std::string&)> tell_;        // SceneInit::tell, until the first frame
     struct Reconstruction {
         std::unique_ptr<RayReconstruction> started;
         std::string why_not;
@@ -410,6 +411,7 @@ private:
 };
 
 constexpr uint32_t kScreenshotSamples = 64;
+constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: begin_beside overlooks the rain
 constexpr const char* kReconstruction = "DLSS Ray Reconstruction";
 
 void none_here(const char* upscaler, const std::string& why_not, bool& failed)
@@ -467,6 +469,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     photograph_ = init.environment;
     if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
+    tell_ = init.tell;
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
     loading_ = {};
@@ -487,6 +490,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     loading_.lap("file");
     if (!model_copies(*data_, copies_, static_cast<uint32_t>(break_))) return false;
     loading_.lap("copies");
+    tell_("handing it to the graphics card");
 
     plumes_ = plumes_of_model(file);
     panes_ = model_has_panes(data);
@@ -555,7 +559,7 @@ void ModelScene::begin_beside(Gpu& gpu)
     const bool lamps = std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty(),
                        .panes = panes_, .moves = moves};
-    scene.rain.wet = wet_ >= 0.0f ? wet_ : rain_amount_;
+    scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
     realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels));
 }
@@ -602,13 +606,14 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     loading_.lap("lamps");
     if (triangles_made_.valid()) fast_triangles_create(gpu, triangles_made_.get(), triangles_);
     loading_.lap("triangles");
+    tell_("looking where rain can fall");
     Weather weather = weather_made_.get();
     rain_map_ = std::move(weather.map);
     drips_ = std::move(weather.drips);
     rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(break_));
     rain_on_panes(gpu);
     loading_.lap("rain");
-    if (!pipelines_made_->finish()) return false;
+    if (!pipelines_made_->finish([&](size_t left) { tell_(std::format("{} shaders are being translated for this graphics card, which takes long only the first time", left)); })) return false;
     pipelines_made_.reset();
     loading_.lap("shaders");
     fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};

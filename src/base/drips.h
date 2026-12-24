@@ -30,6 +30,7 @@ static_assert(sizeof(Drip) == 32);
 // Deliberate mistakes (--set break=N) of this file; those of the shader are listed there.
 constexpr uint32_t kBreakDripsFromWalls = 310;      // drops fall along walls, too
 constexpr uint32_t kBreakDripsAnywhere = 311;       // water does not gather: every edge drips alike
+constexpr uint32_t kBreakDripsFirstSquare = 440;    // a triangle is only known in the first of its squares
 
 // All places in the scene that drip.
 std::vector<Drip> drips_find(const ModelData& data, const RainMap& map, uint32_t mistake = 0);

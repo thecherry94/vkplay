@@ -74,6 +74,8 @@ struct App {
     bool looking = false;        // right mouse button held: the mouse turns the camera
     double look_x = 0.0, look_y = 0.0;
 
+    uint64_t pages = 0;          // frames that said what is being waited for, before the first picture
+    std::chrono::steady_clock::time_point page_at = {};      // the last of them
     Laps opening;                // from the start of the program to its first picture
     bool open = false;           // it is there
 
@@ -212,6 +214,36 @@ void tell_first_picture(App& app)
     app.opening.lap("first frame");
     log_info("the first picture came {:.0f} ms after the start: {}", app.opening.all_ms(), app.opening.text());
 }
+
+// book-begin: page
+// The scene is still being made. An empty window looks like a program that has died, so it says
+// what is going on. No more than ten times a second: each time may wait for the display.
+void show_page(App& app, const std::string& doing)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (app.pages > 0 && now - app.page_at < std::chrono::milliseconds(100)) return;
+    app.page_at = now;
+    glfwPollEvents();
+    int width = 0, height = 0;
+    glfwGetFramebufferSize(app.window, &width, &height);
+    Presenter& presenter = app.presenter;
+    if (width == 0 || height == 0 || !presenter_prepare(app.gpu, presenter, width, height) || presenter.stale ||
+        !display_image_resize(app.gpu, app.display, presenter.swapchain.extent) || presenter_acquire(app.gpu, presenter) != FrameResult::Presented) {
+        return;     // whatever it is, the main loop will meet it again
+    }
+    const std::filesystem::path model = path_from_text(app.options.model);
+    ui_begin_frame(app.ui, app.display.extent, 0.0f);
+    ui_page(app.ui, "opening " + (model.empty() ? app.options.scene : path_text(model.stem())), doing);
+    const FrameResult shown = presenter_frame(app.gpu, presenter, app.display.image, app.display.extent, [&](VkCommandBuffer cmd) {
+        display_image_begin_frame(app.display, cmd);
+        display_image_clear(app.display, cmd);
+        ui_render(app.ui, cmd, app.display.view_ui, app.display.extent);
+        display_image_end_frame(app.display, cmd);
+    });
+    if (shown != FrameResult::Presented) return;
+    if (app.pages++ == 0) log_info("the window is open; it says what it is waiting for");
+}
+// book-end: page
 
 // book-begin: frame
 // Builds the UI for the coming frame. Returns true if there is one to draw.
@@ -547,7 +579,7 @@ bool main_loop(App& app)
             presenter_frame(app.gpu, presenter, app.display.image, app.display.extent, [&](VkCommandBuffer cmd) {
                 recorded = true;
                 gpu_timers_begin_frame(app.timers, cmd, presenter.frame_index);
-                record_frame(app, cmd, presenter.frame_index, presenter.presented, dt, ui_on);
+                record_frame(app, cmd, presenter.frame_index, presenter.presented - app.pages, dt, ui_on);
             });
         if (ui_on && !recorded) ui_cancel_frame();   // the frame was abandoned before recording
         if (result == FrameResult::Failed) return false;
@@ -592,6 +624,11 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
     App app = {.options = options, .gpu = gpu, .scene = scene};
     app.opening = opening;
     const auto lap = [&](const char* name) { app.opening.lap(name); return true; };
+    // A self-test counts its frames, and nobody looks at them.
+    const auto tell = [&](const std::string& doing) {
+        if (app.window && !options.selftest) show_page(app, doing);
+        return true;
+    };
 
     // The UI is shown in a window, and in a screenshot only when asked for,
     // so image tests see the scene alone. Without a window it gets no input
@@ -605,11 +642,11 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
                     (headless || (create_window(app) && presenter_create(gpu, app.surface, app.presenter))) &&
                     gpu_timers_create(gpu, app.timers) &&
                     display_image_create(gpu, {options.width, options.height}, app.display) &&
-                    (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && lap("window") &&
+                    (!want_ui || ui_create(gpu, app.window, !headless, app.ui)) && tell("reading the model") && lap("window") &&
                     apply_settings(app) &&
                     scene.create(gpu, {.target_format = kDisplayFormat, .assets = app.assets, .model = options.model,
                                        .environment = options.environment,
-                                       .interactive = !headless && !options.selftest && options.pace_frames == 0}) && lap("scene") &&
+                                       .interactive = !headless && !options.selftest && options.pace_frames == 0, .tell = tell}) && lap("scene") &&
                     place_camera(app) &&
                     scene.resize(gpu, app.display.extent) && lap("its images") &&
                     (!headless                        ? main_loop(app)

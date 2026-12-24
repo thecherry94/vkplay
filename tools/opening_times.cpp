@@ -1,6 +1,8 @@
 // What opening a scene costs the processor, step by step, and a checksum of what each step
 // makes: a faster way must have the same. No GPU, and no texture is taken from the cache.
 //   opening_times <file> [--copies <n>] [--repeat <n>] [--textures]
+//   opening_times <file> --copies <n> --at-most <x>     fails if the rain takes more than x times as long among n copies as
+//                                                       for one: that is what grows when something is done for each object in turn
 #include "base/accel_plan.h"
 #include "base/compact_triangles.h"
 #include "base/drips.h"
@@ -79,23 +81,39 @@ bool open(const std::string& file, uint32_t copies, bool textures)
     return ok;
 }
 
+// The quickest of three, for all that has to do with rain.
+double rain_ms(const std::string& file, uint32_t copies)
+{
+    g_steps.clear();
+    for (int i = 0; i < 3; ++i) {
+        if (!open(file, copies, false)) return -1;
+    }
+    return std::ranges::min(g_steps["rain map"].ms) + std::ranges::min(g_steps["drips"].ms);
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
-    uint32_t copies = 1, repeat = 1;
+    uint32_t copies = 1, repeat = 1, at_most = 0;
     bool textures = false;
     std::string file;
     for (int i = 1; i < argc; ++i) {
         const auto number = [&] { return static_cast<uint32_t>(std::max(1, i + 1 < argc ? std::atoi(argv[++i]) : 1)); };
         if (std::strcmp(argv[i], "--copies") == 0) copies = number();
         else if (std::strcmp(argv[i], "--repeat") == 0) repeat = number();
+        else if (std::strcmp(argv[i], "--at-most") == 0) at_most = number();
         else if (std::strcmp(argv[i], "--textures") == 0) textures = true;
         else file = argv[i];
     }
     if (file.empty()) {
-        std::printf("usage: opening_times <file> [--copies <n>] [--repeat <n>] [--textures]\n");
+        std::printf("usage: opening_times <file> [--copies <n>] [--repeat <n>] [--textures] [--at-most <x>]\n");
         return 2;
+    }
+    if (at_most > 0) {
+        const double one = rain_ms(file, 1), many = rain_ms(file, copies);
+        std::printf("rain map and drips: %.0f ms, among %u copies %.0f ms, %.1f times as long\n", one, copies, many, many / one);
+        return one > 0 && many > 0 && many <= at_most * one ? 0 : 1;
     }
     for (uint32_t i = 0; i < repeat; ++i) {
         if (!open(file, copies, textures)) return 1;

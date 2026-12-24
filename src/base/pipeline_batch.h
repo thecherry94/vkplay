@@ -27,8 +27,8 @@ public:
     // `large`: before all others that still wait.
     void add(std::function<bool()> make, bool large);
     // Waits for all. From then on pipelines are made at once again. False: at least one could
-    // not be made, and the log says which.
-    bool finish();
+    // not be made, and the log says which. `meanwhile` hears ten times a second how many are left.
+    bool finish(const std::function<void(size_t left)>& meanwhile = {});
 
 private:
     void work();
