@@ -118,25 +118,32 @@ float town_at(const LandPoint& land)
 // What one sees there. A flat pattern would be drawn out into stripes; what makes a far town
 // look like one stands upright. So houses stand in rows around us, one behind the other,
 // each row a little further away. The first that is higher than the ray hides the rest.
+// Houses of one quarter are alike, quarters differ, and between them lie woods and streets:
+// single light tiles, each of a colour of its own, look like confetti.
 float houses_at(vec3 d, float texel)
 {
+    constexpr float kMean = 0.36f;              // of all that follows, where single things can no longer be told apart
     const LandPoint land = land_at(d, texel);
-    const float ground = 0.2f + 0.3f * town_at(land), steep = kLandEye / land.distance, bearing = std::atan2(d.x, -d.z) + kPi;
-    if (land.distance < 0.2f) return 0.4f;      // nearer things belong to the scene
-    float away = 0.2f;
+    const float steep = kLandEye / land.distance, bearing = std::atan2(d.x, -d.z) + kPi, flat = std::hypot(d.x, d.z);
+    if (land.distance < 0.2f) return kMean;     // nearer things belong to the scene
+    float away = 0.2f, shown = 0.15f;           // a street, if nothing stands in the way
     for (uint32_t row = 0; row < 48 && away < land.distance; ++row, away *= 1.07f) {
         const float width = 0.007f + 0.008f * chance(row, 3);          // kilometres, of a house
         const float place = bearing * away / width + 9.0f * chance(row, 4);
         const uint32_t house = static_cast<uint32_t>(place) + 4096 * row;
-        const bool built = chance(house, 5) < 0.35f + 0.5f * town_at(land_at({d.x, -kLandEye / away * std::hypot(d.x, d.z), d.z}, texel));
-        const float high = built ? 0.005f + 0.012f * chance(house, 6) * chance(house, 7) : 0.007f * chance(house, 8);    // or a tree
+        const LandPoint here = land_at({d.x, -kLandEye / away * flat, d.z}, texel);
+        const float town = smooth(0.30f, 0.55f, town_at(here)), quarter = noise(here.place * 2.3f + 90.0f);
+        const bool street = static_cast<uint32_t>(place) % 9 == 0, built = chance(house, 5) < 0.95f * town;
+        const float high = street ? 0.0f : built ? 0.006f + 0.008f * chance(house, 6) * chance(house, 7) : 0.004f + 0.006f * chance(house, 8);   // or a tree
         const float below_top = high - (kLandEye - steep * away);
         if (below_top < 0) continue;
-        const float wall = 0.5f + 0.7f * chance(house, 9) * chance(house, 10), roof = 0.4f + 0.2f * chance(house, 11);
-        const float shown = !built ? 0.0f : below_top < 0.003f ? roof : wall, seen = 1 - smooth(0.4f, 1.2f, texel * away / width);
-        return glm::mix(0.52f, shown, seen);     // that is what they are on average
+        const float roof = 0.24f + 0.28f * quarter + 0.10f * chance(house, 11), wall = roof + 0.10f + (chance(house, 9) > 0.96f ? 0.25f : 0.0f);
+        shown = street ? 0.15f : !built ? 0.10f * chance(house, 12) : below_top < 0.004f ? roof : wall;
+        shown = glm::mix(kMean, shown, 1 - smooth(0.4f, 1.2f, texel * away / width));
+        break;
     }
-    return ground;
+    // Haze takes the contrast; the sky's own air does, too, but only half as much as an eye expects of a town.
+    return glm::mix(kMean, shown, std::exp(-std::max(land.distance - 0.3f, 0.0f) / 2.5f));
 }
 
 // Light from the land by night: roofs and streets in the light of the city, single lamps
