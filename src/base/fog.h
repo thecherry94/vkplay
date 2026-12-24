@@ -40,6 +40,8 @@ constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
 // changed is remembered (steam does the same).
 constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
 constexpr uint32_t kBreakFogNotTold = 431;          // nobody says that a lamp was switched
+// Each colour of the sun is judged by itself, however little it adds to the light of the sky.
+constexpr uint32_t kBreakColoursAlone = 405;
 constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
 FogSettings fog_settings_checked(FogSettings settings);
 
@@ -56,12 +58,13 @@ struct AirLit {
     float forward = 0.0f;
     bool lamps = false;
     VkDeviceAddress surroundings = 0;   // another picture has another place
+    float sky = 0.0f;                   // light from the sky on a level ground, if the sky changes with the time of day; else 0
 };
 AirLit air_lit(const FogSettings& checked, const PathLight& light, const PathScene& scene);
 // How many frames may be in a mean of light in the air, `now` included, if it
 // was lit like `before` a frame ago: `most` while nothing changes, 1 after a
 // switch, and something in between while the light changes slowly.
-uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most);
+uint32_t air_memory(const AirLit& before, const AirLit& now, uint32_t most, uint32_t mistake = 0);
 
 // Must match FogFrame in shaders/fog.slang.
 struct FogFrame {

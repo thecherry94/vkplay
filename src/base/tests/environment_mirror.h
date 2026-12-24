@@ -82,11 +82,13 @@ struct EnvironmentSample {
     float pdf = 0;
 };
 
+inline uint first_chance(const EnvironmentData& e) { return e.size.z == e.size.x ? 0 : e.size.x * e.size.y; }
+
 inline EnvironmentSample environment_sample(const EnvironmentData& e, vec2 u)
 {
     EnvironmentSample s;
     if (e.size.x == 0 || e.size.y == 0) return s;
-    const uint width = e.size.x, height = e.size.y;
+    const uint width = e.size.z, height = e.size.w;
     const uint row = alias_choose(e.rows, 0, height, u.y);
     const uint column = alias_choose(e.columns, row * width, width, u.x);
     const vec2 half_angle = glm::mix(fetch(e.rows, height + row), fetch(e.rows, height + row + 1), unit(u.y));
@@ -94,16 +96,16 @@ inline EnvironmentSample environment_sample(const EnvironmentData& e, vec2 u)
     const float bearing = 2 * PI * ((static_cast<float>(column) + unit(u.x)) / static_cast<float>(width) - 0.5f);
     s.direction = vec3(around * std::sin(bearing), half_angle.y - half_angle.x, -around * std::cos(bearing));
     s.light = environment_light(e, s.direction);
-    s.pdf = fetch(e.texels, row * width + column).w;
+    s.pdf = fetch(e.texels, first_chance(e) + row * width + column).w;
     return s;
 }
 
 inline float environment_pdf(const EnvironmentData& e, vec3 direction)
 {
     if (e.size.x == 0 || e.size.y == 0) return 0;
-    const vec2 at = image_position(direction) * vec2(e.size.x, e.size.y);
-    const uint x = std::min(to_uint(at.x), e.size.x - 1), y = std::min(to_uint(at.y), e.size.y - 1);
-    return fetch(e.texels, y * e.size.x + x).w;
+    const vec2 at = image_position(direction) * vec2(e.size.z, e.size.w);
+    const uint x = std::min(to_uint(at.x), e.size.z - 1), y = std::min(to_uint(at.y), e.size.w - 1);
+    return fetch(e.texels, first_chance(e) + y * e.size.z + x).w;
 }
 
 }   // namespace mirror

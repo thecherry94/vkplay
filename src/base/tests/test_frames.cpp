@@ -2,13 +2,17 @@
 // writes the next. What may go wrong then goes wrong only now and then on a
 // GPU, so this looks at the commands instead. No GPU is needed: every Vulkan
 // function called here is made up, and writes down what it is asked to do.
+#include "base/day_sky.h"
 #include "base/headless.h"
 #include "base/moving.h"
 #include "base/skinning.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <set>
 #include <string>
 #include <type_traits>
@@ -103,10 +107,12 @@ struct Event {
     enum { Barrier, Dispatch, Copy } kind;
     VkMemoryBarrier2 memory = {};          // Barrier
     VkDeviceAddress joints = 0;            // Dispatch
+    VkPipeline pipeline = VK_NULL_HANDLE;  // Dispatch
     VkBuffer from = VK_NULL_HANDLE;        // Copy
 };
 std::vector<Event> g_events;
 SkinPush g_push;
+VkPipeline g_bound = VK_NULL_HANDLE;
 
 VkDeviceAddress address_of(VkBuffer buffer) { return reinterpret_cast<uint64_t>(buffer) << 32; }
 
@@ -170,12 +176,11 @@ void fake_commands()
     vkCmdPipelineBarrier2 = [](VkCommandBuffer, const VkDependencyInfo* info) {
         for (uint32_t i = 0; i < info->memoryBarrierCount; ++i) g_events.push_back({.kind = Event::Barrier, .memory = info->pMemoryBarriers[i]});
     };
-    vkCmdBindPipeline = [](VkCommandBuffer, VkPipelineBindPoint, VkPipeline) {};
+    vkCmdBindPipeline = [](VkCommandBuffer, VkPipelineBindPoint, VkPipeline pipeline) { g_bound = pipeline; };
     vkCmdPushConstants = [](VkCommandBuffer, VkPipelineLayout, VkShaderStageFlags, uint32_t, uint32_t size, const void* data) {
-        CHECK(size == sizeof(g_push));
-        std::memcpy(&g_push, data, sizeof(g_push));
+        if (size == sizeof(g_push)) std::memcpy(&g_push, data, sizeof(g_push));
     };
-    vkCmdDispatch = [](VkCommandBuffer, uint32_t, uint32_t, uint32_t) { g_events.push_back({.kind = Event::Dispatch, .joints = g_push.joints}); };
+    vkCmdDispatch = [](VkCommandBuffer, uint32_t, uint32_t, uint32_t) { g_events.push_back({.kind = Event::Dispatch, .joints = g_push.joints, .pipeline = g_bound}); };
     vkCmdCopyBuffer = [](VkCommandBuffer, VkBuffer from, VkBuffer, uint32_t, const VkBufferCopy*) { g_events.push_back({.kind = Event::Copy, .from = from}); };
 }
 
@@ -260,6 +265,47 @@ bool places_keep_frames_apart(Gpu& gpu)
     return apart;
 }
 
+// The sky of the day is made in up to six passes, each of which reads what the one before has
+// written. Validation said nothing when all waits between them were taken out: they work on buffers,
+// not on images. So here: between two passes, before the first and after the last there has to be a wait.
+bool sky_waits(Gpu& gpu, uint32_t mistake)
+{
+    constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    DaySky sky;
+    uint64_t number = 100;
+    VkPipeline* const pipelines[] = {&sky.air, &sky.paint, &sky.cells, &sky.columns, &sky.rows, &sky.chances};
+    for (VkPipeline* pipeline : pipelines) *pipeline = handle<VkPipeline>(++number);
+    for (GpuBuffer* buffer : {&sky.tables, &sky.view, &sky.night, &sky.environment.buffer}) buffer->buffer = handle<VkBuffer>(++number);
+    for (GpuBuffer& frame : sky.frames) CHECK(buffer_create(gpu, sizeof(DayFrame), kUsage, true, frame));
+
+    // Everything at once, then a clock that runs: slices, and the tables in every ninth frame.
+    bool waited = true;
+    size_t most = 0;
+    for (uint32_t frame = 0; frame < 12; ++frame) {
+        const float angle = 1e-4f * static_cast<float>(frame);
+        DayMoment moment;
+        moment.to_sun = {std::sin(angle), std::cos(angle), 0};
+        g_events.clear();
+        CHECK(day_sky_draw(gpu, sky, VK_NULL_HANDLE, frame % kFramesInFlight, nullptr, {}, moment, mistake));
+        size_t passes = 0, last = 0;
+        CHECK(!g_events.empty() && g_events.front().kind == Event::Barrier && g_events.back().kind == Event::Barrier);
+        for (size_t i = 0; i < g_events.size(); ++i) {
+            if (g_events[i].kind != Event::Dispatch) continue;
+            const auto place = static_cast<size_t>(std::find_if(std::begin(pipelines), std::end(pipelines), [&](VkPipeline* p) { return *p == g_events[i].pipeline; }) - std::begin(pipelines));
+            CHECK(place < std::size(pipelines) && (passes == 0 || place > last));       // each one once, in this order
+            last = place;
+            ++passes;
+            const auto wait = [&](size_t at) { return waits(at, kCompute, kCompute, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT); };
+            waited = waited && i > 0 && wait(i - 1) && wait(i + 1);
+        }
+        most = std::max(most, passes);
+        CHECK(passes > 0);
+    }
+    CHECK(most == std::size(pipelines));
+    for (GpuBuffer& frame : sky.frames) buffer_destroy(gpu, frame);
+    return waited;
+}
+
 }   // namespace
 
 int main()
@@ -272,6 +318,8 @@ int main()
     CHECK(skins_keep_frames_apart(gpu, 0));
     CHECK(!skins_keep_frames_apart(gpu, 166));
     CHECK(places_keep_frames_apart(gpu));
+    CHECK(sky_waits(gpu, 0));
+    CHECK(!sky_waits(gpu, kBreakSkyWaitsNot));
     vmaDestroyAllocator(gpu.allocator);
     std::printf("tests of frames in flight %s\n", g_failures ? "FAILED" : "passed");
     return g_failures;

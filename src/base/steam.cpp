@@ -91,7 +91,7 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
 {
     const FogSettings fog = fog_settings_checked(fog_settings);
     uint32_t most = std::clamp(s.frames, 1u, 1024u);
-    if (before && fog.mistake != kBreakOldLight) most = air_memory(before->lit, air_lit(fog, light, scene), most);
+    if (before && fog.mistake != kBreakOldLight) most = air_memory(before->lit, air_lit(fog, light, scene), most, fog.mistake);
     if (most == 1) before = nullptr;
     const auto within = [](float x, float least, float most) { return std::isfinite(x) ? std::clamp(x, least, most) : least; };
     const uint32_t count = static_cast<uint32_t>(std::min<size_t>(plumes.size(), kMaxPlumes));

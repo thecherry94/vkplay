@@ -28,7 +28,7 @@ and a night sky (most of step 5), and things that move (the beginning of step 6)
 tested, what is open and in which order to go on.
 
 To see it: `scripts/show.ps1` (our night lane in the rain, somebody walks through; `dry`
-without rain, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
+without rain, `dusk` with a sun that sets behind clouds, `flight` with a camera that walks by itself), `scripts/show.ps1 court`
 (the dyer's court).
 
 **GPU safety (after two driver resets on 2026-12-22, both very likely
@@ -218,6 +218,11 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--set bloom` (share of all light, 0.05), `bloom_width`, `auto_exposure` (0/1),
   `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
   Mistakes 110-119.
+- **A time of day** (book, part 8): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
+  `day_speed` (times faster than a real day), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
+  With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `wind`, `wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
+  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
+  shape (`kCuts`). Weak: edges stepped like texels, land and clouds do not shift with the camera.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3). Not in the
   reference. Mistakes 130-136.
@@ -530,6 +535,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `tests/references/` | Its committed pictures; made by `scripts/make-references.cmake` |
 | `src/base/light_list.*`, `lights.slang` | Everything that glows, tables to choose from it, regions |
 | `src/base/bloom.*`, `auto_exposure.*`, `night_sky.*` | The glow of a lens, an eye that adapts, a calculated night |
+| `src/base/air.*`, `day_sky.*`, `clouds.*`, `tools/sky/` | What air does to sunlight; the sky of an hour with sun, moon and land; clouds; the programs its numbers come from |
 | `src/base/fog.*`, `fog_medium.slang`, `fog_lamps.slang` | Fog lit by sun, sky and lamps |
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
@@ -613,7 +619,7 @@ From step 2:
   (names inside glTF files do).
 - Blended materials are drawn opaque. Morph targets, more than four joints per vertex and blending of
   animations are missing; a damaged part of an animation is left out with a warning.
-- The surroundings are a formula (`sky.slang`) and are not blocked by
+- Without `time_of_day` the surroundings are a formula (`sky.slang`) and are not blocked by
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
@@ -677,7 +683,7 @@ RenderDoc is installed for frame inspection.
 | 5 | Real-time path-traced lighting: motion vectors, reservoir resampling (ReSTIR) for lights and bounce light, denoising, temporal upscaling | most of it works: lamps, mirrors, denoising, upscaling, DLSS and Ray Reconstruction |
 | 6 | Dynamic worlds: skinned animation, moving objects, per-frame acceleration structure updates, many lights, transparency, particles | begun: rigid things, lamps and skins move |
 | 7 | Scale: GPU-driven culling, meshlets and levels of detail, streaming, large open scenes | begun: 64 lanes at 7 % more time than one |
-| 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog |
+| 8 | Environment: sky and time of day, volumetric fog and clouds, water | begun: night sky, fog, a time of day, clouds |
 | 9 | Characters and camera: skin, hair, depth of field, motion blur, bloom, HDR output | |
 | beside the steps | Linux, in a Fedora container (see "Two systems") | works, also with DLSS and a window on the home PC |
 | later | The rest of a game engine: gameplay, physics, audio, editor | |

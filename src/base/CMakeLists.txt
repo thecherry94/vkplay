@@ -2,6 +2,7 @@
 add_library(vkplay_base STATIC
     accel.cpp
     accel_plan.cpp
+    air.cpp
     animation.cpp
     app.cpp
     assets.cpp
@@ -10,10 +11,12 @@ add_library(vkplay_base STATIC
     bloom.cpp
     buffer.cpp
     camera.cpp
+    clouds.cpp
     camera_path.cpp
     compact_triangles.cpp
     compute.cpp
     compute_images.cpp
+    day_sky.cpp
     denoiser.cpp
     display_image.cpp
     environment.cpp
@@ -193,6 +196,19 @@ target_link_libraries(test_night_sky PRIVATE vkplay_base)
 add_test(NAME night_sky COMMAND test_night_sky ${TEST_OUT}/runs/night_sky)
 set_tests_properties(night_sky PROPERTIES TIMEOUT 120)
 
+# Clear air against light that wanders through it by chance, colour by colour.
+add_executable(test_air tests/test_air.cpp)
+target_link_libraries(test_air PRIVATE vkplay_base)
+add_test(NAME air COMMAND test_air)
+set_tests_properties(air PROPERTIES TIMEOUT 300 PROCESSORS 4)
+
+# Clouds: the turns of their maps, and the maps themselves with the shader on the processor.
+add_executable(test_clouds tests/test_clouds.cpp)
+target_link_libraries(test_clouds PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds)
+add_test(NAME clouds_on_cpu COMMAND test_clouds)
+set_tests_properties(clouds_on_cpu PROPERTIES TIMEOUT 300 PROCESSORS 4)
+
 add_executable(test_fast_rays tests/test_fast_rays.cpp)
 target_link_libraries(test_fast_rays PRIVATE vkplay_base)
 add_test(NAME fast_rays COMMAND test_fast_rays)
@@ -231,7 +247,7 @@ add_subdirectory(tests/particles)
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang)
+    shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.
@@ -253,9 +269,9 @@ foreach(test pbr pbr_sample)
     set_tests_properties(${test}_on_cpu PROPERTIES TIMEOUT 120)
 endforeach()
 
-# ---- Between the scene and the eye --------------------------------------------
+# ---- Between the scene and the eye, and the sky of the day ---------------------
 # On the CPU first; the GPU is then compared with it.
-foreach(test bloom auto_exposure)
+foreach(test bloom auto_exposure day_sky)
     add_executable(test_${test} tests/test_${test}.cpp)
     target_link_libraries(test_${test} PRIVATE vkplay_base)
     add_dependencies(test_${test} base_shaders)
@@ -266,6 +282,7 @@ foreach(test bloom auto_exposure)
         FIXTURES_REQUIRED ${test}_on_cpu WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endforeach()
 vkplay_shader_on_cpu(test_bloom shaders/bloom.slang cs_bloom_down cs_bloom_up)
+vkplay_shader_on_cpu(test_day_sky shaders/day_sky.slang cs_air cs_paint cs_cells cs_columns cs_rows cs_chances)
 vkplay_shader_on_cpu(test_auto_exposure shaders/auto_exposure.slang cs_measure cs_gather cs_adapt)
 # What the camera makes of light from a .pfm file, to look at and to compare
 # the renderer with.
