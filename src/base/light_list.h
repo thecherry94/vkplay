@@ -59,13 +59,22 @@ struct LightListData {
 // a piece of the list, cut so that it lies together in the world. Large scenes have
 // more of them: with 128 for 64 night lanes a group was half a lane, and a table that
 // cannot tell its two ends apart sends more rays for nothing (paths: 2.89 ms, with 568 groups 2.83).
-constexpr uint32_t kLeastLightGroups = 128, kMaxLightGroups = 1024, kLampsPerGroup = 1024;
-constexpr uint32_t kMaxLightRegions = 4096;
+constexpr uint32_t kLeastLightGroups = 128, kMaxLightGroups = 1024, kLampsPerGroup = 256;
+constexpr uint32_t kLeastLightRegions = 4096, kMaxLightRegions = 8192;
 // How many a list of so many triangles is cut into, if it can be.
 constexpr uint32_t light_groups_for(size_t lights)
 {
     return static_cast<uint32_t>(std::clamp<size_t>(lights / kLampsPerGroup, kLeastLightGroups, kMaxLightGroups));
 }
+// And how many regions there are at most: more only where there are more groups to tell apart.
+constexpr uint32_t light_regions_for(size_t lights)
+{
+    return static_cast<uint32_t>(std::clamp<size_t>(size_t{kLeastLightRegions} * light_groups_for(lights) / kLeastLightGroups, kLeastLightRegions, kMaxLightRegions));
+}
+
+// What LightListRef::by_region says about them. The fog asks them only where there are more groups than the least: one street has so
+// few lamps that it finds the right ones anyway, and asking costs 0.03 ms.
+constexpr uint32_t light_regions_use(size_t groups) { return groups == 0 ? 0 : groups <= kLeastLightGroups ? 1 : 2; }
 
 // Must match LightGroup: lamps `first` to first + count - 1.
 struct LightGroup {
@@ -91,7 +100,7 @@ struct LightRegionsData {
 // Empty if the list is. lo, hi: the space in which surfaces lie; outside, the
 // closest region is used.
 LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, glm::vec3 hi);
-LightRegionsData light_regions_build(const LightListData& list, const ModelData& data);     // around the whole model
+LightRegionsData light_regions_build(const LightListData& list, const ModelData& data);     // around the model, but for what is sheltered from rain wherever it is, as in rain_map.h
 std::string light_regions_problem(const LightListData& list, const LightRegionsData& regions);
 // book-end: regions
 
@@ -128,7 +137,7 @@ struct LightListRef {
     uint32_t count = 0;
     uint32_t candidates = 0;               // points looked at per choice; 0: do not choose, wait for chance
     VkDeviceAddress regions = 0;           // LightRegionsRef; 0: the same table everywhere
-    uint32_t by_region = 0;                // 1: `regions` is there
+    uint32_t by_region = 0;                // 1: `regions` is there; 2: and the fog asks them, too (light_regions_use)
     uint32_t unused = 0;                   // so that structs that end with this stay multiples of 16 bytes
 };
 static_assert(sizeof(LightListRef) == 48);
@@ -137,7 +146,7 @@ constexpr uint32_t kMaxLightCandidates = 32;   // MAX_LIGHT_CANDIDATES in lights
 struct LightList {
     GpuBuffer lights, table, first;
     GpuBuffer regions, groups, group_of, members, slots;   // may be missing
-    uint32_t count = 0;
+    uint32_t count = 0, by_region = 0;                     // light_regions_use
 };
 // Everything about the lamps that needs no GPU, checked: what must not reach one is empty, and the log says why.
 struct LightListMade {

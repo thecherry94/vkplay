@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-// Counts, and logs the first forty.
+// Counts, and logs the first 120.
 void problem(const std::string& text);
 template <typename... Args>
 void problem(std::format_string<Args...> fmt, Args&&... args)
@@ -33,6 +33,7 @@ struct SceneLimits {
     size_t triangles;
     float glow;                   // the brightest lamp
     size_t lamps;                 // glowing triangles
+    float hurry = 2.0f;           // metres per second that a flight may reach
 };
 
 // Whether a ray that hit nothing is allowed to: it left towards the sky.
@@ -44,7 +45,9 @@ struct RayCount {
 void check_ray(const RayScene& scene, const WayOut& out, glm::vec3 origin, glm::vec3 direction, RayCount& count);
 glm::vec3 random_direction(Rng& rng);
 
-void check_overlaps(const RayScene& scene);
+// facing_alike: only if both look the same way. What stands on a floor has a bottom in the same place as the floor, but nobody sees either;
+// only two that are seen from the same side can flicker.
+void check_overlaps(const RayScene& scene, bool facing_alike = false);
 void check_materials(const ModelData& model, float glow_limit);
 void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits);
 // The camera poses of a file: "<name> | ... --camera <pose> ...", # for remarks.

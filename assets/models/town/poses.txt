@@ -1,0 +1,11 @@
+# name | options to add to: vkplay --scene model --model assets/models/town/town.gltf
+# Add --set renderer=1 (reference) or --set renderer=2 (real time). flight.txt goes from the lane over the square, down the long
+# street, up and back over the roofs; walk.txt walks along the long street. With rain: --set rain=1.
+street | --camera 8,1.6,-18.7,-90,3 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+square | --camera 26,1.7,-19,-60,6 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+gate | --camera 35.2,1.7,-29.5,-14,7 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+long | --camera 38,1.7,-64,0,3 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+railway | --camera 37.2,1.7,-113,-3,7 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+back | --camera 10,1.7,-95,85,2 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+west | --camera -47,1.7,-30,0,2 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5
+roofs | --camera 38,15,-60,170,-13 --environment assets/models/town/town_sky.hdr --set sun_strength=0 --set exposure=1.5

@@ -49,7 +49,7 @@ public struct LightListRef {
     public uint count;
     public uint candidates;     // 0: nobody chooses, lamps are found by chance
     public LightRegions* regions;   // or null: the same table everywhere
-    public uint by_region;          // 1: there are regions. Asking the address would take 64-bit integers
+    public uint by_region;          // 1: there are regions (asking the address would take 64-bit integers). 2: so many lamps that the fog asks them, too
     public uint unused;
 };
 static const uint kVaries = 1, kOneSided = 2, kLightMirrored = 4, kUnseen = 8;
@@ -63,7 +63,7 @@ static const float BEHIND = 0.05;
 // Deliberate mistakes (--set break=N) of this file and of those who use it.
 // Wrong arithmetic only, as in pathtrace.slang.
 public static const uint kNoLampWeight = 80, kLampAngleIgnored = 81, kLampsAllAlike = 82, kCandidatesNotShared = 83,
-                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281, kFlameShares = 430;
+                         kRegionUnpaid = 141, kOneUnpaid = 280, kOneNumberLess = 281, kFlameShares = 430, kPlacesUnpaid = 461;
 
 // book-begin: solid-angle
 // From "per square metre of the lamp" to "per solid angle seen from here", in
@@ -216,6 +216,26 @@ public LampPoint lamp_point_near(LightListRef list, float3 origin, uint mistake,
     p.density *= mistake == kRegionUnpaid ? 1 : factor;
     return p;
 }
+
+// book-begin: lamp-point-along
+// The same for a whole line of sight: each piece of it has other lamps close by. So some places on it are asked in
+// turn (`places`: how many metres from its origin), and `whose` is the one that draws. But another of them may be
+// likelier to draw the same lamp. What counts is how likely it is for all of them together: the mean.
+public static const uint LAMP_PLACES = 4;
+public LampPoint lamp_point_along(LightListRef list, float3 origin, float3 direction, float places[LAMP_PLACES], uint whose, uint mistake, inout Random random)
+{
+    float factor;
+    const uint number = draw_lamp(list, origin + places[whose] * direction, random, factor);
+    if (list.by_region != 0 && mistake != kPlacesUnpaid) {
+        const uint group = list.regions->group_of[number];
+        factor = 0;
+        for (uint i = 0; i < LAMP_PLACES; ++i) factor += list.regions->slots[region_slots(list.regions, origin + places[i] * direction) + group].factor / LAMP_PLACES;
+    }
+    LampPoint p = point_on(list, number, mistake, random);         // only now: until here there is less to remember
+    p.density *= mistake == kPlacesUnpaid ? 1 : factor;
+    return p;
+}
+// book-end: lamp-point-along
 
 // book-begin: candidate
 // Such a point as a surface at `origin` sees it: what it takes to choose it.

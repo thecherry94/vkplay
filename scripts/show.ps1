@@ -7,10 +7,12 @@
 #   scripts/show.ps1 still           the lane without wind and without anybody
 #   scripts/show.ps1 court           the dyer's court by day, with a fire and falling leaves
 #   scripts/show.ps1 court-dusk      the same after sunset: the fire is its light
+#   scripts/show.ps1 town            the quarter around the lane, in the rain: the camera goes from the lane over
+#                                    the square, down the long street and back over the roofs
 # Hold the right mouse button to look, W A S D to move: that ends the flight,
 # F2 starts it again. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
-param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
+param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -20,7 +22,15 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
 $options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
-if ($Scene -notin "court", "court-dusk") {
+if ($Scene -eq "town") {
+    $folder = Join-Path $root "assets/models/town"
+    $model = "$folder/town.gltf"
+    $person = Join-Path $root "assets/downloaded/town_person/town_person.gltf"
+    if (Test-Path $person) { $model = $person }
+    $options += @("--model", $model, "--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
+                  "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
+                  "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "rain=1")
+} elseif ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
     $model = "$folder/night_alley_walker.gltf"
     # A real person walks there once scripts/fetch-person.cmake has fetched him.

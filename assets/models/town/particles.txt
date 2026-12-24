@@ -1,0 +1,8 @@
+# The lane's noodle bar is in the town as well: its sign has a loose contact. Now and then it fails and throws sparks. Switched
+# on with --set particles=1 (src/base/particles.h). Metres, seconds. No other thing in the town may have the material named here.
+# contact x y z  dx dy dz every: which way the sparks fly, metres per second, and after how many seconds on average
+contact -1.56 2.93 -0.57   0.3 -0.3 0.5  14
+glow contact glow gold
+water 0.0
+# wind x z: metres per second in the hardest gust (src/base/wind.h), switched on with --set wind=1. For rain and steam, too
+wind 0.35 -1.75

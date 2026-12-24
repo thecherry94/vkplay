@@ -37,10 +37,14 @@ constexpr float kFarthest = 1.5f, kStepEnds = 0.4f;     // metres
 
 // Objects that can move count where they are when nothing has moved yet;
 // what a skin bends (somebody who walks through) does not count, nor do parts
-// with holes, like leaves.
+// with holes, like leaves. Nor does what is sheltered from rain wherever it is
+// (MaterialData::sheltered): the houses at the end of the world, to which nobody goes, say so, and
+// the squares can be smaller where people do.
 RainMap rain_map_build(const ModelData& data, uint32_t mistake = 0);
 // A deliberate mistake (--set break=230): walls keep nothing out, there are only roofs.
 constexpr uint32_t kBreakNoWalls = 230;
+// Another: what is sheltered counts, too.
+constexpr uint32_t kBreakFarCounts = 460;
 
 // book-begin: triangles
 // The triangles it is made from, in the world. A town out of one street has 29
@@ -49,7 +53,7 @@ constexpr uint32_t kBreakNoWalls = 230;
 using RainTriangle = std::array<glm::vec3, 3>;
 class RainTriangles {
 public:
-    explicit RainTriangles(const ModelData& data);
+    explicit RainTriangles(const ModelData& data, bool also_sheltered = false);
     uint32_t objects() const { return static_cast<uint32_t>(objects_.size()); }
     // Calls each(triangle) for all of one object, always in the same order.
     template <typename Each>
