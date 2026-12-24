@@ -25,3 +25,6 @@ endforeach()
 # before it gets to the card.
 vkplay_run_test(waiting_gpu_break_341 CODE 1 REGEX "READ_AFTER_WRITE hazard" ARGS --scene model --size 160x96 --frames 2 --set renderer=2 --set denoise=0
     --set fog=0.1 --set break=341 --validate-shaders --screenshot ${TEST_OUT}/waiting_gpu_break_341.png)
+# 366: view rays do not wait for the top level that they search.
+vkplay_run_test(waiting_gpu_break_366 CODE 1 REGEX "READ_AFTER_WRITE hazard" ARGS --model ${CMAKE_SOURCE_DIR}/assets/models/moving_scene.gltf --size 160x96 --frames 2
+    --set view_rays=1 --set break=366 --validate-shaders --screenshot ${TEST_OUT}/waiting_gpu_break_366.png)

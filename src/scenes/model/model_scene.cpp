@@ -75,6 +75,8 @@ struct FrameData {
 constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
 // The picture is put together before its light is there. No picture need show that, but validation does.
 constexpr int kBreakNobodyWaits = 341;
+// View rays do not wait until the top level of this frame is built. As above.
+constexpr int kBreakRaysTooEarly = 366;
 
 // Must match Push in model.slang.
 struct Push {
@@ -1257,7 +1259,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
-    if (by_view_rays() && moves()) gbuffer_rays_wait(frame.cmd);
+    if (by_view_rays() && moves() && break_ != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
     gbuffer_begin(frame.cmd, gbuffer_, hdr_);
     if (by_view_rays()) {
         gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, path_scene(), !sees_through());

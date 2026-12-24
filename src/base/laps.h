@@ -14,8 +14,6 @@ public:
         text_ += std::format("{}{} {:.0f}", text_.empty() ? "" : ", ", name, ms(last_, now));
         last_ = now;
     }
-    // Leaves out what came since: it belongs to somebody else.
-    void go_on() { last_ = Clock::now(); }
     const std::string& text() const { return text_; }
 
 private:
