@@ -88,15 +88,19 @@ then the other side. Each paw stands for two thirds of the time. The hind paw la
 
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
 
-| | nobody | 18 people and cats |
+| | nobody | 21 people and two cats |
 |---|---|---|
-| skins | 0.008 | 0.024 |
-| refitting and building their trees | 0.10 | 0.17 |
-| G-buffer | 0.29 | 0.30 |
-| paths | 1.82 | 2.01 |
-| whole frame | 5.87 | 6.27 |
+| skins | 0.008 | 0.033 |
+| refitting and building their trees | 0.10 | 0.19 |
+| G-buffer | 0.29 | 0.31 |
+| paths | 1.84 | 2.03 |
+| whole frame | 6.11 | 6.47 |
 
-In a street where nobody is, the same eighteen cost 0.09 ms, because they walk on elsewhere. They take 173 MiB on the card, 134 of them pictures. The processor needs 0.4 ms for all poses.
+Over the whole flight through the town it is 0.14 ms. In a street where nobody is it is 0.13, because all of them walk on elsewhere. They take 183 MiB on the card, 134 of them pictures. The processor
+needs a third of a millisecond for all poses.
+
+**Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
+thread reads the town, everybody's round is worked out on a core of its own, and 0.17 seconds are left (`python tools/measure/opening.py`, see [Opening quickly](../07-large-worlds/02-opening-quickly.md)).
 
 ## In our code
 
