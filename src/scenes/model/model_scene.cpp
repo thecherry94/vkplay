@@ -888,7 +888,7 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
         .specular_albedo = &guides_.specular_albedo,
         .normal_roughness = &guides_.normal_roughness,
         .specular_distance = reflections_ && !looks_through() ? &guides_.reflection_distance : nullptr,
-        .specular_motion = looks_through() ? &guides_.reflection_motion : nullptr,
+        .specular_motion = looks_through() ? &guides_.motion : nullptr,     // mirrored light moves as the pixel does
         .view = frame.view,
         .proj = proj,
     });
