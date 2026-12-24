@@ -88,6 +88,7 @@ of the picture. Its rays are also shifted a little in every frame. So the four n
 
 **At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
 summed up twice on the way: as far as the nearest of the four, and from there to the farthest. If there is any light in the second sum, four rays go through the pixel itself and ask how much of it is open. That is a narrow seam, and the rays take 0.02 ms.
+On a steep slope the four differ too, though nothing ends there. The direction of the surface tells how much they may.
 
 ### Light
 
@@ -249,15 +250,15 @@ beside the model all pictures stay what they were, bit for bit.
 
 | | the pass | the whole frame, `quality=1` | `quality=3` |
 |---|---|---|---|
-| right before the vat, 1.7 metres away | 0.30 | 0.14 more | 0.29 more |
-| 2.9 metres away, as in the picture above | 0.13 | 0.15 more | 0.19 more |
-| the whole court, the fire at its far side | 0.05 | 0.03 more | 0.06 more |
-| the lane | 0.004 | 0.06 more | 0.04 more |
+| right before the vat, 1.7 metres away | 0.31 | 0.35 more | 0.23 more |
+| 2.9 metres away, as in the picture above | 0.12 | 0.05 more | 0.19 more |
+| the whole court, the fire at its far side | 0.05 | 0.19 more | 0.05 more |
+| the lane | 0.004 | 0.18 more | 0.09 more |
 
     python tools/measure/passes.py off=build/linux-release on=build/linux-release:particles=1
         --view fire court lane --quality 1 --rounds 3 --frames 300
 
-Whole frames of the same picture differ by up to 0.6 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
+Whole frames of the same picture differ by up to 0.7 ms from round to round, so the pass is the better number. A gust costs nothing that can be measured. Nearly all of
 the pass are flames. The sparks' way, with all its rays, takes less than 0.01 ms.
 
 **Does the picture follow the light?** Ray Reconstruction learns from the past, and a light that flickers has none. So a lamp was switched at a known moment, and what was
@@ -322,7 +323,10 @@ there, and for the fine noise only where that can still change the answer. It is
 do, and it was 0.69. Since four pixels share their work it is 0.28 there, and 0.09 from where it had been measured first.
 
 **Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
-did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. Now no pixel takes more steps than its neighbours, and it is 0.29.
+did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. Now no pixel takes more steps than its neighbours, and it is 0.31.
+
+**A grid on a distant fire.** From three metres the flames were smooth, from six they had a grid of dots, two pixels wide. There the round flank of the vat was taken for one long edge. Between its nearest and farthest depth lay a few centimetres, less than from one step to the next, so it was luck
+how much light fell between them. We had looked at one distance only. Now a slope is no edge.
 
 **Pink fire.** Somebody looked at the first film and said at once: the embers are pink. We looked for a wrong colour and found none. They sent out what a body at 1500 Kelvin does, 1 : 0.30 : 0.03 of red, green and blue.
 
