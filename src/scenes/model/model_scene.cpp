@@ -90,7 +90,7 @@ constexpr int kBreakRaysTooEarly = 366;
 
 // Must match Push in model.slang.
 struct Push {
-    VkDeviceAddress frame, vertices, instance, material, movement;
+    VkDeviceAddress frame, vertices, instance, material, movement, own_way;
 };
 
 // Must match Push in lighting.slang.
@@ -180,7 +180,8 @@ private:
     void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
     PathScene path_scene();
     WaysRef ways();
-    bool moves() const { return !moving_.objects.empty(); }   // something in this scene can
+    bool moves() const { return !moving_.objects.empty() || sways(); }     // something in this scene can
+    bool sways() const { return moving_.swaying > 0; }        // at least in the wind
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
     bool move_things(const SceneFrame& frame);
     // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
@@ -320,6 +321,8 @@ private:
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
     Skinning skinning_;
+    Sway sway_;
+    float breeze_ = 0.8f;           // how hard the wind blows over land: 1 is a fresh breeze
     uint32_t refits_ = kRefits;                // --set refits: between two builds of what bends; 0: never anew
     VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
@@ -575,7 +578,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
-    if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
+    if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
 
     for (GpuBuffer& buffer : frame_data_) {
         if (!buffer_create(gpu, sizeof(FrameData),
@@ -623,9 +626,9 @@ void ModelScene::begin_beside(Gpu& gpu)
     }
     if (!realtime()) return;
     // The paths' shaders are the largest. Which variant the first frame will ask for can be told already.
-    const bool moves = data.moving_instances > 0, travels = data.travelling_instances > 0;
+    const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
     const bool lamps = !flames.empty() || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
-    PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty(),
+    PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, share_triangles_), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .panes = panes_, .moves = moves};
     scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
@@ -1172,25 +1175,38 @@ bool ModelScene::move_things(const SceneFrame& frame)
 
     // book-begin: bend
     // First the vertices, then the structures around them, then the top level.
+    bool ok = true, changed = false, swayed = false;
     if (deforms()) {
-        bool changed = false;
-        uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
-        bool bent = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(break_), changed);
+        const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "skins");
+        ok = skinning_record(*gpu_, skinning_, frame.cmd, frame.slot, moving_, model_, since_cut_ == 0, static_cast<uint32_t>(break_), changed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
-        timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
-        const bool forgotten = break_ == kBreakNoRefit && accel_.bent.ages[0] != kNeverBuilt;
-        if (bent && changed && !forgotten) bent = accel_bend(*gpu_, accel_, frame.cmd, refits_);
+    }
+    if (sways()) {
+        const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "wind");
+        const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
+        const VkDeviceAddress instances = buffer_address(*gpu_, model_.instances);
+        sway_record(*gpu_, sway_, model_.sway, frame.cmd,
+                    {.instances = instances, .movement = instances + movement_offset(all), .list = buffer_address(*gpu_, accel_.turns[frame.slot].list),
+                     .vertices = buffer_address(*gpu_, model_.vertices), .ways = skinning_ways_of_wind(*gpu_, skinning_, model_), .first_moving = moving_.first_instance - moving_.swaying},
+                    {.strength = wind_on_ ? breeze_ : 0.0f}, clock_, since_cut_ == 0, static_cast<uint32_t>(break_), swayed);
         gpu_timer_end(frame.timers, frame.cmd, timer);
-        if (!bent) {
-            tlas_ = VK_NULL_HANDLE;
-            return false;
-        }
+        if (swayed) ++moving_.version;
+    }
+    if (!accel_.bent.blas.empty()) {
+        const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "bent structures");
+        const bool never = accel_.bent.ages[0] == kNeverBuilt, forgotten = break_ == kBreakNoRefit && !never;
+        if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(*gpu_, accel_, frame.cmd, refits_);
+        gpu_timer_end(frame.timers, frame.cmd, timer);
+    }
+    if (!ok) {
+        tlas_ = VK_NULL_HANDLE;
+        return false;
     }
     // book-end: bend
 
     // The tables first: the build does not read them, and so they need not wait for it.
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
-    const bool ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
+    ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
     tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, refits_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     return ok && tlas_ != VK_NULL_HANDLE;
@@ -1439,7 +1455,7 @@ PathScene ModelScene::path_scene()
         .shared_triangles = triangles_.placed,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
-        .deforms = deforms(),
+        .deforms = deforms() || !model_.sway.jobs.empty(),
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,
@@ -1449,18 +1465,16 @@ PathScene ModelScene::path_scene()
     };
 }
 
-// How far things have come lies behind the instances, see moving.h. Bent ones
-// are the last instances, in the order of the jobs.
+// How far things have come lies behind the instances, see moving.h.
 WaysRef ModelScene::ways()
 {
     if (!moves()) return {};
     const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
-    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance,
+    WaysRef ways = {.movement = buffer_address(*gpu_, model_.instances) + movement_offset(all), .first_moving = moving_.first_instance - moving_.swaying,
                     .first_traveller = moving_.first_traveller};
-    if (deforms()) {
+    if (skinning_.first_way.buffer) {
         ways.bent = buffer_address(*gpu_, skinning_.ways);
         ways.first_way = buffer_address(*gpu_, skinning_.first_way);
-        ways.first_deformed = all - static_cast<uint32_t>(model_.skins.size());
     }
     return ways;
 }
@@ -1608,10 +1622,10 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
 
     // How far things have come lies behind the instances, see moving.h.
     const VkDeviceAddress movement = instances + movement_offset(moving_.first_instance + moving_.instances.size());
-    const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= moving_.first_instance; };
-    // Bent ones are the last instances, in the order of the jobs.
-    const uint32_t first_bent = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size() - model_.skins.size());
-    const auto is_bent = [&](const ModelDraw& draw) { return deforms() && draw.instance >= first_bent; };
+    const uint32_t first_moving = moving_.first_instance - moving_.swaying;
+    const auto is_moving = [&](const ModelDraw& draw) { return moves() && draw.instance >= first_moving; };
+    const auto own_way = [&](const ModelDraw& draw) { return is_moving(draw) ? skinning_ways(*gpu_, skinning_, draw.instance - first_moving) : 0; };
+    const auto is_bent = [&](const ModelDraw& draw) { return own_way(draw) != 0; };
 
     const Frustum frustum = frustum_from(frame.view_proj);
     drawn_ = 0;
@@ -1626,8 +1640,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
             .vertices = vertices,
             .instance = instances + draw.instance * sizeof(GpuInstance),
             .material = materials + draw.material * sizeof(GpuMaterial),
-            .movement = is_bent(draw)   ? skinning_ways(*gpu_, skinning_, model_, draw.instance - first_bent)
-                        : is_moving(draw) ? movement + (draw.instance - moving_.first_instance) * sizeof(GpuMovement) : 0,
+            .movement = is_moving(draw) ? movement + (draw.instance - first_moving) * sizeof(GpuMovement) : 0,
+            .own_way = own_way(draw),
         };
         vkCmdPushConstants(frame.cmd, layout_, stages, 0, sizeof(push), &push);
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
@@ -1892,6 +1906,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "pane_drops") pane_drops_on_ = value != 0.0f;
     else if (name == "steam") steam_settings_.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
     else if (name == "particles") particles_on_ = value != 0.0f;
+    else if (name == "breeze") breeze_ = value > 0.0f ? std::min(value, 2.0f) : 0.0f;
     else if (name == "wind") wind_on_ = particle_settings_.wind = value != 0.0f;
     else if (name == "flames") particle_settings_.flames = value != 0.0f;
     else if (name == "glow") particle_settings_.glow = value >= 0.0f ? std::min(value, 10.0f) : -1.0f;
@@ -2033,6 +2048,7 @@ void ModelScene::destroy(Gpu& gpu)
     fast_triangles_destroy(gpu, triangles_);
     moving_destroy(gpu, moving_buffers_);
     skinning_destroy(gpu, skinning_);
+    sway_destroy(gpu, sway_);
     light_list_destroy(gpu, lights_);
     data_.reset();
     accel_destroy(gpu, accel_);

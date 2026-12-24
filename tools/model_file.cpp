@@ -262,7 +262,15 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, i
     ++node_count;
 }
 
-void ModelFile::many(const std::string& name, int mesh_number, const std::vector<Place>& places)
+void ModelFile::bends_in_wind(int mesh_number, int how)
+{
+    const std::string begins = "{\"name\": ";
+    size_t at = 0;
+    for (int i = 0; i <= mesh_number; ++i) at = meshes.find("\n    " + begins, at) + 5;
+    meshes.insert(at + 1, std::format("\"extras\": {{\"windy\": {}}}, ", how));
+}
+
+void ModelFile::many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways)
 {
     std::string attributes;
     const auto list = [&](const char* what, const char* type, int numbers, const auto& of, bool needed) {
@@ -277,7 +285,8 @@ void ModelFile::many(const std::string& name, int mesh_number, const std::vector
     list("SCALE", "VEC3", 3, [](const Place& p) { return p.scale; }, any([](const Place& p) { return p.scale != vec3(1); }));
     list("_SLOPE", "VEC2", 2, [](const Place& p) { return p.slope; }, any([](const Place& p) { return p.slope != vec2(0); }));
     list("_LEAN", "VEC2", 2, [](const Place& p) { return p.lean; }, any([](const Place& p) { return p.lean != vec2(0); }));
-    const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}, \"extensions\": {{\"EXT_mesh_gpu_instancing\": {{\"attributes\": {{{}}}}}}}", name, mesh_number, attributes);
+    const std::string what = std::format("\"name\": \"{}\", \"mesh\": {}, \"extensions\": {{\"EXT_mesh_gpu_instancing\": {{\"attributes\": {{{}}}}}}}{}", name, mesh_number, attributes,
+                                         sways > 0 ? std::format(", \"extras\": {{\"sways\": {:.4g}}}", sways) : "");
     nodes.push_back({ends.empty() ? what : "", what, -1, mat4(1), ends.size()});
     triangles_shown += places.size() * mesh_triangles[static_cast<size_t>(mesh_number)];
     node_count += static_cast<int>(places.size());

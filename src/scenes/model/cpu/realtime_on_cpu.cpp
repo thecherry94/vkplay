@@ -261,9 +261,8 @@ private:
     WaysRef ways() const
     {
         if (!moves()) return {};
-        const uint32_t first = objects_.moving.first_instance;
-        return {address(objects_.moving.movement), address(objects_.ways), address(objects_.first_way), first,
-                objects_.jobs.empty() ? UINT32_MAX : first + objects_.moving.first_deformed, objects_.moving.first_traveller};
+        // Nobody makes wind here: what sways stands still.
+        return {address(objects_.moving.movement), address(objects_.ways), address(objects_.first_way), objects_.moving.first_instance, objects_.moving.first_traveller};
     }
 
     void draw_gbuffer(const CameraPose& pose, const CameraPose& before, uint32_t frame, const Settings& s)

@@ -136,7 +136,7 @@ void grounds();                             // with the track
 // ---- What stands on it -----------------------------------------------------------------------------
 
 // Things are collected and written together: a mesh and all its places.
-void stand(const std::string& name, int mesh, const Place& place);
+void stand(const std::string& name, int mesh, const Place& place, float sways = 0);      // sways: how far it gives way to the wind
 void all_stand();
 glm::quat turned(float degrees);            // to the left, seen from above
 MeshData strip(const std::vector<vec2>& way, float wide, int across, float step, const std::function<float(vec2, float)>& height);       // of a road or a brook; height(at, across)
@@ -146,6 +146,7 @@ void meadow();                              // places.cpp
 void rocks();
 void woods();                               // woods.cpp: trees, woods, hedges
 int tree_for(const TreeKind& kind, float away, Rng& rng);    // a mesh of such a tree, as fine as it has to be from so far
+float tree_sways(const TreeKind& kind, float away);
 void valley();                              // valley.cpp: the hamlet, its road, brooks, bales of hay
 bool clear_of_houses(vec2 at, float margin);        // and of the road
 bool write_poses(const std::filesystem::path& dir);     // poses.txt: where to stand; walk.txt: a way along the track

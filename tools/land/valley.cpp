@@ -167,7 +167,7 @@ void valley()
             if (!clear_of_houses(at, 1.6f) || std::abs(beside_track(at).across) < 3 || glm::distance(at, kLookout) < 24) continue;
             const TreeKind& kind = i < 2 ? (rng.unit() < 0.6f ? kLime : kBirch) : kBush;
             const float size = i < 2 ? rng.in(0.35f, 0.70f) : rng.in(0.45f, 0.9f);
-            stand(kind.name, tree_for(kind, std::max(from_people(at), 40.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size)});
+            stand(kind.name, tree_for(kind, std::max(from_people(at), 40.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size)}, tree_sways(kind, std::max(from_people(at), 40.0f)));
         }
     }
 
@@ -180,7 +180,7 @@ void valley()
             const vec2 on = a + way * ((next - gone) / length), side = vec2(-way.y, way.x) / length;
             if (glm::distance(on, kHamlet) < 190 || noise2(on / 160.0f, 0, 0, 79) < -0.22f) continue;
             const vec2 at = on + side * 5.2f;
-            stand("lime", tree_for(kLime, std::max(from_people(at), 60.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.48f, 0.66f))});
+            stand("lime", tree_for(kLime, std::max(from_people(at), 60.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(rng.in(0.48f, 0.66f))}, tree_sways(kLime, std::max(from_people(at), 60.0f)));
         }
         gone += length;
     }
@@ -200,7 +200,7 @@ void valley()
                 if (noise2(at / 70.0f, 0, 0, 80) < -0.12f || wooded(at) > 0.1f || !clear_of_houses(at, 6) || inside_meadow(at) > -20) continue;
                 const float u = rng.unit(), size = rng.in(0.5f, 0.95f);
                 const TreeKind& kind = u < 0.45f ? kBush : u < 0.75f ? kBirch : kOak;
-                stand(kind.name, tree_for(kind, std::max(from_people(at), 200.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(kind.habit == Habit::Bush ? 1.6f * size : size)});
+                stand(kind.name, tree_for(kind, std::max(from_people(at), 200.0f), rng), {.at = {at.x, mesh_height(at) - 0.05f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(kind.habit == Habit::Bush ? 1.6f * size : size)}, tree_sways(kind, std::max(from_people(at), 200.0f)));
             }
         }
     }

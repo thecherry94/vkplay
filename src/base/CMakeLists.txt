@@ -42,6 +42,7 @@ add_library(vkplay_base STATIC
     model_copies.cpp
     model_data.cpp
     model_places.cpp
+    sway.cpp
     motion.cpp
     moving.cpp
     moving_shadows.cpp
@@ -234,6 +235,12 @@ add_executable(test_light_list tests/test_light_list.cpp)
 target_link_libraries(test_light_list PRIVATE vkplay_base)
 add_test(NAME light_list COMMAND test_light_list ${CMAKE_SOURCE_DIR}/assets/models)
 
+add_executable(test_sway tests/test_sway.cpp)
+target_link_libraries(test_sway PRIVATE vkplay_base)
+vkplay_shader_on_cpu(test_sway shaders/sway.slang cs_lean)
+vkplay_shader_on_cpu(test_sway shaders/bend.slang cs_bend)
+add_test(NAME sway COMMAND test_sway ${TEST_OUT}/runs/sway)
+
 add_executable(test_model_places tests/test_model_places.cpp)
 target_link_libraries(test_model_places PRIVATE vkplay_base)
 add_test(NAME model_places COMMAND test_model_places ${TEST_OUT}/runs/model_places)
@@ -259,7 +266,7 @@ add_subdirectory(tests/particles)
 vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slang shaders/pathfast.slang shaders/sky_motion.slang
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
-    shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang)
+    shaders/skin.slang shaders/sway.slang shaders/bend.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

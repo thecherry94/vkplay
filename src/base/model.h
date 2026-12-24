@@ -5,6 +5,7 @@
 #include "base/buffer.h"
 #include "base/image.h"
 #include "base/model_data.h"
+#include "base/sway.h"
 #include "base/texture_table.h"
 #include "base/vertex_pack.h"
 
@@ -90,6 +91,7 @@ struct Model {
     std::vector<GpuInstance> moving;   // the instances that can move, as uploaded; see base/moving.h
     GpuBuffer rest;                    // undeformed vertices of meshes with skins (skin.h); empty if there are none
     std::vector<SkinJob> skins;        // what bends them, checked
+    SwayTables sway;                   // what leans and bends in the wind, checked
     glm::vec3 min = {}, max = {};
 };
 
@@ -97,8 +99,8 @@ struct Model {
 // textures is in the texture table.
 std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<uint32_t>& numbers);
 GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags = 0);
-// Whether instance `number` moves or bends, as InstanceFlags.
-uint32_t motion_flags(const ModelData& data, size_t number);
+// Whether each instance moves or bends, as InstanceFlags.
+std::vector<uint32_t> motion_flags(const ModelData& data);
 std::vector<ModelDraw> model_draws(const ModelData& data);
 
 // Says why shaders must not be given this; empty = nothing found. Whatever a

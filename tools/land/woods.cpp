@@ -33,7 +33,7 @@ const Tree& grown(const TreeKind& kind, int which)
 
 void plant(const TreeKind& kind, vec2 at, float size, Rng& rng)
 {
-        stand(kind.name, tree_for(kind, from_people(at), rng), {.at = {at.x, mesh_height(at) - 0.06f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.90f, 1.14f), size)});
+        stand(kind.name, tree_for(kind, from_people(at), rng), {.at = {at.x, mesh_height(at) - 0.06f, at.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.90f, 1.14f), size)}, tree_sways(kind, from_people(at)));
 }
 
 const TreeKind& any_broad(Rng& rng)
@@ -49,8 +49,18 @@ int tree_for(const TreeKind& kind, float away, Rng& rng)
     static std::map<std::tuple<std::string, int, int>, int> made;
     const int d = away < 18 ? 0 : away < 130 ? 1 : away < 480 ? 2 : 3, different = d < 2 ? 1 : d == 2 ? 2 : kDifferent, which = static_cast<int>(rng.next() % static_cast<uint32_t>(different));
     const auto [found, isnew] = made.try_emplace({kind.name, d, which});
-    if (isnew) found->second = file().mesh(kind.name, tree_parts(grown(kind, which), kDetails[d]));
+    if (isnew) {
+        found->second = file().mesh(kind.name, tree_parts(grown(kind, which), kDetails[d]));
+        if (d < 2) file().bends_in_wind(found->second, 2);
+    }
     return found->second;
+}
+
+// Beyond the hedges nobody sees a tree lean.
+float tree_sways(const TreeKind& kind, float away)
+{
+    if (away > 330) return 0;
+    return kind.habit == Habit::Bush ? 0.12f : kind.habit == Habit::Weeping ? 0.10f : kind.habit == Habit::Conifer ? 0.045f : 0.035f;
 }
 
 void woods()

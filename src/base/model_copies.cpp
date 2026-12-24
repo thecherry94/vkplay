@@ -103,7 +103,7 @@ bool model_copies(ModelData& data, uint32_t copies, uint32_t mistake)
         const glm::mat4 there = way_to(place, rows, step), drawn = way_to(mistake == kBreakCopyBeside ? place + 1 : place, rows, step);
         for (const NodeData& node : data.nodes) {
             if (!repeats(node)) continue;
-            nodes.push_back({.mesh = node.mesh, .first_instance = static_cast<uint32_t>(instances.size()), .world = there * node.world});
+            nodes.push_back({.mesh = node.mesh, .first_instance = static_cast<uint32_t>(instances.size()), .world = there * node.world, .sways = node.sways});
             const MeshRange& mesh = data.meshes[node.mesh];
             for (uint32_t i = 0; i < mesh.primitive_count; ++i) instances.push_back({mesh.first_primitive + i, drawn * node.world});
         }
@@ -119,6 +119,7 @@ bool model_copies(ModelData& data, uint32_t copies, uint32_t mistake)
              data.instances.size());
     data.nodes = std::move(nodes);
     data.instances = std::move(instances);
+    if (data.swaying_instances > 0) model_moving_last(data);            // the copies of what sways came after those that stand still
     return true;
 }
 // book-end: copies

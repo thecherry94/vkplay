@@ -16,22 +16,22 @@ namespace land {
 namespace {
 
 struct Many { std::string name; std::vector<Place> places; };
-std::map<int, Many> g_standing;                     // by mesh
+std::map<std::pair<int, float>, Many> g_standing;   // by mesh, and by how far it sways
 
 }   // namespace
 
 glm::quat turned(float degrees) { return glm::angleAxis(glm::radians(degrees), vec3(0, 1, 0)); }
 
-void stand(const std::string& name, int mesh, const Place& place)
+void stand(const std::string& name, int mesh, const Place& place, float sways)
 {
-    Many& m = g_standing[mesh];
+    Many& m = g_standing[{mesh, sways}];
     m.name = name;
     m.places.push_back(place);
 }
 
 void all_stand()
 {
-    for (const auto& [mesh, m] : g_standing) file().many(m.name, mesh, m.places);
+    for (const auto& [of, m] : g_standing) file().many(m.name, of.first, m.places, of.second);
     g_standing.clear();
 }
 
@@ -83,6 +83,7 @@ void meadow()
                 std::vector<Part> parts;
                 sward(parts, static_cast<Sward>(k), fines[d].size, static_cast<uint64_t>(1000 * d + 100 * k + i), fines[d].density, fines[d].look);
                 made[d][k].push_back(f.mesh("meadow", parts));
+                if (d < 2) f.bends_in_wind(made[d][k].back(), 1);
             }
         }
     }
@@ -91,7 +92,7 @@ void meadow()
         const std::vector<int>& of = made[d][static_cast<int>(kind)];
         const float turn = 90.0f * static_cast<float>(rng.next() % 4);
         const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
-        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * shorter, lean));
+        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
     };
     // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
     // A square that does not fit at the edge is divided as well.
@@ -127,6 +128,7 @@ void meadow()
         std::vector<Part> parts;
         sward(parts, Sward::Short, 1, static_cast<uint64_t>(9000 + i));
         low.push_back(f.mesh("short grass", parts));
+        f.bends_in_wind(low.back(), 1);
     }
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
@@ -138,7 +140,7 @@ void meadow()
             const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
             Place p = square(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {});
             if (side == 0) p.scale.z = 0.62f;
-            stand("short grass", low[rng.next() % low.size()], p);
+            stand("short grass", low[rng.next() % low.size()], p, 0.4f);
         }
     }
 }

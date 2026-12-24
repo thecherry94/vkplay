@@ -13,7 +13,8 @@
 // A top level that is refitted or built anew whenever its turn comes, and all that needs.
 struct AccelTurn {
     VkAccelerationStructureKHR tlas = VK_NULL_HANDLE;
-    GpuBuffer memory, list, scratch;                        // `list`: every object, written by the CPU
+    GpuBuffer memory, list, scratch;                        // `list`: every object, in the card's memory; the CPU writes those that move,
+    GpuBuffer fresh;                                        //   by way of this one, and sway.h changes those that sway
     std::vector<AccelPlaced> placed;                        // those that move, as they were at its last turn
     uint32_t age = kNeverBuilt;                             // refits since it was built
 };

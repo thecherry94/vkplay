@@ -21,19 +21,23 @@ void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from, VkAccessFlags2 wri
     vkCmdPipelineBarrier2(cmd, &info);
 }
 
+uint32_t rest_vertices(const Model& model) { return static_cast<uint32_t>(model.rest.size / (kRestWords * sizeof(uint32_t))); }
+
 }   // namespace
 
 bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Skinning& out)
 {
-    if (model.skins.empty()) return true;
-    const VkDeviceSize vertices = model.rest.size / (kRestWords * sizeof(uint32_t));
+    if (model.skins.empty() && model.sway.jobs.empty()) return true;
+    const uint32_t of_skins = rest_vertices(model);
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    std::vector<uint32_t> first;
-    for (const SkinJob& job : model.skins) first.push_back(job.first_rest);
-    if (!buffer_create(gpu, vertices * kWayBytes, shader, false, out.ways) ||
-        !buffer_create_with_data(gpu, shader, first.data(), first.size() * sizeof(uint32_t), out.first_way)) {
+    for (const uint32_t way : model.sway.first_way) out.starts.push_back(way == kNoWay ? kNoWay : of_skins + way);
+    out.starts.resize(out.starts.size() + scene.instances.size() - model.skins.size(), kNoWay);
+    for (const SkinJob& job : model.skins) out.starts.push_back(job.first_rest);
+    if (!buffer_create(gpu, (of_skins + model.sway.bent_vertices) * kWayBytes, shader | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, out.ways) ||
+        !buffer_create_with_data(gpu, shader, out.starts.data(), out.starts.size() * sizeof(uint32_t), out.first_way)) {
         return false;
     }
+    if (model.skins.empty()) return true;
     for (GpuBuffer& joints : out.joints) {
         if (!buffer_create(gpu, scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
@@ -99,7 +103,12 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
 }
 // book-end: record
 
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, const Model& model, uint32_t number)
+VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number)
 {
-    return buffer_address(gpu, skinning.ways) + model.skins[number].first_rest * kWayBytes;
+    return number < skinning.starts.size() && skinning.starts[number] != kNoWay ? buffer_address(gpu, skinning.ways) + skinning.starts[number] * kWayBytes : 0;
+}
+
+VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model)
+{
+    return skinning.ways.buffer ? buffer_address(gpu, skinning.ways) + rest_vertices(model) * kWayBytes : 0;
 }

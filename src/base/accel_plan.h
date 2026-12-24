@@ -25,12 +25,13 @@ struct AccelPart {
 struct AccelMesh {
     std::vector<AccelPart> parts;
     bool baked = false;                   // vertices are in AccelPlan::baked, not in the model
-    bool bends = false;                   // a skin deforms it: refitted or built anew while running
+    bool bends = false;                   // a skin or the wind deforms it: refitted or built anew while running
 };
 struct AccelPlan {
     std::vector<AccelMesh> meshes;        // one bottom-level structure each
     std::vector<glm::vec3> baked;         // world-space vertices of flattened objects
     std::vector<VkAccelerationStructureInstanceKHR> instances;   // one per node; refers to a number in `meshes`
+    size_t swaying = 0;                   // so many of them, just before those that move, lean with the wind (sway.h)
     size_t moving = 0;                    // so many of them, the last ones, are placed anew every frame
     size_t bending = 0;                   // so many of `meshes`, the last ones, bend
 };

@@ -419,13 +419,18 @@ bool Builder::make_turns()
                                             turn.memory, created);
         if (!created.empty()) turn.tlas = created[0];
         const VkDeviceSize bytes = plan.instances.size() * sizeof(plan.instances[0]);
-        if (!made ||
-            !create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) ||
-            !create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
-                            true, turn.list) ||
-            !buffer_write(gpu, turn.list, plan.instances.data(), bytes)) {
-            return false;
-        }
+        GpuBuffer first;                                    // brings the whole list there, once
+        const bool listed = made && create_aligned(gpu, scratch, alignment, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, turn.scratch) &&
+            create_aligned(gpu, bytes, kInstanceAlignment,
+                           VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, turn.list) &&
+            buffer_create(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, first) && buffer_write(gpu, first, plan.instances.data(), bytes) &&
+            (plan.moving == 0 || buffer_create(gpu, plan.moving * sizeof(plan.instances[0]), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, turn.fresh)) &&
+            gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
+                const VkBufferCopy all = {.size = bytes};
+                vkCmdCopyBuffer(cmd, first.buffer, turn.list.buffer, 1, &all);
+            });
+        buffer_destroy(gpu, first);
+        if (!listed) return false;
         checks.push_back({
             .list = {buffer_address(gpu, turn.list), turn.list.size},
             .scratch = {buffer_address(gpu, turn.scratch), turn.scratch.size},
@@ -453,7 +458,7 @@ bool Builder::build_tlas()
         instance.accelerationStructureReference = addresses[static_cast<size_t>(instance.accelerationStructureReference)];
     }
     if (!safe(accel_instances_problem(plan, data, addresses))) return false;
-    if (plan.moving > 0) return make_turns();
+    if (plan.moving + plan.swaying > 0) return make_turns();
     const uint32_t count = static_cast<uint32_t>(placed.size());
     const VkDeviceSize bytes = placed.size() * sizeof(placed[0]);
     if (!create_aligned(gpu, bytes, kInstanceAlignment, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR,
@@ -576,8 +581,12 @@ VkAccelerationStructureKHR accel_move(Gpu& gpu, SceneAccel& accel, VkCommandBuff
     AccelTurn& turn = accel.turns[slot];
     const std::vector<AccelPlaced> moving = accel_place_moving(accel.moving, worlds, shown);
     if (!safe(turn.tlas ? accel_moving_problem(moving, accel.moving) : "nothing in it moves")) return VK_NULL_HANDLE;
-    const VkDeviceSize still = (accel.objects - moving.size()) * sizeof(AccelPlaced);
-    if (!buffer_write(gpu, turn.list, moving.data(), moving.size() * sizeof(AccelPlaced), still)) return VK_NULL_HANDLE;
+    if (!moving.empty()) {
+        const VkBufferCopy last = {.dstOffset = (accel.objects - moving.size()) * sizeof(AccelPlaced), .size = moving.size() * sizeof(AccelPlaced)};
+        if (!buffer_write(gpu, turn.fresh, moving.data(), last.size)) return VK_NULL_HANDLE;
+        vkCmdCopyBuffer(cmd, turn.fresh.buffer, turn.list.buffer, 1, &last);
+        barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kBuild, VK_ACCESS_2_SHADER_READ_BIT);
+    }
 
     const VkAccelerationStructureGeometryKHR geometry = list_geometry(buffer_address(gpu, turn.list));
     VkAccelerationStructureBuildGeometryInfoKHR info = top_build_info(geometry, true);
@@ -606,7 +615,7 @@ void accel_destroy(Gpu& gpu, SceneAccel& accel)
     if (accel.tlas) vkDestroyAccelerationStructureKHR(gpu.device, accel.tlas, nullptr);
     for (AccelTurn& turn : accel.turns) {
         if (turn.tlas) vkDestroyAccelerationStructureKHR(gpu.device, turn.tlas, nullptr);
-        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch}) buffer_destroy(gpu, *buffer);
+        for (GpuBuffer* buffer : {&turn.memory, &turn.list, &turn.scratch, &turn.fresh}) buffer_destroy(gpu, *buffer);
     }
     for (VkAccelerationStructureKHR structure : accel.blas) vkDestroyAccelerationStructureKHR(gpu.device, structure, nullptr);
     if (accel.micromap) vkDestroyMicromapEXT(gpu.device, accel.micromap, nullptr);

@@ -71,6 +71,8 @@ void world_box(const glm::mat4& world, glm::vec3 min, glm::vec3 max, glm::vec3& 
 std::vector<ModelDraw> model_draws(const ModelData& data)
 {
     std::vector<ModelDraw> draws;
+    std::vector<float> sways(data.instances.size(), 0.0f);
+    for (const NodeData& node : data.nodes) std::fill_n(sways.begin() + node.first_instance, data.meshes[node.mesh].primitive_count, node.sways);
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
         ModelDraw draw = {
@@ -84,12 +86,16 @@ std::vector<ModelDraw> model_draws(const ModelData& data)
             .pane = data.materials[p.material].pane > 0.0f,
         };
         world_box(instance.world, p.min, p.max, draw.min, draw.max);
+        if (const float gives = sways[draws.size()]; gives > 0) {           // room for where the wind takes it
+            const glm::vec3 reach(sway_reach(gives, draw.max.y - draw.min.y));
+            draw.min -= reach, draw.max += reach;
+        }
         draws.push_back(draw);
     }
     // Parts with holes last: they are slower, and by then more of them is hidden.
     // But first of all what stands still: it leaves the image `moved` of the
     // G-buffer alone, so nothing may be in there yet where it covers something.
-    const size_t first_moving = data.instances.size() - data.moving_instances;
+    const size_t first_moving = data.instances.size() - data.moving_instances - data.swaying_instances;
     std::stable_partition(draws.begin(), draws.end(), [](const ModelDraw& d) { return !d.masked; });
     std::stable_partition(draws.begin(), draws.end(), [&](const ModelDraw& d) { return d.instance < first_moving; });
     return draws;
@@ -132,11 +138,17 @@ std::vector<GpuMaterial> gpu_materials(const ModelData& data, const std::vector<
     return materials;
 }
 
-uint32_t motion_flags(const ModelData& data, size_t number)
+std::vector<uint32_t> motion_flags(const ModelData& data)
 {
-    // The order of ModelData: what stands still, what moves in one piece, what bends.
-    if (number < data.instances.size() - data.moving_instances) return 0;
-    return number < data.instances.size() - data.skinned.size() ? kInstanceMoves : kInstanceBends;
+    // The order of ModelData: what stands still, what sways, what moves in one piece, what bends.
+    std::vector<uint32_t> flags(data.instances.size(), 0);
+    std::fill(flags.end() - data.moving_instances - data.swaying_instances, flags.end(), uint32_t{kInstanceMoves});
+    std::fill(flags.end() - static_cast<ptrdiff_t>(data.skinned.size()), flags.end(), uint32_t{kInstanceBends});
+    for (const NodeData& node : data.nodes) {
+        const MeshRange& mesh = data.meshes[node.mesh];
+        if (mesh.windy != Windy::No) std::fill_n(flags.begin() + node.first_instance, mesh.primitive_count, uint32_t{kInstanceBends});
+    }
+    return flags;
 }
 
 GpuInstance gpu_instance(const ModelData& data, const PackedVertices& packed, const Instance& instance, uint32_t more_flags)
@@ -205,7 +217,8 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         out.min = glm::min(out.min, draw.min);
         out.max = glm::max(out.max, draw.max);
     }
-    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], motion_flags(data, i)));
+    const std::vector<uint32_t> flags = motion_flags(data);
+    for (size_t i = 0; i < data.instances.size(); ++i) instances.push_back(gpu_instance(data, packed, data.instances[i], flags[i]));
     const auto packed_at = Clock::now();
 
     // book-begin: upload
@@ -231,9 +244,15 @@ bool model_upload(Gpu& gpu, const ModelData& data, TextureTable& table, Model& o
         if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
         ok = problem.empty();
     }
-    if (data.moving_instances > 0) {
+    if (ok && data.swaying_instances > 0) {
+        out.sway = sway_tables(data, packed);
+        const std::string problem = sway_problem(data, packed, out.sway);
+        if (!problem.empty()) log_error("the model is not uploaded: {}", problem);
+        ok = problem.empty();
+    }
+    if (data.moving_instances + data.swaying_instances > 0) {
         out.moving.assign(instances.end() - data.moving_instances, instances.end());
-        const size_t room = data.moving_instances * sizeof(GpuMovement);     // behind them, still zero: nothing has moved
+        const size_t room = size_t{data.moving_instances + data.swaying_instances} * sizeof(GpuMovement);     // behind them, still zero: nothing has moved
         instances.resize(instances.size() + (room + sizeof(GpuInstance) - 1) / sizeof(GpuInstance));
     }
     const VkBufferUsageFlags shader = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;

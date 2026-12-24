@@ -72,10 +72,14 @@ struct Instance {
 
 // The primitives one mesh of the file became. All of them are panes, or none:
 // a mesh of the file with both became two, each placed by a node of its own.
+// windy: wind bends its vertices ("extras": {"windy": 1} or 2 at the mesh, sway.h).
+enum class Windy : uint8_t { No, Grass, Tree };
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
+    Windy windy = Windy::No;
 };
 
+constexpr float kMostSway = 2.0f;
 // One placed mesh. Its instances are first_instance + 0 .. primitive_count - 1,
 // in the order of the mesh's primitives.
 struct NodeData {
@@ -83,6 +87,7 @@ struct NodeData {
     glm::mat4 world = glm::mat4(1.0f);     // before anything has moved
     uint32_t moving = kNoNode;               // its MovingNode in ModelData::animation, if it can move
     uint32_t skin = kNoSkin;                 // of ModelData::skins, if it is deformed; its mesh is then its own, in the world
+    float sways = 0.0f;                      // how far it gives way to the wind, as "extras": {"sways": x} at its node; 1: like grass, 0: not at all
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
     std::string name = {};                   // as in the file, or empty
 };
@@ -103,6 +108,7 @@ struct ModelData {
     std::vector<Instance> instances;
     std::vector<MeshRange> meshes;         // may be empty ranges, or never placed
     std::vector<NodeData> nodes;           // only nodes that show something; those that can move come last, and of those the deformed ones
+    uint32_t swaying_instances = 0;        // how many of `instances` lean with the wind; they come just before those that move
     uint32_t moving_instances = 0;         // how many of `instances` can move; they are the last ones
     uint32_t travelling_instances = 0;     // how many of these leave their place; the last ones again
     AnimationData animation;               // empty if nothing moves

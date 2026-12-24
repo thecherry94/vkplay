@@ -1336,7 +1336,7 @@ void Loader::find_travellers()
     };
     std::vector<Reach> reach(out.nodes.size());
     for (size_t i = 0; i < out.nodes.size(); ++i) {
-        const auto [first, count] = out.meshes[out.nodes[i].mesh];
+        const auto [first, count, windy] = out.meshes[out.nodes[i].mesh];
         glm::vec3 min(FLT_MAX), max(-FLT_MAX);
         for (uint32_t p = first; p < first + count; ++p) {
             min = glm::min(min, out.primitives[p].min);
@@ -1419,7 +1419,8 @@ bool Loader::scene()
             if (!primitive(source, mesh_name.c_str(), skinned_mesh[i])) return false;
         }
         const uint32_t all = static_cast<uint32_t>(parts.size()) - first, before = static_cast<uint32_t>(std::min<size_t>(solid, all));
-        out.meshes.push_back({first, before});
+        const float windy = number_in(mesh.extras.data, "\"windy\"", 0.0f);
+        out.meshes.push_back({first, before, windy == 1 ? Windy::Grass : windy == 2 ? Windy::Tree : Windy::No});
         panes.push_back({first + before, all - before});
     }
     if (!complete_all()) return false;
@@ -1486,11 +1487,14 @@ bool Loader::scene()
                     return false;
                 }
             }
+            // What is bent by the wind also counts as leaning in it, if only a little.
+            const bool bent = number_in(node->mesh->extras.data, "\"windy\"", 0.0f) > 0.0f;
+            const float sways = std::clamp(number_in(node->extras.data, "\"sways\"", 0.0f), bent ? 1e-3f : 0.0f, kMostSway);
             const size_t in_file = cgltf_mesh_index(data, node->mesh);
             const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
             for (const uint32_t mesh : {static_cast<uint32_t>(in_file), panes_of[in_file]}) {
                 if (mesh == UINT32_MAX || out.meshes[mesh].primitive_count == 0) continue;
-                const auto [first, count] = out.meshes[mesh];
+                const auto [first, count, windy] = out.meshes[mesh];
                 if (out.instances.size() + places.size() * count > kMaxInstances) {
                     log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                     return false;
@@ -1500,6 +1504,7 @@ bool Loader::scene()
                     const glm::mat4 there = node->has_mesh_gpu_instancing ? world * place : world;
                     out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), there, moving, skin});
                     out.nodes.back().name = printable(node->name);
+                    if (moving == kNoNode && skin == kNoSkin) out.nodes.back().sways = sways;
                     for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, there});
                 }
             }
@@ -1520,6 +1525,8 @@ bool Loader::scene()
         }
         find_travellers();
         model_moving_last(out);
+    } else if (std::ranges::any_of(out.nodes, [](const NodeData& n) { return n.sways > 0.0f; })) {
+        model_moving_last(out);
     }
     return true;
 }
@@ -1533,15 +1540,17 @@ bool Loader::scene()
 // ones, for the same reason.
 void model_moving_last(ModelData& data)
 {
-    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : !n.travels ? 1 : n.skin == kNoSkin ? 2 : 3; };
+    // What only sways in the wind stands between those that never move and those that do.
+    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? (n.sways > 0.0f ? 1 : 0) : !n.travels ? 2 : n.skin == kNoSkin ? 3 : 4; };
     std::stable_sort(data.nodes.begin(), data.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
     data.instances.clear();
-    data.moving_instances = data.travelling_instances = 0;
+    data.swaying_instances = data.moving_instances = data.travelling_instances = 0;
     for (NodeData& node : data.nodes) {
-        const auto [first, count] = data.meshes[node.mesh];
+        const auto [first, count, windy] = data.meshes[node.mesh];
         node.first_instance = static_cast<uint32_t>(data.instances.size());
         for (uint32_t i = 0; i < count; ++i) data.instances.push_back({first + i, node.world});
         if (node.moving != kNoNode) data.moving_instances += count;
+        else if (node.sways > 0.0f) data.swaying_instances += count;
         if (node.travels) data.travelling_instances += count;
     }
 }
