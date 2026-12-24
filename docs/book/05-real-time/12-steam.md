@@ -28,7 +28,8 @@ nothing can flicker.
 the walls stay where they are. Only the drops move. So the light is not kept in
 the picture, as for the fog, but in the world: around each plume lie 256 cells,
 and each holds the mean light of 48 frames. When the camera turns, nothing has
-to be found again.
+to be found again. Plumes that are not in the picture get new light only now and
+then ([The rest of the frame](19-the-rest-of-the-frame.md)).
 
 {{diagram: diagrams/steam-cells.svg}}
 
@@ -116,6 +117,7 @@ of the threads. It is still a pass with far too few of them, and now runs [besid
 | 153 | billows do not rise with the clock | 0.081 instead of 0.004 off |
 | 154 | light is remembered however the camera moves | 47 % instead of 12 % off when walking past |
 | 171 | light that has changed is remembered, as in the [fog](11-light-in-the-air.md) | 95 % of the old light in the first frame, instead of none |
+| 566 | nobody looks after plumes that are not in the picture | 39 % instead of 3 % off when one has walked and turns round |
 
 ## What went wrong
 

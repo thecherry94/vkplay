@@ -68,6 +68,9 @@ cloth. But in a rough surface there is no image. It is blurred until only a shee
 everything else says that its mirrored light moves as it does itself. This is the one step that changes the picture; whether for
 the worse is measured below.
 
+**Light for nobody.** The [town](../07-large-worlds/03-a-town-of-parts.md) brought eight plumes of steam: in the lane, on the square, in the long street. From most places one sees one of them or none, and yet the light in all eight was looked for in every frame. Now those that are in the picture have
+their turn in every frame, and of the others one, whichever is due. So nobody comes into the picture with light from long ago, and with it from where the camera was long ago. A plume that stays in the picture is lit as before, to the last bit.
+
 ## In our code
 
 What runs side by side, and the one wait:
@@ -89,6 +92,10 @@ Whether a refit will do, and either of them:
 {{code: src/base/accel_plan.cpp#may-refit}}
 
 {{code: src/base/accel.cpp#accel-move}}
+
+Whose light is looked for:
+
+{{code: src/base/steam.cpp#steam-turns}}
 
 Only mirrors send a ray:
 
@@ -184,6 +191,10 @@ rested, and was up to 4 % faster than it deserved. The network, which no version
 **An answer from somebody else's scene.** The chapter on [things that move](../06-moving-worlds/01-things-that-move.md) said that a top level of a few hundred boxes is better built anew, and that NVIDIA
 advises it. That was true to the source, and nobody had measured it here.
 
+**Six per cent of the work, and all of the time.** The rain looked like the next case. Which drops are where is worked out for 4096 directions of the compass, of which a picture needs 1152. And light was looked for in 2048 cells per frame all over the town, although nobody
+sees a drop that is further away than 14 metres: 78 would do. Both changes were written, tested and right. Together they brought 0.01 to 0.02 ms in the town and nothing in the lane. All this runs beside the paths and the rays of the fog, and those take longer anyway. What a pass costs *beside others* is
+not its share of the threads. We had looked at the shaders and not measured first what there was to win. It was all taken out again.
+
 **What was tried and lost.** On the RTX 3080, in the lane at quality 1:
 
 | Idea | Measured |
@@ -199,6 +210,9 @@ advises it. That was true to the source, and nobody had measured it here.
 | Looking at fewer drops for each direction | 0.01 |
 | Drawing without depth first | 0.05 slower, in the court 0.08 |
 | A top level built fast instead of well | 0.00 |
+| Drops only for the directions in the picture (quality 3, town) | 0.00 |
+| Light in the rain only around the camera (quality 3, town) | 0.02 |
+| Rows of drops only as far as the wall behind them (quality 3) | from 0.02 faster to 0.00 |
 
 Whatever brought less than 0.03 ms was taken out again.
 
