@@ -48,7 +48,7 @@ struct FlyInput {
     glm::vec3 move = {};    // x: right, y: up (world), z: forward; each -1..1
     glm::vec2 look = {};    // degrees: x turns left, y looks up
     bool fast = false;      // 4x speed; on foot: running
-    bool jump = false;      // on foot only: the key is held (base/walker.h)
+    bool jump = false, kneel = false;       // on foot only: these keys are held (base/walker.h)
 };
 
 // Turns the head by input.look.

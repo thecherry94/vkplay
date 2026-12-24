@@ -201,16 +201,17 @@ void kerbs()
             CHECK(std::abs(w.end().y) < 1e-3f && w.end().z > 4, "%.3f %.3f", w.end().y, w.end().z);
         });
     }
-    // Too high: he stands before it, and does not climb. Running as well.
-    const World block = floor_and({{{-9, -1, -30}, {9, 0.45f, -2}}});
+    // Too high: he stands before it, and does not climb. Running as well. With a jump he gets onto something of 80 cm, but not of 95.
+    const World block = floor_and({{{-9, -1, -30}, {9, 0.45f, -2}}}), table = floor_and({{{-9, -1, -30}, {9, 0.80f, -2}}}), wall = floor_and({{{-9, -1, -30}, {9, 0.95f, -2}}});
     for (bool fast : {false, true}) {
         at_all_rates("a block of 45 cm", block, at(0, 0), 3, [&](double, const Walker&) { return forward(fast); }, 0.03f, [](const Walk& w, int) {
             CHECK(w.end().y < 0.05f && w.end().z > -1.80f && w.end().z < -1.65f, "%.3f %.3f", w.end().y, w.end().z);
         });
     }
-    at_all_rates("  with a jump", block, at(0, 0), 5, [](double t, const Walker&) { return forward(false, t > 2 && t < 2.5); }, 0.09f, [](const Walk& w, int) {
-        CHECK(std::abs(w.end().y - 0.45f) < 1e-3f && w.end().z < -4, "%.3f %.3f", w.end().y, w.end().z);
-    });
+    const Keys jump = [](double t, const Walker&) { return forward(false, t > 2 && t < 2.5); };
+    at_all_rates("  with a jump", block, at(0, 0), 5, jump, 0.09f, [](const Walk& w, int) { CHECK(std::abs(w.end().y - 0.45f) < 1e-3f && w.end().z < -4, "%.3f %.3f", w.end().y, w.end().z); });
+    at_all_rates("  onto 80 cm", table, at(0, 0), 5, jump, 0.12f, [](const Walk& w, int) { CHECK(std::abs(w.end().y - 0.80f) < 1e-3f && w.end().z < -4, "%.3f %.3f", w.end().y, w.end().z); });
+    at_all_rates("  onto 95 cm", wall, at(0, 0), 5, jump, 0.03f, [](const Walk& w, int) { CHECK(w.end().y == 0 && w.end().z > -1.8f, "%.3f %.3f", w.end().y, w.end().z); });
 }
 
 void stairs()
@@ -292,6 +293,16 @@ void thin_things()
     at_all_rates("a table", floor_and({{{-9, 0.86f, -3}, {9, 0.89f, -2}}}), at(0, 0), 4, on, 0.05f, stops(-1.75f, -1.60f));
     at_all_rates("an awning at 1.60 m", floor_and({{{-9, 1.58f, -3}, {9, 1.60f, -2}}}), at(0, 0), 4, on, 0.05f, stops(-1.75f, -1.60f));
     at_all_rates("an awning at 1.90 m", floor_and({{{-9, 1.88f, -3}, {9, 1.90f, -2}}}), at(0, 0), 4, on, 0.02f, stops(-9, -6));
+    const auto kneeling = [](double t, const Walker&) { return FlyInput{.move = {0, 0, 1}, .kneel = t < 5}; };
+    at_all_rates("  kneeling", floor_and({{{-9, 1.58f, -3}, {9, 1.60f, -2}}}), at(0, 0), 8, kneeling, 0.02f, [](const Walk& w, int) {
+        for (const Moment& m : w.moments) CHECK(m.eyes.z > -1.8f || m.eyes.z < -3.2f || m.eyes.y < 1.3f, "%.3f at %.3f", m.eyes.y, m.eyes.z);
+        CHECK(w.end().z < -6 && std::abs(w.pose.position.y - kEyeHeight) < 1e-3f, "%.3f %.3f", w.end().z, w.pose.position.y);
+    });
+    // Under something that is long, he gets up only when there is room.
+    at_all_rates("  under a long one", floor_and({{{-9, 1.58f, -8}, {9, 1.60f, -2}}}), at(0, 0), 8, kneeling, 0.10f, [](const Walk& w, int) {
+        for (const Moment& m : w.moments) CHECK(m.eyes.z > -1.8f || m.eyes.z < -8.2f || m.eyes.y < 1.45f, "%.3f at %.3f", m.eyes.y, m.eyes.z);
+        CHECK(w.end().z < -5, "%.3f", w.end().z);
+    });
     // A post as thin as an arm: around it, whichever way he comes.
     for (float beside : {0.06f, 0.11f}) {
         at_all_rates("a post", floor_and({{{-0.04f + beside, 0, -2.04f}, {0.04f + beside, 3, -1.96f}}}), at(0, 0), 5, on, 0.30f, [&](const Walk& w, int) {
@@ -302,6 +313,9 @@ void thin_things()
     }
     // A low ceiling: he does not go in, and does not jump through one that is higher.
     at_all_rates("a ceiling at 1.60 m", floor_and({{{-9, 1.60f, -9}, {9, 4, -2}}}), at(0, 0), 4, on, 0.03f, stops(-1.75f, -1.60f));
+    at_all_rates("up a kerb, under one at 1.95 m", floor_and({{{-9, 1.95f, -9}, {9, 4, 9}}, {{-9, -1, -9}, {9, 0.30f, -2}}}), at(0, 0), 4, on, 0.05f, [](const Walk& w, int) {
+        CHECK(w.highest() < 1.95f - 0.12f && w.end().z > -2.2f, "%.3f %.3f", w.highest(), w.end().z);
+    });
     at_all_rates("a jump under one at 1.95 m", floor_and({{{-9, 1.95f, -9}, {9, 4, 9}}}), at(0, 0), 2, [](double t, const Walker&) { return FlyInput{.jump = t > 0.5 && t < 1}; }, 0.01f, [](const Walk& w, int) {
         CHECK(w.highest() < 1.95f - 0.09f && w.highest() > kEyeHeight + 0.02f, "%.3f", w.highest());
     });

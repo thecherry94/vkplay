@@ -15,10 +15,12 @@
 #include "base/presenter.h"
 #include "base/selftest.h"
 #include "base/ui.h"
+#include "base/walker.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -57,6 +59,11 @@ struct App {
     float flown = 0;             // seconds of it
     bool flying = false;
     CameraPose path_start;
+    bool on_foot = false;        // whoever moves the camera walks; otherwise he flies
+    Walker walker;
+    std::array<WorldRay, kWalkerRays> questions[kFramesInFlight];   // what the walker asked in the last frame of each slot
+    std::vector<CameraKey> way;  // --walk
+    bool on_its_way = false;     // and nobody has taken over yet
     CameraState previous;        // the camera of the frame recorded last
     bool cut = true;             // the camera jumps to the next frame's pose
     double scene_time = 0.0;   // seconds
@@ -84,14 +91,25 @@ struct App {
     int stats_frames = 0;
 };
 
+// From flying to walking and back. Walking needs a scene that says where its walls are.
+void set_on_foot(App& app, bool on_foot)
+{
+    if (on_foot && !app.scene.answers_rays()) {
+        log_info("this scene has nothing to stand on: the camera flies");
+        return;
+    }
+    app.on_foot = on_foot;
+    app.on_its_way = false;
+    if (on_foot) app.walker = walker_begin(app.camera);
+}
+
 void on_key(GLFWwindow* window, int key, int, int action, int)
 {
     if (action != GLFW_PRESS) return;
+    App& app = *static_cast<App*>(glfwGetWindowUserPointer(window));
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, GLFW_TRUE);
-    if (key == GLFW_KEY_F1) {
-        App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
-        app->ui.visible = !app->ui.visible;
-    }
+    if (key == GLFW_KEY_F1) app.ui.visible = !app.ui.visible;
+    if (key == GLFW_KEY_F && !ui_wants_keyboard(app.ui)) set_on_foot(app, !app.on_foot);
 }
 
 void on_mouse_move(GLFWwindow* window, double, double)
@@ -140,6 +158,8 @@ FlyInput read_fly_input(App& app)
         input.move = {held(GLFW_KEY_D) - held(GLFW_KEY_A), held(GLFW_KEY_E) - held(GLFW_KEY_Q),
                       held(GLFW_KEY_W) - held(GLFW_KEY_S)};
         input.fast = held(GLFW_KEY_LEFT_SHIFT) + held(GLFW_KEY_RIGHT_SHIFT) > 0.0f;
+        input.jump = held(GLFW_KEY_SPACE) > 0.0f;
+        input.kneel = held(GLFW_KEY_C) > 0.0f;
     }
 
     // The wheel changes the speed in equal ratios, so it works as well for
@@ -265,7 +285,7 @@ bool prepare_ui(App& app, float dt)
                                .extent = extent,
                                .frame_ms = app.frame_ms,
                                .camera = format_camera_pose(app.camera),
-                               .fly_speed = app.fly_speed,
+                               .moving = app.on_foot ? std::string("on foot, F: fly") : std::format("flying {:.1f} m/s, F: walk", app.fly_speed),
                                .gpu_times = app.window ? std::span<const PassTime>(app.timers.results) : std::span<const PassTime>(),
                            });
     app.scene.ui();
@@ -321,6 +341,7 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
         .camera_position = app.camera.position,
         .previous = app.previous,
         .cut = cut,
+        .rays = app.on_foot && !app.flying ? std::span<const WorldRay>(app.questions[slot]) : std::span<const WorldRay>(),
     });
     if (!drawn) {
         if (!app.failed) log_error("frame {} could not be drawn and stays black", index);
@@ -340,9 +361,35 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
 }
 // book-end: frame
 
-// --path: puts the camera where it belongs in this frame.
-void follow_path(App& app, uint64_t index)
+// book-begin: on-foot
+// One frame on foot. First what the card has found out about the questions of the last frame in this slot, then a
+// step, then the next questions. The camera moves in the frame in which a key is read; only what is known of the walls is older.
+void go_on_foot(App& app, uint32_t slot, const FlyInput& input, float dt)
 {
+    walker_learn(app.walker, app.questions[slot], app.scene.answers(slot));
+    const WalkerFate fate = walker_step(app.walker, input, app.camera, dt);
+    if (fate == WalkerFate::PutBack) app.cut = true;
+    if (fate == WalkerFate::NoGround) {
+        log_info("there is no ground below: the camera flies");
+        app.on_foot = false;
+    }
+    walker_rays(app.walker, app.questions[slot]);
+}
+// book-end: on-foot
+
+// --path, --flight and --walk without a window: puts the camera where it belongs in this frame.
+void follow_path(App& app, uint32_t slot, uint64_t index)
+{
+    const float dt = static_cast<float>(kFixedTimeStep);
+    const float seconds = static_cast<float>(static_cast<double>(index) * kFixedTimeStep);
+    if (app.on_foot && !app.flying) {
+        // The first questions are answered after two frames. Until then nobody walks.
+        FlyInput input;
+        if (index >= kFramesInFlight && app.on_its_way) input = walker_follow(app.way, seconds, app.camera);
+        if (index >= kFramesInFlight && app.path.kind == CameraPath::Kind::Walk) input = {.move = app.path.step, .look = {app.path.degrees, 0}, .fast = app.path.fast};
+        go_on_foot(app, slot, input, dt);
+        return;
+    }
     if (app.flying) app.camera = camera_flight_pose(app.flight, static_cast<float>(static_cast<double>(index) * kFixedTimeStep));
     if (app.path.kind == CameraPath::Kind::None) return;
     app.camera = camera_path_pose(app.path, app.path_start, index);
@@ -363,17 +410,42 @@ void fly_along(App& app, const FlyInput& input, float dt)
     app.camera = camera_flight_pose(app.flight, app.flown);
 }
 
+// Whoever sits in front of the window moves the camera, or a flight or a walk does until somebody takes over.
+void move_camera(App& app, uint32_t slot, FlyInput input, float dt)
+{
+    const bool flew = app.flying;
+    fly_along(app, input, dt);
+    if (app.flying) return;
+    if (app.on_its_way) {
+        app.on_its_way = input.move == glm::vec3(0) && !input.jump && !input.kneel && !app.looking;
+        if (app.on_its_way) input = walker_follow(app.way, app.flown, app.camera);
+        app.flown += dt;
+    } else if (app.on_foot && flew) {
+        app.walker = walker_begin(app.camera);
+    }
+    if (app.on_foot) go_on_foot(app, slot, input, dt);
+    else fly_camera_update(app.camera, input, app.fly_speed, dt);
+}
+
 bool load_flight(App& app)
 {
-    if (app.options.flight.empty()) return true;
+    const std::string& file = app.options.flight.empty() ? app.options.walk : app.options.flight;
+    if (file.empty()) return true;
     std::vector<uint8_t> bytes;
     uint32_t line = 0;
-    if (!read_file(path_from_text(app.options.flight), bytes) ||
-        !parse_camera_flight({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, app.flight, line)) {
-        log_error("cannot use the flight '{}': {}", app.options.flight,
+    std::vector<CameraKey> keys;
+    if (!read_file(path_from_text(file), bytes) ||
+        !parse_camera_flight({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, keys, line)) {
+        log_error("cannot use the flight '{}': {}", file,
                   bytes.empty() ? "nothing to read" : line == 0 ? "fewer than two places" : std::format("line {} is not: seconds x y z yaw pitch", line));
         return false;
     }
+    if (app.options.flight.empty()) {
+        app.camera = keys.front().pose;
+        app.way = std::move(keys);
+        return true;
+    }
+    app.flight = std::move(keys);
     app.flying = true;
     return true;
 }
@@ -398,11 +470,12 @@ bool run_headless(App& app)
     // book-end: record
         if (index > 0) tell_first_picture(app);
         gpu_timers_begin_frame(app.timers, cmd, slot);
-        follow_path(app, index);
+        follow_path(app, slot, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
     }, app.options.late);
+    if (app.on_foot) log_info("on foot, he {} at {:.4f} {:.4f} {:.4f}", app.walker.stands ? "stands" : "is in the air", app.walker.feet.x, app.walker.feet.y, app.walker.feet.z);
     return ok && save(frames - 1) && !app.failed;
 }
 
@@ -428,7 +501,7 @@ bool run_benchmark(App& app)
         if (index > 0) tell_first_picture(app);
         if (index == Benchmark::kWarmupFrames) start = begin;
         if (gpu_timers_begin_frame(app.timers, cmd, slot)) benchmark_add(benchmark, app.timers.results);
-        follow_path(app, index);
+        follow_path(app, slot, index);
         const bool ui_on = prepare_ui(app, dt);
         record_frame(app, cmd, slot, index, dt, ui_on);
         app.scene_time += dt;
@@ -554,8 +627,7 @@ bool main_loop(App& app)
             const glm::vec2 raw_look = input.look;
             input.look = smooth_look(app.look_smoother, input.look, dt);
             if (app.options.pace_frames > 0) input = {.look = {40.0f * dt, 0.0f}};   // turns by itself
-            fly_camera_update(app.camera, input, app.fly_speed, dt);
-            fly_along(app, input, dt);
+            move_camera(app, presenter.frame_index, input, dt);
             if (app.trace.is_open()) {
                 app.trace << std::format("{:.6f},{:.6f},{},{},{:.4f},{:.4f},{},{},{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n", now, dt,
                                          app.mouse_events, app.looking ? 1 : 0, raw_look.x, raw_look.y, input.move.x,
@@ -616,7 +688,12 @@ bool place_camera(App& app)
     if (!app.options.camera.empty()) parse_camera_pose(app.options.camera, app.camera);
     if (!app.options.path.empty()) parse_camera_path(app.options.path, app.path);
     app.path_start = app.camera;
-    return load_flight(app);
+    if (!load_flight(app)) return false;
+    const bool walks = !app.way.empty() || app.path.kind == CameraPath::Kind::Walk;
+    if (app.options.on_foot || walks) set_on_foot(app, true);
+    if (walks && !app.on_foot) return false;
+    app.on_its_way = !app.way.empty();
+    return true;
 }
 
 bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, const Laps& opening)

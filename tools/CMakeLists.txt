@@ -94,6 +94,8 @@ add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
 set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
 
 # A picture of any glTF file without a GPU, for building scenes.
+add_executable(check_walk check_walk.cpp ray_scene.cpp)
+target_link_libraries(check_walk PRIVATE vkplay_base)
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
 target_link_libraries(preview_model PRIVATE vkplay_base)
 

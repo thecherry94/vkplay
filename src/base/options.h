@@ -28,6 +28,8 @@ struct Options {
     std::string camera;             // "x,y,z,yaw,pitch", already checked; empty = the scene's own start pose
     std::string path;               // --path: how the camera moves in a screenshot or benchmark, already checked
     std::string flight;             // --flight: file with the camera's places and times (camera_path.h)
+    std::string walk;               // --walk: such a file, but somebody walks there (walker.h)
+    bool on_foot = false;           // --on-foot: whoever takes the controls walks instead of flying
     std::string model;              // glTF file for the model scene; a path, or one inside the assets folder
     std::string environment;        // .hdr photograph for the path tracer's surroundings
     std::vector<Setting> settings;  // for the scene, in order

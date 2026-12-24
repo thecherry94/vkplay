@@ -44,6 +44,7 @@
 #include "base/tonemap.h"
 #include "base/upscaler.h"
 #include "base/wind.h"
+#include "base/world_rays.h"
 #include "base/vk_util.h"
 #include "base/water.h"
 
@@ -162,6 +163,8 @@ public:
     bool set(std::string_view name, float value) override;
     bool set_realtime(std::string_view name, float value);
     CameraPose start_pose() const override { return start_; }
+    bool answers_rays() const override { return true; }
+    std::span<const WorldHit> answers(uint32_t slot) override { return world_rays_answers(*gpu_, world_rays_, slot); }
     uint32_t least_frames() const override;
     bool read_light(Gpu& gpu, FloatImage& out) override;
     void destroy(Gpu& gpu) override;
@@ -357,6 +360,7 @@ private:
     GpuBuffer frame_data_[kFramesInFlight];   // one per frame in flight
     GBuffer gbuffer_;
     GBufferRays gbuffer_rays_;
+    WorldRays world_rays_;                    // questions of the program, such as where a walker's ground is
     GpuImage hdr_;
     Tonemap tonemap_;
     Bloom bloom_;                 // its images exist while it is used
@@ -605,6 +609,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         }
     }
     return sky_motion_create(gpu, sky_motion_, moves()) && create_pipelines(gpu) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) &&
+           world_rays_create(gpu, table_.layout, data_->materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
 
@@ -1387,6 +1392,7 @@ LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage&
 
 bool ModelScene::draw(const SceneFrame& output)
 {
+    world_rays_.asked[output.slot] = 0;       // until this frame has asked
     if (!prepare_upscaling(output)) return false;
     if (surroundings_changed() && break_ != kBreakOldSky) {
         vkDeviceWaitIdle(gpu_->device);
@@ -1431,6 +1437,8 @@ bool ModelScene::draw(const SceneFrame& output)
         const bool sun = glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0;
         water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, sun && in_view, static_cast<uint32_t>(break_));
     }
+
+    if (!output.rays.empty()) world_rays_trace(*gpu_, world_rays_, frame.cmd, frame.slot, frame.timers, path_scene(), output.rays, static_cast<uint32_t>(break_));
 
     // book-begin: renderers
     if (path_tracing() && !fresh_paths()) {
@@ -2083,6 +2091,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
     gbuffer_rays_destroy(gpu, gbuffer_rays_);
+    world_rays_destroy(gpu, world_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     if (day_.layout) day_sky_destroy(gpu, day_);

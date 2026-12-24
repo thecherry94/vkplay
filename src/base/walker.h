@@ -9,15 +9,18 @@
 #pragma once
 
 #include "base/camera.h"
+#include "base/camera_path.h"
 #include "base/world_ray.h"
 
 #include <array>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 // book-begin: body
 // Metres and seconds.
-constexpr float kEyeHeight = 1.65f, kBodyHeight = 1.75f;
+constexpr float kBodyHeight = 1.75f, kKneelingHeight = 1.20f;
+constexpr float kEyeHeight = kBodyHeight - 0.10f;
 constexpr float kBodyRadius = 0.30f;       // the near plane's corners are 0.155 away from the eye at 16:9
 constexpr float kKneeRadius = 0.24f;       // and below the hips one is slimmer
 constexpr float kStepUp = 0.35f;           // the highest step he takes without a jump
@@ -29,11 +32,11 @@ constexpr float kJumpSpeed = 2.7f;         // upwards: 37 cm high
 // In each of 32 directions: rays outwards at five heights, and rays that fall from the height of the head at
 // eight distances. If one of those falls onto something that is too high to step on, such as a table or a rail,
 // one more ray goes outwards next time, just below the height where that was, and finds its edge. One falls in
-// the middle, and nine go up, to where a jump would end.
+// the middle, and 41 go up from the height of the chest, to see where there is room for a head.
 constexpr uint32_t kWalkerDirections = 32;
 constexpr std::array<float, 5> kWalkerHeights = {0.40f, 0.70f, 1.05f, 1.40f, 1.70f};
 constexpr std::array<float, 8> kWalkerRings = {0.06f, 0.12f, 0.18f, 0.24f, 0.30f, 0.38f, 0.50f, 0.68f};
-constexpr uint32_t kWalkerUp = 9;
+constexpr uint32_t kWalkerUp = 1 + 8 + 16 + 16;
 constexpr uint32_t kWalkerRays = kWalkerDirections * static_cast<uint32_t>(kWalkerHeights.size() + 1 + kWalkerRings.size()) + 1 + kWalkerUp;
 // book-end: questions
 
@@ -41,6 +44,7 @@ struct Walker {
     glm::vec3 feet = {};
     glm::vec3 velocity = {};               // metres per second; y only while falling
     bool stands = false;
+    float tall = kBodyHeight;              // less while he kneels
     // Knees: how far the eyes are above or below where they belong, and how fast that changes.
     float eyes_off = 0, eyes_speed = 0;
     float in_air = 0;                      // seconds since the ground was left
@@ -89,6 +93,10 @@ enum class WalkerFate {
 };
 // Turns and moves for `dt` seconds. pose: the camera, moved to his eyes.
 WalkerFate walker_step(Walker& walker, const FlyInput& input, CameraPose& pose, float dt);
+
+// The keys somebody would press, at this moment, to be where a flight is (camera_path.h; its height does not matter),
+// and to look where it looks. Runs if he has to.
+FlyInput walker_follow(const std::vector<CameraKey>& way, float seconds, const CameraPose& pose);
 
 // Deliberate mistakes.
 constexpr uint32_t kBreakAnswersAreDistances = 580;    // a wall is as far from where he is now as it was from where he asked

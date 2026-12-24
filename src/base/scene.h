@@ -7,10 +7,12 @@
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
 #include "base/pfm.h"
+#include "base/world_ray.h"
 
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -56,6 +58,10 @@ struct SceneFrame {
     // from earlier frames may show.
     CameraState previous;
     bool cut = true;
+
+    // What the program wants to know about the scene, such as where a walker's ground is: at most kMostWorldRays
+    // (world_rays.h). Usually none. Scene::answers has the answers when this frame is done.
+    std::span<const WorldRay> rays;
 };
 
 class Scene {
@@ -100,6 +106,15 @@ public:
     // The light of the last frame as numbers, before tone mapping, for a
     // screenshot into a .pfm file. The GPU is idle.
     virtual bool read_light(Gpu&, FloatImage&) { return false; }
+
+    // Whether it answers SceneFrame::rays. Only then can one walk there.
+    virtual bool answers_rays() const { return false; }
+    // The answers to the last frame in this slot, one per ray, once the GPU has finished it; empty if it had none.
+    virtual std::span<const WorldHit> answers(uint32_t slot)
+    {
+        (void)slot;
+        return {};
+    }
 
     // Where the camera starts unless --camera says otherwise. Asked after create().
     virtual CameraPose start_pose() const { return {}; }

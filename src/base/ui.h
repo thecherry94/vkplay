@@ -31,7 +31,7 @@ struct UiStats {
     VkExtent2D extent = {};
     float frame_ms = 0.0f;
     std::string camera;      // as --camera takes it
-    float fly_speed = 0.0f;  // metres per second
+    std::string moving;      // how the camera moves, and which key changes that
     std::span<const PassTime> gpu_times;   // empty = not shown (screenshots: they differ on every run)
 };
 
