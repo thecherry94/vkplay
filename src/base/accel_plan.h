@@ -19,6 +19,7 @@ struct AccelPart {
     uint32_t first_vertex = 0, vertex_count = 0;
     bool opaque = true;                   // false: has holes, or is a pane; the shader decides
     bool pane = false;
+    bool two_sided = false;               // seen from behind as well
     uint32_t primitive = 0;               // its number in the model
 };
 struct AccelMesh {

@@ -1,6 +1,5 @@
-// Triangles as a path wants them: everything about one of them in one piece,
-// already in its place in the world. Written by base/compact_triangles.cpp;
-// both must match.
+// Triangles as a path wants them: everything about one of them in one piece.
+// Written by base/compact_triangles.cpp; both must match.
 module compact;
 
 import scene_data;
@@ -13,7 +12,7 @@ public struct CompactTriangle {
     public uint4 corner_n0;         // first corner; normal there
     public uint4 edge1_n1;          // from there to the second
     public uint4 edge2_n2;          // and to the third
-    public uint4 tangents;          // at the three corners; w: 1 = its object moves, this is before that; 2 = it is bent since
+    public uint4 tangents;          // at the three corners; w: 0 = in the world, 1 = not placed by its object yet, 2 = bent since
 };
 // book-end: compact-triangle
 
@@ -47,7 +46,8 @@ float3 unpack_normal(uint bits)
 }
 
 // book-begin: place
-// Where the object of a triangle is now, if it moves.
+// Where the object of a triangle is, if that is not worked into it: it moves, or
+// there are several who share their triangles.
 struct Placement {
     float3x3 linear, normals;   // for directions along a surface, and for those at right angles to it
     float3 origin;
@@ -82,8 +82,8 @@ float3 unpack_tangent(uint bits, out float side)
     return unfold((float2(bits & 0xffff, (bits >> 16) & 0x7fff) - float2(32768, 16384)) / float2(32767, 16383));
 }
 
-// `moved`: the triangle's object moves; it is brought to where that is now.
-public CompactPoint compact_point(CompactTriangle t, float2 bary, bool moved, StoredInstance* instance)
+// `unplaced`: it is brought to where its object is.
+public CompactPoint compact_point(CompactTriangle t, float2 bary, bool unplaced, StoredInstance* instance)
 {
     const float3 weights = float3(1 - bary.x - bary.y, bary);
     const float3 edge1 = asfloat(t.edge1_n1.xyz), edge2 = asfloat(t.edge2_n2.xyz);
@@ -98,14 +98,14 @@ public CompactPoint compact_point(CompactTriangle t, float2 bary, bool moved, St
     p.tangent = 0;
     p.bitangent = 0;
     Placement to = {};
-    if (moved) {
+    if (unplaced) {
         to = placement(instance);
         place(p, to);
     }
     for (uint i = 0; i < 3; ++i) {
         float side;
         float3 n = unpack_normal(normals[i]), along = unpack_tangent(t.tangents[i], side);
-        if (moved) {            // each corner before they are blended, see tangent_frame
+        if (unplaced) {         // each corner before they are blended, see tangent_frame
             n = unit(mul(to.normals, n));
             along = unit(mul(to.linear, along));
             side *= to.side;

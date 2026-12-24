@@ -22,6 +22,10 @@ bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExten
 // parallelograms, or halves of some. To meet them takes a shader a few dot
 // products each, and no ray (shaders/pane_sheets.slang).
 constexpr size_t kMaxPaneSheets = 16;       // MOST_SHEETS there
+// Of a scene with more than that, those that cover less than this share of all
+// directions are left out as well: a shop window of 4 square metres from 28 metres on. Every ray
+// asks every sheet, and six instead of 16 save it a thirtieth of its time.
+constexpr double kLeastPaneCovers = 0.005;
 
 // One as it is given to the shader. The first three carry a point (x, y, z, 1)
 // into the sheet's own space, where the sheet is the square from 0 to 1.
@@ -35,6 +39,7 @@ struct PaneSheet {
 struct PaneSheets {                 // must match PaneSheets in pane_sheets.slang
     glm::uvec4 count = {};          // in x
     PaneSheet sheets[kMaxPaneSheets] = {};
+    float share[kMaxPaneSheets] = {};       // how much of what each does to light is done: see pane_sheets
 };
 // book-end: pane-sheets
 
@@ -44,9 +49,8 @@ struct PaneShape {
     glm::vec4 picture, edges;           // as above
     uint32_t moving = UINT32_MAX;       // the number of its part among those that can move
 };
-// Of every triangle and parallelogram that is thin glass, the largest
-// kMaxPaneSheets. Says once which panes light will pass as if they were not
-// there: those beyond that number, and those that a skin bends.
+// Every triangle and parallelogram that is thin glass, but for those that a skin
+// bends: light will pass them as if they were not there, and that is said once.
 std::vector<PaneShape> pane_shapes(const ModelData& data);
 // Where it is now. moving: the parts that can move, where they are.
 struct PaneInWorld {
@@ -54,7 +58,9 @@ struct PaneInWorld {
 };
 PaneInWorld pane_in_world(const PaneShape& shape, std::span<const GpuInstance> moving);
 
-// Deliberate mistakes (--set break=N): every sheet is taken for half of one; those of things that move stay where the file has them.
-constexpr uint32_t kBreakHalfSheets = 198, kBreakSheetsStay = 199;
-// For one frame. moving: the parts that can move, where they are in it.
-PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, uint32_t mistake = 0);
+// Deliberate mistakes (--set break=N): every sheet is taken for half of one; those of things that move stay where the file has them;
+// a pane that others outdo is gone at once; none does anything.
+constexpr uint32_t kBreakHalfSheets = 198, kBreakSheetsStay = 199, kBreakPanesPop = 362, kBreakPanesNoShare = 363;
+// For one frame. moving: the parts that can move, where they are in it. If there are more
+// than kMaxPaneSheets, those that cover most of what one sees all round from `eye`.
+PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, glm::vec3 eye, uint32_t mistake = 0);

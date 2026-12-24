@@ -70,7 +70,9 @@ Fetching vertices:
 
 What the fragment shader makes of the material's textures:
 
-{{code: src/scenes/model/model.slang#surface}}
+{{code: src/scenes/model/model.slang#drawn-surface}}
+
+{{code: src/scenes/model/visible_surface.slang#surface}}
 
 Light at a point (in step 2 this was part of the same shader; since step
 3 a pass of its own, see [The G-buffer](../03-first-rays/02-g-buffer.md)):

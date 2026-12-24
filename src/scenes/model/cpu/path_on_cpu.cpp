@@ -122,7 +122,7 @@ int main(int argc, char** argv)
         {.light_candidates = set["lights"] != 0 && !lights.lights.empty() ? std::max(count("light_candidates"), 1u) : 0, .furnace = set["furnace"] != 0});
     const float wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f;
     const uint32_t features = fast_possible(fast_features(fast, false), true, false,
-                                            !scene.moving.objects.empty() && set["break"] != kBreakNotPlaced,
+                                            scene.compact.placed && set["break"] != kBreakNotPlaced,
                                             !scene.jobs.empty() && set["break"] != kBreakUnbent) |
                               (checked.light_candidates > 0 ? kLampsInShader : 0) | (wet > 0 ? kWetInShader : 0) | (model_has_panes(scene.data) ? kPanesInShader : 0);
     PathFrame frame = {

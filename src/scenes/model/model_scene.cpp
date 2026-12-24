@@ -1,5 +1,7 @@
 #include "scenes/model/model_scene.h"
 
+#include "scenes/model/gbuffer_rays.h"
+
 #include "base/accel.h"
 #include "base/assets.h"
 #include "base/auto_exposure.h"
@@ -18,9 +20,11 @@
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
+#include "base/laps.h"
 #include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
+#include "base/model_copies.h"
 #include "base/motion.h"
 #include "base/moving.h"
 #include "base/moving_shadows.h"
@@ -71,6 +75,8 @@ struct FrameData {
 constexpr int kBreakSunAtNight = 118, kBreakOldSky = 119;
 // The picture is put together before its light is there. No picture need show that, but validation does.
 constexpr int kBreakNobodyWaits = 341;
+// View rays do not wait until the top level of this frame is built. As above.
+constexpr int kBreakRaysTooEarly = 366;
 
 // Must match Push in model.slang.
 struct Push {
@@ -141,6 +147,7 @@ public:
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_for_rays(Gpu& gpu);
+    void tell_sizes(Gpu& gpu) const;
     bool make_images(Gpu& gpu, VkExtent2D output);
     bool create_pipelines(Gpu& gpu);
     bool create_lighting(Gpu& gpu);
@@ -160,6 +167,9 @@ private:
     bool path_tracing() const { return renderer_ == 1 && view_ == 0; }
     bool realtime() const { return renderer_ == 2 && (view_ == 0 || view_ > kLastSurfaceView); }
     bool adding_up() const { return realtime() && add_up_; }
+    // Light is traced through panes, and then they do not belong into the
+    // G-buffer. Where it is not, they are plates.
+    bool sees_through() const { return path_tracing() || realtime(); }
     // Every frame a new picture for Ray Reconstruction, instead of one that
     // gets better the longer nothing changes.
     bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
@@ -236,7 +246,9 @@ private:
     VkSampler sampler_ = VK_NULL_HANDLE;
     Model model_;
     SceneAccel accel_;
+    uint64_t placed_triangles_ = 0;           // in the scene, each copy counted
     std::unique_ptr<ModelData> data_;         // until the structures are built
+    Laps loading_;                            // what took how long until then
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
@@ -264,6 +276,7 @@ private:
     VkPipeline lighting_ = VK_NULL_HANDLE;
     GpuBuffer frame_data_[kFramesInFlight];   // one per frame in flight
     GBuffer gbuffer_;
+    GBufferRays gbuffer_rays_;
     GpuImage hdr_;
     Tonemap tonemap_;
     Bloom bloom_;                 // its images exist while it is used
@@ -317,10 +330,14 @@ private:
     int tonemapper_ = 0, view_ = 0;
     bool culling_ = true;
     bool depth_first_ = true;
+    std::optional<bool> view_rays_;           // --set view_rays: the G-buffer by rays; if nobody has said, where there is much to draw
+    bool by_view_rays() const { return view_rays_.value_or(placed_triangles_ > kMostTrianglesDrawn); }
     float speed_ = 1.0f;        // of the animation: 0 = everything rests, 1 = as in the file
     float hold_ = -1.0f;        // the moment to show, in seconds; negative: time goes on
     // Only before the scene is created (--set), for measuring what each brings.
     bool compress_textures_ = true;
+    ShareTriangles share_triangles_ = ShareTriangles::IfMany;
+    uint32_t copies_ = 1;                      // --set copies: the model so many times beside each other
     uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     float sun_azimuth_ = 47.49f, sun_elevation_ = 36.39f;   // towards (0.6, 0.6, 0.55)
@@ -421,10 +438,15 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     if (night_ && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     data_ = std::make_unique<ModelData>();
     const ModelData& data = *data_;
+    loading_ = {};
     if (!model_load(file, *data_, {.bake = true, .compress = compress_textures_ && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE}, animation_)) return false;
+    loading_.lap("file");
+    if (!model_copies(*data_, copies_, static_cast<uint32_t>(break_))) return false;
+    loading_.lap("copies");
 
     plumes_ = plumes_of_model(file);
     rain_map_ = rain_map_build(data, static_cast<uint32_t>(break_));
+    loading_.lap("rain map");
     panes_ = model_has_panes(data);
     pane_shapes_ = pane_shapes(data);
 
@@ -436,10 +458,13 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         !make_surroundings(gpu)) {
         return false;
     }
+    loading_.lap("upload and sky");
+    for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     drips_ = drips_find(data, rain_map_, static_cast<uint32_t>(break_));
     rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(break_));
+    loading_.lap("drips");
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_)) return false;
 
@@ -451,7 +476,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     return tonemap_create(gpu, init.target_format, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
            fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) && sky_motion_create(gpu, sky_motion_, moves()) &&
-           taa_create(gpu, taa_) && create_pipelines(gpu) && create_lighting(gpu) &&
+           taa_create(gpu, taa_) && create_pipelines(gpu) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) && create_lighting(gpu) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && (!travels() || moving_shadows_create(gpu, shadows_)) && guides_create(gpu, table_.layout, guides_);
 }
@@ -484,15 +509,43 @@ bool ModelScene::make_surroundings(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
+    loading_.lap("shaders");
     if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
+    loading_.lap("structures");
     moving_lamps(moving_, *data_, light_list_create(gpu, *data_, lights_));
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
-    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, triangles_);
+    loading_.lap("lamps");
+    if (sweep_ || (fast() & kCompactHits)) fast_triangles_create(gpu, *data_, share_triangles_, triangles_);
+    loading_.lap("triangles");
     fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
     log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
+    tell_sizes(gpu);
+    log_info("loading in ms: {}", loading_.text());
     data_.reset();
     return true;
+}
+
+// What lies in the card's memory, by kind. tools/measure/copies.py reads this line.
+void ModelScene::tell_sizes(Gpu& gpu) const
+{
+    const auto mib = [](std::initializer_list<const GpuBuffer*> buffers) {
+        VkDeviceSize bytes = 0;
+        for (const GpuBuffer* buffer : buffers) bytes += buffer->buffer ? buffer->size : 0;
+        return static_cast<double>(bytes) / (1024.0 * 1024.0);
+    };
+    double top = mib({&accel_.tlas_memory}), textures = 0;
+    for (const AccelTurn& turn : accel_.turns) top += mib({&turn.memory, &turn.scratch});
+    for (const GpuImage& image : model_.textures) {
+        VmaAllocationInfo info = {};
+        vmaGetAllocationInfo(gpu.allocator, image.allocation, &info);
+        textures += static_cast<double>(info.size) / (1024.0 * 1024.0);
+    }
+    log_info("on the card in MiB: structures {:.2f}, top level {:.2f}, triangles in one piece {:.2f}, vertices {:.2f}, indices {:.2f}, objects {:.2f}, "
+             "textures {:.2f}, lamps {:.2f}, lamp regions {:.2f}",
+             mib({&accel_.blas_memory, &accel_.micromap_memory, &accel_.bent.memory, &accel_.bent.scratch}), top, mib({&triangles_.triangles, &triangles_.first}),
+             mib({&model_.vertices, &model_.rest}), mib({&model_.indices}), mib({&model_.instances, &model_.materials}), textures,
+             mib({&lights_.lights, &lights_.table, &lights_.first}), mib({&lights_.regions, &lights_.groups, &lights_.group_of, &lights_.members, &lights_.slots}));
 }
 
 bool ModelScene::create_pipelines(Gpu& gpu)
@@ -1134,6 +1187,7 @@ PathScene ModelScene::path_scene()
         .environment = path_environment(*gpu_, environment_),
         .triangles = triangles_.triangles.buffer ? buffer_address(*gpu_, triangles_.triangles) : 0,
         .first_triangles = triangles_.first.buffer ? buffer_address(*gpu_, triangles_.first) : 0,
+        .shared_triangles = triangles_.placed,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
         .deforms = deforms(),
@@ -1198,15 +1252,21 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
     add_motion(frame, data);
     if (panes_ && realtime()) {
         pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
-        pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, static_cast<uint32_t>(break_));
+        pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(break_));
     }
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = buffer_address(*gpu_, frame_data_[frame.slot]);
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
+    if (by_view_rays() && moves() && break_ != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
     gbuffer_begin(frame.cmd, gbuffer_, hdr_);
-    draw_geometry(frame, frame_data);
+    if (by_view_rays()) {
+        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, path_scene(), !sees_through());
+        if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
+    } else {
+        draw_geometry(frame, frame_data);
+    }
     sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
     gbuffer_end(frame.cmd, gbuffer_, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
@@ -1319,11 +1379,8 @@ void ModelScene::draw_geometry(const SceneFrame& frame, VkDeviceAddress frame_da
         vkCmdDrawIndexed(frame.cmd, draw.index_count, 1, draw.first_index, 0, 0);
     };
     std::vector<const ModelDraw*> visible;
-    // Light is traced through panes, and then they do not belong into the
-    // G-buffer. Where it is not, they are plates.
-    const bool see_through = path_tracing() || realtime();
     for (const ModelDraw& draw : model_.draws) {
-        if (draw.pane && see_through) continue;
+        if (draw.pane && sees_through()) continue;
         if (!draw.hidden && (!culling_ || frustum_sees_box(frustum, draw.min, draw.max))) visible.push_back(&draw);
     }
     drawn_ = static_cast<uint32_t>(visible.size());
@@ -1414,9 +1471,12 @@ void ModelScene::ui()
         }
         fast_ui();
     } else {
-        ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
-        ImGui::Checkbox("skip objects out of view", &culling_);
-        ImGui::Checkbox("draw depth first", &depth_first_);
+        if (bool rays = by_view_rays(); ImGui::Checkbox("find the surfaces by view rays", &rays)) view_rays_ = rays;
+        if (!by_view_rays()) {
+            ImGui::Text("%u of %zu objects drawn", drawn_, model_.draws.size());
+            ImGui::Checkbox("skip objects out of view", &culling_);
+            ImGui::Checkbox("draw depth first", &depth_first_);
+        }
     }
     if (realtime()) {
         const auto slider = [](const char* name, uint32_t& value, uint32_t least, uint32_t most) {
@@ -1568,10 +1628,13 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "view") view_ = whole(value, 0, kLastView);
     else if (name == "culling") culling_ = value != 0.0f;
     else if (name == "depth_first") depth_first_ = value != 0.0f;
+    else if (name == "view_rays") view_rays_ = value != 0.0f;
     else if (name == "animate") speed_ = value > 0.0f ? std::min(value, 100.0f) : 0.0f;
     else if (name == "time") hold_ = value >= 0.0f ? std::min(value, 1e6f) : -1.0f;
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
+    else if (name == "copies") copies_ = static_cast<uint32_t>(whole(value, 1, 1 << 20));
+    else if (name == "share_triangles") share_triangles_ = static_cast<ShareTriangles>(whole(value, 0, 3));
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
     else if (name == "sun_azimuth") sun_azimuth_ = value;
     else if (name == "sun_elevation") sun_elevation_ = value;
@@ -1665,6 +1728,7 @@ void ModelScene::destroy(Gpu& gpu)
     image_destroy(gpu, upscaled_);
     image_destroy(gpu, hdr_);
     gbuffer_destroy(gpu, gbuffer_);
+    gbuffer_rays_destroy(gpu, gbuffer_rays_);
     for (GpuBuffer& buffer : frame_data_) buffer_destroy(gpu, buffer);
     environment_destroy(gpu, environment_);
     fast_triangles_destroy(gpu, triangles_);

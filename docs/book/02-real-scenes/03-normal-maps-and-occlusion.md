@@ -162,7 +162,7 @@ them is the subject of [One table for all
 textures](06-one-table-for-all-textures.md), where the lighting that uses
 the occlusion is listed too.)
 
-{{code: src/scenes/model/model.slang#surface}}
+{{code: src/scenes/model/visible_surface.slang#surface}}
 
 ## Checking it
 

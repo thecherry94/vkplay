@@ -1,6 +1,6 @@
-target_sources(vkplay_scenes PRIVATE model_scene.cpp)
+target_sources(vkplay_scenes PRIVATE model_scene.cpp gbuffer_rays.cpp)
 
-vkplay_compile_shaders(model_shaders model.slang lighting.slang)
+vkplay_compile_shaders(model_shaders model.slang traced.slang lighting.slang)
 add_dependencies(vkplay_scenes model_shaders)
 
 add_executable(check_model check_model.cpp)
@@ -90,6 +90,9 @@ foreach(model DamagedHelmet MetalRoughSpheres Sponza)
     endif()
 endforeach()
 
+# ---- Many of them beside each other --------------------------------------------
+include(copies_tests.cmake)
+
 # ---- Shadows ----------------------------------------------------------------
 add_executable(check_shadows check_shadows.cpp)
 target_link_libraries(check_shadows PRIVATE vkplay_base)
@@ -139,6 +142,7 @@ add_subdirectory(cpu)
 add_executable(check_path check_path.cpp)
 target_link_libraries(check_path PRIVATE vkplay_base)
 include(path_tests.cmake)
+include(view_rays_tests.cmake)
 
 # ---- Motion and temporal anti-aliasing ----------------------------------------
 include(taa_tests.cmake)

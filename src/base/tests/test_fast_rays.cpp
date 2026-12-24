@@ -5,6 +5,7 @@
 #include "base/compact_triangles.h"
 #include "base/fast_paths.h"
 #include "base/model.h"
+#include "base/model_copies.h"
 #include "base/opacity.h"
 #include "base/tests/test_accel_scenes.h"
 
@@ -64,20 +65,31 @@ void check_directions()
     std::printf("directions in 32 bits: normals off by at most %.2g, tangents by %.2g\n", worst_normal, worst_tangent);
 }
 
-void check_compact(const char* name, const ModelData& data)
+void check_compact(const char* name, const ModelData& data, ShareTriangles share)
 {
     const int before = g_failures;
     CompactTriangles compact;
-    CHECK(compact_triangles(data, compact));
+    CHECK(compact_triangles(data, compact, share));
     CHECK(compact.first.size() == data.instances.size());
+    const size_t first_moving = data.instances.size() - data.moving_instances;
+    std::vector<int> stands(data.primitives.size());        // so often without moving
+    for (size_t n = 0; n < first_moving; ++n) ++stands[data.instances[n].primitive];
+    std::vector<uint32_t> once(data.primitives.size(), UINT32_MAX);
+    bool placed = false;
     double worst_place = 0, worst_normal = 0, worst_tangent = 0;
     size_t next = 0;
     for (size_t n = 0; n < data.instances.size() && g_failures == before; ++n) {
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        // What moves is kept as it was modelled, and says so.
-        const bool moves = n >= data.instances.size() - data.moving_instances;
-        const glm::mat4 world = moves ? glm::mat4(1.0f) : instance.world;
+        // What moves is kept as it was modelled, and so is what stands in several places. It says so.
+        const bool as_modelled = n >= first_moving || share == ShareTriangles::Always || (share == ShareTriangles::Repeated && stands[instance.primitive] > 1);
+        const glm::mat4 world = as_modelled ? glm::mat4(1.0f) : instance.world;
+        placed = placed || as_modelled;
+        if (as_modelled && once[instance.primitive] != UINT32_MAX) {     // whoever comes later finds them where the first has them
+            CHECK(compact.first[n] == once[instance.primitive]);
+            continue;
+        }
+        if (as_modelled) once[instance.primitive] = compact.first[n];
         const glm::mat3 m(world);
         const bool mirrored = is_mirrored(world);
         const glm::mat3 turns = glm::mat3(glm::cross(m[1], m[2]), glm::cross(m[2], m[0]), glm::cross(m[0], m[1])) * (mirrored ? -1.0f : 1.0f);
@@ -94,7 +106,7 @@ void check_compact(const char* name, const ModelData& data)
             const glm::vec2 uvs[3] = {{real(t.uv01.x), real(t.uv01.y)}, {real(t.uv01.z), real(t.uv01.w)},
                                       {real(t.uv2_density_material.x), real(t.uv2_density_material.y)}};
             const uint32_t normals[3] = {t.corner_n0.w, t.edge1_n1.w, t.edge2_n2.w};
-            CHECK(t.uv2_density_material.w == p.material && t.tangents.w == (moves ? 1u : 0u));
+            CHECK(t.uv2_density_material.w == p.material && t.tangents.w == (as_modelled ? 1u : 0u));
             CHECK(std::isfinite(real(t.uv2_density_material.z)));
             for (int k = 0; k < 3; ++k) {
                 const ModelVertex& v = data.vertices[p.first_vertex + data.indices[p.first_index + 3 * i + static_cast<uint32_t>(k)]];
@@ -110,10 +122,28 @@ void check_compact(const char* name, const ModelData& data)
             }
         }
     }
-    CHECK(next == compact.triangles.size());
+    CHECK(next == compact.triangles.size() && placed == compact.placed);
     CHECK(worst_place < 1e-5 && worst_normal < 2e-4 && worst_tangent < 3e-4);
-    std::printf("%s in pieces: %zu triangles, places off by at most %.2g m, normals %.2g, tangents %.2g, %d failures\n", name,
+    std::printf("%s in pieces, share_triangles=%d: %zu triangles, places off by at most %.2g m, normals %.2g, tangents %.2g, %d failures\n", name, static_cast<int>(share),
                 compact.triangles.size(), worst_place, worst_normal, worst_tangent, g_failures - before);
+}
+
+void check_compact(const char* name, const ModelData& data)
+{
+    for (const auto share : {ShareTriangles::Never, ShareTriangles::Repeated, ShareTriangles::Always}) check_compact(name, data, share);
+}
+
+// However often a scene is repeated, it needs no more triangles than once.
+void check_copies(const ModelData& data)
+{
+    CompactTriangles two, many, each;
+    ModelData copies = data;
+    CHECK(model_copies(copies, 2) && compact_triangles(copies, two));
+    copies = data;
+    CHECK(model_copies(copies, 100) && compact_triangles(copies, many) && compact_triangles(copies, each, ShareTriangles::Never));
+    CHECK(!two.placed && many.placed && each.triangles.size() > kMostInTheWorld);
+    CHECK(many.triangles.size() == data.indices.size() / 3);
+    std::printf("100 copies: %zu triangles, or %zu if each has its own\n", many.triangles.size(), each.triangles.size());
 }
 
 // ---- Opacity maps -----------------------------------------------------------
@@ -374,6 +404,7 @@ int main(int argc, char** argv)
     CHECK(model_load(std::filesystem::path(VKPLAY_SOURCE_ASSETS) / "models" / "moving_scene.gltf", moving));
     CHECK(moving.moving_instances > 0 && moving.moving_instances < moving.instances.size());
     check_compact("moving scene", moving);
+    check_copies(data);
     check_order();
     check_opacity("test scene", data);
     check_opacity("awkward scene", awkward);

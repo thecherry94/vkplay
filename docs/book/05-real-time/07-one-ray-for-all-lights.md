@@ -66,7 +66,7 @@ stands: in our [night lane](10-a-street-at-night.md) it offers the lamps at the 
 as the one overhead. So the scene is divided into boxes, up to 4096 of them, and each **region** has a
 table of its own.
 
-A table of all lamps for each region would be 300 MB. So the regions choose among at most 128
+A table of all lamps for each region would be 300 MB. So the regions choose among 128 (in [large scenes](../07-large-worlds/01-a-town-out-of-one-street.md) more)
 **groups**, and the group then chooses its lamp by power, as the whole list did. A group is a
 piece of the list, cut where the two parts lie closest together: the triangles of one
 sign follow each other anyway. Its weight in a region is its power divided by d² + r², where d

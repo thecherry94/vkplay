@@ -1933,6 +1933,73 @@ def bent_way():
     return d
 
 
+def town_axes(d, top, bottom, left, right, most, ticks, unit):
+    """1 to 64 copies, each step twice as many; upwards from 0 to `most`. Returns where a pair of numbers lies."""
+    x = lambda copies: left + (right - left) * math.log2(copies) / 6
+    y = lambda value: bottom - (bottom - top) * value / most
+    d.line(left - 12, bottom, right + 12, bottom, "line thin quiet")
+    for tick in ticks:
+        d.line(left - 12, y(tick), right + 12, y(tick), "line thin faint")
+        d.text(left - 18, y(tick) + 5, f"{tick:g}", "small quiet end")
+    for copies in (1, 4, 16, 64):
+        d.line(x(copies), bottom, x(copies), bottom + 5, "line thin quiet")
+        d.text(x(copies), bottom + 20, str(copies), "small quiet middle")
+    d.text((left + right) / 2, bottom + 40, "lanes", "small quiet middle")
+    d.text(left - 18, top - 16, unit, "small quiet")
+    return lambda copies, value: (x(copies), y(value))
+
+
+# The night lane, counted by the program: triangles where they stand, and each part of a mesh once.
+LANE_PLACED, LANE_ONCE, TRIANGLE_BYTES, MOST_TRIANGLES, MOST_IN_THE_WORLD = 457604, 317726, 96, 1 << 23, 1 << 20
+
+
+def town_triangles():
+    """The table of triangles in one piece over the number of lanes: one entry for each that stands
+    in the world, until there are more than 2^23; or one for each of a mesh (compact_triangles.cpp)."""
+    d = Drawing(300)
+    mib = lambda triangles: triangles * TRIANGLE_BYTES / 2 ** 20
+    at = town_axes(d, 40, 240, 66, 420, 800, (200, 400, 600, 800), "MiB")
+    last = MOST_TRIANGLES / LANE_PLACED             # so many lanes fit
+    steps = [2 ** (i / 8) for i in range(0, 49)]
+    d.path([at(n, mib(n * LANE_PLACED)) for n in steps if n < last] + [at(last, mib(MOST_TRIANGLES))], "line light")
+    x, y = at(last, mib(MOST_TRIANGLES))
+    d.line(x, y, x, at(1, 110)[1], "line thin dash light")
+    d.dot(x, y, 4, "solid light")
+    beside = at(9, 0)[0] - 8
+    d.text(beside, at(1, 520)[1], "one for each", "small light end")
+    d.text(beside, at(1, 520)[1] + 18, "that stands somewhere", "small light end")
+    d.text(x + 8, y + 40, f"lane {math.floor(last) + 1}:", "small light")
+    d.text(x + 8, y + 58, "no table at all", "small light")
+    share = MOST_IN_THE_WORLD / LANE_PLACED         # from here on repeated things are kept once
+    d.path([at(n, mib(LANE_ONCE)) for n in (1, 64)], "line view")
+    d.text(420, at(64, mib(LANE_ONCE))[1] - 8, "one for each of a mesh", "small view end")
+    FACTS["town-triangles: MiB for one lane, each placed / once"] = (round(mib(LANE_PLACED), 1), round(mib(LANE_ONCE), 1))
+    FACTS["town-triangles: the first lane that is too many; lanes up to which all lie in the world"] = (math.floor(last) + 1, round(share, 2))
+    return d
+
+
+def town_gbuffer():
+    """What the G-buffer takes on an RTX 3080, 1280x720 pixels: measured (tools/measure/copies.py)."""
+    drawn, traced = GBUFFER_DRAWN, GBUFFER_TRACED
+    d = Drawing(300)
+    at = town_axes(d, 40, 240, 66, 420, 3, (1, 2, 3), "ms")
+    for values, color in ((drawn, "light"), (traced, "view")):
+        d.path([at(n, v) for n, v in values.items()], f"line {color}")
+        for n, v in values.items():
+            d.dot(*at(n, v), 4, f"solid {color}")
+    x, y = at(16, drawn[16])
+    d.text(x - 8, y - 12, "every triangle in view drawn", "small light end")
+    x, y = at(64, traced[64])
+    d.text(x, y - 16, "one ray per pixel", "small view end")
+    FACTS["town-gbuffer: 64 lanes, drawn / traced"] = (drawn[64], traced[64])
+    return d
+
+
+# Milliseconds, by the number of lanes.
+GBUFFER_DRAWN = {1: 0.18, 4: 0.38, 16: 0.90, 64: 2.61}
+GBUFFER_TRACED = {1: 0.28, 4: 0.28, 16: 0.28, 64: 0.28}
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1944,7 +2011,8 @@ DIAGRAMS = {
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
-    "drop-lens": drop_lens, "drip-times": drip_times}
+    "drop-lens": drop_lens, "drip-times": drip_times,
+    "town-triangles": town_triangles, "town-gbuffer": town_gbuffer}
 
 
 def all_diagrams():

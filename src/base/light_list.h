@@ -7,6 +7,7 @@
 #include "base/buffer.h"
 #include "base/model_data.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -52,9 +53,16 @@ struct LightListData {
 // The same choice, but knowing where one stands: the scene in boxes of equal
 // size, and in each a table of its own, in which close lamps are likelier. It
 // does not name lamps but groups of them, or it would be too large. A group is
-// a piece of the list, cut so that it lies together in the world.
-constexpr uint32_t kMaxLightGroups = 128;      // MAX_LIGHT_GROUPS in lights.slang
+// a piece of the list, cut so that it lies together in the world. Large scenes have
+// more of them: with 128 for 64 night lanes a group was half a lane, and a table that
+// cannot tell its two ends apart sends more rays for nothing (paths: 2.89 ms, with 568 groups 2.83).
+constexpr uint32_t kLeastLightGroups = 128, kMaxLightGroups = 1024, kLampsPerGroup = 1024;
 constexpr uint32_t kMaxLightRegions = 4096;
+// How many a list of so many triangles is cut into, if it can be.
+constexpr uint32_t light_groups_for(size_t lights)
+{
+    return static_cast<uint32_t>(std::clamp<size_t>(lights / kLampsPerGroup, kLeastLightGroups, kMaxLightGroups));
+}
 
 // Must match LightGroup: lamps `first` to first + count - 1.
 struct LightGroup {
@@ -93,6 +101,8 @@ constexpr uint64_t kMaxLights = 1u << 20;
 // The corners are places in the world. Lamps that move are the last ones, and
 // moving.h brings them up to date in every frame.
 LightListData light_list_build(const ModelData& data);
+// Whether triangles of this material belong in it.
+bool light_glows(const MaterialData& material);
 
 // Says why shaders must not be given this list; empty = nothing found.
 std::string light_list_problem(const ModelData& data, const LightListData& list);

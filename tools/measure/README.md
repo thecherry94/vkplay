@@ -73,3 +73,7 @@ Its options are at its top.
 
 Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures, and `--late N` what `shadow` asks; see the top of its source.
 `tools/films` compares films with the reference frame by frame; use it for changes of the paths themselves.
+
+`copies.py` puts one of our scenes there 1, 4, 16 and 64 times and prints one table of what grows: loading, memory on the card by kind, time per pass, and the
+time of the processor. Read it after every change that goes through all objects. RTX 3080, 2026-12-24: 6.68, 7.00, 7.20, 7.18 ms per frame
+(`docs/book/07-large-worlds/01-a-town-out-of-one-street.md`).

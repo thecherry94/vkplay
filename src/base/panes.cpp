@@ -86,7 +86,6 @@ bool completes(Corners& t, const Corners& other)
 std::vector<PaneShape> pane_shapes(const ModelData& data)
 {
     std::vector<PaneShape> shapes;
-    std::vector<float> sizes;                   // in the world
     const size_t first_moving = data.instances.size() - data.moving_instances, first_bent = data.instances.size() - data.skinned.size();
     bool bent = false;
     for (size_t number = 0; number < data.instances.size(); ++number) {
@@ -114,22 +113,14 @@ std::vector<PaneShape> pane_shapes(const ModelData& data)
             PaneShape s = {.corner = c[0].at, .edge1 = c[1].at - c[0].at, .edge2 = c[2].at - c[0].at,
                            .picture = {c[0].uv, static_cast<float>(p.material), whole ? 0.0f : 1.0f}, .edges = {c[1].uv - c[0].uv, c[2].uv - c[0].uv}};
             const glm::vec3 edge1 = glm::mat3(world) * s.edge1, edge2 = glm::mat3(world) * s.edge2;
-            sizes.push_back(glm::length(glm::cross(edge1, edge2)) * (whole ? 1.0f : 0.5f));
             if (number >= first_moving) s.moving = static_cast<uint32_t>(number - first_moving);
             else s.corner = world * glm::vec4(s.corner, 1.0f), s.edge1 = edge1, s.edge2 = edge2;
             shapes.push_back(s);
         }
     }
     if (bent) log_warn("panes that a skin bends take no light from what is behind them");
-    if (shapes.size() <= kMaxPaneSheets) return shapes;
-
-    log_warn("panes in {} pieces: light passes all but the {} largest as if they were not there", shapes.size(), kMaxPaneSheets);
-    std::vector<size_t> order(shapes.size());
-    std::iota(order.begin(), order.end(), size_t{0});
-    std::ranges::stable_sort(order, [&](size_t a, size_t b) { return sizes[a] > sizes[b]; });
-    std::vector<PaneShape> largest;
-    for (size_t i = 0; i < kMaxPaneSheets; ++i) largest.push_back(shapes[order[i]]);
-    return largest;
+    if (shapes.size() > kMaxPaneSheets) log_info("panes in {} pieces: light asks for the {} that matter most to the camera", shapes.size(), kMaxPaneSheets);
+    return shapes;
 }
 // book-end: pane-shapes
 
@@ -143,19 +134,56 @@ PaneInWorld pane_in_world(const PaneShape& shape, std::span<const GpuInstance> m
     return {world * glm::dvec4(shape.corner, 1.0), glm::dmat3(world) * glm::dvec3(shape.edge1), glm::dmat3(world) * glm::dvec3(shape.edge2)};
 }
 
+namespace {
+
+// book-begin: choose-panes
+// The panes that matter most to somebody at `eye`: those that cover most of what one
+// sees all round. As one walks, others take the place of the last ones. So that
+// nobody sees a window change, the last ones do only part of what they do, the less the closer
+// they come to being left out: a pane comes and goes with nothing.
+struct Chosen {
+    size_t shape;
+    double covers;          // of all directions, roughly: 1 if one stands before it
+    float share;
+};
+std::vector<Chosen> choose_panes(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, glm::vec3 eye, uint32_t mistake)
+{
+    std::vector<Chosen> chosen;
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        const auto [corner, a, b] = pane_in_world(shapes[i], moving);
+        const double area = glm::length(glm::cross(a, b)) * (shapes[i].picture.w > 0 ? 0.5 : 1.0);
+        const glm::dvec3 way = corner + 0.5 * (a + b) - glm::dvec3(eye);
+        const double covers = area / (glm::dot(way, way) + area);
+        if (area > 1e-12 && std::isfinite(covers)) chosen.push_back({i, covers, 1.0f});        // else flattened: nothing passes it
+    }
+    if (chosen.size() <= kMaxPaneSheets) return chosen;
+    std::ranges::nth_element(chosen, chosen.begin() + kMaxPaneSheets, std::ranges::greater(), &Chosen::covers);
+    const double left_out = std::max(chosen[kMaxPaneSheets].covers, kLeastPaneCovers);
+    chosen.resize(kMaxPaneSheets);
+    std::erase_if(chosen, [&](const Chosen& c) { return c.covers <= left_out; });
+    std::ranges::sort(chosen, {}, &Chosen::shape);                          // the order of the file, whatever the choice
+    for (Chosen& c : chosen) c.share = mistake == kBreakPanesPop ? 1.0f : static_cast<float>(std::clamp(c.covers / left_out - 1, 0.0, 1.0));
+    return chosen;
+}
+// book-end: choose-panes
+
+}   // namespace
+
 // book-begin: into-sheets
-PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, uint32_t mistake)
+PaneSheets pane_sheets(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, glm::vec3 eye, uint32_t mistake)
 {
     PaneSheets out;
-    for (const PaneShape& s : shapes.first(std::min(shapes.size(), kMaxPaneSheets))) {
-        const auto [corner, a, b] = pane_in_world(s, mistake != kBreakSheetsStay ? moving : std::span<const GpuInstance>());
+    if (mistake == kBreakSheetsStay) moving = {};
+    for (const Chosen& chosen : choose_panes(shapes, moving, eye, mistake)) {
+        const PaneShape& s = shapes[chosen.shape];
+        const auto [corner, a, b] = pane_in_world(s, moving);
         const double area = glm::length(glm::cross(a, b));
-        if (!(area > 1e-12) || !std::isfinite(area + glm::dot(corner, corner))) continue;      // flattened: nothing passes it
         // The inverse of the matrix that has the two edges and the normal as its columns.
         const glm::dvec3 off = glm::cross(a, b) / area, across = glm::cross(b, off) / area, up = glm::cross(off, a) / area;
         const auto row = [&](glm::dvec3 r) { return glm::vec4(glm::dvec4(r, -glm::dot(r, corner))); };
         glm::vec4 picture = s.picture;
         if (mistake == kBreakHalfSheets) picture.w = 1.0f;
+        out.share[out.count.x] = mistake == kBreakPanesNoShare ? 0.0f : chosen.share;
         out.sheets[out.count.x++] = {row(across), row(up), row(off), picture, s.edges};
     }
     return out;

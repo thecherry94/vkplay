@@ -9,6 +9,9 @@ correct picture of every frame, made by the reference path tracer.
     films.py judge new old                          numbers
     films.py map new --clip gallery                 where it swims and where that is seen, as a picture
     films.py judge new --scene lane                 the night lane instead of the dyer's court
+    films.py film new --scene lane --copies 64 -- renderer=2 ...    in the middle of 64 lanes; truth and judge take it, too
+    films.py film new --seeds 3 -- renderer=2 ...   three films that differ in their random numbers alone,
+    films.py noise new --seeds 3                    and how much of that difference an eye sees; needs no truth
 
 Needs a release build, numpy and Pillow. Everything goes to build/films. One
 program runs on the GPU at a time.
@@ -32,6 +35,7 @@ import numpy as np
 from PIL import Image
 
 import eye
+import noise
 from follow import follow, forward
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +46,7 @@ SCENES = {
     "court": (MODELS / "showcase/showcase.gltf", [], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]),
     "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
 }
+SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
 SIZE = "1280x720"
 FRAMES = range(55, 55 + eye.FRAMES_PER_SECOND)      # one second; the history is full by then
 
@@ -53,7 +58,16 @@ CLIPS = {
     "gallery": ((-4.3, 1.6, -3.7, -125, -4), ("turn", 0.4), 1.5, "court"),               # walls lit by small lamps
     "puddle": ((0.1, 1.15, 4.9, 0, -4), ("move", 0, 0, -0.012), 1.3, "lane"),            # neon in wet ground, thin wheels
     "shop": ((-1.0, 1.5, -2.9, -42, 1), ("turn", 0.3), 1.3, "lane"),                     # many lamps, glazed tiles
+    "back": ((-0.45, 1.75, -13.2, -167, 7), ("move", 0, 0, 0.012), 1.4, "town"),         # the lane the other way: walls lit by many small lamps
+    "behind": ((15.0, 1.6, 12.0, 28, 2), ("move", 0, 0, -0.012), 4.0, "town"),           # behind the houses, where no lamp reaches
 }
+
+
+COPIES = 1      # --copies: the scene so many times beside each other, seen from the same place
+
+
+def folder(clip, name):
+    return OUT / (f"{clip}_{name}" if COPIES == 1 else f"{clip}{COPIES}_{name}")
 
 
 def pose(clip, frame):
@@ -76,7 +90,7 @@ def render(exe, clip, camera, settings, picture, more=()):
     model, options, light = SCENES[scene]
     command = [str(exe), "--model", str(model), *options, "--size", SIZE,
                "--camera", ",".join(f"{v:.6f}" for v in camera), "--screenshot", str(picture), *more]
-    for setting in [*light, f"exposure={exposure}", *settings]:
+    for setting in [*light, f"exposure={exposure}", *([f"copies={COPIES}"] if COPIES > 1 else []), *settings]:
         command += ["--set", setting]
     done = subprocess.run(command, cwd=Path(exe).parent, capture_output=True, text=True)
     if done.returncode:
@@ -84,9 +98,9 @@ def render(exe, clip, camera, settings, picture, more=()):
 
 
 def frames(clip, name):
-    files = [OUT / f"{clip}_{name}" / f"f_{i:04d}.png" for i in FRAMES]
+    files = [folder(clip, name) / f"f_{i:04d}.png" for i in FRAMES]
     if not all(f.exists() for f in files):
-        sys.exit(f"no film {clip}_{name}; make it first")
+        sys.exit(f"no film {folder(clip, name).name}; make it first")
     return [np.asarray(Image.open(f).convert("RGB")).astype(np.float32) for f in files]
 
 
@@ -105,7 +119,7 @@ def metres(file):
 
 def distances(exe, clip):
     """How far away everything is in the middle frame, in metres. Made once, on the processor."""
-    file = OUT / f"{clip}_truth" / "distance.pfm"
+    file = OUT / f"{clip}_truth" / "distance.pfm"          # of the scene alone: from inside, others hardly show
     if not file.exists():
         camera, model = pose(clip, FRAMES[len(FRAMES) // 2]), SCENES[CLIPS[clip][3]][0]
         width, height = SIZE.split("x")
@@ -124,6 +138,15 @@ def seen_where(exe, clip, film, truth):
     light = [np.stack([eye.light_of(p) for p in pictures]) for pictures in (film, truth)]
     light, in_view = follow(light, [pose(clip, i) for i in FRAMES], distances(exe, clip))
     return eye.wrong_changes(*light, in_view), in_view
+
+
+def noise_seen(exe, clip, name, seeds):
+    """`seen`, of the noise alone: as in noise.py, films of other random numbers are held against each other."""
+    films = [np.stack([eye.light_of(p) for p in frames(clip, f"{name}_seed{seed}")]) for seed in range(1, seeds + 1)]
+    followed, in_view = follow(films, [pose(clip, i) for i in FRAMES], distances(exe, clip))
+    followed = np.stack(followed)
+    mean = followed.mean(0)
+    return [eye.one_number(eye.wrong_changes(mean + one, mean, in_view), in_view) for one in noise.apart(followed)]
 
 
 def changes(film, truth):
@@ -152,11 +175,13 @@ def swim_and_seen(exe, clip, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["truth", "film", "judge", "map"])
+    parser.add_argument("what", choices=["truth", "film", "judge", "noise", "map"])
     parser.add_argument("names", nargs="*", help="of films")
     parser.add_argument("--clip", action="append", choices=list(CLIPS), help="only this one (repeatable)")
     parser.add_argument("--scene", choices=list(SCENES), default="court", help="all clips of this one, unless --clip names some")
     parser.add_argument("--samples", type=int, default=1000, help="paths per pixel of the truth")
+    parser.add_argument("--copies", type=int, default=1, help="the scene so many times beside each other")
+    parser.add_argument("--seeds", type=int, default=0, help="so many films instead of one, for `noise`")
     parser.add_argument("--again", action="store_true", help="make every picture of the truth anew: after any change to a scene, a material or the path tracer")
     parser.add_argument("--exe", type=Path, default=ROOT / ("build/release/vkplay.exe" if os.name == "nt" else "build/linux-release/vkplay"))
     own, settings = sys.argv[1:], []
@@ -164,6 +189,9 @@ def main():
         settings = own[own.index("--") + 1:]
         own = own[:own.index("--")]
     args = parser.parse_args(own)
+    global COPIES
+    COPIES = args.copies
+    args.exe = args.exe.resolve()       # it runs in its own folder
     clips = args.clip or [name for name, clip in CLIPS.items() if clip[3] == args.scene]
     os.environ.setdefault("DISABLE_VULKAN_OBS_CAPTURE", "1")
 
@@ -172,21 +200,31 @@ def main():
             if args.again:
                 (OUT / f"{clip}_truth" / "distance.pfm").unlink(missing_ok=True)
             for i in FRAMES:
-                picture = OUT / f"{clip}_truth" / f"f_{i:04d}.png"
+                picture = folder(clip, "truth") / f"f_{i:04d}.png"
                 if args.again or not picture.exists():
-                    render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8"], picture)
+                    # Among the lamps of many copies, the right ones are rarely found without regions.
+                    render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8",
+                                                           *(["light_regions=1"] if COPIES > 1 else [])], picture)
             print(clip, "done", flush=True)
     elif args.what == "film":
         for clip in clips:
             rule, *by = CLIPS[clip][1]
-            render(args.exe, clip, pose(clip, 0), settings, OUT / f"{clip}_{args.names[0]}" / "f.png",
-                   ["--path", f"{rule}:" + ",".join(f"{v:g}" for v in by), "--frames", str(FRAMES.stop), "--record", str(len(FRAMES))])
+            for seed in range(1, args.seeds + 1) if args.seeds else [None]:
+                name, more = (args.names[0], []) if seed is None else (f"{args.names[0]}_seed{seed}", [f"seed={seed}"])
+                render(args.exe, clip, pose(clip, 0), [*settings, *more], folder(clip, name) / "f.png",
+                       ["--path", f"{rule}:" + ",".join(f"{v:g}" for v in by), "--frames", str(FRAMES.stop), "--record", str(len(FRAMES))])
     elif args.what == "judge":
         print(f"{'':28} error  coarse  flicker  swim   seen")
         for name in args.names:
             rows = [judge(args.exe, clip, name) for clip in clips]
             for clip, row in [*zip(clips, rows), ("all", np.mean(rows, 0))]:
                 print(f"{name:18} {clip:8} {row[0]:6.2f}  {row[1]:6.2f}  {row[2]:7.2f}  {row[3]:4.2f}  {row[4]:5.2f}", flush=True)
+    elif args.what == "noise":
+        for name in args.names:
+            for clip in clips:
+                seen = noise_seen(args.exe, clip, name, args.seeds)
+                spread = f" +- {np.std(seen, ddof=1) / len(seen) ** 0.5:.2f}" if len(seen) > 1 else ""
+                print(f"{name:18} {clip:8} noise seen {np.sqrt(np.mean(np.square(seen))):5.2f}{spread}", flush=True)
     else:
         for clip in clips:
             maps = [swim_and_seen(args.exe, clip, name) for name in args.names]

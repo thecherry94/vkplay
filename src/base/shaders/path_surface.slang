@@ -154,11 +154,11 @@ public float cone_from(float pdf)
 // book-begin: compact-hit
 // The same as surface_at from one read of 96 bytes, instead of an object,
 // three indices and three vertices one after the other. Without `cones`,
-// textures are read at full resolution and `cone` is left alone. `moves`:
-// there are objects that move, and theirs has to be read after all. `deforms`:
-// some are bent by skins; of those only the vertices are right.
+// textures are read at full resolution and `cone` is left alone. `shared`:
+// there are triangles that several objects share, or that move, and their object has
+// to be read after all. `deforms`: some are bent by skins; of those only the vertices are right.
 public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, uint* first_triangles, Hit hit, float3 origin,
-                                   float3 direction, bool cones, bool moves, bool deforms, inout Cone cone, uint wet = kDry)
+                                   float3 direction, bool cones, bool shared, bool deforms, inout Cone cone, uint wet = kDry)
 {
     const CompactTriangle triangle = triangles[first_triangles[hit.instance] + hit.triangle];
     if (deforms && triangle.tangents.w == 2) {
@@ -167,7 +167,8 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
         bent.wet.footprint = cones ? cone.width : 0;
         return bent;
     }
-    const CompactPoint c = compact_point(triangle, hit.bary, moves && triangle.tangents.w != 0, scene.instances + hit.instance);
+    const bool unplaced = shared && triangle.tangents.w != 0;
+    const CompactPoint c = compact_point(triangle, hit.bary, unplaced, scene.instances + hit.instance);
     PathSurface p;
     p.position = c.position;
     const float length2 = dot(c.across, c.across);
@@ -186,8 +187,9 @@ public PathSurface compact_surface(SceneRef scene, CompactTriangle* triangles, u
     if (wet == kWetOnAverage) p.wet = plain_place(m, p.position, hit.front ? n : -n);
     if (wet == kWetCloseBy) {
         const float3 facing = hit.front ? n : -n;
-        const bool here = moves && triangle.tangents.w != 0;
-        p.wet = wet_place(m, c.uv, c.density, p.position, facing, here ? home_in_object(load_instance(scene.instances + hit.instance), p.position) : home_in_world(p.position));
+        // Drops lie on a thing that moves, and travel with it. On what stands still they lie anywhere, on each of its copies elsewhere.
+        const bool moves = unplaced && (instance_flags(scene, hit.instance) & kMoves) != 0;
+        p.wet = wet_place(m, c.uv, c.density, p.position, facing, moves ? home_in_object(load_instance(scene.instances + hit.instance), p.position) : home_in_world(p.position));
         p.wet.footprint = cones ? cone.width : 0;
     }
     if (m.textures.z != 0) {

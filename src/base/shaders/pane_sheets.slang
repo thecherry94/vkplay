@@ -10,7 +10,11 @@ import scene_data;
 // Must match PaneSheets in base/panes.h, which says what the numbers are.
 public static const uint MOST_SHEETS = 16;
 public struct PaneSheet { public float4 across, up, off, picture, edges; };
-public struct PaneSheets { public uint4 count; public PaneSheet sheets[MOST_SHEETS]; };
+public struct PaneSheets {
+    public uint4 count;
+    public PaneSheet sheets[MOST_SHEETS];
+    public float4 share[MOST_SHEETS / 4];
+};
 
 public struct PanesPassed {
     // What the glass of all panes on its way leaves of the light. That is all for
@@ -43,7 +47,9 @@ public PanesPassed panes_passed(SceneRef scene, ConstantBuffer<PaneSheets> panes
     }
     PanesPassed all = {float3(1), 1};
     while (passed != 0) {
-        const PaneSheet s = panes.sheets[firstbitlow(passed)];
+        const uint number = firstbitlow(passed);
+        const PaneSheet s = panes.sheets[number];
+        const float share = panes.share[number / 4][number % 4];
         passed &= passed - 1;
         const float towards = dot(s.off.xyz, ray);
         const float4 at = float4(origin - dot(s.off, from) / towards * ray, 1);
@@ -52,8 +58,8 @@ public PanesPassed panes_passed(SceneRef scene, ConstantBuffer<PaneSheets> panes
         const Material m = load_material(scene.materials + uint(picture.z));
         const float3 tint = m.base_color.rgb * sample_finest(m.textures.x, picture.xy + x * edges.xy + y * edges.zw).rgb;
         const Pane pane = pane_shares(abs(towards) / length(ray), -m.emissive_metallic.a, tint, mistake);
-        all.tints *= pane.tint;
-        all.clear *= mistake == kPassesAll ? 1 : 1 - pane.mirrors;
+        all.tints *= pane.tint * share + (1 - share);
+        all.clear *= mistake == kPassesAll ? 1 : 1 - pane.mirrors * share;
     }
     return all;
 }

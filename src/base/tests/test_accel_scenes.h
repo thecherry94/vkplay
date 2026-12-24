@@ -153,7 +153,12 @@ inline void check_plan(const char* name, const ModelData& data)
         const bool moves = static_cast<size_t>(&placed - plan.instances.data()) >= plan.instances.size() - plan.moving;
         const bool travels = data.nodes[static_cast<size_t>(&placed - plan.instances.data())].travels;
         CHECK((moves || !travels) && placed.mask == (kSolidThings | (travels ? 0u : kStayingThings)));
-        CHECK(placed.flags & VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR);
+        // Who asks for it gets no backs of things that have one side only, and all of the others.
+        bool two_sided = false;
+        for (size_t g = 0; g < blas[mesh].ranges.size(); ++g) {
+            two_sided = two_sided || data.materials[data.primitives[data.instances[placed.instanceCustomIndex + g].primitive].material].double_sided;
+        }
+        CHECK(((placed.flags & VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR) != 0) == two_sided);
         for (size_t g = 0; g < blas[mesh].ranges.size(); ++g) {
             const auto& range = blas[mesh].ranges[g];
             const auto& geometry = blas[mesh].geometries[g];

@@ -107,7 +107,7 @@ uint32_t path_frames(VkExtent2D extent, const PathSettings& settings, uint32_t s
 
 // Deliberate mistakes on this side; the shader's are listed in pathtrace.slang.
 constexpr uint32_t kBreakUnbent = 165;      // triangles in one piece: those of deformed objects are taken as they were loaded
-constexpr uint32_t kBreakNotPlaced = 104;   // triangles in one piece: those of moving objects stay where the file has them
+constexpr uint32_t kBreakNotPlaced = 104;   // triangles in one piece: those of moving objects, and of repeated ones, stay where the file has them
 constexpr uint32_t kBreakOldSum = 107;      // something has moved, and the sum goes on
 constexpr uint32_t kBreakRowsMissing = 240; // groups of half the height, but no more of them: half of each band stays empty
 
@@ -118,6 +118,7 @@ struct PathScene {
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     PathEnvironment environment;
     VkDeviceAddress triangles = 0, first_triangles = 0;  // FastTriangles; 0: not there
+    bool shared_triangles = false;                       // FastTriangles::placed
     LightListRef lights;                                 // may be empty
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves

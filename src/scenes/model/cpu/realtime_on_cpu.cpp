@@ -161,7 +161,7 @@ public:
         cpu_scene_ = {objects_.nodes.data(), objects_.triangles.data(), objects_.textures.data(), nullptr, objects_.moving.first_traveller};
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
-        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, s.paths.mistake);
+        scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, pose.position, s.paths.mistake);
         draw_gbuffer(pose, before, since_cut, s);
         ++drawn_;
         std::swap(mirror_place, past_mirror_place);
@@ -641,7 +641,7 @@ int main(int argc, char** argv)
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
-                                            !scene.moving.objects.empty() && count("break") != kBreakNotPlaced,
+                                            scene.compact.placed && count("break") != kBreakNotPlaced,
                                             !scene.jobs.empty() && count("break") != kBreakUnbent)},
         .denoiser = {.stages = count("denoise_steps"), .most_frames = count("denoise_frames"), .passes = count("denoise_passes"),
                      .difference = set["denoise_difference"], .old_light = set["denoise_old_light"], .mistake = count("break")},

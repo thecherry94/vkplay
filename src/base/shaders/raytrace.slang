@@ -60,7 +60,7 @@ public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, fl
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
 // book-end: pane-at
 
-RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
+public RayDesc make_ray(float3 origin, float3 direction, float t_min, float t_max)
 {
     RayDesc ray;
     ray.Origin = origin;
@@ -85,7 +85,7 @@ public float4 sample_level(uint number, float2 uv, float level)
 // needs; it keeps a mistake from occupying the GPU until the system resets
 // the driver. It cannot bound the search among opaque triangles, which
 // happens inside the hardware.
-static const uint MAX_CANDIDATES = 4096;
+public static const uint MAX_CANDIDATES = 4096;
 
 // book-begin: trace
 // Is there anything between t_min and t_max? Stops at the first thing found.
