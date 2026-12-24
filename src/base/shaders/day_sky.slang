@@ -1,6 +1,6 @@
 // The sky at a time of day, painted into the picture that lights the scene, and
 // the tables for choosing directions in it, both made anew while the program
-// runs (base/day_sky.h). Six small passes:
+// runs (base/day_sky.h). Small passes, in this order:
 //   cs_air      what rays from where we stand meet in the air, for 128 x 160 directions
 //   cs_paint    some rows of the picture: air, night, far ground
 //   cs_cells    the mean of every 8 x 8 texels of those rows

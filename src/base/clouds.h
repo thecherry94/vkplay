@@ -22,13 +22,13 @@ struct CloudSettings {
     float amount = 0.0f;        // share of the sky that is covered; 0: none, and nothing is done
     float wind = 10.0f;         // metres per second, up there
     float wind_from = 270.0f;   // compass: from the west
-    float height = 1.3f;        // of the flat lower side, kilometres
+    float height = 1.3f;        // of the lower side, kilometres
     bool operator==(const CloudSettings&) const = default;
 };
 CloudSettings clouds_checked(CloudSettings settings);
 
 constexpr float kCloudDepth = 2.2f;         // kilometres from the lowest to the highest a cloud can reach
-constexpr float kCloudLost = 45.0f;         // light lost per kilometre where a cloud is thickest
+constexpr float kCloudLost = 45.0f;         // light lost per kilometre inside: 0.7 times that at the lower side, 3.3 times a kilometre further up
 constexpr glm::uvec2 kCloudMap = {2048, 512};
 constexpr uint32_t kCloudFrames = 256;      // until a map is new
 // The height at which the wind carries a map as one picture: that of the undersides, which one sees best. Above it

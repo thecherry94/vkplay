@@ -98,7 +98,8 @@ set_tests_properties(day_gpu_air_break_405_content PROPERTIES PASS_REGULAR_EXPRE
 
 # Clouds that have drifted for five seconds at 30 m/s, through more than two maps, against a run that begins at that
 # moment and holds it. In the reference too, whose branch of the frame has to make the maps itself. Looking at the sky
-# only, so that no noise is in the picture. 408: the wind is forgotten when a map is read.
+# only, so that no noise is in the picture. 408: the wind is forgotten when a map is read. Edges of clouds are sharp, and
+# where the wind has carried them they are off by a texel: that makes 4.9, the mistake 19.
 set(day_clouds ${day_model} --camera 0,50,0,40,25 --validate --size 640x360 --set clouds=0.5 --set wind=30 --set time_of_day=15 --set north=90)
 foreach(renderer 0 1)
     set(day_clouds_held --frames 3 --set time=5)
@@ -111,7 +112,7 @@ foreach(renderer 0 1)
     endforeach()
     foreach(way drifted break_408)
         add_test(NAME day_gpu_clouds_${way}_${renderer}_content COMMAND compare_light ${TEST_OUT}/day_gpu_clouds_${way}_${renderer}.pfm ${TEST_OUT}/day_gpu_clouds_held_${renderer}.pfm
-            --exposure -10 --at-most 3.5 --mean-within 0.02)
+            --exposure -10 --at-most 8 --mean-within 0.02)
         set_tests_properties(day_gpu_clouds_${way}_${renderer}_content PROPERTIES FIXTURES_REQUIRED day_gpu_clouds_${renderer})
     endforeach()
     set_tests_properties(day_gpu_clouds_break_408_${renderer}_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
