@@ -333,7 +333,7 @@ ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSetting
     for (uint32_t i = 0; i < lines.flames.size(); ++i) {
         const FlameLine& l = lines.flames[i];
         f.fires[i] = {.middle = glm::vec4(l.middle, l.radius), .shape = {l.width, l.height, l.lean, kFlamePhase * i}};
-        const float reach = l.radius + l.width + std::max(l.lean, 0.0f) + 0.121f, high = 1.9f * l.height;       // flames_reach, FLAMES_HIGH in flames.slang
+        const float reach = l.radius + l.width + std::max(l.lean, 0.0f) + 0.121f, high = 1.3f * f.clock.z * l.height;       // flames_reach, flames_high in flames.slang
         for (uint32_t water = 0; settings.flames && water <= waters; ++water) {
             float low = l.middle.y, top = low + high;
             if (water > 0) {

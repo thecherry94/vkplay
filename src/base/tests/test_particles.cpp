@@ -447,13 +447,61 @@ Off off(Look look, uint32_t mistake)
     return o;
 }
 
+// How much the light of flames goes up and down from one pixel to the next, as a share of it, and how much of that there really is, by fine steps.
+// upwards: pixel above pixel, seen from 3.3 metres, where flames stand on a level brick and each sight ends a little farther away on it.
+// Otherwise pixel beside pixel, over the brick, with nothing in the way: past the edges of the middle, where nothing burns.
+struct Stripes {
+    double seen = 0, real = 0;
+};
+Stripes stripes(bool upwards, uint32_t mistake)
+{
+    const FlameLine f = {{0, 0.34f, 0}, 0.565f, 0.05f, 0.4f, 0.06f};
+    const int rows = upwards ? 24 : 12, pixels = upwards ? 90 : 400;
+    constexpr int kSteps = 4000;
+    const dvec3 eye(0, 1.6, 3.1);
+    const double brick = 0.342;
+    std::vector<Line> lines;
+    std::vector<double> fine;
+    for (int row = 0; row < rows; ++row) {
+        for (int pixel = 0; pixel < pixels; ++pixel) {
+            const dvec3 at = upwards ? dvec3(-0.75 + 1.5 * row / (rows - 1), 0.36 + 0.0035 * pixel, 0.35) : dvec3(-0.7 + 0.0035 * pixel, 0.4 + 0.02 * row, 0);
+            const dvec3 way = glm::normalize(at - eye);
+            const double end = (brick - eye.y) / way.y;
+            lines.push_back({vec4(eye, 0), vec4(way, 0), vec4(static_cast<float>(end))});
+            double sum = 0;
+            for (int k = 0; k < kSteps; ++k) {
+                const double t = end - 2.0 * (k + 0.5) / kSteps;
+                sum += glows(f, 0, eye + t * way, 5.3, 1).x * share((end - t) / 0.03) * 2.0 / kSteps;
+            }
+            fine.push_back(sum);
+        }
+    }
+    const std::vector<vec4> got = ask({.flame = f, .mistake = mistake}, lines);
+    Stripes s;
+    double light = 0;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        light += fine[i];
+        const auto pixel = static_cast<int>(i % static_cast<size_t>(pixels));
+        if (pixel == 0 || pixel == pixels - 1) continue;
+        s.seen += std::abs(double(got[i - 1].x) - 2 * double(got[i].x) + double(got[i + 1].x));
+        s.real += std::abs(fine[i - 1] - 2 * fine[i] + fine[i + 1]);
+    }
+    return {s.seen / light, s.real / light};
+}
+
 void flames()
 {
+    for (const bool upwards : {true, false}) {
+        const Stripes even = stripes(upwards, 0), stretched = stripes(upwards, 552);
+        const char* where = upwards ? "above a brick" : "beside the empty middle";
+        expect(even.seen < 1.4 * even.real, text("%s flames change by %.4f of their light from pixel to pixel, really by %.4f", where, even.seen, even.real));
+        expect(stretched.seen - stretched.real > 1.7 * (even.seen - even.real), text("552, steps are stretched to fit each way: stripes, %.4f", stretched.seen));
+    }
     const FlameLine ring = {{0.2f, 0.3f, -0.4f}, 0.56f, 0.05f, 0.4f, 0.06f}, heap = {{0, 0, 0}, 0, 0.35f, 0.5f, 0};
     for (const auto& [name, f] : {std::pair("a ring", ring), std::pair("a heap", heap)}) {
         for (const double seconds : {5.3, 3001.7}) {
             const Off o = off({f, seconds, 1.1}, 0);
-            expect(o.light > 0.03 && o.mean < 0.13 * o.light, text("%s of flames after %.0f s: %.4f off on average, %.2f at worst, of %.3f", name, seconds, o.mean, o.worst, o.light));
+            expect(o.light > 0.03 && o.mean < 0.08 * o.light, text("%s of flames after %.0f s: %.4f off on average, %.2f at worst, of %.3f", name, seconds, o.mean, o.worst, o.light));
         }
         for (const auto& [mistake, what] : {std::pair(423u, "the fire stands still"), std::pair(424u, "it is seen through walls")}) {
             const Off o = off({f, 5.3, 1.1}, mistake);
