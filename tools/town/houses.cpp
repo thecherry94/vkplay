@@ -288,7 +288,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
             const int sign = fresh(taken_signs, here + vec2(spot.x * 0.1f, 0), kLongSigns + kBoards, 60, [](int i) { return 100 + i; }) - 100;
             const bool lit = sign < kLongSigns && !closed;
             const bool old = h.style == 0;
-            if (!closed || roll(0.5f)) file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
+            if (!closed || !roll(0.5f)) file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
             if (!closed && spot.shop != Shop::Arcade && (spot.shop == Shop::Grocer || spot.shop == Shop::Books || roll(0.55f))) {
                 const int kind = old ? 5 : static_cast<int>(dice.next() % 7);
                 file().node("awning", awning(kind, std::round(covers * 2) / 2), above * at(0, 3.02f, 0));
