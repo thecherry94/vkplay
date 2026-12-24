@@ -42,6 +42,10 @@ The real person for the night lane (77 MB, made in two minutes); without him a s
 
     scripts/dev.sh person
 
+The people of the town, and with them the one in the lane (1.5 GB, then three minutes); without them only two cats are in its streets:
+
+    scripts/dev.sh people
+
 **5. Claude Code**, in the project's folder, on Nobara itself and not in the container:
 
     curl -fsSL https://claude.ai/install.sh | bash
@@ -109,6 +113,7 @@ Do not use `--gpus all` by hand: it leaves out the file by which Vulkan finds th
 |---|---|
 | Test models | `scripts/dev.sh models` |
 | The person in the lane | `scripts/dev.sh person`, on Windows `cmake -P scripts/fetch-person.cmake` after a release build |
+| The people of the town | `scripts/dev.sh people`, on Windows `cmake -P scripts/fetch-people.cmake` after a release build |
 | DLSS, slangc, the libraries | the first build downloads them, with checksums |
 | `docs-private/` | copy it yourself; ours to read, not to publish |
 | Compressed textures, compiled shaders | made again; the first start of a scene is slow |

@@ -15,7 +15,7 @@ vkplay_run_test(skins_gpu_small CODE 0 ARGS ${skin_scene} --size 64x64 --screens
 
 # Rays find what the rasterizer draws, while everything bends: 40 frames, so
 # with refits and one build anew. 163: structures stay as they were built first.
-foreach(case "running;0" "always_new;0;--set;refits=1" "break_163;163")
+foreach(case "running;0;--set;refits=30" "always_new;0;--set;refits=1" "break_163;163")
     list(POP_FRONT case name mistake)
     set(file ${TEST_OUT}/skins_gpu_rays_${name}.png)
     vkplay_run_test(skins_gpu_rays_${name} CODE 0 ARGS ${skin_scene} ${case} --frames 40 --set view=8 --set tonemapper=2 --set break=${mistake} --screenshot ${file})

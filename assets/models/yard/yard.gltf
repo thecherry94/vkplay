@@ -1,0 +1,67 @@
+{
+  "asset": {"version": "2.0", "generator": "vkplay tools/make_cat"},
+  "extensionsUsed": ["KHR_materials_emissive_strength", "KHR_mesh_quantization"],
+  "extensionsRequired": ["KHR_mesh_quantization"],
+  "scene": 0,
+  "scenes": [{"nodes": [0, 1, 2, 3]}],
+  "nodes": [
+    {"name": "ground", "mesh": 0},
+    {"name": "pavement", "mesh": 1},
+    {"name": "wall", "mesh": 2},
+    {"name": "post", "mesh": 3}
+  ],
+  "materials": [
+    {"name": "asphalt", "pbrMetallicRoughness": {"baseColorFactor": [0.1, 0.1, 0.1, 1], "metallicFactor": 0, "roughnessFactor": 0.8}},
+    {"name": "pavement", "pbrMetallicRoughness": {"baseColorFactor": [0.32, 0.3, 0.27, 1], "metallicFactor": 0, "roughnessFactor": 0.7}},
+    {"name": "wall", "pbrMetallicRoughness": {"baseColorFactor": [0.42, 0.16, 0.1, 1], "metallicFactor": 0, "roughnessFactor": 0.8}},
+    {"name": "post", "pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.16, 0.3, 1], "metallicFactor": 0, "roughnessFactor": 0.4}}
+  ],
+  "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
+  "images": [
+  ],
+  "textures": [
+  ],
+  "meshes": [
+    {"name": "ground", "primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]},
+    {"name": "pavement", "primitives": [{"attributes": {"POSITION": 4, "NORMAL": 5, "TEXCOORD_0": 6}, "indices": 7, "material": 1}]},
+    {"name": "wall", "primitives": [{"attributes": {"POSITION": 8, "NORMAL": 9, "TEXCOORD_0": 10}, "indices": 11, "material": 2}]},
+    {"name": "post", "primitives": [{"attributes": {"POSITION": 12, "NORMAL": 13, "TEXCOORD_0": 14}, "indices": 15, "material": 3}]}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 96, "type": "VEC3", "min": [-4, -0.1, -4], "max": [4, 0, 4]},
+    {"bufferView": 1, "componentType": 5120, "count": 96, "type": "VEC3", "normalized": true},
+    {"bufferView": 2, "componentType": 5126, "count": 96, "type": "VEC2"},
+    {"bufferView": 3, "componentType": 5123, "count": 324, "type": "SCALAR"},
+    {"bufferView": 4, "componentType": 5126, "count": 96, "type": "VEC3", "min": [1.5, -0.049999997, -4], "max": [4, 0.112, 4]},
+    {"bufferView": 5, "componentType": 5120, "count": 96, "type": "VEC3", "normalized": true},
+    {"bufferView": 6, "componentType": 5126, "count": 96, "type": "VEC2"},
+    {"bufferView": 7, "componentType": 5123, "count": 324, "type": "SCALAR"},
+    {"bufferView": 8, "componentType": 5126, "count": 96, "type": "VEC3", "min": [-4, 0, -4.2], "max": [4, 1.6, -4]},
+    {"bufferView": 9, "componentType": 5120, "count": 96, "type": "VEC3", "normalized": true},
+    {"bufferView": 10, "componentType": 5126, "count": 96, "type": "VEC2"},
+    {"bufferView": 11, "componentType": 5123, "count": 324, "type": "SCALAR"},
+    {"bufferView": 12, "componentType": 5126, "count": 96, "type": "VEC3", "min": [-0.06, 0, -2.06], "max": [0.06, 1, -1.94]},
+    {"bufferView": 13, "componentType": 5122, "count": 96, "type": "VEC3", "normalized": true},
+    {"bufferView": 14, "componentType": 5126, "count": 96, "type": "VEC2"},
+    {"bufferView": 15, "componentType": 5123, "count": 324, "type": "SCALAR"}
+  ],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 1152},
+    {"buffer": 0, "byteOffset": 1152, "byteLength": 384, "byteStride": 4},
+    {"buffer": 0, "byteOffset": 1536, "byteLength": 768},
+    {"buffer": 0, "byteOffset": 2304, "byteLength": 648},
+    {"buffer": 0, "byteOffset": 2952, "byteLength": 1152},
+    {"buffer": 0, "byteOffset": 4104, "byteLength": 384, "byteStride": 4},
+    {"buffer": 0, "byteOffset": 4488, "byteLength": 768},
+    {"buffer": 0, "byteOffset": 5256, "byteLength": 648},
+    {"buffer": 0, "byteOffset": 5904, "byteLength": 1152},
+    {"buffer": 0, "byteOffset": 7056, "byteLength": 384, "byteStride": 4},
+    {"buffer": 0, "byteOffset": 7440, "byteLength": 768},
+    {"buffer": 0, "byteOffset": 8208, "byteLength": 648},
+    {"buffer": 0, "byteOffset": 8856, "byteLength": 1152},
+    {"buffer": 0, "byteOffset": 10008, "byteLength": 768, "byteStride": 8},
+    {"buffer": 0, "byteOffset": 10776, "byteLength": 768},
+    {"buffer": 0, "byteOffset": 11544, "byteLength": 648}
+  ],
+  "buffers": [{"uri": "yard.bin", "byteLength": 12192}]
+}

@@ -8,11 +8,12 @@
 //       sun_azimuth, sun_elevation, sun_strength, sun_size, sky (strength of the
 //       computed sky or the photograph), tonemapper (0 neutral, 1 ACES), aux (1: also writes
 //       <out>.light.pfm, .albedo.pfm and .normal.pfm, the light and guides for a denoiser),
-//       time (seconds into the file's animations), fov (vertical, in degrees; 60)
+//       time (seconds into the file's animations), people (1: with those of people.txt beside it), fov (vertical, in degrees; 60)
 #include "base/camera.h"
 #include "base/environment.h"
 #include "base/image_io.h"
 #include "base/log.h"
+#include "base/people.h"
 #include "base/pfm.h"
 #include "ray_scene.h"
 
@@ -327,7 +328,7 @@ int main(int argc, char** argv)
                                         {"bounces", 5.f},     {"threads", 12.f},       {"exposure", 0.f},      {"sun_azimuth", 47.49f},
                                         {"sun_elevation", 36.39f}, {"sun_strength", 3.f}, {"sun_size", 0.53f},
                                         {"sky", 1.f},         {"tonemapper", 0.f},    {"aux", 0.f},         {"time", 0.f},
-                                        {"fov", 60.f}};
+                                        {"fov", 60.f},        {"people", 0.f}};
     EnvironmentData surroundings;
     for (int i = 4; i < argc; ++i) {
         const std::string text = argv[i];
@@ -344,6 +345,7 @@ int main(int argc, char** argv)
     }
     ModelData model;
     if (!model_load(argv[1], model)) return 1;
+    if (set["people"] != 0 && !people_of_model(argv[1], model, {})) return 1;
     pose_model(model, set["time"]);
     const RayScene scene = ray_scene_build(model);
 

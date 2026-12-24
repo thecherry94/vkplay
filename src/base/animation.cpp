@@ -1,5 +1,7 @@
 #include "base/animation.h"
 
+#include "base/people.h"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -147,6 +149,7 @@ void animation_worlds(const AnimationData& data, double time, std::vector<NodePo
             }
         }
     }
+    if (data.people) people_poses(*data.people, data.nodes, time, poses);
     worlds.resize(data.nodes.size());
     for (size_t i = 0; i < data.nodes.size(); ++i) {     // parents come first
         const MovingNode& node = data.nodes[i];

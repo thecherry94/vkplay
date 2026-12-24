@@ -29,7 +29,7 @@ if ($Scene -eq "town") {
     if (Test-Path $person) { $model = $person }
     $options += @("--model", $model, "--environment", "$folder/town_sky.hdr", "--flight", "$folder/flight.txt",
                   "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
-                  "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "rain=1")
+                  "--set", "steam=1", "--set", "particles=1", "--set", "wind=1", "--set", "rain=1", "--set", "people=1")
 } elseif ($Scene -notin "court", "court-dusk") {
     $folder = Join-Path $root "assets/models/night_alley"
     $model = "$folder/night_alley_walker.gltf"

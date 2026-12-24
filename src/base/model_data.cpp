@@ -212,6 +212,7 @@ struct Loader {
     ModelData& out;
     const PictureSettings& settings;
     uint32_t only_animation = kAllAnimations;
+    bool cast = false;                    // kEveryAnimation: its movements never play together, one of them is chosen later
 
     LoadWarnings warnings;
     std::set<std::string, std::less<>> lacking;   // extensions used in a way we cannot show
@@ -276,7 +277,6 @@ struct Loader {
     bool animations(std::vector<uint32_t>& pose_of);
     void keep_what_shows();
     void find_travellers();
-    void moving_last();
     bool scene();
 };
 
@@ -1056,6 +1056,8 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
         }
         return k;
     };
+    cast = only_animation == kEveryAnimation;
+    if (cast) only_animation = kAllAnimations;
     if (only_animation != kAllAnimations && only_animation >= data->animations_count) {
         warnings.add(std::format("there is no animation {}, the file has {}; it is shown as without a choice", only_animation, data->animations_count), nullptr);
         only_animation = kAllAnimations;
@@ -1078,7 +1080,7 @@ bool Loader::animations(std::vector<uint32_t>& pose_of)
                 taken = taken || pose_of[cgltf_node_index(data, c.target_node)] != kNoNode;
             }
         }
-        if (taken) {
+        if (taken && !cast) {
             warnings.add("only the first of several animations of an object is played", source.name);
             continue;
         }
@@ -1256,6 +1258,7 @@ bool Loader::skins(const std::vector<uint32_t>& moving_of)
             if (in_world == kNoNode) {
                 in_world = static_cast<uint32_t>(a.nodes.size());
                 a.nodes.push_back({});
+                a.names.emplace_back();
             }
             node.moving = in_world;
         }
@@ -1291,13 +1294,16 @@ void Loader::keep_what_shows()
     }
     std::vector<uint32_t> number(a.nodes.size(), kNoNode);
     std::vector<MovingNode> kept;
+    std::vector<std::string> names;
     for (size_t i = 0; i < a.nodes.size(); ++i) {
         if (!shows[i]) continue;
         number[i] = static_cast<uint32_t>(kept.size());
         kept.push_back(a.nodes[i]);
+        names.push_back(std::move(a.names[i]));
         if (kept.back().parent != kNoNode) kept.back().parent = number[kept.back().parent];
     }
     a.nodes = std::move(kept);
+    a.names = std::move(names);
     for (NodeData& node : out.nodes) {
         if (node.moving != kNoNode) node.moving = number[node.moving];
     }
@@ -1320,6 +1326,7 @@ constexpr float kTravels = 0.5f;           // metres
 constexpr uint32_t kLooks = 240;           // at so many moments
 void Loader::find_travellers()
 {
+    if (cast) return;          // whoever is taken from it travels
     float length = 0;
     for (const AnimationClip& clip : out.animation.clips) length = std::max(length, clip.length);
     struct Reach {
@@ -1352,26 +1359,6 @@ void Loader::find_travellers()
     }
 }
 // book-end: travellers
-
-// book-begin: moving-last
-// Numbers the objects so that all that can move come last: whatever is kept
-// for moving things only is then one piece, and one comparison tells which
-// is which. Among them those that travel come last, and of these the deformed
-// ones, for the same reason.
-void Loader::moving_last()
-{
-    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : !n.travels ? 1 : n.skin == kNoSkin ? 2 : 3; };
-    std::stable_sort(out.nodes.begin(), out.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
-    out.instances.clear();
-    for (NodeData& node : out.nodes) {
-        const auto [first, count] = out.meshes[node.mesh];
-        node.first_instance = static_cast<uint32_t>(out.instances.size());
-        for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, node.world});
-        if (node.moving != kNoNode) out.moving_instances += count;
-        if (node.travels) out.travelling_instances += count;
-    }
-}
-// book-end: moving-last
 
 bool Loader::scene()
 {
@@ -1477,6 +1464,7 @@ bool Loader::scene()
             // With keys the pose takes the place of `local`.
             const glm::mat4 above = moving == kNoNode ? parent : origin;
             out.animation.nodes.push_back({moving, pose, pose == kNoNode ? above * local : above});
+            out.animation.names.push_back(printable(node->name));
             moving = static_cast<uint32_t>(out.animation.nodes.size() - 1);
             moving_of[cgltf_node_index(data, node)] = moving;
         }
@@ -1498,6 +1486,7 @@ bool Loader::scene()
                 }
                 any_skin = any_skin || skin != kNoSkin;
                 out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
+                out.nodes.back().name = printable(node->name);
                 for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
             }
         }
@@ -1516,12 +1505,33 @@ bool Loader::scene()
             return false;
         }
         find_travellers();
-        moving_last();
+        model_moving_last(out);
     }
     return true;
 }
 
 }   // namespace
+
+// book-begin: moving-last
+// Numbers the objects so that all that can move come last: whatever is kept
+// for moving things only is then one piece, and one comparison tells which
+// is which. Among them those that travel come last, and of these the deformed
+// ones, for the same reason.
+void model_moving_last(ModelData& data)
+{
+    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : !n.travels ? 1 : n.skin == kNoSkin ? 2 : 3; };
+    std::stable_sort(data.nodes.begin(), data.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
+    data.instances.clear();
+    data.moving_instances = data.travelling_instances = 0;
+    for (NodeData& node : data.nodes) {
+        const auto [first, count] = data.meshes[node.mesh];
+        node.first_instance = static_cast<uint32_t>(data.instances.size());
+        for (uint32_t i = 0; i < count; ++i) data.instances.push_back({first + i, node.world});
+        if (node.moving != kNoNode) data.moving_instances += count;
+        if (node.travels) data.travelling_instances += count;
+    }
+}
+// book-end: moving-last
 
 static bool load(const fs::path& file, ModelData& out, const PictureSettings& pictures, uint32_t animation)
 {
