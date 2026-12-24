@@ -5,10 +5,11 @@
 // where the texture says; and a ray that meets too many of them gives up.
 module raytrace;
 
+import clear;
 import glass;
 import scene_data;
 
-public static const uint kSolidThings = 1, kPanes = 2, kEverything = 3, kStayingThings = 4;
+public static const uint kSolidThings = 1, kPanes = 2, kStayingThings = 4, kClearThings = 8, kEverything = kSolidThings | kPanes | kClearThings;
 
 public struct Hit {
     public bool found;
@@ -98,6 +99,7 @@ bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 static const uint MAX_CANDIDATES = 4096;    // as in shaders/raytrace.slang
 
 public bool is_pane(SceneRef data, uint instance) { return (instance_flags(data, instance) & kPane) != 0; }
+public bool is_clear(SceneRef data, uint instance) { return (instance_flags(data, instance) & kClear) != 0; }
 
 public Pane pane_at(SceneRef data, uint instance, uint triangle, float2 bary, float3 direction, uint mistake)
 {
@@ -124,7 +126,21 @@ struct Passing {
     float mirrors;              // of the nearest pane
     float3 tints;
     Hit nearest;
+    bool straight;              // light goes straight through clear bodies
+    float3 log_left;            // of their thickness, see clear_face_at in shaders/raytrace.slang
 };
+
+float3 clear_face_at(SceneRef data, uint instance, uint triangle, float t, bool front, float3 direction, inout float3 log_left, uint mistake)
+{
+    StoredInstance* s = data.instances + instance;
+    float3 corners[3];
+    for (uint i = 0; i < 3; ++i) corners[i] = to_world(s, load_position(data.vertices, s->first_vertex + data.indices[s->first_index + 3 * triangle + i]));
+    const float3 across = cross(corners[1] - corners[0], corners[2] - corners[0]);
+    const float cosine = abs(dot(across, direction)) / sqrt(max(dot(across, across) * dot(direction, direction), 1e-36));
+    const Material m = load_material(data.materials + (s->material_flags & 0xffffff));
+    if (mistake != kNoAbsorption) log_left += log(max(m.base_color.rgb, 1e-20)) * (100 * length(direction) * (front ? -t : t));
+    return 1 - face_share(cosine, 1 / max(-m.emissive_metallic.a, 1), 0);
+}
 
 Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_max, bool as_camera, bool any, uint kinds, inout Passing passing, out bool gave_up)
 {
@@ -162,7 +178,7 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
             const float v = dot(direction, q) / determinant, t = dot(triangle.edge2.xyz, q) / determinant;
             if (!(u >= 0 && v >= 0 && u + v <= 1 && t > t_min && t < hit.t)) continue;
             const bool pane = (triangle.ids.z & kPane) != 0;
-            const uint kind = pane ? kPanes : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
+            const uint kind = pane ? kPanes : (triangle.ids.z & kClear) != 0 ? kClearThings : triangle.ids.x >= cpu_scene.first_traveller ? kSolidThings : kSolidThings | kStayingThings;
             if ((kinds & kind) == 0) continue;
             if (pane && passing.asked && passing.mistake != kPanesBlock) {
                 if (++passing.panes > MAX_PANES) {
@@ -176,6 +192,14 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
                     passing.mirrors = shares.mirrors;
                     passing.nearest = {true, triangle.ids.x, triangle.ids.y, float2(u, v), t, front};
                 }
+                continue;
+            }
+            if (passing.straight && (triangle.ids.z & kClear) != 0) {
+                if (++passing.panes > MAX_FACES) {
+                    gave_up = true;
+                    return {};
+                }
+                passing.through *= clear_face_at(data, triangle.ids.x, triangle.ids.y, t, front, direction, passing.log_left, passing.mistake);
                 continue;
             }
             // The hardware asks about masked parts, and for the camera about every one.
@@ -198,13 +222,13 @@ Hit search(SceneRef data, float3 origin, float3 direction, float t_min, float t_
 }
 
 public float3 light_through(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction,
-                            float t_min, float t_max, uint mistake, inout uint gave_up)
+                            float t_min, float t_max, uint mistake, inout uint gave_up, bool straight = false, uint kinds = kEverything)
 {
-    Passing passing = {true, float3(1), 0, mistake, 0, float3(1)};
+    Passing passing = {true, float3(1), 0, mistake, 0, float3(1), {}, straight, float3(0)};
     bool too_many;
-    const bool found = search(data, origin, direction, t_min, t_max, false, true, kEverything, passing, too_many).found;
+    const bool found = search(data, origin, direction, t_min, t_max, false, true, kinds, passing, too_many).found;
     gave_up += too_many ? 1 : 0;
-    return found || too_many ? float3(0) : passing.through;
+    return found || too_many ? float3(0) : passing.through * exp(min(passing.log_left, 0));
 }
 
 public struct PanesSeen {

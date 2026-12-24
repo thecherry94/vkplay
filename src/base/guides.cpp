@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/log.h"
+#include "base/realtime_paths.h"
 #include "base/vk_util.h"
 
 #include <array>
@@ -21,6 +22,15 @@ struct Push {
     uint32_t size[2] = {};
 };
 static_assert(offsetof(Push, first) == 96 && sizeof(Push) == 112);
+// Must match ClearPush in shaders/guides_clear.slang.
+struct ClearPush {
+    VkDeviceAddress view, motion, water;
+    uint32_t pool, mistake;
+    int32_t first[2];
+    uint32_t size[2];
+};
+static_assert(offsetof(ClearPush, water) == 16 && offsetof(ClearPush, pool) == 24 && offsetof(ClearPush, mistake) == 28 && offsetof(ClearPush, first) == 32 &&
+              offsetof(ClearPush, size) == 40 && sizeof(ClearPush) == 48 && sizeof(ClearPush) <= sizeof(Push));
 
 constexpr uint32_t kSceneBinding = kGBufferFirstFreeBinding, kFirstImageBinding = kSceneBinding + 1;
 
@@ -31,12 +41,13 @@ std::array<const GpuImage*, 6> images_of(const Guides& g)
 // Behind them what is only read: how far the surfaces have moved, and come.
 constexpr uint32_t kSurfaceMotion = kFirstImageBinding + 6, kMoved = kSurfaceMotion + 1;
 constexpr uint32_t kPane = kMoved + 1;     // LightSignals::pane, for guides_panes alone
+constexpr uint32_t kLastSignal = kPane + 5;       // from kPane on, for guides_clear: six of the LightSignals
 
 }   // namespace
 
 bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
 {
-    VkDescriptorSetLayoutBinding more[1 + kPane - kSceneBinding];
+    VkDescriptorSetLayoutBinding more[1 + kLastSignal - kSceneBinding];
     for (uint32_t i = 0; i < std::size(more); ++i) {
         more[i] = {
             .binding = kSceneBinding + i,
@@ -64,6 +75,7 @@ bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
     return compute_pipeline_create(gpu, "guides.spv", "cs_guides", out.layout, out.surfaces) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_reflection_distance", out.layout, out.reflections) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_guides_panes", out.layout, out.panes) &&
+           compute_pipeline_create(gpu, "guides_clear.spv", "cs_guides_clear", out.layout, out.clear) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_through_mirrors", out.layout, out.through_mirrors) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_through_mirrors_moving", out.layout, out.through_mirrors_moving);
 }
@@ -95,7 +107,7 @@ void guides_free_images(Gpu& gpu, Guides& guides)
 
 void guides_destroy(Gpu& gpu, Guides& guides)
 {
-    for (VkPipeline pipeline : {guides.surfaces, guides.reflections, guides.through_mirrors, guides.through_mirrors_moving, guides.panes}) {
+    for (VkPipeline pipeline : {guides.surfaces, guides.reflections, guides.through_mirrors, guides.through_mirrors_moving, guides.panes, guides.clear}) {
         if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
     }
     if (guides.layout) vkDestroyPipelineLayout(gpu.device, guides.layout, nullptr);
@@ -203,5 +215,52 @@ void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuf
     for (const GpuImage* image : albedos) {
         image_barrier(cmd, image->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                       VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+}
+
+void guides_clear(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const LightSignals& signals, const PathScene& scene, VkDeviceAddress view,
+                  VkDeviceAddress motion, uint32_t mistake)
+{
+    if (scene.clear_areas.empty() && scene.pool_areas.empty()) return;
+    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+    struct Bound {
+        uint32_t binding;
+        const GpuImage* image;
+    };
+    const Bound written[] = {{kFirstImageBinding, &guides.diffuse_albedo}, {kFirstImageBinding + 1, &guides.specular_albedo}, {kFirstImageBinding + 2, &guides.normal_roughness},
+                             {kFirstImageBinding + 4, &guides.motion}, {kFirstImageBinding + 5, &guides.depth}};
+    const GpuImage* const read[] = {&signals.mirror_color, &signals.mirror_normals, &signals.specular_light, &signals.diffuse_light, &signals.mirror_place, &signals.mirror_direct};
+    constexpr size_t kAll = std::size(written) + std::size(read);
+    for (const Bound& b : written) {
+        image_barrier(cmd, b.image->image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
+    }
+    VkDescriptorImageInfo infos[kAll];
+    VkWriteDescriptorSet writes[kAll];
+    for (uint32_t i = 0; i < kAll; ++i) {
+        const uint32_t k = i - static_cast<uint32_t>(std::size(written));
+        const Bound b = i < std::size(written) ? written[i] : Bound{kPane + k, read[k]};
+        infos[i] = {.imageView = b.image->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        writes[i] = {
+            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+            .dstBinding = b.binding,
+            .descriptorCount = 1,
+            .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+            .pImageInfo = &infos[i],
+        };
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.clear);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);
+    gbuffer_push(cmd, guides.layout, 1, gbuffer, hdr, writes);
+    std::vector<VkRect2D> areas = scene.clear_areas;
+    areas.insert(areas.end(), scene.pool_areas.begin(), scene.pool_areas.end());
+    for (const VkRect2D& area : areas) {
+        const ClearPush push = {view, motion, scene.water, scene.water ? 1u : 0u, mistake, {area.offset.x, area.offset.y}, {area.extent.width, area.extent.height}};
+        vkCmdPushConstants(cmd, guides.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+        vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (area.extent.height + 7) / 8, 1);
+    }
+    for (const Bound& b : written) {
+        image_barrier(cmd, b.image->image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute,
+                      VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 }

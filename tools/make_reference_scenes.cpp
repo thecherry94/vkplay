@@ -96,12 +96,13 @@ struct Look {
     int base_texture = -1, metal_rough_texture = -1, normal_texture = -1, emission_texture = -1;
     bool masked = false;
     float pane = 0.0f;                      // thin glass: its index of refraction
+    float clear = 0.0f;                     // a closed body that bends light: likewise; base is what a centimetre leaves
 };
 
 struct File {
     std::vector<uint8_t> bin;
     std::string views, accessors, meshes, nodes, materials, images, textures;
-    bool has_panes = false;
+    bool has_panes = false, has_clear = false;
     int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0;
 
     static void next(std::string& list, const std::string& item) { list += (list.empty() ? "\n    " : ",\n    ") + item; }
@@ -144,6 +145,13 @@ struct File {
             has_panes = true;
             text += std::format(", \"extensions\": {{\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, "
                                 "\"KHR_materials_ior\": {{\"ior\": {}}}}}", look.pane);
+        }
+        if (look.clear > 0.0f) {
+            has_panes = has_clear = true;
+            text = std::format("{{\"pbrMetallicRoughness\": {{\"metallicFactor\": 0, \"roughnessFactor\": 0}}, \"extensions\": {{"
+                               "\"KHR_materials_transmission\": {{\"transmissionFactor\": 1}}, \"KHR_materials_ior\": {{\"ior\": {}}}, "
+                               "\"KHR_materials_volume\": {{\"thicknessFactor\": 1, \"attenuationDistance\": 0.01, \"attenuationColor\": [{}, {}, {}]}}}}",
+                               look.clear, look.base.r, look.base.g, look.base.b);
         }
         next(materials, text + "}");
         return material_count++;
@@ -194,7 +202,7 @@ struct File {
         for (int i = 0; i < mesh_count; ++i) scene_nodes += (i ? ", " : "") + std::to_string(i);
         std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_reference_scenes\"},\n"
                            "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"" +
-                           std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + "],\n"
+                           std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") + "],\n"
                            "  \"scene\": 0,\n  \"scenes\": [{\"nodes\": [" + scene_nodes + "]}],\n";
         const auto list = [&json](const char* name, const std::string& items) {
             if (!items.empty()) json += std::format("  \"{}\": [{}\n  ],\n", name, items);
@@ -609,6 +617,92 @@ File make_glass()
     return f;
 }
 
+// Must match add_clear_probes in src/base/reference/exact.cpp.
+File make_clear()
+{
+    File f;
+    const auto glow = [](vec3 light) { return Look{.base = vec3(0), .metallic = 1.0f, .emission = light}; };
+    f.add(sheet({-9, -4, -2}, {9, 0, 0}, {0, 8, 0}), glow({2, 1, 0.5f}), "left half of a wall");
+    f.add(sheet({0, -4, -2}, {9, 0, 0}, {0, 8, 0}), glow({0.5f, 1, 3}), "right half");
+    f.add(box({0, 0, -0.85f}, {18, 8, 0.3f}, 0.0f), {.base = {0.99f, 0.97f, 0.94f}, .clear = 1.5f}, "slab before it");
+    f.add(ball({100, 0, 0}, 0.5f, 3, false, true), {.clear = 1.5f}, "ball");
+    f.add(box({103, 0, 0}, vec3(0.8f), 20.0f), {.clear = 1.7f}, "block");
+    f.add(box({300, -0.5f, 0}, {200, 1, 200}, 0.0f), {.base = {0.985f, 0.995f, 0.999f}, .clear = 1.33f}, "water");
+    f.add(sheet({200.5f, -0.4f, 99.5f}, {199, 0, 0}, {0, 0, -199}), {.base = {0.8f, 0.6f, 0.4f}}, "bottom");
+    f.add(box({500, -0.5f, 0}, {20, 1, 20}, 0.0f), {.base = {0.985f, 0.995f, 0.999f}, .clear = 1.33f}, "more water");
+    f.add(sheet({490.5f, -0.4f, 9.5f}, {19, 0, 0}, {0, 0, -19}), glow({3, 2, 1}), "what glows in it");
+    return f;
+}
+
+// A closed shape turned about the vertical through `foot`: from the middle of its underside
+// (radius, height) outwards and up, and back to the middle.
+Mesh turned(vec3 foot, const std::vector<vec2>& outline, int around)
+{
+    Mesh mesh;
+    for (size_t i = 0; i < outline.size(); ++i) {
+        const vec2 before = outline[i > 0 ? i - 1 : 0], after = outline[std::min(i + 1, outline.size() - 1)], way = glm::normalize(after - before);
+        for (int k = 0; k <= around; ++k) {
+            const float a = 2 * 3.14159265f * float(k % around) / float(around);
+            const vec3 out = {std::cos(a), 0, std::sin(a)};
+            mesh.positions.push_back(foot + out * outline[i].x + vec3(0, outline[i].y, 0));
+            mesh.normals.push_back(glm::normalize(out * way.y - vec3(0, way.x, 0)));
+            mesh.uvs.push_back({float(k) / float(around), float(i)});
+        }
+    }
+    for (size_t i = 0; i + 1 < outline.size(); ++i) {
+        for (int k = 0; k < around; ++k) {
+            const uint16_t a = uint16_t(i * (around + 1) + k), b = uint16_t(a + around + 1);
+            if (outline[i].x > 0) mesh.indices.insert(mesh.indices.end(), {a, b, uint16_t(a + 1)});
+            if (outline[i + 1].x > 0) mesh.indices.insert(mesh.indices.end(), {uint16_t(a + 1), b, uint16_t(b + 1)});
+        }
+    }
+    return mesh;
+}
+
+// Closed bodies that bend light: a ball, a tumbler, a block of green glass, and a tank with water
+// in which something lies. The lamp is large, because what gets through glass is found by chance.
+File make_bottles()
+{
+    File f;
+    f.add(sheet({-1.6f, 0, 1.6f}, {3.2f, 0, 0}, {0, 0, -3.2f}), {.base = vec3(0.7f), .roughness = 0.8f}, "floor");
+    f.add(sheet({-1.6f, 0, -1.2f}, {3.2f, 0, 0}, {0, 2, 0}), {.base = {0.8f, 0.7f, 0.55f}}, "back wall");
+    f.add(sheet({-1.6f, 0, 1.6f}, {0, 0, -2.8f}, {0, 2, 0}), {.base = {0.3f, 0.5f, 0.75f}, .roughness = 0.6f}, "blue wall");
+    f.add(sheet({-0.6f, 1.9f, -0.9f}, {1.4f, 0, 0}, {0, 0, 1.4f}), {.base = vec3(0.4f), .emission = {2.4f, 1.9f, 1.3f}}, "lamp");
+    f.add(ball({-0.85f, 0.3f, 0.1f}, 0.3f, 4, false, true), {.clear = 1.5f}, "ball");
+    // Wall and bottom 3 and 5 cm thick, narrower at the foot.
+    f.add(turned({-0.1f, 0.002f, 0.45f}, {{0, 0}, {0.16f, 0}, {0.17f, 0.01f}, {0.215f, 0.49f}, {0.21f, 0.50f}, {0.195f, 0.50f}, {0.19f, 0.49f}, {0.145f, 0.07f}, {0.12f, 0.05f}, {0, 0.05f}}, 48),
+          {.base = {0.985f, 0.99f, 0.99f}, .clear = 1.52f}, "tumbler");
+    f.add(box({0.75f, 0.252f, -0.55f}, {0.4f, 0.5f, 0.25f}, 25.0f), {.base = {0.93f, 0.985f, 0.95f}, .clear = 1.6f}, "green block");
+    f.add(box({0.85f, 0.02f, 0.45f}, {0.86f, 0.04f, 0.66f}, 0.0f), {.base = {0.75f, 0.6f, 0.35f}}, "bottom of the tank");
+    for (const auto& [middle, size] : {std::pair{vec3(0.44f, 0.18f, 0.45f), vec3(0.04f, 0.36f, 0.66f)}, {vec3(1.26f, 0.18f, 0.45f), vec3(0.04f, 0.36f, 0.66f)},
+                                       {vec3(0.85f, 0.18f, 0.14f), vec3(0.86f, 0.36f, 0.04f)}, {vec3(0.85f, 0.18f, 0.76f), vec3(0.86f, 0.36f, 0.04f)}}) {
+        f.add(box(middle, size, 0.0f), {.base = {0.75f, 0.6f, 0.35f}}, "wall of the tank");
+    }
+    f.add(box({0.95f, 0.10f, 0.40f}, vec3(0.13f), 30.0f), {.base = {0.8f, 0.15f, 0.1f}}, "in the water");
+    f.add(box({0.85f, 0.16f, 0.45f}, {0.82f, 0.30f, 0.62f}, 0.0f), {.base = {0.988f, 0.996f, 0.998f}, .clear = 1.33f}, "water");
+    return f;
+}
+
+// A pool 1.6 x 1 m and 45 cm deep, with squares painted on its ground and a board that shades half of it. Its
+// surface moves as assets/models/pool/water.txt says.
+File make_pool()
+{
+    File f;
+    const int squares = f.texture(16, true, [](int x, int y) { return (x + y) % 2 ? glm::u8vec4(230, 220, 190, 255) : glm::u8vec4(60, 140, 150, 255); });
+    const Look stone = {.base = {0.6f, 0.55f, 0.5f}}, tiles = {.base_texture = squares};
+    f.add(sheet({-0.8f, -0.35f, 0.5f}, {1.6f, 0, 0}, {0, 0, -1}), tiles, "ground");
+    f.add(sheet({-0.8f, -0.35f, -0.5f}, {1.6f, 0, 0}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({0.8f, -0.35f, 0.5f}, {-1.6f, 0, 0}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({-0.8f, -0.35f, 0.5f}, {0, 0, -1}, {0, 0.5f, 0}), stone, "wall");
+    f.add(sheet({0.8f, -0.35f, -0.5f}, {0, 0, 1}, {0, 0.5f, 0}), stone, "wall");
+    for (const glm::vec4 r : {glm::vec4(-2, 0.5f, 4, 1.5f), {-2, -2, 4, 1.5f}, {-2, -0.5f, 1.2f, 1}, {0.8f, -0.5f, 1.2f, 1}}) {       // corner in x and z, width, depth
+        f.add(sheet({r.x, 0.15f, r.y + r.w}, {r.z, 0, 0}, {0, 0, -r.w}), stone, "floor");
+    }
+    f.add(box({-0.9f, 0.9f, 0}, {1.0f, 0.04f, 3.0f}, 0.0f), {.base = {0.7f, 0.4f, 0.25f}}, "board");
+    f.add(box({0, -0.13f, 0}, {1.61f, 0.46f, 1.01f}, 0.0f), {.base = {0.988f, 0.9975f, 0.9978f}, .clear = 1.333f}, "water");
+    return f;
+}
+
 // Black, so that nothing is seen but what the surface mirrors.
 File make_water()
 {
@@ -671,7 +765,9 @@ int main(int argc, char** argv)
                     make_relief().write(dir / "relief.gltf") && make_mosaic().write(dir / "mosaic.gltf") &&
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
-                    make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf");
+                    make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);
         std::vector<uint8_t> bytes;

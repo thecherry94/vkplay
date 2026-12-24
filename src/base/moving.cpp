@@ -143,14 +143,14 @@ void moving_lamps_step(MovingScene& scene)
 // book-end: moving-lamps-step
 
 // book-begin: moving-step
-void moving_step(MovingScene& scene, double time, bool cut, int mistake)
+void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat)
 {
     animation_worlds(scene.animation, time, scene.poses, scene.nodes);
     const bool from_here = cut || !scene.started || mistake == kBreakNothingCame;
     bool changed = !scene.started;
     for (size_t i = 0; i < scene.objects.size(); ++i) {
         const MovingObject& object = scene.objects[i];
-        const glm::mat4 before = scene.worlds[i], &now = scene.nodes[object.node];
+        const glm::mat4 before = scene.worlds[i], now = afloat ? afloat(scene.nodes[object.node]) : scene.nodes[object.node];
         const uint8_t shown = accel_usable(now);
         changed = changed || shown != scene.shown[i] || (shown && now != before);
         scene.shown[i] = shown;

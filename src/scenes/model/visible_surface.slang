@@ -3,12 +3,14 @@
 // ray. From here on they are the same.
 module visible_surface;
 
+import clear;
 import gbuffer;
 import model_frame;
 import motion;
 import pbr;
 import rain_rings;
 import scene_data;
+import water;
 import wet;
 
 // book-begin: seen
@@ -56,7 +58,12 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
     s.metallic = saturate(m.emissive_metallic.a * t.metal_rough.b);
     s.roughness = saturate(m.params.x * t.metal_rough.g);
     s.n = n;
-    if (rained && frame.rain.wet > 0) {
+    const uint flags = object.material_flags >> 24;
+    if ((flags & kClear) != 0) {
+        s.base_color = dark_colour(m.base_color.rgb);
+        if (frame.pool.x != 0) s.n = seen_normal(waved(frame.water, s.n, p.from_camera + frame.view.camera.xyz, sqrt(covered(p)), frame.options.z), -normalize(p.from_camera), p.plane);
+    }
+    if (rained && frame.rain.wet > 0 && (flags & kClear) == 0) {
         const float3 world = p.from_camera + frame.view.camera.xyz;
         Home home = home_in_world(world);
         if (moves) {
@@ -84,6 +91,8 @@ public GBufferTargets visible_surface(FrameData* frame, StoredInstance* object, 
 
     const MotionCamera camera = frame.motion;
     const float2 motion = motion_vector(p.from_camera, where_it_was(p.from_camera, camera, came), camera);
-    return gbuffer_pack(s, p.plane, occlusion, emissive, motion);
+    GBufferTargets o = gbuffer_pack(s, p.plane, occlusion, emissive, motion);
+    if ((flags & kClear) != 0) o.light.a = kClearMark + float(object.material_flags & 0xffffff);
+    return o;
 }
 // book-end: surface

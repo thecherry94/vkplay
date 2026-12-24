@@ -5,6 +5,7 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the G-buffer
 // (gbuffer.slang) and what is declared here.
+import clear;
 import gbuffer;
 import guides_core;
 import mirror_image;
@@ -114,7 +115,8 @@ void through_mirrors(uint2 pixel, bool moves)
     if (g.exists) {
         const float3 surface = g.position - view.camera.xyz, n = g.surface.n;
         depth = view.camera.w / dot(surface, view.ahead.xyz);     // as the rasterizer writes it
-        if (is_mirror(g.surface) && push.mistake != kMirrorItself) {
+        // What one sees in a clear body is found later (guides_clear.slang).
+        if (is_mirror(g.surface) && push.mistake != kMirrorItself && !(hdr[pixel].a >= kClearMark)) {
             const float3 direction = mirror_direction(-normalize(surface), n, g.geometric_normal);
             const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, view.camera.xyz);
             const Hit hit = trace_closest(world, push.scene, origin, direction, 0, kNoReflection);

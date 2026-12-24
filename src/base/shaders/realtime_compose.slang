@@ -1,6 +1,7 @@
 // Puts the picture together: light times material, the sun, the sky, and what
 // glows by itself, which is in the HDR image already. With --set view=N one
 // of the parts alone.
+import clear;
 import environment;
 import gbuffer;
 import material_split;
@@ -31,6 +32,8 @@ struct ComposePush {
 // Thin glass: what light passes it, and in alpha how much it mirrors.
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
 static const uint kPanesInShader = 16384;   // pathtracer.h
+static const uint kClearInShader = 131072;  // likewise
+bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && lit[pixel].a >= kClearMark; }
 float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
 // Where there is none, the image holds the colour that other panes give the sun here.
 float3 sun_tint(float4 pane) { return pane.a > 0 || all(pane.rgb == 0) ? float3(1) : pane.rgb; }
@@ -64,7 +67,7 @@ void cs_first_mirrors(uint3 id : SV_DispatchThreadID)
 {
     RealtimeFrame* f = compose.frame;
     if (any(id.xy >= f->paths.view.size.xy)) return;
-    bool mirror = mirror_place[id.xy].w > 0 && !(pane_here(f, id.xy).a > 0);      // a pane is no neighbour of the water behind it
+    bool mirror = mirror_place[id.xy].w > 0 && !(pane_here(f, id.xy).a > 0) && !clear_here(f, id.xy);      // a pane is no neighbour of the water behind it
     if (mirror && f->paths.rain.amount > 0 && f->paths.options.z != kRingsBlurred) {
         // The rings of raindrops look elsewhere than the water around them.
         const Surface s = load_surface(id.xy, f->paths.view).surface;
@@ -230,6 +233,11 @@ void cs_compose(uint3 id : SV_DispatchThreadID)
     if (!g.exists) {
         const float3 ray = view_ray(pixel, f->paths.view);
         light = f->show.x != 0 ? float3(0) : sun_light.w * environment_light(f->paths.environment, ray) + sun_disc(f->paths.environment, ray, f->paths.to_sun, sun_light.rgb);
+        if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
+    } else if (clear_here(f, pixel)) {
+        // Glass and water: what is mirrored and what is behind it, each already as weak as it is (clear_paths.slang).
+        const int3 at = int3(int2(pixel), 0);
+        light = f->show.x != 0 ? single_part(f->show.x, pixel, diffuse_image.Load(at).rgb, specular_image.Load(at), 0) : diffuse_image.Load(at).rgb + (pane.a > 0 ? float3(0) : seen_in_mirror(pixel));
         if (pane.a > 0 && f->show.x == 0) light = through_pane(f, pixel, pane, light);
     } else {
         const int3 at = int3(int2(pixel), 0);

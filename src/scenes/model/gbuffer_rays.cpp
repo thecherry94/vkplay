@@ -106,7 +106,7 @@ void gbuffer_rays_draw(const GBufferRays& rays, VkCommandBuffer cmd, VkDeviceAdd
         .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
     };
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, rays.layout, 1, 1, &write);
-    const Push push = {frame, scene.vertices, scene.indices, scene.instances, scene.materials, scene.ways, panes ? kSolidThings | kPanes : kSolidThings, 0};
+    const Push push = {frame, scene.vertices, scene.indices, scene.instances, scene.materials, scene.ways, kClearThings | (panes ? kSolidThings | kPanes : kSolidThings), 0};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 }

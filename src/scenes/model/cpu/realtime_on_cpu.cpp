@@ -66,6 +66,7 @@
 #include "base/tests/rain_on_cpu.h"
 #include "base/tests/rings_on_cpu.h"
 #include "base/tests/steam_on_cpu.h"
+#include "base/water.h"
 #include "base/wind.h"
 #include "scenes/model/cpu/cpu_scene.h"
 #include "scenes/model/cpu/late_light.h"
@@ -79,6 +80,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -89,6 +91,7 @@ ENTRY(cs_find_panes);
 ENTRY(cs_panes);
 ENTRY(cs_paths);
 ENTRY(cs_mirrors);
+ENTRY(cs_clear);
 ENTRY(cs_first_mirrors);
 ENTRY(cs_shrink_mirrors);
 ENTRY(cs_compose);
@@ -148,12 +151,23 @@ public:
         mirror_place = mirror_normals = mirror_color = mirror_direct = past_mirror_place = past_mirror_normals = mirror_came = half;
         pane = half;
         panes_ = model_has_panes(scene.data);
+        scene_.clear = model_has_clear(scene.data);
         pane_shapes_ = pane_shapes(scene.data);
         rained_panes_ = rained_panes(pane_shapes_, objects_.moving.instances, rain_.map(), mistake);
         drips_ = drips_find(scene.data, rain_.map(), mistake);
         mirror_levels_ = CpuImage({extent.width + (extent.width + 1) / 2, extent.height + 6}, CpuFormat::Half);
         sun_visibility = full;
         sum = full;
+    }
+
+    // The pool of this model, if it has one.
+    void fill(const std::filesystem::path& model)
+    {
+        const std::optional<Pool> pool = pool_of_model(model);
+        const MaterialData* filled = pool ? water_in_pool(objects_.data, *pool) : nullptr;
+        if (!filled) return;
+        pool_ = pool;
+        filled_ = *filled;
     }
 
     // The camera's next picture, with things where `move` has put them.
@@ -168,6 +182,10 @@ public:
         if (objects_.moving.version != version_) in_sum_ = 0;
         version_ = objects_.moving.version;
         scene_.pane_sheets = pane_sheets(pane_shapes_, objects_.moving.instances, pose.position, s.paths.mistake);
+        if (pool_) {            // without the pattern that waves make of the sun: that one is drawn by a graphics card
+            water_ = water_at(*pool_, filled_, clock, true);
+            scene_.water = reinterpret_cast<VkDeviceAddress>(&water_);
+        }
         draw_gbuffer(pose, before, since_cut, s);
         ++drawn_;
         std::swap(mirror_place, past_mirror_place);
@@ -283,6 +301,8 @@ private:
         data.materials = scene_.materials;
         data.options.z = s.paths.mistake;
         data.rain = scene_.rain;
+        data.water = scene_.water;
+        data.behind_glass = scene_.water ? 2 : 0;
         cpu_dispatch(cs_gbuffer, extent_, [&](const auto& go) {
             PathFrame mine = data;
             uint32_t counters[2] = {};
@@ -342,6 +362,7 @@ private:
         s.panes = panes_;
         s = realtime_settings_checked(s, extent_);
         if (panes_) s.features |= kPanesInShader;
+        if (scene_.clear) s.features |= kClearInShader;
         if (s.light_candidates + s.later_candidates > 0) s.features |= kLampsInShader;
         if (s.later_candidates != 1) s.features &= ~uint32_t{kOneLamp};
         if (s.mirrors && moves()) s.features |= kMirrorsMove;
@@ -351,7 +372,7 @@ private:
             .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, s.more_for_metal}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
-                      .lights = scene_.lights, .rain = scene_.rain},
+                      .lights = scene_.lights, .rain = scene_.rain, .water = scene_.water, .behind_glass = scene_.water ? 2u : 0u},
             .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
             .ways = ways(),
         };
@@ -359,6 +380,7 @@ private:
         std::fill(pane.pixels.begin(), pane.pixels.end(), glm::vec4(0));
         std::vector<CpuEntry> passes = {cs_paths, cs_mirrors};
         if (panes_) passes.insert(passes.begin(), {cs_find_panes, cs_panes});
+        if (scene_.clear) passes.push_back(cs_clear);     // whose globals come in another order
         for (const CpuEntry entry : passes) cpu_dispatch(entry, extent_, [&](const auto& go) {
             RealtimeFrame mine = frame_;
             uint32_t counters[2] = {}, my_rays = 0;
@@ -373,14 +395,26 @@ private:
                 const void* push;
                 const RealtimeFrame* whole_frame;
                 void* world;
-                CpuImage *diffuse, *specular, *sun, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane, *lost_light, *shadow_way, *whole_light, *moved;
+                CpuImage *diffuse, *specular, *sun, *hdr, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane, *lost_light, *shadow_way, *whole_light, *moved;
                 const PaneSheets* sheets;
                 uint32_t pipeline_features;    // only GPUs look at it
                 CpuGBufferImages gbuffer;
                 ImportedGlobals imported;
-            } globals = {&push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
+            } globals = {&push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &hdr, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct, &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved,
                          &scene_.pane_sheets, 0, CpuGBufferImages(gbuffer_), {{}, &my_scene}};
-            go(&globals);
+            struct {
+                CpuGBufferImages gbuffer;
+                ImportedGlobals imported;
+                const void* push;
+                const RealtimeFrame* whole_frame;
+                void* world;
+                CpuImage *diffuse, *specular, *sun, *hdr, *mirror_place, *mirror_normals, *mirror_color, *mirror_direct, *mirror_came, *pane, *lost_light, *shadow_way, *whole_light, *moved;
+                const PaneSheets* sheets;
+                uint32_t pipeline_features;
+            } clear_globals = {globals.gbuffer, globals.imported, &push, &mine, nullptr, &diffuse_light, &specular_light, &sun_visibility, &hdr, &mirror_place, &mirror_normals, &mirror_color, &mirror_direct,
+                               &mirror_came, &pane, &lost_light, &shadow_way, &whole_light, &gbuffer_.moved, &scene_.pane_sheets, 0};
+            if (entry == cs_clear) go(&clear_globals);
+            else go(&globals);
             rays += my_rays;
             dropped += counters[0];
             cut_off += counters[1];
@@ -423,6 +457,9 @@ private:
     CpuImage mirror_levels_;
     bool panes_ = false;        // there is thin glass
     std::vector<PaneShape> pane_shapes_;
+    std::optional<Pool> pool_;
+    MaterialData filled_;
+    WaterData water_;
     CpuGBuffer gbuffer_;
     CpuDenoiser denoiser_;
     CpuMovingShadows shadows_;
@@ -705,6 +742,7 @@ int main(int argc, char** argv)
     const LightRegionsRef regions = light_regions_ref(region_data, address(region_data.groups), address(region_data.group_of), address(region_data.members),
                                                       address(region_data.slots));
     static Renderer renderer(scene, lights, set["light_regions"] != 0 ? &regions : nullptr, environment, extent, light, count("break"));
+    renderer.fill(path_from_text(argv[1]));
     std::unique_ptr<Renderer> other;
     Settings other_settings = settings;
     other_settings.paths.seed += 1337;

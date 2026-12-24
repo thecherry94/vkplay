@@ -12,13 +12,14 @@
 // Which rays see an object: those that ask for its kind. As in shaders/raytrace.slang.
 // Solid things that never leave their place (NodeData::travels) are of two kinds:
 // a ray that asks for kStayingThings goes through all others.
-constexpr uint32_t kSolidThings = 1, kPanes = 2, kStayingThings = 4;
+constexpr uint32_t kSolidThings = 1, kPanes = 2, kStayingThings = 4, kClearThings = 8;
 
 struct AccelPart {
     uint32_t first_index = 0, index_count = 0;
     uint32_t first_vertex = 0, vertex_count = 0;
-    bool opaque = true;                   // false: has holes, or is a pane; the shader decides
+    bool opaque = true;                   // false: has holes, or is glass; the shader decides
     bool pane = false;
+    bool clear = false;                   // a closed body that bends light
     bool two_sided = false;               // seen from behind as well
     uint32_t primitive = 0;               // its number in the model
 };

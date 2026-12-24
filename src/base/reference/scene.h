@@ -50,11 +50,14 @@ struct SurfacePoint {
     Surface surface;           // with the shading normal
     dvec3 emission;
     double pane = 0.0;         // thin glass: its index of refraction; surface.base is the tint then
+    double clear = 0.0;        // a clear body: likewise; surface.base is what a centimetre leaves
+    bool front = true;         // the side its winding faces
 };
 
 struct SceneRules {            // deliberate mistakes, see tracer.h
     bool colour_squared = false, back_not_flipped = false, normal_map_ignored = false, holes_filled = false;
     bool one_face = false, panes_block = false;
+    bool straight_on = false, no_absorption = false, radiance_kept = false;
 };
 
 void scene_from_model(const ModelData& model, Scene& out);

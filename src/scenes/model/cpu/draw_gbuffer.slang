@@ -1,12 +1,15 @@
 // The G-buffer without a rasterizer, for realtime_on_cpu: one camera ray per
 // pixel, and the visible surface as the path tracer sees it. Textures are read
 // at their finest, without mip levels.
+import clear;
 import gbuffer;
 import motion;
 import pathtrace;
+import pbr;
 import rain_rings;
 import raytrace;
 import scene_data;
+import water;
 import ways;
 
 struct GBufferPush {
@@ -51,7 +54,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     const float3 ahead = view_ray(id.xy, f->view), ray = normalize(ahead);
     moved_out[id.xy] = 0;
     bool gave_up;
-    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9, gave_up);
+    const Hit hit = trace_drawn(no_world, f->scene, f->view.camera.xyz, ray, f->view.camera.w, 1e9, gave_up, kSolidThings | kClearThings);
     if (gave_up) add_to(&f->counters->gave_up, 1);
     if (!hit.found) {
         light_out[id.xy] = 0;
@@ -63,6 +66,11 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     // The geometric mean of how wide and how deep a pixel is on the surface, as model.slang finds it.
     p.wet.footprint = distance(p.position, f->view.camera.xyz) * 2 * length(f->view.down.xyz) / float(f->view.size.y) / sqrt(max(abs(dot(ray, p.geometric_normal)), 0.02));
     rain_on(p, f->rain, ray, level_footprint(p.position - f->view.camera.xyz, 2 * length(f->view.down.xyz) / float(f->view.size.y)), f->rain.wet > 0);
+    const bool clear_body = is_clear(f->scene, hit.instance);
+    if (clear_body) {
+        p.surface.base_color = dark_colour(p.surface.base_color);
+        if (has_pool(*f)) p.surface.n = seen_normal(waved(f->water, p.surface.n, p.position, p.wet.footprint, f->options.z), -ray, p.geometric_normal);
+    }
     const float3 from_camera = p.position - f->view.camera.xyz;
     const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
@@ -71,7 +79,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     if (f->options.z == kBreakDrawOrder && hit.instance < drawing.ways.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
         moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
     }
-    light_out[id.xy] = o.light;
+    light_out[id.xy] = clear_body ? float4(0, 0, 0, kClearMark + float(f->scene.instances[hit.instance].material_flags & 0xffffff)) : o.light;
     depth_out[id.xy] = f->view.camera.w / dot(from_camera, f->view.ahead.xyz);
     base_metal_out[id.xy] = o.base_metal;
     normal_out[id.xy] = o.normal;

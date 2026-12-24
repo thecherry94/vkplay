@@ -59,6 +59,15 @@ double sample_density(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& r
 // them included. The rest goes straight on. By Snell's law, unlike glass.slang.
 double pane_mirrors(double cosine, double refraction, bool one_face = false);
 
+// One face of a clear body, by angles and Fresnel's formulas for their sums and differences.
+// `cosine`: to the normal, on the side the light comes from; from, to: the
+// indices of refraction on both sides.
+struct FaceShares {
+    double mirrors;     // share of the light that is thrown back
+    double cosine_on;   // of the angle behind the face; 0 if all light is thrown back
+};
+FaceShares face_shares(double cosine, double from, double to);
+
 // Two directions that form a right-handed system with n.
 void frame_of(dvec3 n, dvec3& x, dvec3& y);
 

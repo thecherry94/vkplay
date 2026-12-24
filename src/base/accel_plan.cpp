@@ -36,11 +36,20 @@ bool needs_baking(const glm::mat4& world)
 bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, AccelPlan& plan, AccelMesh& mesh)
 {
     const Primitive& p = data.primitives[primitive];
-    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, false, data.materials[p.material].double_sided, primitive};
-    part.pane = data.materials[p.material].pane > 0.0f;
-    if (part.pane) part.opaque = false;
-    if (!mesh.parts.empty() && mesh.parts.back().pane != part.pane) {
-        log_error("acceleration structures: a mesh is partly a pane");       // rays tell only whole objects apart
+    const MaterialData& material = data.materials[p.material];
+    AccelPart part = {
+        .first_index = p.first_index,
+        .index_count = p.index_count,
+        .first_vertex = p.first_vertex,
+        .vertex_count = p.vertex_count,
+        .opaque = !material.alpha_mask && !(material.pane > 0.0f) && !(material.clear > 0.0f),
+        .pane = material.pane > 0.0f,
+        .clear = material.clear > 0.0f,
+        .two_sided = material.double_sided,
+        .primitive = primitive,
+    };
+    if (!mesh.parts.empty() && (mesh.parts.back().pane != part.pane || mesh.parts.back().clear != part.clear)) {
+        log_error("acceleration structures: a mesh is partly of glass");       // rays tell only whole objects apart
         return false;
     }
     if (node) {
@@ -78,11 +87,11 @@ glm::mat4 transform_of(const VkAccelerationStructureInstanceKHR& instance)
 // Structure `number`, placed once.
 VkAccelerationStructureInstanceKHR place(uint32_t number, const NodeData& node, const AccelMesh& mesh)
 {
-    const bool baked = mesh.baked, pane = mesh.parts.front().pane;
+    const bool baked = mesh.baked, pane = mesh.parts.front().pane, clear = mesh.parts.front().clear;
     VkAccelerationStructureInstanceKHR instance = {};
     set_transform(instance, baked ? glm::mat4(1.0f) : node.world);
     instance.instanceCustomIndex = node.first_instance & 0xffffffu;
-    instance.mask = pane ? kPanes : kSolidThings | (node.travels ? 0u : kStayingThings);
+    instance.mask = pane ? kPanes : clear ? kClearThings : kSolidThings | (node.travels ? 0u : kStayingThings);
     // Front and back are told apart in the object's own space, where a
     // mirroring transform has no effect. A baked object has been
     // mirrored before it got here.
@@ -179,12 +188,12 @@ std::vector<AccelBlas> accel_describe(const AccelPlan& plan, const AccelInputs& 
                                      .indexData = {.deviceAddress = inputs.indices.address},
                                  }},
                 // Opaque: a hit counts without asking the shader. Masked
-                // parts have holes, so the shader must look. A pane is
+                // parts have holes, so the shader must look. A pane, or a face of a clear body, is
                 // never a hit for a shadow ray, which counts it and goes on:
                 // no pane may be reported twice, as the hardware is
                 // otherwise free to do.
                 .flags = part.opaque ? VkGeometryFlagsKHR(VK_GEOMETRY_OPAQUE_BIT_KHR)
-                         : part.pane ? VkGeometryFlagsKHR(VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR)
+                         : part.pane || part.clear ? VkGeometryFlagsKHR(VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR)
                                      : VkGeometryFlagsKHR(0),
             });
             blas.ranges.push_back({
@@ -302,7 +311,7 @@ std::string accel_instances_problem(const AccelPlan& plan, const ModelData& data
             }
         }
         const bool leaves = moves && instance.mask == kSolidThings;     // only what can move leaves its place
-        if (instance.mask != (parts.front().pane ? kPanes : leaves ? kSolidThings : kSolidThings | kStayingThings)) return "rays take a pane for a wall, or a wall for a pane";
+        if (instance.mask != (parts.front().pane ? kPanes : parts.front().clear ? kClearThings : leaves ? kSolidThings : kSolidThings | kStayingThings)) return "rays take glass for a wall, or a wall for glass";
         // Added to row numbers of the shader binding table, which has one row.
         if (instance.instanceShaderBindingTableRecordOffset != 0) return "an object asks for a row of the shader binding table that does not exist";
         // Where a moving one is gets checked every frame.

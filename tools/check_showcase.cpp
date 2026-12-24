@@ -1,6 +1,6 @@
 // Checks the showcase scene (tools/make_showcase.cpp) without a GPU:
 //   check_showcase <showcase_leaves.gltf> --leaves [--catch aside]     the leaves that fall in it
-//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]
+//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk]
 // It loads without a warning; sizes and materials are sensible; the building
 // is closed except for its two openings; nothing is inside out; no two
 // surfaces lie in the same place; the camera poses are in free space; the
@@ -80,7 +80,7 @@ void check_closed(const RayScene& scene)
     log_info("{} rays from inside: {} leaks, {} backs", count.rays, count.leaks, count.backs);
 }
 
-// The material of the walls comes first in the file; the water of the pool is the smoothest that has a normal map.
+// The material of the walls comes first in the file; the dye in the vat, still water with ripples that a picture holds, is the smoothest that has a normal map.
 constexpr size_t kLimewash = 0;
 int water_of(const ModelData& model)
 {
@@ -194,6 +194,45 @@ void check_copper(const ModelData& model)
     if (std::max(across, down) > 0.10f) problem("the hammer marks lie in rows: {:.3f} and {:.3f}", across, down);
 }
 
+bool is_glass(const ModelData& m, const Instance& i)
+{
+    const MaterialData& material = m.materials[m.primitives[i.primitive].material];
+    return material.clear > 0 && material.name.starts_with("glass");
+}
+// A glass stands on something, and not in it: where stone reaches into its bottom there is no air between them, and one sees a dull patch with
+// straight edges, those of the stone's triangles, in glass that shines everywhere else.
+void check_glasses(const RayScene& scene)
+{
+    const ModelData& m = *scene.model;
+    uint32_t glasses = 0;
+    float most = 0;
+    for (const Instance& i : m.instances) {
+        if (!is_glass(m, i)) continue;
+        const Primitive& p = m.primitives[i.primitive];
+        std::vector<vec3> corners;
+        for (uint32_t k = p.first_index; k < p.first_index + p.index_count; ++k) corners.push_back(vec3(i.world * glm::vec4(m.vertices[p.first_vertex + m.indices[k]].position, 1)));
+        const float bottom = std::ranges::min(corners, {}, &vec3::y).y;
+        const vec3 middle = vec3(i.world[3]);
+        float into = -1;           // how far the highest place below it reaches above its bottom
+        for (const vec3& c : corners) {
+            if (c.y > bottom + 0.004f) continue;
+            for (float share : {1.0f, 0.75f, 0.5f, 0.25f}) {
+                std::vector<RayHit> hits;
+                ray_all(scene, vec3(glm::mix(middle.x, c.x, share), bottom + 0.03f, glm::mix(middle.z, c.z, share)), {0, -1, 0}, 0, 0.06f, hits);
+                for (const RayHit& h : hits) {
+                    if (!is_glass(m, m.instances[scene.triangles[h.triangle].instance])) into = std::max(into, 0.03f - h.t);
+                }
+            }
+        }
+        ++glasses;
+        most = std::max(most, std::abs(into));
+        if (into > 0) problem("something reaches {:.2f} mm into the glass at {:.2f} {:.2f} {:.2f}", into * 1000, middle.x, middle.y, middle.z);
+        else if (into < -0.0005f) problem("the glass at {:.2f} {:.2f} {:.2f} stands on nothing: {:.2f} mm of air", middle.x, middle.y, middle.z, into * -1000);
+    }
+    if (glasses == 0) problem("there are no glasses");
+    log_info("{} glasses, at most {:.2f} mm from what they stand on", glasses, most * 1000);
+}
+
 // Damage for --catch.
 bool damage(ModelData& m, const std::string& what)
 {
@@ -208,6 +247,8 @@ bool damage(ModelData& m, const std::string& what)
     } else if (what == "inside_out") {
         Primitive& p = m.primitives[m.instances[0].primitive];
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
+    } else if (what == "sunk") {     // one glass a millimetre too low
+        std::ranges::find_if(m.instances, [&](const Instance& i) { return is_glass(m, i); })->world[3].y -= 0.001f;
     } else if (what == "coplanar") {
         m.instances.push_back(m.instances[0]);
     } else if (what == "texture") {
@@ -240,20 +281,21 @@ bool damage(ModelData& m, const std::string& what)
 // where one lies there is something below it.
 void check_leaves(ModelData& model)
 {
-    const auto still = static_cast<uint32_t>(model.instances.size()) - model.moving_instances;
-    const RayScene solid = ray_scene_build(model, 0, still);
+    // What leaves its place are the leaves. The petals on the pool only drift.
+    const uint32_t leaves = model.travelling_instances, still = static_cast<uint32_t>(model.instances.size()) - leaves;
+    const RayScene solid = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
     const auto place = [&](uint32_t i) {
         const Primitive& p = model.primitives[model.instances[still + i].primitive];
         return vec3(model.instances[still + i].world * glm::vec4((p.min + p.max) * 0.5f, 1));
     };
     constexpr float kStep = 1.0f / 60;
-    std::vector<vec3> before(model.moving_instances);
-    std::vector<int> through(model.moving_instances), astray(model.moving_instances);
+    std::vector<vec3> before(leaves);
+    std::vector<int> through(leaves), astray(leaves);
     size_t most = 0, flying = 0, steps = 0, jumps = 0;
     for (float time = 0; time < 96; time += kStep, ++steps) {
         pose_model(model, time);
         size_t now = 0;
-        for (uint32_t i = 0; i < model.moving_instances; ++i) {
+        for (uint32_t i = 0; i < leaves; ++i) {
             const vec3 at = place(i), way = at - before[i];
             const float metres = glm::length(way);
             before[i] = at;
@@ -276,10 +318,10 @@ void check_leaves(ModelData& model)
         most = std::max(most, now);
         flying += now;
     }
-    if (model.moving_instances == 0) problem("no leaf falls");
+    if (leaves == 0) problem("no leaf falls");
     if (most > 5) problem("{} leaves are in the air at the same time", most);
-    if (jumps < 2 * model.moving_instances || jumps > 2 * model.moving_instances + 2) problem("{} leaves come back in two rounds of {}", jumps, model.moving_instances);
-    log_info("{} leaves, {:.1f} in the air on average, {} at most", model.moving_instances, static_cast<double>(flying) / static_cast<double>(steps), most);
+    if (jumps < 2 * leaves || jumps > 2 * leaves + 2) problem("{} leaves come back in two rounds of {}", jumps, leaves);
+    log_info("{} leaves, {:.1f} in the air on average, {} at most", leaves, static_cast<double>(flying) / static_cast<double>(steps), most);
 }
 
 }   // namespace
@@ -301,7 +343,7 @@ int main(int argc, char** argv)
     }
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows]");
+        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk]");
         return 2;
     }
     const std::filesystem::path log_file = "show_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
@@ -320,6 +362,7 @@ int main(int argc, char** argv)
     }
     check_closed(scene);
     check_overlaps(scene);
+    check_glasses(scene);
     check_poses(scene, argv[2], limits);
 
     if (!catch_what.empty()) {

@@ -54,6 +54,7 @@ struct MaterialData {
     bool flickers = false;                    // its light changes while the program runs (particles.h)
     std::string name;                         // as the file has it, or empty
     float pane = 0.0f;                        // thin glass: its index of refraction, 1 to kMostRefraction; base_color is the tint. 0: anything else
+    float clear = 0.0f;                       // a closed body that bends light, solid glass or water: likewise; base_color is what a centimetre of it leaves of the light
     int tex_base_color = -1, tex_metal_rough = -1, tex_normal = -1, tex_occlusion = -1, tex_emissive = -1;   // -1: none
 };
 
@@ -70,8 +71,11 @@ struct Instance {
     glm::mat4 world = glm::mat4(1.0f);
 };
 
-// The primitives one mesh of the file became. All of them are panes, or none:
-// a mesh of the file with both became two, each placed by a node of its own.
+// Pixels of clear bodies carry the number of their material in half a float (clear.slang), which is exact up to here.
+constexpr uint32_t kMostClearMaterial = 1000;
+
+// The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
+// a mesh of the file with several kinds became as many, each placed by a node of its own.
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
 };

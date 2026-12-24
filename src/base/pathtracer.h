@@ -40,8 +40,9 @@ struct PathSettings {
     uint32_t mistake = 0;            // a deliberate one, see pathtrace.slang
     uint32_t features = 0;           // FastFeature; 0: the reference, pathtrace.slang
     uint32_t light_candidates = 0;   // points on lamps looked at per surface, see light_list.h; 0: lamps are found by chance
-    bool panes = false;              // there is thin glass; pathtracer_draw looks for itself
+    bool panes = false;              // there is thin glass, or a clear body; pathtracer_draw looks for itself
     bool furnace = false;            // white metal everywhere in uniform light: all should look alike
+    bool sun_by_chance = false;      // behind clear bodies the sun is found by chance only, bent as it should be, and very noisy unless it is large
     bool centred = false;            // every path through its pixel's centre: `view` is jittered, for an upscaler
     bool one_frame = false;          // a whole picture in every frame; set by path_settings_one_frame
 };
@@ -71,7 +72,7 @@ constexpr uint32_t path_rays(uint32_t bounces, uint32_t light_candidates = 0)
 {
     return 3 * bounces + 1 + bounces * lamp_rays(light_candidates);
 }
-// At each pane that it passes, a ray is traced anew. So many in a row are allowed
+// At each pane and each face of a clear body that it passes, a ray is traced anew. So many in a row are allowed
 // for in every dispatch; MAX_PANES + 1 of them, as rare as they are, take three times as long.
 constexpr uint32_t kPanesInARow = 3;
 constexpr uint32_t path_segments(uint32_t bounces, uint32_t light_candidates = 0)
@@ -122,6 +123,10 @@ struct PathScene {
     LightListRef lights;                                 // may be empty
     RainData rain;                                       // for the rings on puddles
     bool deforms = false;                                // something in it has a skin that moves
+    bool clear = false;                                  // there are clear bodies: solid glass, water
+    std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths
+    VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
+    uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
     PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
@@ -146,12 +151,16 @@ struct PathFrame {
     VkDeviceAddress triangles = 0, first_triangles = 0;
     LightListRef lights;
     RainData rain;
+    VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
+    uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.
 constexpr uint32_t kLampsInShader = 256;
 constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
 constexpr uint32_t kPanesInShader = 16384;  // there is thin glass (shaders/glass.slang)
+constexpr uint32_t kClearInShader = 131072; // there are clear bodies (shaders/clear.slang)
+constexpr uint32_t kPoolAlone = 262144;     // clear_paths.slang for the pixels of the pool, and for no others
 
 struct PathTracer {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;

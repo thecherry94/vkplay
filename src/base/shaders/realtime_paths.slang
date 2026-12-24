@@ -6,6 +6,7 @@
 // everything the two have in common is taken.
 //
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
+import clear;
 import environment;
 import gbuffer;
 import glass;
@@ -41,6 +42,7 @@ typealias Frame = ConstantBuffer<RealtimeFrame, ScalarDataLayout>;
 [[vk::binding(7, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> diffuse_light;
 [[vk::binding(8, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> specular_light;
 [[vk::binding(9, 1)]] [[vk::image_format("r32f")]] RWTexture2D<float> sun_visibility;
+[[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> hdr_image;          // only with kClearInShader: marks clear bodies, see clear.slang
 // What smooth mirrors show, see LightSignals in realtime_paths.h.
 [[vk::binding(15, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_place;
 [[vk::binding(16, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> mirror_normals;
@@ -69,6 +71,7 @@ static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kOneL
 static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
 static const uint kPanesInShader = 16384;   // likewise: there is thin glass
+static const uint kClearInShader = 131072;  // likewise: there are clear bodies, whose pixels are the business of clear_paths.slang
 static const uint kMovingShadows = 32768;   // realtime_paths.h: shadows of moving things are kept apart
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
@@ -415,6 +418,7 @@ float3 limited(Frame f, float3 light)
     return most > 0 && brightest > most ? light * (most / brightest) : light;
 }
 
+bool shows_clear(Frame f, uint2 pixel) { return has(f, kClearInShader) && hdr_image[pixel].a >= kClearMark; }
 bool behind_pane(Frame f, uint2 pixel) { return has(f, kPanesInShader) && pane_image[pixel].a > 0; }
 
 // book-begin: signals
@@ -425,6 +429,11 @@ void trace_pixel(uint3 id)
     if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
 
     GSurface g = load_surface(pixel, f->paths.view);
+    if (shows_clear(f, pixel)) {
+        sun_visibility[pixel] = 0;
+        if (has(f, kMovingShadows)) lost_light[pixel] = whole_light[pixel] = shadow_way[pixel] = 0;
+        return;
+    }
     if (!g.exists) {
         diffuse_light[pixel] = 0;
         specular_light[pixel] = 0;
@@ -667,7 +676,7 @@ void trace_mirror(uint3 id)
     const uint2 pixel = uint2(id.x, id.y + band.first_row);
     if (any(pixel >= f->paths.view.size.xy) || id.y >= band.row_count) return;
 
-    if (behind_pane(f, pixel)) return;      // the business of cs_panes
+    if (behind_pane(f, pixel) || shows_clear(f, pixel)) return;      // the business of cs_panes, and of cs_clear
     const GSurface g = load_surface(pixel, f->paths.view);
     if (!g.exists || f->paths.limits.w == 0 || !is_mirror(g.surface)) {
         mirror_place[pixel] = 0;
@@ -726,6 +735,7 @@ void cs_find_panes(uint3 id : SV_DispatchThreadID)
     if (seen.nearest.found) {
         const float left = f->paths.options.z == kPassesAll ? 1 : 1 - seen.mirrors;
         pane_image[pixel] = float4(seen.tints * left, max(seen.mirrors, 1e-4));
+        if (shows_clear(f, pixel)) hdr_image[pixel] = float4(float3(0), floor(hdr_image[pixel].a) + kBehindWindow);
     }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }

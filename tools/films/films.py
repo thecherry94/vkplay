@@ -27,6 +27,7 @@ and one in units of what an eye can just see (eye.py):
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -41,9 +42,12 @@ from follow import follow, forward
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "films"
 MODELS = ROOT / "assets/models"
+# The court's sun is that of `show court`; its numbers stand there and nowhere else.
+COURT_SUN = re.findall(r"sun_(?:azimuth|elevation|size)=[\d.]+", (ROOT / "scripts/show.sh").read_text())
+assert len(COURT_SUN) == 3, "scripts/show.sh has no sun for the court, or more than one"
 # Name: model, further options, settings.
 SCENES = {
-    "court": (MODELS / "showcase/showcase.gltf", [], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"]),
+    "court": (MODELS / "showcase/showcase.gltf", [], COURT_SUN),
     "lane": (MODELS / "night_alley/night_alley.gltf", ["--environment", str(MODELS / "night_alley/night_sky.hdr")], ["sun_strength=0"]),
 }
 SCENES["town"] = SCENES["lane"]                     # more clips of the same, for its copies
@@ -203,8 +207,10 @@ def main():
                 picture = folder(clip, "truth") / f"f_{i:04d}.png"
                 if args.again or not picture.exists():
                     # Among the lamps of many copies, the right ones are rarely found without regions.
+                    # In the court water moves: the truth holds the clock where the film has it in this frame.
                     render(args.exe, clip, pose(clip, i), ["renderer=1", "bounces=3", "fast=1", f"samples={args.samples}", "samples_per_frame=8",
-                                                           *(["light_regions=1"] if COPIES > 1 else [])], picture)
+                                                           *(["light_regions=1"] if COPIES > 1 else []),
+                                                           *([f"time={i / eye.FRAMES_PER_SECOND:.6f}"] if CLIPS[clip][3] == "court" else [])], picture)
             print(clip, "done", flush=True)
     elif args.what == "film":
         for clip in clips:
