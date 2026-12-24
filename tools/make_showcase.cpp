@@ -1060,7 +1060,9 @@ void all_materials()
     powder("powder plum", {0.34f, 0.055f, 0.20f});
     // Emitted light in the unit the sun's strength of 3 is given in: a white
     // wall in the full sun shines with about 0.8.
-    add({.name = "embers", .base = "embers_base.jpg", .emissive = vec3(5.0f), .light = "embers_light.jpg"});
+    // The texture has the colours of real embers. Film shows them yellower the brighter they are, and our tone mapper paler:
+    // salmon. So there is less red in ours and more green.
+    add({.name = "embers", .base = "embers_base.jpg", .emissive = {1.25f, 2.4f, 0.7f}, .light = "embers_light.jpg"});
     add({.name = "paper", .color = {0.70f, 0.62f, 0.48f}, .roughness = 0.9f, .emissive = vec3(11.0f), .light = "paper_light.jpg"});
     add({.name = "glow rose", .color = {0.6f, 0.3f, 0.35f}, .roughness = 0.3f, .emissive = {9.0f, 0.80f, 1.9f}});
     add({.name = "glow teal", .color = {0.3f, 0.55f, 0.55f}, .roughness = 0.3f, .emissive = {0.35f, 5.2f, 4.6f}});

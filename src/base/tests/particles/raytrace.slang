@@ -42,3 +42,8 @@ public Hit trace_closest_checked(RaytracingAccelerationStructure scene, SceneRef
     }
     return hit;
 }
+
+public Hit trace_drawn(RaytracingAccelerationStructure scene, SceneRef data, float3 origin, float3 direction, float t_min, float t_max, out bool gave_up)
+{
+    return trace_closest_checked(scene, data, origin, direction, t_min, t_max, gave_up);
+}

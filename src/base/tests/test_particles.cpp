@@ -3,6 +3,7 @@
 // second time, in double precision, and added up in small steps; the shader takes 24. Every
 // deliberate mistake must be noticed by the test it is listed with.
 #include "base/particles.h"
+#include "base/tests/tone_curves.h"
 #include "base/wind.h"
 #include "base/tests/cpu_shader.h"
 
@@ -19,6 +20,7 @@
 
 extern "C" void cs_sparks(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_flames(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_shown(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
 
@@ -380,6 +382,8 @@ dvec3 glows(const FlameLine& f, double own, dvec3 p, double t, double strength)
     return dvec3(1, planck(550e-9) / planck(610e-9), planck(465e-9) / planck(610e-9)) * (12 * heat * heat * (1.6 - up));
 }
 
+const dvec3 kLuminance = {0.2126, 0.7152, 0.0722};
+
 struct Line {
     vec4 from, way, ends;
 };
@@ -388,7 +392,7 @@ struct Look {
     double seconds = 5.3, strength = 1;
     uint32_t mistake = 0;
 };
-std::vector<vec4> ask(const Look& look, const std::vector<Line>& lines)
+std::vector<vec4> ask(const Look& look, const std::vector<Line>& lines, void (*entry)(CpuGroups*, void*, void*) = cs_flames)
 {
     const FlameLine& f = look.flame;
     const FlameBed bed = {vec4(f.middle, f.radius), {f.width, f.height, f.lean, 0}};
@@ -402,7 +406,7 @@ std::vector<vec4> ask(const Look& look, const std::vector<Line>& lines)
     } probe = {&bed, lines.data(), light.data(), static_cast<uint32_t>(lines.size()), look.mistake, static_cast<float>(look.seconds), static_cast<float>(look.strength)};
     const void* globals[] = {&probe, nullptr};
     CpuGroups groups = {{0, 0, 0}, {static_cast<uint32_t>(lines.size() + 63) / 64, 1, 1}};
-    cs_flames(&groups, nullptr, static_cast<void*>(globals));
+    entry(&groups, nullptr, static_cast<void*>(globals));
     return light;
 }
 
@@ -471,11 +475,11 @@ void flames()
                     const auto piece = static_cast<size_t>(std::floor((std::atan2(x, z) / (2 * kPi) + 1) * kPieces)) % kPieces;
                     for (double y = cell / 2; y < 1.9 * f.height; y += cell) {
                         const dvec3 light = glows(f, 0, dvec3(f.middle) + dvec3(x, y, z), clock, fire_level(clock));
-                        of_flames[piece] += 4 * kPi * light.x * cell * cell * cell;
+                        of_flames[piece] += 4 * kPi * glm::dot(light, kLuminance) * cell * cell * cell;
                     }
                 }
             }
-            for (size_t i = 0; i < lamps.size(); ++i) of_lamps[i / 2] += 2 * kPi * 0.5 * glm::length(glm::cross(lamps[i].edge1, lamps[i].edge2)) * lamps[i].light.x;
+            for (size_t i = 0; i < lamps.size(); ++i) of_lamps[i / 2] += 2 * kPi * 0.5 * glm::length(glm::cross(lamps[i].edge1, lamps[i].edge2)) * glm::dot(dvec3(lamps[i].light), kLuminance);
             for (int i = 0; i < kPieces; ++i) {
                 sent += of_flames[i];
                 given += of_lamps[i];
@@ -507,6 +511,34 @@ void flames()
     expect(std::abs(always / now - 1) < 0.1, text("lamps are chosen by %.2f times the light they give on average", always / now));
 }
 
+// Behind our tone mapper fire is red when dim, yellow when bright, and never pink, whatever the exposure.
+void colors()
+{
+    const auto reddest = [](uint32_t mistake) {
+        double worst = 90;          // the hue of the reddest among the bright colours, in degrees: 0 is red, 60 yellow. Salmon is 20.
+        for (const double kelvin : {1500.0, 1800.0, 2200.0}) {
+            const auto planck = [&](double wave) { return std::pow(wave / 610e-9, -5) / (std::exp(0.014388 / (wave * kelvin)) - 1); };
+            const dvec3 color = {1, planck(550e-9) / planck(610e-9), planck(465e-9) / planck(610e-9)};
+            std::vector<Line> lights;
+            for (const double exposure : {1.0, 2.64, 4.0}) {
+                for (double much = 0.02; much < 30; much *= 1.2) lights.push_back({vec4(color * much, exposure), {}, {}});
+            }
+            const std::vector<vec4> shown = ask({.flame = {}, .mistake = mistake}, lights, cs_shown);
+            for (size_t i = 0; i < lights.size(); ++i) {
+                const dvec3 seen = neutral(dvec3(shown[i]) * double(lights[i].from.w));
+                const double r = encode(seen.r), g = encode(seen.g), b = encode(seen.b);
+                if (r >= 245) worst = std::min(worst, 60 * (g - b) / (r - b));
+            }
+        }
+        return worst;
+    };
+    const double right = reddest(0), wrong = reddest(433);
+    expect(right > 30, text("bright flames are orange to yellow: hues from %.0f degrees", right));
+    expect(wrong < 25, text("shown without a film (433) they are salmon: %.0f degrees", wrong));
+    const std::vector<vec4> thin = ask({.flame = {}}, {{vec4(0.01f, 0.004f, 0.0004f, 2), {}, {}}}, cs_shown);
+    expect(std::abs(thin[0].x / 0.01f - 1) < 0.02 && thin[0].w < 0.02, "a thin flame is shown as it is, and hides nothing");
+}
+
 }   // namespace
 
 int main()
@@ -516,6 +548,7 @@ int main()
     sparks();
     wind();
     flames();
+    colors();
     std::printf(g_failures == 0 ? "fire and sparks are right\n" : "%d WRONG\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

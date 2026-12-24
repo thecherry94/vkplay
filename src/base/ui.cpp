@@ -128,6 +128,20 @@ void ui_end_panel()
 }
 // book-end: panel
 
+void ui_page(const Ui& ui, const std::string& title, const std::string& doing)
+{
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos({size.x * 0.5f, size.y * 0.5f}, ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::Begin("page", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize |
+                                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::SetWindowFontScale(1.5f);
+    ImGui::TextUnformatted(title.c_str());
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::Dummy({1.0f, 6.0f * ui.scale});
+    ImGui::TextUnformatted(doing.c_str());
+    ImGui::End();
+}
+
 // book-begin: render
 void ui_render(Ui&, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent)
 {

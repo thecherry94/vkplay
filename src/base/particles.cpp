@@ -17,9 +17,9 @@
 
 namespace {
 
-static_assert(offsetof(ParticlesFrame, clock) == 256 && offsetof(ParticlesFrame, waters) == 304 && offsetof(ParticlesFrame, fires) == 320 &&
-              offsetof(ParticlesFrame, sources) == 448 && offsetof(ParticlesFrame, rectangles) == 960 && offsetof(ParticlesFrame, shown) == 1280 &&
-              offsetof(ParticlesFrame, vertices) == 1600 && sizeof(ParticlesFrame) == 1640 && sizeof(SparkSource) == 64 && sizeof(SparkState) == 32);
+static_assert(offsetof(ParticlesFrame, clock) == 256 && offsetof(ParticlesFrame, film) == 272 && offsetof(ParticlesFrame, waters) == 320 && offsetof(ParticlesFrame, fires) == 336 &&
+              offsetof(ParticlesFrame, sources) == 464 && offsetof(ParticlesFrame, rectangles) == 976 && offsetof(ParticlesFrame, shown) == 1296 &&
+              offsetof(ParticlesFrame, vertices) == 1616 && sizeof(ParticlesFrame) == 1656 && sizeof(SparkSource) == 64 && sizeof(SparkState) == 32);
 // One dispatch, at worst with a ray for every step of every spark's life.
 static_assert(uint64_t{kMostSparks} * kLongestSpark <= kMaxPathSegmentsPerDispatch);
 
@@ -262,10 +262,11 @@ std::vector<LightTriangle> flame_lamps(const ParticleLines& lines, double clock)
         for (uint32_t i = 0; i < kFlameLampPieces; ++i) {
             const auto at = [&](double turn) { return glm::dvec3(f.middle) + ring * glm::dvec3(std::sin(turn), 0, std::cos(turn)); };
             const glm::dvec3 a = at(2 * pi * i / kFlameLampPieces), b = at(2 * pi * (i + 1) / kFlameLampPieces);
-            const glm::vec3 low = {0, 0.06f * f.height, 0}, up = {0, 0.5f * f.height, 0}, along = b - a;
+            const glm::vec3 low = {0, 0.14f * f.height, 0}, up = {0, 0.5f * f.height, 0}, along = b - a;
             const double burns = clock < 0 ? 0.68 : flame_burns(f, number, 0.5 * (a + b), seconds);
-            // Hotter and higher where it burns well.
-            const glm::vec3 light = glm::vec3(1.0f, 0.42f, 0.085f) * static_cast<float>((f.radius > 0 ? kRingLight : kHeapLight) * strength * strength * burns * (0.4 + burns) * f.width);
+            // Hotter and higher where it burns well. As bright as the flames, but yellower than (1, 0.42, 0.09), which is their light:
+            // red bricks beside them would be so bright a red that our tone mapper makes salmon of it.
+            const glm::vec3 light = glm::vec3(0.86f, 0.465f, 0.05f) * static_cast<float>((f.radius > 0 ? kRingLight : kHeapLight) * strength * strength * burns * (0.4 + burns) * f.width);
             lamps.push_back({.corner = glm::vec3(a) + low, .edge1 = along, .edge2 = up, .light = light});
             lamps.push_back({.corner = glm::vec3(b) + low + up, .edge1 = -along, .edge2 = -up, .light = light});
         }
@@ -312,6 +313,7 @@ ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSetting
         .drawn = drawn,
         // Single precision has no use for days: the clock of the swirls starts again after an hour.
         .clock = {std::fmod(clock, 4096.0), clock - static_cast<double>(step) / kStepsPerSecond, fire_level(clock), 1.0 / 48},
+        .film = {settings.exposure, 0, 0, 0},
         .options = {step, 0, settings.mistake, 0},
         .more = {distance.in_x ? 1 : 0, 0, 1 + waters, 0},
     };
@@ -351,8 +353,8 @@ ParticlesFrame particles_frame(const ParticleLines& lines, const ParticleSetting
 
 bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture, ParticleLines lines, Particles& out)
 {
-    if (lines.empty()) return true;
     out.lines = std::move(lines);
+    if (out.lines.empty()) return true;         // a wind alone needs no shaders
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (uint32_t i = 0; i < kGBufferHdrBinding; ++i) bindings.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, kStages, nullptr});
     bindings.push_back({kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, kStages, nullptr});
@@ -403,7 +405,7 @@ void particles_destroy(Gpu& gpu, Particles& particles)
 
 namespace {
 
-void push(VkCommandBuffer cmd, VkPipelineBindPoint point, const Particles& p, uint32_t slot, const GBuffer& gbuffer, const VkDescriptorImageInfo& mirrored, const VkAccelerationStructureKHR* tlas)
+void push(VkCommandBuffer cmd, VkPipelineBindPoint point, const Particles& p, uint32_t slot, const GBuffer& gbuffer, const VkDescriptorImageInfo* mirrored, VkAccelerationStructureKHR tlas)
 {
     const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     const VkDescriptorImageInfo images[] = {{.imageView = gbuffer.depth.view, .imageLayout = readable},
@@ -413,17 +415,16 @@ void push(VkCommandBuffer cmd, VkPipelineBindPoint point, const Particles& p, ui
                                             {.imageView = gbuffer.rough_occlusion.view, .imageLayout = readable}};
     const VkDescriptorBufferInfo frame = {.buffer = p.frames[slot].buffer, .range = sizeof(ParticlesFrame)};
     const VkWriteDescriptorSetAccelerationStructureKHR structure = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, .accelerationStructureCount = 1, .pAccelerationStructures = tlas};
+        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, .accelerationStructureCount = 1, .pAccelerationStructures = &tlas};
     std::vector<VkWriteDescriptorSet> writes;
     const auto add = [&](uint32_t binding, VkDescriptorType type) -> VkWriteDescriptorSet& {
         return writes.emplace_back(VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = type});
     };
     add(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &frame;
-    if (tlas) {
-        add(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext = &structure;
-    } else {
+    add(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext = &structure;
+    if (mirrored) {
         for (uint32_t i = 0; i < std::size(images); ++i) add(i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = &images[i];
-        add(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = &mirrored;
+        add(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = mirrored;
     }
     vkCmdPushDescriptorSet(cmd, point, p.layout, 1, static_cast<uint32_t>(writes.size()), writes.data());
 }
@@ -448,7 +449,7 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
     buffer_write(gpu, p.frames[slot], &data, sizeof(data));
     if (p.count == 0) return;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.layout, 0, 1, &scene.textures, 0, nullptr);
-    push(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p, slot, gbuffer, {}, &scene.tlas);
+    push(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p, slot, gbuffer, nullptr, scene.tlas);
     const uint32_t timer = gpu_timer_begin(timers, cmd, "sparks move");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, p.follow);
     vkCmdDispatch(cmd, (p.count + 63) / 64, 1, 1);
@@ -458,14 +459,14 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
 
 // book-begin: particles-draw
 void particles_draw(Particles& p, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
-                    const MirrorDistance& distance, VkPipelineStageFlags2 readers)
+                    const MirrorDistance& distance, const PathScene& scene, VkPipelineStageFlags2 readers)
 {
     if (p.count == 0 && p.rectangles == 0) return;
     const uint32_t timer = gpu_timer_begin(timers, cmd, "fire and sparks");
     const VkPipelineStageFlags2 drawing = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     const VkImageLayout readable = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, target = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    // What compute shaders have written, the sparks among it, and what they could read, the G-buffer.
-    memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+    // What compute shaders have written, the sparks among it, what they could read, the G-buffer, and the world for rays.
+    memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                    VK_ACCESS_2_MEMORY_READ_BIT);
     image_barrier(cmd, picture.image, readable, target, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, drawing,
                   VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -486,10 +487,10 @@ void particles_draw(Particles& p, VkCommandBuffer cmd, uint32_t slot, GpuTimers*
     vkCmdBeginRendering(cmd, &rendering);
     set_viewport_scissor(cmd, picture.extent);
     // Something must be bound even if nothing is mirrored and nobody reads it.
-    push(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p, slot, gbuffer,
-         distance.image ? VkDescriptorImageInfo{.imageView = distance.image->view, .imageLayout = distance.layout}
-                        : VkDescriptorImageInfo{.imageView = gbuffer.base_metal.view, .imageLayout = readable},
-         nullptr);
+    const VkDescriptorImageInfo mirrored = distance.image ? VkDescriptorImageInfo{.imageView = distance.image->view, .imageLayout = distance.layout}
+                                                          : VkDescriptorImageInfo{.imageView = gbuffer.base_metal.view, .imageLayout = readable};
+    push(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p, slot, gbuffer, &mirrored, scene.tlas);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.layout, 0, 1, &scene.textures, 0, nullptr);     // leaves have holes
     if (p.rectangles > 0) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p.flames);
         vkCmdDraw(cmd, 6, p.rectangles, 0, 0);

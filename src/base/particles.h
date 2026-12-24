@@ -69,6 +69,7 @@ ParticleLines particles_of_model(const std::filesystem::path& model);
 struct ParticleSettings {
     bool flames = true, sparks = true, wind = false;
     float glow = -1;            // of everything that flickers; below 0: as it does by itself
+    float exposure = 1;         // what the picture will be multiplied by before it is shown
     uint32_t mistake = 0;       // see particles.slang, sparks.slang, flames.slang
 };
 
@@ -128,7 +129,7 @@ struct SparkState {
 struct ParticlesFrame {
     glm::mat4 to_screen = glm::mat4(1);
     ViewRays view, drawn;
-    glm::vec4 clock = {};
+    glm::vec4 clock = {}, film = {};
     glm::uvec4 options = {}, more = {};
     glm::vec4 waters = {};
     FlameBed fires[kMostFires] = {};
@@ -176,4 +177,4 @@ void particles_trace(Gpu& gpu, Particles& particles, VkCommandBuffer cmd, uint32
                      const ViewRays& output, const glm::mat4& view_proj, const ViewRays& drawn, double clock, const MirrorDistance& distance, const ParticleSettings& settings);
 // Adds them to `picture`, which is in SHADER_READ_ONLY_OPTIMAL and read by `readers`, before and after.
 void particles_draw(Particles& particles, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture,
-                    const MirrorDistance& distance, VkPipelineStageFlags2 readers);
+                    const MirrorDistance& distance, const PathScene& scene, VkPipelineStageFlags2 readers);

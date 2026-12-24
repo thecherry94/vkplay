@@ -15,10 +15,11 @@ public:
         last_ = now;
     }
     const std::string& text() const { return text_; }
+    double all_ms() const { return ms(begin_, last_); }
 
 private:
     using Clock = std::chrono::steady_clock;
     static double ms(Clock::time_point from, Clock::time_point to) { return std::chrono::duration<double, std::milli>(to - from).count(); }
-    Clock::time_point last_ = Clock::now();
+    Clock::time_point begin_ = Clock::now(), last_ = begin_;
     std::string text_;
 };

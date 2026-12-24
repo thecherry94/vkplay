@@ -23,6 +23,7 @@ struct ParticlesFrame {
     ViewRays view;              // the same
     ViewRays drawn;             // the view of the G-buffer
     float4 clock;               // x: seconds, y: seconds since the last step, z: strength of the fire, w: seconds that light falls on the film
+    float4 film;                // x: what the picture will be multiplied by
     uint4 options;              // x: number of the last step, y: sources, z: mistake, w: sparks
     uint4 more;                 // x: 1: the mirrored distance is in x, 0: in w; y: rectangles, z: how often each spark is drawn: itself and in each water
     float4 waters;              // heights of level water
@@ -39,7 +40,7 @@ typealias Frame = ConstantBuffer<ParticlesFrame, ScalarDataLayout>;
 [[vk::binding(7, 1)]] Texture2D<float4> mirrored_distance;     // how far from a mirror the thing is that one sees in it
 
 // Deliberate mistakes (--set break=N).
-static const uint kSparksThroughWalls = 425, kMirroredEverywhere = 426, kSparksAlwaysWide = 427;
+static const uint kSparksThroughWalls = 425, kMirroredEverywhere = 426, kSparksAlwaysWide = 427, kCoarseEdges = 432;
 
 uint source_of(uint spark)
 {
@@ -89,6 +90,28 @@ Around around(float3 way)
     a.nearest = uint2(place + 0.5);
     return a;
 }
+
+// book-begin: at-an-edge
+// Where something solid ends, those four pixels see different things, and they are larger than a pixel of the picture: flames
+// would end in steps. There four rays through the pixel itself say how far one sees.
+static const float SAME = 0.02;     // metres; flames fade over 3 cm
+bool at_an_edge(Around a) { return max(max(a.metres.x, a.metres.y), max(a.metres.z, a.metres.w)) - min(min(a.metres.x, a.metres.y), min(a.metres.z, a.metres.w)) > SAME; }
+static const float2 PLACES[4] = {float2(-0.125, -0.375), float2(0.375, -0.125), float2(0.125, 0.375), float2(-0.375, 0.125)};
+Around look_closely(Around a, float2 at)
+{
+    if (frame.options.z == kCoarseEdges) return a;
+    for (uint i = 0; i < 4; ++i) {
+        const float2 p = (at + PLACES[i]) / float2(frame.view.size.xy) * 2 - 1;
+        const float3 way = normalize(frame.view.forward.xyz + p.x * frame.view.right.xyz + p.y * frame.view.down.xyz);
+        bool gave_up;
+        const Hit hit = trace_drawn(world, frame.scene, frame.view.camera.xyz, way, frame.view.camera.w, 1e4, gave_up);
+        if (gave_up) return a;
+        a.metres[i] = hit.found ? hit.t : 1e9;
+    }
+    a.shares = 0.25;
+    return a;
+}
+// book-end: at-an-edge
 
 // book-begin: in-water
 // What the water at a pixel throws back, and between which distances one sees something in it; 0: there is no such water here.
@@ -212,37 +235,76 @@ FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
 }
 
 // book-begin: flames-at
-float3 flames_at(uint2 shown, float2 at, uint steps = STEPS, float offset = 0.5)
+// Where the eye looks through a pixel, and what stands there.
+struct Sight {
+    float3 way;
+    Around around;
+    bool edge;                  // of something solid, and flames before it or behind
+};
+Sight sight_of(uint2 shown, float2 at)
+{
+    Sight s;
+    s.way = normalize(view_ray(uint2(at), frame.view));
+    s.around = around(s.way);
+    const float4 m = s.around.metres;
+    s.edge = shown.y == 0 && at_an_edge(s.around) && flames_ahead(frame.fires[shown.x], frame.view.camera.xyz, s.way, max(max(m.x, m.y), max(m.z, m.w)));
+    return s;
+}
+
+// The light of a fire along it.
+float3 flames_in(uint2 shown, Sight s, float2 at, out float3 share, uint steps = STEPS, float offset = 0.5)
 {
     const FlameBed bed = frame.fires[shown.x];
-    float3 way = normalize(view_ray(uint2(at), frame.view)), eye = frame.view.camera.xyz;
-    const Around a = around(way);
-    if (shown.y == 0) return flames_along(bed, eye, way, 0, a.metres, a.shares, frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
+    float3 way = s.way, eye = frame.view.camera.xyz;
+    share = 1;
+    if (shown.y == 0) {
+        Around a = s.around;
+        if (s.edge) a = look_closely(a, at);
+        return flames_along(bed, eye, way, 0, a.metres, a.shares, frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
+    }
     // In water: the same fire, seen by an eye as far below the water as ours is above it.
     float from, to;
     const float level = frame.waters[shown.y - 1];
-    const float3 share = water_mirrors(a.nearest, level, way, from, to);
+    share = water_mirrors(s.around.nearest, level, way, from, to);
     if (!any(share > 0)) return 0;
     eye.y = 2 * level - eye.y;
     way.y = -way.y;
-    return share * flames_along(bed, eye, way, from, to, float4(0.25), frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
+    return flames_along(bed, eye, way, from, to, float4(0.25), frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
+}
+
+float4 flames_shown(float3 light, float3 share)
+{
+    const float4 shown = flame_shown(light, frame.film.x, frame.options.z);
+    return float4(share * shown.rgb, dot(share, float3(1.0 / 3)) * shown.a);
+}
+float4 flames_at(uint2 shown, float2 at)
+{
+    float3 share;
+    const float3 light = flames_in(shown, sight_of(shown, at), at, share);
+    return flames_shown(light, share);
 }
 // book-end: flames-at
 
 [shader("fragment")]
-float4 fs_flames(FirePlace i) : SV_Target { return float4(flames_at(i.shown, i.position.xy), 0); }
+float4 fs_flames(FirePlace i) : SV_Target { return flames_at(i.shown, i.position.xy); }
 
 #ifdef FOUR_TOGETHER
 // book-begin: flames-shared
 // A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
-// of them. So each asks at only a third of the places, no two at the same ones, and all four take the mean.
+// of them. So each asks at only a third of the places, no two at the same ones, and all four take the mean. Not at an edge:
+// there one of them may see the flames and its neighbour a brick.
 [shader("fragment")]
 float4 fs_flames_shared(FirePlace i) : SV_Target
 {
+    const Sight s = sight_of(i.shown, i.position.xy);
+    const float edge = s.edge ? 1 : 0;
+    const bool alone = edge + QuadReadAcrossX(edge) + QuadReadAcrossY(edge) + QuadReadAcrossDiagonal(edge) > 0;
     const uint2 place = uint2(i.position.xy) & 1;
-    const float offset = (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4;
-    const float3 own = flames_at(i.shown, i.position.xy, STEPS / 3, offset);
-    return float4(0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)), 0);
+    const float offset = alone ? 0.5 : (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4;
+    float3 share;
+    const float3 own = flames_in(i.shown, s, i.position.xy, share, alone ? STEPS : STEPS / 3, offset);
+    const float3 all_four = 0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own));
+    return flames_shown(alone ? own : all_four, share);
 }
 // book-end: flames-shared
 #endif
@@ -255,10 +317,13 @@ void cs_particles(uint3 id : SV_DispatchThreadID)
 {
     if (any(id.xy >= frame.view.size.xy)) return;
     const float2 at = float2(id.xy) + 0.5, share = at / float2(frame.view.size.xy);
-    float3 light = 0;
+    float3 light = 0, behind = picture[id.xy].rgb;
     for (uint n = 0; n < min(frame.more.y, MOST_RECTANGLES); ++n) {
         const float4 r = frame.rectangles[n];
-        if (all(share > r.xy) && all(share < r.zw)) light += flames_at(frame.shown[n].xy, at);
+        if (all(share > r.xy) && all(share < r.zw)) {
+            const float4 flames = flames_at(frame.shown[n].xy, at);
+            behind = behind * (1 - flames.a) + flames.rgb;
+        }
     }
     for (uint n = 0; n < frame.options.w * frame.more.z; ++n) {
         const SparkLine l = spark_line(n);
@@ -267,5 +332,5 @@ void cs_particles(uint3 id : SV_DispatchThreadID)
         const float far = dot(off, along), beside = abs(dot(off, float2(-along.y, along.x)));
         if (beside < margin_of(l) && far > -margin_of(l) && far < length(line) + margin_of(l)) light += spark_at(l, at);
     }
-    picture[id.xy] += float4(light, 0);
+    picture[id.xy] = float4(behind + light, picture[id.xy].a);
 }

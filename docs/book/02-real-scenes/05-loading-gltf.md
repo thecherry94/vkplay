@@ -95,7 +95,8 @@ geometry. The pictures are independent, so up to sixteen threads share
 them, and the geometry is read meanwhile. That took Sponza from about
 0.25 to 0.17 seconds. It cannot get much faster this way: the slowest
 single picture sets the limit. A picture used both as a colour and as
-data is unpacked once and copied.
+data is unpacked once and copied. Once the finished textures are kept on disk, the order turns around, and nearly all of the time goes
+into tangents. How they came to share the cores, too, is told in [Opening quickly](../07-large-worlds/02-opening-quickly.md).
 
 ## In our code
 

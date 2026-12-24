@@ -39,6 +39,8 @@ constexpr uint64_t kMostInTheWorld = 1u << 20;
 
 constexpr uint64_t kMaxCompactTriangles = 1u << 23;    // 768 MiB
 
+// Whether CompactTriangles::placed will be set, without making them.
+bool compact_will_be_placed(const ModelData& data, ShareTriangles share = ShareTriangles::IfMany);
 // Logs the reason and returns false if there are too many.
 bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share = ShareTriangles::IfMany);
 

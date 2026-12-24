@@ -48,6 +48,8 @@ void ui_destroy(Gpu& gpu, Ui& ui);
 void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt);
 void ui_begin_panel(Ui& ui, const UiStats& stats);
 void ui_end_panel();
+// Instead of the panel, in the middle of an otherwise empty window: what is being waited for.
+void ui_page(const Ui& ui, const std::string& title, const std::string& doing);
 void ui_render(Ui& ui, VkCommandBuffer cmd, VkImageView target, VkExtent2D extent);
 // Instead of ui_render, when a frame that was begun will not be drawn: the
 // frame was abandoned, or the panel is hidden and the frame only existed to

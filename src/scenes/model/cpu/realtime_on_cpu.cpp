@@ -115,6 +115,7 @@ struct Settings {
     bool burns = false;
     ParticleLines particles;
     ParticleSettings fire;
+    bool fire_coarse = false;   // see CpuParticles
     float rain = 0, wet = 0;
     uint32_t rings = 0;         // 1: over the finished picture, 2: a matter of the surfaces, as in the reference
     bool streaks = true, splashes = true, drips = true, pane_drops = true;
@@ -194,7 +195,7 @@ public:
                            .now = {.frame = drawn_, .view = view_, .output = extent_, .reset = since_cut == 0, .panes = panes_}}, hdr, s.shadows);
         }
         const glm::mat4 view_proj = camera_projection(pose.fov_y, static_cast<float>(extent_.width) / static_cast<float>(extent_.height)) * camera_view(pose);
-        if (s.burns) particles_.draw(s.particles, s.fire, gbuffer_, hdr, s.paths.mirrors ? &mirror_place : nullptr, scene_, view_, view_proj, clock);
+        if (s.burns) particles_.draw(s.particles, s.fire, gbuffer_, hdr, s.paths.mirrors ? &mirror_place : nullptr, scene_, view_, view_proj, clock, s.fire_coarse);
         if (after) ring_tiles = cpu_rings_draw(gbuffer_, hdr, mirror_place, view_, view_, rain_.data(s.rain, clock, s.paths.mistake));
         RainData falls = rain_.data(s.rain, clock, s.paths.mistake);
         if (s.pane_drops) {
@@ -347,7 +348,7 @@ private:
         if (scene_.rain.wet > 0) s.features |= kWetInShader;
         if (s.moving_shadows && travels()) s.features |= kMovingShadows;
         frame_ = {
-            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, 0}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
+            .paths = {.view = view_, .light = light_, .options = {s.bounces, s.seed, s.mistake, s.more_for_metal}, .limits = {s.most_light, static_cast<float>(s.features), static_cast<float>(s.mirror_blur), s.mirrors ? 1.0f : 0.0f},
                       .vertices = scene_.vertices, .indices = scene_.indices, .instances = scene_.instances, .materials = scene_.materials,
                       .environment = scene_.environment, .triangles = scene_.triangles, .first_triangles = scene_.first_triangles,
                       .lights = scene_.lights, .rain = scene_.rain},
@@ -576,13 +577,13 @@ int main(int argc, char** argv)
     const MovingShadowSettings m;
     const FogSettings no_fog;
     const auto as_float = [](uint32_t x) { return static_cast<float>(x); };
-    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
+    set.insert({{"rt_bounces", as_float(p.bounces)}, {"rt_metal_bounces", as_float(p.more_for_metal)}, {"rt_sky_ray", p.sky_ray ? 1.0f : 0.0f}, {"rt_later_sky", p.later_sky_rays ? 1.0f : 0.0f},
                 {"rt_clamp", p.most_light}, {"rt_mirrors", p.mirrors ? 1.0f : 0.0f}, {"rt_mirror_blur", as_float(p.mirror_blur)},
                 {"lights", 1.0f}, {"light_regions", 1.0f}, {"rt_light_candidates", as_float(p.light_candidates)}, {"rt_later_candidates", as_float(p.later_candidates)},
                 {"denoise_steps", as_float(d.stages)}, {"denoise_frames", as_float(d.most_frames)}, {"denoise_passes", as_float(d.passes)},
                 {"denoise_difference", d.difference}, {"denoise_old_light", d.old_light},
                 {"moving_shadows", p.moving_shadows ? 1.0f : 0.0f}, {"moving_frames", as_float(m.most_frames)}, {"moving_passes", as_float(m.passes)}, {"moving_softness", m.softness},
-                {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
+                {"steam", 0.0f}, {"particles", 0.0f}, {"flames", 1.0f}, {"sparks", 1.0f}, {"glow", -1.0f}, {"fire_coarse", 0.0f}, {"wind", 0.0f}, {"rain", 0.0f}, {"rings", 1.0f}, {"streaks", 1.0f}, {"splashes", 1.0f}, {"drips", 1.0f}, {"pane_drops", 1.0f}, {"wet", -1.0f}, {"fog", no_fog.density}, {"fog_height", no_fog.height}, {"fog_forward", no_fog.forward},
                 {"fog_frames", as_float(no_fog.frames)}, {"fog_passes", as_float(no_fog.passes)}, {"fog_lamps", as_float(no_fog.lamps)}});
     FastChoice fast;
     CameraPose start;
@@ -663,7 +664,7 @@ int main(int argc, char** argv)
                                         std::tan(glm::radians(set["sun_size"]) * 0.5f)},
                              .sun_light = glm::vec4(night ? moon_light(set["moon"]) : glm::vec3(1.0f, 0.96f, 0.90f) * set["sun_strength"], set["sky"])};
     const Settings settings = {
-        .paths = {.bounces = count("rt_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
+        .paths = {.bounces = count("rt_bounces"), .more_for_metal = count("rt_metal_bounces"), .sky_ray = set["rt_sky_ray"] != 0, .mirrors = set["rt_mirrors"] != 0 && set["rt_sum"] == 0, .mirror_blur = count("rt_mirror_blur"),
                   .later_sky_rays = set["rt_later_sky"] != 0, .light_candidates = set["lights"] != 0 ? count("rt_light_candidates") : 0,
                   .later_candidates = set["lights"] != 0 ? count("rt_later_candidates") : 0, .moving_shadows = set["moving_shadows"] != 0 && set["rt_sum"] == 0 && (set["view"] == 0 || set["view"] == 18), .most_light = set["rt_clamp"], .seed = count("seed"), .mistake = count("break"),
                   .features = fast_possible(fast_features(fast, set["rt_sum"] == 0, kFastRealtime), true, false,
@@ -678,6 +679,7 @@ int main(int argc, char** argv)
         .burns = burns,
         .particles = particles,
         .fire = {.flames = set["flames"] != 0, .sparks = set["sparks"] != 0, .wind = set["wind"] != 0, .mistake = count("break")},
+        .fire_coarse = set["fire_coarse"] != 0,
         .rain = set["rain"],
         .wet = set["wet"] >= 0 ? set["wet"] : set["rain"] > 0 ? 1.0f : 0.0f,
         .rings = count("rings"),

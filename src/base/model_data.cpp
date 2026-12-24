@@ -28,9 +28,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <numeric>
 #include <set>
 #include <string>
 #include <string_view>
@@ -223,6 +226,8 @@ struct Loader {
     std::vector<const cgltf_image*> texture_images;   // of each texture
     std::atomic<size_t> next_picture = 0;             // or next texture, when baking
     std::atomic<size_t> baked_new = 0;
+    std::atomic<uint64_t> uncompressed_bytes = 0;
+    std::mutex uncompressed_mutex;                    // guards out.uncompressed
     std::atomic<bool> pictures_ok = true;
     std::vector<std::jthread> threads;   // last, so that they end before what they use
 
@@ -230,7 +235,22 @@ struct Loader {
     std::vector<bool> skinned_mesh;      // per mesh of the file: some node gives it a skin
     std::vector<SkinWeights> weights;    // per vertex in out.vertices, if there are skins at all
     std::map<std::pair<uint32_t, std::array<float, 4>>, uint32_t> tinted;   // copies of materials with a vertex colour
-    uint64_t tangent_budget = kTangentBudget;
+
+    // A primitive on its way from the file into `out`: read one after the other, completed side by side.
+    struct Part {
+        std::vector<ModelVertex> vertices;
+        std::vector<uint32_t> indices;
+        std::vector<SkinWeights> skin;          // of each vertex in the file, if there is a skin,
+        std::vector<uint32_t> of_file;          // and which of those each corner had
+        uint32_t material = 0;
+        std::string mesh_name;
+        bool has_normals = false, has_tangents = false;
+        uint64_t budget = 0;                    // for exact tangents
+        bool averaged = false;                  // they were too expensive
+        uint32_t zero_area = 0;
+    };
+    std::vector<Part> parts;
+    size_t part_vertices = 0, part_indices = 0;
 
     int texture(const cgltf_texture_view& view, bool srgb, TextureUse use);
     void texture_roles();
@@ -247,6 +267,10 @@ struct Loader {
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing = "a vertex attribute");
     bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
     bool primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned);
+    bool wants_exact_tangents(const Part& part) const { return !(part.has_tangents && part.has_normals) && out.materials[part.material].tex_normal >= 0; }
+    void complete(Part& part) const;
+    bool append(Part& part);
+    bool complete_all();
     bool weights_of(const cgltf_primitive& source, const char* mesh_name, std::vector<SkinWeights>& of);
     bool skins(const std::vector<uint32_t>& moving_of);
     bool animations(std::vector<uint32_t>& pose_of);
@@ -594,9 +618,20 @@ bool Loader::bake(size_t number, uint32_t cores)
     }
     texture.width = picture.width;
     texture.height = picture.height;
-    texture.baked = texture_bake(picture.pixels(), texture.srgb, role, normals.pixels(), settings.compress, cores);
-    if (!key.empty()) texture_cache_store(settings.cache, key, texture.baked);
     ++baked_new;
+    const TextureFormat format = texture_format(role, picture.width, picture.height, settings.compress);
+    if (settings.impatient && !key.empty() && format != TextureFormat::Rgba8) {
+        texture.baked = texture_bake(picture.pixels(), texture.srgb, role, normals.pixels(), false, cores);
+        if ((uncompressed_bytes += texture.baked.bytes.size()) <= kMostUncompressed) {
+            const std::lock_guard lock(uncompressed_mutex);
+            out.uncompressed.push_back({static_cast<uint32_t>(number), format, std::move(key)});
+            return true;
+        }
+        texture.baked = texture_compress(texture.baked, format, cores);
+    } else {
+        texture.baked = texture_bake(picture.pixels(), texture.srgb, role, normals.pixels(), settings.compress, cores);
+    }
+    if (!key.empty()) texture_cache_store(settings.cache, key, texture.baked);
     return true;
 }
 // book-end: bake
@@ -682,6 +717,23 @@ uint32_t count_zero_area(const std::vector<ModelVertex>& vertices, const std::ve
         if (glm::dot(normal, normal) <= 1e-12 * longest * longest) ++count;
     }
     return count;
+}
+
+// Without normals glTF asks for flat shading: every triangle gets its own three
+// vertices with the triangle's own normal.
+void flatten(std::vector<ModelVertex>& vertices, std::vector<uint32_t>& indices)
+{
+    std::vector<ModelVertex> flat(indices.size());
+    for (size_t i = 0; i < indices.size(); i += 3) {
+        for (size_t k = 0; k < 3; ++k) flat[i + k] = vertices[indices[i + k]];
+        const glm::vec3 n = glm::cross(flat[i + 1].position - flat[i].position, flat[i + 2].position - flat[i].position);
+        const float length = glm::length(n);
+        for (size_t k = 0; k < 3; ++k) {
+            flat[i + k].normal = length > 0.0f ? n / length : glm::vec3(0, 0, 1);
+            indices[i + k] = static_cast<uint32_t>(i + k);
+        }
+    }
+    vertices = std::move(flat);
 }
 
 // All values of one attribute, whatever they are stored as. Null, or why they
@@ -846,24 +898,32 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name, boo
 
     std::vector<SkinWeights> skin(skinned ? vertex_count : 0);
     if (skinned && !weights_of(source, mesh_name, skin)) return false;
-    const std::vector<uint32_t> of_file = skinned ? indices : std::vector<uint32_t>();      // each corner's vertex in the file
-
-    if (!normals) {
-        // glTF asks for flat shading: every triangle gets its own three
-        // vertices with the triangle's own normal.
-        std::vector<ModelVertex> flat(indices.size());
-        for (size_t i = 0; i < indices.size(); i += 3) {
-            for (size_t k = 0; k < 3; ++k) flat[i + k] = vertices[indices[i + k]];
-            const glm::vec3 n = glm::cross(flat[i + 1].position - flat[i].position, flat[i + 2].position - flat[i].position);
-            const float length = glm::length(n);
-            for (size_t k = 0; k < 3; ++k) {
-                flat[i + k].normal = length > 0.0f ? n / length : glm::vec3(0, 0, 1);
-                indices[i + k] = static_cast<uint32_t>(i + k);
-            }
-        }
-        vertices = std::move(flat);
+    // Several primitives may share their vertices, so a small file could ask for any amount.
+    part_vertices += normals ? vertex_count : indices.size();
+    part_indices += indices.size();
+    if (part_vertices > kMaxVertices || part_indices > kMaxVertices * 3) {
+        log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
+        return false;
     }
-    if (tangents && normals) {
+    parts.push_back({
+        .vertices = std::move(vertices),
+        .indices = indices,
+        .skin = std::move(skin),
+        .of_file = skinned ? std::move(indices) : std::vector<uint32_t>(),
+        .material = material,
+        .mesh_name = mesh_name,
+        .has_normals = normals != nullptr,
+        .has_tangents = tangents != nullptr,
+    });
+    return true;
+}
+
+// What a file has left out. Needs nothing but the part itself, so many can be completed at the same time.
+void Loader::complete(Part& part) const
+{
+    std::vector<ModelVertex>& vertices = part.vertices;
+    std::vector<uint32_t>& indices = part.indices;
+    if (part.has_tangents && part.has_normals) {
         // Files are not always careful; a zero tangent would give NaN.
         for (ModelVertex& v : vertices) {
             v.tangent = glm::vec4(usable_tangent(v.normal, glm::vec3(v.tangent)), v.tangent.w < 0.0f ? -1.0f : 1.0f);
@@ -872,44 +932,76 @@ bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name, boo
         // Only a normal map makes the exact tangents worth their time and
         // the vertices they may add.
         TangentResult result = TangentResult::NoTextureCoordinates;
-        if (out.materials[material].tex_normal >= 0) result = tangents_mikktspace(vertices, indices, tangent_budget);
-        if (result == TangentResult::TooExpensive) {
-            warnings.add("too many triangles meet in one place for exact tangents; averaged ones are used", mesh_name);
-        }
+        if (wants_exact_tangents(part)) result = tangents_mikktspace(vertices, indices, part.budget);
+        part.averaged = result == TangentResult::TooExpensive;
         if (result != TangentResult::Done) tangents_average(vertices, indices);
     }
-    out.zero_area_triangles += count_zero_area(vertices, indices);
+    part.zero_area = count_zero_area(vertices, indices);
     // Vertices may have been split since. Corner by corner it is known where
     // each comes from; one that no triangle uses may hang anywhere.
-    if (skinned) {
+    if (!part.skin.empty()) {
         std::vector<SkinWeights> split(vertices.size());
         for (SkinWeights& w : split) w.weights[0] = 65535;
-        for (size_t i = 0; i < indices.size(); ++i) split[indices[i]] = skin[of_file[i]];
-        weights.resize(out.vertices.size());
-        weights.insert(weights.end(), split.begin(), split.end());
+        for (size_t i = 0; i < indices.size(); ++i) split[indices[i]] = part.skin[part.of_file[i]];
+        part.skin = std::move(split);
     }
+}
 
-    if (out.vertices.size() + vertices.size() > kMaxVertices || out.indices.size() + indices.size() > kMaxVertices * 3) {
+bool Loader::append(Part& part)
+{
+    if (part.averaged) warnings.add("too many triangles meet in one place for exact tangents; averaged ones are used", part.mesh_name.c_str());
+    out.zero_area_triangles += part.zero_area;
+    if (!part.skin.empty()) {
+        weights.resize(out.vertices.size());
+        weights.insert(weights.end(), part.skin.begin(), part.skin.end());
+    }
+    if (out.vertices.size() + part.vertices.size() > kMaxVertices || out.indices.size() + part.indices.size() > kMaxVertices * 3) {
         log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
         return false;
     }
     Primitive p = {
         .first_index = static_cast<uint32_t>(out.indices.size()),
-        .index_count = static_cast<uint32_t>(indices.size()),
+        .index_count = static_cast<uint32_t>(part.indices.size()),
         .first_vertex = static_cast<uint32_t>(out.vertices.size()),
-        .vertex_count = static_cast<uint32_t>(vertices.size()),
-        .material = material,
+        .vertex_count = static_cast<uint32_t>(part.vertices.size()),
+        .material = part.material,
     };
-    if (!vertices.empty()) p.min = p.max = vertices[0].position;
-    for (const ModelVertex& v : vertices) {
+    if (!part.vertices.empty()) p.min = p.max = part.vertices[0].position;
+    for (const ModelVertex& v : part.vertices) {
         p.min = glm::min(p.min, v.position);
         p.max = glm::max(p.max, v.position);
     }
     out.primitives.push_back(p);
-    out.vertices.insert(out.vertices.end(), vertices.begin(), vertices.end());
-    out.indices.insert(out.indices.end(), indices.begin(), indices.end());
+    out.vertices.insert(out.vertices.end(), part.vertices.begin(), part.vertices.end());
+    out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
+    part = {};
     return true;
 }
+
+// book-begin: complete-all
+// Nearly all the time that geometry takes goes into tangents. The largest parts first, or
+// one core would still be busy with the last of them when all others are done.
+bool Loader::complete_all()
+{
+    std::vector<uint32_t> order(parts.size());
+    std::iota(order.begin(), order.end(), 0u);
+    std::ranges::stable_sort(order, std::greater<>(), [&](uint32_t i) { return parts[i].indices.size(); });
+    const uint32_t count = static_cast<uint32_t>(parts.size());
+    // There is one budget for the whole file. Who gets some of it must not depend on who comes first.
+    share_work(count, work_threads(), [&](uint32_t i) {
+        Part& part = parts[order[i]];
+        if (!part.has_normals) flatten(part.vertices, part.indices);
+        if (wants_exact_tangents(part)) part.budget = tangents_steps(part.vertices, part.indices);
+    });
+    uint64_t left = kTangentBudget;
+    for (Part& part : parts) {
+        if (part.budget > left) part.budget = 0;
+        left -= part.budget;
+    }
+    share_work(count, work_threads(), [&](uint32_t i) { complete(parts[order[i]]); });
+    return std::ranges::all_of(parts, [&](Part& part) { return append(part); });
+}
+// book-end: complete-all
 
 // Reads all keys. pose_of: which of the poses each node of the file has, kNoNode
 // for most. A model can be shown without its movement, so channels with damaged
@@ -1319,17 +1411,17 @@ bool Loader::scene()
     std::vector<MeshRange> panes;
     for (size_t i = 0; i < data->meshes_count; ++i) {
         const cgltf_mesh& mesh = data->meshes[i];
-        const uint32_t first = static_cast<uint32_t>(out.primitives.size());
+        const uint32_t first = static_cast<uint32_t>(parts.size());
         const std::string mesh_name = printable(mesh.name);
         // Panes come last, as a mesh of their own.
         const auto is_pane = [&](const cgltf_primitive& p) { return p.material && out.materials[cgltf_material_index(data, p.material)].pane > 0.0f; };
-        std::vector<const cgltf_primitive*> parts(mesh.primitives_count);
-        for (size_t k = 0; k < parts.size(); ++k) parts[k] = &mesh.primitives[k];
-        const auto first_pane = std::stable_partition(parts.begin(), parts.end(), [&](const cgltf_primitive* p) { return !is_pane(*p); });
+        std::vector<const cgltf_primitive*> sources(mesh.primitives_count);
+        for (size_t k = 0; k < sources.size(); ++k) sources[k] = &mesh.primitives[k];
+        const auto first_pane = std::stable_partition(sources.begin(), sources.end(), [&](const cgltf_primitive* p) { return !is_pane(*p); });
         size_t solid = SIZE_MAX;             // so many primitives came before the panes
-        for (size_t k = 0; k < parts.size(); ++k) {
-            const cgltf_primitive& source = *parts[k];
-            if (parts.begin() + static_cast<ptrdiff_t>(k) == first_pane) solid = out.primitives.size() - first;
+        for (size_t k = 0; k < sources.size(); ++k) {
+            const cgltf_primitive& source = *sources[k];
+            if (sources.begin() + static_cast<ptrdiff_t>(k) == first_pane) solid = parts.size() - first;
             if (source.type != cgltf_primitive_type_triangles || !find_attribute(source, cgltf_attribute_type_position)) {
                 warnings.add("a part of a mesh is not made of triangles and is skipped", mesh_name.c_str());
                 continue;
@@ -1337,10 +1429,11 @@ bool Loader::scene()
             if ((source.indices ? source.indices : find_attribute(source, cgltf_attribute_type_position))->count < 3) continue;
             if (!primitive(source, mesh_name.c_str(), skinned_mesh[i])) return false;
         }
-        const uint32_t all = static_cast<uint32_t>(out.primitives.size()) - first, before = static_cast<uint32_t>(std::min<size_t>(solid, all));
+        const uint32_t all = static_cast<uint32_t>(parts.size()) - first, before = static_cast<uint32_t>(std::min<size_t>(solid, all));
         out.meshes.push_back({first, before});
         panes.push_back({first + before, all - before});
     }
+    if (!complete_all()) return false;
     // Behind the meshes of the file, whose numbers stay as they are.
     std::vector<uint32_t> panes_of(panes.size(), UINT32_MAX);
     for (size_t i = 0; i < panes.size(); ++i) {
@@ -1520,8 +1613,8 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
     if (pictures.bake) {
         size_t total = 0;
         for (const TextureData& t : out.textures) total += t.baked.bytes.size();
-        log_info("textures for the GPU: {:.1f} MiB, {} of {} made anew", static_cast<double>(total) / (1024.0 * 1024.0),
-                 loader.baked_new.load(), out.textures.size());
+        log_info("textures for the GPU: {:.1f} MiB, {} of {} made anew, {} of them not compressed yet", static_cast<double>(total) / (1024.0 * 1024.0),
+                 loader.baked_new.load(), out.textures.size(), out.uncompressed.size());
     }
     return true;
 }

@@ -24,3 +24,11 @@ void cs_flames(uint3 id : SV_DispatchThreadID)
     probe.light[id.x] = float4(flames_along(*probe.bed, l.from.xyz, l.way.xyz, l.from.w, l.ends, float4(0.25), probe.seconds, probe.strength, probe.mistake),
                                flame_burns(*probe.bed, l.from.xz - probe.bed->middle.xz, probe.seconds));
 }
+
+// What the picture shows of light: `from` holds it, and in w the exposure.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void cs_shown(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x < probe.count) probe.light[id.x] = flame_shown(probe.lines[id.x].from.xyz, probe.lines[id.x].from.w, probe.mistake);
+}

@@ -9,6 +9,8 @@ same round are compared: a card that gets warm gets slower, by up to 4 % within 
 second round goes backwards; an even number of rounds is best. Printed is the median over
 all rounds, and for the whole frame how far the rounds lie apart. "all but upscale" leaves out
 NVIDIA's network, which no version changes, and which is half of all the noise.
+A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
+in every pass (book, 7.2): compare builds that open equally fast.
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
 """
 import argparse

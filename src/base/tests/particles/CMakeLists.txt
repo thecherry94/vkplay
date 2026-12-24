@@ -16,7 +16,7 @@ add_custom_command(OUTPUT ${copies}
 add_executable(test_particles ../test_particles.cpp)
 target_link_libraries(test_particles PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_particles ${dir}/particles.slang cs_sparks)
-vkplay_shader_on_cpu(test_particles ${dir}/flames_probe.slang cs_flames)
+vkplay_shader_on_cpu(test_particles ${dir}/flames_probe.slang cs_flames cs_shown)
 set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/particles_on_cpu.cpp ${CMAKE_CURRENT_BINARY_DIR}/flames_probe_on_cpu.cpp PROPERTIES
     COMPILE_DEFINITIONS "RaytracingAccelerationStructure=void*")
 add_test(NAME particles_on_cpu COMMAND test_particles)

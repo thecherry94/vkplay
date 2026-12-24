@@ -13,7 +13,7 @@ public struct FlameBed {
 };
 
 // Deliberate mistakes (--set break=N).
-static const uint kFireStands = 423, kFireThroughWalls = 424;
+static const uint kFireStands = 423, kFireThroughWalls = 424, kFireNotFilmed = 433;
 
 public static const uint STEPS = 24;       // along a line of sight
 static const float RISES = 1.5;         // metres per second
@@ -88,6 +88,26 @@ float2 through_cylinder(float3 from, float3 way, float radius, float low, float 
 // How far a bed of flames can reach from its middle, to the side and up.
 public float flames_reach(FlameBed bed) { return bed.middle.w + bed.shape.x + max(bed.shape.z, 0) + 1.42 * PUSHED; }
 public static const float FLAMES_HIGH = 1.9;    // times shape.y: 1.3 where it burns best, and the strongest fire is 1.43 times as high as an average one
+
+// book-begin: flames-shown
+// What the picture shows of light that a flame sends out. rgb: added to the picture, a: how much of what is behind is hidden.
+// Each colour comes close to a brightness of its own and no further, as each layer of a film does: so what is red when dim is
+// yellow when bright. Our tone mapper bleaches a bright colour evenly, and that would be pink. And what glows with soot is not
+// clear: the more light a flame sends out, the less one sees through it. exposure: what the picture will be multiplied by.
+static const float3 BRIGHTEST = float3(1.9, 1.42, 0.13);
+public float4 flame_shown(float3 light, float exposure, uint mistake)
+{
+    if (mistake == kFireNotFilmed) return float4(light, 0);
+    return float4(BRIGHTEST * (1 - exp(-light * exposure / BRIGHTEST)) / exposure, 1 - exp(-1.1 * light.r));
+}
+// book-end: flames-shown
+
+// Whether a line of sight comes to a place where flames can be, before it ends.
+public bool flames_ahead(FlameBed bed, float3 from, float3 way, float ends)
+{
+    const float2 part = through_cylinder(from - bed.middle.xyz, way, flames_reach(bed), 0, FLAMES_HIGH * bed.shape.y);
+    return max(part.x, 0) < min(part.y, ends);
+}
 
 // book-begin: flames-along
 // What a line of sight collects. ends: how far one sees along it, for four places around the pixel, and

@@ -76,3 +76,28 @@ vkplay_run_test(fire_gpu_late CODE 0 ARGS ${fire_scene} --frames 73 --set partic
 add_test(NAME fire_gpu_late_as_ran COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/fire_gpu_late.png ${TEST_OUT}/fire_gpu_ran.png)
 set_tests_properties(fire_gpu_never fire_gpu_was_on fire_gpu_ran fire_gpu_held fire_gpu_late PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_moments)
 set_tests_properties(fire_gpu_leaves_no_trace fire_gpu_ran_as_held fire_gpu_late_as_ran PROPERTIES FIXTURES_REQUIRED fire_gpu_moments)
+
+# A high fire behind the red sphere, whose edge cuts through the flames. What stands before them is known for one pixel in
+# four only, as at quality=3 (coarse), and they must end at the same places all the same: where those pixels disagree, rays
+# are asked. 432: nobody asks.
+set(fire_behind ${CMAKE_CURRENT_BINARY_DIR}/fire_behind)
+foreach(file path_scene.gltf path_scene.bin)
+    configure_file(${CMAKE_SOURCE_DIR}/assets/models/${file} ${fire_behind}/${file} COPYONLY)
+endforeach()
+file(GENERATE OUTPUT ${fire_behind}/particles.txt CONTENT "flames 0.8 0.05 -2.3  0.55 0.15 0.9 0\n")
+foreach(way fine coarse break_432)
+    set(settings ${fire_view} ${fire_light_room})
+    if(NOT way STREQUAL "fine")
+        list(APPEND settings --set fire_coarse=1)
+    endif()
+    if(way STREQUAL "break_432")
+        list(APPEND settings --set break=432)
+    endif()
+    add_test(NAME fire_cpu_behind_${way} COMMAND realtime_on_cpu ${fire_behind}/path_scene.gltf 0.8,0.8,0.2,0,-8 ${settings} --out ${TEST_OUT}/fire_cpu_behind_${way}.pfm)
+    set_tests_properties(fire_cpu_behind_${way} PROPERTIES PROCESSORS 8 TIMEOUT 400 FIXTURES_SETUP fire_cpu_behind)
+    if(NOT way STREQUAL "fine")
+        add_test(NAME fire_cpu_edges_${way} COMMAND compare_light ${TEST_OUT}/fire_cpu_behind_${way}.pfm ${TEST_OUT}/fire_cpu_behind_fine.pfm --at-most 1.3 --mean-within 0.01)
+        set_tests_properties(fire_cpu_edges_${way} PROPERTIES FIXTURES_REQUIRED fire_cpu_behind)
+    endif()
+endforeach()
+set_tests_properties(fire_cpu_edges_break_432 PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")

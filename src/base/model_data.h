@@ -86,6 +86,13 @@ struct NodeData {
     bool travels = false;                    // it can move and leaves its place, instead of only swaying or turning there
 };
 
+// A texture that is still to be compressed for the cache.
+struct UncompressedTexture {
+    uint32_t number = 0;                   // in ModelData::textures
+    TextureFormat format = TextureFormat::Bc7;
+    std::string key;                       // its name in the cache
+};
+
 struct ModelData {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
@@ -105,6 +112,7 @@ struct ModelData {
     std::vector<ModelVertex> rest;         // undeformed, for `skinned`
     std::vector<SkinWeights> weights;      // of each of these
     uint32_t zero_area_triangles = 0;      // kept, but useless; in the meshes, not counted per placement
+    std::vector<UncompressedTexture> uncompressed;      // see PictureSettings::impatient
 };
 
 // What becomes of the pictures.
@@ -112,7 +120,11 @@ struct PictureSettings {
     bool bake = false;               // false: TextureData::rgba, as in the file; true: TextureData::baked
     bool compress = true;            // baked: block-compressed, otherwise 8-bit RGBA
     std::filesystem::path cache;     // folder that keeps baked textures; empty: none is kept
+    // Somebody is waiting: what is not in the cache yet comes uncompressed, up to kMostUncompressed, and
+    // ModelData::uncompressed says what is left to be done (texture_finisher.h).
+    bool impatient = false;
 };
+constexpr uint64_t kMostUncompressed = uint64_t{1} << 30;      // bytes; it lies in the card's memory until the program ends
 
 // Reads a .gltf or .glb file with everything it refers to. Triangles only.
 // What a file leaves out is computed: normals, and tangents (MikkTSpace if

@@ -92,6 +92,7 @@ endforeach()
 
 # ---- Many of them beside each other --------------------------------------------
 include(copies_tests.cmake)
+include(opening_tests.cmake)
 
 # ---- Shadows ----------------------------------------------------------------
 add_executable(check_shadows check_shadows.cpp)

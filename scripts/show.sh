@@ -8,9 +8,10 @@ cd "$(dirname "$0")/.."
 scene=lane
 case "${1:-}" in lane | dry | flight | still | court) scene=$1; shift ;; esac
 
-# One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
+# One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
+# blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
 # DLSS the program takes our own denoiser and says so.
-options=(--set renderer=2 --set upscaler=3 --set quality=1 --size 1920x1080)
+options=(--set renderer=2 --set upscaler=3 --set quality=3 --size 1920x1080)
 if [ "$scene" = court ]; then
     options+=(--model assets/models/showcase/showcase_leaves.gltf --camera 4.2,1.65,3.75,50,-3
         --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5

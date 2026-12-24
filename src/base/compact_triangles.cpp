@@ -1,6 +1,7 @@
 #include "base/compact_triangles.h"
 
 #include "base/log.h"
+#include "base/share_work.h"
 
 #include <algorithm>
 #include <bit>
@@ -64,18 +65,35 @@ uint32_t pack_texture_sizes(const ModelData& data, const MaterialData& m)
 }
 
 // book-begin: compact
+namespace {
+
+// Which objects have triangles of their own that lie in the world.
+struct Sharing {
+    size_t still;                           // so many objects never move
+    ShareTriangles share;
+    std::vector<uint32_t> placed;           // how often each primitive stands somewhere
+
+    Sharing(const ModelData& data, ShareTriangles wanted)
+        : still(data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
+    {
+        uint64_t in_all = 0;                // if each had its own
+        for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
+        if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
+        for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
+    }
+    bool in_the_world(const ModelData& data, size_t n) const
+    {
+        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
+    }
+};
+
+}   // namespace
+
 bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriangles share)
 {
     out = {};
-    const size_t still = data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size());
-    std::vector<uint32_t> placed(data.primitives.size());                // how often each stands somewhere
-    uint64_t in_all = 0;                                                 // if each had its own
-    for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
-    if (share == ShareTriangles::IfMany) share = in_all > kMostInTheWorld ? ShareTriangles::Repeated : ShareTriangles::Never;
-    for (size_t n = 0; n < still; ++n) ++placed[data.instances[n].primitive];
-    const auto in_the_world = [&](size_t n) {
-        return n < still && (share == ShareTriangles::Never || (share == ShareTriangles::Repeated && placed[data.instances[n].primitive] == 1));
-    };
+    const Sharing sharing(data, share);
+    const auto in_the_world = [&](size_t n) { return sharing.in_the_world(data, n); };
     // Where the triangles of each begin, and whether they are to be written: those that
     // are kept once are written for the first object that has them.
     constexpr uint64_t kNowhere = UINT64_MAX;
@@ -98,9 +116,10 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
         out = {};
         return false;
     }
-    out.triangles.reserve(static_cast<size_t>(count));
-    for (size_t n = 0; n < data.instances.size(); ++n) {
-        if (!writes[n]) continue;
+    out.triangles.resize(static_cast<size_t>(count));
+    // Each object knows where its own begin, so the cores can share the work.
+    share_work(static_cast<uint32_t>(data.instances.size()), work_threads(), [&](uint32_t n) {
+        if (!writes[n]) return;
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
         const uint32_t kind = n >= data.instances.size() - data.skinned.size() ? 2u : in_the_world(n) ? 0u : 1u;
@@ -128,7 +147,7 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
             const glm::vec2 a = uv[1] - uv[0], b = uv[2] - uv[0];
             const float area = glm::length(glm::cross(edge1, edge2)), uv_area = std::abs(a.x * b.y - a.y * b.x);
             const float density = area > 0.0f && uv_area > 0.0f ? 0.5f * std::log2(uv_area / area) : kNoDensity;
-            out.triangles.push_back({
+            out.triangles[out.first[n] + i / 3] = {
                 .uv01 = {std::bit_cast<uint32_t>(uv[0].x), std::bit_cast<uint32_t>(uv[0].y), std::bit_cast<uint32_t>(uv[1].x),
                          std::bit_cast<uint32_t>(uv[1].y)},
                 .uv2_density_material = bits({uv[2], std::isfinite(density) ? density : kNoDensity}, p.material),
@@ -136,9 +155,18 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
                 .edge1_n1 = bits(edge1, normals[1]),
                 .edge2_n2 = bits(edge2, normals[2]),
                 .tangents = {tangents[0], tangents[1], tangents[2], kind},
-            });
+            };
         }
-    }
+    });
     return true;
 }
 // book-end: compact
+
+bool compact_will_be_placed(const ModelData& data, ShareTriangles share)
+{
+    const Sharing sharing(data, share);
+    for (size_t n = 0; n < data.instances.size(); ++n) {
+        if (!sharing.in_the_world(data, n)) return true;
+    }
+    return false;
+}

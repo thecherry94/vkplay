@@ -18,6 +18,16 @@ target_link_libraries(make_path_scene PRIVATE vkplay_base)
 add_executable(model_stats model_stats.cpp)
 target_link_libraries(model_stats PRIVATE vkplay_base)
 
+# What opening a scene costs the processor, step by step.
+add_executable(opening_times opening_times.cpp)
+target_link_libraries(opening_times PRIVATE vkplay_base)
+# Many threads work on the same tables: whoever comes first must not matter. And 64 lanes must
+# not take the rain 64 times as long (19 times before 2026-12-24, now 5).
+set(OPENED ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf)
+add_test(NAME opening_is_steady COMMAND opening_times ${OPENED} --copies 9 --repeat 4)
+add_test(NAME opening_grows_slowly COMMAND opening_times ${OPENED} --copies 64 --at-most 10)
+set_tests_properties(opening_is_steady opening_grows_slowly PROPERTIES TIMEOUT 180)
+
 # What scene data weighs on the GPU, and what packing it costs in precision.
 add_executable(data_stats data_stats.cpp)
 target_link_libraries(data_stats PRIVATE vkplay_base bc7enc)
