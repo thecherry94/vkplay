@@ -78,7 +78,8 @@ struct ModelDraw {
     bool masked = false, double_sided = false;
     bool mirrored = false;
     bool pane = false;                 // thin glass: not for the G-buffer, see panes.h
-    bool clear = false;                // a clear body: in the G-buffer stands its front, see clear.h
+    bool clear = false;                // a clear body: in the G-buffer stands its front (shaders/clear_paths.slang)
+    bool pool = false;                 // the water of the pool (water.h); not `clear` as well
     bool hidden = false;               // not to be drawn at the moment
     glm::vec3 min = {}, max = {};      // bounds in the world
 };

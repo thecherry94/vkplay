@@ -19,6 +19,9 @@ public static const uint kStraightOn = 500,         // light is not bent
 // In the G-buffer the light that a surface sends out by itself has 1 in its fourth number. On a clear body,
 // which sends out none, it is this and the number of the material.
 public static const float kClearMark = 2;
+// And a half more if a window pane stands before it.
+public static const float kBehindWindow = 0.5;
+public uint marked_material(float mark) { return uint(mark - kClearMark); }
 
 // book-begin: snell
 // The way on behind a face, by Snell's law: sin(inside) = sin(outside) / n. Along

@@ -157,7 +157,7 @@ struct RealtimePaths {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     std::map<uint32_t, VkPipeline> trace;  // by what is on of FastFeature; created when first asked for, 0 at once
     std::map<uint32_t, VkPipeline> mirrors, find_panes, panes;   // the last two only with kPanesInShader
-    std::map<uint32_t, VkPipeline> clear;                        // only with kClearInShader
+    std::map<uint32_t, VkPipeline> clear, pool;                  // only with kClearInShader; the second for the pool alone
     VkPipeline compose = VK_NULL_HANDLE;
     VkPipeline first_mirrors = VK_NULL_HANDLE, shrink_mirrors = VK_NULL_HANDLE;
     VkSampler between = VK_NULL_HANDLE;
@@ -187,7 +187,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bool travels);
 // Makes that variant now, instead of in the first frame that wants it. These shaders are the largest of all, so
 // whoever knows early what they will be, while others are still being made, saves seconds at the first start.
-void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features);
+void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features, bool pool = false);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
 // bound, not used. frame: counts up; restarts after a cut. The last paths may still be on their

@@ -26,6 +26,29 @@ import sun_ray;
 import water;
 import ways;
 
+// book-begin: pool-alone
+// The pool fills much of a picture, and behind its surface lies its ground: one ray, no further faces. Whoever has
+// that alone to do is a tenth of a millisecond faster (RTX 3080), so the pool's pixels have a program of
+// their own, made of this same source, and bottles and streams another. On the processor one does both.
+static const uint kPoolAlone = 262144;          // pathtracer.h
+bool pool_alone(Frame f)
+{
+    __target_switch
+    {
+    case cpp: return false;
+    default: return has(f, kPoolAlone);
+    }
+}
+bool somebody_elses(Frame f, GSurface g)
+{
+    __target_switch
+    {
+    case cpp: return false;
+    default: return has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) != pool_alone(f);
+    }
+}
+// book-end: pool-alone
+
 // So many faces the eye is followed through; after that it goes straight on. A bottle has
 // four, and a glass behind it as many.
 static const uint EYE_FACES = 8;
@@ -62,12 +85,12 @@ Behind look_into(Frame f, float3 origin, float3 direction, float3 n, float3 geom
     b.origin = origin - geometric_normal * leaving_offset(origin, eye);
     for (uint faces = 0; ; ++faces) {
         bool too_many;
-        b.hit = trace_closest_checked(scene_world, scene, b.origin, b.direction, 0, 1e9, too_many, faces < EYE_FACES ? kSolidThings | kClearThings : kSolidThings);
+        b.hit = trace_closest_checked(scene_world, scene, b.origin, b.direction, 0, 1e9, too_many, faces < EYE_FACES && !pool_alone(f) ? kSolidThings | kClearThings : kSolidThings);
         gave_up += too_many ? 1 : 0;
         if (!b.hit.found) return b;
         b.way += b.hit.t / (b.inside ? index : 1);
         if (b.inside) b.left *= absorbed(b.clearness, b.hit.t, mistake);
-        if (!is_clear(scene, b.hit.instance)) return b;
+        if (pool_alone(f) || !is_clear(scene, b.hit.instance)) return b;
 
         // Another face. What it throws back is not followed, and not missed either: it is taken to be as
         // bright as what it keeps out. Only where all light is thrown back the ray goes that way.
@@ -232,20 +255,24 @@ void trace_clear(uint3 id)
     const float marked = hdr_image[pixel].a;
     if (!(marked >= kClearMark)) return;            // clear.slang
     const GSurface g = load_surface(pixel, f->paths.view);
-    if (!g.exists) return;
+    if (!g.exists || somebody_elses(f, g)) return;
+    // Never done: this program is only made with features. But the validation layers judge by file, not by entry point, whether an
+    // image is written: realtime_paths.slang has a line that marks window panes in this one, so they took cs_paths, which only
+    // reads it, for a writer and this for a reader who does not wait. With a line like this here as well they are content.
+    if (pipeline_features == 0) hdr_image[pixel] = 0;
     const uint mistake = f->paths.options.z;
     const float3 eye = f->paths.view.camera.xyz, ray = normalize(g.position - eye), v = -ray, n = g.surface.n;
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye), to_sun = f->paths.to_sun.xyz;
     const float away = distance(g.position, eye);
     // Behind a window pane the images for mirrors belong to what the pane shows. All light goes into one then.
-    const bool behind_window = behind_pane(f, pixel);
+    const bool behind_window = frac(marked) > 0;
     Random random = mirror_random(f, pixel);
     uint gave_up = 0;
 
     // Foam lies on the water like a sheet with holes: chance decides whether a pixel shows it or what is below.
     const float white = has_pool(f->paths) && on_pool(f->paths.water, g.geometric_normal, g.position) ? foam_at(f->paths.water, g.position.xz) : 0;
     const bool foam = white > 0 && random_next(random) < white;
-    const float index = max(-load_material(f->paths.scene.materials + uint(marked - kClearMark)).emissive_metallic.a, 1);
+    const float index = max(-load_material(f->paths.scene.materials + marked_material(marked)).emissive_metallic.a, 1);
     const float share = foam ? 0 : face_share(dot(n, v), 1 / index, mistake);
 
     // First the thing behind the face, then the one it mirrors. As a program both are one thing, a
@@ -255,14 +282,14 @@ void trace_clear(uint3 id)
     // them, as likely as its light will count, and counts for more in return.
     Thing it = {foam_surface(), g.position, g.geometric_normal, origin, v, false};
     float3 exact = 0, clearness = 1, colour = 0, light = 0, times = 1;
-    float way = 1e-4, further = SKY_DISTANCE, chance = 0;
+    float way = 1e-4, further = SKY_DISTANCE, chance = 0, rough = 0;
     bool found = true, picks_mirrored = false;
     for (uint i = 0; i < 2; ++i) {
         Hit hit = {};
         float3 from = origin, towards = 0, left = share, emission = 0;
         bool in_foam = foam, inside = false;
         if (i == 0 && !foam) {
-            const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, uint(marked - kClearMark), eye, random, gave_up);
+            const Behind b = look_into(f, g.position, ray, n, g.geometric_normal, marked_material(marked), eye, random, gave_up);
             hit = b.hit;
             from = b.origin;
             towards = b.direction;
@@ -300,13 +327,13 @@ void trace_clear(uint3 id)
             if (foam) left = 1;
             next.in_water = inside && has_pool(f->paths) && in_pool(f->paths.water, next.position.xz) && next.position.y < f->paths.water.level.x;
             colour = returns * left;
+            rough = next.surface.roughness;
             times = behind_window ? left : left / max(colour, 1e-3);
             // To a filter it is what others see in a mirror (LightSignals). The roughness is for the guides alone.
             if (!behind_window) {
                 mirror_place[pixel] = float4(next.position - eye, max(way, 1e-4));
                 mirror_normals[pixel] = float4(oct_encode(next.surface.n), oct_encode(next.geometric_normal));
                 mirror_color[pixel] = float4(colour, inside ? 1 : 0);
-                mirror_direct[pixel] = next.surface.roughness;
                 if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(foam ? float3(0) : way_of(hit, f->paths.scene, f->ways), 0);
             }
         } else {
@@ -330,7 +357,7 @@ void trace_clear(uint3 id)
         const float3 glint = brdf(smooth, v, to_sun) * f->paths.sun_light.rgb * (dot(n, to_sun) * share);
         if (any(glint > 0.01)) exact += glint * reaching(f, origin, to_sun, 1e9, gave_up);
     }
-    if (!behind_window) mirror_direct[pixel] = float4(usable(f, exact), found ? mirror_direct[pixel].r : 0);
+    if (!behind_window) mirror_direct[pixel] = float4(usable(f, exact), rough);
 
     if (found || picks_mirrored) {
         if (!picks_mirrored && mistake != kChoiceUnpaid) times /= 1 - chance;

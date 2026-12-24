@@ -220,7 +220,7 @@ void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuf
 void guides_clear(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuffer, const GpuImage& hdr, const LightSignals& signals, const PathScene& scene, VkDeviceAddress view,
                   VkDeviceAddress motion, uint32_t mistake)
 {
-    if (scene.clear_areas.empty()) return;
+    if (scene.clear_areas.empty() && scene.pool_areas.empty()) return;
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     struct Bound {
@@ -251,7 +251,9 @@ void guides_clear(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuf
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.clear);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, guides.layout, 1, gbuffer, hdr, writes);
-    for (const VkRect2D& area : scene.clear_areas) {
+    std::vector<VkRect2D> areas = scene.clear_areas;
+    areas.insert(areas.end(), scene.pool_areas.begin(), scene.pool_areas.end());
+    for (const VkRect2D& area : areas) {
         const ClearPush push = {view, motion, scene.water, scene.water ? 1u : 0u, mistake, {area.offset.x, area.offset.y}, {area.extent.width, area.extent.height}};
         vkCmdPushConstants(cmd, guides.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, (area.extent.width + 7) / 8, (area.extent.height + 7) / 8, 1);

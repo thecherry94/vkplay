@@ -62,28 +62,30 @@ void collect_counters(Gpu& gpu, RealtimePaths& paths, uint32_t slot)
 }
 
 struct TracePipelines {
-    VkPipeline paths, mirrors, find_panes, panes, clear;
+    VkPipeline paths, mirrors, find_panes, panes, clear, pool;
 };
-bool make_variant(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+bool make_variant(Gpu& gpu, RealtimePaths& paths, uint32_t features, bool pool)
 {
     const bool small = (features & kSmallGroups) != 0;
     const auto make = [&](const char* entry, VkPipeline& out) { return compute_pipeline_create(gpu, "realtime_paths.spv", entry, paths.layout, out, features); };
     return make(small ? "cs_paths_small" : "cs_paths", paths.trace[features]) && make(small ? "cs_mirrors_small" : "cs_mirrors", paths.mirrors[features]) &&
            ((features & kPanesInShader) == 0 || (make(small ? "cs_panes_small" : "cs_panes", paths.panes[features]) && make("cs_find_panes", paths.find_panes[features]))) &&
            ((features & kClearInShader) == 0 ||
-            compute_pipeline_create(gpu, "clear_paths.spv", small ? "cs_clear_small" : "cs_clear", paths.layout, paths.clear[features], features));
+            compute_pipeline_create(gpu, "clear_paths.spv", small ? "cs_clear_small" : "cs_clear", paths.layout, paths.clear[features], features)) &&
+           ((features & kClearInShader) == 0 || !pool ||
+            compute_pipeline_create(gpu, "clear_paths.spv", small ? "cs_clear_small" : "cs_clear", paths.layout, paths.pool[features], features | kPoolAlone));
 }
 // The pipelines for these features, or the plain ones if they cannot be had.
-TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features)
+TracePipelines trace_pipelines(Gpu& gpu, RealtimePaths& paths, uint32_t& features, bool pool)
 {
     if (!paths.trace.contains(features)) {
         log_info("real-time paths: shaders for {} are made while a picture waits", fast_text(features));
-        if (!make_variant(gpu, paths, features)) log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
+        if (!make_variant(gpu, paths, features, pool)) log_error("real-time paths: no pipeline for {}, going on without", fast_text(features));
     }
     const bool panes = (features & kPanesInShader) != 0;
     if (!paths.trace[features] || !paths.mirrors[features] || (panes && (!paths.find_panes[features] || !paths.panes[features])) ||
-        ((features & kClearInShader) != 0 && !paths.clear[features])) features = 0;
-    return {paths.trace[features], paths.mirrors[features], paths.find_panes[features], paths.panes[features], paths.clear[features]};
+        ((features & kClearInShader) != 0 && (!paths.clear[features] || (pool && !paths.pool[features])))) features = 0;
+    return {paths.trace[features], paths.mirrors[features], paths.find_panes[features], paths.panes[features], paths.clear[features], paths.pool[features]};
 }
 
 }   // namespace
@@ -222,7 +224,7 @@ void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths)
         buffer_destroy(gpu, paths.counters[i]);
     }
     if (paths.dropped + paths.gave_up > 0) log_info("real-time paths: {} paths dropped, {} rays cut off", paths.dropped, paths.gave_up);
-    for (const auto* pipelines : {&paths.trace, &paths.mirrors, &paths.find_panes, &paths.panes, &paths.clear}) {
+    for (const auto* pipelines : {&paths.trace, &paths.mirrors, &paths.find_panes, &paths.panes, &paths.clear, &paths.pool}) {
         for (const auto& [features, pipeline] : *pipelines) {
             if (pipeline) vkDestroyPipeline(gpu.device, pipeline, nullptr);
         }
@@ -255,9 +257,9 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
     return features;
 }
 
-void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features)
+void realtime_paths_prepare(Gpu& gpu, RealtimePaths& paths, uint32_t features, bool pool)
 {
-    if (!paths.trace.contains(features) && !make_variant(gpu, paths, features)) log_warn("real-time paths: no shaders for {}", fast_text(features));
+    if (!paths.trace.contains(features) && !make_variant(gpu, paths, features, pool)) log_warn("real-time paths: no shaders for {}", fast_text(features));
 }
 
 // book-begin: draw
@@ -275,7 +277,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
-    const TracePipelines trace = trace_pipelines(gpu, paths, features);
+    const TracePipelines trace = trace_pipelines(gpu, paths, features, !scene.pool_areas.empty() || paths.pool.contains(features));
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
     RealtimeFrame data = {
@@ -418,7 +420,10 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     }
     // The same for pixels that show glass or water; the other two leave them alone. (Sent off before them it held them up:
     // 0.4 ms more in the lane, on an RTX 3080.)
-    if ((features & kClearInShader) != 0) within(scene.clear_areas, trace.clear, group_rows);
+    if ((features & kClearInShader) != 0) {
+        within(scene.clear_areas, trace.clear, group_rows);         // few pixels; while the last of them are at work, the pool's begin
+        if (trace.pool) within(scene.pool_areas, trace.pool, group_rows);
+    }
 }
 // book-end: draw
 

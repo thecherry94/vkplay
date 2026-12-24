@@ -323,7 +323,7 @@ private:
     MaterialData water_material_;
     Water water_;
     VkDeviceAddress water_now_ = 0;           // WaterData of this frame
-    std::vector<VkRect2D> clear_areas_;       // where on the screen clear bodies may be
+    std::vector<VkRect2D> clear_areas_, pool_areas_;      // where on the screen clear bodies may be, and the water of the pool
     bool waves_ = true, sun_by_chance_ = false;
     std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
     std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
@@ -585,6 +585,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     loading_.lap("upload and sky");
     for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
+    for (ModelDraw& draw : model_.draws) {
+        draw.pool = draw.clear && pool_ && std::abs(draw.max.y - pool_->level) < 0.002f && draw.min.x < pool_->rect.z && draw.max.x > pool_->rect.x && draw.min.z < pool_->rect.w && draw.max.z > pool_->rect.y;
+        draw.clear = draw.clear && !draw.pool;
+    }
     start_ = pose_for(file, model_.min, model_.max);
     moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
@@ -643,7 +647,7 @@ void ModelScene::begin_beside(Gpu& gpu)
                        .clear = clear_, .panes = panes_, .moves = moves};
     scene.rain.wet = break_ == kBreakGuessesDry ? 0.0f : wet_ >= 0.0f ? wet_ : rain_amount_;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, moving_shadows_ && travels && !adding_up());
-    realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels));
+    realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
 }
 // book-end: beside
 
@@ -1471,6 +1475,7 @@ PathScene ModelScene::path_scene()
         .deforms = deforms(),
         .clear = clear_,
         .clear_areas = clear_areas_,
+        .pool_areas = pool_areas_,
         .water = water_now_,
         .water_moment = pool_ && waves_ ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .panes = panes_,
@@ -1535,7 +1540,10 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .pool = {pool_ ? 1 : 0, 0},
     };
     add_motion(frame, data);
-    if (clear_ && realtime()) clear_areas_ = clear_areas(model_.draws, frame.view_proj, frame.extent);
+    if (clear_ && realtime()) {
+        clear_areas_ = clear_areas(model_.draws, frame.view_proj, frame.extent);
+        pool_areas_ = pool_areas(model_.draws, frame.view_proj, frame.extent);
+    }
     if (panes_ && realtime()) {
         pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
         pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(break_));

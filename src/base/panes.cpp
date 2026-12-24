@@ -244,3 +244,4 @@ std::vector<VkRect2D> areas_of(bool ModelDraw::* kind, std::span<const ModelDraw
 
 std::vector<VkRect2D> pane_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::pane, draws, view_proj, picture); }
 std::vector<VkRect2D> clear_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::clear, draws, view_proj, picture); }
+std::vector<VkRect2D> pool_areas(std::span<const ModelDraw> draws, const glm::mat4& view_proj, VkExtent2D picture) { return areas_of(&ModelDraw::pool, draws, view_proj, picture); }

@@ -735,6 +735,7 @@ void cs_find_panes(uint3 id : SV_DispatchThreadID)
     if (seen.nearest.found) {
         const float left = f->paths.options.z == kPassesAll ? 1 : 1 - seen.mirrors;
         pane_image[pixel] = float4(seen.tints * left, max(seen.mirrors, 1e-4));
+        if (shows_clear(f, pixel)) hdr_image[pixel] = float4(float3(0), floor(hdr_image[pixel].a) + kBehindWindow);
     }
     if (gave_up > 0) add_to(&f->paths.counters->gave_up, gave_up);
 }
