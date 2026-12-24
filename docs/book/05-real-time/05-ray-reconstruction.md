@@ -52,8 +52,8 @@ distance and the camera's matrices the network works out the right one, as long
 as the thing itself stands still. We began with that. By now it gets the motion
 itself, and in smooth mirrors even more: [Looking through mirrors](08-mirrors.md#the-details).
 
-We find that distance with one extra ray per pixel in the exact mirror
-direction. The path tracer has such a distance for free, but in a random
+We find that distance with one extra ray in the exact mirror
+direction, by now only [where there is a mirror](19-the-rest-of-the-frame.md). The path tracer has such a distance for free, but in a random
 direction, and a guide must not be noisy.
 
 **How much a surface mirrors** depends on the angle. The specular albedo is the

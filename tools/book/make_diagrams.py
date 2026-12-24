@@ -1815,6 +1815,62 @@ def drip_times():
     return d
 
 
+def frame_side_by_side():
+    """What follows the paths in a frame, before and after the passes in the air ran beside them. In ms: the walk
+    through the lane on the RTX 3080, 1920x1080 from 1280x720. `alone`: each pass measured with a barrier on either side."""
+    alone = (("light in the steam", 0.10), ("light in the rain, and its drops", 0.13), ("rays of the fog", 0.23))
+    waits = 0.07                                   # light and drops were two passes, one after the other
+    together, picture, into = 0.28, 0.09, 0.16     # all three beside each other; compose; fog filter, fog mix and steam
+    scale, high = 430 / 0.80, 17
+    d = Drawing(398)
+
+    def bar(start, time, y, color, words, label=None):
+        """label: where the words begin, right behind the bar if nothing is said; below 0 they end before it."""
+        d.box(start * scale, y, time * scale, high, f"solid {color}")
+        if label is not None and label < 0:
+            d.text(start * scale - 6, y + 13, words, "small end")
+        else:
+            d.text((label or start + time) * scale + 6, y + 13, words, "small")
+
+    def wait(at, top, bottom):
+        d.line(at * scale, top, at * scale, bottom, "line thin dash quiet")
+
+    def axis(y):
+        d.line(0, y, 0.8 * scale, y, "line thin quiet")
+        for tenth in range(0, 9, 2):
+            d.line(tenth / 10 * scale, y, tenth / 10 * scale, y + 5, "line thin quiet")
+            d.text(tenth / 10 * scale, y + 20, num(tenth / 10), "small quiet" + ("" if tenth == 0 else " middle"))
+
+    d.text(0, 14, "one after the other", "strong")
+    y, at = 26, 0.0
+    order = (("the picture is put together", picture, "view"), (alone[2][0], alone[2][1], "light"), ("fog and steam mixed in", into, "view"),
+             (alone[0][0], alone[0][1], "light"), (alone[1][0], alone[1][1] + waits, "light"))
+    for name, time, color in order:
+        bar(at, time, y, color, name, -1 if at > 0.45 else None)
+        at += time
+        wait(at, y - 2, y + high + 6)
+        y += high + 6
+    before = at
+    axis(y + 4)
+    top = y + 44
+    d.text(0, top + 14, "side by side", "strong")
+    y = top + 26
+    for name, time in alone:
+        bar(0, time, y, "light", name, together)
+        y += high + 6
+    wait(together, top + 24, y + high)
+    for name, time in (("the picture is put together", picture), ("fog and steam mixed in", into)):
+        bar(together, time, y, "view", name, -1 if together > 0.3 else None)
+        together += time
+        y += high + 6
+        wait(together, y - high - 8, y)
+    axis(y + 4)
+    d.text(440, y + 44, "milliseconds after the paths; a dashed line is a wait", "small quiet end")
+    d.height = y + 50
+    FACTS["frame-side-by-side: after the paths, ms, before and now"] = (round(before, 2), round(together, 2))
+    return d
+
+
 DIAGRAMS = {
     "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
@@ -1826,7 +1882,8 @@ DIAGRAMS = {
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
-    "drop-lens": drop_lens, "drip-times": drip_times}
+    "drop-lens": drop_lens, "drip-times": drip_times,
+    "frame-side-by-side": frame_side_by_side}
 
 
 def all_diagrams():

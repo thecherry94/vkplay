@@ -190,6 +190,9 @@ The pass "rings", with Ray Reconstruction, two runs each:
 | dry pixels leave, each drop asked once | 0.32, 0.33 | 0.65, 0.66 |
 | only tiles that a ring touches | 0.17, 0.17 | 0.32, 0.32 |
 
+(Today "rain light" also counts the walk for each direction. Neither waits for the other any more,
+nor for the [paths](19-the-rest-of-the-frame.md).)
+
 With all of this the whole frame took between 14.2 and 16.1 ms in the lane, depending on what else
 the computer was doing at the time. Compare only what was measured in turns.
 
