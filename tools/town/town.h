@@ -38,7 +38,7 @@
 
 namespace town {
 
-using alley::Hole, alley::Part, alley::Parts;
+using alley::Hole, alley::Parts;
 using alley::box, alley::plank, alley::rod, alley::pipe, alley::picture, alley::put, alley::anywhere, alley::kPi;
 using glm::mat4, glm::vec2, glm::vec3;
 
@@ -63,25 +63,37 @@ MeshData cuboid(vec3 size, float uv = 1.0f);
 // Four walls and a lid, open below and, if wanted, in front (+Z): from y = 0 up, centred in x and z.
 MeshData shell(vec3 size, float uv, bool front = true, bool lid = true);
 MeshData ball(float radius, int around = 10, int high = 6);
+MeshData blade(float width, float height);          // a leaf: two triangles from y = 0 up, for materials that are seen from both sides
+// What Blender has let fall (blender/crumpled.py): cloth, by its name in crumpled.txt.
+bool read_crumpled(const std::filesystem::path& file);
+MeshData crumpled(const std::string& name);
 // A cloth that hangs from its upper edge, folded; its top left corner is at the origin, it hangs to -y.
 MeshData curtain(float width, float height, int folds, float depth, uint32_t seed, vec2 uv0 = {0, 0}, vec2 uv1 = {1, 1});
 
 // ---- Pictures --------------------------------------------------------------------
 
-inline constexpr int kUprights = 8, kLongSigns = 8; // signs lit from behind: narrow and tall ones (1 : 4), and wide ones (4 : 1)
+inline constexpr int kUprights = 36, kLongSigns = 16;       // signs lit from behind: narrow and tall ones (1 : 4), and wide ones (4 : 1)
 MeshData sign_picture(int number, float width, float height);        // number < kUprights: tall; from there on wide
-inline constexpr int kBoards = 8;                   // painted boards, 4 : 1
+MeshData sign_ground(int number, float width, float height);         // only the colour of a wide one, for the rest of its board
+inline constexpr int kBoards = 16;                  // painted boards, 4 : 1
 MeshData board_picture(int number, float width, float height);
 inline constexpr int kWindowPictures = 16;
 MeshData window_picture(int number, float width, float height);
 inline constexpr float kRoadWide = 5.6f, kRoadLong = 11.2f, kSettsWide = 11.2f;      // metres that the pictures of the ground cover
+// Fronts of things on shelves: the first 32 are backs of books, tall and narrow, the others packets. A box of that size around
+// the origin, whose sides have the colour of its front.
+inline constexpr int kBooks = 32, kGoods = 64;
+MeshData goods(int number, vec3 size);
 void materials();
+bool write_sky(const std::filesystem::path& out);
 bool write_textures(const std::filesystem::path& sources, const std::filesystem::path& out);
 
 // ---- Parts, each stored once ---------------------------------------------------------
 
 // Calls `make` the first time only.
 int once(const std::string& name, const std::function<void(Parts&)>& make);
+int repainted(const std::string& name, int mesh, const char* from, const char* to);     // the same in another colour, also once
+int combined(const std::string& name, const std::vector<int>& of);                      // several as one, also once; none of them is stored again
 
 int lane_mesh(const std::string& name, size_t which = 0);      // one of the lane's own things, to be used again
 
@@ -112,16 +124,27 @@ int cooler();                                       // an air conditioner on its
 int meters(int variant);                            // boxes and pipes for a bare piece of wall
 int bracket_lamp(int variant);                      // on a wall, shining down
 int downpipe(float height);
+int front_wires(int variant);                       // along 6 m of a wall, above the shops
 
-// Roofs. A gable of tiles covers width x depth, its ridge along x, its eaves at y = 0.
-int tile_roof(float width, float depth, int tint);
+// Roofs. A gable of tiles covers width x depth, its ridge along x, its eaves at y = 0. In two parts: one slope, which is
+// placed twice, and the ridge with the gables.
+int tile_slope(float width, float depth, int tint);
+int tile_ridge(float width, float depth, int tint);
 float tile_roof_height(float depth);
-enum class OnRoof { Tank, Cisterns, Stairhouse, Antenna, Dish, Vents, Coolers, Laundry, Garden, Shed, Skylight, Billboard, Pipes, Count };
+enum class OnRoof { Tank, Cisterns, Stairhouse, Antenna, Dish, Vents, Coolers, Laundry, Garden, Shed, Skylight, Billboard, Pipes, Terrace, Count };
 int on_roof(OnRoof what, int variant);
 vec2 on_roof_size(OnRoof what);
 
 // ---- The streets --------------------------------------------------------------------
 
+int vending(int variant);                           // its back at z = 0, 1.02 m wide
+int signboard(int variant, bool lit);               // stands on the pavement, before a shop
+int sacks(int variant);
+int tarpaulin(int variant);                         // over something that waits for the morning
+int scooter(int variant);                           // its line on the ground at z = 0, along x
+int garland(float length, int variant);             // bulbs on a wire along x
+void passage(const mat4& place, float width, float depth);      // between two houses; z out of it
+void wire(Parts& parts, vec3 a, vec3 b, float sag, float radius, int pieces = 12);
 void grounds();
 void furniture();
 void square();
@@ -145,7 +168,14 @@ struct Placed {                                     // for the checks, and to se
     float height;
 };
 extern std::vector<Placed> houses;
+struct ShopPlaced {
+    int shop;                                       // of Shop
+    vec2 stand;                                     // x and z of somebody who looks at it
+    float yaw;
+};
+extern std::vector<ShopPlaced> shops_placed;
 float house(const House& h);                        // returns how high it is
+void under_the_railway(const House& h);             // only its front and its walls: the railway is its roof
 void quarter();                                     // all of them
 
 }   // namespace town

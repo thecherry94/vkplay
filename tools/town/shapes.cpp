@@ -1,8 +1,13 @@
 // Simple shapes, and the parts that are stored once.
 #include "town.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <map>
+#include <sstream>
 
 namespace town {
 
@@ -43,6 +48,54 @@ MeshData ball(float radius, int around, int high)
     return turned(line, around, 1, 1, 1);
 }
 
+MeshData blade(float width, float height)
+{
+    return sheet(1, 1, [=](float u, float v) { return vec3((u - 0.5f) * width * (v > 0.5f ? 0.55f : 1.0f), v * height, 0); }, [](float u, float v) { return vec2(u, v); });
+}
+
+namespace {
+
+std::map<std::string, MeshData> fallen;
+
+}   // namespace
+
+bool read_crumpled(const std::filesystem::path& file)
+{
+    std::ifstream in(file);
+    std::string line;
+    MeshData* mesh = nullptr;
+    size_t vertices = 0;
+    while (std::getline(in, line)) {
+        if (line.starts_with("thing ")) {           // thing <name of several words> <vertices> <triangles>
+            const size_t second = line.rfind(' '), first = line.rfind(' ', second - 1);
+            mesh = &fallen[line.substr(6, first - 6)];
+            vertices = std::stoul(line.substr(first + 1));
+            continue;
+        }
+        std::istringstream numbers(line);
+        if (mesh && mesh->vertices.size() < vertices) {
+            Vertex v{};
+            numbers >> v.position.x >> v.position.y >> v.position.z >> v.uv.x >> v.uv.y;
+            mesh->vertices.push_back(v);
+        } else if (mesh) {
+            uint32_t a = 0, b = 0, c = 0;
+            numbers >> a >> b >> c;
+            if (!numbers || std::max({a, b, c}) >= vertices) return false;
+            mesh->indices.insert(mesh->indices.end(), {a, b, c});
+        }
+    }
+    if (fallen.empty()) std::printf("cannot read %s\n", file.string().c_str());
+    return !fallen.empty();
+}
+
+MeshData crumpled(const std::string& name)
+{
+    const auto it = fallen.find(name);
+    if (it != fallen.end()) return it->second;
+    std::printf("nothing crumpled is called '%s'\n", name.c_str());
+    std::exit(1);
+}
+
 MeshData curtain(float width, float height, int folds, float depth, uint32_t seed, vec2 uv0, vec2 uv1)
 {
     return sheet(folds * 6, 5, [=](float u, float v) {
@@ -58,6 +111,21 @@ int once(const std::string& name, const std::function<void(Parts&)>& make)
     Parts parts;
     make(parts);
     return known[name] = file().mesh(name, parts);
+}
+
+int repainted(const std::string& name, int mesh, const char* from, const char* to)
+{
+    static std::map<std::string, int> known;
+    const auto [it, added] = known.try_emplace(name, 0);
+    if (added) it->second = file().repainted(name, mesh, from, to);
+    return it->second;
+}
+int combined(const std::string& name, const std::vector<int>& of)
+{
+    static std::map<std::string, int> known;
+    const auto [it, added] = known.try_emplace(name, 0);
+    if (added) it->second = file().combined(name, of);
+    return it->second;
 }
 
 }   // namespace town

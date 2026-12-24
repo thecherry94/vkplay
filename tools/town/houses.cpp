@@ -13,7 +13,10 @@
 
 namespace town {
 
+using glm::vec4;
+
 std::vector<Placed> houses;
+std::vector<ShopPlaced> shops_placed;
 
 namespace {
 
@@ -25,11 +28,11 @@ struct Wall {
     float side_uv;
 };
 constexpr Wall kWalls[] = {
-    {"plaster", 2.6f, "plaster foot", "plaster", 2.6f},      {"brick red", 1.25f, "brick red foot", "render dark", 3.0f}, {"tiles", 1.27f, nullptr, "concrete", 2.4f},          {"cedar dark", 1.13f, nullptr, "cedar grey", 1.13f},
-    {"concrete", 2.4f, nullptr, "concrete", 2.4f},           {"plaster ochre", 2.6f, "plaster foot", "plaster grey", 2.6f}, {"tiles brown", 1.27f, nullptr, "render dark", 3.0f}, {"brick dark", 1.9f, "brick dark foot", "concrete dark", 2.4f},
-    {"render green", 3.0f, nullptr, "render", 3.0f},         {"tiles cream", 1.27f, nullptr, "render cream", 3.0f},       {"cedar", 1.13f, nullptr, "iron sheet", 1.8f},           {"plaster grey", 2.6f, "plaster foot", "plaster grey", 2.6f},
-    {"concrete light", 2.4f, nullptr, "concrete", 2.4f},     {"tiles blue", 1.27f, nullptr, "concrete dark", 2.4f},       {"render cream", 3.0f, nullptr, "render", 3.0f},         {"brick brown", 1.9f, "brick dark foot", "render", 3.0f},
-    {"iron blue", 1.8f, nullptr, "iron sheet", 1.8f},        {"plaster rose", 2.6f, "plaster foot", "plaster", 2.6f}};
+    {"plaster", 2.6f, "plaster foot", "stucco grey", 2.8f},  {"brick red", 1.25f, "brick red foot", "render dark", 3.0f}, {"tiles", 1.27f, nullptr, "concrete", 2.4f},          {"cedar dark", 1.13f, nullptr, "cedar grey", 1.13f},
+    {"concrete", 2.4f, nullptr, "concrete", 2.4f},           {"stucco ochre", 2.8f, nullptr, "stucco grey", 2.8f}, {"tiles brown", 1.27f, nullptr, "render dark", 3.0f}, {"brick dark", 1.9f, "brick dark foot", "concrete dark", 2.4f},
+    {"stucco green", 2.8f, nullptr, "render", 3.0f},         {"tiles cream", 1.27f, nullptr, "stucco white", 2.8f},       {"cedar", 1.13f, nullptr, "cedar grey", 1.13f},           {"stucco white", 2.8f, nullptr, "stucco grey", 2.8f},
+    {"concrete light", 2.4f, nullptr, "concrete", 2.4f},     {"tiles blue", 1.27f, nullptr, "concrete dark", 2.4f},       {"stucco blue", 2.8f, nullptr, "render", 3.0f},          {"brick brown", 1.9f, "brick dark foot", "render", 3.0f},
+    {"iron blue", 1.8f, nullptr, "stucco grey", 2.8f},        {"stucco rose", 2.8f, nullptr, "stucco grey", 2.8f}};
 
 struct Style {
     std::vector<int> walls;
@@ -42,25 +45,23 @@ const Style& style(int number)
 {
     static const std::vector<Style> all = {
         {{3, 10, 0, 5, 11, 17}, {Opening::Lattice, Opening::Narrow, Opening::Sliding}, 2, 2, true, {OnRoof::Antenna}},
-        {{2, 4, 9, 13, 8, 12, 6}, {Opening::Tall, Opening::Sliding, Opening::Narrow}, 3, 6, false, {OnRoof::Stairhouse, OnRoof::Cisterns, OnRoof::Coolers, OnRoof::Laundry, OnRoof::Antenna, OnRoof::Dish, OnRoof::Garden, OnRoof::Pipes}},
-        {{0, 1, 5, 7, 8, 11, 15, 17, 14, 16}, {Opening::Sliding, Opening::Caged, Opening::Narrow}, 2, 4, false, {OnRoof::Shed, OnRoof::Tank, OnRoof::Garden, OnRoof::Laundry, OnRoof::Vents, OnRoof::Antenna, OnRoof::Dish, OnRoof::Skylight, OnRoof::Pipes}},
+        {{2, 4, 9, 13, 8, 12, 6}, {Opening::Tall, Opening::Sliding, Opening::Narrow}, 3, 6, false, {OnRoof::Stairhouse, OnRoof::Cisterns, OnRoof::Coolers, OnRoof::Laundry, OnRoof::Antenna, OnRoof::Dish, OnRoof::Garden, OnRoof::Terrace, OnRoof::Pipes}},
+        {{0, 1, 5, 7, 8, 11, 15, 17, 14, 16}, {Opening::Sliding, Opening::Caged, Opening::Narrow}, 2, 4, false, {OnRoof::Shed, OnRoof::Tank, OnRoof::Garden, OnRoof::Laundry, OnRoof::Vents, OnRoof::Antenna, OnRoof::Dish, OnRoof::Skylight, OnRoof::Skylight, OnRoof::Terrace, OnRoof::Terrace, OnRoof::Stairhouse, OnRoof::Pipes}},
         {{4, 6, 9, 12, 13, 2}, {Opening::Strip, Opening::Narrow, Opening::Sliding}, 4, 6, false, {OnRoof::Billboard, OnRoof::Stairhouse, OnRoof::Coolers, OnRoof::Coolers, OnRoof::Vents, OnRoof::Tank, OnRoof::Pipes}}};
     return all[static_cast<size_t>(number) % all.size()];
 }
 
-constexpr float kGround = 3.40f, kFloorHigh = 2.85f, kThick = 0.30f, kParapet = 0.85f;
+constexpr float kGround = 3.72f, kFloorHigh = 2.85f, kThick = 0.30f, kParapet = 0.85f;
+constexpr float kLap = 0.01f;                           // walls overlap so much at a corner: there must be no slit, however thin
 
 // ---- Chance that remembers ---------------------------------------------------------------
 
+// book-begin: fresh
 struct Taken {
     vec2 at;
     int what;
 };
 std::vector<Taken> taken_signs, taken_shops, taken_walls;
-bool is_near(const std::vector<Taken>& all, vec2 at, int what, float within)
-{
-    return std::ranges::any_of(all, [&](const Taken& t) { return t.what == what && glm::distance(t.at, at) < within; });
-}
 // One of `count`, not taken within so many metres; if all are, the one that is farthest away.
 int fresh(std::vector<Taken>& all, vec2 at, int count, float within, const std::function<int(int)>& name = [](int i) { return i; })
 {
@@ -77,13 +78,17 @@ int fresh(std::vector<Taken>& all, vec2 at, int count, float within, const std::
     all.push_back({at, best});
     return best;
 }
+// book-end: fresh
 
 vec2 on_plan(const mat4& place) { return {place[3].x, place[3].z}; }
 bool roll(float chance) { return dice.unit() < chance; }
 
 // ---- A wall with holes ---------------------------------------------------------------------
 
-void wall_with_holes(Parts& parts, const Wall& wall, float width, float height, const std::vector<Hole>& holes, const mat4& where)
+// Its front in as few rectangles as the holes allow, the insides of the holes, and its two ends. The back is left out, but
+// for what stands above `roof`, where somebody on the flat roof behind it can see it.
+// book-begin: wall
+void wall_with_holes(Parts& parts, const Wall& wall, float width, float height, float roof, const std::vector<Hole>& holes, const mat4& where)
 {
     std::vector<float> xs = {-width / 2, width / 2}, ys = {-0.15f, height};
     if (wall.foot) ys.push_back(0.8f);
@@ -92,31 +97,41 @@ void wall_with_holes(Parts& parts, const Wall& wall, float width, float height, 
         std::sort(v->begin(), v->end());
         v->erase(std::unique(v->begin(), v->end(), [](float a, float b) { return b - a < 0.004f; }), v->end());
     }
-    MeshData all = wall_panel(xs, ys, [&](int i, int j) {
-        const float x = (xs[static_cast<size_t>(i)] + xs[static_cast<size_t>(i) + 1]) / 2, y = (ys[static_cast<size_t>(j)] + ys[static_cast<size_t>(j) + 1]) / 2;
+    const auto solid = [&](size_t i, size_t j) {
+        const float x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
         return std::ranges::none_of(holes, [&](const Hole& h) { return x > h.x0 && x < h.x1 && y > h.y0 && y < h.y1; });
-    }, kThick, 0.010f, wall.uv);
+    };
     const vec2 shift = anywhere();
-    for (Vertex& v : all.vertices) v.uv += shift;
-    MeshData finished = finish(moved(std::move(all), where * at(0, 0, -kThick / 2)));
-    if (!wall.foot) {
-        parts.push_back({wall.front, std::move(finished)});
-        return;
+    const auto rectangle = [&](MeshData& to, vec3 corner, vec3 across, vec3 up) {
+        append(to, sheet(1, 1, [=](float u, float v) { return corner + across * u + up * v; }, [&](float u, float v) {
+            const vec3 p = corner + across * u + up * v;
+            return shift + vec2(p.x - p.z, -p.y) / wall.uv;
+        }));
+    };
+    MeshData high, low;
+    for (size_t j = 0; j + 1 < ys.size(); ++j) {
+        MeshData& to = wall.foot && ys[j + 1] < 0.81f ? low : high;
+        for (size_t i = 0; i + 1 < xs.size();) {
+            size_t end = i;
+            while (end + 1 < xs.size() && solid(end, j)) ++end;
+            if (end > i) rectangle(to, {xs[i], ys[j], 0}, {xs[end] - xs[i], 0, 0}, {0, ys[j + 1] - ys[j], 0});
+            i = std::max(end, i + 1);
+        }
     }
-    MeshData low = finished;
-    low.indices.clear();
-    std::vector<uint32_t> high;
-    const mat4 back = glm::inverse(where);
-    for (size_t i = 0; i < finished.indices.size(); i += 3) {
-        const uint32_t* t = &finished.indices[i];
-        const vec3 m = vec3(back * vec4((finished.vertices[t[0]].position + finished.vertices[t[1]].position + finished.vertices[t[2]].position) / 3.0f, 1));
-        std::vector<uint32_t>& to = m.y < 0.8f && m.z > -0.05f ? low.indices : high;
-        to.insert(to.end(), {t[0], t[1], t[2]});
+    for (const Hole& h : holes) {
+        const float w = h.x1 - h.x0, up = h.y1 - h.y0;
+        rectangle(high, {h.x0, h.y0, 0}, {0, 0, -kThick}, {0, up, 0}), rectangle(high, {h.x1, h.y0, -kThick}, {0, 0, kThick}, {0, up, 0});
+        rectangle(high, {h.x0, h.y0, 0}, {w, 0, 0}, {0, 0, -kThick}), rectangle(high, {h.x0, h.y1, -kThick}, {w, 0, 0}, {0, 0, kThick});
     }
-    finished.indices = std::move(high);
-    parts.push_back({wall.front, std::move(finished)});
-    if (!low.indices.empty()) parts.push_back({wall.foot, std::move(low)});
+    const float all = height + 0.15f;
+    constexpr float in = 0.002f;                        // not in one plane with the next wall
+    rectangle(high, {width / 2 - in, -0.15f, 0}, {0, 0, -kThick}, {0, all, 0}), rectangle(high, {-width / 2 + in, -0.15f, -kThick}, {0, 0, kThick}, {0, all, 0});
+    rectangle(high, {-width / 2, height, 0}, {width, 0, 0}, {0, 0, -kThick});
+    if (roof < height) rectangle(high, {width / 2, roof - 0.03f, -kThick}, {-width, 0, 0}, {0, height - roof + 0.03f, 0});
+    put(parts, wall.front, std::move(high), where);
+    if (!low.indices.empty()) put(parts, wall.foot, std::move(low), where);
 }
+// book-end: wall
 
 // Only the vertices that are used: splitting a mesh leaves the others behind.
 MeshData packed(const MeshData& m)
@@ -137,7 +152,7 @@ int flat_window(int fill, int kind)
         const vec2 size = kind ? vec2(0.9f, 1.2f) : vec2(1.5f, 1.05f);
         put(parts, fill < kFirstLit ? (fill == 0 ? "glass dark" : "window unlit") : "window lit", window_picture(std::max(fill - 1, 0), size.x, size.y), at(0, 0, 0.012f));
         for (float s : {-1.0f, 1.0f}) {
-            put(parts, "steel dark", cuboid({0.05f, size.y + 0.05f, 0.05f}), at(s * size.x / 2, 0, 0.02f));
+            put(parts, "steel dark", cuboid({0.05f, size.y + 0.044f, 0.05f}), at(s * size.x / 2, 0, 0.02f));
             put(parts, "steel dark", cuboid({size.x, 0.05f, 0.048f}), at(0, s * size.y / 2, 0.0195f));
         }
         if (!kind) put(parts, "steel dark", cuboid({0.04f, size.y, 0.03f}), at(0, 0, 0.018f));
@@ -156,14 +171,36 @@ int any_fill(bool rooms = true)
     return fill;
 }
 
+int once_board(int number)      // 6 m x 1.5 m
+{
+    return once(std::format("painted wall {}", number), [&](Parts& parts) {
+        put(parts, "wood dark", cuboid({6.1f, 1.6f, 0.06f}, 1.1f), at(0, 0, 0.032f));
+        put(parts, "boards", board_picture(number, 6.0f, 1.5f), at(0, 0, 0.064f));
+        for (float x : {-2.2f, 0.0f, 2.2f}) {
+            put(parts, "steel dark", pipe({{x, 0.82f, 0.04f}, {x, 1.10f, 0.35f}, {x, 1.10f, 0.75f}, {x, 0.98f, 0.92f}}, 0.018f, 6, 3));
+            const mat4 head = at(x, 0.88f, 0.96f) * turn(35, {1, 0, 0});
+            put(parts, "enamel green", turned({{0.17f, 0, true}, {0.15f, 0.05f}, {0.06f, 0.13f}, {0.03f, 0.18f, true}, {0, 0.18f}}, 14, 1, 1, 1), head, 40);
+            put(parts, "enamel white", turned({{0, 0.17f}, {0.055f, 0.12f}, {0.145f, 0.048f}, {0.17f, 0}}, 14, 1, 1, 1), head, 40);
+            put(parts, "bulb", turned({{0, 0.006f, true}, {0.164f, 0.016f, true}, {0, 0.03f}}, 9, 1, 1, 1), head);
+        }
+    });
+}
+
 void bare_side(const mat4& place, float width, float height, float from)      // windows, coolers and a pipe on a cheap wall
 {
     const int columns = std::max(static_cast<int>(width / 3.2f), 1);
+    // High up, where neighbours leave it free: a name in letters of a metre and a half, with lamps above it.
+    if (width > 6.4f && height > 12.0f && roll(0.45f)) {
+        const float y = height - 2.4f;
+        file().node("painted wall", once_board(fresh(taken_signs, on_plan(place), kBoards, 80, [](int i) { return 300 + i; }) - 300), place * at(0, y, 0));
+        height = y - 1.0f;
+    }
     for (float y = from; y + 1.0f < height; y += kFloorHigh) {
         for (int i = 0; i < columns; ++i) {
             if (roll(0.42f)) continue;
             const float x = width * ((static_cast<float>(i) + 0.5f) / static_cast<float>(columns) - 0.5f) + dice.in(-0.2f, 0.2f);
-            file().node("window", flat_window(roll(0.75f) ? static_cast<int>(dice.next() % 5) : any_fill(false), static_cast<int>(dice.next() % 2)), place * at(x, y, 0));
+            if (roll(0.10f)) file().node("lamp", bracket_lamp(static_cast<int>(dice.next() % 2)), place * at(std::clamp(x - 1.3f, -width / 2 + 0.3f, width / 2 - 0.3f), y + 0.75f, 0));      // over a back door or a landing
+            file().node("window", flat_window(roll(0.55f) ? static_cast<int>(dice.next() % 5) : kFirstLit + static_cast<int>(dice.next() % static_cast<uint32_t>(kFirstRoom - kFirstLit)), static_cast<int>(dice.next() % 2)), place * at(x, y, 0));
             if (roll(0.25f)) file().node("cooler", cooler(), place * at(std::clamp(x + 1.25f, -width / 2 + 0.5f, width / 2 - 0.6f), y - 0.1f, 0));
         }
     }
@@ -176,7 +213,7 @@ void clutter(const mat4& place, float x, float room, bool bright)
 {
     static std::deque<int> last;
     int what;
-    do what = static_cast<int>(dice.next() % 13); while (std::ranges::find(last, what) != last.end());
+    do what = static_cast<int>(dice.next() % 14); while (std::ranges::find(last, what) != last.end());
     last.push_back(what);
     if (last.size() > 6) last.pop_front();
     const mat4 here = place * at(x, kPave, 0);
@@ -197,8 +234,9 @@ void clutter(const mat4& place, float x, float room, bool bright)
     case 7: thing("cardboard box", 1, 0, 0, 0.28f, dice.in(-8, 8)), thing("cardboard box", 3, 0.03f, 0.362f, 0.28f, dice.in(-14, 14)); break;
     case 8: thing("small plant", 0, -0.2f, 0, 0.24f, dice.in(0, 360), 1.2f), thing("small plant", 0, 0.12f, 0, 0.30f, dice.in(0, 360), 0.9f), thing("small plant", 0, 0.45f, 0, 0.22f, dice.in(0, 360), 1.05f); break;
     case 9: file().node("signboard", signboard(static_cast<int>(dice.next() % 6), bright), here * at(0, 0, 0.62f) * turn_y(dice.in(-20, 20))); break;
+    case 13: if (room > 1.3f) file().node("tarpaulin", tarpaulin(static_cast<int>(dice.next() % 6)), here * at(0, 0, 0.62f) * turn_y(dice.in(-8, 8) + (roll(0.5f) ? 0.0f : 180.0f))); break;
     case 10: thing("stool", 0, 0, 0, 0.35f, 0), thing("stool", 0, 0.45f, 0, 0.38f, 30); break;
-    case 11: file().node("sacks", sacks(static_cast<int>(dice.next() % 3)), here * at(0, 0, 0.40f) * turn_y(dice.in(0, 360))); break;
+    case 11: file().node("sacks", sacks(static_cast<int>(dice.next() % 3)), here * at(0, 0, 0.42f) * turn_y(dice.in(-20, 20))); break;
     default: file().node("scooter", scooter(static_cast<int>(dice.next() % 3)), here * at(0, 0, 0.52f) * turn_y(dice.in(-12, 12) + (roll(0.5f) ? 0.0f : 180.0f))); break;
     }
 }
@@ -225,7 +263,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     std::vector<Spot> spots;
     float all = 0;
     for (const int shop : shops) {
-        const Front f = front(static_cast<Shop>(shop), static_cast<int>(dice.next() % 12));
+        const Front f = front(static_cast<Shop>(shop), static_cast<int>(dice.next() % 60));
         if (all + f.width + 0.42f * static_cast<float>(spots.size() + 2) > width) continue;
         spots.push_back({f, static_cast<Shop>(shop), 0});
         all += f.width;
@@ -242,16 +280,18 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     const vec2 here = on_plan(place);
     std::vector<vec2> hanging;                          // x and the half width of what hangs over the pavement
     for (const Spot& spot : spots) {
+        const vec4 stand = place * vec4(spot.x + 0.8f, 0, 4.2f, 1);         // where one sees it well
+        shops_placed.push_back({static_cast<int>(spot.shop), {stand.x, stand.z}, glm::degrees(std::atan2(place[2].x, place[2].z)) + 9});
         const Front& f = spot.front;
         const bool closed = spot.shop == Shop::Shutter || spot.shop == Shop::ShutterPair;
         const mat4 above = place * at(spot.x, 0, 0);
         if (f.width > 2.5f) {
             const float covers = std::min(f.width + 0.3f, width - 0.1f);
-            const int sign = fresh(taken_signs, here + vec2(spot.x * 0.1f, 0), kLongSigns + kBoards, 45, [](int i) { return 100 + i; }) - 100;
+            const int sign = fresh(taken_signs, here + vec2(spot.x * 0.1f, 0), kLongSigns + kBoards, 60, [](int i) { return 100 + i; }) - 100;
             const bool lit = sign < kLongSigns && !closed;
             const bool old = h.style == 0;
             if (closed && roll(0.5f)) {
-            } else file().node("fascia", fascia(sign % 8, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.40f, 0));
+            } else file().node("fascia", fascia(sign % 16, lit && !old, std::min(f.width, 4.2f)), above * at(0, 3.36f, 0));
             if (!closed && spot.shop != Shop::Arcade && (spot.shop == Shop::Grocer || spot.shop == Shop::Books || roll(0.55f))) {
                 const int kind = old ? 5 : static_cast<int>(dice.next() % 7);
                 file().node("awning", awning(kind, std::round(covers * 2) / 2), above * at(0, 3.02f, 0));
@@ -271,7 +311,7 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
     x = -width / 2;
     for (size_t i = 0; i <= spots.size(); ++i) {
         const float to = i < spots.size() ? spots[i].x - spots[i].front.width / 2 : width / 2, middle = (x + to) / 2;
-        if (to - x > 0.95f && roll(0.7f)) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
+        if (to - x > 0.95f && roll(0.3f)) file().node("meters", meters(static_cast<int>(dice.next() % 2)), place * at(middle, 0, 0));
         else if (to - x > 0.45f && spots.empty()) file().node("lamp", bracket_lamp(static_cast<int>(dice.next() % 3)), place * at(middle, 3.0f, 0));
         if (to - x > 0.62f && (to - x > 1.2f || roll(0.6f))) clutter(place, middle, to - x + 0.2f, main);
         if (to - x > 2.8f) clutter(place, middle + 1.4f, 1.2f, main), clutter(place, middle - 1.4f, 1.2f, main);
@@ -324,13 +364,13 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
             }
         }
     }
-    wall_with_holes(parts, wall, width, height, holes, in_house);
+    wall_with_holes(parts, wall, width, height, s.tiles ? height + 1 : body, holes, in_house);
     // A ledge at each floor, or only above the shops.
     if (h.style != 0) {
         for (float y = kGround + 0.36f; y < body; y += h.style == 3 ? kFloorHigh : 100.0f) put(parts, "kerb", cuboid({width - 0.012f, 0.07f, 0.10f}, 2.0f), in_house * at(0, y, 0.045f));
         put(parts, "kerb", cuboid({width + 0.02f, 0.09f, kThick + 0.10f}, 2.0f), in_house * at(0, height + 0.04f, -kThick / 2));
     } else {
-        put(parts, "wood dark", cuboid({width - 0.01f, 0.20f, 0.06f}, 1.1f), in_house * at(0, kGround + 0.42f, 0.028f));
+        put(parts, "wood dark", cuboid({width - 0.03f, 0.20f, 0.06f}, 1.1f), in_house * at(0, kGround + 0.42f, 0.028f));
         for (float px : {-width / 2 + 0.07f, width / 2 - 0.07f}) put(parts, "wood dark", cuboid({0.13f, height, 0.05f}, 1.1f), in_house * at(px, height / 2, 0.024f));
     }
     // Signs that stand out: near an edge, above the shops, one over the other.
@@ -341,18 +381,19 @@ void face(Parts& parts, const House& h, const mat4& place, const mat4& in_house,
         for (int i = 0; i < count; ++i) {
             const bool neon = roll(0.36f);
             if (neon) {
-                const int n = fresh(taken_signs, here, 12, 60, [](int k) { return 200 + k; }) - 200;
+                const int n = fresh(taken_signs, here, 24, 70, [](int k) { return 200 + k; }) - 200;
                 if (y + 2.3f > body) break;
                 file().node("neon", neon_sign(n), place * at(edge, y, 0));
                 y += n % 4 == 0 ? 2.3f : 1.55f;
             } else {
-                const int n = fresh(taken_signs, here, kUprights, 38), shape = static_cast<int>(dice.next() % 6);
+                const int n = fresh(taken_signs, here, kUprights, 90), shape = static_cast<int>(dice.next() % 6);
                 if (y + sign_height(shape) > body + 0.3f) break;
                 file().node("sign", hung_sign(n, shape), place * at(edge, y, 0));
                 y += sign_height(shape) + 0.18f;
             }
         }
     }
+    if (!h.plain && width > 3) file().node("wires", front_wires(static_cast<int>(h.seed % 3)), place * at(0, h.style == 0 ? 3.86f : 3.98f, 0) * glm::scale(mat4(1), vec3(width / 6, 1, 1)));
     file().node("downpipe", downpipe(std::floor(body * 2) / 2), place * at((h.seed % 3 == 0 ? 1.0f : -1.0f) * (width / 2 - 0.09f), 0, h.style == 0 ? 0.05f : 0.0f));
 }
 
@@ -366,7 +407,7 @@ void roof_things(const House& h, float height)
     const Style& s = style(h.style);
     std::vector<OnRoof> wanted = s.things;
     for (size_t i = wanted.size(); i > 1; --i) std::swap(wanted[i - 1], wanted[dice.next() % i]);
-    const int most = h.plain ? 3 : 4 + static_cast<int>(h.width * h.depth / 26);
+    const int most = h.plain ? 4 : 4 + static_cast<int>(h.width * h.depth / 26);
     int count = 0;
     for (const OnRoof what : wanted) {
         if (count >= most) break;
@@ -410,9 +451,9 @@ float house(const House& h)
                 House other = h;
                 other.seed = h.seed * 7 + 5, other.signs = h.signs && roll(0.5f);
                 static constexpr Shop kinds[] = {Shop::Bar, Shop::Shutter, Shop::Noodles, Shop::Stairs, Shop::Garage, Shop::Door};
-                face(parts, other, h.place * where, where, h.depth - kThick, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
+                face(parts, other, h.place * where, where, h.depth - kThick + kLap, height, {static_cast<int>(kinds[dice.next() % 6]), static_cast<int>(kinds[dice.next() % 6])}, true);
             } else {
-                put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.depth - kThick), v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.depth, -v * height) / wall.side_uv; }), where);
+                put(parts, wall.side, sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.depth - kThick + kLap), v * height - 0.1f * (1 - v), 0); }, [&](float u, float v) { return vec2(u * h.depth, -v * height) / wall.side_uv; }), where);
                 bare_side(h.place * where, h.depth - kThick, body, kGround + 1.0f);
             }
         }
@@ -420,10 +461,13 @@ float house(const House& h)
     }
     bare_side(h.place * at(0, 0, -h.depth) * turn_y(180), h.width, body, kGround + 1.0f);
     if (s.tiles) {
-        // Its roof fits widths in steps of 0.9 m; in between it is stretched a little.
-        const float width = std::max(std::round(h.width / 0.9f), 5.0f) * 0.9f, depth = std::round(h.depth / 2) * 2;
-        file().node("roof", tile_roof(width, depth, h.roof), h.place * at(0, height + 0.02f, -h.depth / 2) * glm::scale(mat4(1), vec3(h.width / width, 1, h.depth / depth)));
-        put(parts, "wood dark", moved(sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.width - 0.02f), 0, (0.5f - v) * (h.depth - 0.02f)); }, [&](float u, float v) { return vec2(u, v) * 6.0f; }), at(0, height, -h.depth / 2)));
+        // There are roofs for three widths; in between they are stretched a little.
+        const float width = std::clamp(std::round(h.width / 1.8f), 3.0f, 5.0f) * 1.8f, depth = 9;
+const mat4 roof = h.place * at(0, height + 0.02f, -h.depth / 2) * glm::scale(mat4(1), vec3(h.width / width, 1, h.depth / depth));
+        for (float side : {0.0f, 180.0f}) file().node("roof", tile_slope(width, depth, h.roof), roof * turn_y(side));
+        file().node("ridge", tile_ridge(width, depth, h.roof), roof);
+        for (float z : {-0.05f, 0.05f - h.depth}) put(parts, "wood dark", cuboid({h.width - 0.03f, 0.27f, 0.06f}, 1.1f), at(0, height + 0.12f, z));     // between wall and eaves, or one sees into the attic
+        put(parts, "wood dark", moved(sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * (h.width - 0.02f), 0, (0.5f - v) * (h.depth - 0.02f)); }, [&](float u, float v) { return vec2(u, v) * 6.0f; }), at(0, height + 0.006f, -h.depth / 2)));
         file().node("on the roof", on_roof(OnRoof::Antenna, static_cast<int>(dice.next() % 6)), h.place * at(dice.in(-0.3f, 0.3f) * h.width, height + tile_roof_height(h.depth) - 0.1f, -h.depth / 2));
     } else {
         static constexpr const char* skins[] = {"roof green", "roof grey", "concrete dark", "roof grey"};
@@ -441,6 +485,22 @@ float house(const House& h)
     return height;
 }
 // book-end: house
+
+void under_the_railway(const House& h)
+{
+    Parts parts;
+    const float high = kTrainHigh - 1.05f;
+    const auto bricks = [&](float width, const mat4& where) {
+        put(parts, "brick dark", sheet(1, 1, [=](float u, float v) { return vec3((u - 0.5f) * width, v * high - 0.1f * (1 - v), 0); }, [=](float u, float v) { return vec2(u * width, -v * high) / 1.9f; }), where);
+    };
+    face(parts, h, h.place, mat4(1), h.width, high, h.shops, true);
+    for (float side : {-1.0f, 1.0f}) bricks(h.depth - kThick, at(side * h.width / 2, 0, -kThick - (h.depth - kThick) / 2) * turn_y(90 * side));
+    bricks(h.width, at(0, 0, -h.depth) * turn_y(180));
+    put(parts, "roof grey", moved(sheet(1, 1, [&](float u, float v) { return vec3((u - 0.5f) * h.width, 0, (0.5f - v) * h.depth); }, [](float u, float v) { return vec2(u, v) * 3.0f; }), at(0, high + 0.006f, -h.depth / 2)));
+    for (Part& p : parts) p.mesh = packed(p.mesh);
+    file().object("house", parts, h.place);
+    houses.push_back({h, high});
+}
 
 // ---- All of them ---------------------------------------------------------------------------------
 
@@ -558,10 +618,24 @@ void quarter()
     row({41, 4}, {41, 30}, {old, kQuiet, 4});
     row({43, 30}, {33.5f, 30}, {{1, 3}, kQuiet, 5, false, false, 0});
     // Between the streets.
-    behind({-34, -82}, {23, -31.5f}, 4);
+    behind({-34, -82}, {23, -46.5f}, 4);
+    behind({-34, -46.5f}, {14, -31.5f}, 4);
     behind({-34, -5.4f}, {-12, 20}, 3);
     behind({14, -5.0f}, {23.6f, 24}, 3);
     behind({-10.8f, 9.6f}, {13.5f, 26}, 3);
+    // Behind the lane's own houses, which are 3 m deep, and what stands on these.
+    behind({-11.1f, -12.4f}, {-5.6f, 9.4f}, 3);
+    behind({5.6f, -12.4f}, {11.1f, 9.4f}, 3);
+    behind({-11.2f, -31.3f}, {11.2f, -24.9f}, 3);
+    struct Top {
+        OnRoof what;
+        float x, height, z, angle;
+    };
+    for (const Top& t : {Top{OnRoof::Tank, 4.4f, 8.75f, 2.0f, 0}, {OnRoof::Laundry, 4.0f, 8.75f, -1.8f, 90}, {OnRoof::Shed, 4.2f, 7.55f, -6.0f, -90}, {OnRoof::Antenna, 4.6f, 7.55f, -8.8f, 0}, {OnRoof::Coolers, 4.3f, 11.15f, -12.2f, -90}, {OnRoof::Tank, -4.3f, 9.35f, 3.6f, 0},
+                         {OnRoof::Garden, -4.0f, 9.35f, 1.4f, 90}, {OnRoof::Vents, -4.2f, 7.65f, -3.0f, 90}, {OnRoof::Antenna, -4.8f, 7.65f, -5.4f, 40}, {OnRoof::Cisterns, -4.3f, 10.35f, -8.6f, 90}, {OnRoof::Dish, -4.1f, 8.55f, -13.0f, 60}, {OnRoof::Pipes, 0.0f, 7.35f, -23.2f, 0},
+                         {OnRoof::Laundry, -7.0f, 9.75f, -23.2f, 0}, {OnRoof::Vents, 7.0f, 8.45f, -23.2f, 0}}) {
+        file().node("on the roof", on_roof(t.what, 1), at(t.x, t.height, t.z) * turn_y(t.angle));
+    }
 }
 
 }   // namespace town

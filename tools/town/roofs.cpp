@@ -16,7 +16,7 @@ static MeshData slope(float width, float length)
 {
     constexpr float wide = 0.27f, row = 0.28f, thick = 0.030f;
     const int waves = static_cast<int>(std::round(width / wide)), rows = static_cast<int>(std::ceil(length / row));
-    constexpr int pieces = 5;
+    constexpr int pieces = 4;
     const auto profile = [](float t) { return t < 0.4f ? 0.045f * std::sin(t / 0.4f * kPi) : -0.012f * std::sin((t - 0.4f) / 0.6f * kPi); };     // a roll, and a trough beside it
     MeshData all;
     const float each = width / static_cast<float>(waves), high = length / static_cast<float>(rows);
@@ -33,51 +33,65 @@ static MeshData slope(float width, float length)
 }
 // book-end: roof-tiles
 
-int tile_roof(float width, float depth, int tint)
+namespace {
+
+constexpr const char* kTiles[] = {"roof tiles", "roof tiles blue", "roof tiles brown"};
+struct Gable {
+    float half, high, length, angle, wide;              // from the ridge to the eaves: across, up, along the slope; degrees; the roof is wider than the house
+    Gable(float width, float depth) : half(depth / 2 + 0.55f), high(tile_roof_height(depth)), length(std::hypot(half, high)), angle(glm::degrees(std::atan2(high, half))), wide(width + 0.36f) {}
+};
+int in_tint(const std::string& name, int plain, int tint) { return tint % 3 ? repainted(std::format("{} {}", name, tint % 3), plain, kTiles[0], kTiles[tint % 3]) : plain; }
+
+}   // namespace
+
+int tile_slope(float width, float depth, int tint)
 {
-    return once(std::format("tile roof {:.1f} x {:.1f} {}", width, depth, tint), [&](Parts& parts) {
-        static constexpr const char* tiles[] = {"roof tiles", "roof tiles blue", "roof tiles brown"};
-        const char* tile = tiles[tint % 3];
-        const float half = depth / 2 + 0.55f, high = half * 0.46f, length = std::hypot(half, high), angle = glm::degrees(std::atan2(high, half)), w = width + 0.36f;
-        const MeshData one = finish(slope(w, length), 50);
-        for (float turned_by : {0.0f, 180.0f}) {
-            const mat4 side = turn_y(turned_by) * at(0, high, 0) * turn(angle, {1, 0, 0});
-            parts.push_back({tile, moved(one, side)});
-            put(parts, "wood dark", cuboid({w - 0.02f, 0.05f, length - 0.02f}, 1.1f), side * at(0, -0.055f, length / 2));     // boards under them
-            // The round ends along the eaves.
-            const int waves = static_cast<int>(std::round(w / 0.27f));
-            for (int i = 0; i < waves; ++i) put(parts, tile, turned({{0, 0.012f}, {0.052f, 0.008f, true}, {0.052f, -0.03f, true}}, 9, 1, 0.1f, 1), side * at(w * (static_cast<float>(i) + 0.2f) / static_cast<float>(waves) - w / 2, 0.012f, length + 0.014f) * turn(90, {1, 0, 0}));
-            put(parts, "steel dark", turned({{0.055f, 0, true}, {0.055f, w, true}}, 8, 1, 1, 1), turn_y(turned_by) * at(-w / 2, -0.07f, half + 0.05f) * turn(-90, {0, 0, 1}));     // the gutter
-        }
-        // The ridge: a row of round tiles on two flat ones, with an end piece like a wave.
-        put(parts, tile, cuboid({w + 0.04f, 0.12f, 0.22f}, 4.3f), at(0, high + 0.05f, 0));
-        for (float x = -w / 2; x < w / 2 - 0.1f; x += 0.30f) put(parts, tile, turned({{0.095f, 0, true}, {0.105f, 0.02f}, {0.100f, 0.29f, true}}, 10, 1, 0.1f, 4.3f), at(x, high + 0.12f, 0) * turn(-90, {0, 0, 1}));
+    const std::string name = std::format("tile slope {:.1f} x {:.1f}", width, depth);
+    return in_tint(name, once(name, [&](Parts& parts) {
+        const Gable g(width, depth);
+        const mat4 side = at(0, g.high, 0) * turn(g.angle, {1, 0, 0});
+        put(parts, kTiles[0], slope(g.wide, g.length), side, 50);
+        put(parts, "wood dark", cuboid({g.wide - 0.02f, 0.05f, g.length - 0.02f}, 1.1f), side * at(0, -0.055f, g.length / 2));        // boards under them
+        const int waves = static_cast<int>(std::round(g.wide / 0.27f));                                                                // round ends along the eaves
+        for (int i = 0; i < waves; ++i) put(parts, kTiles[0], turned({{0, 0.012f}, {0.052f, 0.008f, true}, {0.052f, -0.03f, true}}, 8, 1, 0.1f, 1), side * at(g.wide * (static_cast<float>(i) + 0.2f) / static_cast<float>(waves) - g.wide / 2, 0.012f, g.length + 0.014f) * turn(90, {1, 0, 0}));
+        put(parts, "steel dark", turned({{0, 0, true}, {0.055f, 0, true}, {0.055f, g.wide, true}, {0, g.wide}}, 8, 1, 1, 1), at(-g.wide / 2, -0.07f, g.half + 0.05f) * turn(-90, {0, 0, 1}));      // the gutter
+    }), tint);
+}
+
+int tile_ridge(float width, float depth, int tint)      // round tiles on flat ones, an end piece like a wave, the gables below
+{
+    const std::string name = std::format("tile ridge {:.1f} x {:.1f}", width, depth);
+    return in_tint(name, once(name, [&](Parts& parts) {
+        const Gable g(width, depth);
+        put(parts, kTiles[0], cuboid({g.wide + 0.04f, 0.12f, 0.22f}, 4.3f), at(0, g.high + 0.05f, 0));
+        for (float x = -g.wide / 2; x < g.wide / 2 - 0.1f; x += 0.30f) put(parts, kTiles[0], turned({{0.095f, 0, true}, {0.105f, 0.02f}, {0.100f, 0.29f, true}}, 9, 1, 0.1f, 4.3f), at(x, g.high + 0.12f, 0) * turn(-90, {0, 0, 1}));
         for (float s : {-1.0f, 1.0f}) {
-            put(parts, tile, rounded_box({0.09f, 0.42f, 0.38f}, 0.03f, {4.3f}), at(s * (w / 2 + 0.03f), high + 0.16f, 0));
-            put(parts, tile, rounded_box({0.08f, 0.20f, 0.18f}, 0.03f, {4.3f}), at(s * (w / 2 + 0.03f), high + 0.42f, 0));
-            // The gable's wall below, and a board along its edge.
-            put(parts, "cedar dark", sheet(1, 1, [=](float u, float v) { return vec3(s * (width / 2 - 0.02f), v * (high - 0.10f), s * (0.5f - u) * (depth - 0.1f) * (1 - v)); }, [=](float u, float v) { return vec2((u - 0.5f) * depth * (1 - v), v * high) / 1.13f; }));
-            for (float t : {0.0f, 180.0f}) put(parts, "wood dark", cuboid({0.05f, 0.20f, length}, 1.1f), turn_y(t) * at(0, high, 0) * turn(angle, {1, 0, 0}) * at(s * (w / 2 - 0.03f), -0.10f, length / 2));
+            put(parts, kTiles[0], rounded_box({0.09f, 0.42f, 0.38f}, 0.03f, {4.3f}), at(s * (g.wide / 2 + 0.03f), g.high + 0.16f, 0));
+            put(parts, kTiles[0], rounded_box({0.08f, 0.20f, 0.18f}, 0.03f, {4.3f}), at(s * (g.wide / 2 + 0.03f), g.high + 0.42f, 0));
+            put(parts, "cedar dark", sheet(1, 1, [=](float u, float v) { return vec3(s * (width / 2 - 0.02f), v * (g.high - 0.10f), s * (0.5f - u) * (depth - 0.1f) * (1 - v)); }, [=](float u, float v) { return vec2((u - 0.5f) * depth * (1 - v), v * g.high) / 1.13f; }));
+            for (float t : {0.0f, 180.0f}) put(parts, "wood dark", cuboid({0.05f, 0.20f, g.length}, 1.1f), turn_y(t) * at(0, g.high, 0) * turn(g.angle, {1, 0, 0}) * at(s * (g.wide / 2 - 0.03f), -0.10f, g.length / 2));
         }
-    });
+    }), tint);
 }
 
 vec2 on_roof_size(OnRoof what)
 {
-    static constexpr vec2 sizes[] = {{1.7f, 1.7f}, {2.4f, 1.3f}, {2.4f, 2.6f}, {0.6f, 0.6f}, {0.9f, 0.9f}, {1.8f, 0.8f}, {2.9f, 0.8f}, {2.8f, 1.2f}, {2.6f, 0.9f}, {2.4f, 1.9f}, {1.9f, 1.4f}, {4.4f, 1.3f}, {2.6f, 1.0f}};
+    static constexpr vec2 sizes[] = {{1.7f, 1.7f}, {2.4f, 1.3f}, {2.4f, 2.6f}, {0.6f, 0.6f}, {0.9f, 0.9f}, {1.8f, 0.8f}, {2.9f, 0.8f}, {2.8f, 1.2f}, {2.6f, 0.9f}, {2.4f, 1.9f}, {1.9f, 1.4f}, {4.4f, 1.3f}, {2.6f, 1.0f}, {3.2f, 2.5f}};
     return sizes[static_cast<size_t>(what)];
 }
 
 int on_roof(OnRoof what, int variant)
 {
-    static constexpr const char* names[] = {"tank", "cisterns", "stair house", "antenna", "dish", "vents", "coolers", "washing", "garden", "shed", "skylight", "billboard", "pipes"};
+    static constexpr const char* names[] = {"tank", "cisterns", "stair house", "antenna", "dish", "vents", "coolers", "washing", "garden", "shed", "skylight", "billboard", "pipes", "terrace"};
+    static constexpr int variants[] = {6, 1, 6, 3, 1, 2, 1, 3, 3, 4, 1, 4, 1, 3};      // of each: no more than one can tell apart
+    variant %= variants[static_cast<size_t>(what)];
     return once(std::format("roof: {} {}", names[static_cast<size_t>(what)], variant), [&](Parts& parts) {
         Rng& chance = alley::rng;
         switch (what) {
         case OnRoof::Tank: {    // a drum on legs, a ladder
             const float leg = 0.9f + 0.5f * static_cast<float>(variant % 2), r = 0.68f;
             for (float x : {-0.55f, 0.55f}) for (float z : {-0.55f, 0.55f}) put(parts, "rust", cuboid({0.07f, leg, 0.07f}), at(x, leg / 2, z));
-            for (float s : {-1.0f, 1.0f}) put(parts, "rust", cuboid({1.25f, 0.07f, 0.07f}), at(0, leg, s * 0.55f)), put(parts, "rust", rod({-0.55f, 0.1f, s * 0.55f}, {0.55f, leg - 0.1f, s * 0.55f}, 0.014f, 5));
+            for (float s : {-1.0f, 1.0f}) put(parts, "rust", cuboid({1.25f, 0.064f, 0.064f}), at(0, leg - 0.002f, s * 0.55f)), put(parts, "rust", rod({-0.55f, 0.1f, s * 0.55f}, {0.55f, leg - 0.1f, s * 0.55f}, 0.014f, 5));
             put(parts, "wood dark", cuboid({1.4f, 0.05f, 1.4f}, 1.1f), at(0, leg + 0.06f, 0));
             const char* skin = variant % 3 == 0 ? "enamel cream" : variant % 3 == 1 ? "steel" : "cedar grey";
             put(parts, skin, turned({{0, 0, true}, {r, 0, true}, {r, 0.40f}, {r + 0.015f, 0.42f}, {r, 0.44f}, {r, 0.90f}, {r + 0.015f, 0.92f}, {r, 0.94f}, {r, 1.35f, true}, {0.25f, 1.56f, true}, {0.25f, 1.62f, true}, {0, 1.62f}}, 22, 1, 3, 1.2f), at(0, leg + 0.085f, 0), 40);
@@ -91,7 +105,7 @@ int on_roof(OnRoof what, int variant)
             for (int i = 0; i < 3; ++i) for (int row = 0; row < 2; ++row) for (float s : {-1.0f, 1.0f}) put(parts, "enamel cream", rounded_box({0.655f, 0.655f, 0.06f}, 0.03f, {0.9f, Grain::None, anywhere()}), at(-0.66f + 0.66f * static_cast<float>(i), 0.56f + 0.66f * static_cast<float>(row), s * 0.47f));
             put(parts, "enamel cream", cuboid({1.96f, 1.32f, 0.96f}), at(0, 0.89f, 0));
             put(parts, "steel", turned({{0, 0, true}, {0.22f, 0, true}, {0.22f, 0.06f, true}, {0, 0.08f}}, 14, 1, 1, 1), at(0.5f, 1.55f, 0));
-            put(parts, "steel", pipe({{-0.98f, 0.5f, 0.2f}, {-1.08f, 0.5f, 0.2f}, {-1.10f, 0.1f, 0.2f}, {-1.10f, 0.06f, 0.6f}}, 0.03f, 7, 3));
+            put(parts, "steel", pipe({{-0.98f, 0.5f, 0.2f}, {-1.08f, 0.5f, 0.2f}, {-1.10f, 0.1f, 0.2f}, {-1.10f, 0.06f, 0.63f}}, 0.03f, 7, 3));
             break;
         }
         case OnRoof::Stairhouse: {  // where the stairs come out, a lamp over the door
@@ -100,8 +114,8 @@ int on_roof(OnRoof what, int variant)
             put(parts, variant % 3 ? "enamel green" : "enamel blue", cuboid({0.85f, 1.98f, 0.05f}), at(-0.45f, 1.02f, 1.262f));
             put(parts, "steel dark", cuboid({0.97f, 2.06f, 0.03f}), at(-0.45f, 1.05f, 1.254f));
             put(parts, "window lit", window_picture(9, 0.55f, 0.55f), at(0.62f, 1.45f, 1.256f));
-            put(parts, "room warm", turned({{0, -0.05f}, {0.07f, -0.03f}, {0.075f, 0.03f, true}, {0, 0.03f}}, 10, 1, 1, 1), at(-0.45f, 2.18f, 1.34f));
-            put(parts, "steel dark", cuboid({0.18f, 0.03f, 0.18f}), at(-0.45f, 2.225f, 1.34f));
+            put(parts, "street lamp", turned({{0, -0.06f}, {0.09f, -0.035f}, {0.095f, 0.03f, true}, {0, 0.03f}}, 10, 1, 1, 1), at(-0.45f, 2.18f, 1.36f));
+            put(parts, "steel dark", cuboid({0.18f, 0.03f, 0.18f}), at(-0.45f, 2.225f, 1.36f));
             put(parts, "clay", turned({{0, 0, true}, {0.12f, 0, true}, {0.16f, 0.26f, true}, {0, 0.24f}}, 12, 1, 1, 0.3f), at(0.55f, 0, 1.46f));
             break;
         }
@@ -139,14 +153,14 @@ int on_roof(OnRoof what, int variant)
                 put(parts, i == variant % 3 ? "enamel white" : "enamel cream", rounded_box({0.80f, 0.58f, 0.30f}, 0.014f, {1.0f, Grain::None, anywhere()}), one);
                 put(parts, "soot", turned({{0.22f, 0, true}, {0, 0}}, 20, 1, 1, 1), one * at(-0.12f, 0, 0.1515f) * turn(90, {1, 0, 0}));
                 for (int k = 0; k < 4; ++k) put(parts, "enamel cream", alley::ring(0.23f - 0.055f * static_cast<float>(k), 0.005f, 20, 4), one * at(-0.12f, 0, 0.166f) * turn(90, {1, 0, 0}));
-                for (int k = 0; k < 3; ++k) put(parts, "plastic dark", cuboid({0.36f, 0.07f, 0.004f}), one * at(-0.12f, 0, 0.158f) * turn(60.0f * static_cast<float>(k), {0, 0, 1}));
+                for (int k = 0; k < 3; ++k) put(parts, "plastic dark", cuboid({0.36f, 0.07f, 0.004f}), one * at(-0.12f, 0, 0.157f + 0.0012f * static_cast<float>(k)) * turn(60.0f * static_cast<float>(k), {0, 0, 1}));
                 for (float s : {-1.0f, 1.0f}) put(parts, "concrete", cuboid({0.12f, 0.16f, 0.36f}, 2.4f), one * at(s * 0.28f, -0.37f, 0));
                 put(parts, "plastic pale", pipe({{-0.52f + 0.96f * static_cast<float>(i), 0.35f, -0.05f}, {-0.50f + 0.96f * static_cast<float>(i), 0.12f, -0.16f}, {-0.50f + 0.96f * static_cast<float>(i), 0.05f, -0.34f}}, 0.022f, 6, 3));
             }
             break;
         }
         case OnRoof::Laundry: {     // two posts with crossbars, lines, a sheet left out in the rain
-            for (float s : {-1.0f, 1.0f}) put(parts, "steel", rod({s * 1.3f, 0, 0}, {s * 1.3f, 1.95f, 0}, 0.022f, 7)), put(parts, "steel", rod({s * 1.3f, 1.92f, -0.5f}, {s * 1.3f, 1.92f, 0.5f}, 0.016f, 6)), put(parts, "concrete", cuboid({0.32f, 0.12f, 0.32f}, 2.4f), at(s * 1.3f, 0.06f, 0));
+            for (float s : {-1.0f, 1.0f}) put(parts, "steel", rod({s * 1.3f, 0.01f, 0}, {s * 1.3f, 1.95f, 0}, 0.022f, 7)), put(parts, "steel", rod({s * 1.3f, 1.92f, -0.5f}, {s * 1.3f, 1.92f, 0.5f}, 0.016f, 6)), put(parts, "concrete", cuboid({0.32f, 0.12f, 0.32f}, 2.4f), at(s * 1.3f, 0.06f, 0));
             for (float z : {-0.45f, 0.0f, 0.45f}) put(parts, "plastic pale", rod({-1.3f, 1.93f, z}, {1.3f, 1.93f, z}, 0.007f, 4));
             static constexpr const char* cloths[] = {"cloth white", "awning cream", "cloth blue", "cloth white", "cloth teal", "cloth red"};
             for (int i = 0; i < 4; ++i) {
@@ -163,7 +177,10 @@ int on_roof(OnRoof what, int variant)
                 else put(parts, i % 2 ? "clay" : "plastic blue", turned({{0, 0, true}, {0.13f, 0, true}, {0.18f, 0.28f, true}, {0, 0.26f}}, 12, 1, 1, 0.3f), at(x, 0, 0));
                 const int leaves = 16 + 4 * (i % 3);
                 const float tall = 0.35f + 0.22f * static_cast<float>((i * 2 + variant) % 4);
-                for (int k = 0; k < leaves; ++k) put(parts, k % 7 == 6 ? "leaf yellow" : "leaf", cuboid({0.045f, tall * chance.in(0.6f, 1.1f), 0.003f}), at(x + chance.in(-0.10f, 0.10f), 0.24f, chance.in(-0.08f, 0.08f)) * turn_y(137.5f * static_cast<float>(k)) * turn(chance.in(5, 48), {1, 0, 0}) * at(0, tall * 0.45f, 0));
+                for (int k = 0; k < leaves; ++k) {
+                    const float high = tall * chance.in(0.6f, 1.1f), dx = chance.in(-0.10f, 0.10f), dz = chance.in(-0.08f, 0.08f), lean = chance.in(5, 48);
+                    put(parts, k % 7 == 6 ? "leaf yellow" : "leaf", blade(0.055f, high), at(x + dx, 0.24f, dz) * turn_y(137.5f * static_cast<float>(k)) * turn(lean, {1, 0, 0}));
+                }
             }
             break;
         }
@@ -182,7 +199,7 @@ int on_roof(OnRoof what, int variant)
             const mat4 pane = at(0, 0.42f, 0) * turn(-90 + 8, {1, 0, 0});
             put(parts, "window lit", window_picture(15, 1.66f, 1.18f), pane);
             for (int i = 0; i <= 3; ++i) put(parts, "steel dark", cuboid({0.05f, 1.32f, 0.05f}), pane * at(-0.87f + 0.58f * static_cast<float>(i), 0, 0.01f));
-            for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({1.8f, 0.06f, 0.055f}), pane * at(0, s * 0.62f, 0.008f));
+            for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({1.776f, 0.06f, 0.055f}), pane * at(0, s * 0.62f, 0.008f));
             break;
         }
         case OnRoof::Billboard: {   // letters of neon before a frame; whoever comes from behind sees how it is held
@@ -195,6 +212,26 @@ int on_roof(OnRoof what, int variant)
             put(parts, "sign back dark", cuboid({4.2f, 1.7f, 0.05f}), at(0, 1.70f, 0.36f));
             for (int i = 0; i < 4; ++i) put(parts, glows[variant % 5], alley::neon(i == 0 ? (variant % 2 ? alley::bowl_picture() : alley::umbrella_picture()) : alley::glyph(variant * 4 + i * 5), 1.0f, 0.024f), at(-1.52f + 1.02f * static_cast<float>(i), 1.72f, 0.46f));
             put(parts, glows[(variant + 2) % 5], alley::neon({{{-2.0f, -0.76f}, {-2.0f, 0.76f}, {2.0f, 0.76f}, {2.0f, -0.76f}, {-2.0f, -0.76f}}}, 1, 0.014f), at(0, 1.70f, 0.43f));
+            break;
+        }
+        case OnRoof::Terrace: {     // somebody sits up here in summer: a frame with bulbs, a table, a mat of reed
+            for (float x : {-1.5f, 1.5f}) for (float z : {-1.1f, 1.1f}) put(parts, "wood dark", cuboid({0.07f, 2.2f, 0.07f}, 1.1f), at(x, 1.1f, z));
+            for (float z : {-1.1f, 1.1f}) put(parts, "wood dark", cuboid({3.2f, 0.07f, 0.06f}, 1.1f), at(0, 2.2f, z));
+            for (int i = 0; i < 9; ++i) put(parts, "wood dark", cuboid({0.045f, 0.06f, 2.4f}, 1.1f), at(-1.45f + 0.3625f * static_cast<float>(i), 2.26f, 0));
+            put(parts, "awning cream", sheet(10, 3, [&](float u, float v) { return vec3((u - 0.5f) * 1.9f - 0.5f, 2.31f + 0.02f * std::sin(u * 30), (0.5f - v) * 2.2f); }, [](float u, float v) { return vec2(u * 6, v * 6); }), mat4(1), 80);
+            for (int i = 0; i < 7; ++i) {
+                const float x = -1.35f + 0.45f * static_cast<float>(i), z = i % 2 ? 1.08f : -1.08f;
+                put(parts, "cable", rod({x, 2.18f, z}, {x, 2.04f, z}, 0.004f, 4));
+                put(parts, (i + variant) % 3 == 0 ? "globe amber" : "festoon", turned({{0, -0.10f}, {0.045f, -0.065f}, {0.032f, -0.030f}, {0.012f, 0.0f, true}}, 6, 1, 1, 1), at(x, 2.05f, z));
+            }
+            put(parts, "wood light", cuboid({1.1f, 0.05f, 0.7f}, 1.1f), at(0.35f, 0.62f, 0));
+            for (float x : {-0.12f, 0.82f}) put(parts, "wood dark", cuboid({0.06f, 0.60f, 0.55f}, 1.1f), at(x, 0.30f, 0));
+            for (float z : {-0.65f, 0.65f}) put(parts, "wood dark", cuboid({1.1f, 0.40f, 0.28f}, 1.1f), at(0.35f, 0.20f, z));
+            put(parts, "clay", turned({{0, 0, true}, {0.14f, 0, true}, {0.20f, 0.32f, true}, {0, 0.30f}}, 12, 1, 1, 0.3f), at(-1.15f, 0, 0.6f));
+            for (int k = 0; k < 22; ++k) {
+                const float lean = chance.in(5, 50);
+                put(parts, "leaf", blade(0.06f, 0.75f), at(-1.15f, 0.28f, 0.6f) * turn_y(137.5f * static_cast<float>(k)) * turn(lean, {1, 0, 0}));
+            }
             break;
         }
         default: {                  // pipes from nowhere to nowhere

@@ -91,6 +91,10 @@ struct ModelFile {
     // `hold`: for a mesh that joints bend, asked for each corner's place.
     int mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(glm::vec3)>& hold = nullptr);
     int bent_mesh(const std::string& name, const std::vector<BentPart>& parts);
+    // The same mesh with one material instead of another. Its corners are stored once.
+    int repainted(const std::string& name, int mesh_number, const std::string& from, const std::string& to);
+    // Several meshes as one, each with its corners where they were. All must have been made here.
+    int combined(const std::string& name, const std::vector<int>& of);
     // `at` is its place in the world, also if it hangs from another node, `above`.
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
@@ -118,7 +122,8 @@ struct ModelFile {
     // at the end. `without`: objects of these names stay, but show nothing.
     bool begin_with(const std::filesystem::path& gltf, const std::string& shared, const std::set<std::string>& without = {});
     std::map<std::string, std::vector<int>> earlier_meshes;     // the numbers of its meshes, by name
-    // What began with another file: <dir>/<name>.gltf, and <name>.bin with only what is new.
+    std::string pictures_from;      // the way to the folder with "textures" for pictures added from now on; ends with a slash, empty: beside the file
+    // What began with another file: <dir>/<name>.gltf, and <name>.bin with only what is new; above 9 MB also <name>_2.bin and so on.
     bool write_after(const std::filesystem::path& dir, const std::string& name, const std::string& generator) const;
 
 private:
@@ -127,6 +132,7 @@ private:
         std::string roots, nodes, buffers;
         int node_count = 0, buffer_count = 0;
     } earlier;
+    std::vector<std::string> mesh_texts;   // of the meshes made here
     // How far each of the lists went when a file was complete.
     struct End {
         std::string suffix;

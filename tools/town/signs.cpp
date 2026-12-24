@@ -79,15 +79,20 @@ float sign_height(int variant) { return kHung[variant % 3].height; }
 
 int hung_sign(int number, int variant)
 {
-    return once(std::format("hung sign {} {}", number, variant), [&](Parts& parts) {
-        const SignShape s = kHung[variant % 3];
-        constexpr float reach = 0.22f;
-        const mat4 middle = at(0, s.height / 2, reach + s.width / 2);
-        static constexpr const char* rims[] = {"steel dark", "enamel white", "enamel red", "steel"};
-        put(parts, rims[number % 4], rounded_box({0.17f, s.height, s.width}, 0.012f, {1.0f}), middle);
-        for (float side : {-90.0f, 90.0f}) put(parts, variant >= 3 ? "sign lit cold" : "sign lit", sign_picture(number % kUprights, s.width - 0.06f, s.height - 0.06f), middle * turn_y(side) * at(0, 0, 0.0865f));
+    const SignShape s = kHung[variant % 3];
+    constexpr float reach = 0.22f;
+    const mat4 middle = at(0, s.height / 2, reach + s.width / 2);
+    static constexpr const char* rims[] = {"enamel white", "steel dark", "enamel red", "steel"};
+    const std::string name = std::format("hung box {}", variant % 3);
+    const int plain = once(name, [&](Parts& parts) {
+        put(parts, rims[0], rounded_box({0.17f, s.height, s.width}, 0.012f, {1.0f}), middle);
         holders(parts, reach, s.height * 0.18f, s.height * 0.82f);
     });
+    const int box = number % 4 ? repainted(std::format("{} {}", name, number % 4), plain, rims[0], rims[number % 4]) : plain;
+    const int faces = once(std::format("hung faces {} {}", number, variant), [&](Parts& parts) {
+        for (float side : {-90.0f, 90.0f}) put(parts, variant >= 3 ? "sign lit cold" : "sign lit", sign_picture(number % kUprights, s.width - 0.06f, s.height - 0.06f), middle * turn_y(side) * at(0, 0, 0.0865f));
+    });
+    return combined(std::format("hung sign {} {}", number, variant), {box, faces});
 }
 
 int neon_sign(int number)
@@ -144,27 +149,31 @@ int neon_sign(int number)
 
 int fascia(int number, bool lit, float width)
 {
-    return once(std::format("fascia {} {} {:.1f}", number, lit ? "lit" : "painted", width), [&](Parts& parts) {
-        constexpr float high = 0.62f;
-        const float shown = std::min(width - 0.10f, 4 * (high - 0.06f));
+    constexpr float high = 0.62f;
+    const float shown = std::min(width - 0.10f, 4 * (high - 0.06f));
+    const int board = once(std::format("fascia's board {} {:.1f}", lit ? "lit" : "painted", width), [&](Parts& parts) {
         if (lit) {
             put(parts, "steel dark", rounded_box({width, high, 0.16f}, 0.012f, {1.0f}), at(0, 0, 0.08f));
-            put(parts, "sign lit", sign_picture(kUprights + number % kLongSigns, shown, high - 0.06f), at(0, 0, 0.1615f));
-            if (width - shown > 0.5f) for (float s : {-1.0f, 1.0f}) put(parts, "enamel white", cuboid({(width - shown) / 2 - 0.10f, high - 0.08f, 0.01f}), at(s * (width / 2 - (width - shown) / 4 - 0.01f), 0, 0.162f));
-        } else {
-            put(parts, "wood dark", plank({width, high, 0.06f}, 0.010f), at(0, 0, 0.03f));
-            put(parts, "boards", board_picture(number, shown, high - 0.06f), at(0, 0, 0.0615f));
-            // Lamps on thin arms that light it from above.
-            const int count = std::max(static_cast<int>(width / 1.5f), 1);
-            for (int i = 0; i < count; ++i) {
-                const float x = width * ((static_cast<float>(i) + 0.5f) / static_cast<float>(count) - 0.5f);
-                put(parts, "steel dark", pipe({{x, high / 2 + 0.02f, 0.03f}, {x, high / 2 + 0.20f, 0.16f}, {x, high / 2 + 0.20f, 0.32f}, {x, high / 2 + 0.12f, 0.40f}}, 0.009f, 5, 3));
-                const mat4 head = at(x, high / 2 + 0.06f, 0.42f) * turn(28, {1, 0, 0});
-                put(parts, "enamel green", turned({{0.095f, 0, true}, {0.085f, 0.03f}, {0.035f, 0.075f}, {0.018f, 0.10f, true}, {0, 0.10f}}, 12, 1, 1, 1), head, 40);
-                put(parts, "bulb", turned({{0, 0.004f, true}, {0.080f, 0.010f, true}, {0, 0.02f}}, 9, 1, 1, 1), head);
-            }
+            return;
+        }
+        put(parts, "wood dark", plank({width, high, 0.06f}, 0.010f), at(0, 0, 0.03f));
+        const int count = std::max(static_cast<int>(width / 1.5f), 1);      // lamps on thin arms light it from above
+        for (int i = 0; i < count; ++i) {
+            const float x = width * ((static_cast<float>(i) + 0.5f) / static_cast<float>(count) - 0.5f);
+            put(parts, "steel dark", pipe({{x, high / 2 + 0.02f, 0.03f}, {x, high / 2 + 0.20f, 0.16f}, {x, high / 2 + 0.20f, 0.32f}, {x, high / 2 + 0.12f, 0.40f}}, 0.009f, 5, 3));
+            const mat4 head = at(x, high / 2 + 0.06f, 0.42f) * turn(28, {1, 0, 0});
+            put(parts, "enamel green", turned({{0.095f, 0, true}, {0.085f, 0.03f}, {0.035f, 0.075f}, {0.018f, 0.10f, true}, {0, 0.10f}}, 12, 1, 1, 1), head, 40);
+            put(parts, "enamel white", turned({{0, 0.090f}, {0.030f, 0.070f}, {0.080f, 0.028f}, {0.095f, 0}}, 12, 1, 1, 1), head, 40);
+            put(parts, "bulb", turned({{0, 0.004f, true}, {0.091f, 0.010f, true}, {0, 0.02f}}, 9, 1, 1, 1), head);
         }
     });
+    const int name = once(std::format("fascia's name {} {} {:.1f}", number, lit ? "lit" : "painted", width), [&](Parts& parts) {
+        if (lit) {
+            put(parts, "sign lit", sign_picture(kUprights + number % kLongSigns, shown, high - 0.06f), at(0, 0, 0.1615f));
+            if (width - shown > 0.2f) for (float s : {-1.0f, 1.0f}) put(parts, "sign lit", sign_ground(kUprights + number % kLongSigns, (width - shown) / 2 - 0.04f, high - 0.06f), at(s * (shown / 2 + (width - shown) / 4 - 0.02f), 0, 0.1615f));
+        } else put(parts, "boards", board_picture(number, shown, high - 0.06f), at(0, 0, 0.0615f));
+    });
+    return combined(std::format("fascia {} {} {:.1f}", number, lit ? "lit" : "painted", width), {board, name});
 }
 
 int cooler() { return lane_mesh("air conditioner"); }
@@ -176,7 +185,7 @@ int meters(int variant)   // 0.9 m wide
         for (int i = 0; i < count; ++i) {
             const float x = -0.30f + 0.31f * static_cast<float>(i);
             put(parts, "enamel grey", rounded_box({0.25f, 0.36f, 0.13f}, 0.016f, {0.8f}), at(x, 1.65f, 0.085f));
-            put(parts, "porcelain", turned({{0, 0, true}, {0.08f, 0, true}, {0.075f, 0.015f, true}, {0, 0.016f}}, 16, 1, 1, 1), at(x, 1.70f, 0.148f) * turn(90, {1, 0, 0}));
+            put(parts, "glass dark", turned({{0, 0, true}, {0.065f, 0, true}, {0.060f, 0.015f, true}, {0, 0.016f}}, 14, 1, 1, 1), at(x, 1.72f, 0.148f) * turn(90, {1, 0, 0}));
             put(parts, "steel", pipe({{x, 1.83f, 0.085f}, {x, 2.75f, 0.05f}, {x + 0.03f, 3.05f, 0.04f}}, 0.013f, 6), mat4(1));
             put(parts, "steel", rod({x, 1.48f, 0.06f}, {x, 0.12f, 0.06f}, 0.013f, 6));
         }
@@ -186,6 +195,24 @@ int meters(int variant)   // 0.9 m wide
 }
 
 int bracket_lamp(int variant) { return variant % 3 == 2 ? lane_mesh("tube lamp", static_cast<size_t>(variant)) : lane_mesh("wall lamp", static_cast<size_t>(variant % 3 ? 8 : 0)); }
+
+int front_wires(int variant)
+{
+    return once(std::format("front wires {}", variant), [&](Parts& parts) {
+        for (int i = 0; i < 4 + variant % 2; ++i) {     // they sag between their clips, each in its own way
+            const float y = 0.045f * static_cast<float>(i), phase = 1.7f * static_cast<float>(i + 3 * variant);
+            std::vector<vec3> path;
+            for (int k = 0; k <= 18; ++k) {
+                const float t = static_cast<float>(k) / 18, sag = std::abs(std::sin(t * kPi * (2 + static_cast<float>((i + variant) % 2))));
+                path.push_back({(t - 0.5f) * 6, y - (0.035f + 0.02f * std::sin(phase)) * sag, 0.035f + 0.012f * static_cast<float>(i % 3)});
+            }
+            put(parts, "cable", tube(path, [=](float) { return 0.008f + 0.003f * static_cast<float>(i % 2); }, 4, false));
+        }
+        for (float x : {-1.9f, 0.4f, 2.3f}) put(parts, "enamel grey", cuboid({0.05f, 0.24f, 0.05f}), at(x, 0.08f, 0.03f));
+        put(parts, variant % 2 ? "plastic pale" : "enamel grey", cuboid({0.22f, 0.17f, 0.10f}), at(-0.9f + 1.3f * static_cast<float>(variant), 0.02f, 0.058f));
+        put(parts, "cable", alley::ring(0.11f, 0.006f, 14, 4), at(1.4f - 1.1f * static_cast<float>(variant), -0.12f, 0.03f) * turn(82, {1, 0, 0}));
+    });
+}
 
 int downpipe(float height)
 {

@@ -1,0 +1,179 @@
+# A town of parts
+
+## Why
+
+[The first town](01-a-town-out-of-one-street.md) was one street, 64 times. It answered a question about time and memory. But nobody wants to walk there: after the second corner one
+knows that one has been here before.
+
+A real quarter of a town has a few hundred houses. To make each of them by hand is work for years. To store each of them would take gigabytes. So a town has to be made
+of **parts** that return. The question of this chapter is how often a part may return before somebody notices, and what one can do about it.
+
+{{figure: figures/07-quarter.png}}
+
+## The idea
+
+What do people recognise? Those who built the large worlds of *Fallout* and *Skyrim* have a word for the moment in which it happens, *art fatigue*, and they made an observation that
+helps a lot: repeated *things* are noticed much earlier than repeated *walls*. A barrel with a crack is remembered. A wall with the same crack is just a wall.
+
+At night, in a street full of lights, it is the signs. After them come the shops, then whatever stands on the pavement, and last the windows. Nobody has ever remembered a window.
+
+And what is expensive? Exactly the other way round. A shop with its shelves has ten thousand triangles, a wall with holes has two hundred.
+
+So the two can be separated:
+
+1. **What is expensive is stored once** and placed often: 14 kinds of ground floors, windows, roofs, tanks, lamps.
+2. **What is remembered is never close to its twin.** For signs we make that a rule and check it.
+3. **What is cheap is made anew for each house.** Every one of them has its own wall, with holes where the parts go. So the same shop stands beside other doors, under other windows,
+   behind another colour.
+
+The rest is what every builder of towns knows: give people something to walk towards.
+
+## The details
+
+**The plan.** Seven streets, a square, a dead end, a railway that crosses. The lane of the chapters before is one of the streets, and nothing in it was changed.
+
+{{diagram: diagrams/town-plan.svg}}
+
+Along each line of the plan stand houses, side by side, between 4.9 and 8.6 metres wide, no two fronts in one plane. A *style* says what belongs together: an old house of
+wood has two floors, laths before its windows and a roof of tiles; flats have balconies one above the other, and tanks on a flat roof. The rest is chance.
+
+**Chance that remembers.** Chance alone does not look like chance. With 36 signs and 140 places, the same one will hang twice in one view somewhere, and that is the place everybody looks at. So whoever
+takes a sign writes down where. The next one starts at a random number, goes through all of them, and takes the first that has not been used within 90 metres. If there is none, it takes the one that is farthest away.
+Shops do the same with 32 metres, walls with 21.
+
+**A file that goes on where another one ends.** The town needs the lane, the somebody who walks through it, wind and umbrellas. All of that is in a file already, 11 MB of it. The town's file does not copy
+them. glTF is a text full of lists: meshes, materials, objects, each known by its number in the list. If the lane's lists come *first*, all of its numbers stay right without anybody understanding them. We only count how many there are, and
+begin our own numbers after them. The big binary files stay where they are, and the new file names them. A town with the [real person](../06-moving-worlds/04-somebody-walks.md) in its lane is the same program with
+another file to begin with.
+
+**A window is a list of two.** Six kinds of windows, four colours of frame, and behind the glass one of 21 things: that makes several hundred windows, and 4.1 MB. But a mesh in a glTF file is only a list
+of pieces, and two lists may name the same piece. So a frame is stored once, and what is behind the glass is stored once, and each window is a list of the two. The same frame in another colour is the same
+corners with another material. 4.1 MB became 0.4.
+
+**Behind the glass.** Most windows are dark. Of the lit ones most show a curtain, paper or a blind, painted. In every fifth or so there is a room: a box 1.5 metres deep with a lamp under its ceiling. From the street one sees the ceiling, and it moves
+against the frame while one walks past. That is all it takes to believe in a room.
+
+**Shops are lamps.** A shop is a room with real tubes in it, and a [path tracer](../04-path-tracing/02-following-light.md) does the rest. The light on the wet pavement before a laundry is the light of that laundry. We never placed a light to
+make a street look good; we placed shops, and between them shutters, so that the eye can rest.
+
+**Something to walk towards.** At the end of the cross street stands a tree, a ginkgo; the yellow leaves in the lane have always come from there. Behind it is the gate of the long street, behind that a train that waits on its bridge, and at the end a tower
+with a round sign. One always sees the next one. The street lamps have hoods like umbrellas, because of who lives in the lane.
+
+**Where a formula ends.** Our [own shapes](../02-real-scenes/10-a-real-scene.md) are boxes, tubes, turned bodies and sheets with a formula. A tarpaulin over crates has none. It is where it is because it fell there. So for seven things we let cloth fall
+in Blender, a script without a window, and keep a thousand triangles of each.
+
+**What the renderer had to learn.** Three things, and all are about lamps that are somewhere else.
+
+*The end of the world.* From the roofs one looks out over a few hundred metres of other houses, and hills. Nobody will ever go there. But the [map of the rain](../05-real-time/13-rain.md) and the
+[regions of the lamps](../05-real-time/07-one-ray-for-all-lights.md) covered all of it, with a fixed number of squares. So a square had 0.7 metres instead of 0.25, and a region 24 metres instead of 8. Now those houses say that no rain ever gets to
+them, which is true of what nobody sees closely, and neither table counts them.
+
+*The fog.* [Fog](../05-real-time/11-light-in-the-air.md) looks at eight points on lamps and sends a ray to one. It drew them from the list of all lamps. In the lane that was good enough. In a town with 157 000 glowing triangles, nearly all
+of these points are in other streets. The lamp close by is found once in many frames, and then it counts for all the times it was missed: coloured dots in the haze around every sign.
+
+Regions know which lamps are close. But close to what? A line of sight runs through many regions. So eight places on the line are asked, as far apart as makes each stand for an eighth of the fog one sees, and each draws one lamp. Now a lamp may be
+drawn by one place although another would have drawn it far more often. If it were weighed by the chance of the one that drew it, it would again count too much. What counts is how likely it is for all eight together,
+
+    p = (p₁ + p₂ + … + p₈) / 8
+
+This is the *balance heuristic* of Eric Veach, and it holds however badly one of the eight guesses.
+
+*The groups.* The regions do not name lamps but groups of them, and there was one group for every 1024 glowing triangles. A string of bulbs, two signs and a shop were one group then. Whoever wanted the bulb beside him got
+the shop. Now a scene with many lamps has a group for every 256, and twice as many regions. The lane is too small for either and stays as it was.
+
+## In our code
+
+Chance that remembers:
+
+{{code: tools/town/houses.cpp#fresh}}
+
+A wall in as few rectangles as its holes allow:
+
+{{code: tools/town/houses.cpp#wall}}
+
+A whole house:
+
+{{code: tools/town/houses.cpp#house}}
+
+The file that goes on where another one ends:
+
+{{code: tools/model_file.cpp#begin-with}}
+
+Roof tiles that overlap, and a tree:
+
+{{code: tools/town/roofs.cpp#roof-tiles}}
+
+{{code: tools/town/places.cpp#tree}}
+
+Lamps for a whole line of sight:
+
+{{code: src/base/shaders/lights.slang#lamp-point-along}}
+
+## Checking it
+
+What there is, and what it costs on an RTX 3080:
+
+| | one lane | 64 lanes | the quarter |
+|---|---|---|---|
+| different things to see | 1 | 1 | @HOUSES@ houses |
+| triangles stored | 0.32 million | 0.32 | @STORED@ |
+| triangles placed | 0.46 million | 29 | @PLACED@ |
+| objects | 934 | 59 776 | @OBJECTS@ |
+| glowing triangles | 9090 | 581 760 | @LAMPS@ |
+| files, MB, with their pictures | 24 | 24 | @FILES@ more |
+
+The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane, 1920×1080 made by [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md):
+
+| | median | slowest frame |
+|---|---|---|
+| from 640×360 (`quality=3`) | @Q3@ ms | @Q3MAX@ |
+| from 1280×720 (`quality=1`) | @Q1@ ms | @Q1MAX@ |
+
+**No two alike.** `town_scene` looks for every sign that is lit from behind, and asks how far it is to the next with the same mesh. Among @SIGNS@ signs the closest two of a kind are @APART@ metres apart. With less than 30 the check fails.
+
+{{code: tools/check_town.cpp#twins}}
+
+**Free ways.** Chance puts bicycles, crates and scooters before the houses. Can one still walk there? Rays go along the middle of every street, at the height of shins, hips and heads. Nobody had expected what they met. See below.
+
+{{code: tools/check_town.cpp#free-way}}
+
+**Harm on purpose.** Eight tests damage the town before they check it: a stall in the road, a missing ground, a sign beside its twin, a wall inside out. Each must be noticed.
+
+**The same file again.** `town_is_what_is_written` runs the program once more and compares every byte.
+
+**The fog.** `fog_on_cpu` puts two lamps among 600 others that are four kilometres away. The mean of a thousand frames is right to 0.6 %. A single frame is off by 164 % now, and was by 1717 %. With mistake 461 a lamp is not
+paid for being close, with mistake 462 the eight places lie evenly along the line.
+
+In the picture, a camera that stands still, no rain: by how many of 255 steps do patches of 16 pixels change from frame to frame?
+
+| the lane, looking at the round sign | |
+|---|---|
+| in its own scene | 0.24 |
+| as a street of the town | 0.73 |
+| the fog draws from places that see the fog | 0.46 |
+| and more groups | @MIST@ |
+| no lamps in the fog at all | 0.30 |
+
+## What went wrong
+
+**The question that found it.** After the fog had learned to use regions, soft patches were still left in the mist. We measured with 16 and with 32 looks at lamps instead of 8. That halved them and cost 1.2 ms. Then somebody asked a better question: the lane by itself never had such patches, so why
+the same lane in the town? The same camera, the same lamps close by. It could not be a matter of more looks. A map of where the picture changed showed the rest at a glance: all patches were in the *sky*.
+
+A line of sight into the sky is ten kilometres long. The eight places were spread along it as if the fog were everywhere alike. But fog lies on the ground, and nearly all one sees of it is in the first twenty metres. So all eight stood kilometres beyond the last house and asked which lamps were close.
+
+**Shelves in the road.** The garage has a shelf on its left wall and one on its right. The second is the first, turned round. Its place on the wall was turned as well, and so it hung in the street, a metre and a half up, three times in the town. We had looked at every shop from the front, at close range, and never seen it. The check
+for free ways found it in ten seconds.
+
+**A check that always said yes.** The same check had printed *8 ways are free* the day it was written, below the errors it had just reported. Nobody read the errors, because they came after forty others.
+
+**A wall of towers.** The first far town was so high that the quarter lay in a hole between skyscrapers. It was right by the numbers, blocks of 9 to 27 metres. But the eye compares. Now they are a third lower and fewer windows are lit, and hills stand behind them.
+
+**62 megabytes.** That was the first file. Half of it were roofs: a roof of tiles has 30 000 triangles, and it had been stored anew for each width, each depth and each of twelve numbers for a colour, though there are three colours. Three widths, stretched a little, one slope placed twice, and colours by another
+name for the same corners: 0.9 MB instead of 34.
+
+**Toys.** The books in the bookshop were boxes in nine colours, and it looked like a shop for building blocks. One picture with 32 backs of books made a bookshop of it. It cost 90 kilobytes.
+
+## Further reading
+
+- Joel Burgess and Nathan Purkeypile, [Skyrim's Modular Approach to Level Design](https://www.gamedeveloper.com/design/skyrim-s-modular-approach-to-level-design), 2013: kits, art fatigue, and what is noticed first
+- Eric Veach, [Robust Monte Carlo Methods for Light Transport Simulation](https://graphics.stanford.edu/papers/veach_thesis/), 1997, chapter 9: how to combine several ways to choose the same thing

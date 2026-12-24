@@ -27,6 +27,8 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 
 int ModelFile::view(const void* data, size_t size, int stride)
 {
+    constexpr size_t kMostInOne = 9'000'000;
+    if (earlier.buffer_count > 0 && bins.back().size() + size > kMostInOne) bins.emplace_back();
     std::vector<uint8_t>& bin = bins.back();
     while (bin.size() % 4 != 0) bin.push_back(0);
     const size_t offset = bin.size();
@@ -48,7 +50,7 @@ int ModelFile::texture(const char* name)
 {
     const auto [it, added] = image_index.try_emplace(name, image_count);
     if (added) {
-        images += std::format("{}\n    {{\"uri\": \"textures/{}\"}}", image_count ? "," : "", name);
+        images += std::format("{}\n    {{\"uri\": \"{}textures/{}\"}}", image_count ? "," : "", pictures_from, name);
         textures += std::format("{}\n    {{\"source\": {}, \"sampler\": 0}}", image_count ? "," : "", image_count);
         ++image_count;
     }
@@ -179,7 +181,41 @@ int ModelFile::bent_mesh(const std::string& name, const std::vector<BentPart>& p
     }
     meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, primitives);
     mesh_triangles.push_back(triangles);
+    mesh_texts.push_back(primitives);
     triangles_stored += triangles;
+    return mesh_count++;
+}
+
+int ModelFile::combined(const std::string& name, const std::vector<int>& of)
+{
+    std::string text;
+    size_t triangles = 0;
+    for (const int one : of) {
+        text += (text.empty() ? "" : ", ") + mesh_texts[mesh_texts.size() - static_cast<size_t>(mesh_count - one)];
+        triangles += mesh_triangles[static_cast<size_t>(one)];
+    }
+    meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, text);
+    mesh_triangles.push_back(triangles);
+    mesh_texts.push_back(text);
+    return mesh_count++;
+}
+
+int ModelFile::repainted(const std::string& name, int mesh_number, const std::string& from, const std::string& to)
+{
+    const auto as_text = [&](const std::string& material_name) {
+        const auto found = material_index.find(material_name);
+        if (found == material_index.end()) {
+            std::printf("no material '%s'\n", material_name.c_str());
+            std::exit(1);
+        }
+        return std::format("\"material\": {}}}", found->second);
+    };
+    std::string text = mesh_texts[mesh_texts.size() - static_cast<size_t>(mesh_count - mesh_number)];
+    const std::string before = as_text(from), after = as_text(to);
+    for (size_t at = text.find(before); at != std::string::npos; at = text.find(before, at + after.size())) text.replace(at, before.size(), after);
+    meshes += std::format("{}\n    {{\"name\": \"{}\", \"primitives\": [{}]}}", mesh_count ? "," : "", name, text);
+    mesh_triangles.push_back(mesh_triangles[static_cast<size_t>(mesh_number)]);
+    mesh_texts.push_back(text);
     return mesh_count++;
 }
 
@@ -461,7 +497,9 @@ bool ModelFile::write_after(const std::filesystem::path& dir, const std::string&
         roots += std::format(", {}", earlier.node_count + static_cast<int>(i));
         list += std::format(",\n    {{{}}}", nodes[i].still);
     }
-    const std::string buffers = std::format("{}, {{\"uri\": \"{}.bin\", \"byteLength\": {}}}", earlier.buffers, name, bins[0].size());
+    const auto file_of = [&](size_t bin) { return bin == 0 ? name + ".bin" : std::format("{}_{}.bin", name, bin + 1); };
+    std::string buffers = earlier.buffers;
+    for (size_t i = 0; i < bins.size(); ++i) buffers += std::format(", {{\"uri\": \"{}\", \"byteLength\": {}}}", file_of(i), bins[i].size());
     const auto optional = [](const char* what, const std::string& text) { return text.empty() ? "" : std::format("  \"{}\": [{}\n  ],\n", what, text); };
     const std::string text = std::format(
         "{{\n  \"asset\": {{\"version\": \"2.0\", \"generator\": \"vkplay tools/{}\"}},\n"
@@ -472,5 +510,6 @@ bool ModelFile::write_after(const std::filesystem::path& dir, const std::string&
         "  \"bufferViews\": [{}\n  ],\n  \"buffers\": [{}]\n}}\n",
         generator, has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "", roots, optional("animations", animations), optional("skins", skins), list, materials, images,
         textures, meshes, accessors, views, buffers);
-    return write_file(dir / (name + ".gltf"), text.data(), text.size()) && write_file(dir / (name + ".bin"), bins[0].data(), bins[0].size());
+    for (size_t i = 0; i < bins.size(); ++i) if (!write_file(dir / file_of(i), bins[i].data(), bins[i].size())) return false;
+    return write_file(dir / (name + ".gltf"), text.data(), text.size());
 }

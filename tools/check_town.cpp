@@ -1,0 +1,310 @@
+// Checks the quarter around the mender's lane (tools/town) without a GPU:
+//   check_town <town.gltf> [--catch what]
+//   check_town <town.gltf> --ray x,y,z x,y,z      lists what lies between two points, to find out how a ray got somewhere
+//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, heavy
+// It reads poses.txt, flight.txt and walk.txt beside the file. As the checks of the other scenes: it loads without a warning, nothing
+// is inside out, no two surfaces lie in the same place, the cameras have room. Besides: whoever walks the main streets
+// finds no wall in the way, and does not come past the same sign twice in one view; and the whole stays within what we want to load,
+// store and light.
+// --catch damages the loaded scene first and succeeds only if that is noticed.
+#include "scene_checks.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <map>
+#include <span>
+#include <string>
+
+using glm::vec2, glm::vec3, glm::mat4;
+
+namespace {
+
+// The streets, as the generator plans them (town/town.h): along the middle of the road, and how much of it must be free on both sides.
+struct Way {
+    const char* name;
+    vec2 from, to;
+    float half;
+};
+constexpr Way kWays[] = {{"the lane's mouth", {0.4f, -10}, {0.9f, -17.6f}, 0.6f},  {"the cross street", {1.5f, -18.7f}, {25, -18.7f}, 1.2f},   {"the cross street, west", {-4.5f, -17.6f}, {-46, -18.6f}, 0.6f},
+                         {"the square", {25, -18.8f}, {31.5f, -23.2f}, 0.7f},     {"to the gate", {31.5f, -23.2f}, {37, -36}, 0.7f},           {"the long street", {38, -37}, {38, -199}, 2.6f},
+                         {"the back street", {36, -95}, {-46, -95}, 1.2f},        {"the street in the west", {-47, -94}, {-47, 18}, 1.2f}};
+
+struct Bounds {
+    vec3 low = vec3(1e9f), high = vec3(-1e9f);
+};
+Bounds bounds_of(const Primitive& p, const mat4& world)
+{
+    Bounds b;
+    for (int i = 0; i < 8; ++i) {
+        const vec3 corner = world * glm::vec4(i & 1 ? p.max.x : p.min.x, i & 2 ? p.max.y : p.min.y, i & 4 ? p.max.z : p.min.z, 1);
+        b.low = glm::min(b.low, corner), b.high = glm::max(b.high, corner);
+    }
+    return b;
+}
+bool glows(const MaterialData& m) { return std::max({m.emissive.x, m.emissive.y, m.emissive.z}) > 0; }
+
+// ---- What it may cost ------------------------------------------------------------------
+
+void check_cost(const ModelData& m, const std::filesystem::path& folder)
+{
+    size_t placed = 0, lamps = 0;
+    for (const Instance& i : m.instances) {
+        const Primitive& p = m.primitives[i.primitive];
+        placed += p.index_count / 3;
+        if (glows(m.materials[p.material])) lamps += p.index_count / 3;
+    }
+    const size_t stored = m.indices.size() / 3;
+    log_info("{} triangles stored, {} placed in {} objects, {} of them glow", stored, placed, m.instances.size(), lamps);
+    if (stored > 1'500'000) problem("{} triangles stored", stored);
+    if (placed > 12'000'000) problem("{} triangles placed", placed);
+    if (lamps > 250'000) problem("{} glowing triangles", lamps);
+    if (m.instances.size() > 60'000) problem("{} objects", m.instances.size());
+    uintmax_t bytes = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
+        if (!entry.is_regular_file()) continue;
+        bytes += entry.file_size();
+        if (entry.file_size() > 10'000'000) problem("{} has {} bytes", entry.path().filename().string(), entry.file_size());
+    }
+    log_info("{:.1f} MB of files", static_cast<double>(bytes) / 1e6);
+    if (bytes > 30'000'000) problem("{} bytes of files", bytes);
+}
+
+// ---- Each part by itself ----------------------------------------------------------------
+
+// Every mesh once, on the places of a grid, 40 m apart: what is stored once is checked once, however often it stands in the town.
+// The grid has layers, because far from the origin numbers get coarser than the tenth of a millimetre that is asked for.
+ModelData parts_of(const ModelData& m)
+{
+    ModelData parts;
+    parts.vertices = m.vertices, parts.indices = m.indices, parts.primitives = m.primitives, parts.materials = m.materials;
+    std::vector<bool> seen(m.meshes.size());
+    for (const NodeData& node : m.nodes) {
+        if (seen[node.mesh] || node.moving != kNoNode || node.skin != kNoSkin) continue;
+        seen[node.mesh] = true;
+        const size_t number = parts.nodes.size();
+        const MeshRange& mesh = m.meshes[node.mesh];
+        Bounds b;
+        for (uint32_t i = 0; i < mesh.primitive_count; ++i) b.low = glm::min(b.low, m.primitives[mesh.first_primitive + i].min), b.high = glm::max(b.high, m.primitives[mesh.first_primitive + i].max);
+        const mat4 place = glm::translate(mat4(1), 40.0f * (vec3(number % 11, number / 11 % 11, number / 121) - 5.0f) - (b.low + b.high) / 2.0f);
+        parts.nodes.push_back({.mesh = node.mesh, .first_instance = static_cast<uint32_t>(parts.instances.size()), .world = place});
+        for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+            if (!m.materials[m.primitives[mesh.first_primitive + i].material].sheltered) parts.instances.push_back({mesh.first_primitive + i, place});
+        }
+    }
+    parts.meshes = m.meshes;
+    return parts;
+}
+
+// ---- The streets --------------------------------------------------------------------------
+
+// Only what is near the ways: the whole town is much more. A house at the border is there with some of its windows and without
+// others, so what rays meet out there does not count.
+constexpr float kNear = 12.0f, kLoaded = 26.0f;
+bool close_to_ways(vec2 low, vec2 high, float within)
+{
+    return std::ranges::any_of(kWays, [&](const Way& way) {
+        const vec2 a = glm::min(way.from, way.to) - within, b = glm::max(way.from, way.to) + within;
+        return high.x > a.x && low.x < b.x && high.y > a.y && low.y < b.y;
+    });
+}
+ModelData streets_of(const ModelData& m)
+{
+    ModelData near_ways;
+    near_ways.vertices = m.vertices, near_ways.indices = m.indices, near_ways.primitives = m.primitives, near_ways.materials = m.materials;
+    for (const Instance& instance : m.instances) {
+        const Bounds b = bounds_of(m.primitives[instance.primitive], instance.world);
+        if (close_to_ways({b.low.x, b.low.z}, {b.high.x, b.high.z}, kLoaded)) near_ways.instances.push_back(instance);
+    }
+    return near_ways;
+}
+
+// book-begin: free-way
+// Whoever is 1.8 m tall and half a metre wide gets through: rays along the way, at the height of shins, hips, and heads.
+void check_ways(const RayScene& scene)
+{
+    size_t blocked = 0;
+    for (const Way& way : kWays) {
+        const vec2 along = way.to - way.from, side = glm::normalize(vec2(-along.y, along.x));
+        const float length = glm::length(along);
+        for (const float height : {0.35f, 0.9f, 1.5f, 1.9f}) {
+            for (int i = -4; i <= 4; ++i) {
+                const vec2 from = way.from + side * (way.half * static_cast<float>(i) / 4);
+                const RayHit hit = ray_nearest(scene, {from.x, height, from.y}, glm::normalize(vec3(along.x, 0, along.y)), 0, length);
+                if (!hit.found) continue;
+                blocked += height == 0.35f || i == 0;
+                const vec2 at = from + along / length * hit.t;
+                problem("{}: something stands in the way at ({:.2f}, {:.2f}, {:.2f}), of material {}", way.name, at.x, height, at.y, scene.model->primitives[scene.model->instances[scene.triangles[hit.triangle].instance].primitive].material);
+            }
+        }
+    }
+    if (blocked == 0) log_info("all {} ways are free", std::size(kWays));
+}
+// book-end: free-way
+
+// From the streets one sees fronts of things, or the sky.
+void check_closed(const RayScene& scene)
+{
+    RayCount count;
+    Rng rng(3);
+    const WayOut sky = [](vec3 o, vec3 d) { return d.y > 0 || o.y + 60 * d.y > 0; };      // what is further off has been left out
+    for (const Way& way : std::span(kWays).subspan(1)) {        // the lane has a check of its own
+        for (int k = 0; k < 6; ++k) {
+            const vec2 p = glm::mix(way.from, way.to, (static_cast<float>(k) + 0.5f) / 6);
+            for (int i = 0; i < 9000; ++i) {
+                const vec3 from(p.x, 1.6f, p.y), way_out = random_direction(rng);
+                const RayHit hit = ray_nearest(scene, from, way_out, 0, 1e9f);
+                const vec3 at = from + way_out * hit.t;
+                if (!hit.found || close_to_ways({at.x, at.z}, {at.x, at.z}, kNear)) check_ray(scene, sky, from, way_out, count);
+            }
+        }
+    }
+    log_info("{} rays from the streets: {} leaks, {} backs", count.rays, count.leaks, count.backs);
+}
+
+// ---- No two alike --------------------------------------------------------------------------
+
+// book-begin: twins
+// What a walker remembers are signs, not walls. All of the town's signs that are lit from behind share one tall picture, and each design is a
+// mesh of its own. So: how far is it from one sign to the next with the same mesh?
+constexpr float kTwinsApart = 30.0f;        // metres; from there the second is a stamp-sized light among many
+
+bool is_sign(const ModelData& m, const NodeData& node)
+{
+    if (node.moving != kNoNode || node.skin != kNoSkin || node.world[3].y < 3.2f) return false;       // those on the ground are parts of vending machines and stalls
+    const MeshRange& mesh = m.meshes[node.mesh];
+    for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+        const MaterialData& material = m.materials[m.primitives[mesh.first_primitive + i].material];
+        if (material.tex_emissive >= 0 && m.textures[static_cast<size_t>(material.tex_emissive)].height == 4096) return true;
+    }
+    return false;
+}
+
+void check_twins(const ModelData& m)
+{
+    std::map<uint32_t, std::vector<vec3>> places;
+    size_t signs = 0;
+    for (const NodeData& node : m.nodes) if (is_sign(m, node)) places[node.mesh].push_back(node.world[3]), ++signs;
+    float closest = 1e9f;
+    for (const auto& [mesh, all] : places) {
+        for (size_t i = 0; i < all.size(); ++i) {
+            for (size_t k = i + 1; k < all.size(); ++k) {
+                const float apart = glm::distance(all[i], all[k]);
+                closest = std::min(closest, apart);
+                if (apart < kTwinsApart) problem("the same sign at ({:.1f}, {:.1f}, {:.1f}) and only {:.1f} m further", all[i].x, all[i].y, all[i].z, apart);
+            }
+        }
+    }
+    log_info("{} signs of {} kinds; two of a kind are at least {:.1f} m apart", signs, places.size(), closest);
+    if (signs < 100) problem("only {} signs", signs);
+}
+// book-end: twins
+
+// ---- Damage for --catch ----------------------------------------------------------------------
+
+bool damage(ModelData& m, const std::string& what)
+{
+    if (what == "texture") {
+        m.textures[0].width -= 1;
+    } else if (what == "lamp") {
+        for (MaterialData& material : m.materials) material.emissive *= 3.0f;
+    } else if (what == "inside_out") {      // the largest thing that has a street before it
+        uint32_t largest = 0;
+        for (uint32_t i = 0; i < m.instances.size(); ++i) {
+            const auto size = [&](uint32_t k) { const Bounds b = bounds_of(m.primitives[m.instances[k].primitive], m.instances[k].world); const vec3 s = b.high - b.low; return b.low.z > -200 && b.high.x < 60 && s.x < 20 && s.z < 20 && !m.materials[m.primitives[m.instances[k].primitive].material].double_sided ? s.x * s.y * s.z : 0.0f; };
+            if (size(i) > size(largest)) largest = i;
+        }
+        Primitive& p = m.primitives[m.instances[largest].primitive];
+        for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
+    } else if (what == "coplanar") {        // one part has a triangle twice
+        Primitive& p = m.primitives[m.instances[m.instances.size() / 2].primitive];
+        const uint32_t first = static_cast<uint32_t>(m.indices.size());
+        for (uint32_t i = 0; i < p.index_count; ++i) m.indices.push_back(m.indices[p.first_index + i]);
+        for (uint32_t i = 0; i < 3; ++i) m.indices.push_back(m.indices[p.first_index + i]);
+        p.first_index = first, p.index_count += 3;
+    } else if (what == "leak") {            // there is no ground in the long street
+        std::erase_if(m.instances, [&](const Instance& i) { const Bounds b = bounds_of(m.primitives[i.primitive], i.world); return b.high.y < 0.01f && b.high.y > -0.2f && b.high.x > 35; });
+        m.nodes.clear();
+    } else if (what == "blocked") {         // a stall has been put down in the road
+        Instance crate = m.instances.front();
+        crate.world = glm::translate(mat4(1), vec3(38, 0.5f, -60)) * glm::scale(mat4(1), vec3(0.2f));
+        ModelVertex v{};
+        const uint32_t first = static_cast<uint32_t>(m.vertices.size()), index = static_cast<uint32_t>(m.indices.size());
+        for (const vec3 p : {vec3(-9, -4, 0), vec3(9, -4, 0), vec3(9, 9, 0), vec3(-9, 9, 0)}) v.position = p, m.vertices.push_back(v);
+        m.indices.insert(m.indices.end(), {0, 1, 2, 0, 2, 3});
+        m.primitives.push_back({index, 6, first, 4, 0, {-9, -4, 0}, {9, 9, 0}});
+        crate.primitive = static_cast<uint32_t>(m.primitives.size() - 1);
+        m.instances.push_back(crate);
+    } else if (what == "twins") {           // one sign more, across the street from itself
+        const auto one = std::ranges::find_if(m.nodes, [&](const NodeData& node) { return is_sign(m, node); });
+        if (one == m.nodes.end()) return false;
+        NodeData again = *one;
+        again.world[3].x += 8;
+        m.nodes.push_back(again);
+    } else if (what == "heavy") {           // everything is there three times
+        const std::vector<Instance> once = m.instances;
+        for (int i = 0; i < 2; ++i) m.instances.insert(m.instances.end(), once.begin(), once.end());
+    } else {
+        return false;
+    }
+    return true;
+}
+
+}   // namespace
+
+int main(int argc, char** argv)
+{
+    const std::string catch_what = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
+    const bool follow = argc == 5 && std::string(argv[2]) == "--ray";
+    if (argc != 2 && catch_what.empty() && !follow) {
+        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|heavy]");
+        return 2;
+    }
+    const std::filesystem::path file = argv[1], folder = file.parent_path();
+    ModelData model;
+    if (!load_quietly(file, "town_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log", model)) return 1;
+    if (!catch_what.empty() && !damage(model, catch_what)) return 2;
+
+    if (follow) {
+        vec3 from, to;
+        if (std::sscanf(argv[3], "%f,%f,%f", &from.x, &from.y, &from.z) != 3 || std::sscanf(argv[4], "%f,%f,%f", &to.x, &to.y, &to.z) != 3) return 2;
+        const ModelData streets = streets_of(model);
+        const RayScene scene = ray_scene_build(streets);
+        std::vector<RayHit> hits;
+        ray_all(scene, from, glm::normalize(to - from), 0, glm::distance(from, to) + 0.01f, hits);
+        std::ranges::sort(hits, {}, &RayHit::t);
+        for (const RayHit& hit : hits) {
+            const vec3 p = from + glm::normalize(to - from) * hit.t;
+            const uint32_t instance = scene.triangles[hit.triangle].instance;
+            log_info("{:7.3f} m: ({:.3f}, {:.3f}, {:.3f}) {} of material {}", hit.t, p.x, p.y, p.z, hit.front ? "front" : "back", streets.primitives[streets.instances[instance].primitive].material);
+        }
+        return 0;
+    }
+    const bool all = catch_what.empty();
+    const auto asks = [&](std::initializer_list<const char*> about) { return all || std::ranges::any_of(about, [&](const char* one) { return catch_what == one; }); };
+    if (asks({"heavy"})) check_cost(model, folder);
+    if (asks({"texture", "lamp"})) check_materials(model, 32.0f);
+    if (asks({"twins"})) check_twins(model);
+    if (asks({"inside_out", "leak", "blocked"})) {
+        const ModelData streets = streets_of(model);
+        const RayScene scene = ray_scene_build(streets);
+        log_info("{} triangles near the streets", scene.triangles.size());
+        check_ways(scene);
+        check_closed(scene);
+        if (all) {
+            const SceneLimits limits = {{-60, 0.1f, -200}, {100, 45, 30}, 0, 32.0f, 0, 11.0f};
+            check_poses(scene, folder / "poses.txt", limits);
+            for (const char* flight : {"flight.txt", "walk.txt"}) check_flight(scene, folder / flight, limits);
+        }
+    }
+    if (asks({"coplanar"})) {
+        const ModelData parts = parts_of(model);
+        check_overlaps(ray_scene_build(parts), true);
+    }
+    if (!catch_what.empty()) {
+        log_info("{}: {}", catch_what, problems() ? "noticed" : "NOT NOTICED");
+        return problems() ? 0 : 1;
+    }
+    log_info("{} problems", problems());
+    return problems() ? 1 : 0;
+}

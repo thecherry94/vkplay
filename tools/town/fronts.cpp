@@ -22,7 +22,7 @@ void room(Parts& parts, float w, float ceiling, float depth, const char* walls, 
     put(parts, walls, cuboid({w + 0.40f, ceiling + 0.32f, 0.15f}, uv), at(0, ceiling / 2, back - 0.075f));
     for (float s : {-1.0f, 1.0f}) put(parts, walls, cuboid({0.15f, ceiling + 0.28f, deep}, uv), at(s * (w / 2 + 0.105f), ceiling / 2, middle));
     put(parts, floor, cuboid({w + 0.38f, 0.15f, deep + 0.02f}, floor_uv), at(0, kFloor - 0.075f, middle));
-    put(parts, above, cuboid({w + 0.36f, 0.15f, deep - 0.02f}, 2.0f), at(0, ceiling + 0.075f, middle));
+    put(parts, above, cuboid({w + 0.33f, 0.15f, deep - 0.02f}, 2.0f), at(0, ceiling + 0.075f, middle));
 }
 void tubes(Parts& parts, float x, float y, float z, float length, bool along, const char* glow = "shop white")
 {
@@ -49,32 +49,30 @@ MeshData bottle(float high, float r)
 }
 MeshData bowl(float r)
 {
-    return turned({{0, 0.012f, true}, {r * 0.42f, 0, true}, {r * 0.80f, r * 0.25f}, {r, r * 0.62f, true}, {r * 0.94f, r * 0.62f, true}, {r * 0.70f, r * 0.28f}, {0, r * 0.14f}}, 12, 1, 1, 0.2f);
+    return turned({{r * 0.42f, 0, true}, {r * 0.80f, r * 0.25f}, {r, r * 0.62f, true}, {r * 0.70f, r * 0.28f}, {0, r * 0.14f}}, 11, 1, 1, 0.2f);
 }
 
-using Names = std::vector<const char*>;
-// A row of packets, from x0 to x1, their fronts at z, on a board at y.
-void packets(Parts& parts, float x0, float x1, float y, float z, float highest, float deep, const Names& kinds, float turned_by = 0, float widest = 0.24f)
+// A row of things, from x0 to x1, their fronts at z, on a board at y. books: their backs, side by side; otherwise packets, often
+// several of a kind.
+void packets(Parts& parts, float x0, float x1, float y, float z, float highest, float deep, bool books, float widest = 0.24f)
 {
-    const char* kind = kinds[0];
-    for (float x = x0; x < x1 - 0.05f;) {
-        if (chance.unit() < 0.45f) kind = kinds[chance.next() % kinds.size()];
-        const float w = std::min(chance.in(0.06f, widest), x1 - x), h = highest * chance.in(0.45f, 0.95f);
-        if (chance.unit() < 0.93f) put(parts, kind, cuboid({w - 0.008f, h, deep}, 0.7f), at(x + w / 2, y + h / 2, z - deep / 2 - chance.in(0, 0.03f)) * turn_y(turned_by + chance.in(-3, 3)));
+    int kind = 0;
+    for (float x = x0; x < x1 - 0.02f;) {
+        if (books || chance.unit() < 0.40f) kind = (books ? 0 : kBooks) + static_cast<int>(chance.next() % 32);
+        const float w = std::min(books ? chance.in(0.028f, 0.062f) : chance.in(0.07f, widest), x1 - x), h = highest * (books ? chance.in(0.66f, 0.95f) : chance.in(0.45f, 0.95f)), back = chance.in(0, 0.025f), lean = chance.in(-3, 3);
+        if (chance.unit() < (books ? 0.97f : 0.93f)) put(parts, "goods", goods(kind, {w - (books ? 0.002f : 0.008f), h, deep}), at(x + w / 2, y + h / 2, z - deep / 2 - back) * turn_y(books ? 0.0f : lean));
         x += w;
     }
 }
-void shelf(Parts& parts, float x0, float x1, float z, float deep, const std::vector<float>& heights, const Names& kinds, const char* boards = "wood dark", float widest = 0.24f)
+void shelf(Parts& parts, float x0, float x1, float z, float deep, const std::vector<float>& heights, bool books, const char* boards = "wood dark", float widest = 0.24f)
 {
     for (size_t i = 0; i < heights.size(); ++i) {
         put(parts, boards, cuboid({x1 - x0, 0.028f, deep}, 1.1f), at((x0 + x1) / 2, heights[i], z - deep / 2));
         const float room_above = i + 1 < heights.size() ? heights[i + 1] - heights[i] : 0.34f;
-        packets(parts, x0 + 0.03f, x1 - 0.03f, heights[i] + 0.014f, z - 0.03f, room_above - 0.05f, deep - 0.08f, kinds, 0, widest);
+        packets(parts, x0 + 0.03f, x1 - 0.03f, heights[i] + 0.014f, z - 0.03f, room_above - 0.05f, deep - 0.08f, books, widest);
     }
     for (float x : {x0, x1}) put(parts, boards, cuboid({0.03f, heights.back() + 0.36f - kFloor, deep + 0.004f}, 1.1f), at(x, (heights.back() + 0.36f + kFloor) / 2, z - deep / 2));
 }
-const Names kGroceries = {"plastic red", "plastic yellow", "plastic pale", "plastic teal", "plastic orange", "cardboard", "plastic green", "cloth cream", "plastic blue"};
-const Names kBooks = {"cloth red", "cloth mustard", "cloth teal", "cloth cream", "cloth plum", "cloth blue", "cardboard", "paint green", "leather", "plastic pale"};
 
 // Cloths that hang in a doorway, with a picture on them (the lane's sheet of signs).
 void door_cloths(Parts& parts, float x0, float x1, float top, int count, int picture_number, float length)
@@ -90,20 +88,20 @@ void door_cloths(Parts& parts, float x0, float x1, float top, int count, int pic
 void paper_door(Parts& parts, float x, float w, float high, float z, bool lit)
 {
     const mat4 here = at(x, kFloor, z);
-    put(parts, lit ? "lantern" : "cloth white", picture(w - 0.08f, high - 0.50f, {0.30f, 0.30f}, {0.45f, 0.70f}), here * at(0, 0.42f + (high - 0.50f) / 2, 0));
+    put(parts, lit ? "paper lit" : "cloth white", picture(w - 0.08f, high - 0.50f, {0.30f, 0.30f}, {0.45f, 0.70f}), here * at(0, 0.42f + (high - 0.50f) / 2, 0));
     put(parts, "wood dark", cuboid({w, 0.42f, 0.030f}, 1.1f), here * at(0, 0.21f, 0));
     put(parts, "wood dark", cuboid({w, 0.09f, 0.034f}, 1.1f), here * at(0, high - 0.045f, 0));
-    for (float s : {-1.0f, 1.0f}) put(parts, "wood dark", cuboid({0.055f, high, 0.036f}, 1.1f), here * at(s * (w / 2 - 0.027f), high / 2, 0));
+    for (float s : {-1.0f, 1.0f}) put(parts, "wood dark", cuboid({0.055f, high, 0.036f}, 1.1f), here * at(s * (w / 2 - 0.026f), high / 2 + 0.003f, 0));
     for (int i = 1; i < 5; ++i) put(parts, "wood dark", cuboid({0.016f, high - 0.5f, 0.022f}, 1.1f), here * at(w * (static_cast<float>(i) / 5 - 0.5f), 0.42f + (high - 0.5f) / 2, 0.012f));
-    for (int i = 1; i < 6; ++i) put(parts, "wood dark", cuboid({w - 0.1f, 0.016f, 0.020f}, 1.1f), here * at(0, 0.42f + (high - 0.5f) * static_cast<float>(i) / 6, 0.011f));
+    for (int i = 1; i < 6; ++i) put(parts, "wood dark", cuboid({w - 0.1f, 0.016f, 0.018f}, 1.1f), here * at(0, 0.42f + (high - 0.5f) * static_cast<float>(i) / 6, 0.012f));
 }
 // Posts, a lintel and a sill around a hole, and panes between them. Returns how wide each pane is.
 void glazing(Parts& parts, float w, float h, const char* frame, const std::vector<float>& posts, float rail, bool glass = true)
 {
     for (float x : posts) put(parts, frame, cuboid({0.06f, h, 0.09f}), at(x, h / 2 + 0.03f, -0.11f));
-    put(parts, frame, cuboid({w, 0.09f, 0.10f}), at(0, h - 0.045f, -0.11f));
-    put(parts, frame, cuboid({w, 0.10f, 0.10f}), at(0, kFloor + 0.05f, -0.11f));
-    if (rail > 0) put(parts, frame, cuboid({w, 0.05f, 0.07f}), at(0, rail, -0.11f));
+    put(parts, frame, cuboid({w - 0.01f, 0.09f, 0.10f}), at(0, h - 0.045f, -0.11f));
+    put(parts, frame, cuboid({w - 0.01f, 0.10f, 0.10f}), at(0, kFloor + 0.05f, -0.11f));
+    if (rail > 0) put(parts, frame, cuboid({w - 0.01f, 0.05f, 0.07f}), at(0, rail, -0.11f));
     if (glass) put(parts, "pane", picture(w - 0.02f, h - kFloor - 0.02f), at(0, (h + kFloor) / 2, -0.115f));
 }
 
@@ -117,12 +115,12 @@ void noodles(Parts& parts, int variant)   // 3.8 x 2.45: a paper door under clot
     put(parts, "cedar", cuboid({1.98f, 0.86f, 0.06f}, 1.13f), at(-s * 0.88f, 0.55f, -0.05f));
     put(parts, "wood light", plank({2.08f, 0.05f, 0.42f}, 0.008f), at(-s * 0.88f, 1.0f, 0.0f));
     for (float x : {-1.86f, -0.0f, 1.86f}) put(parts, "wood dark", plank({0.09f, h, 0.10f}, 0.006f), at(x == 0.0f ? s * 0.13f : x, h / 2, -0.05f));
-    put(parts, "wood dark", plank({w, 0.12f, 0.12f}, 0.006f), at(0, h - 0.06f, -0.05f));
+    put(parts, "wood dark", plank({w - 0.02f, 0.12f, 0.12f}, 0.006f), at(0, h - 0.063f, -0.05f));
     paper_door(parts, s * 1.36f, 0.92f, 2.18f, -0.09f, true);
     paper_door(parts, s * 0.72f, 0.92f, 2.18f, -0.14f, true);
     door_cloths(parts, std::min(s * 0.22f, s * 1.76f), std::max(s * 0.22f, s * 1.76f), 2.31f, 3, variant, 0.62f);
     // Inside: a counter, the stove, shelves with bowls, two shades.
-    for (float x : {-0.4f, -1.35f}) shade_lamp(parts, {s * x, 1.92f, -0.62f}, 0.14f, variant % 2 ? "enamel green" : "enamel red", 0.7f);
+    for (float x : {-0.4f, -1.35f}) shade_lamp(parts, {s * x, 1.92f, -0.62f}, 0.14f, "enamel green", 0.7f);
     put(parts, "lamp warm", cuboid({1.6f, 0.03f, 0.2f}), at(-s * 0.7f, 2.585f, -1.2f));
     put(parts, "steel", cuboid({1.6f, 0.84f, 0.55f}), at(-s * 0.9f, 0.55f, -1.55f));
     for (float x : {-0.45f, -1.15f}) {
@@ -144,7 +142,7 @@ void noodles(Parts& parts, int variant)   // 3.8 x 2.45: a paper door under clot
     // On the counter.
     for (float x : {-0.35f, -1.05f, -1.60f}) {
         put(parts, "lacquer", turned({{0, 0, true}, {0.034f, 0, true}, {0.038f, 0.09f, true}, {0, 0.085f}}, 10, 1, 1, 0.2f), at(s * x, 1.025f, 0.06f));
-        for (int i = 0; i < 5; ++i) put(parts, "wood light", rod(vec3(s * x, 1.09f, 0.06f), vec3(s * x + 0.018f * std::cos(static_cast<float>(i) * 1.3f), 1.235f, 0.06f + 0.018f * std::sin(static_cast<float>(i) * 1.3f)), 0.003f, 4));
+        for (int i = 0; i < 5; ++i) put(parts, "wood light", rod(vec3(s * x, 1.09f + 0.0006f * static_cast<float>(i), 0.06f), vec3(s * x + 0.018f * std::cos(static_cast<float>(i) * 1.3f), 1.232f + 0.0014f * static_cast<float>(i), 0.06f + 0.018f * std::sin(static_cast<float>(i) * 1.3f)), 0.003f, 4));
         put(parts, "glass brown", bottle(0.15f, 0.028f), at(s * x + 0.12f, 1.025f, 0.05f));
     }
     put(parts, "porcelain", bowl(0.095f), at(-s * 0.72f, 1.026f, 0.08f));
@@ -154,7 +152,7 @@ void grocer(Parts& parts, int variant)   // 4.4 x 2.6: open, fruit on slanting c
 {
     constexpr float w = 4.4f;
     room(parts, w, 2.72f, 2.8f, variant % 2 ? "render cream" : "warm wall", "yard", 2.6f, 2.4f);
-    shelf(parts, -2.1f, 2.1f, -2.72f, 0.34f, {0.55f, 0.95f, 1.35f, 1.75f}, kGroceries);
+    shelf(parts, -2.1f, 2.1f, -2.72f, 0.34f, {0.55f, 0.95f, 1.35f, 1.75f}, false);
     for (float z : {-0.75f, -2.0f}) tubes(parts, 0.9f, 2.70f, z, 1.5f, true, "room warm");
     for (float x : {-1.6f, -0.6f, 0.45f, 1.55f}) bulb(parts, {x, 2.08f, 0.10f}, 0.62f);
     static constexpr const char* fruits[] = {"plastic orange", "plastic yellow", "plastic red", "leaf", "cloth plum", "plastic green", "leaf yellow", "cloth mustard"};
@@ -162,18 +160,18 @@ void grocer(Parts& parts, int variant)   // 4.4 x 2.6: open, fruit on slanting c
         for (int i = 0; i < 6; ++i) {   // boxes that lean towards the customer
             const float x = -1.80f + 0.72f * static_cast<float>(i), y = 0.42f + 0.20f * static_cast<float>(row), z = 0.42f - 0.47f * static_cast<float>(row);
             const mat4 place = at(x, y, z) * turn(17, {1, 0, 0});
-            put(parts, "wood light", cuboid({0.68f, 0.02f, 0.46f}, 1.1f), place);
-            for (float s : {-1.0f, 1.0f}) put(parts, "wood light", cuboid({0.68f, 0.12f, 0.018f}, 1.1f), place * at(0, 0.05f, s * 0.226f)), put(parts, "wood light", cuboid({0.018f, 0.12f, 0.45f}, 1.1f), place * at(s * 0.332f, 0.051f, 0));
+            put(parts, "wood light", cuboid({0.672f, 0.02f, 0.45f}, 1.1f), place);
+            for (float s : {-1.0f, 1.0f}) put(parts, "wood light", cuboid({0.68f, 0.12f, 0.018f}, 1.1f), place * at(0, 0.052f, s * 0.226f)), put(parts, "wood light", cuboid({0.018f, 0.12f, 0.43f}, 1.1f), place * at(s * 0.329f, 0.054f, 0));
             const char* fruit = fruits[(i * 3 + row * 5 + variant) % 8];
-            const float r = 0.042f + 0.010f * static_cast<float>((i + row) % 3);
-            const MeshData one = ball(r, 7, 4);
+            const float r = 0.050f + 0.008f * static_cast<float>((i + row) % 3);
+            const MeshData one = ball(r, 7, 3);
             for (float px = -0.31f + r; px < 0.31f; px += r * 1.95f)
                 for (float pz = -0.21f + r; pz < 0.21f; pz += r * 1.95f) put(parts, fruit, one, place * at(px + chance.in(-0.006f, 0.006f), 0.012f + r + chance.in(0, 0.035f), pz));
             if ((i + row) % 2 == 0) put(parts, "menu", picture(0.14f, 0.11f, {0.1f, 0.40f + 0.13f * static_cast<float>(row)}, {0.9f, 0.52f + 0.13f * static_cast<float>(row)}), place * at(0.12f, 0.20f, -0.19f) * turn(-14, {1, 0, 0}));
         }
         put(parts, "wood dark", cuboid({4.30f, 0.05f, 0.05f}, 1.1f), at(0, 0.33f + 0.20f * static_cast<float>(row), 0.58f - 0.47f * static_cast<float>(row)));
     }
-    for (float x : {-2.1f, 0.0f, 2.1f}) put(parts, "wood dark", cuboid({0.05f, 0.28f, 0.05f}, 1.1f), at(x, kPave + 0.13f, 0.58f)), put(parts, "wood dark", cuboid({0.05f, 0.62f, 0.05f}, 1.1f), at(x, kPave + 0.31f, -0.36f));
+    for (float x : {-2.1f, 0.0f, 2.1f}) put(parts, "wood dark", cuboid({0.046f, 0.28f, 0.046f}, 1.1f), at(x, kPave + 0.128f, 0.58f)), put(parts, "wood dark", cuboid({0.046f, 0.62f, 0.046f}, 1.1f), at(x, kPave + 0.308f, -0.36f));
     // Strings of onions, and paper bags on a hook.
     for (int k = 0; k < 3; ++k)
         for (int i = 0; i < 7; ++i) put(parts, k == 1 ? "porcelain" : "cloth mustard", ball(0.040f, 7, 4), at(-2.0f + 0.13f * static_cast<float>(k) + (i % 2 ? 0.03f : -0.03f), 2.28f - 0.075f * static_cast<float>(i), -0.16f));
@@ -231,7 +229,7 @@ void lamps(Parts& parts, int variant)   // 3.6 x 2.5: every lamp in the shop is 
         put(parts, i % 2 ? "porcelain blue" : "brass", turned({{0, 0, true}, {0.06f, 0, true}, {0.055f, 0.014f, true}, {0.014f, 0.03f}, {0.026f, high * 0.5f}, {0.010f, high, true}, {0, high}}, 10, 2, 1, 1), at(x, 0.626f, -0.52f - 0.1f * static_cast<float>(i % 2)));
         put(parts, globes[(i * 2 + 1 + variant) % 6], turned({{0.115f, 0, true}, {0.065f, 0.13f, true}}, 10, 1, 1, 1), at(x, 0.626f + high - 0.02f, -0.52f - 0.1f * static_cast<float>(i % 2)));
     }
-    shelf(parts, -1.7f, 1.7f, back + 0.32f, 0.30f, {0.62f, 1.02f, 1.42f}, {"cardboard", "cardboard", "brass", "porcelain blue", "cloth mustard"});
+    shelf(parts, -1.7f, 1.7f, back + 0.32f, 0.30f, {0.62f, 1.02f, 1.42f}, false);
 }
 
 void books(Parts& parts, int)   // 3.8 x 2.5: books up to the ceiling, and more of them in boxes outside
@@ -239,23 +237,23 @@ void books(Parts& parts, int)   // 3.8 x 2.5: books up to the ceiling, and more 
     constexpr float w = 3.8f, back = -2.58f;
     room(parts, w, 2.66f, 2.3f, "warm wall", "wood light", 2.6f);
     const std::vector<float> rows = {0.36f, 0.66f, 0.96f, 1.26f, 1.56f, 1.86f, 2.16f};
-    shelf(parts, -1.86f, 1.86f, back + 0.26f, 0.25f, rows, kBooks, "wood dark", 0.075f);
+    shelf(parts, -1.86f, 1.86f, back + 0.26f, 0.25f, rows, true);
     for (float s : {-1.0f, 1.0f}) {     // along both walls: the same, turned
         Parts side;
-        shelf(side, -1.0f, 1.0f, 0, 0.24f, rows, kBooks, "wood dark", 0.075f);
+        shelf(side, -1.0f, 1.0f, 0, 0.24f, rows, true);
         for (const Part& p : side) put(parts, p.material.c_str(), p.mesh, at(s * 1.66f, 0, -1.28f) * turn_y(-90 * s));
     }
     put(parts, "wood light", cuboid({1.1f, 0.75f, 0.8f}, 1.1f), at(0, 0.50f, -1.35f));
-    packets(parts, -0.50f, 0.50f, 0.876f, -1.0f, 0.16f, 0.24f, kBooks, 0, 0.26f);
-    packets(parts, -0.50f, 0.50f, 0.876f, -1.35f, 0.26f, 0.24f, kBooks, 0, 0.26f);
+    packets(parts, -0.50f, 0.50f, 0.876f, -1.0f, 0.22f, 0.16f, true);
+    packets(parts, -0.50f, 0.50f, 0.876f, -1.35f, 0.26f, 0.18f, true);
     for (float x : {-0.75f, 0.75f}) shade_lamp(parts, {x, 2.05f, -0.85f}, 0.17f, "enamel green", 0.6f);
     put(parts, "lamp warm", cuboid({2.4f, 0.03f, 0.16f}), at(0, 2.63f, -1.75f));
     for (int i = 0; i < 4; ++i) {       // boxes of cheap ones on trestles, under the awning
         const float x = -1.35f + 0.90f * static_cast<float>(i);
-        put(parts, "wood light", cuboid({0.80f, 0.02f, 0.40f}, 1.1f), at(x, 0.72f, 0.34f));
-        for (float s : {-1.0f, 1.0f}) put(parts, "wood light", cuboid({0.80f, 0.16f, 0.016f}, 1.1f), at(x, 0.79f, 0.34f + s * 0.195f)), put(parts, "wood light", cuboid({0.016f, 0.16f, 0.38f}, 1.1f), at(x + s * 0.392f, 0.79f, 0.34f));
-        packets(parts, x - 0.38f, x + 0.38f, 0.73f, 0.50f, 0.27f, 0.17f, kBooks, 0, 0.05f);
-        packets(parts, x - 0.38f, x + 0.38f, 0.73f, 0.31f, 0.27f, 0.17f, kBooks, 0, 0.05f);
+        put(parts, "wood light", cuboid({0.79f, 0.02f, 0.39f}, 1.1f), at(x, 0.72f, 0.34f));
+        for (float s : {-1.0f, 1.0f}) put(parts, "wood light", cuboid({0.80f, 0.16f, 0.016f}, 1.1f), at(x, 0.792f, 0.34f + s * 0.195f)), put(parts, "wood light", cuboid({0.016f, 0.16f, 0.37f}, 1.1f), at(x + s * 0.390f, 0.794f, 0.34f));
+        packets(parts, x - 0.38f, x + 0.38f, 0.73f, 0.51f, 0.25f, 0.16f, true);
+        packets(parts, x - 0.38f, x + 0.38f, 0.73f, 0.33f, 0.27f, 0.16f, true);
         for (float s : {-1.0f, 1.0f}) put(parts, "wood dark", cuboid({0.04f, 0.60f, 0.36f}, 1.1f), at(x + s * 0.33f, kPave + 0.30f, 0.34f));
     }
 }
@@ -265,7 +263,7 @@ void garage(Parts& parts, int variant)   // 3.9 x 2.75: the shutter half up, a w
     constexpr float w = 3.9f, h = 2.75f, back = -4.28f;
     room(parts, w, 2.95f, 4.0f, "concrete", "yard", 2.4f, 2.4f, "concrete");
     const float open = 1.98f;
-    put(parts, variant % 2 ? "shutter green" : "shutter", cuboid({w + 0.02f, h - open + 0.05f, 0.04f}, 2.0f), at(0, open + (h - open) / 2, -0.17f));
+    put(parts, variant % 2 ? "shutter green" : "shutter", cuboid({w + 0.012f, h - open + 0.05f, 0.04f}, 2.0f), at(0, open + (h - open) / 2, -0.17f));
     put(parts, "steel", cuboid({w - 0.1f, 0.06f, 0.06f}), at(0, open, -0.17f));
     for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({0.09f, h, 0.13f}), at(s * (w / 2 - 0.035f), h / 2, -0.12f));
     for (float x : {-0.9f, 0.9f}) tubes(parts, x, 2.93f, -1.7f, 1.8f, false);
@@ -279,13 +277,22 @@ void garage(Parts& parts, int variant)   // 3.9 x 2.75: the shutter half up, a w
         put(parts, i % 3 ? "steel" : "plastic red", cuboid({0.022f, l, 0.014f}), at(x, y - l / 2, back + 0.045f));
         put(parts, i % 3 == 1 ? "plastic orange" : "steel", cuboid({0.052f, 0.05f, 0.018f}), at(x, y - (i % 2 ? 0.0f : l), back + 0.046f));
     }
-    packets(parts, -1.2f, 0.6f, 0.956f, back + 0.50f, 0.22f, 0.20f, {"plastic red", "steel", "cardboard", "plastic blue", "steel dark"});
+    packets(parts, -1.2f, 0.6f, 0.956f, back + 0.50f, 0.22f, 0.20f, false);
     put(parts, "steel dark", cuboid({0.22f, 0.20f, 0.16f}), at(1.2f, 1.05f, back + 0.45f));
     // Tyres, a drum of oil, a trolley.
     for (int i = 0; i < 4; ++i) put(parts, "rubber", alley::ring(0.235f, 0.075f, 22, 8), at(-1.50f + 0.02f * static_cast<float>(i % 2), kFloor + 0.08f + 0.150f * static_cast<float>(i), -1.15f + 0.015f * static_cast<float>(i)));
-    for (int i = 0; i < 2; ++i) put(parts, i ? "enamel blue" : "enamel red", turned({{0, 0, true}, {0.285f, 0, true}, {0.29f, 0.29f}, {0.298f, 0.30f}, {0.29f, 0.31f}, {0.29f, 0.59f}, {0.298f, 0.60f}, {0.29f, 0.61f}, {0.285f, 0.88f, true}, {0.265f, 0.86f, true}, {0, 0.86f}}, 20, 1, 1, 0.8f), at(1.55f, kFloor, -2.2f - 0.66f * static_cast<float>(i)));
+    for (int i = 0; i < 2; ++i) put(parts, i ? "enamel blue" : "enamel red", turned({{0, 0, true}, {0.285f, 0, true}, {0.29f, 0.29f}, {0.298f, 0.30f}, {0.29f, 0.31f}, {0.29f, 0.59f}, {0.298f, 0.60f}, {0.29f, 0.61f}, {0.285f, 0.88f, true}, {0.265f, 0.86f, true}, {0, 0.86f}}, 20, 1, 1, 0.8f), at(1.55f, kFloor - 0.004f, -2.2f - 0.66f * static_cast<float>(i)));
     put(parts, "enamel red", rounded_box({0.62f, 0.62f, 0.42f}, 0.012f, {0.8f}), at(-1.45f, 0.50f, -2.6f));
     for (int i = 0; i < 4; ++i) put(parts, "steel", cuboid({0.52f, 0.02f, 0.03f}), at(-1.45f, 0.28f + 0.14f * static_cast<float>(i), -2.38f));
+    for (float s : {-1.0f, 1.0f}) {     // on the side walls: shelves with cans, a calendar, hoses, a jacket
+        const mat4 side = at(s * 1.955f, 0, 0) * turn_y(-90 * s);
+        put(parts, "posters", picture(0.42f, 0.60f, {s > 0 ? 0.502f : 0.002f, 0.002f}, {s > 0 ? 0.748f : 0.248f, 0.998f}), side * at(-s * 1.15f, 1.72f, 0.004f));        // x of this frame runs into the shop on one side and out of it on the other
+        put(parts, "cable", alley::ring(0.20f, 0.018f, 22, 6), side * at(-s * 0.55f, 1.62f, 0.03f) * turn(90, {1, 0, 0}));
+        put(parts, "plastic orange", alley::ring(0.17f, 0.014f, 22, 6), side * at(-s * 0.55f, 1.55f, 0.055f) * turn(86, {1, 0, 0}));
+        Parts rack;
+        shelf(rack, -0.7f, 0.7f, 0, 0.26f, {1.25f, 1.62f}, false, "steel dark", 0.18f);
+        for (const Part& p : rack) put(parts, p.material.c_str(), p.mesh, side * at(-s * 2.3f, 0, 0.27f));
+    }
     // An engine out of something, on a stand under the light.
     put(parts, "steel dark", cuboid({0.7f, 0.05f, 0.5f}), at(0.15f, 0.55f, -1.75f));
     for (float x : {-0.12f, 0.42f}) for (float z : {-1.95f, -1.55f}) put(parts, "steel dark", rod({x, kFloor, z}, {x, 0.55f, z}, 0.02f, 6));
@@ -296,32 +303,33 @@ void garage(Parts& parts, int variant)   // 3.9 x 2.75: the shutter half up, a w
 
 void arcade(Parts& parts, int variant)   // 4.4 x 2.6: screens and claws in a dark room
 {
-    constexpr float w = 4.4f, h = 2.6f, back = -3.08f;
+    constexpr float w = 4.4f, h = 2.6f, back = -3.08f, foot = kFloor - 0.004f;      // things stand a little in the floor
     room(parts, w, 2.76f, 2.8f, "render dark", "lacquer", 3.0f, 1.0f, "steel dark");
+    static constexpr const char* prizes[] = {"plastic red", "plastic yellow", "cloth white", "plastic teal", "cloth plum", "plastic orange"};
     static constexpr const char* bodies[] = {"plastic blue", "plastic red", "plastic teal", "cloth plum", "plastic orange"};
     static constexpr const char* glows[] = {"glow pink", "glow teal", "glow violet", "glow amber", "glow green"};
     for (int i = 0; i < 5; ++i) {       // along the back
         const float x = -1.74f + 0.87f * static_cast<float>(i), z = back + 0.42f;
         const char* body = bodies[(i + variant) % 5];
-        put(parts, body, cuboid({0.68f, 1.02f, 0.62f}), at(x, kFloor + 0.51f, z));
-        put(parts, body, cuboid({0.68f, 0.72f, 0.34f}), at(x, kFloor + 1.36f, z - 0.14f));
-        put(parts, "screen", window_picture((i * 5 + 4 + variant) % 16, 0.54f, 0.44f), at(x, kFloor + 1.29f, z + 0.045f) * turn(-12, {1, 0, 0}));
-        put(parts, glows[(i + variant) % 5], cuboid({0.60f, 0.13f, 0.02f}), at(x, kFloor + 1.64f, z + 0.045f));
-        put(parts, "lacquer", cuboid({0.62f, 0.05f, 0.26f}), at(x, kFloor + 1.03f, z + 0.18f) * turn(10, {1, 0, 0}));
-        for (int b = 0; b < 4; ++b) put(parts, b % 2 ? "button red" : "button green", turned({{0.018f, 0, true}, {0.016f, 0.012f, true}, {0, 0.014f}}, 7, 1, 1, 1), at(x + 0.02f + 0.07f * static_cast<float>(b), kFloor + 1.062f, z + 0.19f));
-        put(parts, "stool", turned({{0, 0.42f, true}, {0.16f, 0.42f, true}, {0.165f, 0.45f}, {0.15f, 0.48f}, {0, 0.485f}}, 14, 1, 1, 0.4f), at(x, kFloor, z + 0.72f));
-        put(parts, "chrome", rod({x, kFloor, z + 0.72f}, {x, kFloor + 0.43f, z + 0.72f}, 0.03f, 8));
+        put(parts, body, cuboid({0.68f, 1.02f, 0.62f}), at(x, foot + 0.51f, z));
+        put(parts, body, cuboid({0.68f, 0.72f, 0.34f}), at(x, foot + 1.36f, z - 0.14f));
+        put(parts, "screen", window_picture((i * 5 + 4 + variant) % 16, 0.54f, 0.44f), at(x, foot + 1.29f, z + 0.045f) * turn(-12, {1, 0, 0}));
+        put(parts, glows[(i + variant) % 5], cuboid({0.60f, 0.13f, 0.02f}), at(x, foot + 1.64f, z + 0.045f));
+        put(parts, "lacquer", cuboid({0.62f, 0.05f, 0.26f}), at(x, foot + 1.03f, z + 0.18f) * turn(10, {1, 0, 0}));
+        for (int b = 0; b < 4; ++b) put(parts, b % 2 ? "button red" : "button green", turned({{0.018f, 0, true}, {0.016f, 0.012f, true}, {0, 0.014f}}, 7, 1, 1, 1), at(x + 0.02f + 0.07f * static_cast<float>(b), foot + 1.062f, z + 0.19f));
+        put(parts, "stool", turned({{0, 0.42f, true}, {0.16f, 0.42f, true}, {0.165f, 0.45f}, {0.15f, 0.48f}, {0, 0.485f}}, 14, 1, 1, 0.4f), at(x, foot, z + 0.72f));
+        put(parts, "chrome", rod({x, foot, z + 0.72f}, {x, foot + 0.43f, z + 0.72f}, 0.03f, 8));
     }
     for (float s : {-1.0f, 1.0f}) {     // two glass boxes with prizes, by the door
         const float x = s * 1.45f, z = -0.72f;
-        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.86f, 0.78f, 0.80f}), at(x, kFloor + 0.39f, z));
-        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.88f, 0.26f, 0.82f}), at(x, kFloor + 1.86f, z));
-        put(parts, glows[(variant + (s > 0 ? 3 : 0)) % 5], cuboid({0.80f, 0.13f, 0.02f}), at(x, kFloor + 1.86f, z + 0.415f));
-        put(parts, "shop white", cuboid({0.70f, 0.02f, 0.10f}), at(x, kFloor + 1.715f, z + 0.28f));
-        for (float a : {-1.0f, 1.0f}) for (float b : {-1.0f, 1.0f}) put(parts, "chrome", cuboid({0.03f, 0.96f, 0.03f}), at(x + a * 0.415f, kFloor + 1.26f, z + b * 0.385f));
-        for (int i = 0; i < 26; ++i) put(parts, kGroceries[chance.next() % 9], ball(chance.in(0.05f, 0.09f), 7, 4), at(x + chance.in(-0.32f, 0.32f), kFloor + 0.82f + chance.in(0, 0.13f), z + chance.in(-0.30f, 0.30f)));
-        put(parts, "chrome", rod({x + 0.05f, kFloor + 1.71f, z}, {x + 0.05f, kFloor + 1.42f, z}, 0.008f, 5));
-        for (int i = 0; i < 3; ++i) put(parts, "chrome", pipe({{x + 0.05f, kFloor + 1.42f, z}, vec3(x + 0.05f + 0.09f * std::cos(2.1f * static_cast<float>(i)), kFloor + 1.36f, z + 0.09f * std::sin(2.1f * static_cast<float>(i))), vec3(x + 0.05f + 0.05f * std::cos(2.1f * static_cast<float>(i)), kFloor + 1.27f, z + 0.05f * std::sin(2.1f * static_cast<float>(i)))}, 0.008f, 5, 2));
+        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.86f, 0.78f, 0.80f}), at(x, foot + 0.39f, z));
+        put(parts, bodies[(variant + (s > 0)) % 5], cuboid({0.88f, 0.26f, 0.82f}), at(x, foot + 1.86f, z));
+        put(parts, glows[(variant + (s > 0 ? 3 : 0)) % 5], cuboid({0.80f, 0.13f, 0.02f}), at(x, foot + 1.86f, z + 0.415f));
+        put(parts, "shop white", cuboid({0.70f, 0.02f, 0.10f}), at(x, foot + 1.715f, z + 0.28f));
+        for (float a : {-1.0f, 1.0f}) for (float b : {-1.0f, 1.0f}) put(parts, "chrome", cuboid({0.03f, 0.97f, 0.03f}), at(x + a * 0.4135f, foot + 1.26f, z + b * 0.3835f));
+        for (int i = 0; i < 26; ++i) put(parts, prizes[chance.next() % 6], ball(chance.in(0.05f, 0.09f), 7, 4), at(x + chance.in(-0.32f, 0.32f), foot + 0.82f + chance.in(0, 0.13f), z + chance.in(-0.30f, 0.30f)));
+        put(parts, "chrome", rod({x + 0.05f, foot + 1.71f, z}, {x + 0.05f, foot + 1.42f, z}, 0.008f, 5));
+        for (int i = 0; i < 3; ++i) put(parts, "chrome", pipe({{x + 0.05f, foot + 1.42f, z}, vec3(x + 0.05f + 0.09f * std::cos(2.1f * static_cast<float>(i)), foot + 1.36f, z + 0.09f * std::sin(2.1f * static_cast<float>(i))), vec3(x + 0.05f + 0.05f * std::cos(2.1f * static_cast<float>(i)), foot + 1.27f, z + 0.05f * std::sin(2.1f * static_cast<float>(i)))}, 0.008f, 5, 2));
     }
     // Light around the opening, in two colours.
     const char *a = glows[variant % 5], *b = glows[(variant + 2) % 5];
@@ -329,7 +337,7 @@ void arcade(Parts& parts, int variant)   // 4.4 x 2.6: screens and claws in a da
     put(parts, a, rod({-w / 2 + 0.09f, h - 0.10f, -0.05f}, {w / 2 - 0.09f, h - 0.10f, -0.05f}, 0.016f, 5));
     put(parts, b, rod({-w / 2 + 0.17f, h - 0.18f, -0.07f}, {w / 2 - 0.17f, h - 0.18f, -0.07f}, 0.012f, 5));
     for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({0.24f, h, 0.05f}), at(s * (w / 2 - 0.12f), h / 2, -0.12f));
-    put(parts, "steel dark", cuboid({w, 0.26f, 0.05f}), at(0, h - 0.13f, -0.12f));
+    put(parts, "steel dark", cuboid({w - 0.47f, 0.26f, 0.05f}), at(0, h - 0.13f, -0.12f));
 }
 
 void chemist(Parts& parts, int variant)   // 5.0 x 2.6: the brightest shop in the street
@@ -338,11 +346,11 @@ void chemist(Parts& parts, int variant)   // 5.0 x 2.6: the brightest shop in th
     room(parts, w, 2.78f, 3.1f, "tiles white", "tiles white", 1.27f, 1.27f, "enamel white");
     glazing(parts, w, h, "steel", {-2.47f, -0.95f, 0.0f, 0.95f, 2.47f}, 0);
     for (float z : {-0.7f, -1.6f, -2.5f}) for (float x : {-1.25f, 1.25f}) tubes(parts, x, 2.76f, z, 1.9f, true);
-    shelf(parts, -2.45f, 2.45f, back + 0.40f, 0.38f, {0.45f, 0.82f, 1.19f, 1.56f, 1.93f}, kGroceries, "enamel white", 0.17f);
+    shelf(parts, -2.45f, 2.45f, back + 0.40f, 0.38f, {0.45f, 0.82f, 1.19f, 1.56f, 1.93f}, false, "enamel white", 0.17f);
     for (float x : {-1.62f, 0.25f, 1.7f}) {     // low shelves one looks over, from the front to the back
         for (float s : {-1.0f, 1.0f}) {
             Parts side;
-            shelf(side, -0.85f, 0.85f, 0, 0.20f, {0.32f, 0.62f, 0.92f}, kGroceries, "enamel white", 0.15f);
+            shelf(side, -0.85f, 0.85f, 0, 0.20f, {0.32f, 0.62f, 0.92f}, false, "enamel white", 0.15f);
             for (const Part& p : side) put(parts, p.material.c_str(), p.mesh, at(x + s * 0.21f, 0, -1.65f) * turn_y(90 * s));
         }
     }
@@ -362,12 +370,12 @@ void tea(Parts& parts, int variant)   // 4.2 x 2.5: an old house front of laths,
     put(parts, "lamp warm", cuboid({3.2f, 0.03f, 0.14f}), at(0, 2.585f, -0.75f));
     const float s = variant % 2 ? -1.0f : 1.0f;
     // Laths before the glowing paper.
-    put(parts, "lantern", picture(2.55f, 1.62f, {0.27f, 0.30f}, {0.48f, 0.70f}), at(-s * 0.74f, 1.42f, -0.14f));
+    put(parts, "paper lit", picture(2.55f, 1.62f, {0.27f, 0.30f}, {0.48f, 0.70f}), at(-s * 0.74f, 1.42f, -0.14f));
     put(parts, "cedar dark", cuboid({2.62f, 0.50f, 0.08f}, 1.13f), at(-s * 0.74f, 0.36f, -0.08f));
     for (int i = 0; i < 38; ++i) put(parts, "wood dark", cuboid({i % 4 ? 0.024f : 0.042f, 1.62f, 0.042f}, 1.1f), at(-s * 0.74f + 2.52f * (static_cast<float>(i) / 37 - 0.5f), 1.42f, -0.055f));
     for (float y : {0.64f, 1.42f, 2.24f}) put(parts, "wood dark", cuboid({2.62f, 0.05f, 0.05f}, 1.1f), at(-s * 0.74f, y, -0.09f));
     for (float x : {-2.05f, 2.05f, s * 0.62f}) put(parts, "wood dark", plank({0.11f, h, 0.13f}, 0.006f), at(x, h / 2, -0.05f));
-    put(parts, "wood dark", plank({w, 0.16f, 0.14f}, 0.006f), at(0, h - 0.08f, -0.05f));
+    put(parts, "wood dark", plank({w - 0.02f, 0.16f, 0.14f}, 0.006f), at(0, h - 0.083f, -0.05f));
     paper_door(parts, s * 1.34f, 1.34f, 2.18f, -0.10f, true);
     door_cloths(parts, s * 1.34f - 0.62f, s * 1.34f + 0.62f, 2.30f, 2, variant * 2 + 1, 0.85f);
     // A stone to step on, a bench, a barrel for rain.
@@ -382,7 +390,7 @@ void shutter(Parts& parts, float w, float h, const char* material)
     for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({0.09f, h + 0.02f, 0.13f}), at(s * (w / 2 - 0.01f), h / 2 + 0.02f, -0.09f));
     put(parts, "steel dark", rounded_box({w + 0.24f, 0.32f, 0.30f}, 0.012f, {1.0f}), at(0, h + 0.14f, 0.02f));
     put(parts, "steel", cuboid({w - 0.12f, 0.055f, 0.06f}), at(0, 0.16f, -0.135f));
-    put(parts, "steel", cuboid({0.16f, 0.03f, 0.03f}), at(0, 0.23f, -0.115f));
+    put(parts, "steel", cuboid({0.16f, 0.03f, 0.03f}), at(0, 0.23f, -0.1165f));
 }
 void steel_door(Parts& parts, float x, float w, float h, const char* paint)
 {
@@ -410,8 +418,8 @@ void stairs(Parts& parts, int variant)   // 1.7 x 2.5: the way up to the flats, 
     room(parts, w, 2.62f, 2.6f, variant % 2 ? "tiles cream" : "tiles blue", "yard", 1.27f, 2.4f);
     for (int i = 0; i < 9; ++i) put(parts, "concrete light", cuboid({1.12f, 0.19f, 0.30f}, 2.4f), at(0.26f, kFloor + 0.095f + 0.185f * static_cast<float>(i), -0.95f - 0.215f * static_cast<float>(i)));
     put(parts, "steel", pipe({{-0.24f, 0.95f, -0.85f}, {-0.24f, 1.05f, -0.95f}, {-0.24f, 2.45f, -2.6f}}, 0.022f, 7, 2));
-    put(parts, "steel", rod({-0.24f, kFloor, -0.92f}, {-0.24f, 1.03f, -0.92f}, 0.018f, 7));
-    put(parts, "room cold", turned({{0, -0.045f}, {0.13f, -0.030f}, {0.15f, 0, true}, {0, 0}}, 12, 1, 1, 1), at(0, 2.61f, -0.75f));
+    put(parts, "steel", rod({-0.24f, kFloor + 0.004f, -0.92f}, {-0.24f, 1.03f, -0.92f}, 0.018f, 7));
+    put(parts, "room cold", turned({{0, -0.060f}, {0.18f, -0.040f}, {0.21f, 0, true}, {0, 0}}, 12, 1, 1, 1), at(0, 2.61f, -0.85f));
     for (int row = 0; row < 3; ++row) for (int i = 0; i < 3; ++i) {
         const vec3 p(-0.85f + 0.075f, 1.05f + 0.26f * static_cast<float>(row), -0.55f - 0.27f * static_cast<float>(i));
         put(parts, "enamel grey", cuboid({0.12f, 0.24f, 0.25f}), at(p.x, p.y, p.z));
@@ -436,11 +444,12 @@ void bar(Parts& parts, int variant)   // 1.3 x 2.35: a padded door, a porthole, 
     put(parts, glows[k], turned({{0.125f, 0.004f, true}, {0, 0.004f}}, 16, 1, 1, 1), port);
     put(parts, "brass", pipe({{-0.22f, 1.02f, -0.13f}, {-0.22f, 1.04f, -0.07f}, {-0.22f, 1.30f, -0.07f}, {-0.22f, 1.32f, -0.13f}}, 0.012f, 7));
     for (float s : {-1.0f, 1.0f}) put(parts, "wood dark", plank({0.09f, h, 0.15f}, 0.006f), at(s * (w / 2 - 0.045f), h / 2 + 0.02f, -0.10f));
-    put(parts, "wood dark", plank({w, 0.10f, 0.15f}, 0.006f), at(0, h - 0.04f, -0.10f));
+    put(parts, "wood dark", plank({w - 0.02f, 0.10f, 0.144f}, 0.006f), at(0, h - 0.04f, -0.10f));
     // The lamp: a dome on an arm.
     put(parts, "brass", pipe({{0.12f, h + 0.18f, 0.0f}, {0.12f, h + 0.26f, 0.12f}, {0.12f, h + 0.20f, 0.24f}}, 0.010f, 6, 3));
     put(parts, "enamel green", turned({{0.13f, 0, true}, {0.12f, 0.03f}, {0.05f, 0.09f}, {0.02f, 0.11f, true}, {0, 0.11f}}, 14, 1, 1, 1), at(0.12f, h + 0.09f, 0.24f), 40);
-    put(parts, "bulb", turned({{0, 0, true}, {0.095f, 0.006f, true}, {0, 0.02f}}, 10, 1, 1, 1), at(0.12f, h + 0.09f, 0.24f));
+    put(parts, "enamel white", turned({{0, 0.10f}, {0.045f, 0.085f}, {0.115f, 0.028f}, {0.13f, 0}}, 14, 1, 1, 1), at(0.12f, h + 0.09f, 0.24f), 40);
+    put(parts, "bulb", turned({{0, 0, true}, {0.124f, 0.006f, true}, {0, 0.02f}}, 10, 1, 1, 1), at(0.12f, h + 0.09f, 0.24f));
 }
 
 }   // namespace
@@ -453,8 +462,8 @@ Front front(Shop shop, int variant)
         int variants;
         bool lights;
     };
-    static constexpr Kind kinds[] = {{"noodles", 3.8f, 2.45f, 2.6f, 4, true}, {"grocer", 4.4f, 2.6f, 3.2f, 3, true}, {"laundry", 4.4f, 2.5f, 2.7f, 1, true}, {"lamps", 3.6f, 2.5f, 2.4f, 2, true}, {"books", 3.8f, 2.5f, 2.7f, 1, true},
-                                     {"garage", 3.9f, 2.75f, 4.4f, 2, true}, {"arcade", 4.4f, 2.6f, 3.2f, 3, true}, {"chemist", 5.0f, 2.6f, 3.5f, 2, true}, {"tea", 4.2f, 2.5f, 1.6f, 2, true}, {"shutter", 3.0f, 2.45f, 0.4f, 5, false},
+    static constexpr Kind kinds[] = {{"noodles", 3.8f, 2.45f, 2.6f, 2, true}, {"grocer", 4.4f, 2.6f, 3.2f, 1, true}, {"laundry", 4.4f, 2.5f, 2.7f, 1, true}, {"lamps", 3.6f, 2.5f, 2.4f, 2, true}, {"books", 3.8f, 2.5f, 2.7f, 1, true},
+                                     {"garage", 3.9f, 2.75f, 4.4f, 2, true}, {"arcade", 4.4f, 2.6f, 3.2f, 1, true}, {"chemist", 5.0f, 2.6f, 3.5f, 1, true}, {"tea", 4.2f, 2.5f, 1.6f, 2, true}, {"shutter", 3.0f, 2.45f, 0.4f, 5, false},
                                      {"shutters", 3.4f, 2.6f, 0.4f, 2, false}, {"stairs", 1.7f, 2.5f, 3.0f, 2, true}, {"bar", 1.3f, 2.35f, 0.4f, 5, true}, {"door", 1.0f, 2.2f, 0.4f, 4, false}};
     const Kind& k = kinds[static_cast<size_t>(shop)];
     const int v = variant % k.variants;
@@ -484,7 +493,19 @@ Front front(Shop shop, int variant)
         }
         }
     });
-    return {mesh, k.width, k.height, k.depth, k.lights};
+    // In other colours: what is stored already, with other names for its paints.
+    static constexpr const char* paints[][2][3] = {{{"enamel green", "enamel blue", "enamel red"}, {"warm wall", "tiles cream", "render cream"}},                 // noodles
+                                                   {{"warm wall", "render cream", "paint green"}, {"room warm", "room cold", "room warm"}},                       // grocer
+                                                   {{"glow pink", "glow ice", "glow gold"}, {"plastic blue", "cloth plum", "plastic red"}},                       // arcade
+                                                   {{"plastic orange", "plastic teal", "plastic red"}, {"steel", "enamel white", "enamel blue"}}};                // chemist
+    const int row = shop == Shop::Noodles ? 0 : shop == Shop::Grocer ? 1 : shop == Shop::Arcade ? 2 : shop == Shop::Chemist ? 3 : -1, colour = variant / k.variants % 3;
+    int painted = mesh;
+    if (row >= 0 && colour > 0) {
+        const std::string name = std::format("front: {} {} in colour {}", k.name, v, colour);
+        painted = repainted(name + ", first", mesh, paints[row][0][0], paints[row][0][colour]);
+        painted = repainted(name, painted, paints[row][1][0], paints[row][1][colour]);
+    }
+    return {painted, k.width, k.height, k.depth, k.lights};
 }
 
 }   // namespace town

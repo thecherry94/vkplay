@@ -56,3 +56,11 @@ if(NOT code EQUAL 0)
     message(FATAL_ERROR "make_night_alley ended with ${code}")
 endif()
 message("made assets/downloaded/night_alley_person/night_alley_person.gltf; scripts/show.ps1 and show.sh take it from now on")
+
+# The same lane as one street of the town.
+set(maker ${root}/build/${built}/make_town${ending})
+execute_process(COMMAND ${maker} --person ${root}/assets/downloaded/night_alley_person/night_alley_person.gltf ${root}/assets/models/town ${root}/assets/downloaded/town_person RESULT_VARIABLE code)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "make_town ended with ${code}")
+endif()
+message("made assets/downloaded/town_person/town_person.gltf as well")

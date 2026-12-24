@@ -25,12 +25,14 @@ LANE = ROOT / "assets/models/night_alley"
 SHOW = ["renderer=2", "upscaler=3", "exposure=1.5"]
 NIGHT = ["sun_strength=0", "bloom=0.05", "fog=0.04", "fog_height=6", "steam=1"]
 WALKER = ["--model", LANE / "night_alley_walker.gltf", "--environment", LANE / "night_sky.hdr"]
+TOWN = ROOT / "assets/models/town"
 COURT = ["--model", ROOT / "assets/models/showcase/showcase.gltf"]
 # As scripts/show.sh shows them: arguments, settings, and how many frames.
 VIEWS = {
     "walk": ([*WALKER, "--flight", LANE / "flight.txt"], [*NIGHT, "rain=1"], 1800),     # the whole walk through the lane, 30 s
     "lane": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], [*NIGHT, "rain=1"], 600),
     "dry": ([*WALKER, "--camera", "0.1,1.15,4.9,0,-4"], NIGHT, 600),
+    "town": (["--model", TOWN / "town.gltf", "--environment", TOWN / "town_sky.hdr", "--flight", TOWN / "flight.txt"], [*NIGHT, "rain=1"], 2700),   # over the square, down the long street, back over the roofs, 45 s
     "court": ([*COURT, "--camera", "4.2,1.65,3.75,50,-3", "--path", "orbit:0.2,4"], ["sun_azimuth=62", "sun_elevation=40", "sun_size=0.53"], 600),
 }
 

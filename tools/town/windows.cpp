@@ -19,7 +19,7 @@ vec2 opening_size(Opening kind)
 
 namespace {
 
-constexpr float kGlass = -0.135f;
+constexpr float kGlass = -0.1385f;
 
 // What one sees through the window of a lit room, `w` x `h` large: a box behind the wall, open towards the street.
 void little_room(Parts& parts, float w, float h, int kind)
@@ -41,7 +41,7 @@ void little_room(Parts& parts, float w, float h, int kind)
         put(parts, "room warm", turned({{0, -0.030f}, {0.15f, -0.022f, true}, {0.15f, 0.0f, true}, {0, 0}}, 12, 1, 1, 1), at(0, high - 0.05f, middle));
         put(parts, "wood dark", cuboid({0.62f, h * 0.95f, 0.36f}, 1.1f), at(-x + 0.34f, low + h * 0.475f + 0.1f, back + 0.19f));
         put(parts, "posters", picture(0.34f, 0.46f, {0.252f, 0.002f}, {0.498f, 0.998f}), at(w * 0.18f, h * 0.62f, back + 0.012f));
-        put(parts, "cloth teal", cuboid({0.5f, 0.10f, 0.02f}), at(w * 0.18f, h * 0.22f, back + 0.02f));
+        put(parts, "cloth teal", cuboid({0.5f, 0.10f, 0.02f}), at(w * 0.18f, h * 0.22f, back + 0.024f));
     } else if (kind == 1) { // a kitchen: a tube, a hood, pans on a rail
         put(parts, "room cold", cuboid({0.62f, 0.03f, 0.07f}), at(0.05f, high - 0.06f, middle));
         put(parts, "steel", cuboid({0.55f, 0.20f, 0.36f}), at(w * 0.16f, h * 0.88f, back + 0.19f));
@@ -102,10 +102,11 @@ int window(Opening kind, int fill, int frame)
     static constexpr const char* names[] = {"sliding", "narrow", "tall", "caged", "strip", "lattice"};
     static constexpr const char* frames[] = {"steel", "steel dark", "wood dark", "enamel white"};
     const auto k = static_cast<size_t>(kind);
-    return once(std::format("{} window {} {}", names[k], fill, frame), [&](Parts& parts) {
-        const vec2 size = opening_size(kind);
-        const float w = size.x, h = size.y;
-        const char* metal = frames[frame % 4];
+    const vec2 size = opening_size(kind);
+    const float w = size.x, h = size.y;
+    // The frame is stored once for each kind, and so is what is behind the glass. A window is a list of the two.
+    const int bare = once(std::format("{} frame", names[k]), [&](Parts& parts) {
+        const char* metal = frames[0];
         surround(parts, metal, w, h);
         if (kind == Opening::Sliding || kind == Opening::Tall) sashes(parts, metal, w - 0.08f, h - 0.06f, 2);
         if (kind == Opening::Strip) sashes(parts, metal, w - 0.08f, h - 0.06f, 4);
@@ -118,23 +119,27 @@ int window(Opening kind, int fill, int frame)
                 put(parts, "steel dark", cuboid({w + 0.13f, 0.022f, 0.022f}), at(0, y, out));
                 for (float s : {-1.0f, 1.0f}) put(parts, "steel dark", cuboid({0.018f, 0.018f, out}), at(s * (w + 0.10f) / 2, y, out / 2));
             }
-            put(parts, "steel dark", cuboid({w + 0.10f, 0.015f, out}), at(0, -0.045f, out / 2));
+            put(parts, "steel dark", cuboid({w + 0.094f, 0.015f, out - 0.01f}), at(0, -0.0455f, out / 2));
             for (int i = 0; i < 3; ++i) put(parts, "clay", turned({{0, 0, true}, {0.055f, 0, true}, {0.075f, 0.12f, true}, {0, 0.11f}}, 10, 1, 1, 0.3f), at(-w * 0.32f + 0.30f * static_cast<float>(i), -0.036f, out * 0.52f));
             for (int i = 0; i < 24; ++i) {
                 const float a = static_cast<float>(i) * 2.4f;
-                put(parts, "leaf", cuboid({0.022f, 0.17f, 0.002f}), at(-w * 0.32f + 0.30f * static_cast<float>(i % 3), 0.08f, out * 0.52f) * turn_y(glm::degrees(a)) * turn(16 + 9 * static_cast<float>(i % 4), {1, 0, 0}) * at(0, 0.085f, 0));
+                put(parts, "leaf", blade(0.026f, 0.17f), at(-w * 0.32f + 0.30f * static_cast<float>(i % 3), 0.08f, out * 0.52f) * turn_y(glm::degrees(a)) * turn(16 + 9 * static_cast<float>(i % 4), {1, 0, 0}));
             }
         }
         if (kind == Opening::Lattice) { // upright laths before the glass
             for (int i = 1; i < 22; ++i) put(parts, "wood dark", cuboid({0.026f, h - 0.02f, 0.030f}, 1.1f), at(w * (static_cast<float>(i) / 22 - 0.5f), h / 2, -0.028f));
-            for (float y : {0.33f, 0.66f}) put(parts, "wood dark", cuboid({w, 0.030f, 0.022f}, 1.1f), at(0, h * y, -0.054f));
+            for (float y : {0.33f, 0.66f}) put(parts, "wood dark", cuboid({w, 0.030f, 0.022f}, 1.1f), at(0, h * y, -0.0545f));
         }
         if (kind != Opening::Tall) put(parts, "kerb", cuboid({w + 0.14f, 0.05f, 0.17f}, 2.0f), at(0, -0.030f, 0.015f));       // a sill
+    });
+    const int behind = once(std::format("{} pane {}", names[k], fill), [&](Parts& parts) {
         const mat4 glass = at(0, h / 2, kGlass);
         if (fill == 0) put(parts, "glass dark", picture(w - 0.02f, h - 0.02f), glass);
         else if (fill < kFirstRoom) put(parts, fill < kFirstLit ? "window unlit" : "window lit", window_picture(fill - 1, w - 0.02f, h - 0.02f), glass);
         else little_room(parts, w, h, fill - kFirstRoom);
     });
+    const int painted = frame % 4 ? repainted(std::format("{} frame {}", names[k], frame % 4), bare, frames[0], frames[frame % 4]) : bare;
+    return combined(std::format("{} window {} {}", names[k], fill, frame % 4), {painted, behind});
 }
 
 int balcony(int variant)   // 2.3 m wide, 0.95 m deep, its floor at y = 0
@@ -176,7 +181,7 @@ int balcony(int variant)   // 2.3 m wide, 0.95 m deep, its floor at y = 0
             for (int i = 0; i < 3; ++i) {
                 const float x = -0.72f + 0.36f * static_cast<float>(i);
                 put(parts, i == 1 ? "plastic green" : "clay", turned({{0, 0, true}, {0.09f, 0, true}, {0.125f, 0.22f, true}, {0, 0.20f}}, 12, 1, 1, 0.3f), at(x, 0.0f, d - 0.22f));
-                for (int k = 0; k < 14; ++k) put(parts, "leaf", cuboid({0.035f, 0.50f - 0.02f * static_cast<float>(k), 0.003f}), at(x, 0.20f, d - 0.22f) * turn_y(137.5f * static_cast<float>(k)) * turn(10 + 3.5f * static_cast<float>(k), {1, 0, 0}) * at(0, 0.24f - 0.01f * static_cast<float>(k), 0));
+                for (int k = 0; k < 14; ++k) put(parts, "leaf", blade(0.045f, 0.50f - 0.02f * static_cast<float>(k)), at(x, 0.20f, d - 0.22f) * turn_y(137.5f * static_cast<float>(k)) * turn(10 + 3.5f * static_cast<float>(k), {1, 0, 0}));
             }
             put(parts, "plastic blue", cuboid({0.42f, 0.30f, 0.32f}), at(0.78f, 0.15f, 0.24f));
         }

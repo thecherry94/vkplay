@@ -144,6 +144,7 @@ add_executable(check_path check_path.cpp)
 target_link_libraries(check_path PRIVATE vkplay_base)
 include(path_tests.cmake)
 include(view_rays_tests.cmake)
+include(town_tests.cmake)
 
 # ---- Motion and temporal anti-aliasing ----------------------------------------
 include(taa_tests.cmake)

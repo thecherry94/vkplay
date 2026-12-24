@@ -6,7 +6,11 @@
 #include "../night_alley/ink.h"
 #include "town.h"
 
+#include <stb_image_write.h>   // its code is compiled into image_io.cpp
+
+#include <cstdio>
 #include <format>
+#include <fstream>
 
 namespace town {
 
@@ -45,6 +49,26 @@ Strokes sketch(int number)
     }
 }
 
+// The lane has 14 letters. A town needs more: ten new ones, and all of them the other way round.
+Strokes letter(int number)
+{
+    static const std::vector<Strokes> more = {
+        {{{-0.36f, 0.36f}, {0.36f, 0.36f}}, {{0, 0.36f}, {0, -0.40f}}, ring_of({0, -0.06f}, {0.30f, 0.20f}, 0, 180, 9)},
+        {ring_of({-0.02f, 0.18f}, {0.26f, 0.22f}, 30, 330, 12), {{-0.02f, -0.04f}, {0.0f, -0.42f}, {0.34f, -0.30f}}, {{-0.34f, -0.24f}, {-0.16f, -0.24f}}},
+        {{{-0.34f, 0.40f}, {-0.34f, -0.10f}, {0.34f, -0.10f}, {0.34f, 0.40f}}, {{0, 0.40f}, {0, -0.42f}}, {{-0.26f, -0.38f}, {0.26f, -0.38f}}},
+        {{{-0.40f, 0.10f}, {0.40f, 0.10f}}, {{-0.22f, 0.40f}, {-0.30f, -0.40f}}, {{0.20f, 0.40f}, {0.24f, -0.40f}}, {{-0.30f, -0.18f}, {0.34f, -0.24f}}},
+        {ring_of({0, 0}, {0.36f, 0.38f}, 60, 390, 14), {{-0.12f, 0.12f}, {0.14f, -0.14f}}},
+        {{{0.0f, 0.44f}, {-0.36f, 0.06f}, {0.36f, 0.06f}}, {{-0.20f, 0.06f}, {-0.24f, -0.42f}}, {{0.18f, 0.06f}, {0.20f, -0.30f}, {0.38f, -0.40f}}},
+        {{{-0.38f, 0.30f}, {0.10f, 0.40f}}, {{-0.38f, 0.02f}, {0.38f, 0.10f}}, {{0.02f, 0.38f}, {-0.06f, -0.42f}}, ring_of({0.22f, -0.24f}, {0.13f, 0.13f}, 0, 330, 9)},
+        {ring_of({-0.18f, 0.20f}, {0.18f, 0.18f}, 0, 340, 10), ring_of({0.18f, -0.18f}, {0.20f, 0.20f}, 0, 340, 10), {{0.34f, 0.40f}, {-0.34f, -0.42f}}},
+        {{{-0.30f, 0.42f}, {-0.30f, -0.20f}, {-0.10f, -0.40f}, {0.36f, -0.40f}}, {{-0.30f, 0.12f}, {0.22f, 0.22f}, {0.22f, -0.12f}}},
+        {{{-0.40f, 0.36f}, {0.0f, 0.18f}, {0.40f, 0.36f}}, {{-0.40f, 0.08f}, {0.0f, -0.10f}, {0.40f, 0.08f}}, {{0, -0.10f}, {0, -0.44f}}, {{-0.2f, -0.44f}, {0.2f, -0.44f}}}};
+    const int k = number % 48;
+    Strokes s = k % 24 < 14 ? glyph(k % 24) : more[static_cast<size_t>(k % 24 - 14)];
+    if (k >= 24) for (auto& stroke : s) for (vec2& p : stroke) p.x = -p.x;
+    return s;
+}
+
 struct Paint {
     vec3 ground, mark;
 };
@@ -55,82 +79,85 @@ constexpr Paint kLit[] = {
     {{0.96f, 0.95f, 0.88f}, {0.02f, 0.30f, 0.12f}}, {{0.55f, 0.03f, 0.05f}, {1.0f, 0.80f, 0.30f}},  {{0.99f, 0.85f, 0.35f}, {0.60f, 0.03f, 0.02f}}, {{0.10f, 0.60f, 0.65f}, {0.98f, 0.98f, 0.90f}},
     {{0.97f, 0.97f, 0.97f}, {0.75f, 0.04f, 0.05f}}, {{0.30f, 0.10f, 0.55f}, {1.0f, 0.85f, 0.95f}},  {{0.98f, 0.98f, 0.92f}, {0.05f, 0.05f, 0.06f}}, {{0.02f, 0.05f, 0.14f}, {0.60f, 0.95f, 1.0f}}};
 
-// q in the sign, x to the right and y down, both 0 .. 1; tall: 1 : 4, otherwise 4 : 1.
-vec3 lit_sign(int number, vec2 q)
+// p: along the sign from its top or its left end, 0 .. 4, and across it, 0 .. 1; in both directions one unit is its short side.
+// How it is laid out, which letters it has and in which colours, all follow from its number.
+vec3 lit_sign(int number, vec2 p, bool tall)
 {
-    const bool tall = number < kUprights;
-    const Paint& p = kLit[number];
-    vec3 c = p.ground;
-    const vec2 metric = tall ? vec2(q.x, q.y * 4) : vec2(q.x * 4, q.y);      // in units of the short side
-    float mark = 0;
-    const int letters = tall ? 3 : 4;
-    for (int i = 0; i < letters; ++i) {   // a picture first, or last
-        const bool last = number % 3 == 1;
-        const float at = 0.56f + 0.96f * static_cast<float>(last ? i : i + 1) + (tall ? 0 : -0.46f + 0.02f);
-        const vec2 middle = tall ? vec2(0.5f, at) : vec2(at + 0.0f, 0.5f);
-        const vec2 cell = metric - middle;
-        if (!tall && i == 3) continue;
-        mark = std::max(mark, ink(glyph(number * 5 + i * 3 + 1), vec2(cell.x, -cell.y) * 1.32f, 0.125f));
+    const int plan = (tall ? number : number + 2) % 6;
+    const Paint &paint = kLit[(number * 7 + number / 16 * 3) % 16], &other = kLit[(number * 5 + 9) % 16];
+    // From a place on the sign into the square of a letter, whose middle is `at` along it; `size`: of the square.
+    const auto cell = [&](float at, float size) { const vec2 d = tall ? vec2(p.y - 0.5f, at - p.x) : vec2(p.x - at, 0.5f - p.y); return d / size; };
+    const auto words = [&](float from, float to, int count, float width) {
+        float most = 0;
+        const float each = (to - from) / static_cast<float>(count), size = std::min(each * 0.95f, 0.78f);
+        for (int i = 0; i < count; ++i) most = std::max(most, ink(letter(number * 5 + i * 11 + 1), cell(from + each * (static_cast<float>(i) + 0.5f), size), width));
+        return most;
+    };
+    const auto disc = [&](float at, float r) { return 1 - ramp(r - 0.008f, r + 0.008f, glm::length(cell(at, 1))); };
+    const auto drawn = [&](float at, float size) { return ink(sketch(number * 3 + 1), cell(at, size), 0.085f); };
+    const float edge = std::min({p.x, p.y, 4 - p.x, 1 - p.y});
+    vec3 c = paint.ground;
+    switch (plan) {
+    case 0: c = glm::mix(c, paint.mark, std::max(drawn(0.55f, 0.78f), words(1.02f, 3.92f, 3, 0.125f))); break;                       // a picture, then the name
+    case 1: c = glm::mix(c, paint.mark, words(0.10f, 3.90f, 4, 0.125f)); break;                                                     // only the name
+    case 2: c = glm::mix(c, paint.mark, std::max(std::max(disc(3.45f, 0.41f) - drawn(3.45f, 0.56f), 0.0f), words(0.08f, 2.95f, 3, 0.13f))); break;      // the picture in a disc at the end
+    case 3:                                                                                                                         // two colours
+        if (p.x < 1.0f) c = glm::mix(other.ground, other.mark, drawn(0.5f, 0.76f));
+        else c = glm::mix(c, paint.mark, words(1.08f, 3.92f, 4, 0.14f));
+        break;
+    case 4: c = glm::mix(c, paint.mark, std::max({words(0.55f, 3.45f, 3, 0.125f), ramp(0.46f, 0.45f, p.x) * ramp(0.10f, 0.11f, p.x), ramp(3.54f, 3.55f, p.x) * ramp(3.90f, 3.89f, p.x)})); break;    // bars above and below
+    default: c = glm::mix(c, paint.mark, std::max(words(0.10f, 2.35f, 2, 0.13f), drawn(3.15f, 0.92f))); break;                       // a large picture
     }
-    const float at = number % 3 == 1 ? 3.45f : 0.55f;
-    const vec2 cell = metric - (tall ? vec2(0.5f, at) : vec2(at, 0.5f));
-    if (number % 2) {                      // the picture stands in a disc of the other colour
-        mark = std::max(mark, 1 - ramp(0.40f, 0.415f, glm::length(cell)));
-        mark *= 1 - ink(sketch(number), vec2(cell.x, -cell.y) * 1.75f, 0.085f);
-    } else {
-        mark = std::max(mark, ink(sketch(number), vec2(cell.x, -cell.y) * 1.25f, 0.085f));
-    }
-    const float edge = std::min({metric.x, metric.y, (tall ? 1.0f : 4.0f) - metric.x, (tall ? 4.0f : 1.0f) - metric.y});
-    if (number % 4 == 2) mark = std::max(mark, ramp(0.0f, 0.008f, 0.014f - std::abs(edge - 0.045f)));
-    c = glm::mix(c, p.mark, mark);
+    if (number % 4 == 2) c = glm::mix(c, paint.mark, ramp(0.0f, 0.008f, 0.014f - std::abs(edge - 0.045f)));
     // Tubes behind the sheet; one of them is getting old. Dirt that rain has washed into the corners.
-    const float across = tall ? q.x : q.y, along = tall ? q.y : q.x;
-    const float tubes = 0.80f + 0.22f * std::exp(-std::pow((std::abs(across - 0.5f) - 0.2f) * 7.0f, 2.0f));
-    const float old = number % 5 == 3 ? 0.55f + 0.45f * ramp(0.35f, 0.75f, along) : 1.0f;
-    const float dirt = 1 - 0.40f * ramp(0.10f, 0.0f, edge) - 0.16f * ramp(-0.1f, 0.5f, fbm2(metric * 2.3f, 0, 0, 5, 700 + static_cast<uint32_t>(number)));
+    const float tubes = 0.80f + 0.22f * std::exp(-std::pow((std::abs(p.y - 0.5f) - 0.2f) * 7.0f, 2.0f));
+    const float old = number % 7 == 3 ? 0.50f + 0.50f * ramp(1.4f, 3.0f, p.x) : 1.0f;
+    const float dirt = 1 - 0.40f * ramp(0.10f, 0.0f, edge) - 0.16f * ramp(-0.1f, 0.5f, fbm2(p * 2.3f, 0, 0, 5, 700 + static_cast<uint32_t>(number)));
     return c * tubes * old * dirt;
 }
 
-void lit_signs()   // above: eight tall ones side by side; below: two columns of four wide ones
+void lit_signs()   // the upper half: tall ones, three rows of twelve; the lower half: two columns of eight wide ones
 {
-    constexpr int n = 2048;
-    std::vector<uint8_t> rgba(static_cast<size_t>(n) * n * 4);
-    rows(n, [&](int y) {
-        for (int x = 0; x < n; ++x) {
-            const vec2 p = (vec2(x, y) + 0.5f) / static_cast<float>(n);
+    constexpr int w = 2048, h = 4096;
+    std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4);
+    rows(h, [&](int y) {
+        for (int x = 0; x < w; ++x) {
+            const vec2 p((static_cast<float>(x) + 0.5f) / w, (static_cast<float>(y) + 0.5f) / h * 2);
             vec3 c;
-            if (p.y < 0.5f) {
-                const int k = std::min(static_cast<int>(p.x * 8), 7);
-                c = lit_sign(k, {p.x * 8 - static_cast<float>(k), p.y * 2});
+            if (p.y < 1) {
+                const vec2 at = p * vec2(12, 3), in = glm::fract(at);
+                c = lit_sign(static_cast<int>(at.x) + 12 * static_cast<int>(at.y), {in.y * 4, in.x}, true);
             } else {
-                const int column = p.x < 0.5f ? 0 : 1, row = std::min(static_cast<int>((p.y - 0.5f) * 8), 3);
-                c = lit_sign(8 + column + 2 * row, {p.x * 2 - static_cast<float>(column), (p.y - 0.5f) * 8 - static_cast<float>(row)});
+                const vec2 at = (p - vec2(0, 1)) * vec2(2, 8), in = glm::fract(at);
+                c = lit_sign(static_cast<int>(at.x) + 2 * static_cast<int>(at.y), {in.x * 4, in.y}, false);
             }
-            uint8_t* to = &rgba[(static_cast<size_t>(y) * n + x) * 4];
+            uint8_t* to = &rgba[(static_cast<size_t>(y) * w + x) * 4];
             to[0] = byte(to_srgb(c.r)), to[1] = byte(to_srgb(c.g)), to[2] = byte(to_srgb(c.b)), to[3] = 255;
         }
     });
-    save("town_signs_light.jpg", n, n, rgba, 86);
+    save("town_signs_light.jpg", w, h, rgba, 84);
 }
 
 constexpr Paint kPainted[] = {{{0.30f, 0.17f, 0.08f}, {0.02f, 0.018f, 0.016f}}, {{0.030f, 0.10f, 0.085f}, {0.58f, 0.42f, 0.15f}}, {{0.030f, 0.045f, 0.12f}, {0.60f, 0.57f, 0.50f}}, {{0.45f, 0.045f, 0.03f}, {0.60f, 0.55f, 0.45f}},
                               {{0.55f, 0.52f, 0.44f}, {0.05f, 0.09f, 0.22f}}, {{0.52f, 0.33f, 0.05f}, {0.10f, 0.02f, 0.02f}},      {{0.10f, 0.06f, 0.045f}, {0.62f, 0.55f, 0.42f}}, {{0.05f, 0.19f, 0.21f}, {0.60f, 0.52f, 0.32f}}};
 
-void painted_boards()   // two columns of four
+void painted_boards()   // two columns of eight
 {
-    constexpr int w = 2048, h = 1024;
+    constexpr int w = 2048, h = 2048;
     std::vector<uint8_t> rgba(static_cast<size_t>(w) * h * 4);
     rows(h, [&](int y) {
         for (int x = 0; x < w; ++x) {
             const vec2 p((static_cast<float>(x) + 0.5f) / w, (static_cast<float>(y) + 0.5f) / h);
-            const int column = p.x < 0.5f ? 0 : 1, row = std::min(static_cast<int>(p.y * 4), 3), k = column + 2 * row;
-            const vec2 q((p.x * 2 - static_cast<float>(column)) * 4, p.y * 4 - static_cast<float>(row));      // 4 x 1
+            const int column = p.x < 0.5f ? 0 : 1, row = std::min(static_cast<int>(p.y * 8), 7), k = column + 2 * row;
+            const vec2 q((p.x * 2 - static_cast<float>(column)) * 4, p.y * 8 - static_cast<float>(row));      // 4 x 1
             const float worn = fbm2(q * 3.1f, 0, 0, 6, 720 + static_cast<uint32_t>(k)), fibre = noise2(vec2(q.x * 2.0f, q.y * 60.0f), 0, 0, 730 + static_cast<uint32_t>(k));
-            const Paint& paint = kPainted[k];
-            vec3 c = paint.ground * (1 + 0.35f * worn + (k == 0 || k == 6 ? 0.22f * fibre : 0.05f * fibre));
+            const Paint& paint = kPainted[k % 8];
+            const bool wood = k % 8 == 0 || k % 8 == 6;
+            vec3 c = paint.ground * (k < 8 ? 1.0f : 0.72f) * (1 + 0.35f * worn + (wood ? 0.22f * fibre : 0.05f * fibre));
             float mark = 0;
-            for (int i = 0; i < 4; ++i) mark = std::max(mark, brushed(glyph(k * 3 + i * 5 + 2), vec2(q.x - 1.30f - 0.72f * static_cast<float>(i), 0.5f - q.y) * 1.55f, 0.15f, 740 + static_cast<uint32_t>(k * 4 + i)));
-            const vec2 cell(q.x - 0.55f, 0.5f - q.y);
+            const float left = k < 8 ? 1.30f : 0.52f;           // the picture stands before the name, or after it
+            for (int i = 0; i < 4; ++i) mark = std::max(mark, brushed(letter(k * 7 + i * 13 + 2), vec2(q.x - left - 0.72f * static_cast<float>(i), 0.5f - q.y) * 1.55f, 0.15f, 740 + static_cast<uint32_t>(k * 4 + i)));
+            const vec2 cell(q.x - (k < 8 ? 0.55f : 3.45f), 0.5f - q.y);
             mark = std::max(mark, k % 2 ? ink(sketch(k + 3), cell * 1.35f, 0.075f) : std::max(1 - ramp(0.355f, 0.37f, glm::length(cell)) - ink(sketch(k + 3), cell * 1.9f, 0.09f), 0.0f));
             const float edge = std::min({q.x, q.y, 4 - q.x, 1 - q.y});
             mark = std::max(mark, 0.8f * ramp(0.0f, 0.006f, 0.012f - std::abs(edge - 0.05f)));
@@ -270,6 +297,32 @@ void roof_tiles()
     });
 }
 
+// Smooth plaster that was painted once, 2.8 m wide: fine grains, cracks filled up, and what rain has washed down from every
+// ledge in thirty years. White, so that it takes any colour.
+void stucco()
+{
+    constexpr int n = 1024;
+    const auto at = [](int x, int y, float cells) { return vec2(x, y) * (cells / n); };
+    const auto streaks = [&](int x, int y) {        // long and thin, fading downwards
+        const float thin = noise2(vec2(static_cast<float>(x) * 42.0f / n, static_cast<float>(y) * 2.0f / n), 42, 2, 901), wide = noise2(vec2(static_cast<float>(x) * 11.0f / n, static_cast<float>(y) * 1.0f / n), 11, 1, 902);
+        return ramp(0.05f, 0.75f, 0.6f * thin + 0.7f * wide);
+    };
+    const auto patch = [&](int x, int y) { return ramp(0.22f, 0.26f, fbm2(at(x, y, 3), 3, 3, 6, 903)); };       // painted over, in a tone of its own
+    const auto crack = [&](int x, int y) { return ramp(0.022f, 0.006f, std::abs(fbm2(at(x, y, 4), 4, 4, 5, 904))) * ramp(0.0f, 0.3f, noise2(at(x, y, 3), 3, 3, 905)); };
+    save_color("town_stucco_base.jpg", n, n, [&](int x, int y) {
+        const float cloud = fbm2(at(x, y, 5), 5, 5, 6, 906), s = streaks(x, y);
+        vec3 c = vec3(0.46f) * (1 + 0.22f * cloud) * (patch(x, y) > 0.5f ? vec3(0.86f, 0.90f, 0.92f) : vec3(1));
+        c = glm::mix(c, vec3(0.105f, 0.095f, 0.080f), 0.62f * s);
+        return glm::mix(c, vec3(0.06f), 0.55f * crack(x, y));
+    }, 84);
+    const Field height(n, n, [&](float u, float v) {        // millimetres
+        const int x = static_cast<int>(u * n), y = static_cast<int>(v * n);
+        return 0.9f * noise2(at(x, y, 170), 170, 170, 907) + 0.5f * noise2(at(x, y, 90), 90, 90, 908) + 2.2f * fbm2(at(x, y, 6), 6, 6, 4, 909) + 0.7f * patch(x, y) - 1.6f * crack(x, y);
+    });
+    save_normal("town_stucco_normal.jpg", height, 2800.0f / n, 86);
+    save_orm("town_stucco_orm.jpg", n, n, [&](int x, int y) { return vec3(1 - 0.4f * crack(x, y), 0.62f + 0.14f * fbm2(at(x, y, 9), 9, 9, 4, 910) + 0.16f * streaks(x, y), 0); });
+}
+
 // ---- Streets ------------------------------------------------------------------------
 
 struct Hollow {
@@ -384,7 +437,7 @@ bool streets(const std::filesystem::path& sources)
             c = glm::mix(c, vec3(0.42f, 0.41f, 0.36f), 0.75f * line * (1 - patch));
             const float low = saturate(0.5f - stone * 0.22f);
             return Ground{stone, c * 0.46f, glm::mix(0.52f, 0.34f, low)};
-        }, 80);
+        }, 74);
     }
     return true;
 }
@@ -417,7 +470,7 @@ void far_walls()
     save_color("town_far_light.jpg", n, n, [&](int x, int y) {
         const vec2 p = (vec2(x, y) + 0.5f) / static_cast<float>(n) * vec2(12, 8), q = glm::fract(p);
         const auto [chance, tone] = lit(static_cast<int>(p.x), static_cast<int>(p.y));
-        if (chance > 0.24f || std::abs(q.x - 0.5f) > 0.30f || std::abs(q.y - 0.5f) > 0.24f) return vec3(0);
+        if (chance > 0.12f || std::abs(q.x - 0.5f) > 0.30f || std::abs(q.y - 0.5f) > 0.24f) return vec3(0);
         const vec3 c = tone < 0.6f ? vec3(1.0f, 0.62f, 0.28f) : tone < 0.85f ? vec3(0.75f, 0.95f, 1.0f) : vec3(1.0f, 0.30f, 0.14f);
         return c * (0.35f + 0.65f * tone) * (std::abs(q.x - 0.5f) < 0.02f ? 0.3f : 1.0f);
     }, 84);
@@ -427,6 +480,44 @@ void far_walls()
         const float stain = fbm2(vec2(x, y) * (8.0f / n), 8, 8, 6, 861);
         return glass ? vec3(0.03f, 0.034f, 0.04f) : vec3(0.16f, 0.155f, 0.15f) * (1 + 0.5f * stain) * (q.y > 0.93f ? 0.6f : 1.0f);
     }, 84);
+}
+
+// Things on shelves. Above: two rows of sixteen backs of books; below: four rows of eight packets. The lowest 1/16 of each is
+// bare, for the sides of the box.
+void goods_sheet()
+{
+    constexpr int n = 1024;
+    static constexpr vec3 inks[] = {{0.62f, 0.56f, 0.42f}, {0.03f, 0.03f, 0.04f}, {0.60f, 0.40f, 0.08f}, {0.55f, 0.55f, 0.55f}, {0.45f, 0.04f, 0.03f}};
+    const auto dye = [](Rng& own) {
+        static constexpr vec3 dyes[] = {{0.40f, 0.040f, 0.030f}, {0.030f, 0.085f, 0.24f}, {0.035f, 0.17f, 0.10f}, {0.50f, 0.42f, 0.27f}, {0.55f, 0.27f, 0.035f}, {0.16f, 0.045f, 0.13f},
+                                        {0.055f, 0.050f, 0.050f}, {0.10f, 0.25f, 0.28f}, {0.24f, 0.10f, 0.045f}, {0.56f, 0.52f, 0.44f}, {0.50f, 0.10f, 0.14f}, {0.30f, 0.33f, 0.36f}};
+        return dyes[own.next() % 12] * own.in(0.65f, 1.15f);
+    };
+    save_color("town_goods_base.jpg", n, n, [&](int x, int y) {
+        const vec2 p = (vec2(x, y) + 0.5f) / static_cast<float>(n);
+        const bool book = p.y < 0.5f;
+        const vec2 at = book ? p * vec2(16, 4) : (p - vec2(0, 0.5f)) * vec2(8, 8), q = glm::fract(at);
+        const int number = book ? static_cast<int>(at.x) + 16 * static_cast<int>(at.y) : 32 + static_cast<int>(at.x) + 8 * static_cast<int>(at.y);
+        Rng own(static_cast<uint64_t>(number) * 37 + 11);
+        vec3 c = dye(own);
+        const vec3 second = dye(own), mark = inks[own.next() % 5];
+        const int plan = static_cast<int>(own.next() % 4), first = static_cast<int>(own.next() % 48);
+        if (q.y > 0.94f) return c;
+        if (book) {     // 1 : 4; the title runs down the back
+            const vec2 m(q.x, q.y * 4);
+            if (plan == 0 && (m.y < 0.55f || m.y > 3.3f)) c = second;
+            if (plan == 1) c = glm::mix(c, mark, ramp(0, 0.02f, 0.03f - std::min(std::abs(m.y - 0.45f), std::abs(m.y - 3.1f))));
+            if (plan == 2 && std::abs(m.y - 1.2f) < 0.55f && std::abs(m.x - 0.5f) < 0.36f) c = second;
+            for (int i = 0; i < 3 + plan % 2; ++i) c = glm::mix(c, mark, ink(letter(first + i * 5), vec2(m.x - 0.5f, 0.95f + 0.60f * static_cast<float>(i) - m.y) * 1.75f, 0.16f, 0.06f));
+            return c * (0.55f + 0.45f * std::sin(kPi * std::clamp(q.x, 0.04f, 0.96f))) * (0.9f + 0.15f * noise2(vec2(x, y) * 0.12f, 0, 0, 871));      // the back is round
+        }
+        if (plan == 0) c = q.y < 0.36f ? second : c;
+        if (plan == 1) c = glm::mix(c, second, ramp(0.01f, 0.0f, glm::length(q - vec2(0.5f, 0.42f)) - 0.30f));
+        if (plan == 2) c = glm::mix(c, second, ramp(0.01f, 0.0f, std::abs(q.y - 0.30f - 0.25f * q.x) - 0.10f));
+        c = glm::mix(c, mark, ink(plan % 2 ? sketch(first) : letter(first), vec2(q.x - 0.5f, 0.42f - q.y) * 2.1f, 0.11f, 0.03f));
+        for (int i = 0; i < 4; ++i) c = glm::mix(c, mark, ink(letter(first + 7 + i * 3), vec2(q.x - 0.20f - 0.20f * static_cast<float>(i), 0.80f - q.y) * 6.0f, 0.15f, 0.06f));
+        return c;
+    }, 88);
 }
 
 Material tinted(const char* name, const std::string& photo, vec3 tint, float roughness = 0.8f, float metallic = 0, float relief = 1)
@@ -440,20 +531,26 @@ Material tinted(const char* name, const std::string& photo, vec3 tint, float rou
 
 MeshData sign_picture(int number, float width, float height)
 {
-    constexpr float in = 0.0015f;
+    constexpr vec2 in(0.0010f, 0.0005f);
     if (number < kUprights) {
-        const float u = static_cast<float>(number) / 8;
-        return picture(width, height, {u + in, in}, {u + 0.125f - in, 0.5f - in});
+        const vec2 size(1.0f / 12, 0.5f / 3), corner = size * vec2(number % 12, number / 12);
+        return picture(width, height, corner + in, corner + size - in);
     }
     const int k = (number - kUprights) % kLongSigns;
-    const vec2 corner(0.5f * static_cast<float>(k % 2), 0.5f + 0.125f * static_cast<float>(k / 2));
-    return picture(width, height, corner + in, corner + vec2(0.5f, 0.125f) - in);
+    const vec2 size(0.5f, 0.0625f), corner = vec2(0, 0.5f) + size * vec2(k % 2, k / 2);
+    return picture(width, height, corner + in, corner + size - in);
+}
+MeshData sign_ground(int number, float width, float height)
+{
+    const int k = (number - kUprights) % kLongSigns;
+    const vec2 size(0.5f, 0.0625f), corner = vec2(0, 0.5f) + size * vec2(k % 2, k / 2);
+    return picture(width, height, corner + size * vec2(0.977f, 0.01f), corner + size * vec2(0.984f, 0.99f));      // a strip that nothing is written on
 }
 MeshData board_picture(int number, float width, float height)
 {
     const int k = number % kBoards;
-    const vec2 corner(0.5f * static_cast<float>(k % 2), 0.25f * static_cast<float>(k / 2));
-    return picture(width, height, corner + 0.002f, corner + vec2(0.5f, 0.25f) - 0.002f);
+    const vec2 corner(0.5f * static_cast<float>(k % 2), 0.125f * static_cast<float>(k / 2));
+    return picture(width, height, corner + 0.0015f, corner + vec2(0.5f, 0.125f) - 0.0015f);
 }
 MeshData window_picture(int number, float width, float height)
 {
@@ -464,8 +561,8 @@ MeshData window_picture(int number, float width, float height)
 void materials()
 {
     ModelFile& f = file();
-    for (const auto& [name, much] : std::initializer_list<std::pair<const char*, float>>{{"road a", 0.9f}, {"road b", 0.9f}, {"setts", 0.8f}, {"yard", 0.9f}, {"slabs", 0.8f}, {"plaster ochre", 1.0f}, {"plaster rose", 1.0f}, {"plaster grey", 1.0f},
-             {"render dark", 1.0f}, {"render green", 1.0f}, {"render cream", 1.0f}, {"concrete light", 0.8f}, {"concrete dark", 0.8f}, {"brick brown", 0.9f}, {"cedar dark", 0.8f}, {"cedar grey", 0.8f}, {"roof green", 0.3f}, {"roof grey", 0.6f},
+    for (const auto& [name, much] : std::initializer_list<std::pair<const char*, float>>{{"road a", 0.9f}, {"road b", 0.9f}, {"setts", 0.8f}, {"yard", 0.9f}, {"slabs", 0.8f}, {"tarpaulin grey", 0.2f},
+             {"render dark", 1.0f}, {"render cream", 1.0f}, {"concrete light", 0.8f}, {"concrete dark", 0.8f}, {"brick brown", 0.9f}, {"cedar dark", 0.8f}, {"cedar grey", 0.8f}, {"roof green", 0.3f}, {"roof grey", 0.6f},
              {"roof tiles", 0.4f}, {"roof tiles blue", 0.2f}, {"roof tiles brown", 0.5f}, {"boards", 0.5f}, {"bark", 0.9f}, {"cloth white", 0.8f}, {"cloth blue", 0.8f}}) f.porosity[name] = much;
     f.grain["road a"] = f.grain["road b"] = 0.008f;
     f.material(tinted("road a", "town_road_a", vec3(1), 1));
@@ -473,15 +570,15 @@ void materials()
     f.material(tinted("setts", "town_setts", vec3(1), 1));
     f.material(tinted("yard", "concrete", vec3(0.45f), 0.6f));
     f.material(tinted("slabs", "concrete", vec3(0.62f, 0.60f, 0.58f), 0.42f, 0, 0.8f));
-    f.material(tinted("plaster ochre", "plaster", vec3(1.25f, 0.95f, 0.55f), 0.75f));
-    f.material(tinted("plaster rose", "plaster", vec3(1.25f, 0.78f, 0.68f), 0.75f));
-    f.material(tinted("plaster grey", "plaster", vec3(0.62f, 0.68f, 0.72f), 0.75f));
+    for (const auto& [name, tint] : {std::pair{"stucco white", vec3(1.05f, 1.02f, 0.95f)}, {"stucco grey", vec3(0.56f, 0.58f, 0.60f)}, {"stucco ochre", vec3(1.05f, 0.72f, 0.32f)}, {"stucco rose", vec3(0.98f, 0.50f, 0.42f)}, {"stucco green", vec3(0.42f, 0.66f, 0.52f)}, {"stucco blue", vec3(0.38f, 0.56f, 0.74f)}}) {
+        f.porosity[name] = 0.9f;
+        f.material(tinted(name, "town_stucco", tint, 0.95f));
+    }
     f.material(tinted("render dark", "render", vec3(0.24f, 0.25f, 0.27f), 0.8f));
-    f.material(tinted("render green", "render", vec3(0.34f, 0.46f, 0.40f), 0.8f));
     f.material(tinted("render cream", "render", vec3(0.82f, 0.74f, 0.58f), 0.8f));
     f.material(tinted("concrete light", "concrete", vec3(1.35f, 1.32f, 1.25f), 0.75f));
     f.material(tinted("concrete dark", "concrete", vec3(0.50f, 0.52f, 0.55f), 0.70f));
-    f.material(tinted("brick brown", "brick_dark", vec3(1.5f, 1.15f, 0.85f), 0.70f));
+    f.material(tinted("brick brown", "brick_dark", vec3(1.25f, 0.98f, 0.74f), 0.70f));
     f.material(tinted("tiles cream", "tiles", vec3(0.98f, 0.90f, 0.72f), 0.7f));
     f.material(tinted("tiles brown", "tiles", vec3(0.48f, 0.27f, 0.16f), 0.6f));
     f.material(tinted("tiles blue", "tiles", vec3(0.24f, 0.38f, 0.58f), 0.6f));
@@ -499,7 +596,8 @@ void materials()
         f.material({.name = name, .color = tint, .roughness = 0.75f, .base = "town_tiles_base.jpg", .orm = "town_tiles_orm.jpg", .both_sides = true});
     }
     f.material({.name = "boards", .roughness = 0.5f, .base = "town_boards_base.jpg"});
-    f.material({.name = "far walls", .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.4f), .light = "town_far_light.jpg", .sheltered = true});
+    f.material({.name = "goods", .roughness = 0.42f, .base = "town_goods_base.jpg"});
+    f.material({.name = "far walls", .roughness = 0.6f, .base = "town_far_base.jpg", .emissive = vec3(1.0f), .light = "town_far_light.jpg", .sheltered = true});
     f.material({.name = "far roofs", .color = vec3(0.10f, 0.11f, 0.12f), .roughness = 0.45f, .sheltered = true});
     f.material({.name = "far ground", .color = vec3(0.04f), .roughness = 0.6f, .sheltered = true});
     f.material({.name = "bark", .color = vec3(0.30f, 0.26f, 0.22f), .roughness = 0.85f, .base = "rust_base.jpg", .normal = "rust_normal.jpg"});
@@ -510,6 +608,7 @@ void materials()
     lamp("window bright", vec3(2.3f, 2.2f, 2.0f), "town_windows_light.jpg", vec3(0.05f), 0.08f);
     lamp("sign lit", vec3(2.2f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
     lamp("sign lit cold", vec3(1.7f, 2.2f, 2.8f), "town_signs_light.jpg", vec3(0.25f), 0.25f);
+    lamp("paper lit", vec3(1.15f, 0.78f, 0.42f), "lantern_light.jpg", vec3(0.4f), 0.8f);      // doors of paper
     lamp("glow pink", vec3(10.0f, 1.3f, 4.6f));
     lamp("glow violet", vec3(4.2f, 1.6f, 11.0f));
     lamp("glow green", vec3(1.0f, 8.5f, 1.9f));
@@ -529,7 +628,56 @@ void materials()
     for (const auto& [name, tint] : {std::pair{"awning red", vec3(0.45f, 0.035f, 0.025f)}, {"awning green", vec3(0.03f, 0.17f, 0.09f)}, {"awning blue", vec3(0.03f, 0.10f, 0.27f)}, {"awning cream", vec3(0.58f, 0.52f, 0.40f)}, {"awning orange", vec3(0.55f, 0.20f, 0.03f)}}) {
         f.material({.name = name, .color = tint, .roughness = 0.75f, .normal = "drops_normal.jpg", .orm = "drops_orm.jpg", .both_sides = true});
     }
+    for (const auto& [name, tint] : {std::pair{"tarpaulin blue", vec3(0.035f, 0.13f, 0.36f)}, {"tarpaulin green", vec3(0.045f, 0.16f, 0.095f)}, {"tarpaulin grey", vec3(0.30f, 0.31f, 0.31f)}}) f.material({.name = name, .color = tint, .roughness = 0.30f, .both_sides = true});
+    for (const auto& [name, tint] : {std::pair{"sack dark", vec3(0.024f, 0.025f, 0.028f)}, {"sack pale", vec3(0.52f, 0.54f, 0.52f)}}) f.material({.name = name, .color = tint, .roughness = 0.22f, .both_sides = true});
     f.material({.name = "ginkgo", .color = vec3(0.62f, 0.42f, 0.045f), .roughness = 0.42f, .both_sides = true});
+}
+
+MeshData goods(int number, vec3 size)
+{
+    const int k = number % kGoods;
+    const vec2 cell = k < kBooks ? vec2(1.0f / 16, 0.25f) : vec2(0.125f), corner = k < kBooks ? cell * vec2(k % 16, k / 16) : vec2(0, 0.5f) + cell * vec2(k % 8, k / 8 % 4);
+    const vec2 plain = corner + cell * vec2(0.5f, 0.97f);
+    MeshData all = picture(size.x, size.y, corner + cell * vec2(0.04f, 0.01f), corner + cell * vec2(0.96f, 0.93f));
+    for (Vertex& v : all.vertices) v.position.z = size.z / 2;
+    // Two sides, the top, the front: nobody sees the back of what stands on a shelf, or below it.
+    append(all, moved(picture(size.z, size.y, plain, plain + 0.0004f), at(size.x / 2, 0, 0) * turn_y(90)));
+    append(all, moved(picture(size.z, size.y, plain, plain + 0.0004f), at(-size.x / 2, 0, 0) * turn_y(-90)));
+    append(all, moved(picture(size.x, size.z, plain, plain + 0.0004f), at(0, size.y / 2, 0) * turn(-90, {1, 0, 0})));
+    return all;
+}
+
+// Low clouds that the town lights from below: the lane's sky with more light in it, and an end of the world that is hills and haze
+// and not an edge. In the renderer's mapping (base/environment.h): the middle is -Z, the top +Y.
+bool write_sky(const std::filesystem::path& out)
+{
+    constexpr int w = 256, h = 128;
+    std::vector<float> rgb;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const float bearing = ((static_cast<float>(x) + 0.5f) / w - 0.5f) * 2 * kPi, down = (static_cast<float>(y) + 0.5f) / h * kPi;
+            const vec3 d(std::sin(down) * std::sin(bearing), std::cos(down), -std::sin(down) * std::cos(bearing));
+            const float up = std::max(d.y, 0.0f);
+            const vec3 across = d / (up + 0.22f);       // clouds are a flat layer
+            const float cloud = ramp(-0.35f, 0.45f, fbm2(vec2(across.x, across.z) * 1.1f + 7.0f, 0, 0, 6, 881)), torn = ramp(0.0f, 0.5f, fbm2(vec2(across.x, across.z) * 2.6f, 0, 0, 5, 882));
+            const vec3 zenith = glm::mix(vec3(0.014f, 0.027f, 0.062f), vec3(0.052f, 0.064f, 0.105f), cloud) * (1 - 0.25f * torn);
+            const vec3 low = glm::mix(vec3(0.050f, 0.050f, 0.075f), vec3(0.135f, 0.090f, 0.088f), cloud);
+            const vec3 above = glm::mix(low, zenith, ramp(0.0f, 0.62f, std::pow(up, 0.75f)));
+            const vec3 c = d.y < 0 ? glm::mix(vec3(0.040f, 0.037f, 0.050f), vec3(0.006f), ramp(0.0f, 0.25f, -d.y)) : glm::mix(vec3(0.040f, 0.037f, 0.050f), above, ramp(0.0f, 0.07f, d.y));
+            for (int k = 0; k < 3; ++k) rgb.push_back(c[k]);
+        }
+    }
+    std::vector<uint8_t> bytes;
+    stbi_write_hdr_to_func([](void* to, void* data, int size) {
+        const auto* from = static_cast<uint8_t*>(data);
+        auto* list = static_cast<std::vector<uint8_t>*>(to);
+        list->insert(list->end(), from, from + size);
+    }, &bytes, w, h, 3, rgb.data());
+    std::ofstream file(out / "town_sky.hdr", std::ios::binary);
+    file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    if (!file) std::printf("cannot write the sky\n");
+    return static_cast<bool>(file);
 }
 
 bool write_textures(const std::filesystem::path& sources, const std::filesystem::path& out)
@@ -538,6 +686,8 @@ bool write_textures(const std::filesystem::path& sources, const std::filesystem:
     lit_signs();
     painted_boards();
     windows();
+    goods_sheet();
+    stucco();
     roof_tiles();
     far_walls();
     setts();
