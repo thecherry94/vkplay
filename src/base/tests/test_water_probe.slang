@@ -31,6 +31,22 @@ void ask_water(uint3 id : SV_DispatchThreadID)
     push.answers[id.x] = a;
 }
 
+// first: through which place of the surface the sun comes to a point on the bottom, if the picture says so (at.zw: how far aside), and how bright that is.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void ask_shadow(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= push.count) return;
+    const Question q = push.questions[id.x];
+    SunInWater s = sun_in_water(push.water, float3(q.at.x, push.water.level.y, q.at.y), q.to_sun.xyz, push.mistake);
+    const float2 still = s.enters.xz;
+    Answer a;
+    const float bright = with_waves(push.water, s, float4(2, 2 * q.at.zw, 0), push.mistake);
+    a.first = float4(s.enters.xz - still, bright, 0);
+    a.second = 0;
+    push.answers[id.x] = a;
+}
+
 // first: the way on behind a face, and whether there is one; second: x: the share that is thrown back, yzw: what so many metres (at.w) leave of light.
 [shader("compute")]
 [numthreads(64, 1, 1)]

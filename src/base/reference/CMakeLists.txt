@@ -19,11 +19,11 @@ add_test(NAME reference_parts COMMAND test_reference ${scenes} ${TEST_OUT}/runs/
 # Water and the faces of glass: the shader's own code against this library's formulas, single rays and known numbers.
 add_executable(test_water ../tests/test_water.cpp)
 target_link_libraries(test_water PRIVATE vkplay_reference)
-vkplay_shader_on_cpu(test_water ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_water_probe.slang ask_water ask_face)
+vkplay_shader_on_cpu(test_water ${CMAKE_CURRENT_SOURCE_DIR}/../tests/test_water_probe.slang ask_water ask_face ask_shadow)
 add_test(NAME water_on_cpu COMMAND test_water)
 # Seen to be wrong: 500 light goes straight on, 501 no tint, 502 no total reflection, 504 rings vanish at the walls,
-# 505 light is not gathered, 506 the sun is not bent, 507 nor weakened, 513 petals are late.
-foreach(mistake 500 501 502 504 505 506 507 513)
+# 505 light is not gathered, 506 the sun is not bent, 507 nor weakened, 513 petals are late, 514 shadows have the edges of still water.
+foreach(mistake 500 501 502 504 505 506 507 513 514)
     add_test(NAME water_on_cpu_${mistake} COMMAND test_water ${mistake})
     set_tests_properties(water_on_cpu_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "[1-9][0-9]* wrong")
 endforeach()

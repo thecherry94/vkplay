@@ -39,6 +39,14 @@ bool pool_alone(Frame f)
     default: return has(f, kPoolAlone);
     }
 }
+bool never()        // on the processor the features are not here but in the frame's data
+{
+    __target_switch
+    {
+    case cpp: return false;
+    default: return pipeline_features == 0;
+    }
+}
 bool somebody_elses(Frame f, GSurface g)
 {
     __target_switch
@@ -259,7 +267,7 @@ void trace_clear(uint3 id)
     // Never done: this program is only made with features. But the validation layers judge by file, not by entry point, whether an
     // image is written: realtime_paths.slang has a line that marks window panes in this one, so they took cs_paths, which only
     // reads it, for a writer and this for a reader who does not wait. With a line like this here as well they are content.
-    if (pipeline_features == 0) hdr_image[pixel] = 0;
+    if (never()) hdr_image[pixel] = 0;
     const uint mistake = f->paths.options.z;
     const float3 eye = f->paths.view.camera.xyz, ray = normalize(g.position - eye), v = -ray, n = g.surface.n;
     const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, eye), to_sun = f->paths.to_sun.xyz;

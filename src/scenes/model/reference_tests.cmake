@@ -49,6 +49,7 @@ endfunction()
 # 0.041 % in sheet. (On another GPU the 0.05 % are still to be confirmed.)
 set(PATHTRACE_ALLOWANCE_floor --region-allowance 0.0025)
 set(PATHTRACE_ALLOWANCE_sheet --allowance 0.0005 --region-allowance 0.0025)
+set(PATHTRACE_ALLOWANCE_clear --allowance 0.001 --region-allowance 0.0025)       # see PATH_CPU_FEW_clear
 set(PATHTRACE_ALLOWANCE_glass --allowance 0.0005 --region-allowance 0.0025)      # one of its panes has a picture
 
 # Each scene: the renderer's picture must be the reference but for noise.
@@ -78,6 +79,7 @@ set(PATH_CPU_FEW_bumps --must-find 0.01)
 set(PATH_CPU_FEW_glass --must-find 0.01)
 set(PATH_CPU_FEW_glass_night --must-find 0.015)
 set(PATH_CPU_FEW_bottles --must-find 0.015)
+set(PATH_CPU_FEW_clear --allowance 0.001)       # 500 m from the origin rays start a third of a millimetre off; so much less water
 set(PATH_CPU_FEW_bottles_night --must-find 0.015)
 # path_cpu_reference(<name of the test> <scene> <samples> [name=value ...])
 function(path_cpu_reference which name samples)

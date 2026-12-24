@@ -277,7 +277,7 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
     s = realtime_settings_checked(s, extent);
     collect_counters(gpu, paths, slot);
     uint32_t features = realtime_features(s, scene, out.lost_light.image != VK_NULL_HANDLE);
-    const TracePipelines trace = trace_pipelines(gpu, paths, features, !scene.pool_areas.empty() || paths.pool.contains(features));
+    const TracePipelines trace = trace_pipelines(gpu, paths, features, scene.water != 0);
     paths.moving_shadows = (features & kMovingShadows) != 0;
 
     RealtimeFrame data = {

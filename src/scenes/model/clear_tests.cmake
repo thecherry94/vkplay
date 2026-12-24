@@ -1,6 +1,6 @@
 # Clear bodies, solid glass and water, in real time. How right the reference path tracers are about them is asked in
 # reference_tests.cmake (mistakes 500 to 503) and by reference_exact_clear_*; the arithmetic of the
-# water by water_on_cpu (504 to 507, 513).
+# water by water_on_cpu (504 to 507, 513, 514).
 #
 # bottles.gltf: a ball, a tumbler, a block of green glass, and a tank with water that nobody has told of waves.
 # pool/pool.gltf: a pool with squares on its ground, half in the shadow of a board.
@@ -13,8 +13,8 @@ set(pool_sun --set sun_azimuth=70 --set sun_elevation=55 --set time=2)
 # book-begin: clear-mean
 # The mean of many frames without a filter, against the reference. It cannot be the same: real glass gathers light on the table
 # behind it, ours lets it pass as if it were not there. So the limits are what was seen, and a little.
-# Seen by the lamp: 9.7 of 255. Mistakes: 500 (not bent) 17.8, 501 (no tint) 12.9, 509 (what the
-# face mirrors is added, and nothing taken away) 10.6.
+# Seen by the lamp: 9.9 of 255. Mistakes: 500 (not bent) 13.5, 501 (no tint) 13.8, 509 (what the
+# face mirrors is added, and nothing taken away) 10.4.
 foreach(mistake 0 500 501 509)
     set(test clear_cpu_mean_${mistake})
     add_test(NAME ${test} COMMAND realtime_on_cpu ${clear_room} ${clear_pose} --size ${REFERENCE_SIZE} --frames 200 --exact 1 --set sun_strength=0 --set sky=0
@@ -28,15 +28,28 @@ endforeach()
 
 # book-begin: pool-mean
 # The pool, whose sun both path tracers know in the same way (on the processor without the pattern
-# of the waves). 508: nothing throws a shadow into the water; 510: the light of the picture that was chosen is not
-# weighted for the one that was not; 506: the sun is not bent; 507: nor weakened.
+# of the waves). Seen: 3.6 of 255. Mistakes: 506 (the sun is not bent) 5.8, 507 (nor weakened) 5.0, 508 (nothing throws a
+# shadow into the water) 6.3. From close above the water, where it mirrors more, 2.6; 509 (what it mirrors is added,
+# and nothing taken away) 3.9, 510 (the light of the picture that was chosen is not weighted for the other) 3.4.
 add_test(NAME pool_cpu_truth COMMAND path_on_cpu ${pool_file} ${pool_pose} ${TEST_OUT}/pool_cpu_truth.pfm --size 128x80 --set samples=1024 --set bounces=8 --set sun_size=0.53 ${pool_sun})
 set_tests_properties(pool_cpu_truth PROPERTIES FIXTURES_SETUP pool_cpu_truth PROCESSORS 6 TIMEOUT 300)
-foreach(mistake 0 506 507 508 510)
+foreach(mistake 0 506 507 508)
     set(test pool_cpu_mean_${mistake})
     add_test(NAME ${test} COMMAND realtime_on_cpu ${pool_file} ${pool_pose} --size 128x80 --frames 256 --exact 1 --set sun_size=0.53 ${pool_sun}
-        --set rt_sum=1 --set rt_bounces=8 --set break=${mistake} --truth 1 --truth-file ${TEST_OUT}/pool_cpu_truth.pfm --at-most 5)
+        --set rt_sum=1 --set rt_bounces=8 --set break=${mistake} --truth 1 --truth-file ${TEST_OUT}/pool_cpu_truth.pfm --at-most 4.3)
     set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED pool_cpu_truth PROCESSORS 6 TIMEOUT 300)
+    if(mistake)
+        set_tests_properties(${test} PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
+    endif()
+endforeach()
+set(pool_low 0.1,0.42,1.35,3,-14)
+add_test(NAME pool_cpu_low_truth COMMAND path_on_cpu ${pool_file} ${pool_low} ${TEST_OUT}/pool_cpu_low_truth.pfm --size 128x80 --set samples=1024 --set bounces=8 --set sun_size=0.53 ${pool_sun})
+set_tests_properties(pool_cpu_low_truth PROPERTIES FIXTURES_SETUP pool_cpu_low_truth PROCESSORS 6 TIMEOUT 300)
+foreach(mistake 0 509 510)
+    set(test pool_cpu_low_${mistake})
+    add_test(NAME ${test} COMMAND realtime_on_cpu ${pool_file} ${pool_low} --size 128x80 --frames 256 --exact 1 --set sun_size=0.53 ${pool_sun}
+        --set rt_sum=1 --set rt_bounces=8 --set break=${mistake} --truth 1 --truth-file ${TEST_OUT}/pool_cpu_low_truth.pfm --at-most 3)
+    set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED pool_cpu_low_truth PROCESSORS 6 TIMEOUT 300)
     if(mistake)
         set_tests_properties(${test} PROPERTIES PASS_REGULAR_EXPRESSION "picture WRONG")
     endif()
@@ -68,18 +81,19 @@ endforeach()
 # book-begin: pool-pattern
 # The sun's pattern on the ground, end to end. Once nobody helps: paths leave the water by chance in the
 # direction of a sun four degrees wide, bent by the waves, and most miss it. Once the shader asks the pattern.
-# 505: light is not gathered; 514: shadows have the edges that still water would give them.
+# Seen: 3.7 of 255, most of it the noise of chance, and the mean light the same to 0.06 %. 505, light is not gathered: 5.3.
+# (514, shadows with the edges of still water, does not show below so wide a sun: water_on_cpu.)
 set(pool_light ${pool_scene} --size 128x80 --set renderer=1 --set bounces=2 --set sky=0 --set sun_size=4 ${pool_sun} --set lights=0)
 vkplay_run_test(pool_gpu_by_chance CODE 0 ARGS ${pool_light} --set sun_by_chance=1 --set samples=65536 --screenshot ${TEST_OUT}/pool_gpu_by_chance.pfm)
 set_tests_properties(pool_gpu_by_chance PROPERTIES FIXTURES_SETUP pool_gpu_by_chance RUN_SERIAL ON TIMEOUT 180)
-foreach(mistake 0 505 514)
+foreach(mistake 0 505)
     set(test pool_gpu_pattern_${mistake})
     vkplay_run_test(${test} CODE 0 ARGS ${pool_light} --set samples=4096 --set break=${mistake} --screenshot ${TEST_OUT}/${test}.pfm)
     set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} RUN_SERIAL ON TIMEOUT 120)
-    add_test(NAME ${test}_is_right COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/pool_gpu_by_chance.pfm --at-most 9 --mean-within 0.02)
+    add_test(NAME ${test}_is_right COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/pool_gpu_by_chance.pfm --at-most 4.5 --mean-within 0.01)
     set_tests_properties(${test}_is_right PROPERTIES FIXTURES_REQUIRED "${test};pool_gpu_by_chance")
 endforeach()
-set_tests_properties(pool_gpu_pattern_505_is_right pool_gpu_pattern_514_is_right PROPERTIES WILL_FAIL ON)
+set_tests_properties(pool_gpu_pattern_505_is_right PROPERTIES WILL_FAIL ON)
 # book-end: pool-pattern
 
 # Every upscaler, and every resize.
@@ -92,7 +106,7 @@ if(VKPLAY_DLSS_RR)
     # book-begin: pool-guides
     # The ground of the pool while one walks past it. The last picture is held against the same view held still for as long.
     # Told how the ground moves behind the water the network keeps its squares sharp; told that it moves like the surface (511), or as
-    # if seen through air (512), it smears them.
+    # if seen through air (512), it smears them. Seen: 1.32 of 255, 1.63 and 1.70.
     set(pool_walk ${pool_scene} --size 1280x720 --set renderer=2 --set upscaler=3 --set quality=3 --set waves=0 --set sun_size=0.53 ${pool_sun} --frames 60)
     vkplay_run_test(pool_gpu_still CODE 0 ARGS ${pool_walk} --camera 0.74,1.35,1.25,4,-52 --screenshot ${TEST_OUT}/pool_gpu_still.pfm)
     set_tests_properties(pool_gpu_still PROPERTIES FIXTURES_SETUP pool_gpu_still RUN_SERIAL ON LABELS dlss TIMEOUT 120)
@@ -100,7 +114,7 @@ if(VKPLAY_DLSS_RR)
         set(test pool_gpu_walk_${mistake})
         vkplay_run_test(${test} CODE 0 ARGS ${pool_walk} --path move:0.01,0,0 --set break=${mistake} --screenshot ${TEST_OUT}/${test}.pfm)
         set_tests_properties(${test} PROPERTIES FIXTURES_SETUP ${test} RUN_SERIAL ON LABELS dlss TIMEOUT 120)
-        add_test(NAME ${test}_is_sharp COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/pool_gpu_still.pfm --at-most 4)
+        add_test(NAME ${test}_is_sharp COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/pool_gpu_still.pfm --at-most 1.48)
         set_tests_properties(${test}_is_sharp PROPERTIES FIXTURES_REQUIRED "${test};pool_gpu_still")
     endforeach()
     set_tests_properties(pool_gpu_walk_511_is_sharp pool_gpu_walk_512_is_sharp PROPERTIES WILL_FAIL ON)

@@ -1844,6 +1844,58 @@ def drop_lens():
     return d
 
 
+def pool_light():
+    """The sun through waves: each ray bent by Snell's law at the slope where it comes in, and below it how much
+    light the bottom gets, from how close neighbouring rays land."""
+    d = Drawing(300)
+    n, per_metre, deep, level, left, right = 1.333, 420.0, 0.45, 62.0, 14.0, WIDTH - 14.0
+    length, steep = 0.27, 0.19                          # of the wave: metres, slope
+    turn = 2 * math.pi / length
+    height = lambda x: steep / turn * math.cos(turn * x)
+    slope = lambda x: -steep * math.sin(turn * x)
+    sun = (math.sin(math.radians(18)), -math.cos(math.radians(18)))      # the way it goes, y up
+
+    def lands(x):
+        lean = slope(x)
+        size = math.hypot(lean, 1)
+        nx, ny = -lean / size, 1 / size
+        towards = -(sun[0] * nx + sun[1] * ny)
+        inside = math.sqrt(1 - (1 - towards ** 2) / n ** 2)
+        way = ((sun[0] + (towards - n * inside) * nx) / n, (sun[1] + (towards - n * inside) * ny) / n)
+        return x + (height(x) + deep) * way[0] / -way[1]
+
+    px = lambda x: left + x * per_metre
+    py = lambda y: level - y * per_metre * 0.42
+    width = (right - left) / per_metre
+    d.path([(px(width * k / 200), py(height(width * k / 200) * 6)) for k in range(201)], "line view")
+    d.line(left, py(-deep), right, py(-deep), "line")
+    for k in range(-12, 60):
+        x = k * 0.018
+        land = lands(x)
+        if not 0 <= x <= width:
+            continue
+        up = 46 / per_metre / 0.42
+        d.line(px(x - up * math.tan(math.radians(18)) * 0.42), 10, px(x), py(height(x) * 6), "line thin light")
+        if 0 <= land <= width:
+            d.line(px(x), py(height(x) * 6), px(land), py(-deep), "line thin light")
+    # How much light lands on each centimetre, against still water.
+    bins, fine = 90, 24000
+    count = [0.0] * bins
+    for k in range(fine):
+        x = -0.3 + (width + 0.6) * (k + 0.5) / fine
+        at = lands(x) / width * bins
+        if 0 <= at < bins:
+            count[int(at)] += (width + 0.6) / fine / (width / bins)
+    base, scale = 286.0, 15.0
+    d.line(left, base - scale, right, base - scale, "line dash")
+    d.path([(left + (k + 0.5) * (right - left) / bins, base - scale * min(c, 7.0)) for k, c in enumerate(count)], "line view")
+    d.text(left + 4, 25, "sun", "light small")
+    d.text(right - 2, py(-deep) - 6, "the ground", "quiet small end")
+    d.text(right - 2, base - scale - 5, "as below still water", "quiet small end")
+    FACTS["pool-light: mean light on the ground, brightest, darkest, times still water"] = (round(sum(count) / bins, 2), round(max(count), 1), round(min(count), 2))
+    return d
+
+
 def drip_times():
     """A string of drops: the height of each over time, and what a pixel asks
     that looks past it at one height (drip_at in drips.slang)."""
@@ -2151,6 +2203,7 @@ DIAGRAMS = {
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
     "keys-between": keys_between, "moving-slots": moving_slots, "moved-depth": moved_depth, "skin-blend": skin_blend, "bent-way": bent_way,
     "shadow-split": shadow_split, "shadow-way": shadow_way,
+    "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
     "town-triangles": town_triangles, "town-gbuffer": town_gbuffer,
     "sun-colours": sun_colours, "cloud-maps": cloud_maps}

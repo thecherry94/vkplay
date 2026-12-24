@@ -83,6 +83,8 @@
 16. [Shadows on time](05-real-time/16-shadows-on-time.md)
 17. [Water that runs](05-real-time/18-water-that-runs.md)
 18. [The rest of the frame](05-real-time/19-the-rest-of-the-frame.md)
+19. [Water one looks into](05-real-time/20-water-one-looks-into.md)
+20. [Glass that bends](05-real-time/21-glass-that-bends.md)
 
 ## Part 6 — Moving worlds
 

@@ -15,6 +15,7 @@
 
 extern "C" void ask_water(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void ask_face(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void ask_shadow(CpuGroups* groups, void* entry_parameters, void* globals);
 
 namespace {
 
@@ -155,10 +156,10 @@ void pattern(uint32_t mistake)
     const glm::dvec3 sun = glm::normalize(glm::dvec3(0.5, 0.8, 0.25));
     const glm::dvec2 first(kPool.rect.x, kPool.rect.y), size = glm::dvec2(kPool.rect.z, kPool.rect.w) - first;
     constexpr int kWide = 46, kHigh = 25, kCellsX = 200, kCellsZ = 110;
-    std::vector<double> net(kWide * kHigh), rays(kWide * kHigh);
-    const auto add = [&](std::vector<double>& to, glm::dvec2 at, double light) {
+    std::vector<glm::dvec3> net(kWide * kHigh), rays(kWide * kHigh);       // light, and that times how far aside it has come in
+    const auto add = [&](std::vector<glm::dvec3>& to, glm::dvec2 at, glm::dvec2 from, double light) {
         const glm::dvec2 place = (at - first) / size * glm::dvec2(kWide, kHigh);
-        if (place.x >= 0 && place.y >= 0 && place.x < kWide && place.y < kHigh) to[int(place.y) * kWide + int(place.x)] += light;
+        if (place.x >= 0 && place.y >= 0 && place.x < kWide && place.y < kHigh) to[int(place.y) * kWide + int(place.x)] += light * glm::dvec3(1, from - at);
     };
 
     const glm::dvec2 step = 1.1 * size / glm::dvec2(kCellsX, kCellsZ), from = first - 0.05 * size;
@@ -177,7 +178,7 @@ void pattern(uint32_t mistake)
                 for (int k = 0; k < kFine; ++k) {
                     const double u = (i + 0.5) / kFine, v = (k + 0.5) / kFine;
                     const glm::dvec2 place = u >= v ? a + (b - a) * u + (c - b) * v : a + (d - a) * v + (c - d) * u;
-                    add(net, place, cell / (kFine * kFine) / texel);
+                    add(net, place, from + glm::dvec2(x + u, z + v) * step, cell / (kFine * kFine) / texel);
                 }
             }
         }
@@ -196,19 +197,28 @@ void pattern(uint32_t mistake)
         const WaterPoint p = water_point(water, glm::vec2(at));
         const glm::dvec3 way = refracted(glm::normalize(glm::dvec3(-p.slope.x, 1, -p.slope.y)));
         const glm::dvec2 lands = at + depth * (glm::dvec2(way.x, way.z) / -way.y - glm::dvec2(still.x, still.z) / -still.y);
-        add(rays, lands, 1.21 * size.x * size.y / kRays / texel);
+        add(rays, lands, at, 1.21 * size.x * size.y / kRays / texel);
     }
-    double mean = 0, off = 0, varies = 0, most = 0;
+    double mean = 0, off = 0, varies = 0, most = 0, aside = 0, far = 0;
     for (size_t i = 0; i < net.size(); ++i) {
-        mean += net[i] / static_cast<double>(net.size());
-        off += (net[i] - rays[i]) * (net[i] - rays[i]) / static_cast<double>(net.size());
-        varies += (rays[i] - 1) * (rays[i] - 1) / static_cast<double>(net.size());
-        most = std::max(most, rays[i]);
+        const double count = static_cast<double>(net.size());
+        mean += net[i].x / count;
+        off += (net[i].x - rays[i].x) * (net[i].x - rays[i].x) / count;
+        varies += (rays[i].x - 1) * (rays[i].x - 1) / count;
+        most = std::max(most, rays[i].x);
+        const glm::dvec2 by_net = glm::dvec2(net[i].y, net[i].z) / net[i].x, by_rays = glm::dvec2(rays[i].y, rays[i].z) / rays[i].x;
+        aside += glm::dot(by_net - by_rays, by_net - by_rays) / count;
+        far += glm::dot(by_rays, by_rays) / count;
     }
     std::printf("light on the ground: mean %.4f, varies by %.3f, at most %.2f; the net differs from single rays by %.4f\n", mean, std::sqrt(varies), most, std::sqrt(off));
     expect(std::sqrt(varies) > 0.25 && most > 1.8, "the waves gather the light");
     expect(std::abs(mean - 1) < 0.02, "no light is lost and none is invented");
     expect(std::sqrt(off) < 0.06, "the net brings the light where single rays bring it");       // the rays' own noise is 0.028
+
+    std::printf("it has come in %.1f mm aside; the net is off by %.2f mm\n", 1000 * std::sqrt(far), 1000 * std::sqrt(aside));
+    expect(std::sqrt(far) > 0.004 && aside < 0.02 * far, "and knows through where it has come");
+    const std::vector<Answer> bent = ask(ask_shadow, water, {{{0.7f, 1.45f, 0.03f, -0.02f}, glm::vec4(glm::vec3(sun), 0)}}, mistake);
+    expect(glm::length(glm::vec2(bent[0].first) - glm::vec2(0.03f, -0.02f)) < 1e-4f && std::abs(bent[0].first.z - 2) < 1e-4f, "from there one looks for what stands in the sun");
 
     // Still water: the sun on the ground is that of the reference's formulas.
     const std::vector<Answer> ground = ask(ask_water, water, {{{0.7f, 1.45f, 0, 0}, glm::vec4(glm::vec3(sun), 0)}}, mistake);
