@@ -71,3 +71,19 @@ Reference scenes for leaves (nothing passes, everything passes, the tint forgott
 direction (527 to 529); wind: the pose before is the pose now, neighbours in the same gust jump, feet slide (530 to 534); melting: a list one too short, a matrix read across (535, 536: found on the CPU). `check_land`: no gaps between squares,
 nothing floats, the track is free, area of leaves the same at all levels, how close twins stand. The file again byte for byte. `scene_checks` works out every placed triangle today, which this scene does not
 survive (29 GB); it needs a tree of trees first.
+
+## What gives it away today
+
+Looked at: five places and a walk of 20 seconds, no wind. In this order one notices:
+
+1. **Nothing moves.** The film is a photograph through which one walks.
+2. **The far woods** are one even fur over all hills: no clearings, no single dark spruces, no edge where fields begin; the haze of the trial has vertical stripes, left from the clouds it is read from.
+3. **One kind of tree** in one shape. From 40 to 140 m its crown looks wiry: single leaves are thinner than a pixel, and there is too much sky between them.
+4. **The valley is empty:** no hedge, brook, road, house, power line; nothing says how large it is.
+5. **Fields** have straight colours without rows, and end in a line where the grass ends (230 m).
+6. **Under one metre** stalks are flat ribbons, spikelets are single diamonds, foxtails brown sticks. Nobody walks with their eyes there, but a flight would show it.
+7. **Straw glows orange** against the light, because one tint counts for green and dry alike.
+8. The far end of the track is too dark. I have not looked for the cause.
+
+The noise that an eye sees of a camera that stands still is 5.4 to 6.4 (`tools/films/eye.py`; a difference of 6.9 was not noticed by Philipp), most of it in the grass close by. In motion it was not measured: that needs distances, and the
+tool for them works out every triangle.
