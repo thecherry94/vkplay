@@ -87,7 +87,21 @@ struct AirAlong {
     bool ground = false;       // it ends on the ground
 };
 constexpr uint32_t kAirSteps = 32;
-AirAlong air_along(const AirTables& tables, double height, glm::dvec3 direction, glm::dvec3 to_sun, uint32_t steps = kAirSteps);
+// farthest: something stands there, and the ray ends.
+AirAlong air_along(const AirTables& tables, double height, glm::dvec3 direction, glm::dvec3 to_sun, uint32_t steps = kAirSteps, double farthest = 1e9);
+
+// Air between the eye and the hills: over a few kilometres near the ground it is the same everywhere, and so is the light in it. Then the walk
+// has a closed form, short enough for every pixel (shaders/air_near.slang). Whatever stands infinitely far away would have the colour `far`.
+struct AirNear {
+    glm::dvec3 lost = {};                              // share of light lost per kilometre, for the three colours of the air
+    glm::dvec3 clear = {}, molecules = {}, haze = {};  // `far` is the first, plus the second times molecule_phase, plus the third times haze_phase
+};
+// sun: sine of its height. direct: share of the sunlight that comes through between clouds; veiled: share that comes through them, from everywhere.
+AirNear air_near(const AirTables& tables, double sun, double direct = 1, double veiled = 0);
+struct AirBetween {
+    glm::dvec3 light = {}, through = {};               // for a screen; what the air adds, and the share it leaves of what is behind
+};
+AirBetween air_between(const AirNear& air, double kilometres, double cosine);       // cosine: of the angle between the ray and the way to the sun
 
 // Where the sun stands, seen from a place on Earth.
 struct SunPlace {

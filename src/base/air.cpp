@@ -80,9 +80,9 @@ dvec3 along_axis(double cosine, double around)
 // on the way as it should be (Hillaire 2015): so few steps give no dark bands.
 // Returns the share of light from the far end that gets through.
 template <typename Light>
-dvec3 walk(const Air& air, double height, dvec3 direction, dvec3 to_sun, uint32_t steps, bool& ground, const Light& light)
+dvec3 walk(const Air& air, double height, dvec3 direction, dvec3 to_sun, uint32_t steps, bool& ground, const Light& light, double farthest = 1e9)
 {
-    const double r = kEarth + height, down = way_down(r, direction.y), way = down >= 0 ? down : way_out(r, direction.y);
+    const double r = kEarth + height, down = way_down(r, direction.y), way = std::min(down >= 0 ? down : way_out(r, direction.y), farthest);
     ground = down >= 0;
     dvec3 through(1);
     double before = 0;
@@ -171,7 +171,7 @@ dvec3 air_around(const AirTables& tables, double height, double sun)
     return between(tables.around, kAroundTable, {sun_place_in(sun), std::sqrt(std::clamp(height, 0.0, kAirHeight) / kAirHeight)});
 }
 
-AirAlong air_along(const AirTables& tables, double height, dvec3 direction, dvec3 to_sun, uint32_t steps)
+AirAlong air_along(const AirTables& tables, double height, dvec3 direction, dvec3 to_sun, uint32_t steps, double farthest)
 {
     AirAlong out;
     const double phase = molecule_phase(glm::dot(direction, to_sun));
@@ -179,9 +179,29 @@ AirAlong air_along(const AirTables& tables, double height, dvec3 direction, dvec
         const dvec3 light = air_sunlight(tables, h, sun);
         out.clear += weight * (p.molecules * phase * light + (p.molecules + (1 - kStraightOn) * p.haze) * air_around(tables, h, sun));
         out.haze += weight * p.haze * light;
-    });
+    }, farthest);
     return out;
 }
+
+// book-begin: air-near
+AirNear air_near(const AirTables& tables, double sun, double direct, double veiled)
+{
+    const AirPoint p = air_at(tables.air, 0);
+    const dvec3 light = air_sunlight(tables, 0, sun), scattered = p.molecules + (1 - kStraightOn) * p.haze;
+    AirNear near_ground;
+    near_ground.lost = p.lost - kStraightOn * p.haze;
+    near_ground.molecules = direct * p.molecules * light / near_ground.lost;
+    near_ground.haze = direct * p.haze * light / near_ground.lost;
+    // Through clouds light comes from all sides, weakened by the height of the sun.
+    near_ground.clear = scattered * ((direct + veiled) * air_around(tables, 0, sun) + veiled * std::max(sun, 0.0) * light / (4 * kPi)) / near_ground.lost;
+    return near_ground;
+}
+AirBetween air_between(const AirNear& air, double kilometres, double cosine)
+{
+    const dvec3 through = glm::exp(-air.lost * kilometres), all = air.clear + air.molecules * molecule_phase(cosine) + air.haze * haze_phase(cosine);
+    return {air_rgb(all * (1.0 - through)), through};
+}
+// book-end: air-near
 
 AirTables air_tables(const Air& air)
 {
