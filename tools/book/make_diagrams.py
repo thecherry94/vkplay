@@ -2047,7 +2047,7 @@ def town_plan():
     pairs = lambda name: [[number(w) for w in m] for m in re.findall(name + r"\(\{([^,{}]+), ([^,{}]+)\}, \{([^,{}]+), ([^,{}]+)\}", source)]
     d = Drawing(424)
     scale = 1.68
-    at = lambda x, z: (118 + scale * x, 354 + scale * z)
+    at = lambda x, z: (156 + scale * x, 354 + scale * z)
     deep = 9
     fronts, blocks = pairs("    row"), pairs("    behind")
     for x0, z0, x1, z1 in blocks:
@@ -2067,7 +2067,7 @@ def town_plan():
     way = [tuple(map(float, line.split()[1:4:2])) for line in (root / "assets/models/town/flight.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
     d.path([at(x, z) for x, z in way], "line thin dash view")
     d.dot(*at(*way[0]), 4, "solid view")
-    for x, z, words, kind in ((-12, 37, "the lane", "small light"), (65, -37, "square", "small"), (56, -72, "long street", "small"), (-42, -111, "back street", "small"), (60, -140, "railway", "small quiet")):
+    for x, z, words, kind in ((-12, 37, "the lane", "small light"), (38, -11, "square", "small middle"), (56, -72, "long street", "small"), (-42, -111, "back street", "small"), (60, -140, "railway", "small quiet")):
         d.text(*at(x, z), words, kind)
     a, b = at(56, -200), at(106, -200)
     d.line(*a, *b, "line thin")

@@ -4,11 +4,12 @@ set(town ${CMAKE_SOURCE_DIR}/assets/models/town)
 set(town_night --model ${town}/town.gltf --environment ${town}/town_sky.hdr --set sun_strength=0 --set exposure=1.5 --set renderer=2 --set upscaler=1 --set scale=0.6
     --set fog=0.04 --set fog_height=6 --set steam=1 --set rain=1)
 
-# Everything at once, from the street and over the roofs: no warning, and nothing that the validation layers object to.
+# Everything at once, from the street and over the roofs: no warning of ours (those of Vulkan's loader begin with "vulkan:"), and nothing
+# that the validation layers object to.
 foreach(case "street:8,1.6,-18.7,-90,3:move:0.03,0,0" "square:26,1.7,-19,-60,6:turn:1" "roofs:38,15,-60,170,-13:move:0,0,0.05")
     string(REGEX MATCH "^([a-z]+):([^:]+):(.*)$" _ ${case})
     set(test town_gpu_${CMAKE_MATCH_1})
-    vkplay_run_test(${test} CODE 0 WITHOUT "warn|while a picture waits" ARGS ${town_night} --validate --camera ${CMAKE_MATCH_2} --path ${CMAKE_MATCH_3} --size 640x360 --frames 16
+    vkplay_run_test(${test} CODE 0 WITHOUT "\\[warn\\] +[^v ]|while a picture waits" ARGS ${town_night} --validate --camera ${CMAKE_MATCH_2} --path ${CMAKE_MATCH_3} --size 640x360 --frames 16
         --screenshot ${TEST_OUT}/${test}.png)
     set_tests_properties(${test} PROPERTIES TIMEOUT 180)
 endforeach()

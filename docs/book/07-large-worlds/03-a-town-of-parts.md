@@ -119,19 +119,25 @@ What there is, and what it costs on an RTX 3080:
 
 | | one lane | 64 lanes | the quarter |
 |---|---|---|---|
-| different things to see | 1 | 1 | @HOUSES@ houses |
-| triangles stored | 0.32 million | 0.32 | @STORED@ |
-| triangles placed | 0.46 million | 29 | @PLACED@ |
-| objects | 934 | 59 776 | @OBJECTS@ |
-| glowing triangles | 9090 | 581 760 | @LAMPS@ |
-| files, MB, with their pictures | 24 | 24 | @FILES@ more |
+| different things to see | 1 | 1 | 219 houses |
+| triangles stored | 0.32 million | 0.32 | 1.12 |
+| triangles placed | 0.46 million | 29 | 7.5 |
+| objects | 934 | 59 776 | 25 648 |
+| glowing triangles | 9090 | 581 760 | 161 298 |
+| files, MB, with their pictures | 24 | 24 | 29 more |
 
 The flight, 45 seconds with rain, fog, steam and somebody who walks in the lane, 1920×1080 made by [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md):
 
-| | median | slowest frame |
-|---|---|---|
-| from 640×360 (`quality=3`) | @Q3@ ms | @Q3MAX@ |
-| from 1280×720 (`quality=1`) | @Q1@ ms | @Q1MAX@ |
+| | the walk through the lane, median | the flight through the quarter, median | 95 of 100 are faster than |
+|---|---|---|---|
+| from 640×360 (`quality=3`) | 5.8 ms | 6.1 ms | 7.3 ms |
+| from 1280×720 (`quality=1`) | 9.1 ms | 9.8 ms | 11.1 ms |
+
+The quarter has sixteen times the triangles and eighteen times the lamps of the lane, and costs 0.3 to 0.7 ms more. The light in the steam takes 0.3 of it, finding the visible surfaces 0.1 to 0.2, and the paths, which carry all of the light, 0.05 to 0.25.
+That is what a tree of boxes does: sixteen times as much is four steps more on the way down.
+
+Once in a run or so a frame takes 5 to 10 ms longer than the others. We looked for the place in the flight and found none: it is another frame each time, one run had no such frame, and the lane alone has them as well. Something else on that computer asks the card for a moment. To see this, the
+benchmark had to learn to say not only how slow the slowest frame was but *which* one.
 
 **No two alike.** `town_scene` looks at every sign and every board, finds out which part of the large picture it shows, and asks how far it is to the next that shows the same. Among 269 of them the closest two of a kind are 30.2 metres apart. With less than 30 the check fails.
 
