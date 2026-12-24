@@ -123,7 +123,7 @@ Each is one number or one line behind a switch, with a measurement. Sources: the
 **Looked at again on 2026-12-24** in trial films: smoke, dust and fog in puddles were not noticed or looked worse, so nothing is built for them; fire and sparks are there without a store (6.5). What follows is the older plan.
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
 **particles** (air, 4): smoke, sparks, dust, in a ray structure of their own, so that the path shader does not carry them. Gates: 0.3 ms for the store, 0.05 ms for
-an empty particle system. After it solid glass (behind the mirrors' guides) and moving puddles (air, 6: Remix, MIT) are small steps.
+an empty particle system. Solid glass and water that moves are **done** (5.20, 5.21, 2026-12-24).
 
 ## 3. A large world (step 7)
 **Begun on 2026-12-24** (book, 7.1): `copies=N`, triangles once per mesh, the G-buffer by view rays, panes by where one stands. 64 lanes: 10.16 -> 7.18 ms, one lane 6.68. What the plan below got wrong: hidden

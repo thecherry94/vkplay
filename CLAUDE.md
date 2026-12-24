@@ -247,8 +247,12 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   lintel the lintel counts instead of the roof. Stones in wet asphalt are flat, each with a tilt of its own. Mistakes 210-216, 230, 231. Tests: `wet_*`.
 - **Thin glass** (`KHR_materials_transmission` in the glTF file; `glass.slang`, `panes.*`, `pane_sheets.slang`): panes that one looks through and that mirror. The G-buffer shows
   what is behind them; the eye finds them with a ray of its own, light passes them by arithmetic (at most 16 flat pieces at a time). Rays see panes only if
-  they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: solid glass that
-  bends light, frosted glass (book, 5.15).
+  they ask (`kPanes`); `renderer=0` draws them as plates. 0.24 ms in the lane on the RTX 3080 (`python tools/measure/glass.py`). Mistakes 190-199, 226. Not yet: frosted glass.
+- **Solid glass and water** (book, 5.20 and 5.21; `clear.slang`, `clear_paths.slang`, `guides_clear.slang`): closed bodies that bend and tint light, by `KHR_materials_transmission`, `_volume` and `_ior` in the glTF file (`MaterialData::clear`; only the
+  first 1000 materials of a file). Their pixels have a pass of their own that looks through them; other rays do not see them, so no tinted shadow and no bottle in a mirror (`kClearThings`). A pool with waves, a stream, foam and the sun's net of light on its
+  ground: `water.txt` beside the model (`water.*`, `water.slang`, `water_light.slang`), and its water needs a material that nothing else has. `waves` (1); `sun_by_chance` (0): the reference finds the sun behind glass by luck only, unbiased and very noisy.
+  0.43 to 0.55 ms when the pool fills a third of the picture at `quality=3`, 0.26 to 0.30 for five bottles. **A reference of the court needs `time=`**: else its waves move and it starts again in every frame (the log warns).
+  With `rt_sum=1` the images of light start at -10000, so a pixel that nobody writes shows. slangc 2026.23.1 crashes when a struct with arrays is loaded by value in the path loop. Mistakes 500-516. Tests: `clear_*`, `pool_*`, `water_on_cpu`.
 - **Large worlds** (book, 7.1): `--set copies=N` puts the model there N times, sharing meshes and textures; a yardstick, not a town (the lane fits 115 times; mistake 360).
   The town itself (book, 7.3): `assets/models/town`, written by `make_town` (`tools/town/`; `--person` puts the real person into its lane, `scripts/dev.sh person` does both), checked by `check_town` (`--catch <damage>`, `--ray a b`). It names
   the lane's files, so it needs `night_alley` beside it, and `night_alley*` cannot change without making the town anew. Committed files come from GCC. A material named in `particles.txt` must not be used for anything else. `sheltered` in a
@@ -556,6 +560,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
+| `src/base/water.*`, `water.slang`, `water_light.slang`, `clear*.slang`, `guides_clear.slang` | A pool one looks into, and solid glass: waves, foam, the sun's pattern; the pass for their pixels; what Ray Reconstruction is told of them |
 | `src/base/model_copies.*`, `src/scenes/model/gbuffer_rays.*`, `traced.slang`, `visible_surface.slang` | One model many times; the G-buffer by view rays; what both ways to a visible surface share |
 | `src/base/steam.*`, `air_light.slang` | Steam; the light it shares with the fog |
 | `src/base/particles.*`, `flames.slang`, `sparks.slang`, `wind.*` | Fire, sparks and failing signs over the finished picture, and as lamps; gusts |
@@ -661,6 +666,7 @@ From the real-time paths (step 5):
   is not blurred by it. Hollow mirrors are followed as if they were flat.
 - What a mirror shows in a second mirror, and rough metal, still get the old way: filtered
   on the surface itself.
+- Under water: shade is 8 to 16 % too dark (paths are one surface shorter), and nothing throws light up at the walls.
 - Our denoiser washes out dark joints between bricks. Ray Reconstruction (9.2 ms,
   ours 6.0 ms, both 960x540 to 1920x1080) and the reference keep them.
 - The court is 4 % too dark on average with `renderer=2` (tests allow 5 %); how
