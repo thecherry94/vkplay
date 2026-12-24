@@ -183,6 +183,7 @@ private:
     bool moves() const { return !moving_.objects.empty() || sways(); }     // something in this scene can
     bool sways() const { return moving_.swaying > 0; }        // at least in the wind
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
+    bool bends() const { return deforms() || !model_.sway.jobs.empty(); }   // by joints or by the wind
     bool move_things(const SceneFrame& frame);
     // Views 1 to 8 show the G-buffer, whichever renderer is chosen; those from
     // 9 on show parts of the real-time paths.
@@ -786,7 +787,7 @@ bool ModelScene::create_pipelines(Gpu& gpu)
     if (!graphics_pipeline_create(gpu, desc, moving_opaque_)) return false;
     desc.fragment_entry = "fs_moving_masked";
     if (!graphics_pipeline_create(gpu, desc, moving_masked_)) return false;
-    if (!deforms()) return true;
+    if (!bends()) return true;
     desc.vertex_entry = "vs_bent";
     if (!graphics_pipeline_create(gpu, desc, bent_masked_)) return false;
     desc.fragment_entry = "fs_moving";
@@ -1455,7 +1456,7 @@ PathScene ModelScene::path_scene()
         .shared_triangles = triangles_.placed,
         .lights = light_list_ref(*gpu_, lights_, by_region()),
         .rain = rain_now(),
-        .deforms = deforms() || !model_.sway.jobs.empty(),
+        .deforms = bends(),
         .panes = panes_,
         .pane_areas = pane_areas_,
         .pane_sheets = pane_sheets_,

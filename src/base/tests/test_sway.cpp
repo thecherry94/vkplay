@@ -1,6 +1,7 @@
 // Unit test for wind over land (base/sway.h): the shaders, translated to C++, against the same in C++ and against what must be true of
 // anything that stands in the wind: feet stay, nothing tears, gusts travel, and where a thing was is where it was drawn.
 //   test_sway <folder for temporary files>
+#include "base/accel_plan.h"
 #include "base/model.h"
 #include "base/sway.h"
 #include "base/tests/cpu_shader.h"
@@ -277,8 +278,14 @@ static void test_tables()
     SwayTables t = sway_tables(m, packed);
     CHECK(t.places.size() == 4 && t.jobs.empty() && t.first_way == std::vector<uint32_t>(4, kNoWay) && sway_problem(m, packed, t).empty());
 
-    // The same, bent as well: all four share one mesh, one job and one set of ways.
-    m.meshes[0].windy = Windy::Grass;
+    // The same, bent as well: all four share one mesh, one job and one set of ways. The file has to say so, and says it at the mesh.
+    f = field();
+    f.of_mesh = "\"extras\":{\"windy\":2},";
+    CHECK(f.load(m) && m.meshes[0].windy == Windy::Tree);
+    f.of_mesh = "\"extras\":{\"windy\":1},";
+    CHECK(f.load(m) && m.meshes[0].windy == Windy::Grass && vertices_pack(m, packed));
+    AccelPlan plan;
+    CHECK(accel_plan(m, plan) && plan.bending == 1 && plan.meshes.size() == 1 && plan.meshes[0].bends && plan.swaying == 4 && plan.moving == 0);
     t = sway_tables(m, packed);
     CHECK(t.jobs.size() == 1 && t.jobs[0].count == 4 && !t.jobs[0].alone && t.first_way == std::vector<uint32_t>(4, 0u) && sway_problem(m, packed, t).empty());
     const auto refused = [&](const auto& harm, const char* why) {

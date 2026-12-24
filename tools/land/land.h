@@ -156,5 +156,6 @@ bool write_pictures(const std::filesystem::path& out, bool all = true);
 // ---- Trials (trial.cpp): the forms among which was chosen --------------------------------------
 
 bool write_trial(const std::string& form, const std::filesystem::path& dir);
+bool write_patch(const std::filesystem::path& dir);     // a small scene for tests of the wind
 
 }   // namespace land

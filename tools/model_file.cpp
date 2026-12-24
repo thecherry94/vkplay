@@ -264,10 +264,9 @@ void ModelFile::node(const std::string& name, int mesh_number, const mat4& at, i
 
 void ModelFile::bends_in_wind(int mesh_number, int how)
 {
-    const std::string begins = "{\"name\": ";
-    size_t at = 0;
-    for (int i = 0; i <= mesh_number; ++i) at = meshes.find("\n    " + begins, at) + 5;
-    meshes.insert(at + 1, std::format("\"extras\": {{\"windy\": {}}}, ", how));
+    size_t at = 0;                                      // each mesh begins a line
+    for (int i = 0; i <= mesh_number; ++i) at = meshes.find("\n    {", at) + 6;
+    meshes.insert(at, std::format("\"extras\": {{\"windy\": {}}}, ", how));
 }
 
 void ModelFile::many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways)

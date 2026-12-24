@@ -39,6 +39,36 @@ std::vector<int> bough_of(const Tree& t, float thin, int& count)
 
 }   // namespace
 
+// A piece of the land that is small enough for tests: twelve by twelve metres of thin meadow, a bush that stands alone and is bent by itself, three birches that share
+// one bent mesh, two oaks that only lean, and a stone that does neither.
+bool write_patch(const std::filesystem::path& dir)
+{
+    ModelFile& f = file();
+    Rng rng(31);
+    f.object("ground", {{"soil", finish(sheet(16, 16, [](float u, float v) { return vec3(60 * u - 30, 0, 30 - 60 * v); }, [](float u, float v) { return vec2(u, v) * 30.0f; }))}});
+    std::vector<int> squares;
+    for (int i = 0; i < 4; ++i) {
+        std::vector<Part> parts;
+        sward(parts, i % 2 ? Sward::Tall : Sward::Flowers, 1, 700 + static_cast<uint64_t>(i), 0.22f, Look::Near);
+        squares.push_back(f.mesh("meadow", parts));
+        f.bends_in_wind(squares.back(), 1);
+    }
+    for (int i = 0; i < 144; ++i) {
+        stand("meadow", squares[rng.next() % 4], {.at = {static_cast<float>(i % 12) - 5.5f, 0, static_cast<float>(i / 12) - 5.5f}, .turn = turned(90.0f * static_cast<float>(rng.next() % 4)), .lean = {0.05f, 0}}, 0.85f);
+    }
+    const auto tree = [&](const TreeKind& kind, int detail, bool bends, std::vector<vec3> places, float size) {
+        const int mesh = f.mesh(kind.name, tree_parts(grow(kind, 1), kDetails[detail]));
+        if (bends) f.bends_in_wind(mesh, 2);
+        for (const vec3 at : places) stand(kind.name, mesh, {.at = at, .turn = turned(rng.in(0, 360)), .scale = vec3(size)}, 0.1f);
+    };
+    tree(kBush, 1, true, {{3, 0, -1}}, 0.8f);
+    tree(kBirch, 2, true, {{-7, 0, -9}, {0, 0, -11}, {8, 0, -8}}, 0.5f);
+    tree(kOak, 3, false, {{-14, 0, -15}, {13, 0, -16}}, 0.6f);
+    f.object("stone", {{"soil", rounded_box({0.8f, 0.5f, 0.6f}, 0.05f, {1.0f})}}, at(-2, 0.25f, 1));
+    all_stand();
+    return f.write(dir, "patch", "make_land");
+}
+
 bool write_trial(const std::string& whole_form, const std::filesystem::path& dir)
 {
     ModelFile& f = file();

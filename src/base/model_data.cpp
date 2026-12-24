@@ -404,6 +404,15 @@ float number_in(const char* extras, std::string_view quoted_name, float otherwis
     return end != at && std::isfinite(value) ? value : otherwise;
 }
 
+// What a mesh says about wind. cgltf copies the "extras" of everything but meshes; of those it only tells where they are.
+Windy windy_of(const cgltf_data& data, const cgltf_mesh& mesh)
+{
+    const size_t begin = mesh.extras.start_offset, end = mesh.extras.end_offset;
+    if (!data.json || begin >= end || end > data.json_size) return Windy::No;
+    const float windy = number_in(std::string(data.json + begin, end - begin).c_str(), "\"windy\"", 0.0f);
+    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : Windy::No;
+}
+
 bool Loader::materials()
 {
     for (size_t i = 0; i < data->materials_count; ++i) {
@@ -1419,8 +1428,7 @@ bool Loader::scene()
             if (!primitive(source, mesh_name.c_str(), skinned_mesh[i])) return false;
         }
         const uint32_t all = static_cast<uint32_t>(parts.size()) - first, before = static_cast<uint32_t>(std::min<size_t>(solid, all));
-        const float windy = number_in(mesh.extras.data, "\"windy\"", 0.0f);
-        out.meshes.push_back({first, before, windy == 1 ? Windy::Grass : windy == 2 ? Windy::Tree : Windy::No});
+        out.meshes.push_back({first, before, windy_of(*data, mesh)});
         panes.push_back({first + before, all - before});
     }
     if (!complete_all()) return false;
@@ -1488,7 +1496,7 @@ bool Loader::scene()
                 }
             }
             // What is bent by the wind also counts as leaning in it, if only a little.
-            const bool bent = number_in(node->mesh->extras.data, "\"windy\"", 0.0f) > 0.0f;
+            const bool bent = windy_of(*data, *node->mesh) != Windy::No;
             const float sways = std::clamp(number_in(node->extras.data, "\"sways\"", 0.0f), bent ? 1e-3f : 0.0f, kMostSway);
             const size_t in_file = cgltf_mesh_index(data, node->mesh);
             const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
