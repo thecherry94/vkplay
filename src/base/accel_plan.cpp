@@ -36,11 +36,18 @@ bool needs_baking(const glm::mat4& world)
 bool add_part(const ModelData& data, uint32_t primitive, const NodeData* node, AccelPlan& plan, AccelMesh& mesh)
 {
     const Primitive& p = data.primitives[primitive];
-    AccelPart part = {p.first_index, p.index_count, p.first_vertex, p.vertex_count, !data.materials[p.material].alpha_mask, false, data.materials[p.material].double_sided, primitive};
-    part.pane = data.materials[p.material].pane > 0.0f;
-    if (part.pane) part.opaque = false;
-    part.clear = data.materials[p.material].clear > 0.0f;
-    if (part.clear) part.opaque = false;
+    const MaterialData& material = data.materials[p.material];
+    AccelPart part = {
+        .first_index = p.first_index,
+        .index_count = p.index_count,
+        .first_vertex = p.first_vertex,
+        .vertex_count = p.vertex_count,
+        .opaque = !material.alpha_mask && !(material.pane > 0.0f) && !(material.clear > 0.0f),
+        .pane = material.pane > 0.0f,
+        .clear = material.clear > 0.0f,
+        .two_sided = material.double_sided,
+        .primitive = primitive,
+    };
     if (!mesh.parts.empty() && (mesh.parts.back().pane != part.pane || mesh.parts.back().clear != part.clear)) {
         log_error("acceleration structures: a mesh is partly of glass");       // rays tell only whole objects apart
         return false;

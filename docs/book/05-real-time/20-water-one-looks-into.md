@@ -148,13 +148,13 @@ shaded one 8 to 16 % too dark, because paths under water are shorter by one surf
 | 515 | which program lights a pixel is asked for its place | `pool_gpu_owner_515` |
 | 516 | patterns of foam come and go at once | `water_on_cpu_516` |
 
-**What it costs**, RTX 3080, Ray Reconstruction at quality 3, 1920x1080, against the same court with the black slab:
+**What it costs**, RTX 3080, Ray Reconstruction, 1920x1080, in ms more than the same court with the black slab:
 
-| view | more than before |
-|---|---|
-| the pool fills a third of the picture | 0.43 to 0.46 ms |
-| from the kerb, with a bottle and a glass before it | 0.33 ms |
-| the pool is out of view | 0.02 ms |
+| view | quality 3 | quality 1 |
+|---|---|---|
+| the pool fills a third of the picture | 0.43 to 0.46 | 0.68 |
+| from the kerb, with a bottle and a glass before it | 0.32 to 0.35 | 0.64 |
+| the pool is out of view | 0.02 | 0.03 |
 
 {{figure: figures/05-pool-dusk.png}}
 
