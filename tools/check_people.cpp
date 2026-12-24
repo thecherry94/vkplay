@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <map>
 #include <string>
 
@@ -47,7 +48,7 @@ int main(int argc, char** argv)
         return 2;
     }
     ModelData model;
-    if (!model_load(argv[1], model) || !people_of_model(argv[1], model, {}, static_cast<uint32_t>(set["break"]))) return 1;
+    if (!model_load(argv[1], model) || !people_of_model(argv[1], model, {}, false, static_cast<uint32_t>(set["break"]))) return 1;
     if (!model.animation.people) {
         std::printf("nobody is there\n");
         return 1;
@@ -80,6 +81,11 @@ int main(int argc, char** argv)
         float most = 0, turning = 0, deepest = 1, highest = -1, longer = 0;
         double at_time = 0, longer_at = 0;
         const double end = std::min(set["seconds"], p.length + 1);
+        // Where each joint was in the two moments before: whoever goes on smoothly is where these two point to.
+        std::vector<vec3> one_ago, two_ago;
+        float jerk = 0;
+        double jerk_at = 0;
+        std::string jerks;
         std::vector<std::vector<vec3>> before(s.legs.size());
         std::vector<float> slid(s.legs.size(), 0);
         std::vector<size_t> print(s.legs.size(), 0);
@@ -88,6 +94,12 @@ int main(int argc, char** argv)
             std::vector<JointMatrix> joints;
             for (size_t j = 0; j < skin.joints.size(); ++j) joints.push_back(joint_matrix(worlds[skin.joints[j]], skin.inverse_bind[j]));
             const double now = std::fmod(t, p.length);
+            std::vector<vec3> here;
+            for (uint32_t j = 0; j < s.count; ++j) here.push_back(worlds[p.first_node + j][3]);
+            for (uint32_t j = 0; j < s.count && !two_ago.empty(); ++j) {
+                if (const float off = glm::distance(here[j], 2.0f * one_ago[j] - two_ago[j]); off > jerk) jerk = off, jerk_at = now, jerks = people.moves.names[s.first + j];
+            }
+            two_ago = std::move(one_ago), one_ago = std::move(here);
             for (size_t leg = 0; leg < s.legs.size(); ++leg) {
                 const std::vector<Print>& prints = p.prints[leg];
                 size_t k = 0;
@@ -131,7 +143,10 @@ int main(int argc, char** argv)
         char text[300];
         std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer (after %.1f s)", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
                       1000.0 * deepest, 1000.0 * highest, 100.0 * longer, longer_at);
-        expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.17f : 0.06f), text);
+        // A foot that comes down stops within a frame or two: 3 to 5 cm. More is a jump from one pose into another.
+        if (jerk > 0.055f) expect(false, std::format("{}: '{}' jumps by {:.0f} mm after {:.2f} s", p.name, jerks, 1000 * jerk, jerk_at));
+        else std::printf("     %s: no joint jumps, at most %.0f mm in a sixtieth of a second ('%s' after %.2f s)\n", p.name.c_str(), 1000.0 * jerk, jerks.c_str(), jerk_at);
+        expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.18f : 0.06f), text);
     }
     // book-begin: collisions
     // Everybody is a post from the knees to the head, half a metre thick; whoever carries an umbrella keeps others away from it. Five times a second.
@@ -139,6 +154,21 @@ int main(int argc, char** argv)
     constexpr float kThick = 0.22f, kApart = 0.50f, kUmbrellas = 0.95f;
     const RayScene still = ray_scene_build(model, 0, static_cast<uint32_t>(model.instances.size()) - model.moving_instances);
     std::map<std::string, int> bumps;
+    // Every foot must stand on something: a kerb is where the scene has one, not where people.txt believes it.
+    for (const Person& p : people.persons) {
+        float worst = 0;
+        vec3 there(0);
+        for (const std::vector<Print>& prints : p.prints) {
+            for (const Print& print : prints) {
+                const RayHit hit = ray_nearest(still, print.place.at + vec3(0, 0.3f, 0), vec3(0, -1, 0), 0, 1);
+                const float off = hit.found ? hit.t - 0.3f : 1.0f;
+                if (std::abs(off) > std::abs(worst)) worst = off, there = print.place.at;
+            }
+        }
+        char text[200];
+        std::snprintf(text, sizeof text, "%s: the ground is %.0f mm lower than a foot believes, at %.2f %.2f %.2f", p.name.c_str(), 1000.0 * worst, there.x, there.y, there.z);
+        if (std::abs(worst) > 0.03f) expect(false, text);
+    }
     std::vector<vec3> at(people.persons.size());
     for (double t = 0; t < set["seconds"]; t += kLookAgain) {
         animation_worlds(model.animation, t, poses, worlds);

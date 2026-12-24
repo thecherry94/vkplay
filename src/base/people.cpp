@@ -103,6 +103,7 @@ bool parse_line(std::string_view rest, PeopleLines& out)
         p.acts.push_back(act);
         return true;
     }
+    if (kind == "drenched") return p.drenched = last_word();
     if (kind == "round") return p.round.empty() && places(rest, 3, p.round);
     if (!numbers(rest, v)) return false;
     if (kind == "turns" && v.size() == 1) p.acts.push_back({.kind = ActLine::Kind::Turns, .yaw = v[0]});
@@ -667,6 +668,8 @@ void Planner::prints()
             return;
         }
         // The round before and the one after.
+        // Somebody who never lifts it.
+        if (goes_on(0) && all.size() == 1) all[0].from = -1e9, all[0].to = 1e9;
         const bool closes = goes_on(0) && all.size() > 1;       // the last print is the first one of the next round
         if (closes && !flat) all.back().place = all.front().place;
         if (closes) all.front().place = all.back().place, all.front().from = all.back().from - out.length, all.back().to = all.front().to + out.length;
@@ -750,13 +753,16 @@ std::string Planner::plan()
 
 // book-begin: reach
 // Two bones, so that the foot arrives at `goal`: hip, knee and ankle are the corners of a triangle of which all sides are known. The
-// knee keeps pointing where it did. A leg that is too short for that is made a little longer; nobody sees two centimetres.
+// knee keeps pointing where it did. In a leg that is nearly straight it would jump by centimetres for a millimetre at the foot. So the
+// last three hundredths are never used up: the leg gets a little longer instead, by a centimetre or two, which nobody sees.
 void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above, vec3 goal, quat sole, float size)
 {
     const Placed a = {above.at + above.turn * (thigh.translation * size), above.turn * thigh.rotation};
     const Placed b = {a.at + a.turn * (shin.translation * size), a.turn * shin.rotation}, c = {b.at + b.turn * (foot.translation * size), {}};
     float upper = glm::distance(a.at, b.at), lower = glm::distance(b.at, c.at);
-    const float span = std::max(glm::distance(a.at, goal), std::abs(upper - lower) + 0.001f), longer = std::max(span / ((upper + lower) * 0.9995f), 1.0f);
+    constexpr float kFree = 0.97f, kLeft = 1 - kFree;
+    const float span = std::max(glm::distance(a.at, goal), std::abs(upper - lower) + 0.001f), used = span / (upper + lower);
+    const float longer = used <= kFree ? 1.0f : used / (kFree + kLeft * (1 - std::exp((kFree - used) / kLeft)));
     upper *= longer, lower *= longer;
     const vec3 along = glm::normalize(c.at - a.at), knee = (b.at - a.at) - along * glm::dot(b.at - a.at, along);
     const vec3 bend = glm::length(knee) > 1e-4f ? knee : above.turn * vec3(0, 0, -1);
@@ -778,22 +784,24 @@ void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above,
 }
 // book-end: reach
 
-// How high the ground is under the hips, and how much the body leans back for it, in radians. On two legs one keeps upright, and close
-// to the lower foot, or it could not reach the ground. On four the front goes up a kerb first.
+// How high the ground is under the hips, and how much the body leans back for it, in radians. Of a pair of feet the lower one counts most, or
+// it could not reach the ground. Two legs carry a body upright; on four its front goes up a kerb first.
 std::pair<float, float> under(const Skeleton& s, const std::vector<float>& grounds)
 {
-    float lowest = 1e9f, front = 0, back = 0, front_at = 0, back_at = 0, fronts = 0;
-    const auto count = static_cast<float>(grounds.size());
-    for (const float g : grounds) lowest = std::min(lowest, g);
+    struct Pair {
+        float sum = 0, lowest = 1e9f, at = 0, feet = 0;
+        float ground() const { return 0.3f * sum / feet + 0.7f * lowest; }
+    } front, back;
+    const float hips = s.places[0].z;
     for (size_t i = 0; i < grounds.size(); ++i) {
-        const bool is_front = s.places[s.legs[i].foot].z < s.places[0].z;
-        (is_front ? front : back) += grounds[i], (is_front ? front_at : back_at) += s.places[s.legs[i].foot].z;
-        fronts += is_front;
+        const float at = s.places[s.legs[i].foot].z;
+        Pair& pair = s.legs.size() > 2 && at < hips ? front : back;
+        pair.sum += grounds[i], pair.lowest = std::min(pair.lowest, grounds[i]), pair.at += at, pair.feet += 1;
     }
-    if (count <= 2 || fronts == 0 || fronts == count) return {0.3f * (front + back) / count + 0.7f * lowest, 0.0f};
-    front /= fronts, front_at /= fronts, back /= count - fronts, back_at /= count - fronts;
-    const float slope = (front - back) / (back_at - front_at);
-    return {back + slope * (back_at - s.places[0].z), std::atan(slope)};
+    if (front.feet == 0 || back.feet == 0) return {(front.feet ? front : back).ground(), 0.0f};
+    front.at /= front.feet, back.at /= back.feet;
+    const float slope = (front.ground() - back.ground()) / (back.at - front.at);
+    return {back.ground() + slope * (back.at - hips), std::atan(slope)};
 }
 
 }   // namespace

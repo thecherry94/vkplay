@@ -21,7 +21,7 @@ vec3 canopy_point(float angle, float t)   // t: 0 the tip, 1 the end of a rib
 
 // Eight ribs hold the cloth; between them it is stretched flat, and its edge
 // curves inwards. Without a cloth: what the mender starts with.
-int umbrella_mesh(const char* cloth, const char* trim)
+int umbrella_mesh(const char* cloth, const char* trim, float longer)
 {
     constexpr int ribs = 8, across = 6, along = 9;
     Parts parts;
@@ -47,10 +47,10 @@ int umbrella_mesh(const char* cloth, const char* trim)
         put(parts, "steel", tube(rib, [](float) { return 0.0022f; }, 4, false));
         put(parts, "steel", rod(vec3(0.010f * std::sin(a), -0.33f, 0.010f * std::cos(a)), canopy_point(a, 0.52f) + vec3(0, -0.009f, 0), 0.0020f, 4));
     }
-    put(parts, "steel", rod({0, 0.061f, 0}, {0, -0.76f, 0}, 0.0048f, 7));
+    put(parts, "steel", rod({0, 0.061f, 0}, {0, -0.76f - longer, 0}, 0.0048f, 7));
     put(parts, "steel", rod({0, -0.35f, 0}, {0, -0.31f, 0}, 0.0115f, 8));
     put(parts, "steel", turned({{0, -0.012f, true}, {0.016f, -0.012f, true}, {0.015f, 0.004f}, {0.008f, 0.020f, true}, {0, 0.020f}}, 10, 2, 1, 0.2f));
-    put(parts, "wood light", pipe({{0, -0.70f, 0}, {0, -0.80f, 0}, {0.012f, -0.848f, 0}, {0.045f, -0.866f, 0}, {0.078f, -0.848f, 0}, {0.088f, -0.80f, 0}}, 0.0105f, 8, 3));
+    put(parts, "wood light", pipe({{0, -0.70f, 0}, {0, -0.80f, 0}, {0.012f, -0.848f, 0}, {0.045f, -0.866f, 0}, {0.078f, -0.848f, 0}, {0.088f, -0.80f, 0}}, 0.0105f, 8, 3), at(0, -longer, 0));
     return file.mesh(std::format("umbrella, {}", cloth ? cloth : "bare ribs"), parts);
 }
 

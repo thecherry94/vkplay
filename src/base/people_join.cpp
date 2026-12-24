@@ -31,12 +31,14 @@ struct Taken {
         }
         return known->second;
     }
-    uint32_t material(uint32_t number, const PersonLine& p, bool dry)
+    uint32_t material(uint32_t number, const PersonLine& p, bool dry, bool wet)
     {
-        MaterialData m = cast.materials[number];
+        // Wet clothes are a material of their own, of the same name with "wet" behind it.
+        const auto soaked = std::ranges::find(cast.materials, cast.materials[number].name + " wet", &MaterialData::name);
+        MaterialData m = wet && soaked != cast.materials.end() ? *soaked : cast.materials[number];
         for (int* t : {&m.tex_base_color, &m.tex_metal_rough, &m.tex_normal, &m.tex_occlusion, &m.tex_emissive}) *t = texture(*t);
         // The name says which part of a body it is: "man_18 clothes".
-        if (m.name.ends_with(" clothes")) m.base_color *= glm::vec4(p.tint, 1);
+        if (m.name.find(" clothes") != std::string::npos || m.name.ends_with(" fur")) m.base_color *= glm::vec4(p.tint, 1);
         m.sheltered = m.sheltered || dry;
         scene.materials.push_back(std::move(m));
         return static_cast<uint32_t>(scene.materials.size() - 1);
@@ -79,7 +81,7 @@ void add_moves(AnimationData& to, const AnimationData& from)
 }   // namespace
 
 // book-begin: people-join
-bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, uint32_t mistake)
+bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, bool rains, uint32_t mistake)
 {
     auto people = std::make_shared<People>();
     std::vector<uint32_t> first_node;      // of each cast, among all their joints
@@ -163,7 +165,7 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
             for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
                 Primitive p = from.cast.primitives[mesh.first_primitive + i];
                 const uint32_t first_vertex = p.first_vertex;
-                p.material = from.material(p.material, line, dry);
+                p.material = from.material(p.material, line, dry, rains && line.drenched && !dry);
                 p.first_index = from.indices(p);
                 p.first_vertex = static_cast<uint32_t>(data.vertices.size());
                 add(p, mesh.first_primitive + i, first_vertex);
@@ -215,7 +217,7 @@ bool people_join(ModelData& data, const std::vector<ModelData>& casts, const Peo
 }
 // book-end: people-join
 
-bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, uint32_t mistake)
+bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, bool rains, uint32_t mistake)
 {
     const std::filesystem::path file = model.parent_path() / "people.txt";
     std::error_code error;
@@ -241,5 +243,5 @@ bool people_of_model(const std::filesystem::path& model, ModelData& data, const 
         if (!model_load(found, casts.emplace_back(), pictures, kEveryAnimation)) return false;
     }
     if (casts.empty()) return true;
-    return people_join(data, casts, lines, mistake);
+    return people_join(data, casts, lines, rains, mistake);
 }

@@ -42,6 +42,7 @@ struct PersonLine {
     std::string carries, held;         // carries <thing of the cast> <joint> <movement whose arm holds it>
     std::string hand;
     glm::vec3 tint = glm::vec3(1);     // tint r g b: the clothes' colour times this
+    bool drenched = false;             // drenched: out in the rain for a long time, without an umbrella; if it rains, their clothes are wet
     glm::vec3 from = {};               // from x y z yaw: where the round begins, and ends
     float yaw = 0;
     std::vector<ActLine> acts;
@@ -152,8 +153,8 @@ void people_poses(const People& people, const std::vector<MovingNode>& nodes, do
 
 // Reads people.txt beside the model and puts everybody in it into `data`: like something the model's file had brought along.
 // Without that file, or without a cast, nothing changes. False: there is something, and it is damaged.
-bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, uint32_t mistake = 0);
-bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, uint32_t mistake = 0);
+bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, bool rains = false, uint32_t mistake = 0);
+bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, bool rains = false, uint32_t mistake = 0);
 
 // Deliberate mistakes (--set break=N).
 constexpr uint32_t kBreakNoPrints = 480;       // feet go with the body, wherever the recording has them

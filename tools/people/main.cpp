@@ -61,6 +61,46 @@ std::string our_name(const std::string& joint, bool woman)
     return name;
 }
 
+// ---- Wet through ------------------------------------------------------------------------------------
+
+// For each pixel of a part's picture the place on the body that it covers, and which way that faces. Pixels between the pieces have none (y < 0).
+struct Spot {
+    vec3 at = vec3(0, -1, 0), facing = vec3(0);
+};
+std::vector<Spot> spots_of(const MeshData& mesh, uint32_t width, uint32_t height)
+{
+    std::vector<Spot> spots(static_cast<size_t>(width) * height);
+    const vec2 size(static_cast<float>(width), static_cast<float>(height));
+    for (size_t t = 0; t < mesh.indices.size(); t += 3) {
+        const Vertex &a = mesh.vertices[mesh.indices[t]], &b = mesh.vertices[mesh.indices[t + 1]], &c = mesh.vertices[mesh.indices[t + 2]];
+        const vec2 p = a.uv * size, u = b.uv * size - p, v = c.uv * size - p;
+        const float area = u.x * v.y - u.y * v.x;
+        if (std::abs(area) < 1e-6f) continue;
+        const vec2 low = glm::max(glm::min(p, glm::min(p + u, p + v)) - 2.0f, vec2(0)), high = glm::min(glm::max(p, glm::max(p + u, p + v)) + 2.0f, size - 1.0f);
+        for (int y = static_cast<int>(low.y); y <= static_cast<int>(high.y); ++y) {
+            for (int x = static_cast<int>(low.x); x <= static_cast<int>(high.x); ++x) {
+                const vec2 d = vec2(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f) - p;
+                const float s = (d.x * v.y - d.y * v.x) / area, r = (u.x * d.y - u.y * d.x) / area;
+                const float out = std::max({-s, -r, s + r - 1});
+                Spot& spot = spots[static_cast<size_t>(y) * width + static_cast<size_t>(x)];
+                if (out > 0 && (out > 0.15f || spot.at.y >= 0)) continue;      // a little beyond the edge, so that no seam shows
+                spot = {a.position + s * (b.position - a.position) + r * (c.position - a.position), glm::normalize(a.normal + s * (b.normal - a.normal) + r * (c.normal - a.normal))};
+            }
+        }
+    }
+    return spots;
+}
+
+// How wet cloth is after half an hour in the rain, 0 to 1: shoulders and all that faces up, from there down the chest and further down the back, the
+// thighs that walk into the rain, and what splashes up to the shins.
+float drenched(const Spot& s)
+{
+    const float blotches = 0.6f * noise3(s.at * 9.0f, 41) + 0.4f * noise3(s.at * 27.0f, 42), runs = noise3(vec3(s.at.x * 26, s.at.y * 2.2f, s.at.z * 26), 43);
+    const float up = ramp(0.05f, 0.5f, s.facing.y), high = ramp(1.12f, 1.42f, s.at.y + (s.facing.z > 0 ? 0.05f : 0.0f));
+    const float thighs = 0.85f * ramp(0.42f, 0.55f, s.at.y) * ramp(0.95f, 0.72f, s.at.y) * ramp(0.1f, -0.6f, s.facing.z), shins = 0.9f * ramp(0.34f, 0.10f, s.at.y);
+    return ramp(0.16f, 0.54f, std::max({0.55f * up + 0.75f * high, thighs, shins, 0.30f}) + 0.22f * blotches + 0.12f * runs);
+}
+
 bool ends_with(const std::string& text, const std::string& end) { return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0; }
 
 // ---- Pictures ----------------------------------------------------------------------------------------
@@ -96,7 +136,8 @@ fs::path picture_file(const fs::path& folder, std::string part, const std::strin
 }
 
 // Colour, relief and roughness of a head or a body. What shines more is smoother; eyes are wet.
-bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth)
+// `wet`: the same once more, soaked.
+bool skin_pictures(const Person& person, const PersonPart& part, const fs::path& folder, const std::string& name, vec2 rough_smooth, bool wet)
 {
     auto color = read_tga(picture_file(folder, part.material, "color")), relief = read_tga(picture_file(folder, part.material, "normal")), shine = read_tga(picture_file(folder, part.material, "specular"));
     if (!color || !relief || !shine) return false;
@@ -119,6 +160,23 @@ bool skin_pictures(const Person& person, const PersonPart& part, const fs::path&
     save((name + "_base.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), color->rgba, 94);
     save((name + "_normal.jpg").c_str(), static_cast<int>(relief->width), static_cast<int>(relief->height), relief->rgba, 94);
     save((name + "_orm.jpg").c_str(), static_cast<int>(shine->width), static_cast<int>(shine->height), orm, 90);
+    if (!wet) return paint_ok();
+    const std::vector<Spot> spots = spots_of(part.mesh, color->width, color->height);
+    std::vector<uint8_t> soaked = color->rgba;
+    for (size_t i = 0; i < spots.size(); ++i) {
+        if (spots[i].at.y < 0) continue;
+        const float w = drenched(spots[i]);
+        // Light that comes back out of wet cloth meets the water from below, and part of it is sent down again (shaders/wet.slang). And
+        // threads full of water let more of it through: a quarter is lost.
+        constexpr float kSentBack = 0.4719f;
+        for (size_t c = 0; c < 3; ++c) {
+            const float dry = to_linear(static_cast<float>(soaked[4 * i + c]) / 255);
+            soaked[4 * i + c] = byte(to_srgb(glm::mix(dry, 0.75f * (1 - kSentBack) * dry / (1 - kSentBack * dry), w)));
+        }
+        orm[4 * i + 1] = byte(glm::mix(static_cast<float>(orm[4 * i + 1]) / 255, 0.30f, 0.85f * w));
+    }
+    save((name + "_wet_base.jpg").c_str(), static_cast<int>(color->width), static_cast<int>(color->height), soaked, 94);
+    save((name + "_wet_orm.jpg").c_str(), static_cast<int>(shine->width), static_cast<int>(shine->height), orm, 90);
     return paint_ok();
 }
 
@@ -184,7 +242,7 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
         const bool head = ends_with(part.material, "_head"), body = ends_with(part.material, "_body");
         const std::string name = std::string(b.name) + (head ? "_head" : body ? "_body" : ends_with(part.material, "_glasses") ? "_glasses" : "_hair");
         if (head || body) {
-            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f))) return false;
+            if (!skin_pictures(*person, part, folder, name, head ? vec2(0.62f, 0.34f) : vec2(0.90f, 0.50f), body)) return false;
             const char *base = keep(name + "_base.jpg"), *normal = keep(name + "_normal.jpg"), *orm = keep(name + "_orm.jpg");
             const char* skin = keep(std::string(b.name) + (head ? " head" : " hands"));
             file.material({.name = skin, .base = base, .normal = normal, .orm = orm, .sheltered = true});
@@ -195,6 +253,9 @@ bool add_body(const Body& b, const fs::path& from, std::map<bool, Skeleton>& ske
             const char* clothes = keep(std::string(b.name) + " clothes");
             file.porosity[clothes] = 0.7f;
             file.material({.name = clothes, .base = base, .normal = normal, .orm = orm});
+            const char* soaked = keep(std::string(b.name) + " clothes wet");
+            file.porosity[soaked] = 0.7f;
+            file.material({.name = soaked, .base = keep(name + "_wet_base.jpg"), .normal = normal, .orm = keep(name + "_wet_orm.jpg")});
             BentPart cloth{clothes, {}, {}}, hands{skin, {}, {}};
             split_hands(*person, part, cloth, hands);
             parts.push_back(std::move(cloth));
@@ -339,8 +400,10 @@ int main(int argc, char** argv)
     for (const Cloth& c : {Cloth{"umbrella_black", {0.012f, 0.012f, 0.014f}}, {"umbrella_navy", {0.012f, 0.022f, 0.075f}}, {"umbrella_red", {0.42f, 0.022f, 0.018f}}, {"umbrella_mustard", {0.48f, 0.23f, 0.025f}}, {"umbrella_teal", {0.02f, 0.16f, 0.15f}}, {"umbrella_grey", {0.32f, 0.33f, 0.35f}}}) {
         file.material({.name = c.name, .color = c.color, .roughness = 0.38f, .both_sides = true});
         // The bone of a left hand: x along the fingers, y out of the palm, z away from the thumb. The stick goes through the fist.
-        const mat4 grip = glm::translate(mat4(1), vec3(0.088f, 0.029f, 0)) * turn(-90, {1, 0, 0}) * at(0, 0.735f, 0);
-        file.node(c.name, alley::umbrella_mesh(c.name, c.name), grip);
+        // The library's hands hold it before the chest, so the stick is longer than of those in the lane: the ribs stay above the eyes.
+        constexpr float kLonger = 0.21f;
+        const mat4 grip = glm::translate(mat4(1), vec3(0.088f, 0.029f, 0)) * turn(-90, {1, 0, 0}) * at(0, 0.735f + kLonger, 0);
+        file.node(c.name, alley::umbrella_mesh(c.name, c.name, kLonger), grip);
     }
     if (!file.write(out, "people", "make_people") || !paint_ok()) return 1;
     std::printf("%zu bodies, %zu movements, %zu triangles stored, %d materials\n", std::size(kBodies), movements, file.triangles_stored, file.material_count);

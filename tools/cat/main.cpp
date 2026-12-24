@@ -170,10 +170,11 @@ vec2 colour_at(vec3 p, vec3 n)
     // The head: lines on the forehead, light around the eyes.
     if (p.z < -0.19f && p.y > 0.29f) tone = 0.44f - 0.2f * ramp(0.4f, 0.9f, 0.5f + 0.5f * std::sin(x * 620 + 0.6f)) * ramp(0.292f, 0.300f, p.y);
     if (p.z < -0.235f && p.y < 0.295f) tone = glm::mix(tone, 0.62f, 0.6f);
-    // White: muzzle, throat, chest and socks.
+    // White: muzzle, throat, chest, belly and legs.
     float white = ramp(0.2755f, 0.2700f, p.y + 0.35f * x) * ramp(-0.236f, -0.246f, p.z);
     white = std::max(white, ramp(-0.10f, -0.14f, p.z) * ramp(0.262f, 0.250f, p.y + 0.5f * x) * ramp(0.2f, -0.35f, n.z));
-    white = std::max(white, ramp(0.050f, 0.038f, p.y + 0.004f * noise3(p * 90.0f, 7)));
+    white = std::max(white, ramp(0.118f, 0.104f, p.y + 0.10f * (p.z > 0.10f ? p.z - 0.10f : 0.0f) + 0.006f * noise3(p * 60.0f, 7)) * (p.z < 0.2f ? 1.0f : 0.0f));
+    white = std::max(white, ramp(0.168f, 0.152f, p.y + 0.008f * noise3(p * 40.0f, 9)) * ramp(-0.2f, -0.6f, n.y));
     tone = glm::mix(tone, 0.95f, white);
     const bool nose = p.z < -0.2685f && p.y > 0.2745f && p.y < 0.283f && x < 0.0062f;
     const bool in_ear = p.y > 0.318f && n.z < -0.55f && p.z < -0.2085f;
@@ -568,7 +569,7 @@ int main(int argc, char** argv)
     save_color("cat_coat.png", 256, 16, [](int x, int y) {
         const float t = (static_cast<float>(x) + 0.5f) / 256;
         if (y >= 8) return vec3(0.42f, 0.17f, 0.14f);
-        const vec3 dark(0.013f, 0.011f, 0.009f), grey(0.150f, 0.118f, 0.085f), white(0.66f, 0.62f, 0.55f);
+        const vec3 dark(0.013f, 0.011f, 0.009f), grey(0.270f, 0.215f, 0.155f), white(0.72f, 0.68f, 0.61f);
         return t < 0.5f ? glm::mix(dark, grey, t * 2) : glm::mix(grey, white, std::pow(t * 2 - 1, 1.3f));
     });
     save_color("cat_eye.png", 64, 64, [](int x, int y) {
@@ -576,8 +577,8 @@ int main(int argc, char** argv)
         const float slit = ramp(0.36f, 0.24f, std::abs(p.x) / std::max(std::sqrt(std::max(1 - 1.5f * p.y * p.y, 0.0f)), 1e-3f));
         return glm::mix(glm::mix(vec3(0.42f, 0.34f, 0.045f), vec3(0.13f, 0.17f, 0.03f), glm::length(p)), vec3(0.004f), slit);
     });
-    file.porosity["cat"] = 0.25f;
-    file.material({.name = "cat", .roughness = 0.80f, .base = "cat_coat.png"});
+    file.porosity["cat fur"] = 0.25f;
+    file.material({.name = "cat fur", .roughness = 0.80f, .base = "cat_coat.png"});
     file.material({.name = "cat eye", .roughness = 0.08f, .base = "cat_eye.png", .sheltered = true});
 
     std::vector<Joint> joints;
@@ -588,7 +589,7 @@ int main(int argc, char** argv)
     }
     const int skin = file.skin(joints);
 
-    BentPart body{"cat", alley::grown(shape, {-0.10f, -0.012f, -0.30f}, {0.10f, 0.37f, 0.47f}, 0.0070f), {}}, eyes{"cat eye", {}, {}};
+    BentPart body{"cat fur", alley::grown(shape, {-0.10f, -0.012f, -0.30f}, {0.10f, 0.37f, 0.47f}, 0.0070f), {}}, eyes{"cat eye", {}, {}};
     set_normals(body.mesh);
     for (Vertex& v : body.mesh.vertices) v.uv = colour_at(v.position, v.normal), body.holds.push_back(holds(v.position));
     for (const float s : {-1.0f, 1.0f}) {

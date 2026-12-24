@@ -158,7 +158,7 @@ struct PersonOptions {
 bool person_walks(const std::filesystem::path& from, const std::filesystem::path& textures, const PersonOptions& options);
 
 // Things that others place too.
-int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs
+int umbrella_mesh(const char* cloth, const char* trim, float longer = 0);     // open, its stick along -Y, the tip at the origin; no cloth: bare ribs; longer: metres of stick below them
 void lantern(const glm::mat4& place, float wind);                 // hangs from the origin; `wind`: 1 as at the bar
 extern std::vector<int> open_umbrellas;                           // meshes in five colours: red, mustard, teal, plum, cream; the tip is the origin
 int stool_mesh();
