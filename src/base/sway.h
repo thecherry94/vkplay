@@ -100,7 +100,8 @@ struct Sway {
     GpuBuffer places, rest;
     uint32_t count = 0;             // of `places`; 0: nothing sways
     uint32_t calm = 0;              // so many frames in a row nothing has been to do, because there is no wind
-    float clock = 0;                // of the last frame
+    float clock = 0;                // of the last frame, and the wind then
+    float strength = 0;
     bool started = false;
     uint32_t frames = 0;
     uint32_t turns = 0;             // whose turn it was in the last frame: 1, 2, 3 for both, 0 for nobody

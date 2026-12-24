@@ -251,8 +251,9 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
     changed = false;
     if (sway.count == 0) return;
     const float now = wind_clock(clock), before = fresh || !sway.started ? now : sway.clock;
-    // Without wind, or while the clock is held: once more for each frame slot, whose lists differ, and once until nothing has come from anywhere.
-    const bool still = wind.strength <= 0 || now == before;
+    // Without wind, or while the clock is held: once more for each frame slot, whose lists differ, and for each turn.
+    const bool still = (wind.strength <= 0 || now == before) && wind.strength == sway.strength;
+    sway.strength = wind.strength;
     sway.calm = still ? sway.calm + 1 : 0;
     sway.clock = now;
     const bool first = fresh || !sway.started;
