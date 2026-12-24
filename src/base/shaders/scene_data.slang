@@ -74,7 +74,7 @@ public struct Material {
     public float4 params;              // roughness, normal scale, occlusion strength, alpha cutoff (0 = opaque)
     public uint4 textures;             // base colour, metal-rough, normal, occlusion; 0 = none
     public uint4 more;                 // emissive texture, texture_sizes
-    public float porosity, grain;      // how much of it water gets into, 0 to 1; size of its stones in metres (wet.slang)
+    public float porosity, grain;      // how much of it water gets into, 0 to 1; size of its stones in metres, below 0: rain never gets to it (wet.slang)
 };
 
 public struct Instance {
@@ -208,7 +208,8 @@ public Material load_material(StoredMaterial* stored)
                        s.normal_occlusion_texture & 0xffff, s.normal_occlusion_texture >> 16);
     m.more = uint4(s.emissive_texture_porosity & 0xffff, s.texture_sizes, 0, 0);
     m.porosity = float(s.emissive_texture_porosity >> 16 & 0xff) / 255;
-    m.grain = float(s.emissive_texture_porosity >> 24) * 0.0001;        // kCoarsestGrain / 255
+    const uint grain = s.emissive_texture_porosity >> 24;
+    m.grain = grain == 255 ? -1 : float(grain) * 0.0001;        // kSheltered; kCoarsestGrain / 255
     return m;
 }
 // book-end: material

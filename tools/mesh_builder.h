@@ -40,6 +40,8 @@ void displace(MeshData& mesh, const std::function<glm::vec3(glm::vec3)>& offset)
 // degrees. Large triangles count more, so flat sides stay flat next to a
 // bevel and the bevel alone looks round.
 MeshData finish(MeshData mesh, float crease = 60.0f);
+// Only the normals; vertices keep their numbers.
+void set_normals(MeshData& mesh, float crease = 60.0f);
 
 enum class Grain { None, AlongU, AlongV };          // which way a wood texture's fibres run
 struct BoxUv {

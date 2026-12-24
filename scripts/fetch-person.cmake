@@ -1,0 +1,58 @@
+# Downloads the person who walks through the night lane, and turns him into the lane's file. Without this the lane shows
+# the figure of our own (assets/models/night_alley/night_alley_walker.gltf).
+#   cmake -P scripts/fetch-person.cmake                     after a release build; 77 MB, then some minutes of work
+#   cmake -DONLY_FETCH=1 -P scripts/fetch-person.cmake      only the download
+# He comes from the Microsoft Rocketbox Avatar Library (Male_Adult_03 and a recorded walk), under the MIT licence, which is
+# fetched along with him: https://github.com/microsoft/Microsoft-Rocketbox, read on 2026-12-23. All of it goes into
+# assets/downloaded (ignored by Git) and must not be committed.
+cmake_minimum_required(VERSION 3.25)
+get_filename_component(root ${CMAKE_CURRENT_LIST_DIR}/.. ABSOLUTE)
+set(commit 0943055db6ec570bcef9f2c8b41c9e5467c808f9)
+set(url https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/${commit})
+set(out ${root}/assets/downloaded/rocketbox)
+
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/person.sha256 lines)
+foreach(line ${lines})
+    string(REGEX MATCH "^([0-9a-f]+)  ([^ ]+)  (.+)$" _ "${line}")
+    set(want ${CMAKE_MATCH_1})
+    set(name ${CMAKE_MATCH_2})
+    set(from ${CMAKE_MATCH_3})
+    if(EXISTS ${out}/${name})
+        file(SHA256 ${out}/${name} have)
+        if(have STREQUAL want)
+            continue()
+        endif()
+    endif()
+    # Downloaded under another name first, so a broken file never looks finished.
+    file(DOWNLOAD ${url}/${from} ${out}/${name}.part STATUS status TLS_VERIFY ON)
+    list(GET status 0 code)
+    set(have "")
+    if(code EQUAL 0)
+        file(SHA256 ${out}/${name}.part have)
+    endif()
+    if(NOT have STREQUAL want)
+        file(REMOVE ${out}/${name}.part)
+        message(FATAL_ERROR "could not download, or wrong checksum: ${url}/${from}")
+    endif()
+    file(RENAME ${out}/${name}.part ${out}/${name})
+    message("fetched ${name}")
+endforeach()
+message("the person's files are in place: ${out}")
+if(ONLY_FETCH)
+    return()
+endif()
+
+set(built linux-release)
+if(CMAKE_HOST_WIN32)
+    set(built release)
+    set(ending .exe)
+endif()
+set(maker ${root}/build/${built}/make_night_alley${ending})
+if(NOT EXISTS ${maker})
+    message(FATAL_ERROR "not found: ${maker}. Build the release program first, then run this again.")
+endif()
+execute_process(COMMAND ${maker} --person ${out} ${root}/assets/models/night_alley ${root}/assets/downloaded/night_alley_person RESULT_VARIABLE code)
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "make_night_alley ended with ${code}")
+endif()
+message("made assets/downloaded/night_alley_person/night_alley_person.gltf; scripts/show.ps1 and show.sh take it from now on")

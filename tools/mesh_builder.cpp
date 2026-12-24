@@ -116,30 +116,21 @@ void displace(MeshData& mesh, const std::function<glm::vec3(glm::vec3)>& offset)
     for (Vertex& v : mesh.vertices) v.position += offset(v.position);
 }
 
-MeshData finish(MeshData mesh, float crease)
+void set_normals(MeshData& mesh, float crease)
 {
-    // Drop triangles without area: the poles of turned bodies.
-    std::vector<uint32_t> kept;
-    std::vector<glm::vec3> areas;
-    for (size_t i = 0; i < mesh.indices.size(); i += 3) {
-        const glm::vec3 a = mesh.vertices[mesh.indices[i]].position, b = mesh.vertices[mesh.indices[i + 1]].position,
-                        c = mesh.vertices[mesh.indices[i + 2]].position;
-        const glm::vec3 area = glm::cross(b - a, c - a);
-        if (glm::length(area) < 1e-10f) continue;
-        kept.insert(kept.end(), {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]});
-        areas.push_back(area);
-    }
-    mesh.indices = std::move(kept);
-
     // Vertices at the same place, whichever texture coordinate they have.
     const auto key = [](glm::vec3 p) {
         const glm::ivec3 q = glm::ivec3(glm::round(p * 20000.0f));
         return (static_cast<uint64_t>(static_cast<uint32_t>(q.x) & 0x1fffff) << 42) |
                (static_cast<uint64_t>(static_cast<uint32_t>(q.y) & 0x1fffff) << 21) | (static_cast<uint32_t>(q.z) & 0x1fffff);
     };
+    std::vector<glm::vec3> areas;
     std::unordered_map<uint64_t, std::vector<uint32_t>> around;   // triangles touching a place
     std::vector<glm::vec3> own(mesh.vertices.size(), glm::vec3(0));
-    for (size_t t = 0; t < areas.size(); ++t) {
+    for (size_t t = 0; t < mesh.indices.size() / 3; ++t) {
+        const auto at = [&](size_t k) { return mesh.vertices[mesh.indices[t * 3 + k]].position; };
+        areas.push_back(glm::cross(at(1) - at(0), at(2) - at(0)));
+        if (glm::length(areas[t]) < 1e-12f) continue;
         for (size_t k = 0; k < 3; ++k) {
             const uint32_t v = mesh.indices[t * 3 + k];
             own[v] += areas[t];
@@ -160,6 +151,20 @@ MeshData finish(MeshData mesh, float crease)
         }
         mesh.vertices[v].normal = glm::normalize(glm::length(sum) > 1e-12f ? sum : reference);
     }
+}
+
+MeshData finish(MeshData mesh, float crease)
+{
+    // Drop triangles without area: the poles of turned bodies.
+    std::vector<uint32_t> kept;
+    for (size_t i = 0; i < mesh.indices.size(); i += 3) {
+        const glm::vec3 a = mesh.vertices[mesh.indices[i]].position, b = mesh.vertices[mesh.indices[i + 1]].position,
+                        c = mesh.vertices[mesh.indices[i + 2]].position;
+        if (glm::length(glm::cross(b - a, c - a)) < 1e-10f) continue;
+        kept.insert(kept.end(), {mesh.indices[i], mesh.indices[i + 1], mesh.indices[i + 2]});
+    }
+    mesh.indices = std::move(kept);
+    set_normals(mesh, crease);
 
     // Leave out vertices nothing refers to.
     std::vector<uint32_t> to(mesh.vertices.size(), ~0u);

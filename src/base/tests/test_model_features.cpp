@@ -535,6 +535,11 @@ static void test_glass()
           (gpu_instance(m, packed, m.instances[0]).material_flags >> 24 & kInstancePane) == 0);
     const std::vector<GpuMaterial> stored = gpu_materials(m, {});
     CHECK(stored[0].metallic == -1.5f && stored[1].metallic == 1.0f && stored[0].porosity == 0 && stored[0].grain == 0);
+    // The coarsest stones must not be taken for what is sheltered from rain.
+    ModelData rained_on = m;
+    rained_on.materials[0].grain = 1, rained_on.materials[1].sheltered = true;
+    const std::vector<GpuMaterial> marked = gpu_materials(rained_on, {});
+    CHECK(marked[0].grain == 254 && marked[1].grain == kSheltered);
     const std::vector<ModelDraw> draws = model_draws(m);
     CHECK(draws.size() == 3 && std::count_if(draws.begin(), draws.end(), [](const ModelDraw& d) { return d.pane; }) == 2);
 }

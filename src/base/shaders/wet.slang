@@ -26,8 +26,8 @@ static const float LARGE_CHANCE = 0.40, SMALL_CHANCE = 0.45;    // and how many 
 // lost; metal and paint soak water up, too; roofs keep nothing dry; drops stay
 // behind when a thing moves; drops finer than a pixel are drawn all the same;
 // walls are as wet as the ground; stones are as round as drops. 215 is in
-// path_surface.slang, 230 in rain_map.h.
-static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231;
+// path_surface.slang, 230 in rain_map.h. A hood keeps nothing dry: 320.
+static const uint kLightLost = 210, kEverythingSoaks = 211, kNoRoofs = 212, kDropsStayBehind = 213, kDropsTooFine = 214, kWallsLikeGround = 216, kStonesLikeBeads = 231, kNoHoods = 320;
 
 // ---- Where a pattern sticks ------------------------------------------------------
 
@@ -146,7 +146,7 @@ struct Wetness {
 public struct WetPlace {
     public float3 position, facing;     // in the world; the way it faces without the relief of a normal map
     public Home home;
-    public float porosity, grain;       // of the material; grain: metres, size of its stones
+    public float porosity, grain;       // of the material; grain: metres, size of its stones; below 0: sheltered wherever it goes
     public float smooth_around;         // roughness of the material within a few decimetres: puddles are painted into it
     public float footprint;             // metres that a pixel, or the cone of a ray, covers here; 0: a point
 };
@@ -237,6 +237,7 @@ public void wetted(inout Surface s, Rain rain, WetPlace p)
     if (rain.mistake == kDropsStayBehind) p.home = home_in_world(p.position);
     if (rain.mistake == kDropsTooFine) p.footprint = 0;
     if (p.home.lost) p.footprint = 1;
+    if (p.grain < 0 && rain.mistake != kNoHoods) return;
     const Wetness wet = wetness(rain, p);
     const float into = rain.mistake == kEverythingSoaks ? 1 : p.porosity * (1 - s.metallic);
     s.base_color = lerp(s.base_color, soaked_color(s.base_color, rain.mistake), wet.soaked * into);
@@ -288,7 +289,7 @@ static const float BLOTCHES = 0.752, STREAKS = 0.272;
 
 public void wetted_on_average(inout Surface s, Rain r, float3 position, float3 facing, float porosity, float grain)
 {
-    if (facing.y < -0.3) return;
+    if (facing.y < -0.3 || (grain < 0 && r.mistake != kNoHoods)) return;
     const float2 place = (position.xz + 0.06 * facing.xz - r.corner) * r.per_metre;
     if (!(all(place >= 0) && all(place < float2(r.size)))) return;
     const uint2 at = min(uint2(place), r.size - 1);

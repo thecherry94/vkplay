@@ -148,6 +148,14 @@ void turns(const std::string& name, int mesh, const glm::mat4& place, glm::vec3 
 void write_movements();
 void walker();   // last: starts a third file
 void raincoat_pictures();
+// Instead of `walker`: a real person, from files in `from`: person.fbx, walk.fbx and pictures (person_walks.cpp). Pictures go to `textures`.
+struct PersonOptions {
+    float step = 0.018f;               // metres between two points of the coat
+    int coat_joints = 150;
+    bool only_walk = false;            // checks how he walks, and stops
+    uint32_t mistake = 0;              // deliberate ones: feet bend with the hips' part of the way (325), soles are not held (326)
+};
+bool person_walks(const std::filesystem::path& from, const std::filesystem::path& textures, const PersonOptions& options);
 
 // Things that others place too.
 int umbrella_mesh(const char* cloth, const char* trim);           // open, its stick along -Y, the tip at the origin; no cloth: bare ribs

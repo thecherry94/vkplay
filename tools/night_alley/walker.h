@@ -49,4 +49,10 @@ MeshData raincoat();
 Hold hold_coat(glm::vec3 p);
 float coat_back(float x, float y);
 
+// The way through the lane: a place on it, so many metres after the start, and where one looks there (degrees around Y).
+glm::vec3 way_place(float metres);
+float way_heading(float metres);
+// The shape of a rubber boot around its ankle, on the ground at y = -0.085; `top`: how high it reaches.
+float boot(glm::vec3 p, float top = 0.235f);
+
 }   // namespace alley

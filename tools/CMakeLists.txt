@@ -28,8 +28,18 @@ target_link_libraries(make_showcase PRIVATE vkplay_base stb)
 
 # assets/models/night_alley: "the umbrella mender's lane", our second scene.
 add_executable(make_night_alley night_alley/main.cpp night_alley/common.cpp night_alley/textures.cpp night_alley/street.cpp
-    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp night_alley/walker.cpp night_alley/raincoat.cpp model_file.cpp mesh_builder.cpp paint.cpp)
-target_link_libraries(make_night_alley PRIVATE vkplay_base stb)
+    night_alley/houses.cpp night_alley/shops.cpp night_alley/signs.cpp night_alley/things.cpp night_alley/wind.cpp night_alley/walker.cpp night_alley/raincoat.cpp
+    night_alley/person_walks.cpp night_alley/oilskin.cpp person.cpp cloth.cpp cloth_joints.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(make_night_alley PRIVATE vkplay_base stb ufbx)
+
+# What it needs for a person made by others: cloth, joints for it, and a reader for their files.
+add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)
+target_link_libraries(test_cloth PRIVATE vkplay_base)
+add_test(NAME cloth COMMAND test_cloth)
+add_executable(test_person tests/test_person.cpp person.cpp mesh_builder.cpp)
+target_link_libraries(test_person PRIVATE vkplay_base ufbx)
+add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
+set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
 
 # A picture of any glTF file without a GPU, for building scenes.
 add_executable(preview_model preview_model.cpp ray_scene.cpp)
@@ -70,6 +80,38 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     foreach(damage lamp_wanders lamp_grows jump hurry collision meeting)
         add_test(NAME night_alley_moves_catches_${damage}
             COMMAND check_night_alley ${alley}/night_alley_moving.gltf moves --catch ${damage} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
+    endforeach()
+endif()
+
+# The person made by others (scripts/fetch-person.cmake). Reported as skipped where nobody has fetched him.
+set(person ${CMAKE_SOURCE_DIR}/assets/downloaded/rocketbox)
+set(person_lane ${CMAKE_SOURCE_DIR}/assets/downloaded/night_alley_person/night_alley_person.gltf)
+foreach(mistake 0 325 326)
+    set(name person_walk)
+    if(mistake)
+        set(name person_walk_break_${mistake})
+    endif()
+    add_test(NAME ${name} COMMAND make_night_alley --person ${person} ${alley} ${TEST_OUT}/runs/person_walk walk=1 mistake=${mistake})
+    if(mistake)
+        set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "above the ground: WRONG")
+    endif()
+    if(NOT EXISTS ${person}/person.fbx)
+        set_tests_properties(${name} PROPERTIES DISABLED ON)
+    endif()
+endforeach()
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    foreach(damage none knees slide detour early)
+        set(name night_alley_person_walks_catches_${damage})
+        set(more --catch ${damage})
+        if(damage STREQUAL none)
+            set(name night_alley_person_walks)
+            set(more "")
+        endif()
+        add_test(NAME ${name} COMMAND check_night_alley ${person_lane} walks ${more} WORKING_DIRECTORY ${TEST_OUT}/runs/night_alley)
+        set_tests_properties(${name} PROPERTIES TIMEOUT 300)
+        if(NOT EXISTS ${person_lane})
+            set_tests_properties(${name} PROPERTIES DISABLED ON)
+        endif()
     endforeach()
 endif()
 

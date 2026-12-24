@@ -156,6 +156,7 @@ int main(int argc, char** argv)
         const bool fine = m1.porosity >= 0 && m1.porosity <= 1 && m1.grain >= 0 && m1.grain <= 1;
         if (!fine) std::printf("FAIL extras %s: porosity %g, grain %g\n", odd, m1.porosity, m1.grain), ++g_failures;
     }
+    CHECK(material(R"("extras":{"sheltered":1})").sheltered && !material(R"("extras":{"sheltered":0})").sheltered && !material(R"("extras":{"porosity":1})").sheltered);
     for (const char* cut : {"\"porosity\"", "7", "\"grain\":", "[]", "{\"porosity\":{\"grain\":0.5}}"}) {
         const MaterialData m1 = material(std::string("\"extras\":") + (cut[0] == '{' || cut[0] == '[' || cut[0] == '7' ? cut : std::string("{") + cut + (cut[std::strlen(cut) - 1] == ':' ? "0" : ":0") + "}"));
         CHECK(m1.porosity >= 0 && m1.porosity <= 1 && m1.grain >= 0 && m1.grain <= 1);

@@ -16,6 +16,7 @@
 // the textures' numbers in 16 bits each (0 = none), and one of 32. The floats
 // are whole ones: as halves they made pictures up to 0.06 % wrong.
 constexpr float kCoarsestGrain = 0.0255f;    // metres
+constexpr uint8_t kSheltered = 255;          // instead of the size of stones: rain never gets to it
 struct GpuMaterial {
     float base_color[3];
     float alpha_cutoff;                // divided by the base colour's alpha; 0 = opaque
@@ -23,7 +24,7 @@ struct GpuMaterial {
     float normal_scale;
     float metallic, roughness, occlusion_strength;     // metallic below 0: thin glass, minus its index of refraction
     uint16_t tex_base_color, tex_metal_rough, tex_normal, tex_occlusion, tex_emissive;
-    uint8_t porosity, grain;           // 255: 1; 255: kCoarsestGrain
+    uint8_t porosity, grain;           // 255: 1; 254: 254 / 255 of kCoarsestGrain, or kSheltered
     uint32_t texture_sizes;            // compact_triangles.h
 };
 static_assert(sizeof(GpuMaterial) == 60);

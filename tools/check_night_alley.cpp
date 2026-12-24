@@ -191,8 +191,13 @@ bool damage(ModelData& m, const std::string& what)
         return move_the_walk(m, [](vec3 p) { return p - vec3(0, 0, 3); });
     } else if (what == "knees") {     // the coat gives no way
         if (m.skins.empty() || m.skins[0].joints.size() < 9) return false;
-        std::set<uint32_t> coat;      // the last eight joints
-        for (size_t i = m.skins[0].joints.size() - 8; i < m.skins[0].joints.size(); ++i) coat.insert(m.animation.nodes[m.skins[0].joints[i]].pose);
+        const std::vector<uint32_t>& joints = m.skins[0].joints;
+        std::set<uint32_t> coat;      // the last ones: they hang from the hips, with at most one between
+        for (size_t i = joints.size(); i-- > 1;) {
+            const uint32_t above = m.animation.nodes[joints[i]].parent;
+            if (above != joints[0] && (above == kNoNode || m.animation.nodes[above].parent != joints[0])) break;
+            coat.insert(m.animation.nodes[joints[i]].pose);
+        }
         for (AnimationClip& clip : m.animation.clips) std::erase_if(clip.channels, [&](const AnimationChannel& c) { return coat.contains(c.pose); });
     } else if (m.moving_instances == 0) {
         return false;
@@ -258,7 +263,7 @@ int main(int argc, char** argv)
     }
     if (walks) {
         const std::filesystem::path beside = std::filesystem::path(argv[1]).parent_path();
-        check_walk(model, read_poses(beside / "poses.txt"), read_flight(beside / "flight.txt"), {15'000, {"back"}});
+        check_walk(model, read_poses(beside / "poses.txt"), read_flight(beside / "flight.txt"), {std::string(argv[1]).ends_with("_person.gltf") ? size_t{45'000} : size_t{15'000}, {"back"}});
         return verdict(catch_what);
     }
     const RayScene scene = ray_scene_build(model);

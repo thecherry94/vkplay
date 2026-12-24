@@ -19,6 +19,20 @@ and every step calculated.
 The renderer shows the same with `--scene model --model
 assets/models/night_alley/night_alley_walker.gltf --set time=8.2`; without `time` the figure walks.
 
+From afar that was enough. From two metres one saw a doll in a yellow bell, and no work on the formula would have made a face of it.
+So there is a second somebody, a real one: face, hands and gait come from people who built such figures for ten years, and
+the coat falls as cloth. The files of others stay out of the repository. A script fetches them, a tool of ours turns
+them into the lane's, and without them the first figure walks on.
+
+{{figure: figures/06-person.png}}
+
+    scripts/dev.sh person                               (or: cmake -P scripts/fetch-person.cmake)
+    vkplay --model assets/downloaded/night_alley_person/night_alley_person.gltf --set time=4.4
+        --camera -0.50,1.48,-0.25,180,-4 --frames 120 --screenshot out/person.png
+        (and the settings of scripts/show.sh, with rain; here at half its size)
+
+This chapter tells of both. What it says about feet, knees and loops holds for either.
+
 ## The idea
 
 **Choose somebody you can make.** Faces and hands are hard, and everybody notices what is wrong
@@ -33,6 +47,19 @@ from hips and feet. This is called **inverse kinematics**.
 **Cloth without a simulation.** The coat hangs on eight joints of its own that belong to no
 bone: four at the waist, four at the knees. They ask at every moment where the legs are, and
 swing out just so far that no leg shows through.
+
+**Take from others what you cannot make.** The person is one of 115 in Microsoft's Rocketbox library, under the MIT licence: 7200
+triangles around 80 joints, eyelids included, pictures of 2048 x 2048 pixels for the head alone, and walks recorded for the same
+skeleton. We take the head, the hands, a strip of trousers and one stride. Everything else is under a coat.
+
+**Bend the street, not the walk.** The recording goes straight ahead, our lane does not. We leave the walk as it is and bend the ground
+under it: what stands so many metres ahead in the recording stands as many metres along our way.
+
+{{diagram: diagrams/bent-way.svg}}
+
+**Cloth with a simulation, but not while we draw.** Folds are what makes a coat, and folds are physics. So the coat is cut, put on, and
+falls for thirty seconds, once, when the scene is made. That takes a minute and a half. What the renderer gets is a skin like any
+other: 150 joints that move the coat nearly as it fell.
 
 ## The details
 
@@ -84,6 +111,66 @@ with twelve 2.9 mm.
 camera and leaves around the corner of the cross street. The flight of the camera takes 30 seconds too, so
 the figure never walks through it.
 
+### The real one
+
+**Every foot bends its own piece of street.** If the whole person were turned at the hips, a foot that stands still in the recording
+would be swung around in every bend. So hips and feet are each placed where *they* are along the way, and the legs are
+fitted in between, as above. Standing feet stand.
+
+**Other shoes.** In the file he wears leather shoes, here rubber boots with a thicker heel. In each pose we look
+for the lowest point of the sole. While the foot stands, that point stays where it was and lies exactly on the ground; in the air the foot goes back to
+its own way. And because every step is put down up to 18 mm longer or shorter than the recorded one, a leg is
+sometimes too short. Then the hips go down, by 12 mm at most, beginning a third of a second ahead.
+
+**What is alive.** The head turns to the bar, and the eyes are there 0.18 seconds earlier. Otherwise the gaze rests on something for 1.3
+seconds and jumps to the next. It does not nod with the head. Every three seconds he blinks: down in 0.09 seconds, up in 0.2. The
+eyeballs are smoother than anything else on him, so that a lamp stands in them as a small bright point.
+
+**Cloth is points and three wishes.** 10 000 points, 18 mm apart. Each falls, and then the wishes are heard in turn: edges want to keep
+their length, two neighbouring triangles want to be flat, and nothing wants to be inside a body or another layer. Each
+wish moves a few points a little. This is called **position based dynamics**. One round is far from exact, but
+with 40 rounds of 0.8 milliseconds for every pose the errors stay small. It is better to make many small steps than to repeat the
+wishes in a large one.
+
+**How bent is bent?** For cloth that was cut flat and hardly stretches there is a beautiful shortcut: the sum of four points, each times a fixed
+number, is zero where two triangles lie flat, and grows evenly the more they are bent. The four numbers follow from the
+cut, once and for all. A strip 10 cm long, held at one end, hangs down by 4.65 mm in our solver. The formula for a beam says 5.36.
+
+**The body the cloth knows** is not the person. It is 24 rods with round ends, thicker by the clothes that one wears under a coat. Five more rods
+lie between the legs, because stiff cloth does not get in there, and once in, it never came out again.
+
+**A sewing pattern.** Rain sticks to a thing that bends by its texture coordinates (see [Wet
+things](../05-real-time/14-wet.md)). If a pattern is stretched, so are its drops. So the coat is laid flat as a tailor would, front, back, sleeves
+and a hood of three pieces, and one pixel is one millimetre everywhere. Seams run where the pieces meet. All that is sewn on, the closure with its press studs, flaps, hems,
+a blue lining, a cord, has its place on the pattern and goes where the cloth goes.
+
+{{figure: figures/06-pattern.png}}
+
+This is `oilskin_normal.jpg` at half its size, as `make_night_alley` paints it: each pixel asks which point of the coat it is, and how far that is from the next seam, hem, elbow or
+fold.
+
+**Joints for something that has none.** We know where each point of the coat is at each of 901 moments, and look for 150 stiff pieces and
+four weights for each point that say the same. Both at once is hard. But if the weights are known, each piece is one
+best rotation; and if the pieces are known, the weights of one point are a system of a few equations. So they take turns, ten times. On average the
+coat is then 1.9 mm from where it fell. What is sewn on hangs on the same joints as the cloth below it, or it would come through.
+
+**How fine must it be?** With 25 000 triangles, 16 000 or 9 000 for the cloth we looked at the same moments. The first two cannot be told apart. The
+third has fewer and rounder folds. We took a little more than the second, 19 700, because the rim of the hood is close to the face and shows its corners first. The face
+itself has the 2900 triangles that it came with. Cut into four each and rounded, it looked the same from 80 cm.
+
+**What it costs.** On the RTX 3080, 1920x1080 with Ray Reconstruction, while the figure comes from 8 m away up to the camera, in ms (the
+middle one of three runs, of each the median of 480 frames, 2026-12-24):
+
+| | nobody | our own figure | the real one |
+|---|---|---|---|
+| skins | 0 | 0.008 | 0.009 |
+| refitting and building his trees | 0 | 0.104 | 0.122 |
+| G-buffer | 0.17 | 0.175 | 0.183 |
+| paths | 2.54 | 2.88 | 2.98 |
+
+So 37 000 triangles instead of 14 000 cost 0.12 ms more in these passes. (The whole frame differed by 0.12 to 0.17 ms in three series; the rest is noise of
+other passes.) What costs most is not that somebody has more triangles, but that somebody is there.
+
 ## In our code
 
 A foot on the ground:
@@ -102,6 +189,36 @@ The pictures of the coat:
 
 {{code: tools/night_alley/raincoat.cpp#coat-pictures}}
 
+And the real one. The street that is bent:
+
+{{code: tools/night_alley/person_walks.cpp#bend-the-street}}
+
+Soles that hold:
+
+{{code: tools/night_alley/person_walks.cpp#soles}}
+
+One pose of cloth:
+
+{{code: tools/cloth.cpp#cloth-step}}
+
+The coat, put on and worn:
+
+{{code: tools/night_alley/person_walks.cpp#wear-the-coat}}
+
+Four weights for one point, and the turns that weights and joints take:
+
+{{code: tools/cloth_joints.cpp#best-weights}}
+
+{{code: tools/cloth_joints.cpp#fit-joints}}
+
+What every place on the coat looks like:
+
+{{code: tools/night_alley/oilskin.cpp#coat-spot}}
+
+And the files of others, of which nothing is believed:
+
+{{code: tools/person.cpp#read-person}}
+
 ## Checking it
 
 `check_night_alley night_alley_walker.gltf walks` bends the figure as the renderer does, on the CPU:
@@ -117,7 +234,46 @@ The pictures of the coat:
 Four kinds of damage prove it (`night_alley_walks_catches_*`): a coat that gives no way, a body 5 % faster
 than its feet, a way through the red umbrella, and a walk that begins before the camera.
 
+**The real one** passes the same check: soles slide by 5.3 mm at most and are never deeper than 1.4 mm in the ground, no leg comes through the coat,
+and the same four kinds of damage are noticed (`night_alley_person_walks`). It needs the fetched files. What does not:
+
+- `cloth`: free fall, the speed at which level cloth falls through air (2.38 m/s, calculated 2.39), the strip that hangs down, cloth that ground takes
+  along, two layers on a ball, heavy cloth that falls onto a thin rod. And a mesh that known joints have moved is found again to 0.4 mm.
+- `person`: a person of two joints that the test writes itself, and 1500 damaged copies of it. They may be refused. Nothing may break, and what is
+  accepted must be whole.
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 320 | a hood keeps nothing dry | `wet_on_cpu` |
+| 321 | stiffness counts twice | `cloth` |
+| 322 | the body's movement is forgotten in friction | `cloth` |
+| 323 | layers of cloth do not feel each other | `cloth` |
+| 324 | joints shift but never turn | `cloth` |
+| 325 | feet are turned with the hips' piece of street | `person_walk_break_325`: a sole slides by 15 mm |
+| 326 | soles are not held | `person_walk_break_326`: 11 mm |
+| 327 | being pushed out of a body gives cloth speed | `cloth` |
+
 ## What went wrong
+
+**A coat that shot itself away.** Cloth inside the body is moved out, and in this method speed is simply the way a point has come. So being moved out
+*was* speed. In the film the hem flickered. The test we then wrote lifts a ball by 3 cm under a sheet, and the sheet flew 1.6 m high. The first repair, taking that speed
+away again, let it fly 4.5 m: now the edges around the moved points were stretched and snapped back. What helped was patience. Cloth that is too deep comes out at half
+a metre per second, not at once.
+
+**The sleeve that slipped off.** Patience was half of the answer. Taut cloth pulls, and an arm that pushes back only gently is pulled through. The right sleeve hung
+empty at his side, his bare forearm came out of his chest, and the check of the lane said "0 problems": no leg came through the coat. We saw it in a
+picture. Now whatever moves into a body is stopped within the same step, and only what was inside before comes out slowly. And the tool refuses to write a coat whose cuff is more than 9 cm
+from the wrist.
+
+**Soles in the ground, but only in the file.** In the program each sole stood at 0.0 mm. In the file it was 5 mm deep. We had written down how each
+joint turns, and that the hips move, as with our own figure. But in a recorded person some bones also shift against each other, by a few millimetres. Now every joint
+that shifts has keys for it.
+
+**Black splinters along the hood.** The lining lay 2 mm inside the cloth and still came through, because each had found its own weights. Two answers that
+are each right to 2 mm can lie on the wrong side of each other.
+
+**Warts.** Drops of rain sat on his forehead as they do on painted metal. A face is neither paint nor cloth, and it is under a hood. A material can now say that rain never gets to
+it.
 
 **A black wedge at the side.** The coat's front corners swung out by up to 22 degrees, the back ones by 13, and between them
 the cloth turned black. A bent normal knows how its joints have turned. It does not know that the cloth between two joints
@@ -149,3 +305,8 @@ anybody could be startled by it.
   general problem, of which ours is the simplest case
 - Rick Parent, *Computer Animation: Algorithms and Techniques*, the chapters on walking and on cloth
 - Verne Inman, Henry Ralston and Frank Todd, *Human Walking*, 1981: how people really do it
+- Mar Gonzalez-Franco and others, *The Rocketbox Library and the Utility of Freely Available Rigged Avatars*, 2020: where our person comes from
+- Miles Macklin, Matthias Müller and Nuttapong Chentanez, *XPBD: Position-Based Simulation of Compliant Constrained Dynamics*, 2016, and Macklin and
+  others, *Small Steps in Physics Simulation*, 2019: the cloth
+- Miklós Bergou and others, *A Quadratic Bending Model for Inextensible Surfaces*, 2006: the four numbers
+- Binh Huy Le and Zhigang Deng, *Smooth Skinning Decomposition with Rigid Bones*, 2012: joints for something that has none
