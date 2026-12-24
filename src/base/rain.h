@@ -40,7 +40,17 @@ struct RainFrame {
     VkDeviceAddress drips = 0, drip_sectors = 0;    // DripsNear of this frame
     VkDeviceAddress drip_rows = 0;          // which of them are in each direction
     glm::vec2 leans = {0.045f, -0.02f};     // with the wind: metres along x and z for each metre of height (rain_leans in wind.h)
+    uint32_t first_direction = 0, unused = 0;       // RainDirections::first, times 64
+    glm::uvec4 near_first = {}, near_count = {};    // RainTurns: xyz; w: every, turn
 };
+
+// Which directions of the compass are in the picture, in groups of 64 threads. Nobody asks for
+// the drops in the others. `groups` beginning at `first`; behind the last comes the first.
+struct RainDirections {
+    uint32_t first = 0, groups = kRainDirections / 64;
+};
+RainDirections rain_directions(const ViewRays& output, glm::vec2 leans);
+constexpr uint32_t kBreakNarrowCompass = 564;       // a deliberate mistake: only the middle half of them
 
 // The grid of light over the ground that the map knows: cubes, as small as
 // their number allows. top: up to here somebody may see rain.
@@ -50,13 +60,25 @@ struct RainGrid {
 };
 RainGrid rain_grid(const RainMap& map);
 
+// Which cells get new light in a frame. Nobody sees single drops further away than strings from an edge
+// (kDripsSeenTo), so there it is left as it was. Of the cells around the camera each has a turn once in `every` frames.
+struct RainTurns {
+    glm::uvec3 first = {}, count = {};      // a box of cells
+    uint32_t every = 1, turn = 0;
+    // For each row along x so many threads: some of them may find nothing to do.
+    uint32_t threads() const { return (count.x + every - 1) / every * count.y * count.z; }
+};
+constexpr float kRainLitWithin = kDripsSeenTo + 2;      // metres; two more, so that a cell has had a few turns when one gets there
+constexpr uint32_t kBreakRainLitWhereItBegan = 565;     // a deliberate mistake: the box stays where the camera was at first
+RainTurns rain_turns(const RainGrid& grid, glm::vec3 camera, uint32_t frame);
+
 struct RainPast {
-    uint32_t next = 0;                      // the cell whose turn is next
     uint32_t turns = 0;                     // frames since the cells were empty
     AirLit lit;
+    glm::vec3 began = {};                   // where the camera was then
 };
-// The next frame, and how many cells have their turn in it: all of them at
-// first, then as many as are due. depth: size of the G-buffer.
+// The next frame, and how many threads give cells their turn in it: all of them at
+// first, then those that are due. depth: size of the G-buffer.
 RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light,
                      const PathScene& scene, uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans = RainFrame().leans);
 

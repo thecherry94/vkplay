@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <bit>
 #include <limits>
+#include <random>
 
 namespace {
 
@@ -245,6 +246,44 @@ void splashes()
     expect(std::all_of(picture.pixels.begin(), picture.pixels.end(), [](const glm::vec4& p) { return p.r == 1; }), "no splashes on the ground below a roof");
 }
 
+// Whatever a pixel looks for in the rows of drops has been worked out: the shader's way to a direction, for cameras that look anywhere.
+void directions()
+{
+    std::mt19937 random(3);
+    const auto dice = [&](double least, double most) { return least + (most - least) * (random() % 100001) / 100000.0; };
+    const auto direction_of = [](dvec2 d) {     // as `compass` in rain.slang
+        const double share = std::abs(d.y) / (std::abs(d.x) + std::abs(d.y));
+        const double turn = d.y >= 0 ? (d.x > 0 ? share : 2 - share) : d.x < 0 ? 2 + share : 4 - share;
+        return std::min(static_cast<uint32_t>(turn * (kRainDirections / 4)), kRainDirections - 1);
+    };
+    int missing = 0, all = 0, too_few = 0;
+    double groups = 0, level = 0;
+    for (int i = 0; i < 4000; ++i) {
+        const CameraPose pose = {.position = {}, .yaw = static_cast<float>(dice(-180, 180)), .pitch = static_cast<float>(i % 4 == 0 ? dice(-89, 89) : dice(-20, 20)), .fov_y = static_cast<float>(i % 3 == 0 ? dice(10, 100) : 60)};
+        const ViewRays v = view_of(pose, {192, 108});
+        const glm::vec2 leans = {static_cast<float>(dice(-0.4, 0.4)), static_cast<float>(dice(-0.4, 0.4))};
+        const RainDirections some = rain_directions(v, leans);
+        all += some.groups == kRainDirections / 64;
+        groups += some.groups;
+        if (i % 4 && i % 3) level = std::max(level, double(some.groups));
+        for (int k = 0; k < 400; ++k) {
+            const double x = k % 4 == 0 ? -1 : k % 4 == 1 ? 1 : dice(-1, 1), y = k % 5 == 0 ? -1 : k % 5 == 1 ? 1 : dice(-1, 1);
+            const glm::dvec3 way = glm::dvec3(v.forward) + x * glm::dvec3(v.right) + y * glm::dvec3(v.down);
+            const dvec2 flat = {way.x, way.z};
+            for (const uint32_t direction : {direction_of(flat), direction_of(flat - dvec2(leans) * way.y)}) {
+                const uint32_t group = (direction / 64 + kRainDirections / 64 - some.first) % (kRainDirections / 64);
+                missing += group >= some.groups;
+                too_few += group >= some.groups / 2;
+            }
+        }
+    }
+    expect(missing == 0 && too_few > 0, text("directions of the compass: %d missing (with only half of them %d); %.0f of 64 groups on average, all of them %d times in 4000; %.0f at most when one looks nearly level", missing, too_few, groups / 4000, all, level));
+    // And a mistake shows in the picture.
+    const Shot s = {.world = dark(), .mistake = kBreakNarrowCompass};
+    const Off narrow = off(s);
+    expect(narrow.rms > 0.004, text("only the middle of the picture has its drops (564): %.4f", narrow.rms));
+}
+
 void falls()
 {
     double worst = 0, rms = 0;
@@ -289,12 +328,15 @@ void falls()
         some.draw(g, strip, s.world.scene(), v, s.world.light, 0, some.data(1, 1, 0));
         double sum = 0;
         uint32_t most = 0;
-        for (uint32_t i = 0; i < kRainDirections; ++i) {
-            sum += some.rows_in(i);
-            most = std::max(most, some.rows_in(i));
+        const uint32_t looked = some.looked().groups * 64;
+        for (uint32_t i = 0; i < looked; ++i) {
+            const uint32_t rows = some.rows_in((some.looked().first * 64 + i) % kRainDirections);
+            sum += rows;
+            most = std::max(most, rows);
         }
-        expect(most <= kRainRows && (height < 1000 || sum / kRainDirections < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 60 squares, at most %u", height, sum / kRainDirections, most));
+        expect(most <= kRainRows && (height < 1000 || sum / looked < 8), text("a picture %u pixels high: %.1f rows of drops for each pixel instead of 60 squares, at most %u; %u directions of %u", height, sum / looked, most, looked, kRainDirections));
     }
+    directions();
 
     // Nothing falls: bit for bit the picture without rain.
     Shot none = {.world = dark(), .amount = 0};
@@ -451,6 +493,64 @@ void shines()
     expect(std::abs(got / right - 1) < 0.15, text("lit by two lamps: %+.1f %% of the exact light", 100 * (got / right - 1)));
 }
 
+// In a map of 120 by 150 metres only the cells around the camera get new light: all from which drops may be lit that one can see,
+// each as often as before, and also when the camera walks on.
+void lit_around()
+{
+    RainMap town = {.corner = {-60, -75}, .per_metre = 4, .size = {480, 600}};
+    town.squares.assign(size_t{480} * 600, {.height = 0});
+    const World open = dark();
+    struct Told {
+        int missed = 0, uneven = 0;
+        double share = 0;
+    };
+    const auto walk = [&](uint32_t mistake) {
+        CpuRain rain(town, &open.box);
+        const RainGrid& grid = rain.grid();
+        const uint32_t all = grid.cells.x * grid.cells.y * grid.cells.z;
+        CpuGBuffer g({4, 4});
+        std::vector<float> before(all);
+        std::vector<uint8_t> was_near(all);
+        std::mt19937 random(9);
+        Told told;
+        uint32_t every = 0, threads = 0;
+        for (uint32_t frame = 0; frame < 8 + 40 * 8; ++frame) {
+            CpuImage picture = filled({4, 4}, 0);
+            const glm::vec3 eye = {-30 + 0.15f * static_cast<float>(frame), 1.6f, 20 - 0.1f * static_cast<float>(frame)};
+            rain.draw(g, picture, open.scene(), view_of({.position = eye}, {4, 4}), open.light, 0, rain.data(1, 1, mistake));
+            if (frame < 8) continue;
+            const RainTurns now = rain_turns(grid, eye, frame);
+            every = now.every, threads = now.threads();
+            if ((frame - 7) % every != 0) continue;
+            // Once in so many frames everybody near has had one turn; whoever was near all the time exactly one.
+            for (int i = 0; i < 300; ++i) {
+                const auto dice = [&] { return static_cast<float>(random() % 2001) / 1000 - 1; };
+                glm::vec3 way = {dice(), dice(), dice()};
+                if (glm::length(way) > 1 || glm::length(way) < 0.01f) continue;
+                const glm::vec3 at = glm::max(eye + way * 14.0f, glm::vec3(-1e9f, 0.01f, -1e9f));
+                const glm::vec3 place = glm::clamp((at - glm::vec3(grid.corner)) * grid.corner.w - 0.5f, glm::vec3(0), glm::vec3(grid.cells) - 1.001f);
+                for (uint32_t corner = 0; corner < 8; ++corner) {
+                    const glm::uvec3 c = glm::min(glm::uvec3(place) + glm::uvec3(corner & 1, corner >> 1 & 1, corner >> 2), grid.cells - 1u);
+                    const uint32_t number = (c.y * grid.cells.z + c.z) * grid.cells.x + c.x;
+                    told.missed += rain.cells()[number].w <= 8;
+                }
+            }
+            for (uint32_t number = 0; number < all; ++number) {
+                const glm::uvec3 c = {number % grid.cells.x, number / (grid.cells.x * grid.cells.z), number / grid.cells.x % grid.cells.z};
+                const bool near_now = glm::all(glm::greaterThanEqual(c, now.first)) && glm::all(glm::lessThan(c, now.first + now.count));
+                if (near_now && was_near[number] && rain.cells()[number].w < kRainMemory) told.uneven += std::abs(rain.cells()[number].w - before[number] - 1) > 1.01f;
+                was_near[number] = near_now;
+                before[number] = rain.cells()[number].w;
+            }
+        }
+        told.share = static_cast<double>(threads) / kRainCellsPerFrame;
+        return told;
+    };
+    const Told right = walk(0), stands = walk(kBreakRainLitWhereItBegan);
+    expect(right.missed == 0 && right.uneven == 0 && right.share < 0.1, text("in a town %.1f %% of the threads: %d cells missed, %d with too few or too many turns", 100 * right.share, right.missed, right.uneven));
+    expect(stands.missed > 100, text("only where the camera was at first (565): %d cells missed", stands.missed));
+}
+
 // ---- Harmless whatever comes ------------------------------------------------------------
 
 void bounds()
@@ -489,7 +589,8 @@ void bounds()
         RainFrame frame;
         uint32_t turns = 0;
         for (int i = 0; i < 1000; ++i) frame = rain_frame(grid, rain_data(yard(false), 1, 1, 0, 0), {}, {16, 16}, {}, scene, 0, past, turns);
-        const float seconds = static_cast<float>(frame.options.y) * static_cast<float>(count) / static_cast<float>(turns) / 60.0f;
+        const float seconds = static_cast<float>(frame.options.y * frame.near_first.w) / 60.0f;
+        expect(turns > 0 && turns <= count / frame.near_first.w + grid.cells.y * grid.cells.z, text("of %u cells %u have a turn in one frame", count, turns));
         expect(moves ? seconds > 0.5f && seconds < 2.5f : frame.options.y == kRainMemory, text("light is kept for %u turns, %.1f s, if things %s", frame.options.y, seconds, moves ? "move" : "rest"));
     }
 }
@@ -502,6 +603,7 @@ int main()
     splashes();
     strings();
     shines();
+    lit_around();
     bounds();
     expect(CpuImage::faults == 0, text("%u accesses outside an image", CpuImage::faults.load()));
     std::printf("%s\n", g_failures == 0 ? "rain ok" : "rain WRONG");

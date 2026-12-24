@@ -8,7 +8,8 @@ first is what the others are compared with. A round starts every version once, a
 same round are compared: a card that gets warm gets slower, by up to 4 % within a round of five. So every
 second round goes backwards; an even number of rounds is best. Printed is the median over
 all rounds, and for the whole frame how far the rounds lie apart. "all but upscale" leaves out
-NVIDIA's network, which no version changes, and which is half of all the noise.
+NVIDIA's network, which no version changes, and which is half of all the noise. "by the clock" is the
+time from one frame to the next: all frames, also the slow ones, divided by their number.
 A build that opens a second faster lets the card rest a second less, and then seems 1 % slower
 in every pass (book, 7.2): compare builds that open equally fast.
 Needs the graphics card, for about 20 seconds a run. On Linux: scripts/dev.sh gpu python3 -B tools/measure/passes.py ...
@@ -66,9 +67,11 @@ def measure(version, view, quality, frames, out):
     if done.returncode or not file.exists():
         sys.exit(f"exit code {done.returncode}: {' '.join(map(str, command))}\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
     passes = {}
-    for p in json.loads(file.read_text(encoding="utf-8"))["passes"]:
+    told = json.loads(file.read_text(encoding="utf-8"))
+    for p in told["passes"]:
         passes[p["name"]] = passes.get(p["name"], 0) + p["median_ms"]
     passes["all but upscale"] = passes["frame"] - passes.get("upscale", 0)
+    passes["by the clock"] = told["wall_ms_per_frame"]
     return passes
 
 
@@ -86,7 +89,7 @@ def report(view, quality, versions, rounds):
         row = [statistics.median(one[i].get(name, 0) for one in rounds) for i in range(len(versions))]
         apart = [statistics.median(one[i].get(name, 0) - one[0].get(name, 0) for one in rounds) for i in range(1, len(versions))]
         line = f"  {name:36}" + "".join(f"{x:10.3f}" for x in row) + "  " + "".join(f"{x:+9.3f}" for x in apart)
-        if name in ("frame", "all but upscale"):
+        if name in ("frame", "all but upscale", "by the clock"):
             for i in range(1, len(versions)):
                 all_rounds = [one[i][name] - one[0][name] for one in rounds]
                 line += f"  ({versions[i].name}: {min(all_rounds):+.3f} to {max(all_rounds):+.3f})"

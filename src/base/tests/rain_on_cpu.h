@@ -45,7 +45,11 @@ public:
         } globals = {&data, &gbuffer.depth, &picture, nullptr, CpuGBufferImages(gbuffer), world_};
         CpuGroups cells = {{0, 0, 0}, {(turns + 63) / 64, 1, 1}};
         cs_rain_light(&cells, nullptr, &globals);
-        CpuGroups directions = {{0, 0, 0}, {kRainDirections / 64, 1, 1}};
+        std::fill(rows_.begin(), rows_.end(), glm::vec4(777));      // whoever reads a direction that nobody has worked out sees nonsense
+        looked_ = rain_directions(output, leans);
+        if (rain.mistake == kBreakNarrowCompass) looked_ = {looked_.first + looked_.groups / 4, looked_.groups / 2};
+        data.first_direction = looked_.first * 64;
+        CpuGroups directions = {{0, 0, 0}, {looked_.groups, 1, 1}};
         cs_rain_rows(&directions, nullptr, &globals);
         cpu_dispatch(cs_rain, {picture.width, picture.height}, [&](const auto& go) { go(&globals); });
         picture.store();
@@ -53,6 +57,8 @@ public:
     const RainMap& map() const { return map_; }
     // How many rows of drops are kept for a direction.
     uint32_t rows_in(uint32_t direction) const { return std::bit_cast<uint32_t>(rows_[size_t{direction} * kRainRows].w); }
+    RainDirections looked() const { return looked_; }
+    const std::vector<glm::vec4>& cells() const { return cells_; }
     const RainGrid& grid() const { return grid_; }
 
 private:
@@ -60,5 +66,6 @@ private:
     RainGrid grid_;
     const void* world_;
     std::vector<glm::vec4> cells_, rows_;
+    RainDirections looked_;
     RainPast past_;
 };

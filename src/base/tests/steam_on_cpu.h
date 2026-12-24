@@ -32,13 +32,13 @@ public:
             CpuGBufferImages gbuffer;
             const void* world;
         } globals = {&data, &gbuffer.depth, &hdr, nullptr, fog_light ? fog_light : &hdr, CpuGBufferImages(gbuffer), world_};
-        CpuGroups shares = {{0, 0, 0}, {data.options.z * kSteamCells * kSteamShares / 64, 1, 1}}, cells = {{0, 0, 0}, {data.options.z * kSteamCells / 64, 1, 1}};
+        CpuGroups shares = {{0, 0, 0}, {steam_turns(data) * kSteamCells * kSteamShares / 64, 1, 1}}, cells = {{0, 0, 0}, {steam_turns(data) * kSteamCells / 64, 1, 1}};
         cs_steam_light(&shares, nullptr, &globals);
         cs_steam_remember(&cells, nullptr, &globals);
         cpu_dispatch(cs_steam, {hdr.width, hdr.height}, [&](const auto& go) { go(&globals); });
         hdr.store();
         fresh_ = false;
-        past_ = {glm::vec3(view.camera), air_lit(fog_settings_checked(fog), light, scene)};
+        steam_remember(past_, data, air_lit(fog_settings_checked(fog), light, scene));
     }
 
     const std::vector<glm::vec4>& cells() const { return cells_; }
