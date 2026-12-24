@@ -25,7 +25,7 @@ public struct LampInFog {
 };
 
 // A deliberate mistake (--set break=N); the others are in fog.slang.
-static const uint kPlaceUnpaid = 136;
+static const uint kPlaceUnpaid = 136, kPlacesByMetres = 462;
 
 // book-begin: lamp-place
 // Seen from a lamp, equal angles along the line of sight get about equal
@@ -79,10 +79,12 @@ public LampInFog choose_lamp_in_fog(LightListRef list, SceneRef scene, FogLine l
     const uint candidates = light_tries(list);
     const float start = random_next(random);
     float3 places[LAMP_PLACES] = {};
-    const float hidden = clamp(line.opacity, 1e-3, 0.999);
+    const float whole = optical_depth(line.medium, line.origin.y, line.direction.y, line.length);
     for (uint i = 0; i < LAMP_PLACES && list.by_region != 0; ++i) {
-        const float before = (float(i) + random_next(random)) / LAMP_PLACES;        // this share of the fog lies before it
-        places[i] = line.origin + line.length * saturate(log(1 - before * hidden) / log(1 - hidden)) * line.direction;
+        // This share of the fog that one sees lies before the place. Towards the sky the line is endless, and nearly all of the fog is at its beginning.
+        const float before = (float(i) + random_next(random)) / LAMP_PLACES;
+        const float t = mistake == kPlacesByMetres ? before * line.length : distance_at(line.medium, line.origin.y, line.direction.y, line.length, -log(1 - before * min(line.opacity, 0.9999)), whole);
+        places[i] = line.origin + t * line.direction;
     }
     for (uint i = 0; i < candidates; ++i) {
         LampPoint p;

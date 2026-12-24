@@ -323,12 +323,12 @@ class LampPicture {
 public:
     static constexpr VkExtent2D kSize = {48, 28};
     static constexpr FogSettings kFog = {.density = 0.05f, .height = 10, .forward = 0.5f, .frames = 1, .passes = 0};
-    explicit LampPicture(World lit = lamp_world()) : world(std::move(lit)), view(view_of({.position = {0, 1.7f, 2}}, kSize))
+    explicit LampPicture(World lit = lamp_world(), float pitch = 0, int steps = 1000) : world(std::move(lit)), view(view_of({.position = {0, 1.7f, 2}, .pitch = pitch}, kSize))
     {
         for (uint32_t y = 1; y < kSize.height; y += 2) {        // the pixels that the fog looks at
             for (uint32_t x = 1; x < kSize.width; x += 2) {
                 const dvec3 ray = ray_of(view, x, y), d = glm::normalize(ray);
-                right.push_back(by_steps(kFog, dvec3(view.camera), d, seen(world, view, ray), lamps_in(world, kFog, d)).light);
+                right.push_back(by_steps(kFog, dvec3(view.camera), d, seen(world, view, ray), lamps_in(world, kFog, d), steps).light);
                 average += right.back().r / (kSize.width * kSize.height / 4);
             }
         }
@@ -410,6 +410,16 @@ void lamps_of_a_town()
     expect(from_close.one_frame < 0.25 * from_all.one_frame, text("one frame is off by %.0f %%, without regions by %.0f %%", 100 * from_close.one_frame, 100 * from_all.one_frame));
     s.mistake = 461;
     const auto unpaid = now.off(s, 100);
+    // The same where one looks between houses into the sky. The line goes on for kilometres, its fog does not.
+    town.distance = [](dvec3 p, dvec3 d) { return d.y < 0 ? -p.y / d.y : 1e9; };
+    town.regions = light_regions_build(list, {-4100, 0, -4100}, {4100, 40, 4100});      // as far as the other lamps
+    const LampPicture sky(town, 22, 20000);
+    s.mistake = 0;
+    const auto up = sky.off(s, 1000);
+    s.mistake = 462;
+    const auto far_off = sky.off(s, 100);
+    expect(std::abs(up.together) < 0.02, text("towards the sky the mean is off by %.2f %%", 100 * up.together));
+    expect(up.one_frame < 0.5 * far_off.one_frame, text("one frame by %.0f %%, with places evenly along the line (462) by %.0f %%", 100 * up.one_frame, 100 * far_off.one_frame));
     expect(std::abs(unpaid.together) > 0.2, text("lamps drawn more often because they are close are not paid for (461): off by %.0f %%", 100 * unpaid.together));
 }
 
