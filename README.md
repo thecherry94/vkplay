@@ -21,7 +21,8 @@ a laptop's RTX 2000 Ada. Every technique is explained in a book that grows with 
     scripts/dev.sh show
 
 Both open a night lane in the rain. `show court`, `show flight` and others are listed at the top of the scripts. Hold
-the right mouse button to look, W A S D to move, Esc closes.
+the right mouse button to look, W A S D to walk, Shift runs, Space jumps, F
+switches to flying, Esc closes.
 
 ## Find your way
 

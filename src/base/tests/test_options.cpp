@@ -187,6 +187,10 @@ static void path_is_parsed()
     CHECK(parse({"--flight", "a.txt", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
     CHECK(!parse({"--flight", "a.txt", "--selftest"}).error.empty());
+    CHECK(parse({"--walk", "a.txt", "--screenshot", "x.png"}).options.walk == "a.txt");
+    CHECK(!parse({"--walk", "a.txt", "--flight", "b.txt"}).error.empty());
+    CHECK(!parse({"--walk", "a.txt", "--path", "turn:1", "--screenshot", "x.png"}).error.empty());
+    CHECK(parse({"--on-foot", "--flight", "a.txt"}).options.on_foot && parse({"--on-foot", "--flight", "a.txt"}).error.empty());
     CHECK(!parse({"--path", "turn:0.5"}).error.empty());   // the person at the controls moves the camera
     CHECK(parse({"--path", "sideways:1", "--screenshot", "x.png"}).error.find("sideways:1") != std::string::npos);
 }

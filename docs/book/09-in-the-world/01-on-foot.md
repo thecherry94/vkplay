@@ -1,0 +1,176 @@
+# On foot
+
+## Why
+
+Until now one flew through our scenes like a ghost. That is how one looks at a model. One does not know how high a kerb is, how narrow the lane, or how far it is to the corner,
+because nothing ever stands in the way.
+
+This part of the book is about what is no picture. Its first chapter gives the camera feet: it stands on the ground, goes up kerbs and stairs, slides along walls, goes round
+people, and falls where there is nothing below.
+
+{{figure: figures/09-on-foot.png}}
+
+    vkplay --model assets/models/town/town.gltf --walk assets/models/town/on_foot.txt --frames 760
+        --size 1920x1080 --screenshot out/on-foot.png        (and the settings of scripts/show.sh town)
+
+## The idea
+
+**Ask the card.** To walk one has to know where the walls are. Games keep a second, simpler world for that: boxes and posts, made by hand or by a tool, in the memory of the
+processor. We have none. But we have [trees of boxes](../03-first-rays/01-acceleration-structures.md) around every triangle of the scene, on the graphics card, and hardware that finds what a ray meets there.
+They follow [whatever moves](../06-moving-worlds/01-things-that-move.md). So the program hands over a few hundred rays with each frame, and the card tells what they have hit.
+
+That costs no memory and nothing before the first picture. A cat that gets up is a cat that gets up for the feet as well. And it is right in a way that a second world never is: what one sees is what one feels.
+
+**The price is time.** While the card works on one frame, the program prepares the next. So an answer is two frames old when it can be read. In that time somebody who walks gets 5 centimetres further, somebody who runs 14.
+
+This would be hard if the answers were distances. *The wall is 40 centimetres away* is wrong two frames later. But *there is wall at this place* stays right, however far one has gone on. So every answer is turned into a place in the world.
+Only things that move really are somewhere else by then, by a few centimetres, and nobody notices that of a passer-by.
+
+Mouse and keys do not wait for any of this. The camera moves in the frame in which a key is read. Only what is *known* is two frames old, never what is *wanted*.
+
+**Rays like the fingers of a blind man.** Out to all sides, at five heights: these find walls. And down, from the height of the head, close to the body and further away: these find the ground, and everything one would bump into
+with a hip, such as a table.
+
+{{diagram: diagrams/walker-rays.svg}}
+
+**The feet stand on an average.** A kerb is eleven centimetres high and has no slope at all. Whoever puts a camera on the ground below it gets a jump of eleven centimetres. The usual cure is to let the camera follow slowly. Then it is late
+on every slope, and how late depends on the frame rate. We ask another question: not how high the ground is *here*, but how high it is *around here*, on average, within 30 centimetres. That turns a kerb into a ramp, and stairs into one long ramp. No time is involved, so
+it is the same ramp at 30 and at 240 frames a second.
+
+{{diagram: diagrams/kerb-ramp.svg}}
+
+## The details
+
+**What counts as ground?** The rays that fall are read from the feet to the outside, in each of 32 directions. A place that is at most 35 centimetres higher than the feet or the place before is ground. If it is higher, it is a wall. If it is lower by more
+than 40, it is a hole, and what lies beyond the hole may be ground again. So one steps over a gap of a hand's breadth without noticing it, and a flight of stairs is ground all the way up, although its upper end is far above one's head.
+
+Slope and height of the average come from the same sum: a plane of least squares through all these places, the close ones counting more. The slope says how much slower he gets uphill. In front of a kerb that is a hesitation of a few per cent, for a third of a second. It is hardly seen, and it helps to believe in the kerb.
+
+**Walls.** The body is a post, 30 centimetres around its middle. The camera's [near plane](../01-interactive-core/02-projection-reversed-z.md) lies 10 centimetres before the eye, but its corners are 15.5 away on a wide screen. So a wall never gets
+into the picture's corner, and half of the distance is left for what is not known exactly.
+
+Each hit is a point. If the next ray to the side has met the same flat surface, there is wall between the two points as well. After each small step the walker looks for the piece of wall that he is deepest in, and is moved out of it, square to the wall. Then he looks
+again, up to six times. Of his speed he keeps what does not go against the wall. That is all there is to sliding: whoever walks against a wall at an angle of 40 degrees goes along it with 64 % of his speed.
+
+The *deepest* first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
+
+**Edges.** A ray that falls onto a table knows how high the table is, but not where it begins. The edge is somewhere between this ray and the one before. So in the next frame one more ray goes out in that direction, a centimetre and a half below the height of the table top. It meets the edge itself.
+
+**People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
+somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
+
+**Falling** is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the *eyes* go on as fast as before, and a spring catches them, like knees:
+
+    x(t) = (x₀ + (v₀ + 10 x₀) t) · e^(−10 t)
+
+A spring with just enough friction not to swing has this solution. So it can be calculated for any length of a frame, and needs no small steps. After a jump the eyes dip by 10 centimetres.
+
+**Two kind lies** that nearly every game tells. A jump still counts within 0.12 seconds *after* one has walked over the edge (coyote time, after a coyote in cartoons who only falls when he looks down), and if one has pressed the key within 0.12 seconds *before* landing. People press when they see the edge, and
+that is a tenth of a second after it was there. Without the lies the key seems to fail now and then.
+
+**Starting and stopping.** Speed follows the keys with a time constant of 0.09 seconds: 90 % of it after a fifth of a second. Less feels like a machine, more like ice. Here, too, the solution is known, for the speed and for the way, so nothing depends on the frame rate.
+
+**What does a body feel?** Not everything that is there. One walks through falling leaves, through the cloth in the door of a bar, through washing. The material says so in the glTF file, with `"extras": {"soft": 1}`, as it says how much [water gets into it](../05-real-time/14-wet.md). Without a word, whatever has holes is soft. Those are leaves, mostly. Panes of
+[glass](../05-real-time/15-glass.md) are walls. Water is not: one wades.
+
+**Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there *kneels*. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
+
+**A last resort.** Whoever falls for more than four seconds has fallen out of the world, and is put back to where he stood before. And one key always switches to flying.
+
+**Nothing bobs.** The head of somebody who walks goes up and down by four centimetres, and games have copied that for thirty years. But we do not notice it of ourselves, since our eyes and our sense of balance take it out. On a screen it is just a picture that shakes, and some people feel sick. So ours does not.
+
+## In our code
+
+What he is, and what he asks:
+
+{{code: src/base/walker.h#body}}
+
+{{code: src/base/walker.h#questions}}
+
+What he makes of the answers:
+
+{{code: src/base/walker.cpp#learn}}
+
+The ramp:
+
+{{code: src/base/walker.cpp#ramp}}
+
+Walls push:
+
+{{code: src/base/walker.cpp#walls}}
+
+One step:
+
+{{code: src/base/walker.cpp#step}}
+
+The card answers:
+
+{{code: src/base/shaders/world_rays.slang#world-ray}}
+
+{{code: src/base/world_rays.cpp#ask-the-card}}
+
+And one frame, in this order:
+
+{{code: src/base/app.cpp#on-foot}}
+
+## Checking it
+
+**Shapes with known answers.** To the walker it is all the same who answers. In `walker` a few formulas do, for blocks: a floor, kerbs, stairs, a wall at nine angles, corners, passages, a table, a rail, a post, low ceilings, a gap, hills, ledges, somebody who comes along.
+Each is walked at 30, 60, 144 and 240 frames a second, with answers that are two frames old. How far apart do the four end?
+
+| | centimetres |
+|---|---|
+| 6.4 m over a floor | 0.0 |
+| over a kerb of 11 cm | 0.2 |
+| up 12 stairs | 0.7 |
+| along a wall, running, 32 m | 0.1 |
+| round the edge of a wall | 1.8 |
+| with a jump onto a table | 4.8 |
+
+**Walks that nobody planned.** `check_walk` sends five walkers through a scene, on the processor, always to somewhere else, by chance but with the same chance each time. They run, jump and kneel when they do not get on. After every fourth frame it asks with rays of its own: is anything closer to the eyes than the corners of the near plane? Was there anything
+between here and the last place? Is there ground above the feet? Is he still where he was three minutes ago?
+
+{{code: tools/check_walk.cpp#never}}
+
+TODO-HOURS
+
+**The card against the processor.** `world_rays_gpu_lane` asks the card 29 400 rays from places in the lane, some of them in the middle of things, and the processor the same. TODO-AGREE
+
+**The whole program** walks by a script: `--walk` takes the same file as `--flight`, but somebody presses the keys that take him there. The same script gives the same picture, bit for bit, also with people about.
+
+| N | Mistake | Noticed by |
+|---|---|---|
+| 580 | an answer is a distance from where he is *now* | `walker` |
+| 581 | his feet are on the highest point below them | `walker` |
+| 582 | whoever touches a wall stops | `walker` |
+| 583 | speed grows by the same share in every frame | `walker` |
+| 584 | people have the last word, not walls | `walker` |
+| 585 | no rays from above | `walker`, `walk_lane_break_585` |
+| 586 | the eyes stop with the feet | `walker` |
+| 587 | whoever falls out of the world goes on falling | `walker` |
+| 588 | panes are air | `world_rays_gpu_lane_break_588` |
+| 589 | leaves and cloth are walls | `world_rays_gpu_*_break_589`, `on_foot_gpu_bar_break_589` |
+
+**What it costs**: TODO-COST
+
+## What went wrong
+
+**The wall that somebody hid.** At first a ray gave one answer, the nearest thing. A test lets somebody walk into the walker, who has his back to a wall, and he was pushed right into it, for one centimetre after the other. When the two bodies overlap, every ray ends at the inside of the *other* body. The wall behind it is
+not seen any more, and what is not seen does not push. Hence the two answers.
+
+**Up through the awning.** After three hours of walks on the processor somebody stood on a crate, went up a last hand's breadth, and in four frames was on top of the awning above him. The ray that falls in the middle started at the height of his head, which was now *above* the cloth. It fell onto the awning, and that was the
+ground: 1.70 metres higher. All other rays were checked for such steps. This one was not, because it had seemed too simple to go wrong.
+
+**One jump and never again.** A walker had jumped onto the counter of a bar and from there into the gap behind it, which was narrower than he. Both walls pushed, the rule said *not where it gets worse*, and everywhere it got a little worse. Now a move is allowed if it does not get worse than it is *already*. Another sat under a shelf, where he
+had arrived in the middle of a jump, and could not leave because standing he was too tall. That one gave us the key for kneeling.
+
+**A rubber band.** Half way up the iron stairs of the lane somebody stood still, although nothing touched him. Every other frame he went two centimetres forward and was thrown back. A ray from above had found something at a distance of 30 centimetres, just as much as he needs. But it only knows that the thing begins somewhere *before* that place. Taken at its word it pushed him back to where he had
+been when he asked. Now such an answer may stop him, but it cannot move him.
+
+**The stairs that nobody can climb.** They were to be the best part of the film. At their foot stands a bin. It has stood there since the lane was built, and in a hundred films nobody had noticed. A camera that flies does not care.
+
+## Further reading
+
+- Maddy Thorson, [Celeste & Forgiveness](https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html), 2020: coyote time and its relatives, by somebody who makes games in which they matter
+- Kasper Fauerby, *Improved Collision Detection and Response*, 2003: the classic description of colliding and sliding, with a body among triangles
+- [Vulkan specification](https://docs.vulkan.org/spec/latest/chapters/synchronization.html), "Host Access": when the program may read what a shader has written

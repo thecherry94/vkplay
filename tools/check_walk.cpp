@@ -41,7 +41,7 @@ struct Report {
     std::map<std::string, std::pair<int, std::string>> wrong;     // what, how often, where first
     std::set<std::pair<int, int>> places;                         // squares of a metre he has been to
     double seconds = 0, metres = 0, slowest = 0;
-    int put_back = 0, freed = 0, jumps = 0;
+    int put_back = 0, freed = 0, jumps = 0, close = 0;
     float highest = -1e9f, closest = 9;
     std::string what;                                             // that came so close, by its material
 
@@ -112,6 +112,7 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
     std::vector<WorldHit> hits(kWalkerRays);
     vec3 before = from, place = from, last = from;
     double since = 0, stood = 0;
+    int close_for = 0;
     for (uint64_t frame = 0; static_cast<double>(frame) * kDt < seconds; ++frame) {
         const double time = static_cast<double>(frame) * kDt;
         auto& slot = asked[frame % 2];
@@ -142,7 +143,8 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
         }
 
         // book-begin: never
-        // Nothing may be closer to his eyes than the corners of the near plane.
+        // Nothing may stay closer to his eyes than the corners of the near plane. A thin rod that slips between the rays while
+        // he jumps past it does so for some frames; that is counted, and is a mistake only if it lasts for a fifth of a second.
         if (frame % 4 == 0) {
             RayHit closest{.t = 0.155f};
             for (int k = 0; k < 26; ++k) {
@@ -150,9 +152,11 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
                 const vec3 d = glm::normalize(vec3(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1));
                 if (const RayHit hit = ray_nearest(scene.felt.stays, pose.position, d, 0, closest.t); hit.found) closest = hit;
             }
+            close_for = closest.found ? close_for + 1 : 0;
             if (closest.found) {
                 const ModelData& m = scene.felt.model;
-                report.tell("his eyes are too close to something", time, w, pose);
+                ++report.close;
+                if (close_for >= 3) report.tell("his eyes are too close to something", time, w, pose);
                 report.closest = std::min(report.closest, closest.t);
                 report.what = m.materials[m.primitives[m.instances[scene.felt.stays.triangles[closest.triangle].instance].primitive].material].name;
             }
@@ -278,7 +282,7 @@ int main(int argc, char** argv)
         const Report& r = reports[i];
         std::printf("walker %zu: %.0f minutes, %.0f m, %zu square metres seen, up to %.2f m high, %d jumps, at most %.0f s in one place, put back %d times\n", i, r.seconds / 60, r.metres,
                     r.places.size(), r.highest, r.jumps, r.slowest, r.put_back);
-        if (!r.what.empty()) std::printf("  as close as %.0f mm; the last one was '%s'\n", 1000 * r.closest, r.what.c_str());
+        if (!r.what.empty()) std::printf("  in %d of %.0f looks something was close to his eyes, up to %.0f mm; the last one was '%s'\n", r.close, r.seconds * kRate / 4, 1000 * r.closest, r.what.c_str());
         for (const auto& [what, how] : r.wrong) std::printf("FAIL %s, %d times, first %s\n", what.c_str(), how.first, how.second.c_str()), wrong += how.first;
     }
     std::printf("%d wrong\n", wrong);

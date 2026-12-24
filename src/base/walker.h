@@ -34,7 +34,7 @@ constexpr float kJumpSpeed = 2.7f;         // upwards: 37 cm high
 // one more ray goes outwards next time, just below the height where that was, and finds its edge. One falls in
 // the middle, and 41 go up from the height of the chest, to see where there is room for a head.
 constexpr uint32_t kWalkerDirections = 32;
-constexpr std::array<float, 5> kWalkerHeights = {0.40f, 0.70f, 1.05f, 1.40f, 1.70f};
+constexpr std::array<float, 5> kWalkerHeights = {0.40f, 0.70f, 1.05f, 1.40f, 1.65f};
 constexpr std::array<float, 8> kWalkerRings = {0.06f, 0.12f, 0.18f, 0.24f, 0.30f, 0.38f, 0.50f, 0.68f};
 constexpr uint32_t kWalkerUp = 1 + 8 + 16 + 16;
 constexpr uint32_t kWalkerRays = kWalkerDirections * static_cast<uint32_t>(kWalkerHeights.size() + 1 + kWalkerRings.size()) + 1 + kWalkerUp;

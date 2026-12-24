@@ -33,7 +33,8 @@ keyboard.
 **The fly camera.** Hold the right mouse button and move the mouse to
 look; W A S D to move, E and Q up and down, Shift for 4×; the wheel
 changes speed. The maths is in [The camera](01-camera.md); this chapter adds the
-glue to the window system.
+glue to the window system. (Much later the same keys learn to
+[walk](../09-in-the-world/01-on-foot.md); F switches between the two.)
 
 ## The details
 

@@ -7,6 +7,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -452,6 +453,29 @@ void somebody()
     });
 }
 
+// What it takes of a frame: between two walls, running, where there is the most to do.
+void how_long()
+{
+    const World world = floor_and({{{-9, 0, -3}, {9, 4, -2}}, {{1, 0, -9}, {2, 4, 9}}, {{-2, 0.8f, -9}, {-1, 0.83f, 9}}});
+    Walk w = walk(world, at(0, 0, -45), 60, 3, [](double, const Walker&) { return forward(true); });
+    std::array<WorldRay, kWalkerRays> rays;
+    walker_rays(w.walker, rays);
+    std::vector<WorldHit> hits;
+    for (const WorldRay& ray : rays) hits.push_back(world.ask(ray, 0));
+    constexpr int kTimes = 2000;
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < kTimes; ++i) {
+        walker_learn(w.walker, rays, hits);
+        walker_step(w.walker, forward(true), w.pose, 1.0f / 60);
+        walker_rays(w.walker, rays);
+    }
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count() / kTimes;
+    std::printf("%.1f microseconds a frame at 60 a second, %u pieces of wall, %u of ground\n", us, w.walker.wall_count, w.walker.ground_count);
+#ifdef NDEBUG
+    CHECK(us < 50, "%.1f microseconds", us);
+#endif
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -464,6 +488,7 @@ int main(int argc, char** argv)
                                  {"ground", ground}, {"falling", falling}, {"beginning", beginning}, {"somebody", somebody}};
     if (argc > 2) g_trace_what = argv[2], g_trace_rate = argc > 3 ? std::atoi(argv[3]) : 60;
     for (const Scene& s : kScenes) s.run();
+    how_long();
     if (g_wrong) std::printf("%d wrong\n", g_wrong);
     if (g_wrong || argc > 1) return g_wrong ? 1 : 0;
     // Each deliberate mistake must be noticed by the scene that is there for it.
