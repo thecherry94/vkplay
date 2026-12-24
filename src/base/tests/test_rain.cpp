@@ -4,6 +4,7 @@
 // Every deliberate mistake must be noticed by the test it is listed with.
 #include "base/tests/air_world.h"
 #include "base/tests/rain_on_cpu.h"
+#include "base/wind.h"
 
 #include <algorithm>
 #include <bit>
@@ -34,9 +35,8 @@ RainMap yard(bool roof)
 struct Drop {
     double distance, hides;
 };
-std::vector<Drop> drops_along(const RainMap& map, double amount, double clock, dvec3 o, dvec3 way, double seen, double pixel)
+std::vector<Drop> drops_along(const RainMap& map, double amount, double clock, dvec3 o, dvec3 way, double seen, double pixel, dvec2 lean = {0.045, -0.02})
 {
-    const dvec2 lean = {0.045, -0.02};
     const dvec2 from = dvec2(o.x, o.z) - lean * o.y, along = dvec2(way.x, way.z) - lean * way.y;
     const int64_t mx = static_cast<int64_t>(std::floor(from.x / 0.3)), mz = static_cast<int64_t>(std::floor(from.y / 0.3));
     std::vector<Drop> found;
@@ -75,6 +75,7 @@ struct Shot {
     uint32_t mistake = 0, frames = 1, lamps = 8;
     uint32_t parts = kStreaks;
     std::vector<Drip> drips = {};
+    glm::vec2 leans = {0.045f, -0.02f}, right_leans = leans;   // what the shader is told, and what is right
 };
 CpuImage draw(const Shot& s, CpuRain& rain)
 {
@@ -85,7 +86,7 @@ CpuImage draw(const Shot& s, CpuRain& rain)
         picture = filled(kPicture, s.surface);
         RainData falls = rain.data(s.amount, s.clock, s.mistake);
         falls.parts = s.parts;
-        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, falls, drips_near(s.drips, s.pose.position, v.ahead));
+        rain.draw(g, picture, s.world.scene(), v, s.world.light, s.lamps, falls, drips_near(s.drips, s.pose.position, v.ahead), s.leans);
     }
     return picture;
 }
@@ -106,7 +107,7 @@ Off off(const Shot& s)
     for (uint32_t y = 0; y < kPicture.height; ++y) {
         for (uint32_t x = 0; x < kPicture.width; ++x) {
             const dvec3 ray = ray_of(v, x, y);
-            const double right = clear_through(drops_along(rain.map(), s.amount, s.clock, dvec3(v.camera), glm::normalize(ray), seen(s.world, v, ray), pixel)) * s.surface;
+            const double right = clear_through(drops_along(rain.map(), s.amount, s.clock, dvec3(v.camera), glm::normalize(ray), seen(s.world, v, ray), pixel, s.right_leans)) * s.surface;
             const double got = picture.pixels[size_t{y} * kPicture.width + x].r, wrong = std::abs(got - right);
             if (!(wrong <= o.worst)) o.worst = wrong;
             o.covered += (s.surface - right) / (kPicture.width * kPicture.height);
@@ -271,6 +272,11 @@ void falls()
     expect(stands > 20 * rms, text("stands still (201): %.4f", stands));
     expect(thick > 20 * rms, text("as bright however thin (202): %.4f", thick));
     expect(walls > 5 * rms, text("seen through walls (203): %.4f", walls));
+    // In a gust they slant (rain_leans in base/wind.h).
+    const glm::vec2 gust = rain_leans({0.6f, -1.8f}), against = rain_leans({0.6f, -1.8f}, 429);
+    const Off slanting = off({.world = dark(), .roof = true, .leans = gust, .right_leans = gust}), other_way = off({.world = dark(), .leans = against, .right_leans = gust});
+    expect(slanting.rms < 0.002, text("in a gust they slant, and are where they should be: %.5f off", slanting.rms));
+    expect(other_way.rms > 20 * rms, text("they lean against the wind (429): %.4f", other_way.rms));
 
     // What it costs: for each pixel only the rows close to its direction.
     for (const uint32_t height : {54u, 360u, 1080u}) {

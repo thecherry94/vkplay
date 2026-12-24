@@ -150,7 +150,7 @@ void gate()                 // where the long street begins: two posts, beams, i
     for (float a : {0.0f, 180.0f}) {
         const mat4 side = turn_y(a) * at(0, high - 0.27f, 0.13f);
         const int word[] = {12, 9, 4, 10, 6};
-        for (int i = 0; i < 5; ++i) put(parts, "glow gold", alley::neon(alley::glyph(word[i]), 0.62f, 0.017f), side * at(-1.6f + 0.8f * static_cast<float>(i), 0, 0));
+        for (int i = 0; i < 5; ++i) put(parts, "glow honey", alley::neon(alley::glyph(word[i]), 0.62f, 0.017f), side * at(-1.6f + 0.8f * static_cast<float>(i), 0, 0));
         put(parts, "glow coral", alley::neon({{{-2.2f, -0.39f}, {-2.2f, 0.39f}, {2.2f, 0.39f}, {2.2f, -0.39f}, {-2.2f, -0.39f}}}, 1, 0.012f), side * at(0, 0, -0.012f));
     }
     file().object("gate", parts, at(38, 0, -38.2f));
@@ -332,7 +332,7 @@ void tower()                            // a round sign on each side, and a lamp
         const mat4 face = turn_y(a) * at(0, 27.1f, 3.26f);
         put(parts, "sign back dark", moved(alley::disc(2.35f, 40), turn(90, {1, 0, 0})), face);
         put(parts, "glow ice", alley::neon({circle}, 1, 0.035f), face * at(0, 0, 0.10f));
-        put(parts, "glow gold", alley::neon(alley::umbrella_picture(), 2.5f, 0.040f), face * at(0, 0.05f, 0.11f));
+        put(parts, "glow honey", alley::neon(alley::umbrella_picture(), 2.5f, 0.040f), face * at(0, 0.05f, 0.11f));
     }
     for (int row = 1; row < 7; ++row) {
         for (int i = 0; i < 3; ++i) {

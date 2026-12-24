@@ -100,7 +100,7 @@ set_tests_properties(day_gpu_air_break_405_content PROPERTIES PASS_REGULAR_EXPRE
 # moment and holds it. In the reference too, whose branch of the frame has to make the maps itself. Looking at the sky
 # only, so that no noise is in the picture. 408: the wind is forgotten when a map is read. Edges of clouds are sharp, and
 # where the wind has carried them they are off by a texel: that makes 4.9, the mistake 19.
-set(day_clouds ${day_model} --camera 0,50,0,40,25 --validate --size 640x360 --set clouds=0.5 --set wind=30 --set time_of_day=15 --set north=90)
+set(day_clouds ${day_model} --camera 0,50,0,40,25 --validate --size 640x360 --set clouds=0.5 --set cloud_wind=30 --set time_of_day=15 --set north=90)
 foreach(renderer 0 1)
     set(day_clouds_held --frames 3 --set time=5)
     set(day_clouds_drifted --frames 301)

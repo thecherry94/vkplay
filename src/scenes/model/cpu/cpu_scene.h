@@ -149,7 +149,8 @@ inline void move(Scene& scene, double time, bool cut, uint32_t mistake = 0)
     place(scene);
 }
 
-inline bool load(const char* file, Scene& scene, float animation = -1.0f)
+// flames: lamps that no ray can hit (LightListData::unseen).
+inline bool load(const char* file, Scene& scene, float animation = -1.0f, const std::vector<LightTriangle>& flames = {})
 {
     // What the GPU gets: compressed, and with mip levels that keep more than the mean.
     if (!model_load(file, scene.data, {.bake = true, .cache = VKPLAY_TEXTURE_CACHE}, animation >= 0.0f ? static_cast<uint32_t>(animation) : kAllAnimations)) return false;
@@ -186,7 +187,7 @@ inline bool load(const char* file, Scene& scene, float animation = -1.0f)
     if (!problem.empty()) std::printf("%s\n", problem.c_str());
     if (!problem.empty() || !compact_triangles(data, scene.compact) || scene.compact.triangles.empty()) return false;
     scene.moving = moving_scene(scene.data, {scene.instances.end() - data.moving_instances, scene.instances.end()}, model_draws(data));
-    scene.lights = light_list_build(data);
+    scene.lights = light_list_build(data, flames);
     if (const std::string wrong = light_list_problem(data, scene.lights); !wrong.empty()) {
         std::printf("the list of lights is wrong: %s\n", wrong.c_str());
         return false;

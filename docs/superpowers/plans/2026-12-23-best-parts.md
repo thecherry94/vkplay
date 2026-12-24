@@ -120,6 +120,7 @@ Each is one number or one line behind a switch, with a measurement. Sources: the
 | f, **done** | `compare` also looks at how all regions differ, not only the worst (Jung 2020) | an error that is small everywhere passes today | finds a deliberate error of 0.5 % that passes now; the reference against itself does not fail |
 
 ## 2. One store of light in the air
+**Looked at again on 2026-12-24** in trial films: smoke, dust and fog in puddles were not noticed or looked worse, so nothing is built for them; fire and sparks are there without a store (6.5). What follows is the older plan.
 Air, 1 (b) to (e): cells fixed to the world that know how much light there is and where it comes from. **Fog in mirrors** comes first, then the rain reads it, then
 **particles** (air, 4): smoke, sparks, dust, in a ray structure of their own, so that the path shader does not carry them. Gates: 0.3 ms for the store, 0.05 ms for
 an empty particle system. After it solid glass (behind the mirrors' guides) and moving puddles (air, 6: Remix, MIT) are small steps.

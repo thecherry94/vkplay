@@ -613,6 +613,7 @@ void materials()
     lamp("glow violet", vec3(4.2f, 1.6f, 11.0f));
     lamp("glow green", vec3(1.0f, 8.5f, 1.9f));
     lamp("glow white", vec3(8.0f, 7.6f, 6.6f));
+    lamp("glow honey", vec3(8.0f, 4.2f, 1.05f));        // the lane's "glow gold", which flickers with the loose contact of the bar's sign: see particles.txt
     lamp("room warm", vec3(9.0f, 5.6f, 2.8f));
     lamp("room cold", vec3(5.6f, 7.4f, 7.4f));
     lamp("shop white", vec3(6.4f, 6.9f, 6.6f));

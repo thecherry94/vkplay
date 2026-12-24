@@ -208,7 +208,7 @@ int on_roof(OnRoof what, int variant)
                 put(parts, "rust", rod({x, 0.05f, -0.55f}, {x, 2.2f, 0.22f}, 0.026f, 6));
             }
             for (float y : {0.75f, 1.5f, 2.5f}) put(parts, "rust", cuboid({4.1f, 0.06f, 0.06f}), at(0, y, 0.30f));
-            static constexpr const char* glows[] = {"glow coral", "glow teal", "glow gold", "glow pink", "glow ice"};
+            static constexpr const char* glows[] = {"glow coral", "glow teal", "glow honey", "glow pink", "glow ice"};
             put(parts, "sign back dark", cuboid({4.2f, 1.7f, 0.05f}), at(0, 1.70f, 0.36f));
             for (int i = 0; i < 4; ++i) put(parts, glows[variant % 5], alley::neon(i == 0 ? (variant % 2 ? alley::bowl_picture() : alley::umbrella_picture()) : alley::glyph(variant * 4 + i * 5), 1.0f, 0.024f), at(-1.52f + 1.02f * static_cast<float>(i), 1.72f, 0.46f));
             put(parts, glows[(variant + 2) % 5], alley::neon({{{-2.0f, -0.76f}, {-2.0f, 0.76f}, {2.0f, 0.76f}, {2.0f, -0.76f}, {-2.0f, -0.76f}}}, 1, 0.014f), at(0, 1.70f, 0.43f));

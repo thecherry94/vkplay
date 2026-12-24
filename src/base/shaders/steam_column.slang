@@ -37,7 +37,7 @@ float4 corners(uint2 x, uint y, uint2 z)
     h = (h ^ (h >> 13)) * 0x297a2d39u;
     return float4(h >> 8) * (1.0 / 16777216.0);
 }
-float smooth_noise(float3 p)
+public float smooth_noise(float3 p)
 {
     const float3 low = floor(p), part = p - low, w = part * part * (3 - 2 * part);
     const int3 c = int3(low);

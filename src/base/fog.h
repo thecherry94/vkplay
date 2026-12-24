@@ -30,12 +30,16 @@ struct FogSettings {
     uint32_t frames = 32;       // in the mean; 1: no memory
     uint32_t passes = 3;        // of the blur, each twice as wide as the one before
     bool small_groups = false;  // rays from groups of 32 threads (kSmallGroups in fast_paths.h); the same fog
+    // A lamp that has just been switched: xyz where it is, w: up to how many metres from it the fog
+    // forgets the light of earlier frames, the more the closer. 0: none.
+    glm::vec4 switched = {};
     uint32_t mistake = 0;       // a deliberate one, see fog.slang
 };
 constexpr uint32_t kMaxFogFrames = 64, kMaxFogPasses = 4;
 // Mistakes made on this side: what was seen before a cut stays; light that has
 // changed is remembered (steam does the same).
 constexpr uint32_t kBreakFogIgnoresCut = 135, kBreakOldLight = 171;
+constexpr uint32_t kBreakFogNotTold = 431;          // nobody says that a lamp was switched
 // Each colour of the sun is judged by itself, however little it adds to the light of the sky.
 constexpr uint32_t kBreakColoursAlone = 405;
 constexpr uint32_t kBreakFogRowsMissing = 340;      // small groups, but no more of them than of the large ones
@@ -68,6 +72,7 @@ struct FogFrame {
     glm::vec4 moved = {};               // xyz: camera position now minus before
     PathLight light;
     glm::vec4 medium = {};              // density at height 0, 1 / height, forward
+    glm::vec4 switched = {};            // as in FogSettings
     glm::uvec4 options = {};            // number of the frame, 1 = there is a past, most frames in the mean, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress unused = 0;         // puts the four-component members of `environment` at multiples of 16 bytes

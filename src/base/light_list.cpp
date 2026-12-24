@@ -140,10 +140,10 @@ bool light_glows(const MaterialData& m)
 }
 
 // book-begin: build
-LightListData light_list_build(const ModelData& data)
+LightListData light_list_build(const ModelData& data, std::span<const LightTriangle> unseen)
 {
     LightListData list;
-    uint64_t count = 0;
+    uint64_t count = unseen.size();
     for (const Instance& instance : data.instances) {
         const Primitive& p = data.primitives[instance.primitive];
         if (light_glows(data.materials[p.material])) count += p.index_count / 3;
@@ -164,6 +164,14 @@ LightListData light_list_build(const ModelData& data)
     std::vector<double> power;
     double sum = 0;
     list.lights.reserve(static_cast<size_t>(count));
+    for (LightTriangle light : unseen) {
+        light.flags = kLightUnseen;
+        light.instance = kNoLight;
+        light.triangle = list.unseen++;
+        power.push_back(0.5 * glm::length(glm::cross(glm::dvec3(light.edge1), glm::dvec3(light.edge2))) * glm::dot(glm::dvec3(light.light), kLuminance));
+        sum += power.back();
+        list.lights.push_back(light);
+    }
     for (uint32_t number = 0; number < data.instances.size(); ++number) {
         const Instance& instance = data.instances[number];
         const Primitive& p = data.primitives[instance.primitive];
@@ -185,7 +193,7 @@ LightListData light_list_build(const ModelData& data)
             }
             shine.push_back(glm::dvec3(m.emissive) * (m.tex_emissive >= 0 ? mean_over(pictures[texture], uv) : glm::dvec3(1)));
         }
-        const uint32_t flags = (m.tex_emissive >= 0 || m.alpha_mask ? kLightVaries : 0) | (m.double_sided ? 0 : kLightOneSided) |
+        const uint32_t flags = (m.tex_emissive >= 0 || m.alpha_mask || m.flickers ? kLightVaries : 0) | (m.double_sided ? 0 : kLightOneSided) |
                                (glm::determinant(glm::mat3(instance.world)) < 0.0f ? kLightMirrored : 0);
         for (uint32_t i = 0; i < p.index_count / 3; ++i) {
             glm::vec3 at[3];
@@ -229,14 +237,15 @@ std::string light_list_problem(const ModelData& data, const LightListData& list)
     if (count == 0) return list.table.empty() && list.first.empty() ? "" : "tables without lights";
     if (count > kMaxLights || list.table.size() != count) return std::format("{} slots for {} lights", list.table.size(), count);
     if (list.first.size() != data.instances.size()) return std::format("{} instances instead of {}", list.first.size(), data.instances.size());
-    size_t next = 0;
+    size_t next = list.unseen;
+    if (next > count) return "more flames than lights";
     for (size_t n = 0; n < list.first.size(); ++n) {
         if (list.first[n] == kNoLight) continue;
         const uint32_t triangles = data.primitives[data.instances[n].primitive].index_count / 3;
         if (list.first[n] != next || triangles > count - next) return std::format("instance {} has no place in the list", n);
         for (uint32_t i = 0; i < triangles; ++i, ++next) {
             const LightTriangle& l = list.lights[next];
-            if (l.instance != n || l.triangle != i) return std::format("light {} is not triangle {} of instance {}", next, i, n);
+            if (l.instance != n || l.triangle != i || (l.flags & kLightUnseen) != 0) return std::format("light {} is not triangle {} of instance {}", next, i, n);
         }
     }
     if (next != count) return std::format("{} lights belong to nothing", count - next);
@@ -504,9 +513,9 @@ std::string light_regions_problem(const LightListData& list, const LightRegionsD
     return "";
 }
 
-LightListMade light_list_make(const ModelData& data)
+LightListMade light_list_make(const ModelData& data, std::span<const LightTriangle> unseen)
 {
-    LightListMade made = {.list = light_list_build(data), .regions = {}};
+    LightListMade made = {.list = light_list_build(data, unseen), .regions = {}};
     if (const std::string problem = light_list_problem(data, made.list); !problem.empty()) {
         // Right pictures all the same, only noisier.
         log_error("the list of lights is wrong and not used: {}", problem);

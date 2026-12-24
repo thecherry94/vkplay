@@ -74,7 +74,7 @@ Painting the sky takes 0.04 ms of it, in every ninth frame 0.08. The maps are ma
 | What is left of the sun | {{code: src/base/day_sky.cpp#cover}} |
 | The fit | `tools/sky/cloud_light.py` |
 
-Settings: `clouds` (share of the sky they cover), `wind` (m/s), `wind_from` (compass), `cloud_height` (km). They need `time_of_day`.
+Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_wind_from` (compass), `cloud_height` (km). They need `time_of_day`.
 
 ## Checking it
 

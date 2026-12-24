@@ -1,13 +1,15 @@
 // Checks the quarter around the mender's lane (tools/town) without a GPU:
 //   check_town <town.gltf> [--catch what]
 //   check_town <town.gltf> --ray x,y,z x,y,z      lists what lies between two points, to find out how a ray got somewhere
-//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, heavy
+//   what: texture, lamp, inside_out, coplanar, leak, blocked, twins, flicker, heavy
 // It reads poses.txt, flight.txt and walk.txt beside the file. As the checks of the other scenes: it loads without a warning, nothing
 // is inside out, no two surfaces lie in the same place, the cameras have room. Besides: whoever walks the main streets
 // finds no wall in the way, and does not come past the same sign twice in one view; and the whole stays within what we want to load,
 // store and light.
 // --catch damages the loaded scene first and succeeds only if that is noticed.
 #include "scene_checks.h"
+
+#include "base/particles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -212,6 +214,29 @@ void check_twins(const ModelData& m)
 }
 // book-end: twins
 
+// particles.txt says which material flickers with the loose contact of the noodle bar's sign, by its name. In the lane one sign has that
+// material. In a town another may have it as well, and would fail in the same moment, streets away.
+constexpr float kOneSign = 1.2f;            // metres from the contact to the farthest thing that belongs to it
+
+void check_flicker(const ModelData& m, const std::filesystem::path& file)
+{
+    const ParticleLines lines = particles_of_model(file);
+    if (lines.glows.empty()) problem("nothing flickers: there is no particles.txt beside the model, or none that says so");
+    for (const GlowLine& glow : lines.glows) {
+        size_t here = 0, elsewhere = 0;
+        for (const Instance& instance : m.instances) {
+            const Primitive& p = m.primitives[instance.primitive];
+            if (m.materials[p.material].name != glow.material) continue;
+            const Bounds b = bounds_of(p, instance.world);
+            const bool beside = std::ranges::any_of(lines.sparks, [&](const SparkLine& s) { return s.kind == glow.follows && glm::distance(s.from, (b.low + b.high) / 2.0f) < kOneSign; });
+            ++(beside ? here : elsewhere);
+            if (!beside) problem("'{}' flickers at ({:.1f}, {:.1f}, {:.1f}) as well, far from every loose contact", glow.material, (b.low.x + b.high.x) / 2, (b.low.y + b.high.y) / 2, (b.low.z + b.high.z) / 2);
+        }
+        if (here == 0) problem("no '{}' where the contact is", glow.material);
+        log_info("'{}' flickers in {} place(s)", glow.material, here + elsewhere);
+    }
+}
+
 // ---- Damage for --catch ----------------------------------------------------------------------
 
 bool damage(ModelData& m, const std::string& what)
@@ -253,6 +278,10 @@ bool damage(ModelData& m, const std::string& what)
         NodeData again = *one;
         again.world[3].x += 8;
         m.nodes.push_back(again);
+    } else if (what == "flicker") {         // the red of the gate gets the name of the bar's gold
+        const auto red = std::ranges::find_if(m.materials, [](const MaterialData& one) { return one.name == "glow coral"; });
+        if (red == m.materials.end()) return false;
+        red->name = "glow gold";
     } else if (what == "heavy") {           // everything is there three times
         const std::vector<Instance> once = m.instances;
         for (int i = 0; i < 2; ++i) m.instances.insert(m.instances.end(), once.begin(), once.end());
@@ -269,7 +298,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     const bool follow = argc == 5 && std::string(argv[2]) == "--ray";
     if (argc != 2 && catch_what.empty() && !follow) {
-        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|heavy]");
+        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy]");
         return 2;
     }
     const std::filesystem::path file = argv[1], folder = file.parent_path();
@@ -297,6 +326,7 @@ int main(int argc, char** argv)
     if (asks({"heavy"})) check_cost(model, folder);
     if (asks({"texture", "lamp"})) check_materials(model, 32.0f);
     if (asks({"twins"})) check_twins(model);
+    if (asks({"flicker"})) check_flicker(model, argv[1]);
     if (asks({"inside_out", "leak", "blocked"})) {
         const ModelData streets = streets_of(model);
         const RayScene scene = ray_scene_build(streets);

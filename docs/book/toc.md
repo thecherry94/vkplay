@@ -92,6 +92,7 @@
 2. [The past of moving things](06-moving-worlds/02-the-past-of-moving-things.md)
 3. [Skins](06-moving-worlds/03-skins.md)
 4. [Somebody walks](06-moving-worlds/04-somebody-walks.md)
+5. [Fire and sparks](06-moving-worlds/05-fire-and-sparks.md)
 
 ## Part 7 — Large worlds
 

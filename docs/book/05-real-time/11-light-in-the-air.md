@@ -101,6 +101,10 @@ frame to frame. We take the point in the middle of the light, with as much of
 it coming from before as from behind, and look where it was in the previous
 picture. From there the mean of up to 32 frames is taken over.
 
+When a [sign with a loose contact](../06-moving-worlds/05-fire-and-sparks.md) fails, its haze must go with it. So the fog can be told where
+a lamp was just switched. A line of sight that passes it within 60 centimetres forgets the past, one that passes at three metres keeps it, and
+in between it keeps a part.
+
 **Who may help whom?** The usual question is whether two pixels are equally far
 away. Here it is better to ask whether they look through equally much fog. Two
 walls at 200 and 300 metres in thick fog are both invisible, and their pixels
@@ -282,6 +286,7 @@ All 24 tests of the fog pass on the RTX 2000 Ada.
 | 135 | a cut is not noticed | the old place shines through |
 | 136 | places chosen by angle are weighted as if chosen by opacity | 2.4 times the light of the lamps |
 | 171 | light that has changed is remembered | 94 % of the old light in the first frame, instead of none |
+| 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next frame, within a metre of it, instead of 24 % |
 | 174 | the fog begins anew when the bloom comes or goes | `change_fog_beside_bloom_174` |
 
 ## What went wrong

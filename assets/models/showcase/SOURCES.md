@@ -2,7 +2,9 @@
 
 An original scene. The geometry, its design and the file `showcase.gltf` are
 written by `tools/make_showcase.cpp`; nothing was modelled after an existing
-place, game or film. Camera poses: `poses.txt`.
+place, game or film. Camera poses: `poses.txt`; the fire below
+the vat: `particles.txt`. `showcase_leaves.gltf` is the same scene with leaves that fall from the vine; it shares
+all but their keys (`showcase_leaves.bin`) with the first.
 
 Make it again (the photographs are only needed for the textures):
 

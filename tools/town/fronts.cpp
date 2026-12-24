@@ -517,7 +517,7 @@ Front front(Shop shop, int variant)
     // In other colours: what is stored already, with other names for its paints.
     static constexpr const char* paints[][2][3] = {{{"enamel green", "enamel blue", "enamel red"}, {"warm wall", "tiles cream", "render cream"}},                 // noodles
                                                    {{"warm wall", "render cream", "paint green"}, {"room warm", "room cold", "room warm"}},                       // grocer
-                                                   {{"glow pink", "glow ice", "glow gold"}, {"plastic blue", "cloth plum", "plastic red"}},                       // arcade
+                                                   {{"glow pink", "glow ice", "glow honey"}, {"plastic blue", "cloth plum", "plastic red"}},                       // arcade
                                                    {{"plastic orange", "plastic teal", "plastic red"}, {"steel", "enamel white", "enamel blue"}}};                // chemist
     const int row = paint_row(shop), colour = variant / k.variants % 3;
     int painted = mesh;

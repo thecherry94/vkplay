@@ -427,12 +427,65 @@ void check_regions()
 
 }   // namespace
 
+// Lamps that are no part of the model (flames): first in the list, marked, chosen by their light, and nobody's instance.
+void check_unseen()
+{
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    const LightListData plain = light_list_build(data);
+    const LightTriangle flame = {.corner = {0, 5, 0}, .edge1 = {1, 0, 0}, .edge2 = {0, 1, 0}, .light = glm::vec3(4)};
+    const LightTriangle flames[] = {flame, flame};
+    const LightListData list = light_list_build(data, flames);
+    CHECK(plain.unseen == 0 && list.unseen == 2 && list.lights.size() == plain.lights.size() + 2);
+    double sum = 0;
+    for (size_t i = 0; i < list.lights.size(); ++i) {
+        const LightTriangle& l = list.lights[i];
+        CHECK(((l.flags & kLightUnseen) != 0) == (i < 2) && (l.instance == kNoLight) == (i < 2));
+        sum += chance(l);
+    }
+    CHECK(std::abs(sum - 1) < 1e-5);
+    // Rays that hit the model's lamps still find them in the list.
+    CHECK(plain.first[0] == 0 && list.first[0] == 2);
+    // A flame of half a square metre that is four times as bright: as likely as two of the square's halves.
+    CHECK(std::abs(chance(list.lights[0]) / chance(list.lights[2]) - 4 * area(flame) / area(list.lights[2])) < 1e-4);
+    CHECK(light_list_build(ModelData{}, flames).lights.size() == 2);         // a scene with no other lamp
+}
+
+// A fire in a town: flames come first in the list, and more groups are cut from it than in one street. Beside the fire it must be
+// found, as often as the shader is told, and so must a lamp of the model there.
+void check_fire_in_a_town()
+{
+    ModelData data;
+    add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
+    data.instances.clear();
+    for (uint32_t i = 0; i < 20'000; ++i) data.instances.push_back({0, glm::translate(glm::mat4(1.0f), glm::vec3(i % 100 * 2.0f, i / 10'000 * 4.0f, i / 100 % 100 * 2.0f)) * scaled(0.1f, 0.1f, 1)});
+    const glm::vec3 fire(101, 1, 51);
+    const LightTriangle flame = {.corner = fire, .edge1 = {0.3f, 0, 0}, .edge2 = {0, 0.3f, 0}, .light = glm::vec3(20)};
+    const LightTriangle flames[] = {flame, flame};
+    const LightListData list = light_list_build(data, flames);
+    const LightRegionsData r = light_regions_build(list, data);
+    CHECK(list.unseen == 2 && list.lights.size() == 40'002 && light_list_problem(data, list).empty() && light_regions_problem(list, r).empty());
+    CHECK(r.groups.size() > kLeastLightGroups && light_regions_use(r.groups.size()) == 2);
+    const glm::uvec3 cell(glm::clamp((fire - r.corner) * r.per_metre, glm::vec3(0), glm::vec3(r.size) - 1.0f));
+    const size_t slots = ((size_t{cell.z} * r.size.y + cell.y) * r.size.x + cell.x) * r.groups.size();
+    const uint32_t beside = list.first[25 * 100 + 50], far_away = list.first[99 * 100];         // the squares at (100, 0, 50) and (0, 0, 198)
+    for (const uint32_t light : {0u, 1u, beside, far_away}) {
+        const double told = chance(list.lights[light]) * r.slots[slots + r.group_of[light]].factor, drawn = chance_at(list, r, fire, light);
+        std::printf("beside a fire in a town, lamp %u: drawn with chance %.3g, the shader is told %.3g, everywhere %.3g\n", light, drawn, told, chance(list.lights[light]));
+        CHECK(std::abs(told / drawn - 1) < 1e-3);
+    }
+    CHECK(chance_at(list, r, fire, 0) > 20 * chance(list.lights[0]));
+    CHECK(chance_at(list, r, fire, beside) > 3 * chance_at(list, r, fire, far_away));
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) return 2;
     check_sizes();
     check_textures();
     check_nothing();
+    check_unseen();
+    check_fire_in_a_town();
     check_many();
     check_damage();
     check_moving(argv[1]);

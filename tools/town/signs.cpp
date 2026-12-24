@@ -98,7 +98,7 @@ int hung_sign(int number, int variant)
 int neon_sign(int number)
 {
     return once(std::format("neon sign {}", number), [&](Parts& parts) {
-        static constexpr const char* glows[] = {"glow coral", "glow ice", "glow pink", "glow amber", "glow green", "glow violet", "glow gold", "glow teal", "glow white"};
+        static constexpr const char* glows[] = {"glow coral", "glow ice", "glow pink", "glow amber", "glow green", "glow violet", "glow honey", "glow teal", "glow white"};
         const char *first = glows[number % 9], *second = glows[(number * 4 + 2) % 9];
         const int kind = number % 4;
         if (kind == 0) {            // three letters, one below the other, in a frame
