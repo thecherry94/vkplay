@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace {
 
@@ -178,10 +179,11 @@ RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, u
 }
 
 // book-begin: draw-rain
-void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips)
+void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips)
 {
-    if (!(rain.amount > 0.0f) || !pass.cells.buffer) return;
+    if (!(rain.amount > 0.0f) || rain.parts == 0 || !pass.cells.buffer) return;
+    pass.traced = true;
     uint32_t turns = 0;
     RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns);
     data.stored = buffer_address(gpu, pass.cells);
@@ -198,8 +200,7 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
     }
     buffer_write(gpu, pass.frames[slot], &data, sizeof(data));
 
-    compute_barrier(cmd);                   // the previous frame's cells, and the picture
-    if (data.options.x == 0) {
+    if (data.options.x == 0) {              // the first frame, or other light
         memory_barrier(cmd, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
         vkCmdFillBuffer(cmd, pass.cells.buffer, 0, VK_WHOLE_SIZE, 0);
@@ -219,19 +220,24 @@ void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gpu
         .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, pass.layout, 1, gbuffer, picture, {&world, 1});
+    gbuffer_push(cmd, pass.layout, 1, gbuffer, hdr, {&world, 1});
     pass_frame_push(cmd, pass.layout, kFrame, pass.frames[slot], sizeof(RainFrame));
-
-    uint32_t timer = gpu_timer_begin(timers, cmd, "rain light");
+    // The light, and which drops one may meet where: neither needs the other.
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "rain light");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.shine);
     vkCmdDispatch(cmd, (turns + 63) / 64, 1, 1);
-    compute_barrier(cmd);
-    gpu_timer_end(timers, cmd, timer);
-
-    timer = gpu_timer_begin(timers, cmd, "rain");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.look);
     vkCmdDispatch(cmd, kRainDirections / 64, 1, 1);
-    compute_barrier(cmd);
+    gpu_timer_end(timers, cmd, timer);
+}
+
+void rain_draw(RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture)
+{
+    if (!std::exchange(pass.traced, false)) return;
+    gbuffer_push(cmd, pass.layout, 1, gbuffer, picture);
+    pass_frame_push(cmd, pass.layout, kFrame, pass.frames[slot], sizeof(RainFrame));
+    compute_barrier(cmd);                   // the picture
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "rain");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.fall);
     vkCmdDispatch(cmd, (picture.extent.width + 7) / 8, (picture.extent.height + 7) / 8, 1);
     compute_barrier(cmd);

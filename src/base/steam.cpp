@@ -9,6 +9,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace {
 
@@ -153,16 +154,17 @@ void steam_destroy(Gpu& gpu, Steam& steam)
 }
 
 // book-begin: draw-steam
-void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-                const GpuImage& hdr, const GpuImage* fog_light, const ViewRays& view, const PathLight& light, uint32_t frame, double clock,
-                const std::vector<Plume>& plumes, const SteamSettings& settings, const FogSettings& fog)
+void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+                 const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, double clock,
+                 const std::vector<Plume>& plumes, const SteamSettings& settings, const FogSettings& air)
 {
     if (plumes.empty() || !(settings.amount > 0.0f) || !steam.cells.buffer) return;
-    FogSettings air = fog;
-    if (!fog_light) air.density = 0.0f;         // a picture without fog, whatever the settings say
     SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.past : nullptr, clock);
     data.cells = buffer_address(gpu, steam.cells);
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
+    steam.traced = data.options.z;
+    steam.fresh = false;
+    steam.past = {glm::vec3(view.camera), air_lit(fog_settings_checked(air), light, scene)};
 
     const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
         .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
@@ -178,27 +180,28 @@ void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuT
     };
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world, 1});
+    pass_frame_push(cmd, steam.layout, kFrame, steam.frames[slot], sizeof(SteamFrame));
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "steam light");
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.shine);
+    vkCmdDispatch(cmd, steam.traced * kSteamCells * kSteamShares / 64, 1, 1);
+    gpu_timer_end(timers, cmd, timer);
+}
+
+void steam_draw(Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage* fog_light)
+{
+    const uint32_t plumes = std::exchange(steam.traced, 0);
+    if (plumes == 0) return;
+    gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr);
     // Something must be bound even if there is no fog and nobody reads it.
     pass_images_push(cmd, steam.layout, std::initializer_list<PassImage>{{kFogLight, fog_light ? fog_light : &hdr}});
     pass_frame_push(cmd, steam.layout, kFrame, steam.frames[slot], sizeof(SteamFrame));
-
-    // The previous frame has written the cells, and somebody the picture.
-    compute_barrier(cmd);
-    uint32_t timer = gpu_timer_begin(timers, cmd, "steam light");
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.shine);
-    vkCmdDispatch(cmd, data.options.z * kSteamCells * kSteamShares / 64, 1, 1);
-    compute_barrier(cmd);
+    const uint32_t timer = gpu_timer_begin(timers, cmd, "steam");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.remember);
-    vkCmdDispatch(cmd, data.options.z * kSteamCells / 64, 1, 1);
+    vkCmdDispatch(cmd, plumes * kSteamCells / 64, 1, 1);
     compute_barrier(cmd);
-    gpu_timer_end(timers, cmd, timer);
-
-    timer = gpu_timer_begin(timers, cmd, "steam");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.mix);
     vkCmdDispatch(cmd, (hdr.extent.width + 7) / 8, (hdr.extent.height + 7) / 8, 1);
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
-    steam.fresh = false;
-    steam.past = {glm::vec3(view.camera), air_lit(fog_settings_checked(fog), light, scene)};
 }
 // book-end: draw-steam

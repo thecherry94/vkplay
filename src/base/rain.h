@@ -92,6 +92,7 @@ struct RainPass {
     RainMap map;                            // without its squares, which the GPU has
     RainGrid grid;
     RainPast past;
+    bool traced = false;                    // rain_trace has found something for rain_draw
     VkDescriptorSetLayout rings_set_layout = VK_NULL_HANDLE;
     VkPipelineLayout rings_layout = VK_NULL_HANDLE;
     VkPipeline rings_tiles = VK_NULL_HANDLE, rings_look = VK_NULL_HANDLE, rings_put = VK_NULL_HANDLE;
@@ -105,10 +106,12 @@ void rain_destroy(Gpu& gpu, RainPass& rain);
 // For whoever else wants to know where it rains.
 RainData rain_data(Gpu& gpu, const RainPass& rain, float amount, double clock, uint32_t mistake, float wet = 0);
 
-// Into `picture`, of the output's size, in GENERAL and written by compute
-// shaders, before and after. output: the view at that size, without jitter.
-void rain_draw(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-               const GpuImage& picture, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {});
+// In two parts, as the fog. rain_trace finds the light in the air, and which drops are where, beside
+// others (see fog_trace). output: the view at the size of the finished picture, without jitter.
+void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+                const GpuImage& hdr, const ViewRays& output, const PathLight& light, uint32_t lamps, const RainData& rain, const DripsNear& drips = {});
+// Into `picture`, of that size, in GENERAL and written by compute shaders, before and after.
+void rain_draw(RainPass& pass, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& picture);
 
 // How far from a mirror the thing is that a pixel sees in it, at render size.
 struct MirrorDistance {

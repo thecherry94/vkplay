@@ -92,6 +92,7 @@ struct Fog {
     uint32_t newest = 0;
     const GpuImage* light = nullptr;    // the finished one of the last fog_draw: one of the images above, readable by compute shaders
     bool fresh = true;                  // the images have no layout and no contents
+    bool traced = false;                // fog_trace has found something for fog_draw
     FogPast past;
 };
 
@@ -101,8 +102,13 @@ bool fog_create(Gpu& gpu, VkDescriptorSetLayout textures, Fog& out);
 bool fog_resize(Gpu& gpu, VkExtent2D picture, Fog& fog);
 void fog_destroy(Gpu& gpu, Fog& fog);
 
-// Adds the fog to `hdr`, in GENERAL and written by compute shaders, before
-// and after. The G-buffer is readable by compute shaders. frame: number since
-// the last cut; 0: nothing of the frames before may be used.
-void fog_draw(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-              const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);
+// In two parts, because finding the light needs nothing that others work out in
+// this frame, and takes the longer part of the time. fog_trace sends the rays. It waits for
+// nobody: before it, the passes of the previous frame must be done and the G-buffer readable
+// by compute shaders, and between it and fog_draw belongs a compute_barrier. What runs beside it
+// may write `hdr`. frame: number since the last cut; 0: nothing of the frames before may be used.
+void fog_trace(Gpu& gpu, Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+               const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, const FogSettings& settings);
+// Adds the fog, if fog_trace has found any, to `hdr`, in GENERAL and written by
+// compute shaders, before and after.
+void fog_draw(Fog& fog, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const FogSettings& settings);

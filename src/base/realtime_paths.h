@@ -177,7 +177,8 @@ bool realtime_paths_resize(Gpu& gpu, VkExtent2D extent, RealtimePaths& paths, bo
 void realtime_paths_destroy(Gpu& gpu, RealtimePaths& paths);
 
 // Fills `signals`. The G-buffer must be readable (gbuffer_end). `hdr` is only
-// bound, not used. frame: counts up; restarts after a cut.
+// bound, not used. frame: counts up; restarts after a cut. The last paths may still be on their
+// way when it returns: others can send rays beside them, and before anybody reads `signals` belongs a compute_barrier.
 void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, uint32_t slot, const PathScene& scene,
                          const GBuffer& gbuffer, const GpuImage& hdr, const ViewRays& view, const PathLight& light,
                          uint32_t frame, const RealtimeSettings& settings);

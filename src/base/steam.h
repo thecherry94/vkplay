@@ -83,13 +83,17 @@ struct Steam {
     GpuBuffer frames[kFramesInFlight];      // SteamFrame
     GpuBuffer cells;                        // light, kSteamStored times vec4
     bool fresh = true;                      // nothing in the cells yet
+    uint32_t traced = 0;                    // plumes whose light steam_trace has found for steam_draw
     SteamPast past;
 };
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out);
 void steam_destroy(Gpu& gpu, Steam& steam);
 
-// Draws the plumes into `hdr`, after the fog. fog_light: Fog::light of this
-// frame, null without fog. The rest as for fog_draw. Does nothing without plumes.
-void steam_draw(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
-                const GpuImage& hdr, const GpuImage* fog_light, const ViewRays& view, const PathLight& light, uint32_t frame, double clock,
-                const std::vector<Plume>& plumes, const SteamSettings& settings, const FogSettings& fog);
+// In two parts, as the fog. steam_trace sends the rays that find the light in the plumes, beside
+// others (see fog_trace). air: the fog's settings; density 0 for a picture without fog. Does nothing without plumes.
+void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene, const GBuffer& gbuffer,
+                 const GpuImage& hdr, const ViewRays& view, const PathLight& light, uint32_t frame, double clock,
+                 const std::vector<Plume>& plumes, const SteamSettings& settings, const FogSettings& air);
+// Draws these plumes into `hdr`, after the fog. fog_light: Fog::light of this
+// frame, null without fog. The rest as for fog_draw.
+void steam_draw(Steam& steam, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const GBuffer& gbuffer, const GpuImage& hdr, const GpuImage* fog_light);
