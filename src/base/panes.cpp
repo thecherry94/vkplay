@@ -143,7 +143,7 @@ namespace {
 // they come to being left out: a pane comes and goes with nothing.
 struct Chosen {
     size_t shape;
-    double covers;          // of all directions, about, times 4 pi
+    double covers;          // of all directions, roughly: 1 if one stands before it
     float share;
 };
 std::vector<Chosen> choose_panes(std::span<const PaneShape> shapes, std::span<const GpuInstance> moving, glm::vec3 eye, uint32_t mistake)
@@ -158,8 +158,9 @@ std::vector<Chosen> choose_panes(std::span<const PaneShape> shapes, std::span<co
     }
     if (chosen.size() <= kMaxPaneSheets) return chosen;
     std::ranges::nth_element(chosen, chosen.begin() + kMaxPaneSheets, std::ranges::greater(), &Chosen::covers);
-    const double left_out = chosen[kMaxPaneSheets].covers;                  // the most that is
+    const double left_out = std::max(chosen[kMaxPaneSheets].covers, kLeastPaneCovers);
     chosen.resize(kMaxPaneSheets);
+    std::erase_if(chosen, [&](const Chosen& c) { return c.covers <= left_out; });
     std::ranges::sort(chosen, {}, &Chosen::shape);                          // the order of the file, whatever the choice
     for (Chosen& c : chosen) c.share = mistake == kBreakPanesPop ? 1.0f : static_cast<float>(std::clamp(c.covers / left_out - 1, 0.0, 1.0));
     return chosen;

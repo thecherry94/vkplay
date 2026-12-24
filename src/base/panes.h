@@ -22,6 +22,10 @@ bool pane_area(glm::vec3 min, glm::vec3 max, const glm::mat4& view_proj, VkExten
 // parallelograms, or halves of some. To meet them takes a shader a few dot
 // products each, and no ray (shaders/pane_sheets.slang).
 constexpr size_t kMaxPaneSheets = 16;       // MOST_SHEETS there
+// Of a scene with more than that, those that cover less than this share of all
+// directions are left out as well: a shop window of 4 square metres from 28 metres on. Every ray
+// asks every sheet, and six instead of 16 save it a thirtieth of its time.
+constexpr double kLeastPaneCovers = 0.005;
 
 // One as it is given to the shader. The first three carry a point (x, y, z, 1)
 // into the sheet's own space, where the sheet is the square from 0 to 1.

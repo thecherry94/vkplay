@@ -184,7 +184,7 @@ static void test_choice()
     // What each pane does to light, whichever place in the list it has.
     const auto shares = [&](float z, uint32_t mistake) {
         const PaneSheets panes = pane_sheets(shapes, {}, {0.4f, 1.6f, z}, mistake);
-        CHECK(panes.count.x == kMaxPaneSheets);
+        CHECK(panes.count.x >= 8 && panes.count.x <= kMaxPaneSheets);
         std::vector<float> all(shapes.size());
         for (uint32_t i = 0; i < panes.count.x; ++i) {
             CHECK(panes.share[i] >= 0 && panes.share[i] <= 1);
@@ -208,6 +208,9 @@ static void test_choice()
     const float smooth = largest_step(0), pops = largest_step(kBreakPanesPop);
     std::printf("the share of a pane changes by at most %.3f from one picture to the next; if it came and went at once, by %.0f\n", smooth, pops);
     CHECK(smooth < 0.05f && pops == 1);
+    // Before the end of the street only the first ones matter, from far away none.
+    const PaneSheets before = pane_sheets(shapes, {}, {0, 1.6f, -8}), away = pane_sheets(shapes, {}, {0, 1.6f, -100});
+    CHECK(before.count.x > 0 && before.count.x < 8 && away.count.x == 0);
     // As many as there is room for: nothing to choose, wherever one stands.
     const PaneSheets few = pane_sheets(std::span(shapes).first(kMaxPaneSheets), {}, {0, 0, 1e6f});
     for (uint32_t i = 0; i < few.count.x; ++i) CHECK(few.share[i] == 1);
