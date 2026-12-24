@@ -190,21 +190,21 @@ void covers()
     }
 }
 
-// For houses. Tiles in rows that overlap, one metre; boards that have turned grey; render that has weathered.
+// For houses. Tiles in rows that overlap, three metres of them; boards that have turned grey; render that has weathered.
 void house_pictures()
 {
-    constexpr int kSize = 512;
+    constexpr int kSize = 1024;
     const Field tiles(kSize, kSize, [](float u, float v) {
-        const float row = v * 4, x = u * 5 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2, down = row - std::floor(row);
+        const float row = v * 12, x = u * 15 + (static_cast<int>(row) % 2 ? 0.5f : 0.0f), across = std::abs(x - std::floor(x) - 0.5f) * 2, down = row - std::floor(row);
         return 0.020f * down + 0.012f * std::sqrt(std::max(1 - across * across, 0.0f));
     });
     save_color("land_tiles.jpg", kSize, kSize, [&](int x, int y) {
         const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
-        const int row = static_cast<int>(v * 4), column = static_cast<int>(u * 5 + (row % 2 ? 0.5f : 0.0f)) % 5;
-        Rng rng(static_cast<uint64_t>(row * 5 + column + 3));
-        return vec3(0.62f) * rng.in(0.75f, 1.2f) * (1 + 0.5f * fbm2({u * 6, v * 6}, 6, 6, 4, 121)) * (0.55f + 0.45f * ramp(0.0f, 0.02f, tiles.at(x, y)));
+        const int row = static_cast<int>(v * 12), column = static_cast<int>(u * 15 + (row % 2 ? 0.5f : 0.0f)) % 15;
+        Rng rng(static_cast<uint64_t>(row * 15 + column + 3));
+        return vec3(0.62f) * rng.in(0.80f, 1.15f) * (1 + 0.55f * fbm2({u * 4, v * 4}, 4, 4, 5, 121)) * (0.55f + 0.45f * ramp(0.0f, 0.02f, tiles.at(x, y)));
     });
-    save_normal("land_tiles_n.png", tiles, 1.0f / kSize);
+    save_normal("land_tiles_n.png", tiles, 3.0f / kSize);
     save_color("land_boards.jpg", kSize, kSize, [&](int x, int y) {
         const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, gap = std::abs(u * 7 - std::round(u * 7));
         Rng rng(static_cast<uint64_t>(u * 7) + 9);

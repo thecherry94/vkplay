@@ -13,8 +13,8 @@ namespace land {
 
 // Heights and crowns after plants.md. A lime in the open keeps its lower boughs; a birch hangs; a spruce is a cone.
 //                           name     bark          habit           height from radius widest lobes tips lobe leaf  outline leaves shoot droop shade thick picture
-const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.074f, 0, 12, 0.36f, 0.6f, 95, 0.46f, 0, 8, 24};
-const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 9, 0.26f, 0.3f, 90, 0.52f, 8, 8, 26};
+const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.074f, 0, 12, 0.36f, 0.6f, 135, 0.46f, 0, 8, 24};
+const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 9, 0.26f, 0.3f, 100, 0.52f, 8, 8, 26};
 const TreeKind kBirch =  {"birch",  "birch bark", Habit::Weeping, 17.5f, 3.2f, 3.5f, 0.30f, 66, 58, 0.95f, 0.060f, 2, 17, 0.55f, 0.9f, 40, 0.17f, 16, 4, 27};
 const TreeKind kSpruce = {"spruce", "bark",       Habit::Conifer, 22.0f, 0.7f, 3.9f, 0.00f, 0, 0, 0, 0.170f, 3, 13, 0.50f, 0.5f, 0, 0.22f, 30, 2, 29};
 const TreeKind kBush =   {"bush",   "bark",       Habit::Bush,    3.2f, 0.1f, 1.9f, 0.40f, 26, 40, 0.62f, 0.055f, 0, 9, 0.22f, 0.4f, 26, 0.045f, 20, 4, 28};

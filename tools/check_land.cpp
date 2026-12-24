@@ -87,19 +87,21 @@ void check_carpet(const ModelData& m)
             area += covered[i];
             if (squares[i] > 1 && ++twice <= 3) problem("meadow lies on meadow at ({:.1f}, {:.1f})", corner.x + kCell * static_cast<float>(x), corner.y + kCell * static_cast<float>(z));
             if (covered[i]) continue;
-            // A hole has meadow within three metres on all four sides.
+            // A hole has meadow within three metres on all four sides, and is more than a single cell: half a metre is what leaves lean over.
             int sides = 0;
+            bool alone = true;
             for (const auto& [dx, dz] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
                 for (int s = 1; s <= 6; ++s) {
                     const int px = x + s * dx, pz = z + s * dz;
                     if (px < 0 || pz < 0 || px >= kWide || pz >= kHigh) break;
+                    alone = alone && (s > 1 || covered[static_cast<size_t>(pz) * kWide + static_cast<size_t>(px)]);
                     if (covered[static_cast<size_t>(pz) * kWide + static_cast<size_t>(px)]) {
                         ++sides;
                         break;
                     }
                 }
             }
-            if (sides == 4 && ++holes <= 3) problem("a hole in the meadow at ({:.1f}, {:.1f})", corner.x + kCell * static_cast<float>(x), corner.y + kCell * static_cast<float>(z));
+            if (sides == 4 && !alone && ++holes <= 3) problem("a hole in the meadow at ({:.1f}, {:.1f})", corner.x + kCell * static_cast<float>(x), corner.y + kCell * static_cast<float>(z));
         }
     }
     log_info("{:.0f} square metres of meadow, {:.2f} missing, {:.2f} twice", static_cast<double>(area) * kCell * kCell, static_cast<double>(holes) * kCell * kCell, static_cast<double>(twice) * kCell * kCell);

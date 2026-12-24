@@ -41,10 +41,10 @@ int house(const House& h, uint64_t seed)
     const float over = 0.55f, low = h.eaves - over * h.steep, thick = 0.16f;
     for (const float s : {1.0f, -1.0f}) {
         const vec3 a(-s * (x + 0.35f), low, s * (z + over)), b(s * (x + 0.35f), low, s * (z + over)), c(s * (x + 0.35f), ridge, 0), d(-s * (x + 0.35f), ridge, 0), up(0, thick, 0);
-        quad(roof, a + up, b + up, c + up, d + up, 1);
-        quad(roof, b, a, d, c, 1);
-        quad(roof, a, b, b + up, a + up, 1);
-        quad(roof, b, c, c + up, b + up, 1), quad(roof, d, a, a + up, d + up, 1);
+        quad(roof, a + up, b + up, c + up, d + up, 3);
+        quad(roof, b, a, d, c, 3);
+        quad(roof, a, b, b + up, a + up, 3);
+        quad(roof, b, c, c + up, b + up, 3), quad(roof, d, a, a + up, d + up, 3);
     }
     const auto window = [&](vec3 at, vec3 right, float wide, float high) {     // `right`: along the wall, seen from outside
         const vec3 out = glm::cross(right, vec3(0, 1, 0)) , w = right * (wide / 2), t(0, high / 2, 0);
@@ -85,7 +85,7 @@ int church()
             const float x = s > 0 ? x1 : x0;
             triangle(walls, {x, eaves, s * z}, {x, eaves, -s * z}, {x, ridge, 0}, vec2(s * z, -eaves) / 2.0f, vec2(-s * z, -eaves) / 2.0f, vec2(0, -ridge) / 2.0f);
             const float a = s > 0 ? x0 - 0.3f : x1 + 0.3f, b = s > 0 ? x1 + 0.3f : x0 - 0.3f;
-            quad(roof, {a, eaves - 0.5f, s * (z + 0.4f)}, {b, eaves - 0.5f, s * (z + 0.4f)}, {b, ridge + 0.15f, 0}, {a, ridge + 0.15f, 0}, 1);
+            quad(roof, {a, eaves - 0.5f, s * (z + 0.4f)}, {b, eaves - 0.5f, s * (z + 0.4f)}, {b, ridge + 0.15f, 0}, {a, ridge + 0.15f, 0}, 3);
         }
     };
     gabled(-9, 9, 4.8f, 7.5f, 14.0f);                       // the nave, and behind it the choir
@@ -95,7 +95,7 @@ int church()
     const vec3 foot[4] = {{-14.8f, 18.8f, 3.1f}, {-8.6f, 18.8f, 3.1f}, {-8.6f, 18.8f, -3.1f}, {-14.8f, 18.8f, -3.1f}};
     for (int i = 0; i < 4; ++i) {                           // four sides that become slimmer above
         const vec3 a = foot[i], b = foot[(i + 1) % 4], c = glm::mix(vec3(top.x, 22.5f, 0), vec3(b.x, 22.5f, b.z), 0.62f), d = glm::mix(vec3(top.x, 22.5f, 0), vec3(a.x, 22.5f, a.z), 0.62f);
-        quad(roof, a, b, c, d, 1);
+        quad(roof, a, b, c, d, 3);
         triangle(roof, d, c, top, {0, 0}, {3, 0}, {1.5f, -11});
     }
     const auto light = [&](vec3 at, vec3 right, float wide, float high) {
