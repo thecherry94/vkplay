@@ -50,6 +50,7 @@ uint source_of(uint spark)
     return 0;
 }
 
+#ifndef FOUR_TOGETHER
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_sparks(uint3 id : SV_DispatchThreadID)
@@ -63,6 +64,7 @@ void cs_sparks(uint3 id : SV_DispatchThreadID)
     }
     frame.sparks[id.x] = spark_now(world, frame.scene, source, b, frame.options.x, frame.options.z, frame.sparks[id.x]);
 }
+#endif
 
 // ---- What stands before it --------------------------------------------------------
 
@@ -208,6 +210,7 @@ float3 spark_at(SparkLine l, float2 at)
 }
 // book-end: spark-line
 
+#ifndef FOUR_TOGETHER
 [shader("vertex")]
 SparkLine vs_sparks(uint corner : SV_VertexID, uint number : SV_InstanceID)
 {
@@ -222,6 +225,7 @@ SparkLine vs_sparks(uint corner : SV_VertexID, uint number : SV_InstanceID)
 
 [shader("fragment")]
 float4 fs_sparks(SparkLine l) : SV_Target { return float4(spark_at(l, l.position.xy), 0); }
+#endif
 
 // ---- Flames ------------------------------------------------------------------------
 
@@ -230,6 +234,7 @@ struct FirePlace {
     nointerpolation uint2 shown : SHOWN;
 };
 
+#ifndef FOUR_TOGETHER
 [shader("vertex")]
 FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
 {
@@ -240,6 +245,7 @@ FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
     o.shown = frame.shown[number].xy;
     return o;
 }
+#endif
 
 // book-begin: flames-at
 // Where the eye looks through a pixel, and between which distances its sight ends.
@@ -293,10 +299,10 @@ float4 flames_at(uint2 shown, float2 at)
 }
 // book-end: flames-at
 
+#ifndef FOUR_TOGETHER
 [shader("fragment")]
 float4 fs_flames(FirePlace i) : SV_Target { return flames_at(i.shown, i.position.xy); }
-
-#ifdef FOUR_TOGETHER
+#else
 // book-begin: flames-shared
 // A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
 // of them. So each asks at only a quarter of the places, no two at the same ones, and all four take the mean. For that, at an edge,
@@ -318,6 +324,7 @@ float4 fs_flames_shared(FirePlace i) : SV_Target
 // book-end: flames-shared
 #endif
 
+#ifndef FOUR_TOGETHER
 // The same picture without a rasterizer, for tests on the processor: every pixel asks every fire and every spark.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> picture;
 [shader("compute")]
@@ -343,3 +350,4 @@ void cs_particles(uint3 id : SV_DispatchThreadID)
     }
     picture[id.xy] = float4(behind + light, picture[id.xy].a);
 }
+#endif

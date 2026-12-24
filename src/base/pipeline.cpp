@@ -9,11 +9,15 @@
 
 static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
 {
-    VkShaderModule module = VK_NULL_HANDLE;
+    VkShaderModule module = VK_NULL_HANDLE, other = VK_NULL_HANDLE;
     if (!shader_load(gpu, desc.shader_file, module)) return false;
+    if (desc.fragment_file && !shader_load(gpu, desc.fragment_file, other)) {
+        vkDestroyShaderModule(gpu.device, module, nullptr);
+        return false;
+    }
 
     // book-begin: pipeline-state
-    // One module, two entry points.
+    // One module, two entry points, as a rule.
     const VkPipelineShaderStageCreateInfo stages[2] = {
         {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
@@ -24,7 +28,7 @@ static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
         {
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = module,
+            .module = other ? other : module,
             .pName = desc.fragment_entry,
         },
     };
@@ -132,8 +136,9 @@ static bool make(Gpu& gpu, const GraphicsPipelineDesc& desc, VkPipeline& out)
     const VkResult result = vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1, &pipeline_info, nullptr, &out);
     // book-end: pipeline-state
 
-    // The pipeline keeps what it needs; the module can go.
+    // The pipeline keeps what it needs; the modules can go.
     vkDestroyShaderModule(gpu.device, module, nullptr);
+    vkDestroyShaderModule(gpu.device, other, nullptr);
     if (result != VK_SUCCESS) {
         log_error("cannot create a pipeline from '{}' (VkResult {})", desc.shader_file, static_cast<int>(result));
         return false;
