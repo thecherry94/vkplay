@@ -27,7 +27,7 @@ if ($Scene -ne "court") {
     if ($Scene -eq "still") { $model = "$folder/night_alley.gltf" }
     $options += @("--model", $model, "--environment", "$folder/night_sky.hdr",
                   "--set", "sun_strength=0", "--set", "exposure=1.5", "--set", "bloom=0.05", "--set", "fog=0.04", "--set", "fog_height=6",
-                  "--set", "steam=1", "--set", "particles=1")
+                  "--set", "steam=1", "--set", "particles=1", "--set", "wind=1")
     if ($Scene -in "lane", "flight") { $options += @("--set", "rain=1") }
     $options += if ($Scene -in "lane", "dry") { @("--camera", "0.1,1.15,4.9,0,-4") } else { @("--flight", "$folder/flight.txt") }
 } else {

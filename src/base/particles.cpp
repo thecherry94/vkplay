@@ -375,7 +375,7 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
     GraphicsPipelineDesc desc = {
         .shader_file = "particles.spv",
         .vertex_entry = "vs_flames",
-        .fragment_entry = "fs_flames",
+        .fragment_entry = gpu.quads_share ? "fs_flames_shared" : "fs_flames",
         .color_format = picture,
         .cull = VK_CULL_MODE_NONE,
         .adds = true,

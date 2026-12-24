@@ -15,7 +15,7 @@ public struct FlameBed {
 // Deliberate mistakes (--set break=N).
 static const uint kFireStands = 423, kFireThroughWalls = 424;
 
-static const uint STEPS = 24;
+public static const uint STEPS = 24;       // along a line of sight
 static const float RISES = 1.5;         // metres per second
 static const float PUSHED = 0.085;      // metres that the turning air pushes a flame aside, at most, along each axis
 
@@ -92,7 +92,8 @@ public static const float FLAMES_HIGH = 1.9;    // times shape.y: 1.3 where it b
 // book-begin: flames-along
 // What a line of sight collects. ends: how far one sees along it, for four places around the pixel, and
 // how much each counts. Where a flame meets something solid, it fades over its last 3 cm.
-public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, float4 ends, float4 shares, float seconds, float strength, uint mistake)
+// steps, offset: so many places are asked, each so far into its step, 0 to 1.
+public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, float4 ends, float4 shares, float seconds, float strength, uint mistake, uint steps = STEPS, float offset = 0.5)
 {
     if (mistake == kFireStands) seconds = 0;
     if (mistake == kFireThroughWalls) ends = 1e9;
@@ -103,10 +104,10 @@ public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, 
     // Nothing burns in the middle of a ring.
     float2 hole = through_cylinder(d, way, max(bed.middle.w - bed.shape.x - 1.42 * PUSHED, 0), -1, 100);
     hole = clamp(hole, first, last);
-    const float left_out = max(hole.y - hole.x, 0), step = (last - first - left_out) / float(STEPS);
+    const float left_out = max(hole.y - hole.x, 0), step = (last - first - left_out) / float(steps);
     float3 light = 0;
-    for (uint i = 0; i < STEPS; ++i) {
-        float t = first + (float(i) + 0.5) * step;
+    for (uint i = 0; i < steps; ++i) {
+        float t = first + (float(i) + offset) * step;
         if (left_out > 0 && t > hole.x) t += left_out;
         float up;
         const float heat = flame_heat(bed, from + t * way, seconds, strength, up);

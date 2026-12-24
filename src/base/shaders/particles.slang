@@ -2,7 +2,8 @@
 //
 //   cs_sparks            follows every spark to where it is now (sparks.slang)
 //   vs_sparks fs_sparks  a line for each, as long as it flies while the picture is taken
-//   vs_flames fs_flames  a rectangle for each fire, in which every pixel looks through the flames (flames.slang)
+//   vs_flames fs_flames  a rectangle for each fire, in which every pixel looks through the flames (flames.slang);
+//                        fs_flames_shared: four pixels together
 //
 // Both are drawn a second time below level water, upside down, and seen only in the water: a
 // mirror shows what one would see if the world went on behind it.
@@ -211,12 +212,12 @@ FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
 }
 
 // book-begin: flames-at
-float3 flames_at(uint2 shown, float2 at)
+float3 flames_at(uint2 shown, float2 at, uint steps = STEPS, float offset = 0.5)
 {
     const FlameBed bed = frame.fires[shown.x];
     float3 way = normalize(view_ray(uint2(at), frame.view)), eye = frame.view.camera.xyz;
     const Around a = around(way);
-    if (shown.y == 0) return flames_along(bed, eye, way, 0, a.metres, a.shares, frame.clock.x, frame.clock.z, frame.options.z);
+    if (shown.y == 0) return flames_along(bed, eye, way, 0, a.metres, a.shares, frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
     // In water: the same fire, seen by an eye as far below the water as ours is above it.
     float from, to;
     const float level = frame.waters[shown.y - 1];
@@ -224,12 +225,25 @@ float3 flames_at(uint2 shown, float2 at)
     if (!any(share > 0)) return 0;
     eye.y = 2 * level - eye.y;
     way.y = -way.y;
-    return share * flames_along(bed, eye, way, from, to, float4(0.25), frame.clock.x, frame.clock.z, frame.options.z);
+    return share * flames_along(bed, eye, way, from, to, float4(0.25), frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
 }
 // book-end: flames-at
 
 [shader("fragment")]
 float4 fs_flames(FirePlace i) : SV_Target { return float4(flames_at(i.shown, i.position.xy), 0); }
+
+// book-begin: flames-shared
+// A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
+// of them. So each asks at only a third of the places, no two at the same ones, and all four take the mean.
+[shader("fragment")]
+float4 fs_flames_shared(FirePlace i) : SV_Target
+{
+    const uint2 place = uint2(i.position.xy) & 1;
+    const float offset = (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4;
+    const float3 own = flames_at(i.shown, i.position.xy, STEPS / 3, offset);
+    return float4(0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)), 0);
+}
+// book-end: flames-shared
 
 // The same picture without a rasterizer, for tests on the processor: every pixel asks every fire and every spark.
 [[vk::binding(5, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> picture;
