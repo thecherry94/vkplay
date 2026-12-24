@@ -45,6 +45,10 @@ target_link_libraries(make_night_alley PRIVATE vkplay_base stb ufbx)
 # People for the streets, from files of others (scripts/fetch-people.cmake), and our umbrellas.
 add_executable(make_people people/main.cpp people/soles.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
+# assets/models/cat: a cast of one, all our own.
+add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(make_cat PRIVATE vkplay_base stb)
+
 add_executable(check_people check_people.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 

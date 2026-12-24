@@ -1,0 +1,12 @@
+cast models/cat/cat.gltf
+person sits cat
+  from 0 0 0 0
+  stands sit_still
+person walks cat
+  from 1.0 0 0.5 0
+  stands sit_look
+  walks 0.9 0 -1.6
+  stands sit_wash
+  walks 1.0 0 0.5
+person goes cat
+  round -0.8 0 1.6  -0.8 0 -1.0  -1.6 0 -1.8  -2.6 0 -1.8  -3.4 0 -1.0  -3.4 0 1.6  -2.6 0 2.4  -1.6 0 2.4

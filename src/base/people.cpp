@@ -21,6 +21,8 @@ constexpr float kFarthest = 1e4f;
 float smooth(float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x); }
 // Between -half a turn and half a turn.
 float turned(float radians) { return std::remainder(radians, 2 * glm::pi<float>()); }
+// The same for somebody who is to turn: about half a turn is always one to the left, or a hair's breadth would decide.
+float to_turn(float radians) { const float t = turned(radians); return t < -3.0f ? t + 2 * glm::pi<float>() : t; }
 quat about_up(float yaw) { return glm::angleAxis(yaw, vec3(0, 1, 0)); }
 float yaw_towards(vec3 way) { return std::atan2(-way.x, -way.z); }
 Footing sized(Footing f, float by) { return {f.at * by, f.yaw}; }
@@ -210,7 +212,7 @@ Movement look_at(const People& people, const Skeleton& s, uint32_t clip)
         const Placed ankle = placed(people, s, s.rest, leg.foot), toes = placed(people, s, s.rest, leg.toes);
         const vec3 along = (toes.at - ankle.at) * vec3(1, 0, 1), on_ground(1, 0, 1);
         const auto seen = [](const Placed& p, vec3 at) { return glm::inverse(p.turn) * (at - p.at); };
-        soles.push_back({seen(ankle, ankle.at * on_ground - 0.3f * along), seen(ankle, toes.at * on_ground), seen(toes, toes.at * on_ground + 0.4f * along), glm::length(along)});
+        soles.push_back({seen(ankle, ankle.at * on_ground - 0.3f * along), seen(ankle, toes.at * on_ground), seen(toes, toes.at * on_ground + 0.4f * along), glm::distance(ankle.at, toes.at)});
     }
     std::vector<std::vector<std::array<vec3, 3>>> feet(s.legs.size());
     std::vector<std::vector<Placed>> ankles(s.legs.size());
@@ -241,7 +243,7 @@ Movement look_at(const People& people, const Skeleton& s, uint32_t clip)
                 const vec3 a = feet[leg][static_cast<size_t>(i)][k], b = feet[leg][static_cast<size_t>(i) + 1][k];
                 const float v = glm::distance(a, b) / step;
                 most = std::max(most, v);
-                if (std::min(a.y, b.y) < kOnGround * soles[leg].length) least = std::min(least, v);
+                if (std::min(a.y, b.y) < std::max(kOnGround * soles[leg].length, 0.01f)) least = std::min(least, v);
             }
             return of_all ? std::max(most, least) : least;
         };
@@ -480,7 +482,7 @@ struct Planner {
     }
     void turn_to(float yaw, const Movement& rest)
     {
-        const float wanted = turned(yaw - (hips_at.yaw - rest.begin.yaw));
+        const float wanted = to_turn(yaw - (hips_at.yaw - rest.begin.yaw));
         if (std::abs(wanted) < glm::radians(3.0f) && !out.stretches.empty()) {
             out.stretches.back().turns += wanted;
             ends_at(out.stretches.back());
@@ -499,7 +501,7 @@ struct Planner {
         if (!stride || !start || !stop) return;
         const float facing = hips_at.yaw - start->begin.yaw;
         const vec3 first = through[0];
-        float turn = turned(yaw_towards(first - hips_at.at) - facing);
+        float turn = to_turn(yaw_towards(first - hips_at.at) - facing);
         std::vector<const Movement*> all;
         std::vector<vec3> points;
         if (std::abs(turn) > glm::radians(35.0f)) {
@@ -720,9 +722,11 @@ std::string Planner::plan()
         if (problem.empty()) along(line.round, true, {}, stride, nullptr);
     } else {
         vec3 miss(0);
-        for (int i = 0; i < 4 && problem.empty(); ++i) {
+        for (int i = 0; i < 12 && problem.empty(); ++i) {
             acts(miss);
-            miss += (hips_at.at - line.from) * vec3(1, 0, 1);
+            const vec3 off = (hips_at.at - line.from) * vec3(1, 0, 1);
+            if (glm::length(off) < 0.001f) break;
+            miss += off;
         }
         const float off = glm::distance(hips_at.at, line.from);
         if (problem.empty() && off > 0.01f) problem = std::format("the round ends {:.2f} m from where it began", off);
@@ -749,13 +753,14 @@ void reach(NodePose& thigh, NodePose& shin, NodePose& foot, const Placed& above,
     const vec3 to = glm::normalize(goal - a.at), out = glm::normalize(bend - to * glm::dot(bend, to));
     const float cosine = std::clamp((upper * upper + span * span - lower * lower) / (2 * upper * span), -1.0f, 1.0f);
     const vec3 middle = a.at + upper * (cosine * to + std::sqrt(1 - cosine * cosine) * out);
-    // Each bone turns with the plane of the bend, or the trousers would twist.
-    const auto frame = [](vec3 bone, vec3 side) {
-        const vec3 x = glm::normalize(bone), z = glm::normalize(glm::cross(x, side));
-        return glm::quat_cast(glm::mat3(x, glm::cross(z, x), z));
+    // Each bone turns with the plane in which the leg bends, or the trousers would twist.
+    const auto frame = [](vec3 bone, vec3 normal) {
+        const vec3 x = glm::normalize(bone), y = glm::normalize(glm::cross(normal, x));
+        return glm::quat_cast(glm::mat3(x, y, glm::cross(x, y)));
     };
-    const quat upper_now = frame(middle - a.at, out) * glm::inverse(frame(b.at - a.at, bend)) * a.turn;
-    const quat lower_now = frame(goal - middle, out) * glm::inverse(frame(c.at - b.at, bend)) * b.turn;
+    const vec3 plane = glm::cross(along, bend), plane_now = glm::cross(to, out);
+    const quat upper_now = frame(middle - a.at, plane_now) * glm::inverse(frame(b.at - a.at, plane)) * a.turn;
+    const quat lower_now = frame(goal - middle, plane_now) * glm::inverse(frame(c.at - b.at, plane)) * b.turn;
     thigh.rotation = glm::normalize(glm::inverse(above.turn) * upper_now);
     shin.rotation = glm::normalize(glm::inverse(upper_now) * lower_now);
     foot.rotation = glm::normalize(glm::inverse(lower_now) * sole);

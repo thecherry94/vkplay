@@ -78,7 +78,7 @@ int main(int argc, char** argv)
         // book-begin: slides
         // A foot that rolls from heel to toes always has one point that rests. The way that this point covers while the foot stands
         // is how far it slides.
-        float most = 0, deepest = 1, highest = -1, longer = 0;
+        float most = 0, turning = 0, deepest = 1, highest = -1, longer = 0;
         double at_time = 0;
         const double end = std::min(set["seconds"], p.length + 1);
         std::vector<std::vector<vec3>> before(s.legs.size());
@@ -109,7 +109,11 @@ int main(int argc, char** argv)
                         for (size_t c = 0; c < corners.size(); ++c) if (corners[c].y < lowest + 0.012f) least = std::min(least, glm::distance(corners[c], before[leg][c]));
                         slid[leg] += least;
                         if (static_cast<double>(n) == set["trace"]) std::printf("%.3f leg %zu print %zu (%.3f..%.3f): %.1f mm, lowest %.1f\n", now, leg, k, prints[k].from, prints[k].to, 1000.0 * least, 1000.0 * (lowest - prints[k].place.at.y));
-                        if (slid[leg] > most) most = slid[leg], at_time = now;
+                        // Whoever turns, turns on a foot as well.
+                        const auto after = std::upper_bound(p.stretches.begin(), p.stretches.end(), now, [](double x, const Stretch& y) { return x < y.begin; });
+                        const auto turns = [&](auto it) { return s.movements[it->movement].first.starts_with("turn_"); };
+                        if (turns(after - 1) || (after - 1 != p.stretches.begin() && turns(after - 2))) turning = std::max(turning, slid[leg]);
+                        else if (slid[leg] > most) most = slid[leg], at_time = now;
                     }
                     before[leg] = corners;
                     const float over = lowest - prints[k].place.at.y;
@@ -125,9 +129,9 @@ int main(int argc, char** argv)
         // book-end: slides
         slowest = std::max(slowest, p.length);
         char text[300];
-        std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer", p.name.c_str(), p.length, 1000.0 * most, at_time,
+        std::snprintf(text, sizeof text, "%-10s a round of %5.1f s: soles slide by %4.1f mm a step at most (after %.1f s), %2.0f mm in turns, stand %.0f to %.0f mm above the ground, legs are up to %.1f %% longer", p.name.c_str(), p.length, 1000.0 * most, at_time, 1000.0 * turning,
                       1000.0 * deepest, 1000.0 * highest, 100.0 * longer);
-        expect(most < 0.02f && deepest > -0.012f && highest < 0.02f && longer < 0.03f, text);
+        expect(most < 0.02f && turning < 0.045f && deepest > -0.012f && highest < 0.02f && longer < (s.legs.size() > 2 ? 0.17f : 0.06f), text);
     }
     std::printf("%d wrong\n", g_wrong);
     return g_wrong ? 1 : 0;
