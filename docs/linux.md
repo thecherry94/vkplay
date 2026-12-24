@@ -42,7 +42,7 @@ The real person for the night lane (77 MB, made in two minutes); without him a s
 
     scripts/dev.sh person
 
-The people of the town (1.4 GB, then half a minute); without them only two cats are in its streets:
+The people of the town, and with them the one in the lane (1.5 GB, then three minutes); without them only two cats are in its streets:
 
     scripts/dev.sh people
 

@@ -14,7 +14,7 @@
 #   scripts/dev.sh shell [command]      a shell in the container, without the graphics card
 #   scripts/dev.sh models               downloads the test models from the internet
 #   scripts/dev.sh person               downloads the person for the lane (77 MB) and makes his file
-#   scripts/dev.sh people               downloads the people for the town (1.4 GB) and makes their file
+#   scripts/dev.sh people               downloads the people for the town (1.5 GB), the one for the lane too
 #
 # The project is /vkplay in the container: give paths relative to its folder.
 # Only one of these at a time gets the graphics card; the others wait in line. After

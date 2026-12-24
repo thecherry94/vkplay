@@ -1,6 +1,6 @@
 # Downloads fourteen people and their movements, and turns them into the cast that assets/models/*/people.txt asks for.
-# Without them the streets are empty but for the cat.
-#   cmake -P scripts/fetch-people.cmake                     after a release build; 1.4 GB, then half a minute of work
+# Without them the streets are empty but for two cats. Whoever walks through the lane (scripts/fetch-person.cmake) comes along.
+#   cmake -P scripts/fetch-people.cmake                     after a release build; 1.5 GB, then up to three minutes of work
 #   cmake -DONLY_FETCH=1 -P scripts/fetch-people.cmake      only the download
 # They come from the Microsoft Rocketbox Avatar Library, under the MIT licence: https://github.com/microsoft/Microsoft-Rocketbox,
 # read on 2026-12-24. All of it goes into assets/downloaded (ignored by Git) and must not be committed.
@@ -57,3 +57,15 @@ if(NOT code EQUAL 0)
     message(FATAL_ERROR "make_people ended with ${code}")
 endif()
 message("made assets/downloaded/people/people.gltf")
+
+# The town has the lane in it, and so the person who walks there.
+set(lane ${root}/assets/downloaded/night_alley_person/night_alley_person.gltf)
+if(EXISTS ${lane})
+    execute_process(COMMAND ${root}/build/${built}/make_town${ending} --person ${lane} ${root}/assets/models/town ${root}/assets/downloaded/town_person RESULT_VARIABLE code)
+else()
+    execute_process(COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_LIST_DIR}/fetch-person.cmake RESULT_VARIABLE code)
+endif()
+if(NOT code EQUAL 0)
+    message(FATAL_ERROR "the person of the lane could not be made: ${code}")
+endif()
+message("scripts/show.sh town and show.ps1 town show all of them from now on")

@@ -123,14 +123,13 @@ person errand woman_boots                 # from the bookshop in the east to the
 person drinks man_jacket                  # between a stall and a machine that sells drinks
   tint 0.75 0.85 1.0
   carries umbrella_grey hand_left umbrella_idle_02
-  takes 100
-  begins 84
+  takes 62.5
+  begins 48
   from 44.4 0 -15.7 -126
-  stands idle_look_around_01 idle_neutral_02
-  walks 42.6 0 -16.6  36 0 -16.1  28 0 -16.05  23 0 -17.5  17.6 0 -17.6  16.1 0 -17.35
-  turns 180
-  stands idle_look_around_02 idle_neutral_01
-  walks 17.8 0 -18.1  23 0 -17.9  28 0 -16.05  36 0 -16.0  42.6 0 -16.8  44.4 0 -15.7
+  stands idle_look_around_01
+  walks 42.6 0 -16.6  36 0 -16.1  30.0 0 -16.15  27.6 0 -15.2  25.75 0 -15.05
+  stands gestic_thoughtful_01 idle_neutral_02
+  walks 28.4 0 -15.6  30.4 0 -16.1  36 0 -16.0  42.6 0 -16.8  44.4 0 -15.7
 
 # ---- And two who have time.
 person cat cat
