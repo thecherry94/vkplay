@@ -384,9 +384,9 @@ LightRegionsData light_regions_build(const LightListData& list, glm::vec3 lo, gl
     glm::dvec3 from(lo), space = glm::dvec3(hi) - from;
     if (!plain(from) || !plain(space)) from = space = glm::dvec3(0);
     space = glm::clamp(space, glm::dvec3(1e-3), glm::dvec3(1e6));
-    double side = std::max(std::cbrt(space.x * space.y * space.z / kMaxLightRegions), 0.05);
+    double side = std::max(std::cbrt(space.x * space.y * space.z / light_regions_for(list.lights.size())), 0.05);
     const auto cubes = [&] { return glm::dvec3(std::ceil(space.x / side), std::ceil(space.y / side), std::ceil(space.z / side)); };
-    while (cubes().x * cubes().y * cubes().z > kMaxLightRegions) side *= 1.05;
+    while (cubes().x * cubes().y * cubes().z > light_regions_for(list.lights.size())) side *= 1.05;
     r.corner = from;
     r.per_metre = static_cast<float>(1 / side);
     r.size = glm::uvec3(cubes());

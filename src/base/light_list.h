@@ -56,12 +56,17 @@ struct LightListData {
 // a piece of the list, cut so that it lies together in the world. Large scenes have
 // more of them: with 128 for 64 night lanes a group was half a lane, and a table that
 // cannot tell its two ends apart sends more rays for nothing (paths: 2.89 ms, with 568 groups 2.83).
-constexpr uint32_t kLeastLightGroups = 128, kMaxLightGroups = 1024, kLampsPerGroup = 1024;
-constexpr uint32_t kMaxLightRegions = 4096;
+constexpr uint32_t kLeastLightGroups = 128, kMaxLightGroups = 1024, kLampsPerGroup = 256;
+constexpr uint32_t kLeastLightRegions = 4096, kMaxLightRegions = 8192;
 // How many a list of so many triangles is cut into, if it can be.
 constexpr uint32_t light_groups_for(size_t lights)
 {
     return static_cast<uint32_t>(std::clamp<size_t>(lights / kLampsPerGroup, kLeastLightGroups, kMaxLightGroups));
+}
+// And how many regions there are at most: more only where there are more groups to tell apart.
+constexpr uint32_t light_regions_for(size_t lights)
+{
+    return static_cast<uint32_t>(std::clamp<size_t>(size_t{kLeastLightRegions} * light_groups_for(lights) / kLeastLightGroups, kLeastLightRegions, kMaxLightRegions));
 }
 
 // Must match LightGroup: lamps `first` to first + count - 1.
