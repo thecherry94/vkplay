@@ -73,15 +73,22 @@ how well it burns: high here, low there, in some places not at all, and that cha
 first shifted by a coarse noise that rises with the gas, and then asked for a finer one: noise that is bent by noise. Low down, near the wood, nothing is
 torn. Further up there is less heat, and the noise bites pieces out of it, until single tongues come loose.
 
-**Light without a shadow.** A flame glows and hides nothing. So its light is only added up, 24 steps along the line of sight, and the order does not matter. What is thin is
+**Light on the way.** What a line of sight meets is added up, in 24 steps, and the order does not matter. What is thin is
 dim: the edges fade by themselves. It is brightest and yellow low down, where it is hottest, and red at the tips.
 
-**Four pixels together.** From close by a fire fills the picture, and two million lines of sight with 24 steps each take 0.7 ms. A GPU always draws pixels in squares of two by two, and lets the four
-look at each other's results. They look through the same tongue of flame at nearly the same place. So each asks at eight places only, no two of them at the same ones, and all four show the mean.
+**What film makes of it.** Real flames are orange all through. In photographs they are red at the tips and yellow, nearly white, at the foot, because each layer of a film has a
+brightness beyond which it shows no more: red gets there first, then green. We do the same with the sum of each line of sight, after the exposure, for that is what film sees. And what glows with soot is not clear.
+The more light a flame sends out, the less one sees through it.
 
-**Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, which has fewer pixels
-than the picture, and rays that are shifted a little in every frame. Asking just the nearest pixel would make the edge of the vat
-jump. So four are asked, and each counts by how close it is.
+**Four pixels together.** From close by a fire fills the picture, and two million lines of sight with 24 steps each take 0.7 ms. A GPU always draws pixels in squares of two by two, and lets the four
+look at each other's results. So each takes eight steps only. The two on one diagonal take theirs a quarter into each step, the two on the other three quarters. What eight steps get wrong is then too much on one diagonal and too little on
+the other. This chessboard is all that is taken out. Everything else a pixel has seen stays its own, so the picture is as fine as before.
+
+**Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, and that is small: at `quality=3` one of its pixels is as large as four
+of the picture. Its rays are also shifted a little in every frame. So the four nearest are asked, and each counts by how close it is.
+
+**At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. Where the four
+disagree by more than two centimetres, and flames are before them or behind, four rays go through the pixel itself and ask the world. That is a narrow seam, so it costs little. There the four pixels of a square do not share either, for one may see flames and its neighbour a brick.
 
 ### Light
 
@@ -90,7 +97,7 @@ through a flame. A [path](../05-real-time/03-real-time-paths.md) can find a lamp
 into it, and each way counts only in part. Here one of the two never happens. So such a lamp is marked, and choosing it counts in full. Nothing else in the path
 shader had to be changed.
 
-**How bright?** As bright as the flames it stands for. A test adds up what a fire sends out, cube by cube, and compares it with the band. Each piece follows the flames at its place.
+**How bright?** As bright as the flames it stands for, but a little yellower, for a reason told [below](#what-went-wrong). A test adds up what a fire sends out, cube by cube, and compares it with the band. Each piece follows the flames at its place.
 
 **Things that flicker.** The embers and the neon tubes are lamps of the model already. The file names their material, and in every frame its light is written
 anew. How often a lamp is chosen stays as it was: that decides only how noisy the picture is, not how bright.
@@ -172,6 +179,12 @@ In water:
 
 {{code: src/base/shaders/particles.slang#flames-at}}
 
+What film makes of the light, and rays at an edge:
+
+{{code: src/base/shaders/flames.slang#flames-shown}}
+
+{{code: src/base/shaders/particles.slang#at-an-edge}}
+
 Four pixels that share their work:
 
 {{code: src/base/shaders/particles.slang#flames-shared}}
@@ -217,6 +230,7 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | 20 sparks a second wanted | 19.7 come |
 | after one second | half of the sparks of a fire are higher than 1 m |
 | flames from all sides and from above, against 1500 small steps in double precision | 12 % off on average, for single thin tongues more |
+| bright flames behind our tone mapper, at three exposures | hues from 33 degrees up, where 0 is red and 60 yellow; without the film 15 |
 | light of the lamps, against the light of the flames they stand for | 1.01 times as much |
 | which piece shines how much | alike by 0.92, where 1 is the same |
 | the light of a fire in ten minutes | on average as in the file, from 0.54 to 1.44, up and down 3.3 times a second |
@@ -278,6 +292,8 @@ does no harm to a fire. It takes the edge off the fastest flicker, and nothing p
 | 428 | the wind blows indoors as well | the plume below a roof leans |
 | 429 | rain leans against the wind | drops 0.018 instead of 0.0006 off |
 | 430 | a flame shares its light with paths that run into lamps, though none can run into it | 0.5 % too little light in the room |
+| 432 | nobody asks rays at an edge | flames behind a sphere, seen with a quarter of the depths: 2.0 steps off instead of 0.9 |
+| 433 | flames are shown without the film | hues down to 15 degrees: salmon |
 | 431 | the fog is not told that a lamp was switched | 94 % of its haze left in the next picture, where one looks past the lamp within a metre, instead of 24 % |
 | `glow=1` | the lamp does not follow the fire | the room is too dark |
 
@@ -306,6 +322,17 @@ mistake now switches off both.
 **Questions in the wrong order.** The flames first took 0.35 ms. Most steps of a line of sight are beside the fire, and each of them had asked six noises before it found out. Now it asks first how far away the ring is, then whether anything burns
 there, and for the fine noise only where that can still change the answer. It is the same fire, and 0.20 ms. Then somebody walked up to the vat, as people
 do, and it was 0.69. Since four pixels share their work it is 0.28 there, and 0.09 from where it had been measured first.
+
+**Pink fire.** Somebody looked at the first film and said at once: the embers are pink. We looked for a wrong colour and found none. They sent out what a body at 1500 Kelvin does, 1 : 0.30 : 0.03 of red, green and blue.
+
+{{figure: figures/06-pink-fire.png}}
+
+It was the [tone mapper](../02-real-scenes/04-hdr-and-tone-mapping.md). Ours bleaches what is too bright by adding as much green as blue. That keeps the hue of most things, but an orange three times as bright as white becomes 252, 178, 133, and that is salmon.
+Red bricks in the light of a fire do the same. We left it as it is, since everything else in our scenes is tuned to it, and chose the fire to suit it: flames are filmed as told above, their lamps are yellower at the same brightness, and the
+embers too, at a third of it. The price is that the logs above the embers now look slightly olive. Whether bright colours should keep their hue everywhere is a question of its own.
+
+**Old program, new shaders.** A struct that program and shaders share had grown by 16 bytes, and the `static_assert` that guards it stopped the build, but nobody read the message: the old program ran with the new shaders, read addresses from the wrong place, and the driver reported a fault.
+Since then `scripts/dev.sh` draws nothing from a folder whose last build has failed.
 
 **A file no card may refuse.** Not every GPU lets four pixels share. We asked at the start whether this one does, and chose the shader by the answer. That was not enough. Sparks and flames
 were compiled into one file, and Vulkan wants a card to be able to do *everything* a file asks for, also what is never called. Such a card would not even have had sparks. Ours can do it, so no picture was wrong and no test

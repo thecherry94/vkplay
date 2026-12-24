@@ -93,23 +93,23 @@ Around around(float3 way)
 
 // book-begin: at-an-edge
 // Where something solid ends, those four pixels see different things, and they are larger than a pixel of the picture: flames
-// would end in steps. There four rays through the pixel itself say how far one sees.
+// would end in steps. There four rays through the pixel itself say how much of it is open to what lies behind. That is no
+// yes or no: on the flank of something round the four differ as well, and a ray ends anywhere between them.
 static const float SAME = 0.02;     // metres; flames fade over 3 cm
-bool at_an_edge(Around a) { return max(max(a.metres.x, a.metres.y), max(a.metres.z, a.metres.w)) - min(min(a.metres.x, a.metres.y), min(a.metres.z, a.metres.w)) > SAME; }
 static const float2 PLACES[4] = {float2(-0.125, -0.375), float2(0.375, -0.125), float2(0.125, 0.375), float2(-0.375, 0.125)};
-Around look_closely(Around a, float2 at)
+float4 how_far_back(float4 reached, float2 metres) { return smoothstep(0, 1, (reached - metres.x) / clamp(metres.y - metres.x, 1e-3, 1)); }     // a fire is no wider than a metre
+float how_open(Around a, float2 metres, float2 at)
 {
-    if (frame.options.z == kCoarseEdges) return a;
+    if (frame.options.z == kCoarseEdges) return dot(a.shares, how_far_back(a.metres, metres));
+    float4 reached = 1e9;
     for (uint i = 0; i < 4; ++i) {
         const float2 p = (at + PLACES[i]) / float2(frame.view.size.xy) * 2 - 1;
         const float3 way = normalize(frame.view.forward.xyz + p.x * frame.view.right.xyz + p.y * frame.view.down.xyz);
         bool gave_up;
         const Hit hit = trace_drawn(world, frame.scene, frame.view.camera.xyz, way, frame.view.camera.w, 1e4, gave_up);
-        if (gave_up) return a;
-        a.metres[i] = hit.found ? hit.t : 1e9;
+        if (!gave_up && hit.found) reached[i] = hit.t;
     }
-    a.shares = 0.25;
-    return a;
+    return dot(how_far_back(reached, metres), float4(0.25));
 }
 // book-end: at-an-edge
 
@@ -235,33 +235,31 @@ FirePlace vs_flames(uint corner : SV_VertexID, uint number : SV_InstanceID)
 }
 
 // book-begin: flames-at
-// Where the eye looks through a pixel, and what stands there.
+// Where the eye looks through a pixel, and between which distances its sight ends.
 struct Sight {
     float3 way;
     Around around;
-    bool edge;                  // of something solid, and flames before it or behind
+    float2 metres;              // of the nearest and the farthest of those four; alike if they are nearly so
 };
-Sight sight_of(uint2 shown, float2 at)
+float2 as_one(float2 metres) { return metres.y - metres.x > SAME ? metres : float2(0.5 * (metres.x + metres.y)); }
+Sight sight_of(float2 at)
 {
     Sight s;
     s.way = normalize(view_ray(uint2(at), frame.view));
     s.around = around(s.way);
     const float4 m = s.around.metres;
-    s.edge = shown.y == 0 && at_an_edge(s.around) && flames_ahead(frame.fires[shown.x], frame.view.camera.xyz, s.way, max(max(m.x, m.y), max(m.z, m.w)));
+    s.metres = float2(min(min(m.x, m.y), min(m.z, m.w)), max(max(m.x, m.y), max(m.z, m.w)));
     return s;
 }
 
-// The light of a fire along it.
-float3 flames_in(uint2 shown, Sight s, float2 at, out float3 share, uint steps = STEPS, float offset = 0.5)
+// The light of a fire along it: up to the nearer end, and behind that up to the farther one. share: of it that comes to the eye.
+float3 flames_in(uint2 shown, Sight s, out float3 behind, out float3 share, uint steps = STEPS, float offset = 0.5)
 {
     const FlameBed bed = frame.fires[shown.x];
     float3 way = s.way, eye = frame.view.camera.xyz;
     share = 1;
-    if (shown.y == 0) {
-        Around a = s.around;
-        if (s.edge) a = look_closely(a, at);
-        return flames_along(bed, eye, way, 0, a.metres, a.shares, frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
-    }
+    behind = 0;
+    if (shown.y == 0) return flames_along(bed, eye, way, 0, as_one(s.metres), frame.clock.x, frame.clock.z, frame.options.z, behind, steps, offset);
     // In water: the same fire, seen by an eye as far below the water as ours is above it.
     float from, to;
     const float level = frame.waters[shown.y - 1];
@@ -269,19 +267,21 @@ float3 flames_in(uint2 shown, Sight s, float2 at, out float3 share, uint steps =
     if (!any(share > 0)) return 0;
     eye.y = 2 * level - eye.y;
     way.y = -way.y;
-    return flames_along(bed, eye, way, from, to, float4(0.25), frame.clock.x, frame.clock.z, frame.options.z, steps, offset);
+    return flames_along(bed, eye, way, from, float2(to), frame.clock.x, frame.clock.z, frame.options.z, behind, steps, offset);
 }
 
-float4 flames_shown(float3 light, float3 share)
+float4 flames_shown(Sight s, float2 at, float3 light, float3 behind, float3 share)
 {
+    if (any(behind * frame.film.x > 0.01)) light += behind * how_open(s.around, s.metres, at);
     const float4 shown = flame_shown(light, frame.film.x, frame.options.z);
     return float4(share * shown.rgb, dot(share, float3(1.0 / 3)) * shown.a);
 }
 float4 flames_at(uint2 shown, float2 at)
 {
-    float3 share;
-    const float3 light = flames_in(shown, sight_of(shown, at), at, share);
-    return flames_shown(light, share);
+    float3 behind, share;
+    const Sight s = sight_of(at);
+    const float3 light = flames_in(shown, s, behind, share);
+    return flames_shown(s, at, light, behind, share);
 }
 // book-end: flames-at
 
@@ -291,20 +291,19 @@ float4 fs_flames(FirePlace i) : SV_Target { return flames_at(i.shown, i.position
 #ifdef FOUR_TOGETHER
 // book-begin: flames-shared
 // A GPU draws pixels in squares of 2 x 2, and the four may look at each other's results. A flame looks much alike in all
-// of them. So each asks at only a third of the places, no two at the same ones, and all four take the mean. Not at an edge:
-// there one of them may see the flames and its neighbour a brick.
+// of them. So each asks at only a quarter of the places, no two at the same ones, and all four take the mean. For that all must
+// look equally far. How much of what is behind an edge a pixel shows is its own affair.
+float3 of_all_four(float3 own) { return 0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own)); }
 [shader("fragment")]
 float4 fs_flames_shared(FirePlace i) : SV_Target
 {
-    const Sight s = sight_of(i.shown, i.position.xy);
-    const float edge = s.edge ? 1 : 0;
-    const bool alone = edge + QuadReadAcrossX(edge) + QuadReadAcrossY(edge) + QuadReadAcrossDiagonal(edge) > 0;
+    Sight s = sight_of(i.position.xy);
+    const float2 m = s.metres, x = QuadReadAcrossX(m), y = QuadReadAcrossY(m), d = QuadReadAcrossDiagonal(m);
+    s.metres = float2(min(min(m.x, x.x), min(y.x, d.x)), max(max(m.y, x.y), max(y.y, d.y)));
     const uint2 place = uint2(i.position.xy) & 1;
-    const float offset = alone ? 0.5 : (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4;
-    float3 share;
-    const float3 own = flames_in(i.shown, s, i.position.xy, share, alone ? STEPS : STEPS / 3, offset);
-    const float3 all_four = 0.25 * (own + QuadReadAcrossX(own) + QuadReadAcrossY(own) + QuadReadAcrossDiagonal(own));
-    return flames_shown(alone ? own : all_four, share);
+    float3 behind, share;
+    const float3 light = flames_in(i.shown, s, behind, share, STEPS / 4, (float(place.x * 2 + (place.x ^ place.y)) + 0.5) / 4);
+    return flames_shown(s, i.position.xy, of_all_four(light), of_all_four(behind), share);
 }
 // book-end: flames-shared
 #endif

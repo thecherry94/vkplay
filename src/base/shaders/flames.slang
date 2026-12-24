@@ -102,24 +102,19 @@ public float4 flame_shown(float3 light, float exposure, uint mistake)
 }
 // book-end: flames-shown
 
-// Whether a line of sight comes to a place where flames can be, before it ends.
-public bool flames_ahead(FlameBed bed, float3 from, float3 way, float ends)
-{
-    const float2 part = through_cylinder(from - bed.middle.xyz, way, flames_reach(bed), 0, FLAMES_HIGH * bed.shape.y);
-    return max(part.x, 0) < min(part.y, ends);
-}
-
 // book-begin: flames-along
-// What a line of sight collects. ends: how far one sees along it, for four places around the pixel, and
-// how much each counts. Where a flame meets something solid, it fades over its last 3 cm.
+// What a line of sight collects up to the nearer of two ends, and `behind`: what there is between them. Where a flame meets
+// something solid, it fades over its last 3 cm.
 // steps, offset: so many places are asked, each so far into its step, 0 to 1.
-public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, float4 ends, float4 shares, float seconds, float strength, uint mistake, uint steps = STEPS, float offset = 0.5)
+public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, float2 ends, float seconds, float strength, uint mistake, out float3 behind,
+                           uint steps = STEPS, float offset = 0.5)
 {
+    behind = 0;
     if (mistake == kFireStands) seconds = 0;
     if (mistake == kFireThroughWalls) ends = 1e9;
     const float3 d = from - bed.middle.xyz;
     const float2 part = through_cylinder(d, way, flames_reach(bed), 0, FLAMES_HIGH * bed.shape.y);
-    const float first = max(part.x, begins), last = min(part.y, max(max(ends.x, ends.y), max(ends.z, ends.w)));
+    const float first = max(part.x, begins), last = min(part.y, ends.y);
     if (!(first < last)) return 0;
     // Nothing burns in the middle of a ring.
     float2 hole = through_cylinder(d, way, max(bed.middle.w - bed.shape.x - 1.42 * PUSHED, 0), -1, 100);
@@ -131,7 +126,11 @@ public float3 flames_along(FlameBed bed, float3 from, float3 way, float begins, 
         if (left_out > 0 && t > hole.x) t += left_out;
         float up;
         const float heat = flame_heat(bed, from + t * way, seconds, strength, up);
-        if (heat > 0) light += flame_light(heat, up) * (step * dot(shares, saturate((ends - t) / 0.03)));
+        if (!(heat > 0)) continue;
+        const float3 more = flame_light(heat, up) * step;
+        const float2 seen = saturate((ends - t) / 0.03);
+        light += more * seen.x;
+        behind += more * (seen.y - seen.x);
     }
     return light;
 }

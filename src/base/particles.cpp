@@ -266,7 +266,7 @@ std::vector<LightTriangle> flame_lamps(const ParticleLines& lines, double clock)
             const double burns = clock < 0 ? 0.68 : flame_burns(f, number, 0.5 * (a + b), seconds);
             // Hotter and higher where it burns well. As bright as the flames, but yellower than (1, 0.42, 0.09), which is their light:
             // red bricks beside them would be so bright a red that our tone mapper makes salmon of it.
-            const glm::vec3 light = glm::vec3(0.86f, 0.465f, 0.05f) * static_cast<float>((f.radius > 0 ? kRingLight : kHeapLight) * strength * strength * burns * (0.4 + burns) * f.width);
+            const glm::vec3 light = glm::vec3(0.93f, 0.445f, 0.05f) * static_cast<float>((f.radius > 0 ? kRingLight : kHeapLight) * strength * strength * burns * (0.4 + burns) * f.width);
             lamps.push_back({.corner = glm::vec3(a) + low, .edge1 = along, .edge2 = up, .light = light});
             lamps.push_back({.corner = glm::vec3(b) + low + up, .edge1 = -along, .edge2 = -up, .light = light});
         }

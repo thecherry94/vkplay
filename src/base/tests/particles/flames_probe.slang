@@ -21,7 +21,9 @@ void cs_flames(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= probe.count) return;
     const Line l = probe.lines[id.x];
-    probe.light[id.x] = float4(flames_along(*probe.bed, l.from.xyz, l.way.xyz, l.from.w, l.ends, float4(0.25), probe.seconds, probe.strength, probe.mistake),
+    float3 behind;
+    const float3 light = flames_along(*probe.bed, l.from.xyz, l.way.xyz, l.from.w, l.ends.xy, probe.seconds, probe.strength, probe.mistake, behind);
+    probe.light[id.x] = float4(light + behind,
                                flame_burns(*probe.bed, l.from.xz - probe.bed->middle.xz, probe.seconds));
 }
 

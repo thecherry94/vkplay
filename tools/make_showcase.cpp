@@ -1062,7 +1062,7 @@ void all_materials()
     // wall in the full sun shines with about 0.8.
     // The texture has the colours of real embers. Film shows them yellower the brighter they are, and our tone mapper paler:
     // salmon. So there is less red in ours and more green.
-    add({.name = "embers", .base = "embers_base.jpg", .emissive = {1.25f, 2.4f, 0.7f}, .light = "embers_light.jpg"});
+    add({.name = "embers", .base = "embers_base.jpg", .emissive = {1.3f, 2.25f, 0.6f}, .light = "embers_light.jpg"});
     add({.name = "paper", .color = {0.70f, 0.62f, 0.48f}, .roughness = 0.9f, .emissive = vec3(11.0f), .light = "paper_light.jpg"});
     add({.name = "glow rose", .color = {0.6f, 0.3f, 0.35f}, .roughness = 0.3f, .emissive = {9.0f, 0.80f, 1.9f}});
     add({.name = "glow teal", .color = {0.3f, 0.55f, 0.55f}, .roughness = 0.3f, .emissive = {0.35f, 5.2f, 4.6f}});
