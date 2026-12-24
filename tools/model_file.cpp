@@ -229,7 +229,7 @@ int ModelFile::node_that_moves(const std::string& name, int mesh_number, const m
 
 int ModelFile::pivot(const std::string& name, const mat4& at, int above)
 {
-    nodes.push_back({"", std::format("\"name\": \"{}\"", name) + as_turn_and_place(below(above, at)), above, at, std::max<size_t>(ends.size(), 1)});
+    nodes.push_back({"", std::format("\"name\": \"{}\"", name) + as_turn_and_place(below(above, at)), above, at, moves_from_the_start ? ends.size() : std::max<size_t>(ends.size(), 1)});
     return static_cast<int>(nodes.size()) - 1;
 }
 
@@ -248,7 +248,7 @@ int ModelFile::skin(const std::vector<Joint>& joints)
 
 void ModelFile::bent_node(const std::string& name, int mesh_number, int skin_number)
 {
-    nodes.push_back({"", std::format("\"name\": \"{}\", \"mesh\": {}, \"skin\": {}", name, mesh_number, skin_number), -1, mat4(1), std::max<size_t>(ends.size(), 1)});
+    nodes.push_back({"", std::format("\"name\": \"{}\", \"mesh\": {}, \"skin\": {}", name, mesh_number, skin_number), -1, mat4(1), moves_from_the_start ? ends.size() : std::max<size_t>(ends.size(), 1)});
     triangles_shown += mesh_triangles[static_cast<size_t>(mesh_number)];
     ++node_count;
 }
@@ -261,27 +261,33 @@ int ModelFile::keys_accessor(const std::vector<float>& numbers, const char* type
 void ModelFile::animation(const std::string& name, const std::vector<float>& times, const std::vector<Turning>& things, const std::vector<Shifting>& shifts)
 {
     const int input = keys_accessor(times, "SCALAR", times.size(), std::format(", \"min\": [{}], \"max\": [{}]", times.front(), times.back()));
+    int at_once = -1;                     // the times of what has only one key
     std::string samplers, channels;
     int count = 0;
-    const auto channel = [&](int node, const char* path, const char* type, const std::vector<float>& numbers) {
-        samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}, \"interpolation\": \"CUBICSPLINE\"}}", count ? "," : "", input, keys_accessor(numbers, type, 3 * times.size()));
+    const auto channel = [&](int node, const char* path, const char* type, const std::vector<float>& numbers, size_t keys, bool curved) {
+        if (keys == 1 && at_once < 0) at_once = keys_accessor({times.front()}, "SCALAR", 1, std::format(", \"min\": [{0}], \"max\": [{0}]", times.front()));
+        samplers += std::format("{}\n      {{\"input\": {}, \"output\": {}, \"interpolation\": \"{}\"}}", count ? "," : "", keys == 1 ? at_once : input, keys_accessor(numbers, type, (curved ? 3 : 1) * keys), curved ? "CUBICSPLINE" : "LINEAR");
         channels += std::format("{}\n      {{\"sampler\": {}, \"target\": {{\"node\": {}, \"path\": \"{}\"}}}}", count ? "," : "", count, node, path);
         ++count;
     };
-    // Per key: the slope before it, its value, the slope after it.
+    // Per key: the slope before it, its value, the slope after it; or the value alone.
     for (const Turning& t : things) {
         std::vector<float> numbers;
-        for (size_t k = 0; k < times.size(); ++k) {
-            for (const glm::quat& each : {t.slopes[k], t.values[k], t.slopes[k]}) numbers.insert(numbers.end(), {each.x, each.y, each.z, each.w});
+        const auto add = [&](const glm::quat& q) { numbers.insert(numbers.end(), {q.x, q.y, q.z, q.w}); };
+        for (size_t k = 0; k < t.values.size(); ++k) {
+            if (t.slopes.empty()) add(t.values[k]);
+            else add(t.slopes[k]), add(t.values[k]), add(t.slopes[k]);
         }
-        channel(t.node, "rotation", "VEC4", numbers);
+        channel(t.node, "rotation", "VEC4", numbers, t.values.size(), !t.slopes.empty());
     }
     for (const Shifting& s : shifts) {
         std::vector<float> numbers;
-        for (size_t k = 0; k < times.size(); ++k) {
-            for (const vec3& each : {s.slopes[k], s.values[k], s.slopes[k]}) numbers.insert(numbers.end(), {each.x, each.y, each.z});
+        const auto add = [&](const vec3& v) { numbers.insert(numbers.end(), {v.x, v.y, v.z}); };
+        for (size_t k = 0; k < s.values.size(); ++k) {
+            if (s.slopes.empty()) add(s.values[k]);
+            else add(s.slopes[k]), add(s.values[k]), add(s.slopes[k]);
         }
-        channel(s.node, "translation", "VEC3", numbers);
+        channel(s.node, "translation", "VEC3", numbers, s.values.size(), !s.slopes.empty());
     }
     animations += std::format("{}\n    {{\"name\": \"{}\", \"samplers\": [{}\n    ], \"channels\": [{}\n    ]}}", animation_count++ ? "," : "", name, samplers, channels);
 }
@@ -297,7 +303,7 @@ void ModelFile::next_file(const std::string& next)
 
 std::string ModelFile::json(const std::string& name, const std::string& generator, size_t file, const std::vector<End>& all, const std::string& shared) const
 {
-    const bool still = file == 0;
+    const bool still = file == 0 && !moves_from_the_start;
     const auto has = [&](const Node& n) { return still ? !n.still.empty() : n.since <= file; };
     std::string roots, list, buffers;
     std::vector<std::string> children(nodes.size());

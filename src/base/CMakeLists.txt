@@ -62,6 +62,8 @@ add_library(vkplay_base STATIC
     pane_drops.cpp
     panes.cpp
     particles.cpp
+    people.cpp
+    people_join.cpp
     rain_rooms.cpp
     realtime_paths.cpp
     selftest.cpp

@@ -34,7 +34,8 @@ struct Part {
 };
 
 // How one object turns: at each key of its animation a rotation, and how fast
-// it changes there (per second). In between a cubic spline.
+// it changes there (per second). In between a cubic spline; without slopes straight
+// from one to the next. A single value: it is turned like that all the time.
 struct Turning {
     int node;
     std::vector<glm::quat> values, slopes;
@@ -77,6 +78,7 @@ struct ModelFile {
     std::string views, accessors, meshes, materials, images, textures, skins, animations;
     int view_count = 0, accessor_count = 0, mesh_count = 0, node_count = 0, material_count = 0, image_count = 0, skin_count = 0, animation_count = 0;
     std::map<std::string, int> material_index, image_index;
+    bool moves_from_the_start = false;       // set before anything is added: the first file has joints and movements as well
     size_t triangles_stored = 0, triangles_shown = 0;
     std::vector<size_t> mesh_triangles;
     std::set<std::string> smooth_materials;

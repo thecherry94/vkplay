@@ -38,8 +38,8 @@ struct Recording {
 
 std::optional<Person> read_person(const std::filesystem::path& file);
 // `person` says which joints; one that the recording does not know, or whose bone is longer or
-// shorter there, does not fit.
-std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person);
+// shorter there by more than `other` metres, does not fit.
+std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person, float other = 0.01f);
 
 // Their pictures: TGA files of 24 or 32 bits a pixel, not compressed. 8-bit RGBA, top row first.
 struct PersonPicture {

@@ -169,7 +169,7 @@ std::optional<Person> read_person(const std::filesystem::path& file)
 }
 // book-end: read-person
 
-std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person)
+std::optional<Recording> read_recording(const std::filesystem::path& file, const Person& person, float other)
 {
     const Scene scene = open(file);
     if (!scene) return std::nullopt;
@@ -199,7 +199,7 @@ std::optional<Recording> read_recording(const std::filesystem::path& file, const
             const int above = person.joints[j].above;
             if (above < 0) continue;
             const float here = glm::distance(vec3(pose[j][3]), vec3(pose[static_cast<size_t>(above)][3])), there = glm::distance(vec3(person.joints[j].bind[3]), vec3(person.joints[static_cast<size_t>(above)].bind[3]));
-            if (std::abs(here - there) > 0.01f) return refuse(file, "it was made for somebody else: '{}' is {:.0f} mm from the joint above, not {:.0f}", person.joints[j].name, 1000 * here, 1000 * there);
+            if (std::abs(here - there) > other) return refuse(file, "it was made for somebody else: '{}' is {:.0f} mm from the joint above, not {:.0f}", person.joints[j].name, 1000 * here, 1000 * there);
         }
     }
     return recording;

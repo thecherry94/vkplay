@@ -1,0 +1,245 @@
+// People from a cast, put into a scene as if its file had brought them along: bodies, clothes, joints.
+#include "base/people.h"
+
+#include "base/log.h"
+#include "base/model_data.h"
+#include "base/platform.h"
+
+#include <algorithm>
+#include <map>
+
+namespace {
+
+// What a cast's pieces are called in the scene.
+struct Taken {
+    const ModelData& cast;
+    ModelData& scene;
+    std::map<int, int> textures;
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> primitives;     // rigid ones: with their material
+
+    int texture(int number)
+    {
+        if (number < 0) return number;
+        const auto [known, is_new] = textures.try_emplace(number, static_cast<int>(scene.textures.size()));
+        if (is_new) {
+            scene.textures.push_back(cast.textures[static_cast<size_t>(number)]);
+            for (UncompressedTexture t : cast.uncompressed) {
+                if (t.number != static_cast<uint32_t>(number)) continue;
+                t.number = static_cast<uint32_t>(known->second);
+                scene.uncompressed.push_back(std::move(t));
+            }
+        }
+        return known->second;
+    }
+    uint32_t material(uint32_t number, const PersonLine& p, bool dry)
+    {
+        MaterialData m = cast.materials[number];
+        for (int* t : {&m.tex_base_color, &m.tex_metal_rough, &m.tex_normal, &m.tex_occlusion, &m.tex_emissive}) *t = texture(*t);
+        // The name says which part of a body it is: "man_18 clothes".
+        if (m.name.ends_with(" clothes")) m.base_color *= glm::vec4(p.tint, 1);
+        m.sheltered = m.sheltered || dry;
+        scene.materials.push_back(std::move(m));
+        return static_cast<uint32_t>(scene.materials.size() - 1);
+    }
+    // The same triangles for everybody; their corners count from the first vertex.
+    uint32_t indices(const Primitive& p)
+    {
+        const auto first = cast.indices.begin() + p.first_index;
+        const auto at = static_cast<uint32_t>(scene.indices.size());
+        scene.indices.insert(scene.indices.end(), first, first + p.index_count);
+        return at;
+    }
+};
+
+const NodeData* find(const ModelData& cast, const std::string& name)
+{
+    const auto found = std::ranges::find(cast.nodes, name, &NodeData::name);
+    return found == cast.nodes.end() ? nullptr : &*found;
+}
+
+// Appends the movements of one cast to those of all.
+void add_moves(AnimationData& to, const AnimationData& from)
+{
+    const auto times = static_cast<uint32_t>(to.times.size()), values = static_cast<uint32_t>(to.values.size()), rest = static_cast<uint32_t>(to.rest.size()), nodes = static_cast<uint32_t>(to.nodes.size());
+    to.times.insert(to.times.end(), from.times.begin(), from.times.end());
+    to.values.insert(to.values.end(), from.values.begin(), from.values.end());
+    to.rest.insert(to.rest.end(), from.rest.begin(), from.rest.end());
+    to.names.insert(to.names.end(), from.names.begin(), from.names.end());
+    for (MovingNode n : from.nodes) {
+        if (n.parent != kNoNode) n.parent += nodes;
+        if (n.pose != kNoNode) n.pose += rest;
+        to.nodes.push_back(n);
+    }
+    for (AnimationClip clip : from.clips) {
+        for (AnimationChannel& c : clip.channels) c.pose += rest, c.first_key += times, c.first_value += values;
+        to.clips.push_back(std::move(clip));
+    }
+}
+
+}   // namespace
+
+// book-begin: people-join
+bool people_join(ModelData& data, const std::vector<ModelData>& casts, const PeopleLines& lines, uint32_t mistake)
+{
+    auto people = std::make_shared<People>();
+    std::vector<uint32_t> first_node;      // of each cast, among all their joints
+    for (const ModelData& cast : casts) {
+        first_node.push_back(static_cast<uint32_t>(people->moves.nodes.size()));
+        add_moves(people->moves, cast.animation);
+    }
+    if (const std::string problem = skeletons_find(*people); !problem.empty()) {
+        log_warn("nobody is in the streets: {}", problem);
+        return false;
+    }
+    std::vector<Taken> taken;
+    for (const ModelData& cast : casts) taken.push_back({cast, data, {}, {}});
+    AnimationData& a = data.animation;
+    if (a.names.size() < a.nodes.size()) a.names.resize(a.nodes.size());
+    const auto in_world = static_cast<uint32_t>(a.nodes.size());      // whoever is bent by joints has no place of their own
+    a.nodes.push_back({});
+    a.names.emplace_back();
+
+    uint32_t left_out = 0;
+    size_t joints = 0;
+    for (const PersonLine& line : lines.people) {
+        size_t which = 0;
+        const NodeData* body = nullptr;
+        for (size_t i = 0; i < casts.size() && !body; ++i) if ((body = find(casts[i], line.body)) != nullptr) which = i;
+        if (!body || body->skin == kNoSkin) {
+            ++left_out;
+            continue;
+        }
+        const ModelData& cast = casts[which];
+        const SkinData& skin = cast.skins[body->skin];
+        uint32_t skeleton = 0;
+        const uint32_t some_joint = first_node[which] + skin.joints[0];
+        while (skeleton < people->skeletons.size() && (some_joint < people->skeletons[skeleton].first || some_joint >= people->skeletons[skeleton].first + people->skeletons[skeleton].count)) ++skeleton;
+        Person person;
+        std::string problem = person_plan(*people, line, skeleton, person, mistake);
+        // The thing in the hand hangs there from a point of its own: "grip <thing>" below the hand's joint is where the cast holds it.
+        const NodeData* thing = nullptr;
+        if (problem.empty() && !line.carries.empty()) {
+            for (const ModelData& c : casts) if (!thing) thing = find(c, line.carries);
+            if (!thing || thing->skin != kNoSkin) problem = "the cast has no '" + line.carries + "'";
+        }
+        if (!problem.empty()) {
+            log_warn("'{}' stays away: {}", line.name, problem);
+            ++left_out;
+            continue;
+        }
+        const Skeleton& s = people->skeletons[skeleton];
+        person.first_node = static_cast<uint32_t>(a.nodes.size());
+        joints += s.count;
+        for (uint32_t j = 0; j < s.count; ++j) {
+            MovingNode n = people->moves.nodes[s.first + j];
+            if (n.parent != kNoNode) n.parent = n.parent - s.first + person.first_node;
+            // Every joint gets a pose: legs may stretch a little.
+            n.pose = static_cast<uint32_t>(a.rest.size());
+            n.fixed = glm::mat4(1.0f);
+            a.rest.push_back(s.rest[j]);
+            a.nodes.push_back(n);
+            a.names.push_back(people->moves.names[s.first + j]);
+        }
+        SkinData own = skin;
+        for (uint32_t& joint : own.joints) joint = first_node[which] + joint - s.first + person.first_node;
+        const auto skin_number = static_cast<uint32_t>(data.skins.size());
+        data.skins.push_back(std::move(own));
+        people->persons.push_back(std::move(person));
+
+        // Where everybody is when the clock starts: the vertices must be somewhere before they are first bent.
+        std::vector<NodePose> poses = a.rest;
+        std::vector<glm::mat4> worlds(a.nodes.size());
+        people_poses(People{people->moves, people->joint_of, people->skeletons, {people->persons.back()}}, a.nodes, 0, poses);
+        std::vector<JointMatrix> now;
+        for (uint32_t j = 0; j < s.count; ++j) {
+            const uint32_t i = people->persons.back().first_node + j;
+            worlds[i] = (a.nodes[i].parent == kNoNode ? glm::mat4(1.0f) : worlds[a.nodes[i].parent]) * pose_matrix(poses[a.nodes[i].pose]);
+        }
+        for (size_t j = 0; j < skin.joints.size(); ++j) now.push_back(joint_matrix(worlds[data.skins.back().joints[j]], skin.inverse_bind[j]));
+
+        const bool dry = line.carries.starts_with("umbrella");
+        const auto place_mesh = [&](const MeshRange& mesh, Taken& from, const auto& add) {
+            const MeshRange range{static_cast<uint32_t>(data.primitives.size()), mesh.primitive_count};
+            for (uint32_t i = 0; i < mesh.primitive_count; ++i) {
+                Primitive p = from.cast.primitives[mesh.first_primitive + i];
+                const uint32_t first_vertex = p.first_vertex;
+                p.material = from.material(p.material, line, dry);
+                p.first_index = from.indices(p);
+                p.first_vertex = static_cast<uint32_t>(data.vertices.size());
+                add(p, mesh.first_primitive + i, first_vertex);
+                data.primitives.push_back(p);
+            }
+            data.meshes.push_back(range);
+            return static_cast<uint32_t>(data.meshes.size() - 1);
+        };
+        const uint32_t mesh = place_mesh(cast.meshes[body->mesh], taken[which], [&](Primitive& p, uint32_t number, uint32_t) {
+            const auto part = std::ranges::find(cast.skinned, number, &SkinnedPart::primitive);
+            data.skinned.push_back({static_cast<uint32_t>(data.primitives.size()), skin_number, static_cast<uint32_t>(data.rest.size()), 1.0f});
+            for (uint32_t v = 0; v < p.vertex_count; ++v) {
+                const ModelVertex& rest = cast.rest[part->first_rest + v];
+                const SkinWeights& w = cast.weights[part->first_rest + v];
+                data.rest.push_back(rest);
+                data.weights.push_back(w);
+                const ModelVertex there = skin_vertex(rest, w, now, 1.0f);
+                data.vertices.push_back(there);
+                p.min = v == 0 ? there.position : glm::min(p.min, there.position);
+                p.max = v == 0 ? there.position : glm::max(p.max, there.position);
+            }
+        });
+        data.nodes.push_back({.mesh = mesh, .moving = in_world, .skin = skin_number, .travels = true, .name = line.name});
+        if (!thing) continue;
+        // ---- what is carried
+        Taken* from = &taken[0];
+        for (Taken& t : taken) if (find(t.cast, line.carries)) { from = &t; break; }
+        uint32_t hand = 0;
+        while (hand < s.count && people->moves.names[s.first + hand] != line.hand) ++hand;
+        const uint32_t above = people->persons.back().first_node + hand;
+        // The cast's file has the thing in the coordinates of the hand.
+        a.nodes.push_back({.parent = above, .fixed = thing->world});
+        a.names.push_back(line.carries);
+        const uint32_t things_mesh = place_mesh(from->cast.meshes[thing->mesh], *from, [&](Primitive& p, uint32_t, uint32_t first_vertex) {
+            const auto first = from->cast.vertices.begin() + first_vertex;
+            data.vertices.insert(data.vertices.end(), first, first + p.vertex_count);
+        });
+        data.nodes.push_back({.mesh = things_mesh, .world = worlds[above] * thing->world, .moving = static_cast<uint32_t>(a.nodes.size() - 1), .travels = true, .name = line.name + " " + line.carries});
+    }
+    if (people->persons.empty()) {
+        a.nodes.pop_back();
+        a.names.pop_back();
+        return left_out == 0;
+    }
+    log_info("{} people in the streets, {} joints; {} stay away", people->persons.size(), joints, left_out);
+    a.people = std::move(people);
+    model_moving_last(data);
+    return true;
+}
+// book-end: people-join
+
+bool people_of_model(const std::filesystem::path& model, ModelData& data, const PictureSettings& pictures, uint32_t mistake)
+{
+    const std::filesystem::path file = model.parent_path() / "people.txt";
+    std::error_code error;
+    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return true;
+    std::vector<uint8_t> bytes;
+    PeopleLines lines;
+    uint32_t line = 0;
+    if (!read_file(file, bytes) || !parse_people({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, lines, line)) {
+        log_warn("nobody is in the streets: line {} of '{}' is none that base/people.h knows", line, path_text(file));
+        return false;
+    }
+    std::vector<ModelData> casts;
+    for (const std::string& name : lines.casts) {
+        // From the assets folder, which is somewhere above the model.
+        std::filesystem::path found;
+        for (std::filesystem::path up = std::filesystem::absolute(model, error).parent_path(); found.empty() && up.has_relative_path(); up = up.parent_path()) {
+            if (std::filesystem::is_regular_file(up / name, error)) found = up / name;
+        }
+        if (found.empty()) {
+            log_info("'{}' has not been fetched (scripts/fetch-people.cmake); whoever is in it stays away", name);
+            continue;
+        }
+        if (!model_load(found, casts.emplace_back(), pictures, kEveryAnimation)) return false;
+    }
+    if (casts.empty()) return true;
+    return people_join(data, casts, lines, mistake);
+}
