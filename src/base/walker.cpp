@@ -236,6 +236,13 @@ void walker_learn(Walker& w, std::span<const WorldRay, kWalkerRays> rays, std::s
                 somebody = true;
             }
             if (hit.t < 0 || wall_away < 1e9f) continue;
+            // Ground behind a wall does not carry him. (Above what a ray outwards has met it is a step, not a wall.)
+            bool behind = false;
+            for (size_t j = 0; j <= kWalkerHeights.size(); ++j) {
+                const WorldHit& before = hits[k * kOneDirection + j];
+                behind = behind || (before.t >= 0 && before.t < kWalkerRings[i] && height < rays[k * kOneDirection + j].from.y);
+            }
+            if (behind) break;
             const bool too_high = height > std::max(last, w.feet.y) + lift(w) || height > w.feet.y + lift(w) + kSteepest * kWalkerRings[i];
             if (too_high || (height > w.feet.y + 0.02f && !has_room(up_there(k, i), height))) {
                 wall_height = too_high ? height : 1e9f, wall_away = kWalkerRings[i];

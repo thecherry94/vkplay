@@ -265,6 +265,10 @@ void walls()
                          });
         }
     }
+    // What lies behind a wall as thin as paper does not count: he stands beside it as high as anywhere.
+    at_all_rates("a pit behind a wall", World{{{{-9, -1, -2}, {9, 0.2f, 9}}, {{-9, -1, -9}, {9, 0, 9}}, {{-9, 0, -2.01f}, {9, 4, -2}}}}, at(0, 0, 40, 0.2f), 4, [](double, const Walker&) { return forward(); }, 0.02f, [](const Walk& w, int) {
+        for (const Moment& m : w.moments) CHECK(std::abs(m.feet.y - 0.2f) < 1e-3f, "%.3f at %.3f", m.feet.y, m.feet.z);
+    });
     // Into a corner, and along a wall around the outside of one.
     const World inside = floor_and({{{-9, 0, -3}, {9, 4, -2}}, {{2, 0, -9}, {3, 4, 9}}});
     at_all_rates("a corner", inside, at(0, 0, -45), 5, [](double, const Walker&) { return forward(true); }, 0.02f, [](const Walk& w, int) {

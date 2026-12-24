@@ -9,8 +9,9 @@
 #   scripts/show.ps1 court-dusk      the same after sunset: the fire is its light
 #   scripts/show.ps1 town            the quarter around the lane, in the rain: the camera goes from the lane over
 #                                    the square, down the long street and back over the roofs
-# Hold the right mouse button to look, W A S D to move: that ends the flight,
-# F2 starts it again. Esc closes. Further words go to vkplay as they are, for
+# Hold the right mouse button to look, W A S D to walk, Shift to run, Space to
+# jump, C to kneel: that ends a flight, F2 starts it again. F switches between
+# walking and flying. Esc closes. Further words go to vkplay as they are, for
 # example: scripts/show.ps1 lane --set upscaler=2
 param([ValidateSet("lane", "dry", "dusk", "flight", "still", "court", "court-dusk", "town")][string]$Scene = "lane", [Parameter(ValueFromRemainingArguments)][string[]]$More)
 $ErrorActionPreference = "Stop"
@@ -21,7 +22,7 @@ if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Prese
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "town") {
     $folder = Join-Path $root "assets/models/town"
     $model = "$folder/town.gltf"
