@@ -112,9 +112,15 @@ bool model_has_clear(const ModelData& data)
     return std::ranges::any_of(data.instances, [&](const Instance& i) { return data.materials[data.primitives[i.primitive].material].clear > 0.0f; });
 }
 
-bool model_has_leaves(const ModelData& data)
+Leafy model_leaves(const ModelData& data)
 {
-    return std::ranges::any_of(data.instances, [&](const Instance& i) { return gpu_leaf(data.materials[data.primitives[i.primitive].material]) < 0.0f; });
+    Leafy most = kNoLeaves;
+    for (const Instance& i : data.instances) {
+        const MaterialData& m = data.materials[data.primitives[i.primitive].material];
+        if (m.leaf > 0.0f) return kLeaves;
+        if (m.bare) most = kOnlyBare;
+    }
+    return most;
 }
 
 float gpu_leaf(const MaterialData& m)

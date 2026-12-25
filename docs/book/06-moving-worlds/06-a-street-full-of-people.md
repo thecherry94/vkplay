@@ -78,6 +78,14 @@ touches the ground one point always moves least: the heel, the ball, then the to
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
 Whoever walks borrows a [face](07-faces.md), too.
 
+**A stick beside the head.** Whoever stood there with an umbrella looked ahead all the time. Ours look around, and the stick of all four women went through the head as soon as they turned to it. How should they hold it? We tried all directions: for 500 seconds we wrote down where each head was,
+seen from the hand, and then turned the umbrella in the hand in steps of five degrees and swung the forearm out in steps of ten. Many ways are free. Of those we took one in which the cloth stays above the head and the arm hardly moves. The forearm goes out by 12 degrees, the wrist bends by 14. Now the stick stands more upright than
+it was recorded, 13 degrees from the vertical instead of 23, and passes every head at least 4.7 centimetres away. The men had held theirs well.
+
+{{figure: figures/06-stick-beside-the-head.png}}
+
+    python3 tools/films/faces.py film now B --moments 0.4,0.8,1.2,1.6
+
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
 town fit into 500 seconds. So a program can follow everybody for 500 seconds and then knows that nobody will ever walk through anybody.
 
@@ -153,6 +161,10 @@ Who can be noticed, and who may stay as they are:
 
 {{code: src/base/unwatched.cpp#leave-unwatched}}
 
+How close somebody's own umbrella comes to them:
+
+{{code: tools/check_people.cpp#held}}
+
 And how a cat gets up, walks, and sits down:
 
 {{code: tools/cat/main.cpp#cat-walks}}
@@ -164,7 +176,8 @@ And how a cat gets up, walks, and sits down:
 - the part of each sole that rests may not slide by more than 2 cm in a step, or 5 for somebody who turns on that foot. In the town it is 1.6 at most, and 4.5 in turns;
 - it stands on the ground that the *scene* has there, not where the script believes it;
 - no joint may be further than 5.5 cm (a cat's: 8) from where its last two places point to. That finds every jump from one pose into another, wherever it comes from;
-- nobody walks into a wall, a lamp post or somebody else.
+- nobody walks into a wall, a lamp post or somebody else;
+- what somebody holds stays two centimetres away from their own head, hat and hair, also when they look at whoever walks around them. It is 3.7 at least for the men and 4.7 for the women.
 
 {{code: tools/check_people.cpp#collisions}}
 
@@ -183,6 +196,7 @@ anything.
 | 482 | a round ends where its last step happens to end | `people`, `people_yard_break_482` |
 | 483 | whoever carries something lets the arm hang | `people` |
 | 484 | everybody is bent by the joints of the first | `people` |
+| 626 | the wrist is not bent: the stick goes through heads | `people_held_break_626` |
 | 162 | nobody is told how the vertices have come | `trails_gpu_cats_reconstruction`: 1.9 % |
 | 560 | nobody looks whether the statue is in view | `skin` |
 | 561 | whoever wakes up has come from where the statue stood | `skin` |
@@ -202,6 +216,8 @@ jumped by 2 cm at every stride. Now a print is measured once, and handed on.
 calculation has no answer: from one pose to the next the shin turned by 180 degrees around itself. Half way between the two, the paw was 19 cm above the ground. It lasted a sixtieth of a second. We only found it because the checker said "stands 187 mm above the ground". Now the bones turn with the plane in which the leg bends, which never lies along a bone.
 
 **A scar.** In the first film an umbrella's rib ran across the face of the man who held it. The library's hands hold an umbrella before the chest, and ours was too short for that. Its stick is now 21 cm longer.
+
+**Away from the head, and away from the rain.** The first cure for the stick was the smallest turn that kept it clear: 22 degrees, and the check was content. In the film the umbrella leaned far to one side, and half of the woman stood in the rain. The check had not been asked where the cloth was.
 
 **An even load is not a lighter one.** Every [tree](04-skins.md) was built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
 one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back, and now build

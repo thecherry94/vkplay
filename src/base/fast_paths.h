@@ -48,8 +48,9 @@ enum FastFeature : uint32_t {
     kMovingShadows = 1 << 15,     // shadows of moving things are kept apart
     kClearInShader = 1 << 17,     // there are clear bodies (shaders/clear.slang)
     kPoolAlone = 1 << 18,         // clear_paths.slang for the pixels of the pool, and for no others
-    kLeavesInShader = 1 << 19,    // there are leaves that light goes through, or things without a skin (shaders/leaves.slang)
-    kLastFeature = kLeavesInShader,
+    kLeavesInShader = 1 << 19,    // there are leaves that light goes through, perhaps also things without a skin (shaders/leaves.slang)
+    kBareInShader = 1 << 20,      // there are things without a skin that mirrors, such as hair, but no leaves. Only in real time: the others take the one above
+    kLastFeature = kBareInShader,
 
     kAllFast = 255 | kOneLamp,
     // What `fast` stands for in the path tracer that adds up samples: there

@@ -1,6 +1,7 @@
 // Whether the people of a scene walk as people do: feet that stand, stand; they are on the ground, not in it; nobody walks through a
 // wall, a thing or somebody else; and faces live. Follows everybody for some minutes, on the CPU.
-//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1]
+//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1]
+#include "held_things.h"
 #include "ray_scene.h"
 
 #include "base/animation.h"
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <format>
 #include <map>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -157,11 +159,95 @@ void check_faces(const ModelData& model, double seconds, uint32_t mistake)
 }
 // book-end: living-faces
 
+// Hair does not mirror. With the 4 % that everything else has, dark hair that is painted on a head shines in the sun like a bald one. 629: it does.
+void check_hair(ModelData& model, uint32_t mistake)
+{
+    int parts = 0, shiny = 0;
+    for (const SkinnedPart& part : model.skinned) {
+        MaterialData& m = model.materials[model.primitives[part.primitive].material];
+        if (!m.name.ends_with(" hair")) continue;
+        if (mistake == 629) m.bare = false;
+        ++parts, shiny += !m.bare;
+    }
+    if (parts > 0) expect(shiny == 0, std::format("{} parts of people are hair, {} of them mirror", parts, shiny));
+}
+
+// book-begin: held
+// Nobody has an umbrella's stick through the head: how close what somebody holds comes to their own head, hat and hair, and to the rest of them, five
+// times a second. Also while somebody walks around them and is looked at.
+void check_held(const ModelData& model, double seconds, uint32_t mistake)
+{
+    constexpr double kEvery = 1.0 / 5;
+    const People& people = *model.animation.people;
+    struct Holding {
+        const Person* person;
+        uint32_t skin, node;           // of the thing, in the animation
+        Glances glances;
+        std::shared_ptr<const Felt> felt;
+        OwnBody body;
+        std::vector<Closest> least = {};
+        std::vector<double> when = {};
+    };
+    std::vector<Holding> all;
+    std::shared_ptr<const Felt> same;      // "umbrella_red" and "umbrella_teal" differ in colour only
+    std::string same_kind;
+    const Glances found = glances_find(model);
+    for (size_t n = 0; n < people.persons.size(); ++n) {
+        const Person& p = people.persons[n];
+        if (p.borrows.empty()) continue;
+        const auto thing = std::ranges::find_if(model.nodes, [&](const NodeData& node) { return node.skin == kNoSkin && node.name.starts_with(p.name + " "); });
+        if (thing == model.nodes.end()) continue;
+        std::vector<uint32_t> arm;
+        for (uint32_t j = 0; j < p.borrows.size(); ++j) if (p.borrows[j]) arm.push_back(p.first_node + j);
+        const auto skin = static_cast<uint32_t>(model.skins.size() - people.persons.size() + n);
+        const std::string kind = thing->name.substr(p.name.size() + 1, thing->name.find('_') - p.name.size() - 1);
+        if (kind != same_kind) same = std::make_shared<Felt>(feel(model, *thing)), same_kind = kind;
+        Holding h{&p, skin, thing->moving, {}, same, own_body(model, skin, arm)};
+        for (const Face& face : found.faces) if (face.head >= p.first_node && face.head < p.first_node + people.skeletons[p.skeleton].count) h.glances = {.faces = {face}, .each = {{}}};
+        h.least.resize(h.body.parts.size()), h.when.resize(h.body.parts.size());
+        all.push_back(std::move(h));
+    }
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    std::vector<Closest> now;
+    for (double t = 0; t < seconds; t += kEvery) {
+        animation_worlds(model.animation, t, poses, worlds);
+        for (Holding& h : all) {
+            // 626: women hold it as it was recorded, with a wrist that is not bent.
+            if (mistake == 626 && people.skeletons[h.person->skeleton].name == "woman") {
+                const vec3 fist(0, -0.945f, 0);
+                worlds[h.node] = worlds[h.node] * glm::translate(glm::mat4(1), fist) * glm::rotate(glm::mat4(1), glm::radians(10.0f), vec3(0, 0, 1)) * glm::rotate(glm::mat4(1), glm::radians(10.0f), vec3(1, 0, 0)) * glm::translate(glm::mat4(1), -fist);
+            }
+            const SkinData& skin = model.skins[h.skin];
+            const auto measure = [&] {
+                std::vector<JointMatrix> joints;
+                for (size_t j = 0; j < skin.joints.size(); ++j) joints.push_back(joint_matrix(worlds[skin.joints[j]], skin.inverse_bind[j]));
+                closest_to(model, h.body, joints, *h.felt, worlds[h.node], now);
+                for (size_t i = 0; i < now.size(); ++i) if (now[i].metres < h.least[i].metres) h.least[i] = now[i], h.when[i] = t;
+            };
+            measure();
+            if (h.glances.faces.empty()) continue;
+            const auto angle = static_cast<float>(t * 0.93);
+            glances_step(h.glances, t, vec3(worlds[h.glances.faces[0].eyes[0].ball][3]) + 1.5f * vec3(std::sin(angle), 0, std::cos(angle)), worlds, mistake);
+            if (t < h.glances.each[0].until + 1) measure();
+        }
+    }
+    for (const Holding& h : all) {
+        for (size_t i = 0; i < h.least.size(); ++i) {
+            const Closest& c = h.least[i];
+            const std::string& part = h.body.parts[i].name;
+            const bool head = part.ends_with(" head") || part.ends_with(" hair");
+            expect(c.metres > (head ? 0.02f : 0.002f), std::format("{:<8} holds something that comes as close as {}{:.0f} mm to '{}' after {:.1f} s, at {:.2f} {:.2f} {:.2f} of it", h.person->name, c.metres < Felt::kFelt ? "" : "at least ", 1000 * c.metres, part, h.when[i], c.at.x, c.at.y, c.at.z));
+        }
+    }
+}
+// book-end: held
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}};
+    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}, {"only_held", 0}};
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
         const size_t eq = text.find('=');
@@ -169,7 +255,7 @@ int main(int argc, char** argv)
         else set[text.substr(0, eq)] = std::strtod(text.c_str() + eq + 1, nullptr);
     }
     if (argc < 2) {
-        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1]\n");
+        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1] [only_held=1]\n");
         return 2;
     }
     ModelData model;
@@ -178,8 +264,10 @@ int main(int argc, char** argv)
         std::printf("nobody is there\n");
         return 1;
     }
-    check_faces(model, set["seconds"], static_cast<uint32_t>(set["break"]));
-    if (set["only_faces"] != 0) {
+    if (set["only_held"] == 0) check_faces(model, set["seconds"], static_cast<uint32_t>(set["break"]));
+    check_hair(model, static_cast<uint32_t>(set["break"]));
+    if (set["only_faces"] == 0) check_held(model, set["seconds"], static_cast<uint32_t>(set["break"]));
+    if (set["only_faces"] != 0 || set["only_held"] != 0) {
         std::printf("%d wrong\n", g_wrong);
         return g_wrong ? 1 : 0;
     }

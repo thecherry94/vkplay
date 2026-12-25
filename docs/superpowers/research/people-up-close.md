@@ -160,10 +160,13 @@ sun behind. Unlabelled for Philipp, as before. Times on the RTX 3080. Days are g
 
 *Done on 2026-12-25* (places and films: `tools/films/faces.py`; heads: `tools/people/cycles_face.py`; book, "Faces that live"). At the size of a film:
 - `quality=1` beside 3: lashes and irises a little sharper if one stops the film, nothing in motion. Half the pixels are not the limit.
-- **Cornea** (step 2): cannot be seen, neither before the arcade nor in the low sun nor at a stall among small lamps: a few pixels per eye change, by 21 to 29 steps of 255. These were stills; before anything is built, the same two heads in motion, a second or two. What one does see at any size is an eye that is too dark or too bright as a whole.
+- **Cornea** (step 2): cannot be seen, neither before the arcade nor in the low sun nor at a stall among small lamps: a few pixels per eye change, by 21 to 29 steps of 255. These were stills. The same head for two seconds in motion (Cycles, clip B, a glance and a turn): taken out frame by frame and
+  four times as large, the two are hard to tell apart. Our meter for changes does find some in the eyes, up to 30 times what can just be seen in a laboratory, on 454 pixels, and nothing elsewhere. So a person has to say it: `out/faces/blind/eyes_which_is_different.mp4` shows three, one of them different (key beside it). Until somebody finds it, step 2 is not built. What one does see at any size is an eye that is too dark or too bright as a whole.
 - **Two lobes** (step 3): cannot be seen side by side, 2 to 3 steps on average over the face.
 - **Light under the skin** (step 4): cannot be seen before the arcade (4 steps); with the sun low behind somebody the ear glows red, and that one sees at once. Nowhere else.
-- What disturbs more than any of these: hair that is painted on the head shines in the sun like a bald one (step 5, items 1 and 2), and the stick of an umbrella goes through the head of whoever looks to that side.
+- What disturbed more than any of these: hair that is painted on the head shone in the sun like a bald one, and the stick of an umbrella went through the head of whoever looked to that side. Both are done.
+- **Hair** (step 5, items 1 and 2), compared in Cycles and in our renderer, at half past five: without the mirroring part it is hair at once. Strands drawn into the picture and the normal bring next to nothing on top, a shine by strands makes a ring around the skull that looks like plastic again, and a fringe of
+  1000 cards around the outline is a slight fuzz that one finds only by laying the pictures side by side. So: no shader for hair, no fringe.
 
 **Step 1. Faces that live: one day.**
 - One sees: passers-by blink, glance aside, and one of them looks at you for a second and turns his head after it. Today they stare ahead like masks.
