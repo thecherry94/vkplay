@@ -150,6 +150,8 @@ What counts as a mirror:
 
 ## Checking it
 
+### For our own filter
+
 A still picture says little about crawling specks. So `tools/films/films.py`
 films four short flights through the court, and compares each of five frames
 with the correct picture of the same view, 3000 paths per pixel. "Flicker" is
@@ -177,9 +179,6 @@ sixteen looks scatter by up to 3 %, most where the water is rough.
 `realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](20-water-one-looks-into.md) by now, and 21.1
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
-
-Ray Reconstruction does not get the light of these mirrors. It expects the noise that goes
-with the water. With less noise its picture became worse, 9.4 instead of 8.1 (without the averaging over 4x4).
 
 **Somebody in the puddle.** The last picture of a film at real speed is held against the same moment held still
 for as long, which has the best past there can be. The mean of four films with different noise shows what
@@ -215,51 +214,6 @@ mirrors, 640x360):
 What is always wrong fell from 1.8 to 1.3 steps with our upscaler, from 2.3 to 1.9 with DLSS. It costs 0.13 ms of 15 at
 1920x1080. One has to enlarge the puddle to see any of this. What
 remains are places that the figure has just uncovered: they have no past, whatever one knows about movement.
-
-**The walker and Ray Reconstruction.** It used to smear the figure until umbrella and coat were hardly a shape:
-
-{{figure: figures/05-puddle-reconstruction.png}}
-
-    vkplay --model assets/models/night_alley/night_alley_walker.gltf
-        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
-        --camera 0.05,0.34,3.35,9.7,-34 --size 1920x1080 --frames 46 --set time=4 --set time=-1@1
-        --set renderer=2 --set upscaler=3 --set quality=1 --set reflections=1 (middle: 2) --screenshot puddle.png
-
-The same measure as above, on the RTX 3080, for everything we tried to tell it. "Error" is that against the reference
-in the places in which the mirror shows something else than 15 frames ago, in steps of 255:
-
-| What it is told (640x360) | left of the old picture | error |
-|---|---|---|
-| how far away mirrored things are | 34.6 % | 33.0 |
-| how their image moves, as motion of the mirrored light | 25.0 % | 25.3 |
-| the same, and a mask "react faster" (3.4.14) where the mirror shows something new | 23.8 % | 24.8 |
-| the same, with another mask, "nothing here has a past", at 10, 100 or 10000 | 22 to 23 % | 23.5 to 24.1 |
-| the thing's colours, and the distance | 28.2 % | 29.9 |
-| the thing's colours, and the motion | 17.2 % | 20.5 |
-| its normal and roughness as well | 8.7 % | 15.1 |
-| **depth and motion of the image, else the water's own** | 6.9 % | 15.0 |
-| all of it | 6.4 % | 14.4 |
-
-(On the RTX 2000 Ada, some hours earlier: 35 % with the distance, 30 to 31 with the motion of the mirrored light, 30 with
-"react faster" as well. The presets D and E of the network left 78 and 68 %; F is the default. Those trials are in the branches
-`moving-mirrors-rr` and `rr-presets`.)
-
-What counts is to say where the image stands. With that alone the finished program leaves 7.1 %. At 1920x1080 20.5 % become 12.1 %, or, counted against the reference, 15.7
-become 3.6 %. Swim falls as well:
-
-| swim, 1920x1080 | distance | depth and motion of the image | all of it |
-|---|---|---|---|
-| puddle, camera at rest | 0.545 | 0.498 | 0.474 |
-| walking past the puddle under the lamps | 1.225 | 1.059 | 0.942 |
-| walking past the puddle under the neon sign | 1.194 | 0.996 | 0.900 |
-| walking up the street | 0.666 | 0.591 | 0.599 |
-
-Trust the first row most. While the camera walks, swim also counts errors that stick to the ground and glide over the screen with it, and an eye
-that follows the ground forgives those. Walls do not care which of the two the network is told: `seen`, the measure that follows them, says 11.5 for a gallery in
-the court and 14.9 for the shop in the lane, both ways. In the rain (640x360, three pairs of films) swim falls by 11 % with the camera at rest and rises by 5 % while it
-walks past the lamps, where one pair differs from the next by up to 5 %.
-
-It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
 
 **A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
 bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
@@ -297,6 +251,58 @@ On the card, in the lane, without an upscaler, the error against the reference f
 8.9 to 7.8 at the neon sign; the mean light stays within 0.1 % of what it was. Putting the picture together takes 1.29 ms
 instead of 1.15 at 1920x1080 with a puddle filling the view, and 0.56 instead of 0.47 at two thirds of that size. With 32 looks the
 error would be 6.3 and 7.3, but the time 2.06 ms, so it stays at 16.
+
+### For Ray Reconstruction
+
+Ray Reconstruction does not get the light of these mirrors. It expects the noise that goes
+with the water. With less noise its picture became worse, 9.4 instead of 8.1 (without the averaging over 4x4).
+
+**The walker and Ray Reconstruction.** It used to smear the figure until umbrella and coat were hardly a shape:
+
+{{figure: figures/05-puddle-reconstruction.png}}
+
+    vkplay --model assets/models/night_alley/night_alley_walker.gltf
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.3
+        --camera 0.05,0.34,3.35,9.7,-34 --size 1920x1080 --frames 46 --set time=4 --set time=-1@1
+        --set renderer=2 --set upscaler=3 --set quality=1 --set reflections=1 (middle: 2) --screenshot puddle.png
+
+How much of the old picture is left a quarter of a second later, as in the table for the walker above, now on the RTX 3080 and for everything we tried to tell the network. "Error" is that against the reference
+in the places in which the mirror shows something else than 15 frames ago, in steps of 255:
+
+| What it is told (640x360) | left of the old picture | error |
+|---|---|---|
+| how far away mirrored things are | 34.6 % | 33.0 |
+| how their image moves, as motion of the mirrored light | 25.0 % | 25.3 |
+| the same, and a mask "react faster" (3.4.14) where the mirror shows something new | 23.8 % | 24.8 |
+| the same, with another mask, "nothing here has a past", at 10, 100 or 10000 | 22 to 23 % | 23.5 to 24.1 |
+| the thing's colours, and the distance | 28.2 % | 29.9 |
+| the thing's colours, and the motion | 17.2 % | 20.5 |
+| its normal and roughness as well | 8.7 % | 15.1 |
+| **depth and motion of the image, else the water's own** | 6.9 % | 15.0 |
+| all of it | 6.4 % | 14.4 |
+
+(On the RTX 2000 Ada, some hours earlier: 35 % with the distance, 30 to 31 with the motion of the mirrored light, 30 with
+"react faster" as well. The presets D and E of the network left 78 and 68 %; F is the default. Those trials are in the branches
+`moving-mirrors-rr` and `rr-presets`.)
+
+What counts is to say where the image stands. With that alone the finished program leaves 7.1 %. At 1920x1080 20.5 % become 12.1 %, or, counted against the reference, 15.7
+become 3.6 %. Swim falls as well:
+
+| swim, 1920x1080 | distance | depth and motion of the image | all of it |
+|---|---|---|---|
+| puddle, camera at rest | 0.545 | 0.498 | 0.474 |
+| walking past the puddle under the lamps | 1.225 | 1.059 | 0.942 |
+| walking past the puddle under the neon sign | 1.194 | 0.996 | 0.900 |
+| walking up the street | 0.666 | 0.591 | 0.599 |
+
+Trust the first row most. While the camera walks, swim also counts errors that stick to the ground and glide over the screen with it, and an eye
+that follows the ground forgives those. Walls do not care which of the two the network is told: `seen`, the measure that follows them, says 11.5 for a gallery in
+the court and 14.9 for the shop in the lane, both ways. In the rain (640x360, three pairs of films) swim falls by 11 % with the camera at rest and rises by 5 % while it
+walks past the lamps, where one pair differs from the next by up to 5 %.
+
+It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
+
+### Mistakes made on purpose
 
 | N | Mistake | Noticed by |
 |---|---|---|

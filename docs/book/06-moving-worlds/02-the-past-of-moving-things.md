@@ -75,8 +75,9 @@ a shadow does not. So the mean of 16 pixels is compared with the mean of
 the same place in the old picture. If the two differ by more than the grain and a
 little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
-a moving lamp. (Shadows in lamplight can have a motion vector after all: [Shadows on time](../05-real-time/16-shadows-on-time.md).) Our denoiser does not need this: in the
-same shadow its light is within 7 % of the truth.
+a moving lamp. Our denoiser does not need this for the sun, whose shadows it filters apart: in the
+same shadow its light is within 7 % of the truth. The soft shadows of lamps it brings late, and so do all others.
+[Shadows on time](../05-real-time/16-shadows-on-time.md) is about those, and gives them a motion vector after all.
 
 **A shadow or only noise?** What counts as "a little"? Light from few paths wavers even
 after filtering, and the past is there to calm it. In a puddle that mirrors lamps the noise is

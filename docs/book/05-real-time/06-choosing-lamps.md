@@ -157,6 +157,8 @@ of before. `--set light_candidates=8` is N. In real time the two numbers are
 
 ## Checking it
 
+### Is it right?
+
 **The list.** The GPU follows its numbers without asking, so they are checked
 before it gets them: every number in its range, none of them infinite, and
 the chance that the table *really* gives each lamp against the chance the
@@ -184,6 +186,8 @@ surface matters most.
 Four mistakes made on purpose must be caught, in both path tracers: lamps
 counted fully in both ways, the cosine at the lamp forgotten, all lamps taken
 for equally likely, and the division by N left out.
+
+### What does it bring?
 
 **The gain.** More rays for less noise is a gain only if the noise falls
 faster than the rays grow. So what counts is variance times cost, as for the
@@ -252,7 +256,9 @@ The error of single pixels falls from 9.94 to 8.85 on average, and with Ray
 Reconstruction from 7.92 to 6.66. The passage gains most: its only lights are a
 neon sign, lanterns and coals.
 
-**What would perfect light bring?** After this, the next step seemed clear:
+### What would perfect light bring?
+
+After this, the next step seemed clear:
 **reservoirs** (the method is called ReSTIR, and RIS is its first building block), which pass good
 samples on from frame to frame and from pixel to pixel. They are a lot of work and would cost about a millisecond. Before
 building something that makes light calmer, one can find out what calmer light is
@@ -333,7 +339,9 @@ would be worth the work, and reservoirs for bounced light are a way to them that
 
 What this does not say: the second table is one small part of one view. The lane and the shop were not repeated with more paths.
 
-**A cure for bright lamps behind walls.** A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
+### A cure for bright lamps behind walls
+
+A strong lamp that cannot be seen is chosen again and again, for nothing. Capcom reported in 2026 that in *Resident Evil Requiem* this made
 a corridor beside a sunlit yard very noisy, and what helped: choose by a number that flattens, x / (1 + a·x), with x what the lamp would bring, measured against the exposure, and a = 16. The mean stays right,
 since the weight pays for it. In our scenes it helps nobody. Noise of single pixels / swim in a still picture behind our own filter, on the processor, one pair of
 films each:

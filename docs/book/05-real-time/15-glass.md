@@ -239,14 +239,11 @@ The rays had never been the problem. The *code* for them was. We compiled the sh
 
 In the first and in the fourth row, nearly the same rays are sent. What differs is what the shader *might* do.
 
-A GPU has no stack to speak of. Each thread gets a fixed number of registers when the shader starts, and keeps it to the end. The compiler
-counts for this the worst place in the whole program, whether anybody ever gets there or not. A path has a lot to remember while a ray is on its way: where it
-is, how much light it carries, its random numbers, the lamp it has chosen. A second search in the middle of that needs a ray query of its own, three corners of
+A thread gets as many registers as the worst place in the whole program needs, whether anybody ever gets there or not, and a path has [much to
+remember](07-one-ray-for-all-lights.md#the-details) while a ray is on its way. A second search in the middle of that needs a ray query of its own, three corners of
 a triangle, a material. All of it must fit beside what the path remembers. What does not fit is written to memory before
-the search and read back after it.
-
-The driver can be asked about that (`VK_KHR_pipeline_executable_properties`). On the RTX 3080 each of our path shaders gets 128 registers, the most there
-are, so anything more goes to memory:
+the search and read back after it. On the RTX 3080 each of our path shaders got 128 registers, and the driver tells what went
+to memory:
 
 | `cs_paths` in the lane | put aside there by each thread | size of the program |
 |---|---|---|

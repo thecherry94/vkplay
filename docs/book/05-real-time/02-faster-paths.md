@@ -44,8 +44,8 @@ What we kept:
 
 Triangles and micromaps change nothing but rounding, bands and groups not even that.
 Cones change the picture, by an amount that depends on its textures and is measured below.
-Early roulette adds noise, so much that `fast` leaves it
-out; it has a switch of its own. The slow version
+Early roulette adds noise, more than it is worth here. So `--set fast=1`, which switches
+on what pays, leaves it out, and it has a switch of its own. The slow version
 stays, as the reference that the fast one is held against.
 
 ## The details

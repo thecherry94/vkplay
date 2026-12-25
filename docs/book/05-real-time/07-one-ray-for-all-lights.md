@@ -157,6 +157,8 @@ What all threads share:
 
 ## Checking it
 
+### The same light
+
 **The tables.** The GPU follows their numbers without asking. So the CPU checks every
 one before: that each index stays inside, that the groups cover the list without gaps, and that
 in every region the chance with which the table *really* chooses a group is the one its factor
@@ -177,7 +179,9 @@ alone, loses 5 to 6 % there. Without the factor of the region (141) the lamps in
 13 to 27 % too bright. A third (142)
 does not pay the paths that live on for those that ended.
 
-**Fewer rays, more noise.** The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
+### Fewer rays, more noise
+
+The next four tables were made on the CPU (`realtime_on_cpu --noise`), so
 their [swim](04-denoising.md#checking-it) is that of noise alone, after our own filter. Three
 views from the passage:
 
@@ -239,7 +243,9 @@ nothing that could be measured here.
 the passage and by 0.02 elsewhere.) Twice the share takes back three quarters of what
 early ending costs, and keeps between half and three quarters of the rays it saves.
 
-**On the GPU.** The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
+### On the GPU
+
+The RTX 2000 Ada, 1920×1080 from 1280×720 with Ray Reconstruction. Times in ms are those of
 the pass "paths" and of the whole frame, in the passage and in the lane. Swim is that of whole pictures
 against the correct ones (`tools/films`), in the passage, at the puddle and before the shop. From the
 fourth line on, paths live on with a chance equal to their share:
@@ -274,6 +280,8 @@ frame still fits into the 16.7 ms of 60 per second. (The last line was judged by
 rule for [bumps](../02-real-scenes/03-normal-maps-and-occlusion.md#the-details), the others by older
 ones: a small difference, but not none.) From 960×540 the frame takes 9.56 ms in the passage, 4.59 of
 them for paths, and 8.40 and 3.47 in the lane.
+
+### What a ray costs that is left
 
 **What each part is worth.** The [faster ways](02-faster-paths.md) of the reference path tracer have to earn their place again in
 this shader, which sends one path per pixel and starts at the G-buffer. RTX 3080, 1920x1080 made by Ray Reconstruction from 1280x720 (quality 1),
