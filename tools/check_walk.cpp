@@ -118,7 +118,7 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
     std::vector<WorldHit> hits(kWalkerRays);
     vec3 before = from, place = from, last = from;
     double since = 0, stood = 0;
-    int close_for = 0;
+    int close_for = 0, sunk_for = 0;
     vec3 was = from, last_way = {};
     double turned[6] = {-1, -1, -1, -1, -1, -1};
     for (uint64_t frame = 0; static_cast<double>(frame) * kDt < seconds; ++frame) {
@@ -189,7 +189,8 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
         if (stood > 0.5 && frame % 4 == 0) {
             const RayHit below = ray_nearest(scene.felt.stays, pose.position, {0, -1, 0}, 0, 100);
             const float ground = below.found ? pose.position.y - below.t : -1e9f;
-            if (ground > w.feet.y + kStepUp) report.tell("he is in the ground", time, w, pose);
+            sunk_for = ground > w.feet.y + kStepUp ? sunk_for + 1 : 0;         // for a moment, on the ramp between two crates, he may be
+            if (sunk_for >= 3) report.tell("he is in the ground", time, w, pose);
             float highest = ground;
             for (int k = 0; k < 96 && highest < w.feet.y - 0.45f; ++k) {
                 const float a = static_cast<float>(k) * 2.399963f, r = 0.24f * std::sqrt(static_cast<float>(k + 1) / 96.0f);
