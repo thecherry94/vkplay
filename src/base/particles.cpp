@@ -7,11 +7,10 @@
 #include "base/model.h"
 #include "base/panes.h"
 #include "base/pipeline.h"
-#include "base/platform.h"
+#include "base/text_lines.h"
 #include "base/vk_util.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -31,16 +30,6 @@ constexpr uint32_t kFlameLampPieces = 12;       // around each fire, two triangl
 // What that band must send out to give as much light as the flames, for each metre that the fire is wide (test_particles adds them up).
 constexpr double kRingLight = 15.3, kHeapLight = 4.3;
 
-std::string_view next_word(std::string_view& rest)
-{
-    rest.remove_prefix(std::min(rest.find_first_not_of(" \t\r,"), rest.size()));
-    const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-    rest.remove_prefix(word.size());
-    return word;
-}
-
-bool within(float x, float least, float most) { return x >= least && x <= most; }
-
 bool parse_line(std::string_view rest, ParticleLines& out)
 {
     const std::string_view kind = next_word(rest);
@@ -55,13 +44,7 @@ bool parse_line(std::string_view rest, ParticleLines& out)
     }
     float v[7] = {};
     size_t count = 0;
-    for (std::string_view word = next_word(rest); !word.empty(); word = next_word(rest)) {
-        const char* end = word.data() + word.size();
-        if (count == std::size(v)) return false;
-        const auto [ptr, ec] = std::from_chars(word.data(), end, v[count]);
-        if (ec != std::errc() || ptr != end || !(std::abs(v[count]) <= 1e4f)) return false;
-        ++count;
-    }
+    if (!next_numbers(rest, 1e4f, v, count)) return false;
     const glm::vec3 at = {v[0], v[1], v[2]};
     if (kind == "flames" && count == 7 && out.flames.size() < kMostFires && within(v[3], 0, 10) && within(v[4], 0.01f, 5) && within(v[5], 0.02f, 10) && within(v[6], -2, 2)) {
         out.flames.push_back({at, v[3], v[4], v[5], v[6]});
@@ -109,30 +92,25 @@ uint32_t slots_of(const SparkLine& s)
 bool parse_particles(std::string_view text, ParticleLines& out, uint32_t& line)
 {
     ParticleLines lines;
-    for (line = 1; !text.empty(); ++line) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        if (!parse_line(rest.substr(0, rest.find('#')), lines)) return false;
-    }
-    uint32_t sparks = 0;
-    for (const SparkLine& s : lines.sparks) sparks += slots_of(s);
-    if (sparks > kMostSparks) return false;
-    line = 0;
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
+        if (!parse_line(rest, lines)) return false;
+        uint32_t sparks = 0;
+        for (const SparkLine& s : lines.sparks) sparks += slots_of(s);
+        return sparks <= kMostSparks;
+    });
+    if (!ok) return false;
     out = std::move(lines);
     return true;
 }
 
 ParticleLines particles_of_model(const std::filesystem::path& model)
 {
-    const std::filesystem::path file = model.parent_path() / "particles.txt";
-    std::error_code error;
-    std::vector<uint8_t> bytes;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return {};
+    std::string text;
+    if (!text_beside(model, "particles.txt", text)) return {};
     ParticleLines lines;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_particles({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, lines, line)) {
-        log_warn("no fire and no sparks: line {} of '{}' is none that base/particles.h knows, or there are too many", line, path_text(file));
+    if (!parse_particles(text, lines, line)) {
+        log_warn("no fire and no sparks: line {} of particles.txt beside the model is none that base/particles.h knows, or there are too many", line);
         return {};
     }
     log_info("{} fires and {} sources of sparks, switched on with --set particles=1", lines.flames.size(), lines.sparks.size());

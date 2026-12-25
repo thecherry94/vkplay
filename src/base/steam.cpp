@@ -4,10 +4,9 @@
 #include "base/compute_images.h"
 #include "base/layouts.h"
 #include "base/log.h"
-#include "base/platform.h"
+#include "base/text_lines.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -29,47 +28,32 @@ constexpr float kBillow = 0.85f, kStretch = 1.7f;    // BILLOW and STRETCH in st
 bool parse_plumes(std::string_view text, std::vector<Plume>& plumes, uint32_t& line)
 {
     std::vector<Plume> out;
-    for (line = 1; !text.empty(); ++line) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        rest = rest.substr(0, rest.find('#'));
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
         float v[9] = {};
         size_t count = 0;
-        for (size_t at; (at = rest.find_first_not_of(" \t\r,")) != std::string_view::npos;) {
-            rest.remove_prefix(at);
-            const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-            float value = 0;
-            const auto [ptr, ec] = std::from_chars(word.data(), word.data() + word.size(), value);
-            if (count == 9 || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e5f)) return false;
-            v[count++] = value;
-            rest.remove_prefix(word.size());
-        }
-        if (count == 0) continue;
+        if (!next_numbers(rest, 1e5f, v, count)) return false;
+        if (count == 0) return true;
         const Plume p = {{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], {v[7], v[8]}};
-        const auto within = [](float x, float least, float most) { return x >= least && x <= most; };
         if ((count != 7 && count != 9) || out.size() == kMaxPlumes || !within(p.radius, 0.01f, 10) || !within(p.height, 0.05f, 100) || !within(p.density, 0, 1000) ||
             !within(p.speed, 0, 20) || !(glm::length(p.lean) <= 4 * p.height)) {
             return false;
         }
         out.push_back(p);
-    }
-    line = 0;
-    plumes = std::move(out);
-    return true;
+        return true;
+    });
+    if (ok) plumes = std::move(out);
+    return ok;
 }
 // book-end: read-plumes
 
 std::vector<Plume> plumes_of_model(const std::filesystem::path& model)
 {
-    const std::filesystem::path file = model.parent_path() / "steam.txt";
-    std::error_code error;
-    std::vector<uint8_t> bytes;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return {};
+    std::string text;
+    if (!text_beside(model, "steam.txt", text)) return {};
     std::vector<Plume> plumes;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_plumes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, plumes, line)) {
-        log_warn("no steam: line {} of '{}' is not `x y z radius height density speed [lean_x lean_z]`, or there are more than {}", line, path_text(file), kMaxPlumes);
+    if (!parse_plumes(text, plumes, line)) {
+        log_warn("no steam: line {} of steam.txt beside the model is not `x y z radius height density speed [lean_x lean_z]`, or there are more than {}", line, kMaxPlumes);
         return {};
     }
     log_info("{} plumes of steam, switched on with --set steam=1", plumes.size());

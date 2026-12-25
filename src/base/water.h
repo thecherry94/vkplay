@@ -27,7 +27,7 @@ struct Pool {
     float swell = 0;                // how steep the gentle waves are that are always there
 };
 // Lines `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` and `swell slope`; # starts a comment.
-// On false, `line` is the one that is wrong, and `pool` stays as it was.
+// On false, `line` is the one that is wrong (0: the file as a whole), and `pool` stays as it was.
 bool parse_pool(std::string_view text, Pool& pool, uint32_t& line);
 // That of a model: from water.txt in its folder. None if there is no such file, or (with a warning) if it is damaged.
 std::optional<Pool> pool_of_model(const std::filesystem::path& model);
