@@ -204,12 +204,12 @@ then build and run both:
 
 **3. Sixty-eight waits or one.** The [path tracer](../04-path-tracing/02-following-light.md) of part 4 sends a picture of this size off in
 68 pieces that need nothing of each other. With `fast_bands=0` a barrier stands behind each piece, with `fast_bands=1` only behind the last. What
-will that do to the time? Look at the line `paths` in the table that is printed:
+will that do to the time? Look at the line `paths` in the table that is printed, and then run it again with `fast_bands=1`:
 
-    vkplay --model assets/models/test_scene.gltf --size 1920x1080 --frames 60 --set renderer=1 --set fast=1 --set bounces=16
-        --set fast_bands=0 (then 1) --benchmark x.json
+    vkplay --model assets/models/test_scene.gltf --size 1920x1080 --frames 60 \
+        --set renderer=1 --set fast=1 --set bounces=16 --set fast_bands=0 --benchmark x.json
 
-Then ask the same of a yard with walls all round, with `--model assets/models/showcase/showcase.gltf`.
+Ask the same of a room, in which paths go from wall to wall and are much longer: `--model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0`.
 
 ### Answers
 
@@ -219,8 +219,8 @@ Then ask the same of a yard with walls all round, with `--model assets/models/sh
 **2.** The picture is the same file as before. With `--validate` the frame is refused before the GPU gets it, and the exit code is 1. The message is
 worth a second look: it does not speak of the copy, but of the change of layout, which is a write of its own and collides with the triangle's.
 
-**3.** On an RTX 3080 1.6 to 1.8 ms with 68 waits and 0.5 to 0.6 with one. In the yard there is no difference, 6.2 ms both ways. A wait does not cost
-anything by itself. It costs what the GPU could have done meanwhile.
+**3.** On an RTX 3080 1.6 to 1.8 ms with 68 waits and 0.5 to 0.6 with one. In the room it is 7.5 and 3.1. A wait does not cost anything by itself. It costs what
+the GPU could have done meanwhile: at the end of each piece a few last paths are still on their way, and everybody else stands idle.
 
 ## Further reading
 

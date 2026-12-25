@@ -318,8 +318,9 @@ How much brighter does the middle of the highlight get? And where does all that 
 from everywhere. What will the picture look like? (It is made by the [path tracer](../04-path-tracing/02-following-light.md) of part 4, because that
 collects light from all directions.)
 
-    vkplay --model assets/models/reference/furnace.gltf --environment assets/models/reference/white.hdr --size 640x360
-        --set renderer=1 --set samples=200 --set sun_strength=0 --set exposure=-1 --set tonemapper=2 --screenshot x.png
+    vkplay --model assets/models/reference/furnace.gltf \
+        --environment assets/models/reference/white.hdr --size 640x360 --set renderer=1 --set samples=200 \
+        --set sun_strength=0 --set exposure=-1 --set tonemapper=2 --screenshot x.png
 
 **3. The formula of the specification.** Now make the mistake that is told above. In `brdf_diffuse`, in `src/base/shaders/pbr.slang`, let the last line be
 

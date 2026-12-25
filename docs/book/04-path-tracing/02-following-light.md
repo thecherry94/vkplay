@@ -307,6 +307,25 @@ own, and that one gave up without a word. Its pixel showed the sky. Behind 5000 
 nothing but hole all 256 pixels of a test picture did, and the count
 said 0. Now it says 256, and the pixels are black.
 
+## Try it yourself
+
+**1. White that glows.** With `furnace=1` everything is white metal in even light, and has to vanish. Look at it once without `break`. Then run this, one of the mistakes of the table: things are twice as bright as the light they stand in.
+Everything the path does is right. What has it forgotten?
+
+    vkplay --scene model --camera 0,1.5,7,0,0 --size 480x270 --set renderer=1 --set furnace=1 --set samples=64 \
+        --set exposure=-1 --set tonemapper=2 --set break=22 --screenshot x.png
+
+**2. Without looking where it goes.** The second path tracer can choose its directions evenly instead of by the material. It compares twelve floor tiles with an exact answer and prints the standard error of each. Tile 0 is matt and grey,
+tile 5 is gold with a roughness of 0.2. How much noisier will each of them get? Run it as it is, then with `--uniform` at the end, and look at `tile 0 view 0` and `tile 5 view 0`.
+
+    reference exact floor assets/models/reference --samples 200000 --precision 1
+
+### Answers
+
+**1.** That there are two ways to the same light. The sky was found by aiming at it and once more by bouncing into it, and both counted in full. With the weights of multiple importance sampling the two together count once.
+
+**2.** The matt tile does not care: 0.066 and 0.058 % (green), since light goes from it nearly evenly anyway. For the gold it is 0.013 and 2.28 %, 180 times as much. That would take 180² = 33 000 times as many paths to make good.
+
 ## Further reading
 
 - Kajiya, "The Rendering Equation", 1986

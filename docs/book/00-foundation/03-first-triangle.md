@@ -118,6 +118,19 @@ Nothing else went wrong with the triangle itself. That is a property of
 the order of work: [the loop](01-the-loop.md) existed before the
 triangle did, so the first render was already a checked one.
 
+## Try it yourself
+
+**1. The middle.** The corners are pure red, green and blue. In the middle of the triangle each colour has a third left. Which three numbers does the PNG hold there?
+At 960×540 the middle is the pixel (480, 315). Work it out, then look, with an image viewer that shows colours or with Python and Pillow:
+
+    vkplay --scene triangle --size 960x540 --screenshot x.png
+    python3 -c "from PIL import Image; print(Image.open('x.png').getpixel((480, 315)))"
+
+### Answers
+
+**1.** 156, 156, 156, give or take one. A third of the light is not a third of 255: the image is sRGB, and that code gives dark values more room. Whoever expected 85
+has thought in stored numbers where the shader counts light.
+
 ## Further reading
 
 - Vulkan specification, chapters "Pipelines" and "Render Pass" (section

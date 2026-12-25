@@ -215,6 +215,21 @@ checks a text for somebody else has to read it exactly as they do.
 and we asked how large a picture is after unpacking it. Its first bytes
 say it, so now they are asked first.
 
+## Try it yourself
+
+**1. Half a file.** A model often comes as two files, a text and a block of numbers. Cut off the second one after 20 000 of its 54 652 bytes. What should a good loader do: draw what is there, stop with a
+message, or crash? What does ours do?
+
+    mkdir half
+    cp assets/models/test_scene.gltf half/
+    head -c 20000 assets/models/test_scene.bin > half/test_scene.bin
+    vkplay --model half/test_scene.gltf --screenshot x.png
+
+### Answers
+
+**1.** "the file is shorter than it says", and exit code 1. The text promises more bytes than there are, and nothing is read before that has been compared. Whoever draws what is there would hand the GPU
+numbers of vertices that do not exist.
+
 ## Further reading
 
 - glTF 2.0 specification: <https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html>

@@ -168,6 +168,20 @@ planning and writing the tests:
   meeting the back one, the search went on behind it and missed the front
   one.
 
+## Try it yourself
+
+**1. A wrong sun that passes.** The checker can draw pictures itself, with a mistake in them. In number 4 the sun is 0.3 degrees off. Let it judge that picture. How many of the 921 600 pixels will it find wrong?
+
+    check_shadows --simulate 4 --out x.png -5,4,-6,-139.4,-20.8
+    check_shadows x.png -5,4,-6,-139.4,-20.8
+
+Then do the same from `1.3,0.45,-0.35,-150,-35`, close to the foot of the box.
+
+### Answers
+
+**1.** None from the first place, and 1994 from the second. From afar such a small turn moves every edge of a shadow by less than a pixel, and pixels at edges are not judged. "No pixel is wrong" always means: none that could have been
+seen from here. That is why there are eleven poses.
+
 ## Further reading
 
 - DeMillo, Lipton and Sayward, "Hints on Test Data Selection: Help for the

@@ -135,7 +135,8 @@ So where the book writes `build/debug/vkplay.exe`, write `scripts/dev.sh run deb
 `build/release/vkplay.exe` just `scripts/dev.sh run`. `scripts/dev.sh show` opens the lane. Paths must lie inside the project; the folder
 `out/` is there for your pictures.
 
-Many chapters end with two or three small tasks, *Try it yourself*. They were made with a release build, and need a minute or two each. The answers are folded.
+Many chapters end with one to three small tasks, *Try it yourself*. They were made with a release build, and need a minute or two each. The answers are folded.
+Their commands can be copied: a line that goes on ends with a backslash, as the shells of Linux and Git Bash want it (PowerShell wants a backtick there).
 To see what a test prints, call it by its name: `ctest --test-dir build/release -V -R rain_rings_on_cpu`, and on Linux
 `scripts/dev.sh shell ctest --test-dir build/linux-release -V -R rain_rings_on_cpu`.
 
