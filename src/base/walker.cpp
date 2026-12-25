@@ -23,6 +23,8 @@ constexpr float kEffort = 0.5f;                // how much a slope slows him dow
 constexpr float kKnees = 10.0f;                // 1/s: how stiff they are
 constexpr float kHardestLanding = 10.0f;       // m/s: more does not bend them any deeper
 constexpr float kPushes = 1.5f;                // m/s: how quickly something that came too close moves him away
+constexpr float kSoft = 0.05f;                 // the last centimetres before somebody are soft: there he only
+constexpr float kMakesRoom = 0.08f;            //   makes room, within so many seconds
 constexpr float kLate = 0.12f;                 // seconds by which a jump may come too late, or too early
 constexpr float kLongestFall = 4.0f;           // seconds
 constexpr float kKnown = 0.45f;                // metres from where he asked: up to here the answers say what is around him
@@ -122,14 +124,14 @@ void reach(Walker::Wall& wall, vec2 way)
     wall.centre += wall.half;
 }
 
-// The wall that he is deepest in, by how much, and which way is out.
-float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec2& out)
+// The wall that he is deepest in, by how much, and which way is out. soft: so much of his body does not count.
+float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec2& out, float soft = 0)
 {
     float most = 0;
     vec2 way(0);
     for (const Walker::Wall& wall : walls) {
         if (wall.top < w.feet.y + lift(w)) continue;
-        if (const float deep = too_close(wall, at, way); deep > most) most = deep, out = way;
+        if (const float deep = too_close(wall, at, way) - soft; deep > most) most = deep, out = way;
     }
     return most;
 }
@@ -140,9 +142,9 @@ float deepest(const Walker& w, std::span<const Walker::Wall> walls, vec2 at, vec
 // next. Walls come after things that move, so that nobody can push him into one.
 void push_away(const Walker& w, vec2& at, vec2& velocity)
 {
-    const auto push = [&](std::span<const Walker::Wall> walls) {
+    const auto push = [&](std::span<const Walker::Wall> walls, float soft) {
         vec2 out(0);
-        const float deep = deepest(w, walls, at, out);
+        const float deep = deepest(w, walls, at, out, soft);
         if (deep <= 0) return false;
         at += out * deep;
         const float against = glm::dot(velocity, out);
@@ -152,7 +154,7 @@ void push_away(const Walker& w, vec2& at, vec2& velocity)
     const auto walls = std::span(w.walls).first(w.wall_count), moving = std::span(w.moving).first(w.moving_count);
     const bool walls_first = w.mistake == kBreakWallsFirst;
     for (int round = 0; round < 6; ++round) {
-        const bool first = push(walls_first ? walls : moving), last = push(walls_first ? moving : walls);
+        const bool first = walls_first ? push(walls, 0) : push(moving, kSoft), last = walls_first ? push(moving, kSoft) : push(walls, 0);
         if (!first && !last) return;
     }
 }
@@ -355,6 +357,8 @@ void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
 
     // Not through walls. Whoever is too close already is not thrown back but led away.
     const vec2 free = at;
+    vec2 out(0);
+    if (const float deep = deepest(w, std::span(w.moving).first(w.moving_count), at, out); deep > 0) at += out * deep * (1 - left_after(h, kMakesRoom));
     push_away(w, at, velocity);
     // Two walls that leave no room between them: no further, unless it gets better.
     const auto walls = std::span(w.walls).first(w.wall_count);

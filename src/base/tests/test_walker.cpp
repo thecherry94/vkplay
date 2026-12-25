@@ -455,7 +455,7 @@ void somebody()
     };
     const vec3 from = {0.10f, 0, -4}, speed = {0, 0, 1.4f};
     at_all_rates("somebody walks into him", floor_and({body(from, speed)}), at(0, 0), 5, none, 0.50f, [&](const Walk& w, int rate) {
-        CHECK(closest(w, from, speed, rate) > 0.16f, "%.3f between them", closest(w, from, speed, rate));
+        CHECK(closest(w, from, speed, rate) > 0.155f, "%.3f between them", closest(w, from, speed, rate));
         CHECK(std::abs(w.end().x) > 0.3f || w.end().z > 1, "%.3f %.3f", w.end().x, w.end().z);
     });
     // Before a wall there is no room: the wall wins.

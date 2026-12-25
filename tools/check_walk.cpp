@@ -1,12 +1,14 @@
 // Can one walk in a scene? Several walkers (base/walker.h) go wherever chance sends them, for a long time and always
 // the same way, on the CPU. None may get into a wall, below the ground, or stuck for good.
 //   check_walk <scene.gltf> [minutes=60] [seed=1] [break=N] from=x,y,z [from=...] [trace=N after=seconds]
+//   check_walk <scene.gltf> people=1 from=...     one of them among the people of people.txt, who go on walking
 //   check_walk <scene.gltf> walk=<file>       somebody who follows a script (vkplay --walk), and where he is every half second
 //   check_walk <scene.gltf> camera=x,y,z,yaw,pitch path=walk:0,1 frames=120       where vkplay with the same words ends
-// minutes: of all walkers together. from: where the eyes of one are at the beginning. trace: which of them to print, frame by frame.
+// area=x,z,x,z: where they want to go; without it, up to 20 m from where they begin. minutes: of all walkers together. from: where the eyes of one are at the beginning. trace: which of them to print, frame by frame.
 #include "felt_scene.h"
 
 #include "base/log.h"
+#include "base/people.h"
 #include "base/platform.h"
 #include "base/walker.h"
 
@@ -43,6 +45,8 @@ struct Report {
     double seconds = 0, metres = 0, slowest = 0;
     int put_back = 0, freed = 0, jumps = 0, close = 0;
     float highest = -1e9f, closest = 9;
+    int meetings = 0;                                             // how often somebody was closer to his eyes than 40 cm
+    float apart = 9, nearest = 0.4f;                              // from somebody: now, and at worst
     std::string what;                                             // that came so close, by its material
 
     void tell(const std::string& what, double time, const Walker& w, const CameraPose& pose)
@@ -74,7 +78,7 @@ struct Mind {
         const vec2 here = {w.feet.x, w.feet.z};
         if (time >= until || glm::distance(goal, here) < 1) {
             goal = {in(scene.min.x, scene.max.x), in(scene.min.z, scene.max.z)};
-            if (dice() % 3) goal = here + vec2{in(-15, 15), in(-15, 15)};      // braces: from left to right with every compiler
+            if (dice() % 3) goal = glm::clamp(here + vec2{in(-15, 15), in(-15, 15)}, vec2(scene.min.x, scene.min.z), vec2(scene.max.x, scene.max.z));      // braces: from left to right with every compiler
             until = time + in(5, 40);
             runs = dice() % 3 == 0;
             if (dice() % 6 == 0) rests_until = time + in(0.2f, 3);
@@ -100,7 +104,7 @@ struct Mind {
     }
 };
 
-Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mistake, bool trace, const std::vector<CameraKey>& way)
+Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mistake, bool trace, const std::vector<CameraKey>& way, bool people)
 {
     Report report;
     CameraPose pose = {.position = from};
@@ -116,6 +120,8 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
     for (uint64_t frame = 0; static_cast<double>(frame) * kDt < seconds; ++frame) {
         const double time = static_cast<double>(frame) * kDt;
         auto& slot = asked[frame % 2];
+        // The answers show everybody as they were when he asked.
+        if (people && frame >= 2) felt_scene_move(scene.felt, time - 2 * kDt, w.feet, 4);
         if (frame >= 2) {
             for (uint32_t i = 0; i < kWalkerRays; ++i) hits[i] = felt_answer(scene.felt, slot[i]);
             walker_learn(w, slot, hits);
@@ -134,7 +140,7 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
             before = pose.position, place = w.feet, since = time;
             continue;
         }
-        if (trace && time > g_trace_from) std::printf("%8.3f %s feet %.3f %.2f %s walls %u ground %u ceiling %.2f\n", time, format_camera_pose(pose).c_str(), w.feet.y, w.velocity.y, w.stands ? "" : "in the air", w.wall_count, w.ground_count, w.ceiling);
+        if (trace && time > g_trace_from) std::printf("%8.3f %s eyes %.4f %.4f %.4f feet %.3f %.2f %s walls %u ground %u ceiling %.2f\n", time, format_camera_pose(pose).c_str(), pose.position.x, pose.position.y, pose.position.z, w.feet.y, w.velocity.y, w.stands ? "" : "in the air", w.wall_count, w.ground_count, w.ceiling);
 
         if (!way.empty() && frame % 30 == 0) {
             const vec3 meant = camera_flight_pose(way, static_cast<float>(time)).position;
@@ -180,6 +186,19 @@ Report walk(const Scene& scene, vec3 from, double seconds, uint32_t seed, uint32
             if (highest < w.feet.y - 0.45f) report.tell("he stands on nothing", time, w, pose);
         }
         // book-end: never
+        if (people && frame >= 2) {
+            // And here they are now. None may be in his eyes.
+            felt_scene_move(scene.felt, time, w.feet, 4);
+            float closest = 0.4f;
+            for (int k = 0; k < 32; ++k) {
+                const float a = static_cast<float>(k) * 0.19634954f;
+                if (const RayHit hit = ray_nearest(scene.felt.moves, pose.position, vec3(std::cos(a), 0, std::sin(a)), 0, closest); hit.found) closest = hit.t;
+            }
+            report.meetings += closest < 0.4f && report.apart >= 0.4f;
+            report.apart = closest;
+            report.nearest = std::min(report.nearest, closest);
+            if (closest < 0.10f) report.tell("somebody walks through him", time, w, pose);
+        }
         if (glm::distance(place, w.feet) > kPlace) place = w.feet, since = time;
         report.slowest = std::max(report.slowest, time - since);
         if (time - since > kStuck) {
@@ -232,11 +251,12 @@ int replay(const Scene& scene, CameraPose pose, const CameraPath& path, uint32_t
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}, {"frames", 120}};
+    std::map<std::string, double> set = {{"minutes", 60}, {"seed", 1}, {"break", 0}, {"trace", -1}, {"after", 0}, {"frames", 120}, {"people", 0}};
     std::vector<vec3> from;
     std::vector<CameraKey> way;
     CameraPose camera;
     CameraPath path;
+    float area[4] = {};
     bool usage = argc < 3;
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
@@ -244,6 +264,7 @@ int main(int argc, char** argv)
         const std::string name = text.substr(0, eq), value = eq == std::string::npos ? "" : text.substr(eq + 1);
         vec3 p;
         if (name == "from" && std::sscanf(value.c_str(), "%f,%f,%f", &p.x, &p.y, &p.z) == 3) from.push_back(p);
+        else if (name == "area" && std::sscanf(value.c_str(), "%f,%f,%f,%f", &area[0], &area[1], &area[2], &area[3]) == 4) continue;
         else if (name == "camera" && parse_camera_pose(value, camera)) from = {camera.position};
         else if (name == "path" && parse_camera_path(value, path)) continue;
         else if (name == "walk") {
@@ -259,13 +280,16 @@ int main(int argc, char** argv)
         return 2;
     }
     ModelData model;
-    if (!model_load(argv[1], model)) return 1;
+    const bool people = set["people"] > 0;
+    if (!model_load(argv[1], model) || (people && !people_of_model(argv[1], model, {}))) return 1;
+    if (people && from.size() > 1) return std::printf("with people only one at a time can walk\n"), 2;
     const size_t all = model.instances.size();
     Scene scene;
     felt_scene_build(std::move(model), 0, scene.felt);
     std::printf("%zu of %zu objects can be felt\n", scene.felt.model.instances.size(), all);
     if (path.kind == CameraPath::Kind::Walk) return replay(scene, camera, path, static_cast<uint32_t>(set["frames"]), set["trace"] >= 0);
     for (vec3 p : from) scene.min = glm::min(scene.min, p - vec3(20, 0, 20)), scene.max = glm::max(scene.max, p + vec3(20, 0, 20));
+    if (area[2] > area[0]) scene.min = {area[0], 0, area[1]}, scene.max = {area[2], 0, area[3]};
 
     g_trace_from = set["after"];
     std::vector<Report> reports(from.size());
@@ -273,7 +297,7 @@ int main(int argc, char** argv)
     const double each = way.empty() ? set["minutes"] * 60 / static_cast<double>(from.size()) : way.back().seconds + 0.5;
     for (size_t i = 0; i < from.size(); ++i) {
         threads.emplace_back([&, i, seed = static_cast<uint32_t>(set["seed"]) * 100 + static_cast<uint32_t>(i), mistake = static_cast<uint32_t>(set["break"]), trace = static_cast<int>(set["trace"]) == static_cast<int>(i)] {
-            reports[i] = walk(scene, from[i], each, seed, mistake, trace, way);
+            reports[i] = walk(scene, from[i], each, seed, mistake, trace, way, people);
         });
     }
     for (std::thread& t : threads) t.join();
@@ -282,6 +306,7 @@ int main(int argc, char** argv)
         const Report& r = reports[i];
         std::printf("walker %zu: %.0f minutes, %.0f m, %zu square metres seen, up to %.2f m high, %d jumps, at most %.0f s in one place, put back %d times\n", i, r.seconds / 60, r.metres,
                     r.places.size(), r.highest, r.jumps, r.slowest, r.put_back);
+        if (r.meetings > 0) std::printf("  %d times somebody came closer than 40 cm to his eyes, at worst %.0f mm\n", r.meetings, 1000 * r.nearest);
         if (!r.what.empty()) std::printf("  in %d of %.0f looks something was close to his eyes, up to %.0f mm; the last one was '%s'\n", r.close, r.seconds * kRate / 4, 1000 * r.closest, r.what.c_str());
         for (const auto& [what, how] : r.wrong) std::printf("FAIL %s, %d times, first %s\n", what.c_str(), how.first, how.second.c_str()), wrong += how.first;
     }
