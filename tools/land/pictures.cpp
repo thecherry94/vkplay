@@ -70,7 +70,7 @@ void meadow_colours(const char* name)
 {
     static constexpr vec3 swatches[16] = {      // in the order of Swatch in plants.h
         {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.38f, 0.32f, 0.15f}, {0.42f, 0.31f, 0.24f}, {0.44f, 0.38f, 0.20f}, {0.26f, 0.33f, 0.12f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
+        {0.13f, 0.23f, 0.045f}, {0.35f, 0.305f, 0.185f}, {0.34f, 0.275f, 0.245f}, {0.40f, 0.365f, 0.255f}, {0.26f, 0.33f, 0.15f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
         {0.36f, 0.12f, 0.065f}, {0.185f, 0.115f, 0.060f}, {0.250f, 0.205f, 0.130f}, {0.10f, 0.20f, 0.03f}};      // rust; a dead leaf, old straw
     plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 5);
@@ -100,43 +100,93 @@ void crop_colours(const char* name)
     }, 0.5f);
 }
 
-void bark()
+// A crust of lichen: it has grown outwards from where it began, one in some of the cells of `from`, and is pale at its rim. Paints over `c`; returns how thick it is there, 0 to 1.
+float lichen(vec3& c, vec2 uv, const Strewn& from, float share, float least, float holds, vec3 of, vec3 rim)
 {
-    // Long ridges that part and meet again, with furrows between them: lines of a noise that is drawn out along the trunk.
-    constexpr int kSize = 1024;
-    const Field height(kSize, kSize, [](float u, float v) {
-        const float bend = 0.8f * noise2({u * 7, v * 5}, 7, 5, 71) + 0.45f * noise2({u * 22, v * 16}, 22, 16, 72);
-        const float wide = std::abs(noise2({u * 22 + bend, v * 5 + 0.5f * bend}, 22, 5, 73)), narrow = std::abs(noise2({u * 47 + 1.6f * bend, v * 13 + bend}, 47, 13, 78));
-        const float ridge = std::min(ramp(0.0f, 0.30f, wide), 0.45f + 0.55f * ramp(0.0f, 0.22f, narrow));
-        const float plates = std::abs(noise2({u * 26 + bend, v * 24 + bend}, 26, 24, 74));
-        return ridge * (0.80f + 0.20f * ramp(0.0f, 0.10f, plates)) + 0.22f * fbm2({u * 50, v * 34}, 50, 34, 5, 75);
-    });
-    save_color("land_bark.jpg", kSize, kSize, [&](int x, int y) {
-        const float h = height.at(x, y), u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize;
-        vec3 c = glm::mix(vec3(0.058f, 0.046f, 0.036f), vec3(0.180f, 0.155f, 0.128f), saturate(1.05f * h));
-        c *= 1 + 0.45f * fbm2({u * 9, v * 9}, 9, 9, 6, 76);
-        const float moss = ramp(0.12f, 0.42f, fbm2({u * 5, v * 4}, 5, 4, 4, 77)) * ramp(0.25f, 0.7f, h);
-        return glm::mix(c, vec3(0.125f, 0.150f, 0.075f), 0.55f * moss);
-    });
-    save_normal("land_bark_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.016f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.0f / kSize);
-    save_orm("land_bark_orm.jpg", kSize, kSize, [&](int x, int y) { return vec3(1 - 0.7f * hollow(height, x, y, 10, 0.6f), 0.92f - 0.12f * height.at(x, y), 0); });
+    const vec2 ragged = uv + 0.010f * vec2(noise2(uv * 40.0f, 40, 40, 88), noise2(uv * 40.0f, 40, 40, 89)) + 0.007f * vec2(noise2(uv * 120.0f, 120, 120, 90), noise2(uv * 120.0f, 120, 120, 91)) + 0.003f * vec2(noise2(uv * 300.0f, 300, 300, 90), noise2(uv * 300.0f, 300, 300, 91));
+    const Strewn::Nearest one = from.nearest(ragged);
+    if (one.number > share) return 0;
+    const float size = least + (0.62f - least) * one.number / share, inside = 1 - one.first / size;
+    if (inside <= 0) return 0;
+    const float crust = ramp(0.0f, 0.10f, inside) * holds * saturate(0.8f + 0.7f * noise2(uv * 150.0f, 150, 150, 92));
+    c = glm::mix(c, glm::mix(rim, of, ramp(0.0f, 0.4f, inside)) * (1 + 0.3f * noise2(uv * 220.0f, 220, 220, 93)), 0.85f * crust);
+    return crust;
 }
 
+// Bark of a tree a hundred years old, a metre each way: ridges as wide as a finger and as long as an arm that part and meet again at sharp angles, and deep furrows between them. Each ridge is split along its fibres,
+// cracked across, and rough down to the smallest scale.
+struct Bark { float high, furrow; };        // furrow: 1 in the deepest line between two ridges
+Bark bark_at(vec2 uv)
+{
+    static const Strewn ridges(38, 5, 71);
+    const vec2 bent = uv + vec2(0.016f * noise2(uv * vec2(4, 3), 4, 3, 73) + 0.0075f * noise2(uv * vec2(15, 9), 15, 9, 74) + 0.0022f * noise2(uv * vec2(60, 40), 60, 40, 76), 0.05f * noise2(uv * vec2(9, 3), 9, 3, 75));
+    const Strewn::Nearest ridge = ridges.nearest(bent);
+    const float wide = 0.0055f + 0.0045f * noise2(uv * vec2(11, 5), 11, 5, 77), furrow = 1 - ramp(0.0f, wide, ridges.to_border(ridge));       // metres
+    const float splits = ramp(0.16f, 0.02f, std::abs(noise2(bent * vec2(84, 7), 84, 7, 78)));
+    // Cracks across a ridge, a few centimetres from one to the next, each ridge at places of its own.
+    const float place = uv.y * 21 + 5 * ridge.number + 0.35f * noise2(uv * vec2(50, 9), 50, 9, 79), across = ramp(0.055f, 0.012f, std::abs(place - std::round(place))) * ramp(-0.15f, 0.25f, noise2({std::round(place) * 0.37f + 9 * ridge.number, 31 * ridge.number}, 0, 0, 80));
+    const float rough = fbm2(uv * vec2(75, 20), 75, 20, 5, 81), fine = fbm2(uv * vec2(260, 130), 260, 130, 3, 82);
+    const float top = 0.78f + 0.14f * (ridge.number - 0.5f) - 0.26f * splits - 0.24f * across + 0.62f * rough + 0.26f * fine;
+    return {saturate(top * (1 - 0.88f * furrow) + 0.10f * furrow * (1 + rough)), furrow};
+}
+
+void bark()
+{
+    constexpr int kSize = 2048;
+    std::vector<float> high(static_cast<size_t>(kSize) * kSize);
+    std::vector<vec3> colors(high.size());
+    const auto each = [&](const auto& f) { share_work(kSize, work_threads(), [&](uint32_t y) { for (int x = 0; x < kSize; ++x) f(x, static_cast<int>(y), size_t{y} * kSize + static_cast<size_t>(x)); }); };
+    each([&](int x, int y, size_t i) {
+        const vec2 uv = (vec2(x, y) + 0.5f) / static_cast<float>(kSize);
+        const Bark b = bark_at(uv);
+        high[i] = b.high;
+        vec3 c = glm::mix(vec3(0.060f, 0.043f, 0.030f), vec3(0.205f, 0.180f, 0.142f), ramp(0.08f, 0.95f, b.high));
+        c *= 1 + 0.40f * fbm2(uv * 8.0f, 8, 8, 6, 83) + 0.22f * noise2(uv * vec2(420, 110), 420, 110, 84);
+        c = glm::mix(c, vec3(0.030f, 0.021f, 0.016f), 0.75f * ramp(0.72f, 1.0f, b.furrow));
+        // Green algae where it stays damp, and small lichens.
+        const float algae = ramp(0.0f, 0.45f, fbm2(uv * vec2(4, 3), 4, 3, 5, 85)) * ramp(0.10f, 0.6f, b.high);
+        c = glm::mix(c, vec3(0.098f, 0.112f, 0.052f), 0.42f * algae);
+        static const Strewn spots(17, 17, 86), small(48, 48, 87);
+        const auto grows = [&](const Strewn& from, float share, float least, float covers, vec3 of, vec3 rim) { high[i] += 0.05f * lichen(c, uv, from, share, least, covers * ramp(0.30f, 0.62f, b.high), of, rim); };
+        grows(spots, 0.22f, 0.10f, 0.62f, {0.190f, 0.200f, 0.158f}, {0.265f, 0.272f, 0.228f});
+        grows(small, 0.20f, 0.08f, 0.70f, {0.225f, 0.232f, 0.195f}, {0.290f, 0.295f, 0.252f});
+        grows(small, 0.012f, 0.10f, 0.8f, {0.250f, 0.180f, 0.045f}, {0.300f, 0.230f, 0.070f});
+        colors[i] = c;
+    });
+    const Field height(kSize, kSize, std::vector<float>(high));
+    each([&](int x, int y, size_t i) { colors[i] *= 1 - 0.40f * hollow(height, x, y, 8, 0.45f); });
+    save_color("land_bark.jpg", kSize, kSize, [&](int x, int y) { return colors[static_cast<size_t>(y) * kSize + static_cast<size_t>(x)]; }, 92);
+    for (float& h : high) h *= kBarkDeep;
+    save_normal("land_bark_n.jpg", Field(kSize, kSize, std::move(high)), 1.0f / kSize, 93);
+}
+
+// Limestone that has lain in the weather: layers, cracks, pits that rain has eaten into it, lichens, and moss where it stays damp. 1.6 metres.
 void rock_faces()
 {
     constexpr int kSize = 1024;
-    const Field height(kSize, kSize, [](float u, float v) {
-        const float layers = noise2({u * 3 + 0.5f * noise2({u * 4, v * 4}, 4, 4, 95), v * 26 + 2.5f * noise2({u * 3, v * 3}, 3, 3, 96)}, 3, 26, 100);
-        return 0.75f * fbm2({u * 7, v * 7}, 7, 7, 8, 97) + 0.10f * layers;
+    static const Strewn blocks(5, 7, 96), pits(60, 60, 97), spots(13, 13, 98), small(40, 40, 99);
+    std::vector<float> high(static_cast<size_t>(kSize) * kSize);
+    std::vector<vec3> colors(high.size());
+    share_work(kSize, work_threads(), [&](uint32_t row) {
+        for (int x = 0; x < kSize; ++x) {
+            const size_t i = size_t{row} * kSize + static_cast<size_t>(x);
+            const vec2 uv = (vec2(x, row) + 0.5f) / static_cast<float>(kSize), bent = uv + 0.035f * vec2(noise2(uv * 6.0f, 6, 6, 95), noise2(uv * 6.0f, 6, 6, 94)) + 0.008f * vec2(noise2(uv * 31.0f, 31, 31, 95), noise2(uv * 31.0f, 31, 31, 94));
+            const Strewn::Nearest block = blocks.nearest(bent), pit = pits.nearest(bent);
+            const float crack = ramp(0.030f, 0.004f, block.second - block.first) * ramp(0.55f, 0.85f, block.number + 0.3f * noise2(uv * 9.0f, 9, 9, 106)), hole = ramp(0.30f, 0.08f, pit.first) * ramp(0.72f, 0.95f, pit.number);
+            const float layers = noise2({bent.x * 3, bent.y * 30}, 3, 30, 100), rough = fbm2(uv * 7.0f, 7, 7, 7, 97), fine = fbm2(uv * 110.0f, 110, 110, 3, 101);
+            float h = 0.72f * rough + 0.16f * layers + 0.07f * fine + 0.12f * block.number - 0.30f * crack - 0.10f * hole;
+            vec3 c = glm::mix(vec3(0.105f, 0.098f, 0.086f), vec3(0.225f, 0.211f, 0.185f), saturate(0.48f + 0.9f * h + 0.5f * fine));
+            c = glm::mix(c, vec3(0.230f, 0.175f, 0.110f), 0.45f * ramp(0.05f, 0.45f, fbm2(uv * 4.0f, 4, 4, 4, 102)));             // iron
+            c *= 1 - 0.6f * crack - 0.35f * hole;
+            const float moss = ramp(0.12f, 0.30f, fbm2(uv * 6.0f, 6, 6, 5, 105) + 0.25f * crack);
+            c = glm::mix(c, vec3(0.082f, 0.096f, 0.036f) * (1 + 0.9f * fine), 0.72f * moss);
+            const float crust = lichen(c, uv, spots, 0.30f, 0.16f, 0.8f * (1 - moss), {0.190f, 0.194f, 0.168f}, {0.285f, 0.288f, 0.258f}) + lichen(c, uv, small, 0.13f, 0.10f, 0.7f * (1 - moss), {0.265f, 0.265f, 0.240f}, {0.310f, 0.310f, 0.282f}) +
+                                lichen(c, uv, small, 0.022f, 0.10f, 0.9f * (1 - moss), {0.290f, 0.195f, 0.035f}, {0.340f, 0.250f, 0.060f});
+            high[i] = 0.050f * (h + 0.05f * moss * (1 + fine)) + 0.0012f * crust, colors[i] = c;
+        }
     });
-    save_color("land_rock.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, h = height.at(x, y);
-        vec3 c = glm::mix(vec3(0.17f, 0.165f, 0.155f), vec3(0.36f, 0.345f, 0.315f), saturate(0.5f + 1.1f * h));
-        const float lichen = fbm2({u * 6, v * 6}, 6, 6, 5, 98), pale = fbm2({u * 11, v * 11}, 11, 11, 4, 99);
-        c = glm::mix(c, vec3(0.15f, 0.17f, 0.075f), 0.75f * ramp(0.10f, 0.26f, lichen));
-        return glm::mix(c, vec3(0.46f, 0.46f, 0.38f), 0.7f * ramp(0.22f, 0.27f, pale));
-    });
-    save_normal("land_rock_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.055f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.6f / kSize);
+    save_color("land_rock.jpg", kSize, kSize, [&](int x, int y) { return colors[static_cast<size_t>(y) * kSize + static_cast<size_t>(x)]; }, 92);
+    save_normal("land_rock_n.jpg", Field(kSize, kSize, std::move(high)), 1.6f / kSize, 93);
 }
 
 // The land from above. Our meadow has no fields in it, and its patches are those of places.cpp seen from too far away to tell one from the other.
@@ -199,6 +249,8 @@ void birch_bark()
 
 }   // namespace
 
+float bark_height(vec2 uv) { return bark_at(uv - glm::floor(uv)).high; }
+
 void materials(bool of_a_tree)
 {
     constexpr vec3 kThroughLeaves = {1.4f, 1.15f, 0.5f};     // yellower than what they throw back
@@ -206,20 +258,20 @@ void materials(bool of_a_tree)
     f.soft = {"meadow", "leaves", "far leaves", "twigs", "water", "crops", "pebbles", "clods"};       // somebody on foot goes through them, wades, and does not stumble
     f.porosity["bark"] = f.porosity["twigs"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
-    for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
-                       {.name = "twigs", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
+    for (Material m : {Material{.name = "bark", .roughness = 0.9f, .base = "land_bark.jpg", .normal = "land_bark_n.jpg"},
+                       {.name = "twigs", .roughness = 0.8f, .base = "land_bark.jpg"},
                        {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
                        {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "soil", .roughness = 0.95f, .base = "land_soil.jpg", .normal = "land_soil_n.jpg"},
-                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
+                       {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true, .leaf = 0.55f, .leaf_tint = {1.28f, 1.15f, 0.62f}},      // straw in it as well, which would glow orange
                        {.name = "crops", .roughness = 0.55f, .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves},
                        {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.jpg"},
                        {.name = "field soil", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
                        {.name = "cut grass", .roughness = 0.9f, .base = "land_cut.jpg", .normal = "land_cut_n.jpg"},
                        {.name = "pebbles", .roughness = 0.82f, .base = "land_pebbles.jpg", .normal = "land_pebbles_n.jpg"},
                        {.name = "clods", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
-                       {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.png"},
+                       {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.jpg"},
                        {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg"},
                        {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg"},
                        {.name = "wall ochre", .color = vec3(0.78f, 0.55f, 0.30f), .base = "land_render.jpg"},

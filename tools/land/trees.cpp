@@ -4,6 +4,8 @@
 // How thick a branch is follows from how many ends hang on it. A spruce follows a plan instead: rings of branches around a mast.
 #include "land.h"
 
+#include "../paint.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,22 +14,22 @@
 namespace land {
 
 // Heights and crowns after plants.md. A lime in the open keeps its lower boughs; a birch hangs; a spruce is a cone.
-//                           name     bark          habit           height from radius widest lobes tips lobe leaf  outline leaves shoot droop shade thick picture
-const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.074f, 0, 12, 0.36f, 0.6f, 135, 0.46f, 0, 8, 24};
-const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 9, 0.26f, 0.3f, 100, 0.52f, 8, 8, 26};
-const TreeKind kBirch =  {"birch",  "birch bark", Habit::Weeping, 17.5f, 3.2f, 3.5f, 0.30f, 66, 58, 0.95f, 0.060f, 2, 17, 0.55f, 0.9f, 40, 0.17f, 16, 4, 27};
-const TreeKind kSpruce = {"spruce", "bark",       Habit::Conifer, 22.0f, 0.7f, 3.9f, 0.00f, 0, 0, 0, 0.170f, 3, 13, 0.50f, 0.5f, 0, 0.22f, 30, 2, 29};
-const TreeKind kBush =   {"bush",   "bark",       Habit::Bush,    3.2f, 0.1f, 1.9f, 0.40f, 26, 40, 0.62f, 0.055f, 0, 9, 0.22f, 0.4f, 26, 0.045f, 20, 4, 28};
+//                           name     bark          habit           height from radius widest lobes tips lobe leaf  outline stalk leaves shoot droop shade thick picture
+const TreeKind kLime =   {"lime",   "bark",       Habit::Broad,   19.0f, 2.4f, 7.4f, 0.34f, 92, 90, 1.55f, 0.074f, 0, 0.040f, 12, 0.36f, 0.6f, 135, 0.46f, 0, 8, 24};
+const TreeKind kOak =    {"oak",    "bark",       Habit::Broad,   17.0f, 2.8f, 8.6f, 0.42f, 104, 84, 1.50f, 0.112f, 1, 0, 9, 0.26f, 0.3f, 100, 0.52f, 8, 8, 26};
+const TreeKind kBirch =  {"birch",  "birch bark", Habit::Weeping, 17.5f, 3.2f, 3.5f, 0.30f, 66, 58, 0.95f, 0.060f, 2, 0.024f, 17, 0.55f, 0.9f, 40, 0.17f, 16, 4, 27};
+const TreeKind kSpruce = {"spruce", "bark",       Habit::Conifer, 22.0f, 0.7f, 3.9f, 0.00f, 0, 0, 0, 0.170f, 3, 0, 13, 0.50f, 0.5f, 0, 0.22f, 30, 2, 29};
+const TreeKind kBush =   {"bush",   "bark",       Habit::Bush,    3.2f, 0.1f, 1.9f, 0.40f, 26, 40, 0.62f, 0.055f, 0, 0.012f, 9, 0.22f, 0.4f, 26, 0.045f, 20, 4, 28};
 
 namespace {
 
 // One half of a leaf's outline between stalk (0, 0) and tip (1, 0): how far along, how far out.
-struct Outline { std::vector<vec2> half; float narrow; };
+struct Outline { std::vector<vec2> half; float narrow; std::vector<vec2> close; };       // close: the same for whoever stands below it
 const Outline kOutlines[] = {
-    {{{0.10f, 0.34f}, {0.48f, 0.46f}}, 1.00f},                                                          // a heart: lime
-    {{{0.30f, 0.28f}, {0.48f, 0.17f}, {0.74f, 0.34f}}, 0.95f},                                              // lobes: oak
-    {{{0.30f, 0.38f}}, 0.92f},                                                                          // a rhombus: birch
-    {{{0.40f, 0.42f}}, 0.20f},                                                                          // a twig with its needles: spruce
+    {{{0.10f, 0.34f}, {0.48f, 0.46f}}, 1.00f, {{-0.05f, 0.20f}, {0.10f, 0.42f}, {0.40f, 0.47f}, {0.74f, 0.24f}}},                               // a heart: lime
+    {{{0.30f, 0.28f}, {0.48f, 0.17f}, {0.74f, 0.34f}}, 0.95f, {{0.18f, 0.18f}, {0.30f, 0.12f}, {0.46f, 0.29f}, {0.55f, 0.18f}, {0.76f, 0.34f}, {0.92f, 0.20f}}},   // lobes: oak
+    {{{0.30f, 0.38f}}, 0.92f, {{0.08f, 0.20f}, {0.30f, 0.40f}, {0.62f, 0.22f}}},                                                          // a rhombus: birch
+    {{{0.40f, 0.42f}}, 0.20f, {}},                                                                       // a twig with its needles: spruce
 };
 
 // How far the crown reaches at a height, 0 its lower edge to 1 the top, as a share of its radius.
@@ -240,12 +242,50 @@ Tree grow(const TreeKind& k, uint64_t seed)
             const vec3 inside = i % 2 ? l.at : glm::mix(middle, l.at, rng.in(0.55f, 0.85f));
             const vec3 at = inside + vec3(1, 0.75f, 1) * anywhere_on_ball(rng) * ((i % 2 ? 0.78f : 1.25f) * l.radius * std::cbrt(rng.unit()));
             const vec3 wood = *std::ranges::min_element(near_by, {}, [&](vec3 n) { return glm::distance(n, at); });
-            t.shoots.push_back({frame(glm::mix(at, wood, 0.45f), anywhere_on_ball(rng) * vec3(1, 0.2f, 1) + vec3(0.01f), vec3(0, 1, 0) + 0.5f * glm::normalize(at - middle), rng.in(0.8f, 1.2f)), kShapes - 4 + static_cast<int>(rng.next() % 4), 2});
+            t.shoots.push_back({frame(glm::mix(at, wood, 0.45f), anywhere_on_ball(rng) * vec3(1, 0.2f, 1) + vec3(0.01f), vec3(0, 1, 0) + 0.5f * glm::normalize(at - middle), rng.in(0.8f, 1.2f)), kShapes - 4 + static_cast<int>(rng.next() % 4), 2, wood});
         }
     }
     return t;
 }
 // book-end: grow
+
+// Roots begin where the trunk ends. How much thicker it is there than what hangs on it asks for.
+static float foot(const TreeKind& k, float a, float y)
+{
+    const float low = k.thick > 0.1f ? 1.0f : 0.0f, out = low * std::exp(-std::max(y, 0.0f) / 0.34f), root = 0.5f + 0.5f * std::sin(5 * a + 1 + 0.6f * std::sin(2 * a));
+    return 1 + out * (0.16f + 0.62f * root * root) + 0.05f * low * std::sin(3 * a + 2 * y);
+}
+
+// The lowest three metres of a trunk beside the track: its bark has real ridges, as high as those of its picture. At its upper end it is the trunk that goes on, of `sides` sides.
+static MeshData ridged_trunk(const Tree& t, int sides)
+{
+    constexpr int kAround = 132, kRings = 88;
+    constexpr float kLow = -0.35f, kHigh = 3.0f;
+    const auto along_trunk = [&](float y) {
+        size_t n = 1;
+        while (n + 1 < t.nodes.size() && t.below[n + 1] == static_cast<int>(n) && t.nodes[n].y < y) ++n;
+        const float s = std::clamp((y - t.nodes[n - 1].y) / (t.nodes[n].y - t.nodes[n - 1].y), 0.0f, 1.0f);
+        return glm::vec4(glm::mix(t.nodes[n - 1], t.nodes[n], s), glm::mix(t.radius[n - 1], t.radius[n], s));
+    };
+    const float repeats = std::max(std::round(2 * kPi * t.kind.thick), 1.0f), corner = 2 * kPi / static_cast<float>(sides);
+    MeshData m;
+    for (int ring = 0; ring <= kRings; ++ring) {
+        const float up = static_cast<float>(ring) / kRings, y = glm::mix(kLow, kHigh, up), ends = ramp(0.86f, 1.0f, up);
+        const glm::vec4 middle = along_trunk(y);
+        for (int s = 0; s <= kAround; ++s) {
+            const float a = 2 * kPi * static_cast<float>(s % kAround) / kAround;
+            const vec2 uv(repeats * static_cast<float>(s) / kAround, y);
+            const float flat = std::cos(corner / 2) / std::cos(std::fmod(a, corner) - corner / 2);         // of the trunk above, which has corners
+            const float r = middle.w * foot(t.kind, a, y) * glm::mix(1.0f, 0.97f * flat, ends) + (1 - ends) * kBarkDeep * (bark_height(uv) - 0.4f);
+            const vec3 out(std::cos(a), 0, std::sin(a));
+            m.vertices.push_back({vec3(middle) + r * out, out, uv});
+        }
+    }
+    constexpr uint32_t kRow = kAround + 1;
+    for (uint32_t i = 0; i < kRings; ++i) for (uint32_t s = 0; s < kAround; ++s) m.indices.insert(m.indices.end(), {i * kRow + s, (i + 1) * kRow + s + 1, i * kRow + s + 1, i * kRow + s, (i + 1) * kRow + s, (i + 1) * kRow + s + 1});
+    // The normals of the smooth trunk: the picture of the bark has the ridges in it already.
+    return m;
+}
 
 static MeshData wood_between(const Tree& t, const Detail& detail, float from_radius, float to_radius)
 {
@@ -277,6 +317,7 @@ static MeshData wood_between(const Tree& t, const Detail& detail, float from_rad
         if (path.size() < 2) continue;
         const float r0 = thick[from >= 0 ? 1 : 0];
         const int sides = std::min(r0 > 0.12f ? 14 : r0 > 0.04f ? 8 : r0 > 0.012f ? 5 : 3, detail.most_sides);
+        if (from < 0 && detail.fine_below > 0 && r0 > 0.2f) append(all, ridged_trunk(t, sides));
         MeshData m;
         vec3 side = glm::normalize(glm::cross(path[1] - path[0], vec3(0.31f, 0.2f, 0.93f)));
         float along = 0;
@@ -289,10 +330,7 @@ static MeshData wood_between(const Tree& t, const Detail& detail, float from_rad
             for (int s = 0; s <= sides; ++s) {
                 const float a = 2 * kPi * static_cast<float>(s % sides) / static_cast<float>(sides);
                 float r = thick[i];
-                if (from < 0) {                 // roots begin where the trunk ends
-                    const float low = t.kind.thick > 0.1f ? 1.0f : 0.0f, foot = low * std::exp(-std::max(path[i].y, 0.0f) / 0.42f);
-                    r *= 1 + foot * (0.30f + 0.26f * std::sin(5 * a + 1)) + 0.06f * low * std::sin(3 * a + 2 * path[i].y);
-                }
+                if (from < 0) r *= foot(t.kind, a, path[i].y);
                 const vec3 out = side * std::cos(a) + across * std::sin(a);
                 m.vertices.push_back({path[i] + out * r, out, {around * static_cast<float>(s) / static_cast<float>(sides), along}});
             }
@@ -311,11 +349,14 @@ static MeshData wood_between(const Tree& t, const Detail& detail, float from_rad
 
 MeshData wood(const Tree& t, const Detail& detail) { return wood_between(t, detail, 0, 1e9f); }
 
-// A leaf lies along +X from its stalk to its tip, its upper side to +Y. Folded a little along the middle, and its tip hangs.
-static void leaf(MeshData& to, const mat4& at, float length, int picture, int outline, bool folded)
+// How one leaf differs from the others: folded along the middle, hanging down to its tip, twisted.
+struct Curl { float folds = 0.30f, hangs = 0.22f, twists = 0; };
+
+// A leaf lies along +X from its stalk to its tip, its upper side to +Y. `close`: with all corners of its outline and a rib that bends.
+static void leaf(MeshData& to, const mat4& at, float length, int picture, int outline, bool folded, bool close = false, Curl curl = {})
 {
     const Outline& o = kOutlines[outline];
-    std::vector<vec2> half = o.half;
+    std::vector<vec2> half = close && !o.close.empty() ? o.close : o.half;
     if (!folded) {                      // a rhombus as large as the leaf
         float area = 0;
         vec2 last(0);
@@ -325,35 +366,72 @@ static void leaf(MeshData& to, const mat4& at, float length, int picture, int ou
     MeshData m;
     const vec2 corner(static_cast<float>(picture % 8), static_cast<float>(picture / 8));
     const auto point = [&](float x, float z) {
-        const vec3 place(x * length, (0.30f * std::abs(z) - 0.22f * x * x) * length, z * o.narrow * length);
-        m.vertices.push_back({glm::vec3(at * glm::vec4(place, 1)), {}, (corner + vec2(0.04f + 0.92f * x, 0.5f + 0.94f * std::clamp(z, -0.5f, 0.5f))) / vec2(8, 4)});
+        const vec3 place(x * length, (curl.folds * std::abs(z) - curl.hangs * x * x + curl.twists * x * z) * length, z * o.narrow * length);
+        m.vertices.push_back({glm::vec3(at * glm::vec4(place, 1)), {}, (corner + vec2(0.04f + 0.92f * std::max(x, 0.0f), 0.5f + 0.94f * std::clamp(z, -0.5f, 0.5f))) / vec2(8, 4)});
         return static_cast<uint32_t>(m.vertices.size()) - 1;
     };
-    const uint32_t stalk = point(0, 0), tip = point(1, 0), middle = folded ? point(0.5f, 0) : stalk;
+    const uint32_t stalk = point(0, 0), tip = point(1, 0);
+    std::vector<uint32_t> rib;          // between the two
+    if (folded) rib = close ? std::vector<uint32_t>{point(0.30f, 0), point(0.66f, 0)} : std::vector<uint32_t>{point(0.5f, 0)};
+    else rib = {stalk};
     for (const float side : {1.0f, -1.0f}) {
+        const auto face = [&](uint32_t a, uint32_t b, uint32_t c) { m.indices.insert(m.indices.end(), {a, side > 0 ? b : c, side > 0 ? c : b}); };
         uint32_t last = stalk;
-        const auto to_next = [&](uint32_t next) {
-            if (last != middle && next != middle) m.indices.insert(m.indices.end(), {middle, side > 0 ? last : next, side > 0 ? next : last});
+        size_t on = 0;                  // from which point of the rib its triangles come
+        for (size_t i = 0; i <= half.size(); ++i) {
+            const uint32_t next = i < half.size() ? point(half[i].x, side * half[i].y) : tip;
+            if (on + 1 < rib.size() && i > 0 && half[i - 1].x > 0.35f) face(rib[on], last, rib[on + 1]), ++on;
+            if (last != rib[on] && next != rib[on]) face(rib[on], last, next);
             last = next;
-        };
-        for (const vec2 p : half) to_next(point(p.x, side * p.y));
-        to_next(tip);
+        }
     }
     flat_normals(m);
     append(to, m);
 }
 
-MeshData shoot_mesh(const TreeKind& k, int shape, int light, const Detail& detail, uint64_t seed)
+// Wood as thin as a straw: three sides.
+static void twig(MeshData& to, const std::vector<vec3>& path, float r0, float r1)
+{
+    MeshData m;
+    const vec3 along = glm::normalize(path.back() - path.front()), side = glm::normalize(glm::cross(along, std::abs(along.y) < 0.9f ? vec3(0, 1, 0) : vec3(1, 0, 0))), up = glm::cross(side, along);
+    for (size_t i = 0; i < path.size(); ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(path.size() - 1), r = glm::mix(r0, r1, t);
+        for (int s = 0; s < 3; ++s) {
+            const float a = 2.0944f * static_cast<float>(s);
+            const vec3 out = std::cos(a) * side + std::sin(a) * up;
+            m.vertices.push_back({path[i] + r * out, out, {0.02f * static_cast<float>(s), 0.1f * t}});
+        }
+    }
+    for (uint32_t i = 0; i + 1 < path.size(); ++i) {
+        for (uint32_t s = 0; s < 3; ++s) {
+            const uint32_t a = 3 * i + s, b = 3 * i + (s + 1) % 3;
+            m.indices.insert(m.indices.end(), {a, b, b + 3, a, b + 3, a + 3});
+        }
+    }
+    append(to, m);
+}
+
+// Few of the large leaves can be spared: they are what keeps the sky out.
+static float leaf_share(const Detail& detail, bool tuft) { return tuft ? std::sqrt(detail.share) : detail.share; }
+
+MeshData shoot_mesh(const TreeKind& k, int shape, int light, const Detail& detail, uint64_t seed, bool fine, MeshData* stalks)
 {
     Rng rng(seed * 131 + static_cast<uint64_t>(shape) + 1000 * static_cast<uint64_t>(light));
     MeshData m;
     const bool conifer = k.habit == Habit::Conifer, tuft = shape >= kShapes - 4;
-    // Few of the large leaves can be spared: they are what keeps the sky out.
-    const float share = tuft ? std::sqrt(detail.share) : detail.share, larger = 1 / std::sqrt(share);
+    const float share = leaf_share(detail, tuft), larger = 1 / std::sqrt(share);
+    const int leaves = tuft ? 6 : k.per_shoot, only = share * static_cast<float>(leaves) < 1 ? static_cast<int>(rng.next() % static_cast<uint32_t>(leaves)) : -1;      // see foliage()
+    const auto stays = [&](int i) { return only >= 0 ? i == only : rng.unit() <= share; };
     // Leaves in the sun are smaller and lighter, those in the shade larger and dark, and the youngest, at the tip, the lightest of all.
     const auto picture = [&](bool young) {
         const int part = std::max(k.tones / 4, 1), any = static_cast<int>(rng.next() % static_cast<uint32_t>(k.tones == 8 ? 3 : part)), first = k.tones == 8 ? 3 * light : light == 0 ? 0 : k.tones * (light + 1) / 4;
         return detail.from_afar ? k.far_picture : k.picture + std::min(young && light < 2 ? any / 2 : first + any, k.tones - 1);
+    };
+    const auto stalk_to = [&](vec3 begins, vec3 ends) {
+        const vec3 across = glm::normalize(glm::cross(ends - begins, vec3(0.2f, 1, 0.1f))) * 0.0009f, thick = glm::normalize(glm::cross(ends - begins, across)) * 0.0009f;
+        const vec2 uv(0.5f, 0.5f);
+        triangle(*stalks, begins - across, ends, begins + across, uv, uv, uv);
+        if (fine) triangle(*stalks, begins - thick, ends, begins + thick, uv, uv, uv);
     };
     if (tuft) {
         for (int i = 0; i < 6; ++i) {
@@ -362,43 +440,68 @@ MeshData shoot_mesh(const TreeKind& k, int shape, int light, const Detail& detai
             const mat4 at = frame(0.05f * way, way, vec3(0, 1, 0) + 0.4f * anywhere_on_ball(rng));
             const int color = picture(false);
             const float size = 1.62f * k.leaf * rng.in(0.7f, 1.25f) * larger;
-            if (rng.unit() <= share) leaf(m, at, size, color, k.outline, detail.folded);
+            if (!stays(i)) continue;
+            leaf(m, at, size, color, k.outline, fine);
+            if (fine && stalks) stalk_to({}, 0.05f * way);
         }
         return m;
     }
-    std::vector<vec3> stem;
     const float curl = rng.in(-0.25f, 0.25f), hang = rng.in(0.05f, 0.30f);
     const auto at = [&](float t) { return k.shoot * vec3(t, 0.10f * t - hang * t * t, curl * t * t); };
-    if (detail.share > 0.6f) {
-        for (int i = 0; i <= 3; ++i) stem.push_back(at(static_cast<float>(i) / 3));
-        MeshData strip = ribbon(stem, std::vector<vec3>(4, vec3(0, 0.5f, 0.87f)), {0.0045f, 0.004f, 0.003f, 0}, 0, 1);
-        for (Vertex& v : strip.vertices) v.uv = vec2(0.002f, 0.004f);       // a corner of the picture of the leaves, where no leaf is
-        append(m, strip);
-    }
+    const bool whole = detail.share > 0.6f && !conifer;
+    if (whole && stalks) twig(*stalks, fine ? std::vector<vec3>{at(0), at(0.33f), at(0.67f), at(1)} : std::vector<vec3>{at(0), at(0.55f), at(1)}, 0.0024f, 0.0010f);
     const float of_light = light == 0 ? 0.88f : light == 1 ? 1.0f : 1.14f;
     for (int i = 0; i < k.per_shoot; ++i) {
         const bool last = i + 1 == k.per_shoot;
         const float t = (static_cast<float>(i) + 0.8f) / static_cast<float>(k.per_shoot), side = i % 2 ? 1.0f : -1.0f;
-        const float open = last ? 0.1f * side : side * (conifer ? rng.in(0.75f, 1.05f) : rng.in(0.45f, 1.40f)), hangs = k.droop * rng.in(0.1f, 1.5f);
+        const float open = last ? 0.1f * side : side * (conifer ? rng.in(0.75f, 1.05f) : rng.in(0.55f, 1.35f)), hangs = k.droop * rng.in(0.1f, 1.5f);
         const float size = conifer ? k.leaf * rng.in(0.8f, 1.15f) * (1.9f - 1.2f * t) : k.leaf * of_light * (0.62f + 0.62f * rng.unit() * rng.unit() + 0.22f * rng.unit()) * (1.12f - 0.42f * t);
-        const vec3 way(std::cos(open), -hangs, std::sin(open)), up = vec3(0.25f, 1, 0) + (conifer ? 0.3f : 0.65f) * anywhere_on_ball(rng);
-        const vec3 stalk = at(t) + vec3(0, 0, conifer ? 0.0f : side * 0.018f);
+        const vec3 way(std::cos(open), -hangs, std::sin(open)), up = vec3(0.25f, 1, 0) + (conifer ? 0.3f : 0.50f) * anywhere_on_ball(rng);
+        // Its stalk leaves the twig at an angle, rises a little and lets the leaf hang from its end.
+        const vec3 begins = at(std::min(t, 1.0f)), ends = begins + k.stalk * rng.in(0.75f, 1.25f) * glm::normalize(vec3(0.55f + (last ? 1.0f : 0.0f), rng.in(-0.10f, 0.45f), last ? 0.0f : side));
+        const Curl curls = {rng.in(0.16f, 0.52f), rng.in(0.06f, 0.42f), rng.in(-0.45f, 0.45f)};
         const int color = picture(t > 0.8f);
-        if (rng.unit() > share) continue;
-        leaf(m, frame(stalk, way, up), size * larger, color, k.outline, detail.folded && !conifer);
+        if (!stays(i)) continue;
+        if (whole && stalks && k.stalk > 0) stalk_to(begins, ends);
+        leaf(m, frame(ends, way, up), size * larger, color, k.outline, detail.folded && !conifer, fine, detail.folded ? curls : Curl{});
     }
     return m;
 }
 
-MeshData foliage(const Tree& t, const Detail& detail)
+MeshData foliage(const Tree& t, const Detail& detail, MeshData* stalks)
 {
     constexpr int kSeeds = 4;
-    std::vector<MeshData> made;
-    for (int i = 0; i < kShapes * 3 * kSeeds; ++i) made.push_back(shoot_mesh(t.kind, i % kShapes, i / kShapes % 3, detail, 7 + static_cast<uint64_t>(i / (3 * kShapes))));
+    struct Made { MeshData leaves, stalks; };
+    enum { Plain, Folded, Fine };           // from above to where one stands
+    std::vector<Made> made[3];
+    const bool tall = detail.fine_below > 0 && t.kind.habit != Habit::Bush;         // nobody stands below a bush
+    const auto wanted = [&](float y) { return !detail.folded ? Plain : !tall ? Folded : y < detail.fine_below ? Fine : y < detail.folded_below ? Folded : Plain; };
+    Detail plain = detail;
+    plain.folded = false;
+    for (int how = Plain; how <= Fine; ++how) {
+        if (how != wanted(1e9f) && how != wanted(0) && !(tall && how == Folded)) continue;
+        for (int i = 0; i < kShapes * 3 * kSeeds; ++i) {
+            Made one;
+            one.leaves = shoot_mesh(t.kind, i % kShapes, i / kShapes % 3, how == Plain ? plain : detail, 7 + static_cast<uint64_t>(i / (3 * kShapes)), how == Fine, &one.stalks);
+            made[how].push_back(std::move(one));
+        }
+    }
     MeshData all;
+    float leaves_due = 0.5f, tufts_due = 0.5f;
     for (size_t i = 0; i < t.shoots.size(); ++i) {
         const Shoot& s = t.shoots[i];
-        append(all, moved(made[static_cast<size_t>(s.shape + kShapes * (s.light + 3 * static_cast<int>(i % kSeeds)))], s.at));
+        // Where less than one leaf of a shoot is left, most shoots go and the others have one. (Leaves alone cannot be left out by chance then: all shoots are made from a few, and those may be left with none.)
+        const float left = s.shape >= kShapes - 4 ? 6 * leaf_share(detail, true) : static_cast<float>(t.kind.per_shoot) * leaf_share(detail, false);
+        if (left < 1) {
+            float& due = s.shape >= kShapes - 4 ? tufts_due : leaves_due;       // evenly along the wood, and exactly as many as there should be
+            if ((due += left) < 1) continue;
+            due -= 1;
+        }
+        const Made& one = made[wanted(s.at[3].y)][static_cast<size_t>(s.shape + kShapes * (s.light + 3 * static_cast<int>(i % kSeeds)))];
+        append(all, moved(one.leaves, s.at));
+        if (stalks) append(*stalks, moved(one.stalks, s.at));
+        // The tufts inside the clouds hang on a twig of their own.
+        if (const vec3 to = s.at[3]; stalks && s.shape >= kShapes - 4 && wanted(to.y) == Fine) twig(*stalks, {s.from, 0.5f * (s.from + to) + vec3(0, 0.12f * glm::distance(s.from, to), 0), to}, 0.0026f, 0.0012f);
     }
     return all;
 }
@@ -406,7 +509,8 @@ MeshData foliage(const Tree& t, const Detail& detail)
 std::vector<Part> tree_parts(const Tree& t, const Detail& detail)
 {
     // Twigs, less than 3.6 cm thick, are brown on a birch as well, and nobody is held up by them.
-    std::vector<Part> parts = {{t.kind.bark, wood_between(t, detail, 0.018f, 1e9f)}, {detail.from_afar ? "far leaves" : "leaves", foliage(t, detail)}, {"twigs", wood_between(t, detail, 0, 0.018f)}};
+    MeshData thin = wood_between(t, detail, 0, 0.018f), leaves = foliage(t, detail, &thin);
+    std::vector<Part> parts = {{t.kind.bark, wood_between(t, detail, 0.018f, 1e9f)}, {detail.from_afar ? "far leaves" : "leaves", std::move(leaves)}, {"twigs", std::move(thin)}};
     std::erase_if(parts, [](const Part& p) { return p.mesh.indices.empty(); });
     return parts;
 }
@@ -457,7 +561,7 @@ CrownNumbers crown_numbers(const Tree& t, const Detail& detail)
     return n;
 }
 
-const Detail kDetails[4] = {{}, {false, 0.38f, 0.008f, 8}, {false, 0.05f, 0.03f, 5, true}, {false, 0.006f, 0.10f, 3, true}};
+const Detail kDetails[4] = {{.fine_below = 5.2f, .folded_below = 9.0f}, {false, 0, 0, 0.38f, 0.008f, 8}, {false, 0, 0, 0.05f, 0.03f, 5, true}, {false, 0, 0, 0.006f, 0.10f, 3, true}};
 
 bool write_tree(const std::string& name, const std::filesystem::path& dir)
 {

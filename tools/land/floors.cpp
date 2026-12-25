@@ -37,7 +37,7 @@ void track_floor()
         const vec2 uv = p / vec2(kWide, kLong);
         return ramp(1.02f, 1.36f, std::abs(p.x - kWide / 2) + 0.26f * noise2(uv * vec2(7, 14), 7, 14, 153) + 0.12f * noise2(uv * vec2(23, 46), 23, 46, 154));
     };
-    const Strewn small_crumbs(760, 1520, 164), large_crumbs(250, 500, 167), plates(34, 68, 162);
+    const Strewn small_crumbs(760, 1520, 164), large_crumbs(250, 500, 167), plates(42, 84, 162);
     Canvas c(2048, 4096, kWide, [&](vec2 p) -> std::pair<float, vec3> {
         const vec2 uv = p / vec2(kWide, kLong);
         const float rut = rut_at(p), edge = edge_at(p), middle = ramp(0.55f, 0.20f, std::abs(p.x - kWide / 2) + 0.10f * noise2(uv * vec2(11, 22), 11, 22, 150));
@@ -49,14 +49,22 @@ void track_floor()
         color = glm::mix(color, kHumus, 0.94f * edge);
         color *= (1 + 0.16f * fine) * (1 + loose * (0.55f * small + 0.45f * large - 0.52f));
         float high = 0.0045f * patchy * (1 - 0.7f * rut) + 0.005f * broad + 0.0005f * fine + loose * (0.0022f * small + 0.0052f * large);
-        // Where water has stood the mud has dried and burst: long cracks first, then shorter ones between them, none of them finished.
-        const float stood = rut * ramp(0.24f, 0.42f, noise2(uv * vec2(4, 7), 4, 7, 158) + 0.35f * noise2(uv * vec2(15, 31), 15, 31, 159));
+        // Rain washes the ruts out: it leaves pale sand in long tongues, and in the hollows fine mud that stays dark for days.
+        const float sand = rut * ramp(0.05f, 0.42f, noise2(uv * vec2(24, 11), 24, 11, 168) + 0.45f * noise2(uv * vec2(70, 40), 70, 40, 169)), low = noise2(uv * vec2(4, 7), 4, 7, 158) + 0.35f * noise2(uv * vec2(15, 31), 15, 31, 159);
+        color = glm::mix(color, vec3(0.335f, 0.268f, 0.182f) * (1 + 0.28f * fine), 0.62f * sand);
+        high += 0.0016f * sand;
+        const float damp = ramp(0.55f, 0.95f, 0.5f * rut + 0.62f * low + 0.45f * patchy + 0.25f);
+        color *= glm::mix(vec3(1), vec3(0.56f, 0.52f, 0.48f), damp * (1 - 0.7f * edge));
+        // Where water has stood the mud has dried and burst. A crack is widest where three meet, thins out on its way to the next such place, and not every one gets there; the plates curl up along it.
+        const float stood = rut * ramp(0.20f, 0.40f, low);
         if (stood > 0.02f) {
-            const Strewn::Nearest cell = plates.nearest(uv + 0.15f * vec2(noise2(uv * vec2(80, 160), 80, 160, 160), noise2(uv * vec2(80, 160), 80, 160, 161)) / vec2(34, 68));
-            const float opens = 0.022f + 0.038f * saturate(0.5f + 1.4f * noise2(uv * vec2(27, 54), 27, 54, 169)), apart = cell.second - cell.first, gap = ramp(opens, 0.4f * opens, apart) * saturate(1.2f + 2.6f * noise2(uv * vec2(19, 38), 19, 38, 170));
-            color = glm::mix(color, glm::mix(kLoam, kDry, 0.35f + 0.35f * cell.number) * (1 + 0.10f * fine + 0.35f * patchy), 0.75f * stood);
-            color = glm::mix(color, kDamp, 0.8f * stood * gap);
-            high += stood * (0.0012f * ramp(0.35f, 0.08f, apart) * (1 - gap) - 0.0040f * gap);
+            const Strewn::Nearest cell = plates.nearest(uv + 0.17f * vec2(noise2(uv * vec2(90, 180), 90, 180, 160), noise2(uv * vec2(90, 180), 90, 180, 161)) / vec2(plates.across, plates.down));
+            const float apart = cell.second - cell.first, meets = ramp(0.42f, 0.0f, cell.third - cell.first), edge_number = cell.number + cell.other, strong = saturate(1.7f * (edge_number * 7.31f - std::floor(edge_number * 7.31f)) - 0.35f);
+            const float opens = (0.012f + 0.085f * meets * meets) * (0.25f + 0.75f * std::max(strong, meets)) * (strong > 0 || meets > 0.55f ? 1.0f : 0.0f), gap = opens > 0 ? ramp(opens, 0.35f * opens, apart) : 0.0f;
+            const float curls = opens > 0 ? ramp(0.30f, 0.04f, apart) * std::max(strong, 0.6f * meets) : 0.0f;
+            color = glm::mix(color, glm::mix(kLoam, kDry, 0.30f + 0.45f * cell.number) * (1 + 0.10f * fine + 0.45f * patchy + 0.07f * curls), 0.70f * stood);
+            color = glm::mix(color, kDamp * 0.85f, stood * gap * saturate(0.35f + 16 * opens));
+            high += stood * (0.0030f * curls * (1 - gap) - 0.0050f * gap * saturate(12 * opens));
         }
         return {high, color};
     });

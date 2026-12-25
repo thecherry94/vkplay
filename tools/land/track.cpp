@@ -156,23 +156,18 @@ void track()
     for (uint64_t i = 0; i < 7; ++i) handfuls.push_back(f.mesh("gravel", {{"pebbles", handful(i)}}));
     for (uint64_t i = 0; i < 6; ++i) clods.push_back(f.mesh("clod", {{"clods", clod(i)}}));
     for (uint64_t i = 0; i < 6; ++i) straws.push_back(f.mesh("straw", {{"meadow", strewn(i, 9, i < 3 ? 1 : 4, 0.22f)}}));
-    std::vector<int> grows[static_cast<int>(Clump::Count)];
-    for (int k = 0; k < static_cast<int>(Clump::Count); ++k) {
-        for (uint64_t i = 0; i < (k == static_cast<int>(Clump::Beside) ? 5u : 3u); ++i) grows[k].push_back(f.mesh("clump", {{"meadow", clump(static_cast<Clump>(k), i)}}));     // they lean in the wind and do not tremble: too low
-    }
-
     Rng rng(25);
     Taken taken;
     const float end = track_length();
     // book-begin: stones
     size_t lie = 0;
-    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.021f : 0.11f)) {
+    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.026f : 0.20f)) {
         const float u = rng.unit(), sideways = some_side(rng), heaps = 0.65f + 0.9f * noise2({along / 2.9f, sideways * 3}, 0, 0, 201);
         if (rng.unit() > heaps) continue;
         // Where: beside the ruts most of all, then in the middle and at the edges, and the fewest in the ruts themselves.
         const bool in_rut = u < 0.16f;
         const float across = in_rut ? sideways * (kRut + rng.in(-0.17f, 0.17f)) : u < 0.58f ? sideways * (kRut + some_side(rng) * rng.in(0.20f, 0.38f)) : u < 0.76f ? rng.in(-0.40f, 0.40f) : sideways * rng.in(1.05f, 1.42f);
-        const float usual = 0.031f * std::exp(0.62f * (rng.unit() + rng.unit() + rng.unit() - 1.5f) * 2), size = rng.unit() < 0.016f && !in_rut ? rng.in(0.09f, 0.16f) : std::clamp(usual, 0.018f, 0.090f);
+        const float usual = 0.031f * std::exp(0.62f * (rng.unit() + rng.unit() + rng.unit() - 1.5f) * 2), size = rng.unit() < 0.016f && !in_rut ? rng.in(0.09f, 0.16f) : std::clamp(usual, 0.024f, 0.090f);        // smaller ones lie there by the handful (below), or are painted
         const float place = along + rng.in(-0.05f, 0.05f);
         if (!taken.free(place, across, 0.45f * size)) continue;
         // How deep: a wheel presses it in with a flat side up; elsewhere a third to two thirds of it look out.
@@ -185,7 +180,7 @@ void track()
         ++lie;
     }
     // book-end: stones
-    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.09f : 0.45f)) {
+    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.09f : 0.6f)) {
         const float sideways = some_side(rng), across = sideways * (kRut + some_side(rng) * rng.in(0.20f, 0.36f));
         if (noise2({along / 1.9f, sideways * 5}, 0, 0, 202) + rng.in(-0.3f, 0.3f) < -0.05f) continue;
         const Spot on = spot(along, across);
@@ -207,17 +202,16 @@ void track()
     // What grows: in the middle in patches, and from both sides over the edge, the further in the smaller.
     const auto plant = [&](Clump kind, float along, float across, float size, float yaw) {
         const Spot on = spot(along, across);
-        const std::vector<int>& of = grows[static_cast<int>(kind)];
-        stand("clump", of[rng.next() % of.size()], {.at = {on.at.x, on.high - 0.004f, on.at.y}, .turn = turned(kind == Clump::Beside ? on.yaw + yaw : rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.85f, 1.2f), size), .slope = on.slope}, 0.35f);
+        stand("clump", clump_mesh(kind, rng.next()), {.at = {on.at.x, on.high - 0.004f, on.at.y}, .turn = turned(kind == Clump::Beside ? on.yaw + yaw : rng.in(0, 360)), .scale = vec3(size, size * rng.in(0.85f, 1.2f), size), .slope = on.slope}, 0.35f);
     };
-    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.044f : 0.10f)) {
+    for (float along = kBegins; along < end; along += (along < kFineTo ? 0.044f : 0.16f)) {
         const float across = 0.22f * (rng.unit() + rng.unit() + rng.unit() - 1.5f) * 1.6f + 0.08f * noise2({along / 2.2f, 0.5f}, 0, 0, 203), thick = noise2({along / 3.4f, 0.5f}, 0, 0, 66) + 0.5f * noise2({along / 0.9f, 0.5f}, 0, 0, 204);
         if (thick + rng.in(-0.25f, 0.25f) < -0.42f + 1.1f * std::max(std::abs(across) - 0.24f, 0.0f)) continue;
         const float u = rng.unit();
         plant(u < 0.26f ? Clump::Rye : u < 0.64f ? Clump::Turf : u < 0.80f ? Clump::Plantain : u < 0.95f ? Clump::Clover : Clump::Dandelion, along, across, rng.in(0.65f, 1.15f) * (1 - 0.8f * std::max(std::abs(across) - 0.2f, 0.0f)), 0);
     }
     for (const float side : {-1.0f, 1.0f}) {
-        for (float along = kBegins; along < end; along += (along < kFineTo ? 0.13f : 0.30f)) {
+        for (float along = kBegins; along < end; along += (along < kFineTo ? 0.13f : 0.42f)) {
             const float comes = 1.20f + 0.24f * noise2({along / 1.7f, side * 6}, 0, 0, 205) + 0.10f * noise2({along / 0.45f, side * 6}, 0, 0, 206);       // so far in the meadow comes
             const float across = comes + 0.30f * rng.unit() * rng.unit(), u = rng.unit();
             if (u < 0.55f) plant(Clump::Beside, along, side * across, rng.in(0.6f, 1.1f) * (0.75f + 0.6f * (across - comes) / 0.3f), side > 0 ? 90.0f + rng.in(-25, 25) : -90.0f + rng.in(-25, 25));

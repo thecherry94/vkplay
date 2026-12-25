@@ -140,13 +140,20 @@ template <typename F> void nine_around(const Strewn& s, vec2 uv, const F& f)    
 
 Strewn::Nearest Strewn::nearest(vec2 uv) const
 {
-    Nearest best{1e9f, 1e9f, 0};
+    Nearest best{1e9f, 1e9f, 1e9f, 0, 0, {}, {}};
     nine_around(*this, uv, [&](vec2 off, float number) {
         const float away = glm::length(off);
-        if (away < best.first) best = {away, best.first, number};
-        else best.second = std::min(best.second, away);
+        if (away < best.first) best = {away, best.first, best.second, number, best.number, off, best.to_first};
+        else if (away < best.second) best.third = best.second, best.second = away, best.other = number, best.to_second = off;
+        else best.third = std::min(best.third, away);
     });
     return best;
+}
+
+float Strewn::to_border(const Nearest& n) const
+{
+    const vec2 steepest = (n.to_first / std::max(n.first, 1e-6f) - n.to_second / std::max(n.second, 1e-6f)) * vec2(across, down);
+    return (n.second - n.first) / std::max(glm::length(steepest), 1e-3f);
 }
 
 float Strewn::grains(vec2 uv) const

@@ -1,7 +1,9 @@
 // Checks "open land" (tools/land/) without a GPU, on what is stored: two thousand million triangles cannot be looked at one by one.
-//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare]
+//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig]
 // --catch damages the scene first; then something must be noticed.
 #include "scene_checks.h"
+
+#include "base/sway.h"
 
 #include <algorithm>
 #include <array>
@@ -9,6 +11,7 @@
 #include <map>
 #include <numbers>
 #include <numeric>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -393,6 +396,50 @@ void check_crowns(const ModelData& m)
     }
 }
 
+// book-begin: twigs
+// Whoever stands below the tree beside the track looks into its lower boughs. There every leaf begins where a stalk ends, in the very same point, so that the wind cannot part them (bend.slang).
+constexpr float kLooksInto = 5.0f;
+uint32_t finest_lime(const ModelData& m)
+{
+    uint32_t finest = UINT32_MAX, most = 0;
+    for (const NodeData& n : m.nodes) {
+        if (n.name != "lime") continue;
+        uint32_t triangles = 0;
+        for (uint32_t i = 0; i < m.meshes[n.mesh].primitive_count; ++i) triangles += m.primitives[m.meshes[n.mesh].first_primitive + i].index_count / 3;
+        if (triangles > most) most = triangles, finest = n.mesh;
+    }
+    return finest;
+}
+void check_twigs(const ModelData& m)
+{
+    const uint32_t lime = finest_lime(m);
+    if (lime == UINT32_MAX) return problem("there is no lime");
+    std::set<std::array<float, 3>> ends;
+    const Primitive* leaves = nullptr;
+    for (uint32_t i = 0; i < m.meshes[lime].primitive_count; ++i) {
+        const Primitive& p = m.primitives[m.meshes[lime].first_primitive + i];
+        const std::string& material = m.materials[p.material].name;
+        if (material == "leaves") leaves = &p;
+        if (material != "twigs") continue;
+        for (uint32_t k = p.first_index; k < p.first_index + p.index_count; ++k) {
+            const vec3 at = m.vertices[p.first_vertex + m.indices[k]].position;
+            ends.insert({at.x, at.y, at.z});
+        }
+    }
+    if (!leaves) return problem("the lime has no leaves");
+    const std::vector<uint32_t> corners = leaf_corners(m, *leaves);
+    size_t looked = 0, loose = 0;
+    for (uint32_t v = 0; v < leaves->vertex_count; ++v) {
+        const vec3 at = m.vertices[leaves->first_vertex + v].position;
+        if (corners[v] != 0 || at.y > kLooksInto) continue;
+        ++looked;
+        if (!ends.contains({at.x, at.y, at.z}) && ++loose <= 3) problem("a leaf of the lime hangs on nothing at ({:.2f}, {:.2f}, {:.2f})", at.x, at.y, at.z);
+    }
+    if (looked < 10000) problem("only {} leaves of the lime hang where one stands", looked);
+    log_info("{} leaves of the lime hang on stalks, {} on nothing", looked - loose, loose);
+}
+// book-end: twigs
+
 // Solid things show their fronts.
 void check_solids(const ModelData& m)
 {
@@ -442,6 +489,9 @@ bool damage(ModelData& m, const std::string& what)
         uint32_t top = 0;
         for (uint32_t v = 0; v < p.vertex_count; ++v) if (m.vertices[p.first_vertex + v].position.y > m.vertices[p.first_vertex + top].position.y) top = v;
         for (uint32_t v = 0; v < p.vertex_count; ++v) if (pieces.of(v) == pieces.of(top)) m.vertices[p.first_vertex + v].position.y += 0.02f;
+    } else if (what == "no_twig") {             // half of the twigs and stalks are gone
+        const MeshRange& lime = m.meshes[finest_lime(m)];
+        for (uint32_t i = 0; i < lime.primitive_count; ++i) if (Primitive& p = m.primitives[lime.first_primitive + i]; m.materials[p.material].name == "twigs") p.index_count = p.index_count / 6 * 3;
     } else if (what == "heavy") {
         m.primitives.insert(m.primitives.end(), m.primitives.begin(), m.primitives.end());
     } else if (what == "stone_up") {            // a stone lies on the tips of the grass
@@ -473,7 +523,7 @@ int main(int argc, char** argv)
 {
     const std::string caught = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     if (argc != 2 && caught.empty()) {
-        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare]");
+        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose|stone_up|stones_meet|stumble|bare|no_twig]");
         return 2;
     }
     const std::filesystem::path file = argv[1];
@@ -487,6 +537,7 @@ int main(int argc, char** argv)
     if (asks({"inside_out"})) check_solids(model);
     if (asks({"thin"})) check_crowns(model);
     if (asks({"loose"})) check_plants(model);
+    if (asks({"no_twig"})) check_twigs(model);
     if (asks({"stone_up", "stones_meet"})) check_track(model);
     if (asks({"floats", "blocked", "stumble", "bare"})) {
         const Ground ground = ground_of(model);

@@ -127,6 +127,10 @@ MeshData clump(Clump kind, uint64_t seed)
             dandelion(m, rng, middle);
             tuft(m, rng, middle, 45, 0.16f, 0.03f, 0.09f, 0.9f, 0.15f);
             break;
+        case Clump::Tall:
+            tuft(m, rng, middle, 46, 0.07f, 0.22f, 0.58f, 1.15f, 0.20f);
+            for (int i = 0; i < 4; ++i) head(m, rng, stalk(m, rng, beside(middle, rng, 0.07f), rng.in(0.55f, 0.95f), 0.0020f, rng.unit() < 0.3f ? DryStalk : Stalk, Look::Close), i % 3, Look::Close);
+            break;
         default:                            // 40 cm along the edge, and towards +X, over the track, there is light
             for (int i = 0; i < 4; ++i) {
                 const vec3 at(rng.in(-0.10f, 0.05f), 0, 0.12f * static_cast<float>(i) - 0.18f + rng.in(-0.04f, 0.04f));
@@ -137,6 +141,15 @@ MeshData clump(Clump kind, uint64_t seed)
             break;
     }
     return m;
+}
+
+// They lean in the wind and do not tremble: too low for that.
+int clump_mesh(Clump kind, uint64_t any)
+{
+    static std::vector<int> made[static_cast<int>(Clump::Count)];
+    std::vector<int>& of = made[static_cast<int>(kind)];
+    if (of.empty()) for (uint64_t i = 0; i < (kind == Clump::Beside ? 5u : 3u); ++i) of.push_back(file().mesh("clump", {{"meadow", clump(kind, i)}}));
+    return of[any % of.size()];
 }
 
 MeshData strewn(uint64_t seed, int straws, int leaves, float radius)

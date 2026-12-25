@@ -52,8 +52,10 @@ struct Strewn {
     int across, down;
     std::vector<vec3> points;               // where in its cell, and a number from 0 to 1 that belongs to it
     Strewn(int cells_across, int cells_down, uint64_t seed);
-    // To the nearest and to the second nearest point, in cells, and the nearest one's number.
-    struct Nearest { float first, second, number; };
+    // To the three nearest points, in cells, the numbers of the first two, and the ways to them.
+    struct Nearest { float first, second, third, number, other; vec2 to_first, to_second; };
+    // How far it is from there to the line between the two nearest, if the whole picture is one metre wide and high. Cells may be long and narrow; the line is as wide everywhere.
+    float to_border(const Nearest& n) const;
     Nearest nearest(vec2 uv) const;
     // Grains of different sizes heaped onto each other: how high the topmost one is, about 0 to 1.
     float grains(vec2 uv) const;

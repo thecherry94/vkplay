@@ -20,7 +20,7 @@ Everything that moves asks this same function, the grass, the birch, the bush. S
 **Two layers.** The [open land](../07-large-worlds/04-open-land.md) of the next part has 25,000 squares of meadow, each one metre wide. They cannot be bent blade by blade: that is 430 million triangles. But there are only 42 different ones, placed many times. So:
 
 1. **Each square leans as a whole,** and each tree does, by its matrix. That is where the gust is. A matrix costs next to nothing.
-2. **The 42 squares themselves are bent,** vertex by vertex, once for all of their places, and so are the few trees that stand close by. That is where the small things are: blades tremble, boughs swing, leaves flutter. It is the same trembling everywhere, and nobody notices, because the lean is not.
+2. **The 42 squares themselves are bent,** vertex by vertex, once for all of their places, and so are the few trees that stand close by. That is where the small things are: blades tremble, boughs swing, leaves turn. It is the same trembling everywhere, and nobody notices, because the lean is not.
 
 **No memory.** How a plant stands follows from the clock alone. So one can also ask how it stood a frame ago, and gets the [motion vectors](../05-real-time/01-motion-and-history.md) for nothing. No springs, nothing that could blow up, and a moment looks the same however one gets there.
 
@@ -35,10 +35,22 @@ arrives every five to seven seconds. On top come waves of three metres within th
 
 {{code: src/base/shaders/gust.slang#gust}}
 
-**No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend space instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no leaf comes off its twig, although nobody knows that there are twigs. For leaves alone comes a
-finer noise, 8 centimetres large, as large as they are, which turns them in their place.
+**No skeleton.** Usually a tree in the wind has bones, and somebody says for each leaf on which bough it hangs. We bend space instead. Noise tells for each point how far it is taken: nothing at the foot, more with each metre of height, most far away from the trunk. Whatever touches goes the same way, so no twig comes off its bough, although nobody knows that there are boughs.
 
 {{code: src/base/shaders/bend.slang#bend-field}}
+
+**Leaves turn.** What one sees of a tree in the wind is not that its leaves move but that they turn: now the upper side catches the sun, now it does not, and the whole crown glitters. A noise that shifts each corner a little does not do that. A leaf is stiff and hangs on a thin stalk, so it turns as a whole about the end of that stalk: to and fro about its own length, two to five times a second, and up and down
+half as fast, in a gust by 60 degrees and more from one side to the other. For that a corner has to know its leaf. The generator writes each leaf in the same order, first the end of the stalk, then the tip, then the rest, and leaves stand one behind the other. So a corner needs one small number, *I am the fifth*, and finds both by counting back. This number stands where a tangent would be: only pictures of relief
+need tangents, and leaves have none.
+
+{{code: src/base/shaders/bend.slang#leaf-turns}}
+
+The end of the stalk itself goes exactly where the twig goes that ends there, because it is the same point and the same function. So the leaf may turn as far as it likes and never comes off.
+
+**Heavy things come later.** Grass goes with the gust. A bough weighs as much as a man, a trunk several tons, and each is a spring: pushed now, it is out farthest half a swing later, comes back, and goes a little too far. An animator would keep the speed of every tree and add to it in each frame. We wanted no memory. But what a spring does under *any* push is the sum of what it does under many short ones, each fading as it gets
+older. So we ask the gust for the last ten seconds, sixteen times, and add them up with the right weights. A trunk swings once in four seconds, a bough almost once in one. When a gust arrives the grass lies down, the leaves begin to turn, half a second later the boughs go, and after one and a half the whole tree leans, further than it will stay.
+
+{{code: src/base/shaders/gust.slang#swing}}
 
 **Which way does it face now?** A surface that is bent turns its normal. If space is bent by a function, that is easy to find out: take two small steps along the surface, look where they are taken, and see what plane they span.
 
@@ -59,17 +71,18 @@ still stand in their buffer. So whoever reads them asks first whose turn it was.
 
 ## In our code
 
-A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 1}` at a mesh, 1 for grass, 2 for a tree. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/06-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land.
+A file says what sways and how far, `"extras": {"sways": 0.85}` at an object, and what is bent, `"extras": {"windy": 1}` at a mesh, 1 for grass, 2 for a tree, 3 for a conifer, whose needles do not turn. The wind blows with `--set wind=1`, like the gusts of [Fire and sparks](../05b-air-fire-water-glass/06-fire-and-sparks.md) in the lane; `breeze` is how hard it blows over land.
 
 | What | Where |
 |---|---|
 | The wind | {{code: src/base/shaders/gust.slang#gust}} |
 | Leaning | {{code: src/base/shaders/sway.slang#lean}} |
 | Bending | {{code: src/base/shaders/bend.slang#bend}} |
+| Which corner of its leaf a vertex is | {{code: src/base/sway.cpp#leaf-corners}} |
 
 ## Checking it
 
-`sway` runs both shaders on the processor and asks for what must be true of anything that stands in the wind: feet stay, neighbours lean alike, nothing is torn, a stalk keeps its length, a gust that is here now was 6.5 metres upwind a second ago, and each point has come exactly from where it was in the last frame. `wind_gpu_*` asks the whole renderer: rays find
+`sway` runs both shaders on the processor and asks for what must be true of anything that stands in the wind: feet stay, neighbours lean alike, nothing is torn, a stalk keeps its length, a gust that is here now was 6.5 metres upwind a second ago, and each point has come exactly from where it was in the last frame. Of leaves it asks that none leaves its stalk, not even by a rounding error, that none changes its shape, that most turn by more than 30 degrees in a gust and by less than 15 in a calm, and that neighbours do not turn alike; of trees, that they follow the gust. `wind_gpu_*` asks the whole renderer: rays find
 what is drawn; the same moment is the same picture; after the wind everything stands as before it.
 
 | N | Mistake | Noticed by |
@@ -80,6 +93,10 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | 533 | rays see how things leant a frame ago | `sway`, `wind_gpu_rays_533` |
 | 534 | normals stay as they were | `sway` |
 | 535 | how far bent vertices have come is forgotten | `sway` |
+| 700 | leaves turn about their tips | `sway` |
+| 701 | all leaves turn alike | `sway` |
+| 702 | trees do not wait: they lean with the gust | `sway` |
+| 703 | leaves turn, but the light does not know | `sway` |
 
 **What it costs**, RTX 3080, for 33,000 things that lean and three million triangles that are bent:
 
@@ -104,10 +121,16 @@ log: *6 structures bend*. Now the test reads it from a file.
 **A film without a gust.** The first film showed twelve seconds of a meadow in which nearly nothing happened. Everything was right; a gust had just passed, and the next one came after 22 seconds. Noise does that: its hills are nowhere near each other when one waits for them. Smaller noise brought one weak gust in fifteen seconds. Then came the fronts. How did we see that nothing happened? By a slice through time: take
 one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust is a bright band that crosses them on a slant; that is the figure at the beginning of this chapter.
 
-**Leaves that left their tree.** That fine noise first took a leaf up to 54 mm away from its twig, in the strongest gust. Nobody saw it. It came out when somebody asked for a test: what touches at rest has to touch in a gust. For grass and wood it does, because one function bends all of it. Leaves had one of their own. Now they go no further than their stalk is long, at most 21 mm.
+**Leaves that left their tree, and leaves that hardly moved.** At first leaves had no stalks. A fine noise shifted them, and in the strongest gust it took a leaf up to 54 mm away from its twig. Nobody saw it. It came out when somebody asked for a test: what touches at rest has to touch in a gust. So the noise was made smaller, 21 mm at most, and the test was content. Then somebody looked who had not built it, and wrote: *in half a
+second no leaf turns, while the meadow below is blown about*. Both were right. A leaf that is only shifted can either tear off or stand still. The way out was not a better number but a stalk.
+
+**Four thousand million words too far.** A corner finds the first corner of its leaf by going back: `from - 5 * corner`. In the shader `corner` has no sign, so minus five became 4,294,967,291, and the corner was looked for seventeen gigabytes behind the table. On the card that would have been a read from anywhere. It crashed on the processor, where the same shader runs as a unit test, a minute after it was written. Now it counts from the
+beginning of the table.
 
 **A lime for four milliseconds.** In a film every frame counts, not the median. After the trees of boxes had become quicker to refit, the longest frame of the walk took 11 milliseconds instead of 8, twice at the very same frame. The pass that refits had needed 3.7 instead of 0.3: a lime of 1.3 million triangles was built anew, as a whole, in one frame. So why had that never happened before? Because of a fault. The oldest
 tree was to be built first. But the oldest was always one whose turn it was not, so it was chosen, left out, and chosen again in the next frame. Nothing in the meadow had ever been built a second time, and nobody had missed it. That was the better idea, only not on purpose. Now it is a rule, in a function that can be asked without a graphics card.
+
+The [top level](../03-first-rays/01-acceleration-structures.md), the tree above all objects, did the same a day later. It was refitted in 0.2 ms and built anew after 120 frames, which took one millisecond for 210,000 objects, and that was where the longest frame of the walk came from. Where nothing walks about it is no longer built anew either. {{code: src/base/accel_plan.cpp#may-refit}}
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.
 

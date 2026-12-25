@@ -50,7 +50,30 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 
 **Seven kinds of meadow.** Tall grass, flowers, damp and lush, dry, buttercups, sorrel, trodden. They run into each other in patches of 5 to 30 metres. Where two kinds meet, each takes on the mean height of both.
 
-**No scene in Git.** The files have 310 MB. The program that writes it has 2700 lines and needs half a minute. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
+**At one's feet.** All of that is about looking far. Whoever walks also looks down, and there the land has no excuse: a stone is thirty pixels wide.
+
+{{figure: figures/07-land-down.png}}
+
+What makes a farm track look like one is that everything on it has a reason for being where it is. A wheel presses two ruts, flat below and with soft shoulders. It crushes what lies in them and pushes stones into the ground, flat side up. What it throws out lies along the ruts, and there grit is thickest. Between the ruts nobody drives, so things grow: rye grass that comes back after every wheel, plantain and clover, which lie flat. In the hollows
+rain has stood, and mud has dried and burst. So nothing is strewn evenly: each stone, tuft and straw asks first how far it is from the middle of a rut.
+
+{{code: tools/land/track.cpp#stones}}
+
+**What is a picture and what is a thing?** Heights below two centimetres are painted, with a picture of the relief to turn the light; a trial with setts had shown that nobody sees the difference from standing height. Stones from two and a half centimetres up are real, 11,000 of them from 27 shapes, each with a depth, a tilt and a size of its own. What lies between, grit of one or two centimetres, comes in handfuls.
+
+**Paint it as it came about.** The pictures of the ground are not made of noise that is coloured by its height. They are painted in the order in which nature did it, on a canvas that knows for each point its colour and how high it lies: first soil in crumbs, then clods, grit, stalks and leaves, one after the other, 100,000 strokes for six metres of track. What comes later covers what was there and lies on top of it. So a blade
+lies *over* a stone, and the shadow in the picture and the relief agree.
+
+{{file: tools/land/canvas.h}}
+
+**No edge.** The track was a carpet with an edge as one cuts it with scissors. Now its picture ends, left and right, in the same dark soil with the same dead blades as the floor of the meadow, and where the one mesh dips below the other is hidden by grass that hangs over. The edge is still there. One cannot say where.
+
+**Fields.** Beside the track to the hamlet the ground was the picture of the land from above, forty centimetres to a dot: from an aeroplane a field, from a path a green sheet. Now each crop has squares of its own within some forty metres of the way, laid along its rows: wheat 12.5 cm from row to row with an ear on each stalk, hay raked into swaths, stubs of a mown meadow.
+
+**Bark and leaves.** Ridges of bark are cells of a pattern, three centimetres wide and twenty long, whose borders are as wide in every direction. On the lowest three metres of the lime beside the track the ridges are real as well, or its outline against the sky would be a ruler's. Its leaves have twelve triangles as high as one can reach, six above that and two further up, so there are fewer triangles in it than before. Each hangs on a stalk, and
+the stalk on a twig.
+
+**No scene in Git.** The files have 330 MB. The program that writes it has 3600 lines and needs three quarters of a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
 {{code: tools/land/meadow.cpp#sward}}
 
@@ -59,6 +82,8 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 | What | Where |
 |---|---|
 | Which square of meadow stands where | {{code: tools/land/places.cpp#meadow}} |
+| The shape of the track | {{code: tools/land/ground.cpp#track-height}} |
+| Fields | {{code: tools/land/crops.cpp#fields}} |
 | Reading lists of places | {{file: src/base/model_places.cpp}} |
 | Reading the meshes side by side | {{code: src/base/gltf_geometry.cpp#complete-all}} |
 
@@ -66,7 +91,8 @@ The rest is in `tools/land`, one file for each kind of thing.
 
 ## Checking it
 
-`check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Seven damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
+`check_land` looks at the stored data: that no square of meadow is missing and none lies over another; that every tree stands on the ground; that the way is free where one walks; that the crowns of the coarser trees let as much light through as those of the finer ones; and that all of it fits. Of the track it asks that every stone lies in the ground and not above it, that no two are inside each other, and that nobody who walks there runs into anything; of the ground, that it is nowhere near a way the picture from above; and of the lime, that each leaf one can look at
+begins in the very point where a stalk ends. Thirteen damages can be done to the scene first, and each must be noticed (`land_check_catches_*`).
 `land_is_made_the_same` makes it a second time and compares every byte.
 
 **On foot.** [Somebody who walks](../09-in-the-world/01-on-foot.md) feels every triangle, and here he would stand in a wall of blades. So the materials of grass, flowers, leaves, water and twigs say that a body goes through them. Twigs are all wood that begins with less than 3.6 centimetres; what is thicker holds him up. Of the 150,000 objects 25,000 can be felt. Three hours of walks by chance, 23 kilometres,
@@ -99,6 +125,15 @@ grains, all daisies, which had no calyx, the petals of clover, the seeds of sorr
 **The right grass in the wrong place.** The fine grass for close looks stood only beside the track. That was the rule: fineness goes by where people walk. But the camera among the flowers stands twelve metres off the track, and it had the coarse grass before its lens. Places where a camera stands count now as well.
 
 **Turf.** Where lush, tall grass met other kinds, it looked as if somebody had laid turf: one step, and everything was a hand's breadth higher and leant the other way. Each square had asked only for its own kind. Now it asks for its neighbour's as well.
+
+**Somebody looked down.** All of the land had been judged from the track, looking along it. A critic who had not built it looked at the ground and wrote: *pebbles are smooth pills, all of one kind; an edge like a carpet's; between the blades a plain green sheet*. The pebbles had been domes in a picture, one formula in two sizes. Each of these had been in view all the time.
+
+**Mud like stained glass.** Dried mud is drawn with cells around strewn points, and so was the first bark. Both looked like a church window: lines of one width, all closed. In real mud a crack begins where three meet, is widest there and thins out; many never arrive. And in cells that are long and narrow a line that is thin at the sides is thick at the ends, unless one asks how far away the border is in metres and not in cells.
+
+**A wood that was gone by chance.** Far away a tree keeps three leaves in ten thousand. All shoots of a tree are made from 192 patterns, and from each pattern leaves were left out by chance. For a spruce that leaves less than one leaf in all the patterns together. Until then it had been one or two, by luck; then another random number was drawn somewhere else, and the furthest spruce woods had no leaf at all. The file could not even be read,
+since a mesh without triangles is not allowed. Now shoots are left out, evenly along the wood, and those that stay have one leaf.
+
+**Trees on the track.** The new check found two birches that stood in the middle of it. They had been there from the beginning, in the wood behind the first camera, where nobody had ever turned round.
 
 **Holes at the rim.** `check_land` found gaps of a metre along the hedge, where large squares did not fit and had been left out. Nobody had seen them. Now a square that does not fit is divided into smaller ones.
 

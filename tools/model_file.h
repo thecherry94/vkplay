@@ -114,7 +114,7 @@ struct ModelFile {
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
     // The mesh in all these places, as one node. sways: how far they give way to the wind (NodeData::sways).
     void many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways = 0);
-    // Wind bends this mesh as well: 1 like grass, 2 like a tree (Windy in base/model_data.h).
+    // Wind bends this mesh as well: 1 like grass, 2 like a tree, whose leaves begin with the end of their stalk and their tip, 3 like a conifer (Windy in base/model_data.h).
     void bends_in_wind(int mesh_number, int how);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);
