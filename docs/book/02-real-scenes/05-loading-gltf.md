@@ -118,13 +118,19 @@ Tangents, exact and averaged:
 
 Where a texture is moved to:
 
-{{code: src/base/model_data.cpp#uv-mapping}}
+{{code: src/base/gltf_materials.cpp#uv-mapping}}
 
 Checking ranges with numbers one cannot trust:
 
-{{code: src/base/model_data.cpp#ranges}}
+{{code: src/base/gltf_guards.cpp#ranges}}
 
-The parsing of the file format itself is done by `cgltf`.
+The parsing of the file format itself is done by `cgltf`. All else is ours, one file for each subject:
+
+{{code: src/base/gltf_loader.h#loader-files}}
+
+And the order in which they get their turn:
+
+{{code: src/base/model_data.cpp#loader-order}}
 
 ## Checking it
 

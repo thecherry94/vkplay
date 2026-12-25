@@ -131,7 +131,7 @@ And back to pixels, with the edges in the one picture and the rest in the other:
 `--set moving_shadows=1` switches it on. A scene in which nothing leaves its place has neither the images nor the extra code in its shaders.
 Who does is found out when the scene is loaded:
 
-{{code: src/base/model_data.cpp#travellers}}
+{{code: src/base/gltf_movement.cpp#travellers}}
 
 ## Checking it
 

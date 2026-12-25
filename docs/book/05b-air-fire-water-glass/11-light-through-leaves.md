@@ -47,7 +47,7 @@ zero, where clear glass keeps its own above one. Then whoever lights the pixel l
 | What | Where |
 |---|---|
 | Turning the leaf over | {{code: src/base/shaders/pbr.slang#leaf-side}} |
-| What a file says | {{code: src/base/model_data.cpp#load-leaf}} |
+| What a file says | {{code: src/base/gltf_materials.cpp#load-leaf}} |
 | The visible leaf, by its number | {{code: src/base/shaders/leaves.slang#leaf-mark}} |
 
 The slow path tracer of the processor does it in another way on purpose. It never turns anything over; it has a formula for light from both sides and chooses a direction above or below. If two so different ways agree, neither has forgotten the 2.

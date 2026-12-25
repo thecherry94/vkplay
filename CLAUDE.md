@@ -547,10 +547,10 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/buffer.*` | GPU buffers, staging upload, uniform writes |
 | `src/base/image.*` | Images (depth buffers), textures with mip chain, the sampler |
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
-| `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
+| `src/base/model_data.*`, `gltf_*` | glTF file → plain CPU data (cgltf). `model_data.cpp` has the order of the steps, `gltf_loader.h` says which file does which |
 | `src/base/tangents.*`, `load_warnings.*` | MikkTSpace and averaged tangents; one warning per kind and file |
 | `src/base/vertex_pack.*` | Vertices as the GPU gets them, positions first |
-| `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `model_data.cpp` when the same picture leads to other bytes |
+| `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `gltf_pictures.cpp` when the same picture leads to other bytes |
 | `src/base/upload.*`, `upload_plan.*`, `share_work.h` | The staging ring and its checks; work spread over all cores |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/pipeline_batch.*`, `texture_finisher.*`, `blocks/bc4.*` | Pipelines made side by side; textures compressed while the scene is already shown; BC4 and BC5 |

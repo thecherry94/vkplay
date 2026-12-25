@@ -59,7 +59,7 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 |---|---|
 | Which square of meadow stands where | {{code: tools/land/places.cpp#meadow}} |
 | Reading lists of places | {{file: src/base/model_places.cpp}} |
-| Reading the meshes side by side | {{code: src/base/model_data.cpp#complete-all}} |
+| Reading the meshes side by side | {{code: src/base/gltf_geometry.cpp#complete-all}} |
 
 The rest is in `tools/land`, one file for each kind of thing.
 
