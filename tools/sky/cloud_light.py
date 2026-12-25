@@ -1,121 +1,114 @@
 #!/usr/bin/env python3
-"""How light finds its way through a cloud: the numbers of light_through in src/base/shaders/clouds.slang.
+"""How light finds its way through a cloud: the numbers in src/base/shaders/cloud_light.slang.
 
-    python3 tools/sky/cloud_light.py         fits them; needs numpy, two minutes on four cores
+    build/linux-release/test_clouds places out/places.bin 4096 256     the truth at 13 000 places in clouds, five hours of the day; a minute on five cores
+    python3 tools/sky/cloud_light.py out/places.bin                    fits them; needs numpy, a minute
 
-The truth: light that wanders by chance through an even layer of droplets, scattered as often as it likes and
-never swallowed. Droplets send it forwards, with a mean cosine of 0.86. The shader cannot do that. It knows how much
-cloud lies between a point and the sun and how much behind it, and adds up two things:
- - light that still remembers where it came from: a few terms, each for a cloud half as thick as the one before
-   and spread wider (Wrenninge 2013);
+The truth: light that wanders by chance through our clouds, is scattered as often as it likes and never swallowed (tests/test_cloud_walk.slang).
+The shader cannot do that. It knows how much cloud lies between a place and the sun, how much on the other side, and whether other clouds stand before
+the sun further away. From that it adds up three things:
+ - light that was turned once: exact, nothing to fit;
+ - light that was turned a few times and remembers roughly where it came from: it falls off slower and is spread wider;
  - light that has forgotten it and wanders. Of that there is the more, the closer the lit side is compared with the
    way out on the other side: a straight line from one side to the other (two-stream theory, Bohren 1987).
-This program finds the numbers with which that comes closest, for thin and thick layers, a high and a low sun, seen
-from below and from above. The first kind alone, whatever its numbers, stays more than 100 % off.
+
+The numbers are fitted to the true thickness of the clouds and not to what the shader finds with its few reads. Those are off now and then, and whoever
+fits to a measure that is sometimes wrong gets a formula that believes it less: shades too light and tops too dull.
+Only how bright the clouds of an hour are on the whole is asked for with the shader's reads as well.
 """
+import sys
 import numpy as np
 
-G = 0.86
-THICK, SUNS = (2.0, 8.0, 30.0, 80.0), (0.9, 0.5, 0.2)
-VIEWS = [(up, cosine, around) for up in (False, True) for cosine in (0.9, 0.4) for around in (0.0, 90.0, 180.0)]
+ROUND = 1 / (4 * np.pi)
 
 
-def hg(g, c):
-    return (1 - g * g) / (4 * np.pi * np.maximum(1 + g * g - 2 * g * c, 1e-6) ** 1.5)
+def lobe(g, c):
+    return ROUND * (1 - g * g) / (1 + g * g - 2 * g * c) ** 1.5
 
 
-def view_direction(up, cosine, around):
-    """The way light travels to the eye. up: it leaves the layer at its upper side."""
-    s, a = np.sqrt(1 - cosine * cosine), np.radians(around)
-    return np.array([s * np.cos(a), s * np.sin(a), cosine if up else -cosine])
+def droplet(c):
+    return 0.93 * lobe(0.947, c) + 0.07 * lobe(-0.3, c)
 
 
-def by_chance(thick, sun, photons=60000, seed=1):
-    """Light per unit of sunlight (on a surface facing the sun) towards each view. Depth 0 is the upper side."""
-    random = np.random.default_rng(seed)
-    d = np.tile([np.sqrt(1 - sun * sun), 0.0, -sun], (photons, 1))
-    depth = np.zeros(photons)
-    out = np.zeros(len(VIEWS))
-    to_eye = [view_direction(*v) for v in VIEWS]
-    for _ in range(4000):
-        depth = depth - d[:, 2] * -np.log(1 - random.random(len(depth)))
-        inside = (depth > 0) & (depth < thick)
-        d, depth = d[inside], depth[inside]
-        if len(depth) == 0:
-            break
-        for i, (up, cosine, _) in enumerate(VIEWS):
-            way = depth if up else thick - depth
-            out[i] += (hg(G, d @ to_eye[i]) * np.exp(-way / cosine)).sum() / cosine
-        u = random.random(len(depth))
-        k = (1 - G * G) / (1 - G + 2 * G * u)
-        c = np.clip((1 + G * G - k * k) / (2 * G), -1, 1)
-        s, phi = np.sqrt(1 - c * c), 2 * np.pi * random.random(len(depth))
-        side = np.cross(d, np.where(np.abs(d[:, 2:]) > 0.9, [[1.0, 0, 0]], [[0, 0, 1.0]]))
-        side /= np.linalg.norm(side, axis=1, keepdims=True)
-        d = d * c[:, None] + s[:, None] * (np.cos(phi)[:, None] * side + np.sin(phi)[:, None] * np.cross(d, side))
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-    return out * sun / photons
-
-
-NAMES = ("weaker", "wider", "wanders", "slows", "rim", "begins")
-
-
-def light_through(p, before, behind, cosine, sun, orders=3):
-    weaker, wider, wanders, slows, rim, begins = p
-    total, thickness, strength, g = 0.0, 1.0, 1.0, G
-    for _ in range(orders):
-        total = total + strength * np.exp(-thickness * before) * hg(g, cosine)
-        thickness, strength, g = thickness * 0.5, strength * weaker, g * wider
-    # The way is measured across the layer, not along the light: whoever wanders takes the short way out.
-    whole, rest = (before + behind) * sun, behind * sun
-    line = (slows * rest + rim) / (slows * whole + 2 * rim)
-    return total + wanders * sun * line * (1 - np.exp(-begins * whole / sun)) / (4 * np.pi)
-
-
-def as_the_shader(p, thick, sun):
-    """The walk of look_through through the same layer."""
-    out = []
-    edge = np.linspace(0, 1, 401) ** 2
-    for view in VIEWS:
-        way_total = thick / view[1]
-        way, length = way_total * (edge[1:] + edge[:-1]) / 2, way_total * np.diff(edge)
-        depth = way * view[1] if view[0] else thick - way * view[1]
-        cosine = view_direction(*view) @ np.array([np.sqrt(1 - sun * sun), 0.0, -sun])
-        out.append((np.exp(-way) * light_through(p, depth / sun, (thick - depth) / sun, cosine, sun) * length).sum())
-    return np.array(out)
-
-
-def main():
-    cases = [(t, s) for t in THICK for s in SUNS]
-    truth = np.array([by_chance(*c) for c in cases])
-    again = np.array([by_chance(*c, seed=2) for c in cases])
-    noise = np.sqrt((np.log(again / truth) ** 2).mean() / 2)
-    off = lambda p: np.log(np.array([as_the_shader(p, *c) for c in cases]) / truth)
-    score = lambda p: np.sqrt((off(p) ** 2).mean()) if (np.array(p) > 0).all() and p[0] < 1 and p[1] < 1 else 9.0
-    print(f"truth: {truth.size} views, {noise:.1%} of noise")
-    guess = np.array([0.5, 0.7, 3.0, 0.1, 0.7, 0.2])
-    # Downhill with a simplex (Nelder and Mead 1965).
-    points = [guess] + [guess * (1 + 0.25 * np.eye(6)[i]) for i in range(6)]
-    values = [score(p) for p in points]
-    for _ in range(500):
+def simplex(f, x, rounds):
+    """Nelder and Mead 1965: the lowest place of f, without its slopes."""
+    x = np.array(x, float)
+    points = [x] + [x + np.eye(len(x))[i] * (0.25 * abs(x[i]) + 0.02) for i in range(len(x))]
+    values = [f(p) for p in points]
+    for _ in range(rounds):
         order = np.argsort(values)
         points, values = [points[i] for i in order], [values[i] for i in order]
         middle = np.mean(points[:-1], 0)
-        for stretch in (2.0, 1.0, -0.5):
-            new = middle + stretch * (middle - points[-1])
-            value = score(new)
-            if value < values[-2 if stretch == 1.0 else 0 if stretch == 2.0 else -1]:
-                points[-1], values[-1] = new, value
-                break
+        over = 2 * middle - points[-1]
+        value = f(over)
+        if value < values[0]:
+            further = 3 * middle - 2 * points[-1]
+            other = f(further)
+            points[-1], values[-1] = (further, other) if other < value else (over, value)
+        elif value < values[-2]:
+            points[-1], values[-1] = over, value
         else:
-            points = [points[0]] + [(p + points[0]) / 2 for p in points[1:]]
-            values = [score(p) for p in points]
-    best = points[int(np.argmin(values))]
-    print("fitted: " + ", ".join(f"{n} {x:.3f}" for n, x in zip(NAMES, best)) + f": {np.exp(min(values)) - 1:.0%} off")
-    ratio = np.exp(off(best))
-    for i, (t, s) in enumerate(cases):
-        print(f"  thickness {t:4.0f}, sun {s}: from below {np.round(ratio[i, :6], 2)}, from above {np.round(ratio[i, 6:], 2)}; brightness below {truth[i, 0]:.3f}")
+            half = 0.5 * (middle + points[-1])
+            value = f(half)
+            if value < values[-1]:
+                points[-1], values[-1] = half, value
+            else:
+                points = [points[0]] + [0.5 * (points[0] + p) for p in points[1:]]
+                values = [values[0]] + [f(p) for p in points[1:]]
+    return np.abs(points[int(np.argmin(values))]), min(values)
 
 
-if __name__ == "__main__":
-    main()
+def main():
+    rows = np.fromfile(sys.argv[1], np.float32).reshape(-1, 28).astype(float)
+    once, few, many, above, ours, ours_above, _, cosine = rows[:, :8].T
+    found = dict(before=rows[:, 8], behind=rows[:, 9], open=rows[:, 10], far=rows[:, 11], over=rows[:, 12], under=rows[:, 13])
+    real = dict(before=rows[:, 16], behind=rows[:, 18], open=np.exp(-rows[:, 17]), far=np.minimum(rows[:, 17], 400), over=rows[:, 20], under=rows[:, 21])
+    sine, amount = rows[:, 24], rows[:, 25]
+    hours = [np.nonzero((sine == s) & (amount == a))[0] for s, a in sorted(set(zip(sine, amount)), reverse=True)]
+    truth = once + few + many
+
+    def few_of(x, t):
+        a, p, g, b = np.abs(x)
+        b = min(b, 1)
+        return t["open"] * a * np.exp(-p * t["before"]) * (b * lobe(min(g, 0.95), cosine) + (1 - b) * ROUND)
+
+    def many_of(x, t):
+        a, p, k, leak, others = np.abs(x)
+        line = lambda before: (k * t["behind"] + 0.592) / (k * (before + t["behind"]) + 2 * 0.592)
+        lit = line(t["before"]) * (1 - np.exp(-0.134 * (t["before"] + t["behind"]))) * np.exp(-leak * (1 - amount) * t["before"])
+        shaded = line(t["before"] + t["far"]) * (others * (1 - amount) + amount)
+        return a * ROUND * sine ** p * (t["open"] * lit + (1 - t["open"]) * shaded)
+
+    def off(made, wanted):
+        """Every hour counts the same, dark places more than their light would, and the mean of each hour once more."""
+        e = 0
+        for i in hours:
+            whole = truth[i].mean()
+            e += np.mean((np.sqrt(made[i]) - np.sqrt(wanted[i])) ** 2) / whole + 2 * (made[i].mean() - wanted[i].mean()) ** 2 / whole ** 2
+        return e / len(hours)
+
+    straight = lambda t: t["open"] * np.exp(-t["before"]) * droplet(cosine)
+    first, _ = simplex(lambda x: off(few_of(x, real), few), [1, 0.14, 0.8, 0.6], 400)
+    second, _ = simplex(lambda x: off(many_of(x, real), many), [2.9, 0.44, 0.043, 0.009, 0.57], 500)
+    made = lambda x, t: straight(t) + few_of(x[:4], t) + many_of(x[4:], t)
+
+    def together(x):
+        seen = made(x, found)
+        return off(made(x, real), truth) + np.mean([(seen[i].mean() / truth[i].mean() - 1) ** 2 for i in hours])
+
+    x, error = simplex(together, np.r_[first, second], 1200)
+    print("turned    %.3f exp(-%.3f before), lobe %.3f, its share %.3f" % tuple(x[:4]))
+    print("wandered  %.3f, steepness ^ %.3f, line %.4f, out at the sides %.4f, behind others %.3f   (off by %.3f)" % (*x[4:], error))
+    from_above = lambda x, t: (abs(x[1]) + abs(x[0]) * t["under"]) / (2 * abs(x[1]) + abs(x[0]) * (t["over"] + t["under"]))
+    y, error = simplex(lambda x: np.mean([np.mean((from_above(x, real)[i] - above[i]) ** 2) for i in hours]), [0.045, 0.66], 200)
+    print("above     %.4f, %.3f   (off by %.3f)" % (*y, error ** 0.5))
+    print("\nsine cover |  truth   fitted  with the shader's reads  the shader now | the same, darkest and brightest third in order of the fit")
+    for i in hours:
+        fitted, seen = made(x, real), made(x, found)
+        order = i[np.argsort(seen[i])]
+        dark, bright = order[: len(i) // 3], order[-(len(i) // 3):]
+        print(f"{sine[i[0]]:.2f} {amount[i[0]]:.1f} | {truth[i].mean():.4f}  {fitted[i].mean():.4f}  {seen[i].mean():.4f}  {ours[i].mean():.4f} | "
+              f"{truth[dark].mean():.4f} {seen[dark].mean():.4f}   {truth[bright].mean():.4f} {seen[bright].mean():.4f}")
+
+
+main()

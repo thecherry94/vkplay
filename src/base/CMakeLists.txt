@@ -241,6 +241,7 @@ set_tests_properties(air PROPERTIES TIMEOUT 300 PROCESSORS 4)
 add_executable(test_clouds tests/test_clouds.cpp)
 target_link_libraries(test_clouds PRIVATE vkplay_base)
 vkplay_shader_on_cpu(test_clouds shaders/clouds.slang cs_lumps cs_wisps cs_clouds cs_shade)
+vkplay_shader_on_cpu(test_clouds tests/test_cloud_walk.slang cs_walk cs_really cs_columns)
 add_test(NAME clouds_on_cpu COMMAND test_clouds)
 set_tests_properties(clouds_on_cpu PROPERTIES TIMEOUT 300 PROCESSORS 4)
 

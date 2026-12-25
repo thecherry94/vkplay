@@ -27,7 +27,7 @@ struct CloudSettings {
 CloudSettings clouds_checked(CloudSettings settings);
 
 constexpr float kCloudDepth = 2.2f;         // kilometres from the lowest to the highest a cloud can reach
-constexpr float kCloudLost = 45.0f;         // light lost per kilometre inside: 0.7 times that at the lower side, 3.3 times a kilometre further up
+constexpr float kCloudLost = 45.0f;         // light lost per kilometre inside: 0.7 times that at the lower side, 2.7 times a kilometre further up
 constexpr glm::uvec2 kCloudMap = {2048, 512};
 constexpr uint32_t kCloudFrames = 256;      // until a map is new
 // The height at which the wind carries a map as one picture: that of the undersides, which one sees best. Above it

@@ -16,7 +16,8 @@ namespace {
 // Offsets as slangc lays CloudFrame out behind an address.
 static_assert(sizeof(CloudField) == 32 && offsetof(CloudFrame, map) == 32 && offsetof(CloudFrame, to_light) == 48 && offsetof(CloudFrame, land) == 96 && sizeof(CloudFrame) == 112);
 constexpr uint32_t kPieces = kCloudMap.y / 8 * 4;   // a map in quarters of a row of tiles
-constexpr uint32_t kLumps = 128, kWisps = 32;   // LUMPS_SIZE, WISPS_SIZE in clouds.slang
+constexpr uint32_t kLumps = 128, kWisps = 64;   // LUMPS_SIZE, WISPS_SIZE in clouds.slang
+constexpr double kRising = 1.5;                 // metres per second: so fast the heads of a cloud climb, as in fair weather
 constexpr float kFarthestLight = 0.035f;        // radians between the light a map is made for and the one it is shown in
 
 bool noise_create(Gpu& gpu, uint32_t side, GpuImage& out)
@@ -102,12 +103,12 @@ CloudField cloud_field(const CloudSettings& s, double seconds, float north)
     const auto gone = static_cast<float>(static_cast<double>(s.wind) * seconds / 1000.0);
     // Where the shader has to cut the pattern of clouds so that they cover 0, 10, 20 .. 100 % of the
     // sky: its curve, measured (test_clouds curve) and turned round. The last one is thick, too.
-    constexpr float kCuts[] = {0.240f, 0.382f, 0.433f, 0.467f, 0.498f, 0.527f, 0.559f, 0.595f, 0.640f, 0.697f, 0.900f};
+    constexpr float kCuts[] = {0.240f, 0.328f, 0.371f, 0.405f, 0.437f, 0.467f, 0.498f, 0.532f, 0.574f, 0.634f, 0.900f};
     const float place = s.amount * 10;
     const auto low = std::min(static_cast<uint32_t>(place), 9u);
     const float cut = glm::mix(kCuts[low], kCuts[low + 1], place - static_cast<float>(low));
     return {.layer = {s.height, kCloudDepth, cut, kCloudLost},
-            .offset = {-std::sin(towards) * gone, -std::cos(towards) * gone, static_cast<float>(seconds / 600.0), s.amount}};
+            .offset = {-std::sin(towards) * gone, -std::cos(towards) * gone, static_cast<float>(kRising * seconds / 1000.0), s.amount}};
 }
 
 bool clouds_rest(const CloudTurns& t, const CloudField& now, glm::vec3 to_light)

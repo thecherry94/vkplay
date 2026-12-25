@@ -7,7 +7,7 @@ module cloud_shape;
 // Must match CloudField in base/clouds.h.
 public struct CloudField {
     public float4 layer;      // height of the lower side, thickness, where the pattern of clouds is cut, light lost per kilometre inside
-    public float4 offset;     // xy: how far the wind has carried them; z: how far their shapes have changed; w: share of the sky they cover
+    public float4 offset;     // xy: how far the wind has carried them; z: how far their heads have risen; w: share of the sky they cover
 };
 
 static const float LUMPS = 7.0, WISPS = 0.9;         // after how many kilometres each noise repeats
@@ -23,9 +23,9 @@ float2 in_the_noise(CloudField field, float2 place)
 
 public float remap(float x, float low, float high) { return saturate((x - low) / max(high - low, 1e-4)); }
 
-// Nothing below asks a question before all of its reads are on their way. A thread that waits for each read
-// before it asks for the next one takes a thousand times the time of one read, and the whole frame waits for
-// the slowest thread. With branches in here clouds cost a third more (book, "Clouds in the picture of the sky").
+// A thread that waits for each read before it asks for the next one takes a thousand times the time of one read, and the whole
+// frame waits for the slowest thread. So of a place there are two questions, one after the other: how it lies in a cloud (lumps), and
+// what the heads leave of that (wisps). All reads of each are under way at the same time (book, "Clouds in the picture of the sky").
 // The cover is asked for by whoever calls: it hardly changes within some hundred metres.
 
 // How much cloud there is above a place: 0 none, 1 a tower.
@@ -38,64 +38,74 @@ public float cloud_cover(Texture3D<float4> lumps, SamplerState around, CloudFiel
     return remap(pattern, edge, edge + lerp(0.22, 0.30, amount));
 }
 
-// Light lost per kilometre at `place`, `height` kilometres above the ground. Clouds that belong together
-// have one lower side, where the rising air has cooled down enough; above it they
-// bulge the higher the more there is of them.
 // book-begin: shape
-struct Lump {
-    float up;          // height within the layer, 0 to 1; undersides are not quite level
-    float thick;       // 0 at the outline of the cloud, 1 deep inside
+// How a place lies in a cloud, before the heads have eaten from its outline.
+public struct Inside {
+    public float s;        // 0 at the outline, negative outside. It grows inwards by about SLOPE per kilometre, so it also tells how far away the next cloud is
+    public float side;     // the same without the lower side,
+    public float below;    // and kilometres above that, which is not quite level
+    public float up;       // kilometres above the level that all lower sides have in common
+    public float top;      // and how high the cloud reaches here
+    float bend;            // moves the heads a little, so that they do not stand in rows
 };
-// larger: by how much the lump is made larger, for wide steps, which must not miss a thin edge.
-Lump lump_at(Texture3D<float4> lumps, SamplerState around, CloudField field, float3 p, float cover, float larger)
+static const float SLOPE = 1.2;
+static const float HEADS = 0.15;       // so much of `s` the heads take on average
+
+// Air that rises has a level at which it becomes a cloud: hence the flat lower side. Above it stand domes, a kilometre and half a
+// kilometre wide, the higher the more cloud there is. Small clouds stay flat, large ones become towers.
+public Inside inside_at(Texture3D<float4> lumps, SamplerState around, CloudField field, float2 place, float height, float cover)
 {
-    const float lump = lumps.SampleLevel(around, p.xzy / LUMPS + float3(0, 0.13 * field.offset.z, 0), 0).r;
-    Lump l;
-    l.up = (p.z - field.layer.x) / field.layer.y - 0.09 * (lump - 0.5);
-    l.thick = remap(lump, edge_at(l.up, cover) - larger, 1);
-    return l;
+    const float2 p = in_the_noise(field, place);
+    const float z = height - field.layer.x;
+    const float4 l = lumps.SampleLevel(around, float3(p.x, 0.8 * (z - field.offset.z), p.y) / LUMPS, 0);
+    // Where the cover ends no dome is large enough for a cloud, so it is always the domes that end one. (If the cover cut it off its outline would be as smooth as a pebble.)
+    const float dome = 0.65 * l.b + 0.35 * l.a - (1 - 0.95 * sqrt(cover));
+    // Where nearly all of the sky is covered, clouds are a layer and not towers: the sun does not reach the ground any more that would drive them up.
+    const float high = field.layer.y * lerp(0.33, 1.05, cover) * (1 - 0.45 * field.offset.w * field.offset.w);
+    Inside i;
+    i.up = z;
+    i.top = high * pow(max(dome - HEADS, 0) / 0.8, 0.7);
+    i.side = dome - 0.8 * pow(max(z, 0) / high, 1.43);
+    i.bend = l.r - 0.5;
+    i.below = z - 0.1 * i.bend;
+    i.s = min(i.side, 6 * i.below);
+    return i;
 }
 
-// How large a lump has to be for a cloud to be there. Where the cover ends none is large enough, so it is always
-// the lumps that end a cloud. (If the cover cut it off its outline would be as smooth as a pebble.)
-float edge_at(float up, float cover)
+// Round heads in five sizes, from 230 metres to 15, as in a cauliflower: so much they take from `s`. At the lower side, where a cloud dissolves, there are wisps instead.
+float heads_at(Texture3D<float4> wisps, SamplerState around, CloudField field, float2 place, float height, Inside i)
 {
-    const float top = lerp(0.18, 1.0, cover);
-    return 1 - 0.95 * sqrt(cover) * remap(up, 0, 0.07) * (1 - remap(up, 0.45 * top, top));
+    const float2 p = in_the_noise(field, place);
+    const float3 q = float3(p.x, height - field.offset.z, p.y) / WISPS + 0.35 * i.bend;
+    const float4 large = wisps.SampleLevel(around, q, 0), small = wisps.SampleLevel(around, q * 3.71 + 0.31, 0);
+    const float heads = 0.165 * (1 - large.r) + 0.110 * (1 - large.g) + 0.070 * (1 - small.r) + 0.050 * (1 - small.g) + 0.034 * (1 - small.b);
+    return lerp(0.30 * large.a + 0.12 * small.a - 0.06, heads, smoothstep(0.03, 0.20, i.up));
 }
 
-// Round heads in five sizes, from 300 metres to 20. What they leave: 0 where a cloud stays whole, 1 where it is eaten away.
-// Above they stick out like those of a cauliflower; below, where a cloud dissolves, wisps are left between them.
-float eaten_at(Texture3D<float4> wisps, SamplerState around, CloudField field, float3 p, float up)
+// Air that rises cools down and loses more and more water: a kilometre above the lower side a cloud is almost four times as dense.
+public float lost_at(CloudField field, float up) { return field.layer.w * (0.7 + 2.0 * saturate(up)); }
+
+// How full of cloud a step of `wide` kilometres is, when `s` in its middle is known and grows by `slope` per kilometre. The outline itself is `soft`.
+// A long step stands for much air: if it were either cloud or none, the outline of each cloud would be stamped onto its own shade, in level terraces.
+float filled(float s, float slope, float soft, float wide)
 {
-    const float3 q = p.xzy / WISPS + float3(0, field.offset.z, 0);
-    const float large = wisps.SampleLevel(around, q, 0).r, small = wisps.SampleLevel(around, q * 3.7 + 0.31, 0).r;
-    const float heads = remap(0.65 * large + 0.35 * small, 0.25, 0.72);
-    return lerp(heads, 1 - heads, remap(up, 0.05, 0.20));
+    const float more = max(0.5 * slope * wide - soft, 0);
+    return (s + 0.5 * more) / (soft + more);
 }
 
-// Air that rises cools down and loses more and more water: a kilometre above the lower side a cloud is almost five times as dense.
-float lost_at(CloudField field, float up) { return field.layer.w * (0.7 + 2.6 * saturate(up * field.layer.y)); }
-
-public float cloud_at(Texture3D<float4> lumps, Texture3D<float4> wisps, SamplerState around, CloudField field, float2 place, float height, float cover)
+// Light lost per kilometre. wide: of the step for which this place has to stand; 0: of the place itself.
+public float cloud_at(Texture3D<float4> wisps, SamplerState around, CloudField field, float2 place, float height, Inside i, float wide)
 {
-    const float3 p = float3(in_the_noise(field, place), height);
-    const Lump l = lump_at(lumps, around, field, p, cover, 0);
-    return saturate(2.5 * remap(l.thick, 0.55 * eaten_at(wisps, around, field, p, l.up), 1)) * lost_at(field, l.up);
+    const float soft = lerp(0.12, 0.035, smoothstep(0.03, 0.20, i.up)), heads = heads_at(wisps, around, field, place, height, i);
+    return saturate(min(filled(i.side - heads, SLOPE, soft, wide), filled(6 * i.below - heads, 6, soft, wide))) * lost_at(field, i.up);
+}
+
+// The same without asking for the heads, whose mean is known: a third of the reads.
+public float cloud_rough(CloudField field, Inside i, float wide)
+{
+    return saturate(min(filled(i.side - 0.10, SLOPE, 0.16, wide), filled(6 * i.below - 0.04, 6, 0.12, wide))) * lost_at(field, i.up);
 }
 // book-end: shape
 
-// Without heads: a third of the reads.
-public float cloud_rough(Texture3D<float4> lumps, SamplerState around, CloudField field, float2 place, float height, float cover, float larger)
-{
-    const Lump l = lump_at(lumps, around, field, float3(in_the_noise(field, place), height), cover, larger);
-    return saturate(1.4 * l.thick) * lost_at(field, l.up);
-}
-
-// The mean around a place, for steps of kilometres: a single point of a lump says nothing about them, and
-// the outline of a far cloud would be stamped onto a near one.
-public float cloud_far(CloudField field, float height, float cover)
-{
-    const float up = (height - field.layer.x) / field.layer.y;
-    return 0.6 * remap(0.62, edge_at(up, cover), 1) * lost_at(field, up);
-}
+// How far one can go from here without meeting a cloud, at least: `side` hardly ever grows twice as fast as SLOPE, and nothing is nearer than the lower side.
+public float to_the_next(Inside i) { return max(-0.45 * i.side, -0.9 * i.below); }

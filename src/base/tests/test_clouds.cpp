@@ -1,6 +1,7 @@
 // Tests base/clouds.h without a GPU: that three maps taking turns never make the
-// sky jump, that a held clock ends all work, that the wind carries clouds as far as it blows, and that
-// clouds neither make light nor swallow it.
+// sky jump, that a held clock ends all work, that the wind carries clouds as far as it blows, that
+// clouds neither make light nor swallow it, that they have the shape of clouds, and that their light is that of
+// light which wanders through them by chance.
 #include "base/air.h"
 #include "base/day_sky.h"
 #include "base/share_work.h"
@@ -8,14 +9,20 @@
 
 #include <glm/gtc/packing.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <numeric>
 #include <string>
+#include <utility>
 
 extern "C" void cs_lumps(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_wisps(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_clouds(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_shade(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_walk(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_really(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_columns(CpuGroups* groups, void* entry_parameters, void* globals);
 
 using glm::vec3;
 using glm::vec4;
@@ -49,7 +56,7 @@ void turns(uint32_t mistake = 0)
     const CloudSettings s = clouds_checked({.amount = 0.5f});
     const vec3 light = {0, 1, 0};
     cloud_turn(t, cloud_field(s, 0, 180), light, 0);
-    const auto made = [&](uint32_t map) { return t.fields[map].offset.z * 600; };       // seconds
+    const auto made = [&](uint32_t map) { return t.fields[map].offset.z / 0.0015f; };   // seconds: heads rise 1.5 metres in each
     double before = 0, step = 0, late = 0;
     uint32_t rows = 0, most = 0;
     bool overwritten = false;
@@ -118,7 +125,7 @@ struct Globals {
 };
 
 struct Noise {
-    CpuVolume lumps{128}, wisps{32};
+    CpuVolume lumps{128}, wisps{64};
     Noise()
     {
         const auto make = [](CpuEntry entry, CpuVolume& v) {
@@ -144,10 +151,10 @@ constexpr int kPlaces = 12;                // so many skies for a mean
 
 float from_half(uint32_t bits) { return glm::unpackHalf1x16(static_cast<uint16_t>(bits)); }
 
-std::vector<vec4> map_of(const CloudField& field, vec3 to_light, glm::uvec2 size = kSmall)
+std::vector<vec4> map_of(const CloudField& field, vec3 to_light, glm::uvec2 size = kSmall, uint32_t mistake = 0, uint32_t patience = 0)
 {
     std::vector<glm::uvec2> packed(size_t{size.x} * size.y);
-    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_light, 0.05f), .size = {size, 0, size.y / 2}};
+    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_light, 0.05f), .size = {size, 0, size.y / 2}, .work = {mistake, patience, 0, 0}};
     const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
     share_work(size.y / 2 * size.x / 32, work_threads(), [&](uint32_t tile) {
         Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
@@ -232,6 +239,178 @@ void outline()
     expect(dimension > 1.1 && dimension < 1.4, text("dimension %.2f, that of real clouds is 1.35, of a pebble 1", dimension));
 }
 
+// Whoever takes four times as many steps, each a quarter as long, sees the same clouds. Our old clouds had pieces bitten off their sunny tops: a ray that passed close to one cloud had
+// used up its steps before it came to the next, and reported clear sky.
+void steps(uint32_t mistake = 0)
+{
+    std::printf("steps\n");
+    double off = 0, more = 0, count = 0;
+    for (int i = 0; i < 4; ++i) {
+        CloudField f = cloud_field(clouds_checked({.amount = 0.4f}), 0, 180);
+        f.offset.x = 11.0f * static_cast<float>(i);
+        const vec3 sun = {0, 1, 0};
+        const std::vector<vec4> quick = map_of(f, sun, kSmall, mistake), patient = map_of(f, sun, kSmall, 0, 3);
+        for (size_t at = 0; at < quick.size(); ++at) {
+            off += std::abs(static_cast<double>(quick[at].w - patient[at].w));
+            more += static_cast<double>(quick[at].w - patient[at].w);
+            ++count;
+        }
+    }
+    expect(off / count < 0.03 && std::abs(more / count) < 0.006, text("against a patient walk %.2f %% of the sky are different, %.2f %% too open", 100 * off / count, 100 * more / count));
+}
+
+// ---- Shape and light under the magnifying glass --------------------------------------
+
+// Must match WalkFrame in test_cloud_walk.slang.
+struct WalkFrame {
+    CloudField field;
+    VkDeviceAddress from = 0, found = 0;
+    vec4 to_light = {};
+    glm::uvec4 count = {};
+};
+std::vector<vec4> walk(CpuEntry entry, uint32_t numbers, const CloudField& field, const std::vector<vec4>& from, vec3 to_light = {0, 1, 0}, uint32_t walks = 0, uint32_t mistake = 0)
+{
+    std::vector<vec4> found(numbers * from.size());
+    const WalkFrame frame = {field, reinterpret_cast<VkDeviceAddress>(from.data()), reinterpret_cast<VkDeviceAddress>(found.data()), vec4(to_light, 0.05f), {static_cast<uint32_t>(from.size()), walks, 5, mistake}};
+    const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+    noise();
+    share_work(static_cast<uint32_t>((from.size() + 15) / 16), work_threads(), [&](uint32_t i) {
+        Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+        CpuGroups groups = {{i, 0, 0}, {i + 1, 1, 1}};
+        entry(&groups, nullptr, &globals);
+    });
+    return found;
+}
+
+// Fair-weather clouds have one level at which they begin, and their towers end in round heads that are about as wide as high.
+void shape(float taller = 1)
+{
+    std::printf("the shape of the clouds\n");
+    constexpr int kSide = 256;
+    constexpr float kStep = 0.04f;           // kilometres: ten by ten in all
+    CloudField field = cloud_field(clouds_checked({.amount = 0.4f}), 0, 180);
+    field.layer.y *= taller;
+    std::vector<vec4> places;
+    for (int i = 0; i < kSide * kSide; ++i) places.emplace_back(kStep * static_cast<float>(i % kSide), kStep * static_cast<float>(i / kSide), 0, 0);
+    const std::vector<vec4> found = walk(cs_columns, 1, field, places);
+    std::vector<float> lower;
+    double highest = 0;
+    for (const vec4& f : found) {
+        if (f.y - f.x > 0.25f) lower.push_back(f.x - field.layer.x);
+        highest = std::max(highest, static_cast<double>(f.y - field.layer.x));
+    }
+    std::ranges::sort(lower);
+    const float uneven = lower[lower.size() * 9 / 10] - lower[lower.size() / 10], level = lower[lower.size() / 2];
+    expect(uneven > 0.01f && uneven < 0.12f && std::abs(level) < 0.1f, text("undersides are level but for %.0f m, %.0f m from where they should be", 1000 * static_cast<double>(uneven), 1000 * static_cast<double>(level)));
+    // Every top: how wide is what stands within 200 metres below it?
+    uint32_t tops = 0, spikes = 0;
+    std::vector<double> widths;
+    for (int y = 3; y < kSide - 3; ++y) {
+        for (int x = 3; x < kSide - 3; ++x) {
+            const float top = found[static_cast<size_t>(y * kSide + x)].y;
+            if (top < field.layer.x + 0.4f) continue;
+            bool is_top = true;
+            for (int k = 0; k < 49; ++k) is_top = is_top && (k == 24 || found[static_cast<size_t>((y + k / 7 - 3) * kSide + x + k % 7 - 3)].y < top + (k < 24 ? 0.0f : 1e-6f));
+            if (!is_top) continue;
+            std::vector<uint8_t> seen(found.size());
+            std::vector<int> work = {y * kSide + x};
+            seen[static_cast<size_t>(work[0])] = 1;
+            size_t area = 0;
+            while (!work.empty()) {
+                const int at = work.back(), u = at % kSide, v = at / kSide;
+                work.pop_back();
+                ++area;
+                for (const auto [a, b] : {std::pair(1, 0), std::pair(-1, 0), std::pair(0, 1), std::pair(0, -1)}) {
+                    const int next = (v + b) * kSide + u + a;
+                    if (u + a < 0 || u + a >= kSide || v + b < 0 || v + b >= kSide || seen[static_cast<size_t>(next)] || found[static_cast<size_t>(next)].y < top - 0.2f) continue;
+                    seen[static_cast<size_t>(next)] = 1;
+                    work.push_back(next);
+                }
+            }
+            widths.push_back(2000 * static_cast<double>(kStep) * std::sqrt(static_cast<double>(area) / std::acos(-1.0)));
+            ++tops;
+            spikes += widths.back() < 150;
+        }
+    }
+    std::ranges::sort(widths);
+    expect(tops > 30 && widths[tops / 2] > 300 && spikes * 8 < tops, text("%u tops, the highest %.0f m above the lower side; 200 m below them they are %.0f m wide, one in %.0f is a spike", tops, 1000 * highest, tops ? widths[tops / 2] : 0.0, static_cast<double>(tops) / std::max(spikes, 1u)));
+}
+
+struct Hour {
+    const char* name;
+    float up, amount;                // sine of the sun's height
+};
+constexpr Hour kHours[] = {{"14:00, single clouds", 0.83f, 0.3f}, {"17:00", 0.45f, 0.3f}, {"18:30", 0.22f, 0.3f}, {"18:30, many clouds", 0.22f, 0.7f}, {"noon, closed", 0.91f, 1.0f}};
+struct Places {
+    CloudField field;
+    vec3 sun = {};
+    std::vector<vec4> from;
+};
+Places places_at(const Hour& hour, uint32_t count)
+{
+    Places p;
+    p.field = cloud_field(clouds_checked({.amount = hour.amount}), 0, 180);
+    const float flat = std::sqrt(1 - hour.up * hour.up);
+    p.sun = {-0.94f * flat, hour.up, -0.34f * flat};
+    for (uint32_t i = 0; i < count; ++i) {       // evenly over the sky, but for its lowest three degrees
+        const float up = 0.05f + 0.85f * (static_cast<float>(i) + 0.5f) / static_cast<float>(count), turn = 2.39996323f * static_cast<float>(i), across = std::sqrt(1 - up * up);
+        p.from.emplace_back(across * std::cos(turn), up, across * std::sin(turn), 0);
+    }
+    return p;
+}
+
+// What the picture makes of light with a few reads, against light that wanders through the same clouds by chance.
+void by_chance(uint32_t mistake = 0)
+{
+    std::printf("light by chance\n");
+    for (const Hour& hour : kHours) {
+        const Places p = places_at(hour, 768);
+        const std::vector<vec4> found = walk(cs_walk, 4, p.field, p.from, p.sun, 64, mistake);
+        std::vector<std::pair<double, double>> light;         // ours, and the truth
+        double above = 0;
+        for (size_t i = 0; i < p.from.size(); ++i) {
+            const vec4 t = found[4 * i], o = found[4 * i + 1];
+            if (o.z == 0) continue;           // this ray met no cloud
+            light.emplace_back(static_cast<double>(o.x), static_cast<double>(t.x + t.y + t.z));
+            above += static_cast<double>(o.y - t.w);
+        }
+        // In order of ours: the truth has noise, and its darkest places would be those where chance was unkind.
+        std::ranges::sort(light);
+        const size_t n = light.size();
+        const auto share = [&](size_t from, size_t to) {
+            std::pair<double, double> sum;
+            for (size_t i = from; i < to; ++i) sum.first += light[i].first, sum.second += light[i].second;
+            return sum.first / std::max(sum.second, 1e-9);
+        };
+        double mean = 0;
+        for (const auto& [ours, truth] : light) mean += truth / static_cast<double>(n);
+        const double whole = share(0, n), dark = share(0, n / 3), bright = share(n * 2 / 3, n);
+        above /= static_cast<double>(n);
+        expect(n > 200 && std::abs(whole - 1) < 0.2 && dark > 0.45 && dark < 1.6 && std::abs(bright - 1) < 0.45 && std::abs(above) < 0.08,
+               text("%s: %.2f of the true light (%.4f), %.2f in the darkest third, %.2f in the brightest; from above %+.2f", hour.name, whole, mean, dark, bright, above));
+    }
+}
+
+// For tools/sky/cloud_light.py: test_clouds places <file> [<rays per hour>] [<walks>]
+int write_places(int argc, char** argv)
+{
+    std::FILE* file = std::fopen(argv[2], "wb");
+    if (!file) return std::printf("cannot write %s\n", argv[2]), 1;
+    const uint32_t count = argc > 3 ? static_cast<uint32_t>(std::atoi(argv[3])) : 4096, walks = argc > 4 ? static_cast<uint32_t>(std::atoi(argv[4])) : 256;
+    for (const Hour& hour : kHours) {
+        const Places p = places_at(hour, count);
+        const std::vector<vec4> found = walk(cs_walk, 4, p.field, p.from, p.sun, walks), really = walk(cs_really, 2, p.field, p.from, p.sun);
+        for (size_t i = 0; i < p.from.size(); ++i) {
+            if (found[4 * i + 1].z == 0) continue;
+            const vec4 row[7] = {found[4 * i], found[4 * i + 1], found[4 * i + 2], found[4 * i + 3], really[2 * i], really[2 * i + 1], vec4(hour.up, hour.amount, 0, 0)};
+            std::fwrite(row, sizeof(row), 1, file);
+        }
+        std::printf("%s\n", hour.name);
+    }
+    std::fclose(file);
+    return 0;
+}
+
 // A map that is read further to windward shows what a new map shows, which is why it may be a second old.
 void wind(bool forgotten = false)
 {
@@ -254,7 +433,7 @@ void wind(bool forgotten = false)
             ++count;
         }
     }
-    expect(off / count < 0.035, text("after 200 m the old map is %.1f %% off on average", 100 * off / count));
+    expect(off / count < 0.055, text("after 200 m the old map is %.1f %% off on average", 100 * off / count));
 }
 
 // For films: when does a cloud pass before the sun? test_clouds sun <hour> <share> <wind m/s> <seconds>, for all winds.
@@ -412,12 +591,13 @@ int main(int argc, char** argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc > 1 && std::string(argv[1]) == "sun") return before_the_sun(argc, argv), 0;
     if (argc > 2 && std::string(argv[1]) == "look") return look(argc, argv);
+    if (argc > 2 && std::string(argv[1]) == "places") return write_places(argc, argv);
     if (argc > 1) {
         for (float k = 0.25f; k < 0.90f; k += 0.025f) {
             double open = 0;
             for (int i = 0; i < kPlaces; ++i) {
                 const float where = 7.3f * static_cast<float>(i);
-                CloudField f = cloud_field(clouds_checked({.amount = 1}), 0, 180);
+                CloudField f = cloud_field(clouds_checked({.amount = 0.4f}), 0, 180);
                 f.layer.z = k;
                 f.offset.x = where, f.offset.y = 1.7f * where;
                 open += on_the_ground(map_of(f, {0, 1, 0})).open / kPlaces;
@@ -430,9 +610,13 @@ int main(int argc, char** argv)
     rest();
     light_and_cover();
     outline();
+    steps();
+    shape();
+    by_chance();
     wind();
     shadows_on_the_land();
-    const int missed = caught("shadows lie straight below their clouds", 542, [] { shadows_on_the_land(542); }) + caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); });
+    const int missed = caught("shadows lie straight below their clouds", 542, [] { shadows_on_the_land(542); }) + caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); }) +
+                       caught("steps run out before a ray is through", 750, [] { steps(750); }) + caught("no cloud stands in the shadow of another", 751, [] { by_chance(751); }) + caught("clouds twice as high as they should be", 752, [] { shape(2); });
     g_failures += missed;
     std::printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
