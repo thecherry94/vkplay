@@ -71,6 +71,45 @@ the worse is measured below.
 **Light for nobody.** The [town](../07-large-worlds/03-a-town-of-parts.md) brought eight plumes of steam: in the lane, on the square, in the long street. From most places one sees one of them or none, and yet the light in all eight was looked for in every frame. Now those that are in the picture have
 their turn in every frame, and of the others one, whichever is due. So nobody comes into the picture with light from long ago, and with it from where the camera was long ago. A plume that stays in the picture is lit as before, to the last bit.
 
+### The whole frame, on one page
+
+[Part 3](../03-first-rays/03-shadows-by-ray.md#the-details) had a plan of the frame with five passes. This is the plan of today: the lane as in the first picture of [Rain](04-rain.md), for thirty seconds in which somebody walks through, with everything switched on that `scripts/show.sh` switches on. 1920×1080 come from 960×540
+(`quality=3`), and the times are medians on the RTX 3080.
+
+{{diagram: diagrams/frame-map.svg}}
+
+    python3 tools/measure/passes.py now=build/linux-release --view shown --quality 3 --write tools/book/frame_lane.json
+
+Time runs downwards. Each row is a pass and has the name that `--benchmark` prints. Each line on the right is an image or a buffer, or a few that belong together. It begins where somebody writes it first and ends where somebody reads it last.
+
+| Pass | What it does | Explained in |
+|---|---|---|
+| `skins`, `bent structures` | brings the vertices of whoever walks to where they are now, and refits the boxes around them | [Skins](../06-moving-worlds/04-skins.md) |
+| `moving` | the places of everything that moves, lamps that sway, and the top level | [Things that move](../06-moving-worlds/01-things-that-move.md) |
+| `gbuffer` | what each pixel sees, and what glows there by itself | [The G-buffer](../03-first-rays/02-g-buffer.md) |
+| `guides` | tells the network what the surfaces are like, and where mirror images stand | [A network that removes noise](../05-real-time/07-ray-reconstruction.md), [Looking through mirrors](../05-real-time/11-mirrors.md) |
+| `paths` | light on every surface, from one path for each pixel, and what a pane shows | [One path per pixel](../05-real-time/04-real-time-paths.md), [One ray for all lights](../05-real-time/10-one-ray-for-all-lights.md), [Glass](07-glass.md) |
+| `steam light`, `rain light`, `fog rays` | light at places in the air | [Steam](03-steam.md), [Rain](04-rain.md), [Light in the air](02-light-in-the-air.md) |
+| `sparks move` | where every spark is by now | [Fire and sparks](06-fire-and-sparks.md) |
+| `compose` | light and material become a picture | [One path per pixel](../05-real-time/04-real-time-paths.md) |
+| `fog filter`, `fog mix`, `steam` | the air in front of it | [Light in the air](02-light-in-the-air.md), [Steam](03-steam.md) |
+| `upscale` | the network: no noise, and four pixels for each | [A network that removes noise](../05-real-time/07-ray-reconstruction.md) |
+| `fire and sparks`, `rings`, `rain` | what is somewhere else in every frame, over the finished picture | [Fire and sparks](06-fire-and-sparks.md), [Rain](04-rain.md) |
+| `pane drops` | the same on window panes, if one is closer than 3.2 metres | [Water that runs](08-water-that-runs.md) |
+| `bloom down`, `bloom up` | the glow of a lens | [Through the lens](../05-real-time/12-through-the-lens.md) |
+| `tonemap` | light becomes three numbers of 8 bits | [HDR and tone mapping](../02-real-scenes/04-hdr-and-tone-mapping.md) |
+
+Three things are to be seen in it.
+
+**Two long bars.** The network and the paths take 4.4 of 5.5 ms. Whoever wants a faster frame has to begin there; the other twenty passes together are 1.1 ms.
+
+**A border.** What stands above `upscale` works on a quarter of the pixels, what stands below it on all of them, where the same work costs four times as much. Rain and rings stand there all the same, because the network would smear them.
+
+**A busy line and a short one.** The G-buffer is drawn once, in 0.2 ms, and ten passes read it. The noisy light lives for a moment only: the paths write it, `compose` makes the picture of it, and nobody needs it any more.
+
+What a frame leaves for the next one is not on the map. Fog, steam and rain keep the mean of their light, and the network keeps pictures of which only it knows. There are also a few small steps without a timer, such as the one that tells the guides about panes, and the copy to the window.
+Whoever walks [on foot](../09-in-the-world/01-on-foot.md) adds 490 rays, 0.014 ms. With a [time of day](../08-sky/01-the-colour-of-the-hour.md) the sky and its clouds are made as well, the clouds beside the paths.
+
 ## In our code
 
 What runs side by side, and the one wait:

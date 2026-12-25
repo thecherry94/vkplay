@@ -11,6 +11,7 @@ the committed files with this script's output.
 Diagrams that only arrange words may be written by hand; the rules for both
 are in docs/book/README.md.
 """
+import json
 import math
 import random
 import re
@@ -2880,6 +2881,75 @@ def kerb_ramp():
     return d
 
 
+# The passes of a frame in the night lane, in the order in which they are recorded (src/scenes/model/model_scene.cpp): the name
+# its timer has, what it reads and what it writes, by the numbers of FRAME_DATA; "*": it sends rays. A group shares one wait at its end.
+FRAME_DATA = ("vertices, places, lamps", "structures for rays", "G-buffer", "guides", "noisy light", "light in the air", "picture, 960 × 540", "picture, 1920 × 1080", "glow", "what is shown")
+FRAME_PASSES = (
+    (("skins", "0", "0"), ("bent structures", "0", "1"), ("moving", "01", "01")),
+    (("gbuffer", "0", "26"), ("guides*", "0126", "3")),
+    (("paths*", "012", "4"), ("steam light*", "015", "5"), ("sparks move*", "01", "5"), ("rain light*", "015", "5"), ("fog rays*", "012", "5")),
+    (("compose", "246", "6"), ("fog filter", "5", "5"), ("fog mix", "256", "6"), ("steam", "256", "6")),
+    (("upscale", "36", "7"),),
+    (("fire and sparks", "012357", "7"), ("rings", "237", "7"), ("pane drops", "27", "7"), ("rain", "257", "7")),
+    (("bloom down", "7", "8"), ("bloom up", "8", "8"), ("tonemap", "78", "9")))
+
+
+def frame_map():
+    """Every pass of a frame, what it costs, and which images and buffers go from one to the next. The times are measured:
+    tools/measure/passes.py writes frame_lane.json."""
+    table = json.loads(Path(__file__).with_name("frame_lane.json").read_text(encoding="utf-8"))
+    times = {name: ms for name, ms in table["ms"].items() if name not in ("frame", "scene", "ui", "all but upscale", "by the clock")}
+    known = [name.rstrip("*") for group in FRAME_PASSES for name, *_ in group]
+    absent = {"pane drops": "no pane is near"}           # in the place where the camera stands
+    assert sorted([*times, *absent]) == sorted(known), sorted({*times, *absent} ^ set(known))
+    row, bars, columns = 18, 120, [266 + 18.5 * i for i in range(10)]
+    scale = 88 / max(times.values())
+    top = 16 * len(FRAME_DATA) + 8
+    d = Drawing(0)
+    y, places, used = top, {}, {i: [] for i in range(10)}
+    for g, group in enumerate(FRAME_PASSES):
+        beside = [name.rstrip("*") for name, *_ in group][1:] if g == 2 else []
+        if beside:                                       # one wait for all of them: no timer can tell what each takes, only how much longer all of it is
+            more = sum(times[name] for name in beside)
+            d.box(0, y - 3, 440, row * len(group) + 5, "wash", opacity="0.5")
+            d.box(bars, y + row + 3, more * scale, row * len(beside) - 6, "solid light")
+            d.text(bars + more * scale + 5, y + 2.5 * row + 11, f"{more:.2f} more,", "small quiet")
+            d.text(bars + more * scale + 5, y + 3.5 * row + 9, "beside the paths", "small quiet")
+        for name, reads, writes in group:
+            rays, name = name.endswith("*"), name.rstrip("*")
+            color, middle = "light" if rays else "view", y + row / 2
+            d.text(0, y + 13, name, "small")
+            if name in absent:
+                d.text(bars + 5, y + 13, absent[name], "small quiet slant")
+            elif name not in beside:
+                d.box(bars, y + 3, max(times[name] * scale, 0.7), row - 6, f"solid {color}")
+                d.text(bars + times[name] * scale + 5, y + 13, f"{times[name]:.2f}", "small quiet")
+            places[name] = middle
+            for i in sorted(set(map(int, reads + writes))):
+                used[i].append((middle, str(i) in writes))
+            y += row
+        y += 9
+    lines = Drawing(0)
+    for i, (x, name) in enumerate(zip(columns, FRAME_DATA)):
+        label = 12 + 16 * (len(FRAME_DATA) - 1 - i)
+        lines.text(x - 6, label, name, "small end")
+        lines.line(x, label - 8, x, used[i][0][0], "line thin faint")
+        lines.line(x, used[i][0][0], x, max(at for at, _ in used[i]), "line thin quiet")
+        for at, writes in used[i]:
+            lines.dot(x, at, 4, "solid paper")
+            lines.dot(x, at, 3.4, "solid" if writes else "line thin")
+    d.rows += lines.rows
+    d.dot(5, y + 8, 3.4)
+    d.text(14, y + 12, "writes", "small quiet")
+    d.dot(70, y + 8, 3.4, "line thin")
+    d.text(79, y + 12, "only reads", "small quiet")
+    d.text(440, y + 12, "milliseconds; orange: sends rays", "small quiet end")
+    d.height = round(y + 18)
+    group_time = lambda g: round(sum(times.get(name.rstrip("*"), 0) for name, *_ in FRAME_PASSES[g]), 2)
+    FACTS["frame-map: ms of the seven groups, all passes, the whole frame"] = ([group_time(g) for g in range(7)], round(sum(times.values()), 2), table["ms"]["frame"])
+    return d
+
+
 def shared_ray():
     """One ray for two lights (one-ray in realtime_paths.slang): 160 pixels of a wall that a sun could give 8 and a lamp 2."""
     d = Drawing(0)
@@ -2955,7 +3025,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "frame-map": frame_map, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,
