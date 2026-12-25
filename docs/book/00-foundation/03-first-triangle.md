@@ -66,7 +66,7 @@ a washed-out picture.
 memory. One arrangement suits drawing into the image, another suits
 copying from it, and only the driver knows what they look like. Vulkan
 therefore wants to be told before every new kind of use, by a barrier. (What
-else that does is the subject of [Synchronisation](06-synchronisation.md).) Per frame the offscreen image goes: undefined (old contents not needed) →
+else that does is the subject of [Synchronisation](05-synchronisation.md).) Per frame the offscreen image goes: undefined (old contents not needed) →
 colour attachment (to be drawn into) → transfer source (to be copied to the
 window or read back). The foundation does these transitions around the scene's drawing,
 so a scene only draws.

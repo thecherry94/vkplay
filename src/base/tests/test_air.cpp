@@ -63,6 +63,44 @@ void table()
     }
 }
 
+// The air before a hill. The truth is the walk that also makes the sky, ended where the hill stands. In the closed form the air is as
+// thick everywhere as on the ground: a hill 5 km away and 400 m high may come out a little too pale.
+void before_hills()
+{
+    for (const float haze : {0.05f, kUsualHaze, 0.3f}) {
+        const AirTables tables = air_tables(air_with_haze(haze));
+        double worst = 0, worst_through = 0;
+        for (const double sun : {60.0, 30.0, 10.0, 3.0, 0.5}) {
+            const dvec3 to_sun = direction(sun, 0);
+            const AirNear air = air_near(tables, to_sun.y);
+            for (const double way : {0.1, 1.0, 3.0, 6.0}) {
+                for (const double around : {5.0, 40.0, 90.0, 180.0}) {
+                    const dvec3 d = direction(1, around);
+                    const double cosine = glm::dot(d, to_sun);
+                    const AirAlong ray = air_along(tables, 0, d, to_sun, 64, way);
+                    const dvec3 truth = air_rgb(ray.clear + ray.haze * haze_phase(cosine));
+                    const AirBetween ours = air_between(air, way, cosine);
+                    worst = std::max(worst, std::abs(lum(ours.light) / lum(truth) - 1));
+                    for (int c = 0; c < 3; ++c) worst_through = std::max(worst_through, std::abs(ours.through[c] - ray.through[c]));
+                }
+            }
+        }
+        expect(worst < 0.15 && worst_through < 0.02, text("haze %.2f: up to 6 km the light before a hill is right within %.1f %%, and what is left of its own within %.3f", static_cast<double>(haze), 100 * worst, worst_through));
+    }
+    // Far away it fades into the horizon that the sky shows there, and no step is seen where the land ends.
+    const AirTables tables = air_tables(air_with_haze(kUsualHaze));
+    for (const double sun : {60.0, 30.0, 8.0}) {
+        const dvec3 to_sun = direction(sun, 0), d = direction(0.3, 90);
+        const AirAlong sky = air_along(tables, 0, d, to_sun);
+        const dvec3 horizon = air_rgb(sky.clear + sky.haze * haze_phase(glm::dot(d, to_sun))), ours = air_between(air_near(tables, to_sun.y), 200, glm::dot(d, to_sun)).light;
+        std::printf("     sun %2.0f: horizon %.4f %.4f %.4f, air without end %.4f %.4f %.4f\n", sun, horizon.r, horizon.g, horizon.b, ours.r, ours.g, ours.b);
+        expect(std::abs(lum(ours) / lum(horizon) - 1) < 0.12, "the end of the air is about as bright as the horizon");
+    }
+    const AirNear hidden = air_near(tables, 0.7, 0, 0.3), open = air_near(tables, 0.7);
+    expect(hidden.haze == dvec3(0) && hidden.clear.g > 0 && lum(air_between(hidden, 3, 0.99).light) < 0.5 * lum(air_between(open, 3, 0.99).light), "behind clouds nothing glows around the sun");
+    expect(air_between(open, 0, 0.5).light == dvec3(0) && air_between(open, 0, 0.5).through == dvec3(1), "right before the eye there is no air");
+}
+
 // Every case in which a sky is looked at below: heights of the sun, and for each the sun itself and
 // places in the sky (height, and angle from the sun around the vertical).
 constexpr double kSuns[] = {60, 30, 10, 5, 2, 0, -2, -4, -6};
@@ -270,6 +308,7 @@ int main(int argc, char** argv)
     against_all_colours(tables);
     on_the_ground(tables);
     the_suns_way();
+    before_hills();
     std::printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

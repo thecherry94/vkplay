@@ -1,0 +1,18 @@
+# Makes the land once more and compares every file with the first one: chance must be the same chance each time, on however many cores.
+#   cmake -DMAKER=<make_land> -DLAND=<folder of the first> -DOUT=<another folder> -P land_again.cmake
+file(REMOVE_RECURSE ${OUT})
+execute_process(COMMAND ${MAKER} ${OUT} pictures RESULT_VARIABLE code)
+file(GLOB_RECURSE names RELATIVE ${OUT} ${OUT}/*)
+list(LENGTH names count)
+set(wrong "")
+foreach(name ${names})
+    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${name} ${LAND}/${name} RESULT_VARIABLE differs OUTPUT_QUIET ERROR_QUIET)
+    if(differs)
+        list(APPEND wrong ${name})
+    endif()
+endforeach()
+file(REMOVE_RECURSE ${OUT})
+if(code OR count LESS 10 OR wrong)
+    message(FATAL_ERROR "make_land ended with ${code} and wrote ${count} files; not the same as before: ${wrong}")
+endif()
+message("${count} files, the same byte for byte")

@@ -1,5 +1,7 @@
 #include "base/model_data.h"
 
+#include "base/model_places.h"
+
 #include "base/image_io.h"
 #include "base/load_warnings.h"
 #include "base/log.h"
@@ -47,7 +49,7 @@ namespace {
 // Extensions a file may ask for. Those for materials and textures can be
 // used in ways we cannot show; that is found out when they are read.
 constexpr std::string_view kKnownExtensions[] = {
-    "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
+    "EXT_mesh_gpu_instancing", "KHR_materials_anisotropy", "KHR_materials_clearcoat", "KHR_materials_diffuse_transmission",
     "KHR_materials_dispersion", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_iridescence",
     "KHR_materials_pbrSpecularGlossiness", "KHR_materials_sheen", "KHR_materials_specular",
     "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_volume", "KHR_mesh_quantization",
@@ -261,6 +263,8 @@ struct Loader {
 
     // A primitive on its way from the file into `out`: read one after the other, completed side by side.
     struct Part {
+        const cgltf_primitive* source = nullptr;
+        const MaterialUse* use = nullptr;
         std::vector<ModelVertex> vertices;
         std::vector<uint32_t> indices;
         std::vector<SkinWeights> skin;          // of each vertex in the file, if there is a skin,
@@ -277,7 +281,8 @@ struct Loader {
 
     int texture(const cgltf_texture_view& view, bool srgb, TextureUse use);
     void texture_roles();
-    void unsupported_extensions(const cgltf_material& source, bool glass);
+    void unsupported_extensions(const cgltf_material& source, bool glass, const MaterialData& leaf);
+    void leaf_from(const cgltf_material& source, MaterialData& m);
     bool glass_from(const cgltf_material& source, MaterialData& m);
     void clear_body(const cgltf_material& source, MaterialData& m);
     bool materials();
@@ -287,13 +292,14 @@ struct Loader {
     size_t picture_work() const { return settings.bake ? out.textures.size() : pictures.size(); }
     void images_begin();
     bool images_end();
-    const char* unreadable(const cgltf_accessor& accessor, cgltf_type type, std::vector<float>& values);
+    const char* unreadable(const cgltf_accessor& accessor, cgltf_type type, std::vector<float>& values) const;
     bool attribute(const cgltf_accessor* accessor, cgltf_type type, std::vector<float>& values, const char* thing = "a vertex attribute");
     bool material_of(const cgltf_primitive& source, const char* mesh_name, uint32_t& material);
     bool primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned);
     bool wants_exact_tangents(const Part& part) const { return !(part.has_tangents && part.has_normals) && out.materials[part.material].tex_normal >= 0; }
     void complete(Part& part) const;
-    bool append(Part& part);
+    bool append_all();
+    std::string read(Part& part) const;
     bool complete_all();
     bool weights_of(const cgltf_primitive& source, const char* mesh_name, std::vector<SkinWeights>& of);
     bool skins(const std::vector<uint32_t>& moving_of);
@@ -355,7 +361,7 @@ UvMapping uv_mapping(const cgltf_texture_view& view)
 
 // Extensions that make a material look different from what we draw. Values
 // that change nothing (a clear coat of strength 0) are fine.
-void Loader::unsupported_extensions(const cgltf_material& m, bool glass)
+void Loader::unsupported_extensions(const cgltf_material& m, bool glass, const MaterialData& leaf)
 {
     const auto lack = [&](bool used, const char* extension, const char* effect) {
         if (!used) return;
@@ -371,12 +377,12 @@ void Loader::unsupported_extensions(const cgltf_material& m, bool glass)
     };
     const cgltf_specular& s = m.specular;
     lack(m.has_ior && !all_metal && !glass && m.ior.ior != 1.5f, "KHR_materials_ior", "drawn with the usual index of refraction 1.5");
-    lack(m.has_specular && !all_metal &&
+    lack(m.has_specular && !all_metal && !leaf.bare &&
              (s.specular_factor != 1.0f || any(s.specular_color_factor, 1.0f) || s.specular_texture.texture || s.specular_color_texture.texture),
          "KHR_materials_specular", "drawn with the usual reflection of 4 %");
     lack(m.has_clearcoat && m.clearcoat.clearcoat_factor != 0.0f, "KHR_materials_clearcoat", "drawn without the coat");
     lack(m.has_transmission && !all_metal && !glass && m.transmission.transmission_factor != 0.0f, "KHR_materials_transmission", "drawn opaque");
-    lack(m.has_diffuse_transmission && !all_metal && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
+    lack(m.has_diffuse_transmission && !all_metal && !(leaf.leaf > 0.0f) && m.diffuse_transmission.diffuse_transmission_factor != 0.0f,
          "KHR_materials_diffuse_transmission", "drawn opaque");
     lack(m.has_volume && !all_metal && !glass && m.volume.thickness_factor != 0.0f, "KHR_materials_volume", "drawn as a surface");
     lack(m.has_sheen && any(m.sheen.sheen_color_factor, 0.0f), "KHR_materials_sheen", "drawn without it");
@@ -440,6 +446,35 @@ void Loader::clear_body(const cgltf_material& source, MaterialData& m)
     m.double_sided = false;
 }
 // book-end: load-clear
+// book-begin: load-leaf
+// Leaves, petals, paper: part of the light goes through and is scattered on the far side. The file gives that light a colour of its own, picture included. Ours has
+// the picture of the base colour, times a tint, which is what a leaf needs. And things without a skin: of a meadow half a kilometre away
+// no blade mirrors the horizon as a flat sheet would.
+void Loader::leaf_from(const cgltf_material& source, MaterialData& m)
+{
+    const cgltf_diffuse_transmission& t = source.diffuse_transmission;
+    const cgltf_specular& s = source.specular;
+    const bool lets_through = source.has_diffuse_transmission && t.diffuse_transmission_factor > 0.0f, bare = source.has_specular && s.specular_factor == 0.0f && !s.specular_texture.texture;
+    if (!(lets_through || bare) || source.unlit || m.metallic >= 1.0f) return;
+    if (m.emissive != glm::vec3(0.0f) || out.materials.size() > kMostLeafMaterial) {
+        warnings.add("a leaf that glows, or is not among the first 2000 materials, is drawn like any other surface", source.name);
+        return;
+    }
+    m.bare = bare;
+    m.metallic = 0.0f;
+    if (!lets_through) return;
+    m.leaf = std::min(t.diffuse_transmission_factor, 1.0f);
+    const cgltf_texture* picture = source.has_pbr_metallic_roughness ? source.pbr_metallic_roughness.base_color_texture.texture : nullptr;
+    if (t.diffuse_transmission_texture.texture || t.diffuse_transmission_color_texture.texture != picture) {
+        warnings.add("the light that a leaf lets through has the picture of its base colour, not one of its own", source.name);
+    }
+    for (int c = 0; c < 3; ++c) {
+        const float tint = t.diffuse_transmission_color_factor[c] / m.base_color[c];
+        m.leaf_tint[c] = std::isfinite(tint) ? std::clamp(tint, 0.0f, 16.0f) : 0.0f;
+    }
+}
+// book-end: load-leaf
+
 // glTF has no words for what rain does to a material, so our own files use
 // "extras", which anybody may fill with anything.
 float number_in(const char* extras, std::string_view quoted_name, float otherwise)
@@ -451,6 +486,15 @@ float number_in(const char* extras, std::string_view quoted_name, float otherwis
     char* end = nullptr;
     const float value = std::strtof(at, &end);
     return end != at && std::isfinite(value) ? value : otherwise;
+}
+
+// What a mesh says about wind. cgltf copies the "extras" of everything but meshes; of those it only tells where they are.
+Windy windy_of(const cgltf_data& data, const cgltf_mesh& mesh)
+{
+    const size_t begin = mesh.extras.start_offset, end = mesh.extras.end_offset;
+    if (!data.json || begin >= end || end > data.json_size) return Windy::No;
+    const float windy = number_in(std::string(data.json + begin, end - begin).c_str(), "\"windy\"", 0.0f);
+    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : Windy::No;
 }
 
 bool Loader::materials()
@@ -479,6 +523,7 @@ bool Loader::materials()
         m.sheltered = number_in(source.extras.data, "\"sheltered\"", 0.0f) > 0.0f;
         m.soft = number_in(source.extras.data, "\"soft\"", m.alpha_mask ? 1.0f : 0.0f) > 0.0f;
         const bool glass = glass_from(source, m);
+        if (!glass) leaf_from(source, m);
         if (source.alpha_mode == cgltf_alpha_mode_blend && !glass) warnings.add("a transparent material is drawn opaque", source.name);
 
         // The first texture there is decides about the coordinates. One that
@@ -513,7 +558,7 @@ bool Loader::materials()
             m.base_color = glm::vec4(0, 0, 0, m.base_color.a);
             m.metallic = m.roughness = m.normal_scale = m.occlusion_strength = 1.0f;
         } else {
-            unsupported_extensions(source, glass);
+            unsupported_extensions(source, glass, m);
             if (source.has_pbr_metallic_roughness && pbr.metallic_roughness_texture.texture) {
                 if (fits_in(pbr.metallic_roughness_texture, "roughness")) {
                     m.tex_metal_rough = texture(pbr.metallic_roughness_texture, false, kUseMetalRough);
@@ -794,7 +839,7 @@ void flatten(std::vector<ModelVertex>& vertices, std::vector<uint32_t>& indices)
 
 // All values of one attribute, whatever they are stored as. Null, or why they
 // cannot be had.
-const char* Loader::unreadable(const cgltf_accessor& from, cgltf_type type, std::vector<float>& values)
+const char* Loader::unreadable(const cgltf_accessor& from, cgltf_type type, std::vector<float>& values) const
 {
     const cgltf_accessor* accessor = &from;
     if (accessor->type != type) return "has the wrong type";
@@ -899,80 +944,83 @@ bool Loader::weights_of(const cgltf_primitive& source, const char* mesh_name, st
     return true;
 }
 
+// One after the other: what depends on the order, and whether all of it may be read at all.
 bool Loader::primitive(const cgltf_primitive& source, const char* mesh_name, bool skinned)
 {
     const MaterialUse& use = uses[source.material ? cgltf_material_index(data, source.material) : data->materials_count];
     uint32_t material = 0;
     if (!material_of(source, mesh_name, material)) return false;
-    const cgltf_accessor* positions = find_attribute(source, cgltf_attribute_type_position);
-    const cgltf_accessor* normals = find_attribute(source, cgltf_attribute_type_normal);
-    const cgltf_accessor* tangents = find_attribute(source, cgltf_attribute_type_tangent);
-    const cgltf_accessor* uvs = find_attribute(source, cgltf_attribute_type_texcoord, use.uv.set);
-
-    std::vector<float> p_values, n_values, t_values, uv_values;
-    if (!attribute(positions, cgltf_type_vec3, p_values) || !attribute(normals, cgltf_type_vec3, n_values) ||
-        !attribute(tangents, cgltf_type_vec4, t_values) || !attribute(uvs, cgltf_type_vec2, uv_values)) {
-        return false;
-    }
     if (source.indices && (source.indices->is_sparse || !source.indices->buffer_view)) {
         log_error("cannot load '{}': mesh '{}' has indices stored in a way that is not supported", name, mesh_name);
         return false;
     }
-    if (use.textured && !uvs) {
+    if (use.textured && !find_attribute(source, cgltf_attribute_type_texcoord, use.uv.set)) {
         warnings.add("a textured part of a mesh lacks the texture coordinates its material asks for", mesh_name);
     }
-
-    const size_t vertex_count = positions->count;
-    std::vector<uint32_t> indices(source.indices ? source.indices->count : vertex_count);
-    for (size_t i = 0; i < indices.size(); ++i) {
-        const size_t index = source.indices ? cgltf_accessor_read_index(source.indices, i) : i;
-        if (index >= vertex_count) {
-            log_error("cannot load '{}': mesh '{}' refers to vertex {} of {}", name, mesh_name, index, vertex_count);
-            return false;
-        }
-        indices[i] = static_cast<uint32_t>(index);
+    const size_t vertex_count = find_attribute(source, cgltf_attribute_type_position)->count, corners = (source.indices ? source.indices->count : vertex_count) / 3 * 3;
+    const bool has_normals = find_attribute(source, cgltf_attribute_type_normal) != nullptr;
+    // Several primitives may share their vertices, so a small file could ask for any amount.
+    part_vertices += has_normals ? vertex_count : corners;
+    part_indices += corners;
+    if (vertex_count > kMaxVertices || part_vertices > kMaxVertices || part_indices > kMaxVertices * 3) {
+        log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
+        return false;
     }
-    indices.resize(indices.size() / 3 * 3);
+    std::vector<SkinWeights> skin(skinned ? vertex_count : 0);
+    if (skinned && !weights_of(source, mesh_name, skin)) return false;
+    parts.push_back({
+        .source = &source,
+        .use = &use,
+        .skin = std::move(skin),
+        .material = material,
+        .mesh_name = mesh_name,
+        .has_normals = has_normals,
+        .has_tangents = find_attribute(source, cgltf_attribute_type_tangent) != nullptr,
+    });
+    return true;
+}
+
+// Side by side: the numbers themselves. Returns why they cannot be had, or nothing.
+std::string Loader::read(Part& part) const
+{
+    const cgltf_primitive& source = *part.source;
+    const cgltf_accessor* uvs = find_attribute(source, cgltf_attribute_type_texcoord, part.use->uv.set);
+    std::vector<float> p_values, n_values, t_values, uv_values;
+    const struct { const cgltf_accessor* from; cgltf_type type; std::vector<float>& to; } wanted[] = {
+        {find_attribute(source, cgltf_attribute_type_position), cgltf_type_vec3, p_values}, {find_attribute(source, cgltf_attribute_type_normal), cgltf_type_vec3, n_values},
+        {find_attribute(source, cgltf_attribute_type_tangent), cgltf_type_vec4, t_values}, {uvs, cgltf_type_vec2, uv_values}};
+    for (const auto& w : wanted) {
+        if (const char* why = w.from ? unreadable(*w.from, w.type, w.to) : nullptr) return std::format("a vertex attribute {}", why);
+    }
+
+    const size_t vertex_count = p_values.size() / 3;
+    std::vector<uint32_t>& indices = part.indices;
+    indices.resize((source.indices ? source.indices->count : vertex_count) / 3 * 3);
+    const size_t all = source.indices ? source.indices->count : vertex_count;
+    for (size_t i = 0; i < all; ++i) {
+        const size_t index = source.indices ? cgltf_accessor_read_index(source.indices, i) : i;
+        if (index >= vertex_count) return std::format("mesh '{}' refers to vertex {} of {}", part.mesh_name, index, vertex_count);
+        if (i < indices.size()) indices[i] = static_cast<uint32_t>(index);
+    }
 
     // cgltf_validate has checked that all attributes have the same count.
-    std::vector<ModelVertex> vertices(vertex_count);
+    std::vector<ModelVertex>& vertices = part.vertices;
+    vertices.resize(vertex_count);
     for (size_t i = 0; i < vertex_count; ++i) {
         ModelVertex& v = vertices[i];
         v.position = glm::make_vec3(&p_values[i * 3]);
         if (uvs) {
-            const glm::vec2 uv = use.uv.transform * glm::vec3(uv_values[i * 2], uv_values[i * 2 + 1], 1.0f);
-            if (!(std::abs(uv.x) <= kMaxNumber && std::abs(uv.y) <= kMaxNumber)) {   // NaN fails too
-                log_error("cannot load '{}': a texture is moved impossibly far", name);
-                return false;
-            }
+            const glm::vec2 uv = part.use->uv.transform * glm::vec3(uv_values[i * 2], uv_values[i * 2 + 1], 1.0f);
+            if (!(std::abs(uv.x) <= kMaxNumber && std::abs(uv.y) <= kMaxNumber)) return "a texture is moved impossibly far";   // NaN fails too
             v.u = uv.x;
             v.v = uv.y;
         }
-        const glm::vec3 n = normals ? glm::make_vec3(&n_values[i * 3]) : glm::vec3(0, 0, 1);
+        const glm::vec3 n = part.has_normals ? glm::make_vec3(&n_values[i * 3]) : glm::vec3(0, 0, 1);
         v.normal = glm::dot(n, n) > 0.0f ? glm::normalize(n) : glm::vec3(0, 0, 1);
-        if (tangents) v.tangent = glm::make_vec4(&t_values[i * 4]);
+        if (part.has_tangents) v.tangent = glm::make_vec4(&t_values[i * 4]);
     }
-
-    std::vector<SkinWeights> skin(skinned ? vertex_count : 0);
-    if (skinned && !weights_of(source, mesh_name, skin)) return false;
-    // Several primitives may share their vertices, so a small file could ask for any amount.
-    part_vertices += normals ? vertex_count : indices.size();
-    part_indices += indices.size();
-    if (part_vertices > kMaxVertices || part_indices > kMaxVertices * 3) {
-        log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
-        return false;
-    }
-    parts.push_back({
-        .vertices = std::move(vertices),
-        .indices = indices,
-        .skin = std::move(skin),
-        .of_file = skinned ? std::move(indices) : std::vector<uint32_t>(),
-        .material = material,
-        .mesh_name = mesh_name,
-        .has_normals = normals != nullptr,
-        .has_tangents = tangents != nullptr,
-    });
-    return true;
+    if (!part.skin.empty()) part.of_file = indices;
+    return {};
 }
 
 // What a file has left out. Needs nothing but the part itself, so many can be completed at the same time.
@@ -1004,59 +1052,76 @@ void Loader::complete(Part& part) const
     }
 }
 
-bool Loader::append(Part& part)
-{
-    if (part.averaged) warnings.add("too many triangles meet in one place for exact tangents; averaged ones are used", part.mesh_name.c_str());
-    out.zero_area_triangles += part.zero_area;
-    if (!part.skin.empty()) {
-        weights.resize(out.vertices.size());
-        weights.insert(weights.end(), part.skin.begin(), part.skin.end());
-    }
-    if (out.vertices.size() + part.vertices.size() > kMaxVertices || out.indices.size() + part.indices.size() > kMaxVertices * 3) {
-        log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
-        return false;
-    }
-    Primitive p = {
-        .first_index = static_cast<uint32_t>(out.indices.size()),
-        .index_count = static_cast<uint32_t>(part.indices.size()),
-        .first_vertex = static_cast<uint32_t>(out.vertices.size()),
-        .vertex_count = static_cast<uint32_t>(part.vertices.size()),
-        .material = part.material,
-    };
-    if (!part.vertices.empty()) p.min = p.max = part.vertices[0].position;
-    for (const ModelVertex& v : part.vertices) {
-        p.min = glm::min(p.min, v.position);
-        p.max = glm::max(p.max, v.position);
-    }
-    out.primitives.push_back(p);
-    out.vertices.insert(out.vertices.end(), part.vertices.begin(), part.vertices.end());
-    out.indices.insert(out.indices.end(), part.indices.begin(), part.indices.end());
-    part = {};
-    return true;
-}
 
 // book-begin: complete-all
-// Nearly all the time that geometry takes goes into tangents. The largest parts first, or
+// Nearly all the time that geometry takes goes into reading it and into tangents. The largest parts first, or
 // one core would still be busy with the last of them when all others are done.
+// Parts are read and completed side by side. What is the same for all of them, budgets and numbers and
+// what is said about problems, goes by their order in the file: it must not depend on who is done first.
 bool Loader::complete_all()
 {
     std::vector<uint32_t> order(parts.size());
     std::iota(order.begin(), order.end(), 0u);
-    std::ranges::stable_sort(order, std::greater<>(), [&](uint32_t i) { return parts[i].indices.size(); });
+    std::ranges::stable_sort(order, std::greater<>(), [&](uint32_t i) { return parts[i].source->indices ? parts[i].source->indices->count : find_attribute(*parts[i].source, cgltf_attribute_type_position)->count; });
     const uint32_t count = static_cast<uint32_t>(parts.size());
-    // There is one budget for the whole file. Who gets some of it must not depend on who comes first.
+    std::vector<std::string> problems(count);
     share_work(count, work_threads(), [&](uint32_t i) {
         Part& part = parts[order[i]];
+        problems[order[i]] = read(part);
+        if (!problems[order[i]].empty()) return;
         if (!part.has_normals) flatten(part.vertices, part.indices);
         if (wants_exact_tangents(part)) part.budget = tangents_steps(part.vertices, part.indices);
     });
+    if (const auto first = std::ranges::find_if(problems, [](const std::string& p) { return !p.empty(); }); first != problems.end()) {
+        log_error("cannot load '{}': {}", name, *first);
+        return false;
+    }
     uint64_t left = kTangentBudget;
     for (Part& part : parts) {
         if (part.budget > left) part.budget = 0;
         left -= part.budget;
     }
     share_work(count, work_threads(), [&](uint32_t i) { complete(parts[order[i]]); });
-    return std::ranges::all_of(parts, [&](Part& part) { return append(part); });
+    return append_all();
+}
+
+// One after the other in the model's buffers.
+bool Loader::append_all()
+{
+    size_t vertices = out.vertices.size(), indices = out.indices.size();
+    const size_t first = out.primitives.size();
+    for (Part& part : parts) {
+        if (part.averaged) warnings.add("too many triangles meet in one place for exact tangents; averaged ones are used", part.mesh_name.c_str());
+        out.zero_area_triangles += part.zero_area;
+        if (!part.skin.empty()) {
+            weights.resize(vertices);
+            weights.insert(weights.end(), part.skin.begin(), part.skin.end());
+        }
+        out.primitives.push_back({
+            .first_index = static_cast<uint32_t>(indices),
+            .index_count = static_cast<uint32_t>(part.indices.size()),
+            .first_vertex = static_cast<uint32_t>(vertices),
+            .vertex_count = static_cast<uint32_t>(part.vertices.size()),
+            .material = part.material,
+        });
+        vertices += part.vertices.size(), indices += part.indices.size();
+        if (vertices > kMaxVertices || indices > kMaxVertices * 3) {
+            log_error("cannot load '{}': more than {} vertices", name, kMaxVertices);
+            return false;
+        }
+    }
+    out.vertices.resize(vertices);
+    out.indices.resize(indices);
+    share_work(static_cast<uint32_t>(parts.size()), work_threads(), [&](uint32_t i) {
+        Part& part = parts[i];
+        Primitive& p = out.primitives[first + i];
+        if (!part.vertices.empty()) p.min = p.max = part.vertices[0].position;
+        for (const ModelVertex& v : part.vertices) p.min = glm::min(p.min, v.position), p.max = glm::max(p.max, v.position);
+        std::ranges::copy(part.vertices, out.vertices.begin() + p.first_vertex);
+        std::ranges::copy(part.indices, out.indices.begin() + p.first_index);
+        part = {};
+    });
+    return true;
 }
 // book-end: complete-all
 
@@ -1391,7 +1456,7 @@ void Loader::find_travellers()
     };
     std::vector<Reach> reach(out.nodes.size());
     for (size_t i = 0; i < out.nodes.size(); ++i) {
-        const auto [first, count] = out.meshes[out.nodes[i].mesh];
+        const auto [first, count, windy] = out.meshes[out.nodes[i].mesh];
         glm::vec3 min(FLT_MAX), max(-FLT_MAX);
         for (uint32_t p = first; p < first + count; ++p) {
             min = glm::min(min, out.primitives[p].min);
@@ -1480,6 +1545,7 @@ bool Loader::scene()
             if (range.primitive_count == 0) range.first_primitive = before;
             range.primitive_count += static_cast<uint32_t>(parts.size()) - before;
         }
+        of_kind[0].windy = windy_of(*data, mesh);                      // glass does not bend
         out.meshes.push_back(of_kind[0]);
         glass.push_back({of_kind[1], of_kind[2]});
     }
@@ -1505,6 +1571,7 @@ bool Loader::scene()
         uint32_t moving;                // the parent's number among the moving nodes
     };
     std::vector<Visit> stack;
+    std::vector<glm::mat4> places;
     std::vector<uint32_t> moving_of(data->nodes_count, kNoNode);
     bool any_skin = false;
     const glm::mat4 origin(1.0f);
@@ -1546,19 +1613,34 @@ bool Loader::scene()
                     return false;
                 }
             }
+            places.assign(1, origin);
+            if (node->has_mesh_gpu_instancing) {
+                const std::string wrong = moving != kNoNode || node->skin ? "places its mesh many times and moves" : model_places(*node, kMaxInstances, places);
+                if (!wrong.empty()) {
+                    log_error("cannot load '{}': the object '{}' {}", name, printable(node->name), wrong);
+                    return false;
+                }
+            }
+            // What is bent by the wind also counts as leaning in it, if only a little.
+            const bool bent = windy_of(*data, *node->mesh) != Windy::No;
+            const float sways = std::clamp(number_in(node->extras.data, "\"sways\"", 0.0f), bent ? 1e-3f : 0.0f, kMostSway);
             const size_t in_file = cgltf_mesh_index(data, node->mesh);
             const uint32_t skin = node->skin ? static_cast<uint32_t>(cgltf_skin_index(data, node->skin)) : kNoSkin;
             for (const uint32_t mesh : {static_cast<uint32_t>(in_file), glass_of[in_file][0], glass_of[in_file][1]}) {
                 if (mesh == UINT32_MAX || out.meshes[mesh].primitive_count == 0) continue;
-                const auto [first, count] = out.meshes[mesh];
-                if (out.instances.size() + count > kMaxInstances) {
+                const auto [first, count, windy] = out.meshes[mesh];
+                if (out.instances.size() + places.size() * count > kMaxInstances) {
                     log_error("cannot load '{}': more than {} objects", name, kMaxInstances);
                     return false;
                 }
                 any_skin = any_skin || skin != kNoSkin;
-                out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), world, moving, skin});
-                out.nodes.back().name = printable(node->name);
-                for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, world});
+                for (const glm::mat4& place : places) {
+                    const glm::mat4 there = node->has_mesh_gpu_instancing ? world * place : world;
+                    out.nodes.push_back({mesh, static_cast<uint32_t>(out.instances.size()), there, moving, skin});
+                    out.nodes.back().name = printable(node->name);
+                    if (moving == kNoNode && skin == kNoSkin) out.nodes.back().sways = sways;
+                    for (uint32_t i = 0; i < count; ++i) out.instances.push_back({first + i, there});
+                }
             }
         }
         for (size_t i = node->children_count; i-- > 0;) stack.push_back({node->children[i], world, moving});
@@ -1577,6 +1659,8 @@ bool Loader::scene()
         }
         find_travellers();
         model_moving_last(out);
+    } else if (std::ranges::any_of(out.nodes, [](const NodeData& n) { return n.sways > 0.0f; })) {
+        model_moving_last(out);
     }
     return true;
 }
@@ -1590,15 +1674,17 @@ bool Loader::scene()
 // ones, for the same reason.
 void model_moving_last(ModelData& data)
 {
-    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? 0 : !n.travels ? 1 : n.skin == kNoSkin ? 2 : 3; };
+    // What only sways in the wind stands between those that never move and those that do.
+    const auto rank = [](const NodeData& n) { return n.moving == kNoNode ? (n.sways > 0.0f ? 1 : 0) : !n.travels ? 2 : n.skin == kNoSkin ? 3 : 4; };
     std::stable_sort(data.nodes.begin(), data.nodes.end(), [&](const NodeData& a, const NodeData& b) { return rank(a) < rank(b); });
     data.instances.clear();
-    data.moving_instances = data.travelling_instances = 0;
+    data.swaying_instances = data.moving_instances = data.travelling_instances = 0;
     for (NodeData& node : data.nodes) {
-        const auto [first, count] = data.meshes[node.mesh];
+        const auto [first, count, windy] = data.meshes[node.mesh];
         node.first_instance = static_cast<uint32_t>(data.instances.size());
         for (uint32_t i = 0; i < count; ++i) data.instances.push_back({first + i, node.world});
         if (node.moving != kNoNode) data.moving_instances += count;
+        else if (node.sways > 0.0f) data.swaying_instances += count;
         if (node.travels) data.travelling_instances += count;
     }
 }

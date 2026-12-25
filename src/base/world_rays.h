@@ -32,4 +32,4 @@ std::span<const WorldHit> world_rays_answers(Gpu& gpu, WorldRays& rays, uint32_t
 
 // Asks. `scene.tlas` and its tables must be ready for compute shaders. No rays: nothing is recorded.
 void world_rays_trace(Gpu& gpu, WorldRays& rays, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const PathScene& scene,
-                      std::span<const WorldRay> asked, uint32_t mistake);
+                      std::span<const WorldRay> asked, uint32_t first_mover, uint32_t mistake);

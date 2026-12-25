@@ -15,6 +15,7 @@
 extern "C" void cs_lumps(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_wisps(CpuGroups* groups, void* entry_parameters, void* globals);
 extern "C" void cs_clouds(CpuGroups* groups, void* entry_parameters, void* globals);
+extern "C" void cs_shade(CpuGroups* groups, void* entry_parameters, void* globals);
 
 using glm::vec3;
 using glm::vec4;
@@ -257,6 +258,53 @@ void wind(bool forgotten = false)
 }
 
 // For films: when does a cloud pass before the sun? test_clouds sun <hour> <share> <wind m/s> <seconds>, for all winds.
+// The one tile of the sky's map in which this direction lies: how much shows through there.
+double through_towards(const CloudField& field, vec3 d)
+{
+    const glm::uvec2 tiles = kCloudMap / 8u;
+    const double pi = std::acos(-1.0);
+    const auto column = std::min(static_cast<uint32_t>((0.5 + std::atan2(static_cast<double>(d.x), -static_cast<double>(d.z)) / (2 * pi)) * kCloudMap.x), kCloudMap.x - 1) / 8;
+    const auto row = std::min(static_cast<uint32_t>(std::acos(static_cast<double>(d.y)) / (0.5 * pi) * kCloudMap.y), kCloudMap.y - 1) / 8;
+    const uint32_t piece = 4 * ((row + tiles.y * 64 - column * 29 % tiles.y) % tiles.y) + column / (tiles.x / 4), x = column % (tiles.x / 4);
+    std::vector<glm::uvec2> packed(size_t{kCloudMap.x} * kCloudMap.y);
+    const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(d, 0.05f), .size = {kCloudMap, piece, 1}};
+    const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+    Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+    CpuGroups groups = {{x, 0, 0}, {x + 1, 1, 1}};
+    cs_clouds(&groups, nullptr, &globals);
+    double through = 0;
+    for (uint32_t i = 0; i < 64; ++i) through += static_cast<double>(from_half(packed[(row * 8 + i / 8) * size_t{kCloudMap.x} + column * 8 + i % 8].y >> 16)) / 64;
+    return through;
+}
+
+void shadows_on_the_land(uint32_t mistake = 0)
+{
+    // Whoever stands in the shadow of a cloud sees it before the sun. So the map of the land has to say of the middle of the world what the
+    // picture of the sky says in the direction of the sun: two different walks through the same clouds.
+    std::printf("shadows of clouds on the land\n");
+    constexpr int kTimes = 240;
+    double differ = 0, shaded = 0, half = 0, sky = 0;
+    for (int i = 0; i < kTimes; ++i) {
+        CloudField field = cloud_field(clouds_checked({.amount = 0.5f}), 0, 180);
+        field.offset.x = 3.3f * static_cast<float>(i), field.offset.y = 5.7f * static_cast<float>(i);
+        const float up = glm::radians(25.0f + 40.0f * static_cast<float>(i % 7) / 6), around = 0.9f * static_cast<float>(i);
+        const vec3 to_sun = {std::cos(up) * std::sin(around), std::sin(up), -std::cos(up) * std::cos(around)};
+        float land[8 * 8];
+        CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(land), .to_light = vec4(to_sun, 0), .size = {8, 8, 0, 0}, .work = {mistake, 0, 0, 0}, .land = {-0.256f, -0.256f, 0.064f, 0}};
+        VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
+        Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
+        CpuGroups groups = {{0, 0, 0}, {1, 1, 1}};
+        cs_shade(&groups, nullptr, &globals);
+        const double here = static_cast<double>(land[4 * 8 + 4]);      // at 0, 0
+        const double there = through_towards(field, to_sun);
+        differ += std::abs(here - there) / kTimes;
+        sky += (1 - there) / kTimes;
+        shaded += (1 - here) / kTimes;
+        half += (here > 0.1 && here < 0.9 ? 1.0 : 0.0) / kTimes;
+    }
+    expect(differ < 0.12, text("%.0f %% of the land lies in shade, %.0f %% on an edge; of %.0f %% the sky says something else (%.0f %% shaded there)", 100 * shaded, 100 * half, 100 * differ, 100 * sky));
+}
+
 void before_the_sun(int argc, char** argv)
 {
     const auto number = [&](int i, double otherwise) { return argc > i ? std::atof(argv[i]) : otherwise; };
@@ -264,24 +312,11 @@ void before_the_sun(int argc, char** argv)
     const SunPlace place = sun_place(hour, 48, 80);
     const double e = place.elevation * std::acos(-1.0) / 180, a = (180 - place.compass) * std::acos(-1.0) / 180;
     const vec3 to_sun(std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e));
-    const glm::uvec2 tiles = kCloudMap / 8u;
-    const auto column = static_cast<uint32_t>((0.5 + std::atan2(to_sun.x, -to_sun.z) / (2 * std::acos(-1.0))) * kCloudMap.x) / 8;
-    const auto row = static_cast<uint32_t>(std::acos(to_sun.y) / (0.5 * std::acos(-1.0)) * kCloudMap.y) / 8;
-    const uint32_t piece = 4 * ((row + tiles.y * 64 - column * 29 % tiles.y) % tiles.y) + column / (tiles.x / 4);
     for (int from = 0; from < 360; from += 30) {
         std::printf("wind from %3d:", from);
         for (double t = 0; t <= seconds; t += 1) {
-            std::vector<glm::uvec2> packed(size_t{kCloudMap.x} * kCloudMap.y);
-            CloudField field = cloud_field(clouds_checked({.amount = static_cast<float>(amount), .wind = static_cast<float>(wind), .wind_from = static_cast<float>(from)}), t, 180);
-            const CloudFrame frame = {.field = field, .map = reinterpret_cast<VkDeviceAddress>(packed.data()), .to_light = vec4(to_sun, 0.05f), .size = {kCloudMap, piece, 1}};
-            const VkDeviceAddress push = reinterpret_cast<VkDeviceAddress>(&frame);
-            Globals globals = {&push, &noise().lumps, &noise().wisps, nullptr, nullptr};
-            const uint32_t x = column % (tiles.x / 4);
-            CpuGroups groups = {{x, 0, 0}, {x + 1, 1, 1}};
-            cs_clouds(&groups, nullptr, &globals);
-            float through = 0;
-            for (uint32_t i = 0; i < 64; ++i) through += from_half(packed[(row * 8 + i / 8) * size_t{kCloudMap.x} + column * 8 + i % 8].y >> 16) / 64;
-            std::printf(" %.1f", static_cast<double>(through));
+            const CloudField field = cloud_field(clouds_checked({.amount = static_cast<float>(amount), .wind = static_cast<float>(wind), .wind_from = static_cast<float>(from)}), t, 180);
+            std::printf(" %.1f", through_towards(field, to_sun));
         }
         std::printf("\n");
     }
@@ -396,7 +431,8 @@ int main(int argc, char** argv)
     light_and_cover();
     outline();
     wind();
-    const int missed = caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); });
+    shadows_on_the_land();
+    const int missed = caught("shadows lie straight below their clouds", 542, [] { shadows_on_the_land(542); }) + caught("a finished map is shown at once", kBreakCloudsJump, [] { turns(kBreakCloudsJump); }) + caught("the wind is forgotten", kBreakNoWind, [] { wind(true); });
     g_failures += missed;
     std::printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;

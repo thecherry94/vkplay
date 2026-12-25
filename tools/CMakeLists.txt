@@ -47,6 +47,28 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
     night_alley/common.cpp night_alley/materials.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
+# The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(make_land PRIVATE vkplay_base stb)
+
+add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
+target_link_libraries(check_land PRIVATE vkplay_base)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes minutes
+    set(land ${CMAKE_BINARY_DIR}/land)
+    file(MAKE_DIRECTORY ${TEST_OUT}/runs/land)
+    add_test(NAME land_is_made COMMAND make_land fresh ${land})
+    set_tests_properties(land_is_made PROPERTIES FIXTURES_SETUP land PROCESSORS 8 TIMEOUT 300)
+    add_test(NAME land_scene COMMAND check_land ${land}/land.gltf)
+    # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing.
+    foreach(damage gap twice floats blocked thin heavy inside_out loose)
+        add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
+        list(APPEND land_checks land_check_catches_${damage})
+    endforeach()
+    # Nobody compares it with a committed file, so it is made twice.
+    add_test(NAME land_is_made_the_same COMMAND ${CMAKE_COMMAND} -DMAKER=$<TARGET_FILE:make_land> -DLAND=${land} -DOUT=${CMAKE_BINARY_DIR}/land_again -P ${CMAKE_SOURCE_DIR}/tests/land_again.cmake)
+    set_tests_properties(land_scene ${land_checks} land_is_made_the_same PROPERTIES FIXTURES_REQUIRED land WORKING_DIRECTORY ${TEST_OUT}/runs/land PROCESSORS 4 TIMEOUT 300)
+endif()
+
 add_executable(check_town check_town.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
 target_link_libraries(check_town PRIVATE vkplay_base)
 set(town ${CMAKE_SOURCE_DIR}/assets/models/town)
@@ -102,6 +124,12 @@ add_executable(test_person tests/test_person.cpp person.cpp mesh_builder.cpp)
 target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
 set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
+
+# Rays on the processor, for the programs below: repeated things kept once or not.
+add_executable(test_ray_scene tests/test_ray_scene.cpp ray_scene.cpp mesh_builder.cpp)
+target_link_libraries(test_ray_scene PRIVATE vkplay_base)
+add_test(NAME ray_scene COMMAND test_ray_scene ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley.gltf)
+set_tests_properties(ray_scene PROPERTIES TIMEOUT 120)
 
 # A picture of any glTF file without a GPU, for building scenes.
 add_executable(check_walk check_walk.cpp felt_scene.cpp ray_scene.cpp)

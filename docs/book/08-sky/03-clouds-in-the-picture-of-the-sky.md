@@ -4,7 +4,7 @@
 
 A clear sky is a gradient. Correct, and soon forgotten. What people photograph are clouds: lit from below when the sun has just gone, mirrored in a puddle, or passing before the sun so that a courtyard goes dull and bright again.
 
-Clouds one can fly through cost one of the best known games 2 to 4 ms in every frame (*Nubis*, 2023). We walk through streets. For us a cloud is something far away that lights the scene, and we have a place for such things already.
+Clouds one can fly through cost one of the best known games 2 to 4 ms in every frame (Nubis, 2023). We walk through streets. For us a cloud is something far away that lights the scene, and we have a place for such things already.
 
 {{figure: figures/08-clouds.png}}
 
@@ -17,7 +17,7 @@ Clouds one can fly through cost one of the best known games 2 to 4 ms in every f
 **Slowly.** Clouds are looked through once for every direction of the upper half of the sky, a million of them, and that takes a card a while. But a cloud two kilometres away hardly changes within four seconds. So each frame does a two-hundred-and-fifty-sixth part of it.
 
 **Keep the light apart.** If the finished colour were stored, a red evening would reach the clouds four seconds late. So the map stores for each direction how much of the sun's light comes from there, how much of the light from above, how much of that from below, and how much of the sky
-behind shows through. The colours are multiplied in when the sky is painted. The idea is that of *Gran Turismo 7*.
+behind shows through. The colours are multiplied in when the sky is painted. The idea is that of Gran Turismo 7.
 
 ## The details
 
@@ -32,13 +32,15 @@ below only the wisps between them do. A rule adds what every cloud has in common
 
 **Where a cloud ends.** A wide, soft pattern says where there are clouds at all. It must not say where one of them ends. It only sets how large a lump has to be, and where the pattern fades out no lump is large enough. So it is always a lump that ends a cloud.
 
+**How ragged is it?** The outline of a cloud gets longer the closer one looks, and how fast it does is called its *fractal dimension*. For a pebble it is 1. For clouds in pictures taken from satellites it is 1.35 (Lovejoy, 1982), and for small clouds others found 1.27. Ours have 1.17.
+
 **Steps.** A ray takes wide steps through clear air. When it meets a cloud it goes back one step and begins again with fine ones. Otherwise the edge of a cloud is wherever a step happens to end, and neighbours disagree about it.
 
 **Light that has lost its way.** This is the heart of it. In a cloud light is scattered dozens of times and nothing is swallowed, which is why clouds are white. Programs help themselves with a sum: straight light, light for which the cloud is half as thick, a quarter as thick, and so on, with weights
 that look good.
 
 We let light wander through layers of cloud by chance and compared. The usual sum, with the best weights there are, is off by more than a factor of two. The reason is not the weights. The sum only knows how much cloud lies between a point and the sun. But light that wanders does not remember the sun. What counts is which side is closer: the lit one, or the
-one behind, where light gets out and is lost. Two more numbers for that, a straight line from one side to the other, and the error falls from 118 % to 44. {{code: src/base/shaders/clouds.slang#many-times}}
+one behind, where light gets out and is lost. So the light that wanders falls off evenly, in a straight line, from the lit side of the cloud to the other. That takes two more numbers, and the error falls from 118 % to 44. {{code: src/base/shaders/clouds.slang#many-times}}
 
 The line is drawn across the cloud and not along the light, since whoever wanders takes the short way out. Drawn along the light it fits just as well on average, 41 %, but it is less than half as steep, because it has to suit a low sun whose light crosses the layer at a slant. Then the dark side of a cloud is not dark.
 
@@ -51,9 +53,13 @@ One sees the difference in bad weather. Before, a closed cover was as blue as th
 **The sun behind a cloud.** The sun is no part of the picture; every surface sends its own ray to it. So the card looks at the clouds in 32 directions around the sun and tells the processor what is left, two frames later. One number for the whole scene. Since it looks at a disc a little wider than the sun, the light fades and does not
 switch.
 
+**Shadows that travel.** So the sun goes out everywhere at once. In a lane that is right; the next cloud's edge is a hundred metres away and nobody can see so far. On [open land](../07-large-worlds/04-open-land.md) it is wrong: there the shadow of a cloud lies on one hill while the next one is in the sun, and it wanders. So for such a scene
+(`cloud_shadows=1`) a second map is made, of the land from above, 256 × 256 places that lie 64 metres apart. From each of them a walk of 16 steps goes towards the sun, through the same clouds. What it finds is a share between 0 and 1, and with it each surface weighs its sunlight. That map follows the clock: it is made anew in every frame, so there is nothing to blend and nothing to move.
+{{code: src/base/shaders/clouds.slang#shade}} {{code: src/base/shaders/cloud_shade.slang#sunlight-on}}
+
 **Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
 
-**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
+**What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/07-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
 
 | | from 960×540 (`quality=3`) | from 1280×720 (`quality=1`) |
 |---|---|---|
@@ -84,6 +90,8 @@ Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_win
 - A map that is read further to windward has to look like a new one. After 200 metres of wind it is 2.8 % off; without the wind (408) 7.8 %.
 - `clouds=0.5` covers 47 % of the sky on average, 0.8 covers 85 %. A closed cover lets 9 % of the sunlight through, as a dull day does.
 - `day_gpu_clouds_*`: clouds that have drifted for five seconds against a run that begins at that moment, in the simple renderer and in the reference.
+- Whoever stands in the shadow of a cloud sees it before the sun. So the map of the land must say of a place what the sky's picture says in the direction of the sun, although one walks up from the ground and the other out from the eye. For 240 skies: 51 % shade against 48 %, and they contradict each other in 7 of 100, at edges. If shadows lie straight below their clouds
+  (mistake 542) it is 34.
 - For eyes: `test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 1920` draws a part of the sky as the map holds it, on the processor and without a renderer, a denoiser or an upscaler behind it.
 - The outline has a fractal dimension between 1.1 and 1.4. The first clouds, with 1.03, fail.
 - A held clock ends all work, so that a reference can add up its samples.
@@ -103,7 +111,7 @@ Each was repaired by itself and looked at by itself, beside photographs.
 
     test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 960
 
-One can put a number on it. The outline of a cloud gets longer the closer one looks, and how fast is called its fractal dimension. In pictures taken from satellites it is 1.35 (Lovejoy, 1982), for small clouds others found 1.27, and for a pebble it is 1. Our first clouds had 1.03, now they have 1.17. So real ones are still more ragged than ours.
+The fractal dimension of the outline puts a number on it. Our first clouds had 1.03, hardly more than a pebble. Now they have 1.17, and real ones, with 1.27 to 1.35, are still more ragged.
 
 **Bad weather in blue.** The first closed cover was blue. The formula for wandering light had been taken over with weights that looked right by day, on single clouds. Thick clouds showed what it could not do. Only the comparison with light by chance said that no weights would have
 helped.
@@ -121,6 +129,9 @@ Three things helped, and one that seemed obvious did not:
 - Half as many threads per frame changed nothing one could measure.
 
 And during these measurements the clouds were drawn twice in every frame, by an old call that had been left behind the paths. The sum of all passes was 0.5 ms shorter than the frame, and both suspects, a barrier and a pass, were innocent. Only a list of when each pass begins and ends showed the same name twice. Since then the work of a frame can be done only once.
+
+**Too much shade.** The map of shadows first used the function that looks for light *inside* a cloud. It takes steps that double, and for the long ones the mean of the neighbourhood, which is right for light that wanders. A shadow does not wander: 65 % of the land was dark. More steps did not help, 68 %. What helped was to ask for the heads as well, those round shapes at the
+outline of a cloud that make it smaller than the lump it is cut from.
 
 **A half that was not half.** `clouds=0.7` closed 96 % of the sky, and 0.15 did nothing at all. The number went straight into a threshold for noise, and noise has its values crowded in the middle. Now the curve is measured once and turned round.
 

@@ -79,7 +79,7 @@ function(realtime_converges name)
         set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
-            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps)$")
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps|leaves|leaves_night|leaves_behind)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
@@ -98,6 +98,13 @@ function(realtime_converges name)
             # centre only, in the reference everywhere, and more samples do not help. On an
             # RTX 3080 a column of centres lies on the lamp: 1.32 to 1.40 % can be found.
             set(must_find 0.015)
+        endif()
+        if(name STREQUAL "leaves_night")
+            # Its lamp is small, and the leaf before it takes most of the light. On the card the allowance for 8-bit colours comes on top.
+            set(must_find 0.012)
+            if(test MATCHES "gpu")
+                set(must_find 0.025)
+            endif()
         endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.015)        # they are noisier still
@@ -120,6 +127,11 @@ endforeach()
 realtime_converges(corner 60)
 realtime_converges(floor 62)
 realtime_converges(sheet 63)
+# Leaves let no light through, or without their tint; what is bare has a skin; the sun does not count behind a leaf.
+foreach(mistake 536 537 538)
+    realtime_converges(leaves ${mistake})
+endforeach()
+realtime_converges(leaves_behind 539)     # nobody sees it from the other side
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
 realtime_converges(lamps by_chance)
@@ -133,7 +145,7 @@ endforeach()
 # others; 141: what a region of the scene prefers is not taken into account;
 # 142: paths that live on do not carry the light of those that chance has ended;
 # 280: a lamp taken unweighed is not divided by its chance.
-foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2)
+foreach(name corner corner2 metals panel lamps squares2 lamps_day lamps_day2 leaves)
     realtime_converges(${name} few_rays)
 endforeach()
 realtime_converges(lamps_day2 few_rays 140)

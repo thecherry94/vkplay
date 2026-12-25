@@ -1,6 +1,7 @@
 #include "base/compact_triangles.h"
 
 #include "base/log.h"
+#include "base/model.h"
 #include "base/share_work.h"
 
 #include <algorithm>
@@ -74,7 +75,7 @@ struct Sharing {
     std::vector<uint32_t> placed;           // how often each primitive stands somewhere
 
     Sharing(const ModelData& data, ShareTriangles wanted)
-        : still(data.instances.size() - std::min<size_t>(data.moving_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
+        : still(data.instances.size() - std::min<size_t>(size_t{data.moving_instances} + data.swaying_instances, data.instances.size())), share(wanted), placed(data.primitives.size())
     {
         uint64_t in_all = 0;                // if each had its own
         for (const Instance& instance : data.instances) in_all += data.primitives[instance.primitive].index_count / 3;
@@ -117,12 +118,13 @@ bool compact_triangles(const ModelData& data, CompactTriangles& out, ShareTriang
         return false;
     }
     out.triangles.resize(static_cast<size_t>(count));
+    const std::vector<uint32_t> flags = motion_flags(data);
     // Each object knows where its own begin, so the cores can share the work.
     share_work(static_cast<uint32_t>(data.instances.size()), work_threads(), [&](uint32_t n) {
         if (!writes[n]) return;
         const Instance& instance = data.instances[n];
         const Primitive& p = data.primitives[instance.primitive];
-        const uint32_t kind = n >= data.instances.size() - data.skinned.size() ? 2u : in_the_world(n) ? 0u : 1u;
+        const uint32_t kind = (flags[n] & kInstanceBends) != 0 ? 2u : in_the_world(n) ? 0u : 1u;
         const glm::mat4 world = kind != 0 ? glm::mat4(1.0f) : instance.world;
         const glm::mat3 linear(world);
         const bool mirrored = glm::determinant(linear) < 0.0f;

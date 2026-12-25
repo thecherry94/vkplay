@@ -9,15 +9,16 @@
 struct Skinning {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
-    GpuBuffer ways;                        // how far each bent vertex has come since the last frame: 3 floats
-    GpuBuffer first_way;                   // for rays: where in it each part of Model::skins begins, uint32_t
+    GpuBuffer ways;                        // how far each bent vertex has come since the last frame: 3 floats. Behind those of skins, those that wind bends (sway.h)
+    GpuBuffer first_way;                   // for rays: where in it those of each instance begin that sways or moves, uint32_t; kNoWay if it keeps its shape
     GpuBuffer joints[kFramesInFlight];     // JointMatrix, written by the CPU: those of this frame, then those of the last
+    std::vector<uint32_t> starts;          // the same as first_way
     uint32_t bent = 0;                     // MovingScene::bent when the vertices were last written
     bool written = false;                  // they were written at all
     bool resting = false;                  // and in the last frame nothing had come from anywhere
 };
 
-// Does nothing if nothing bends.
+// Does nothing if nothing bends, neither by joints nor in the wind.
 bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Skinning& out);
 void skinning_destroy(Gpu& gpu, Skinning& skinning);
 
@@ -28,5 +29,8 @@ void skinning_destroy(Gpu& gpu, Skinning& skinning);
 bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model, bool fresh,
                      uint32_t mistake, bool& changed);
 
-// Where the ways of a bent instance begin: part `number` of Model::skins.
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, const Model& model, uint32_t number);
+// Where the ways of a bent instance begin: `number` counts those that sway and then those that move. 0: it keeps its shape,
+// or is as it was in the last frame, because it was not its turn (Sway::turns).
+VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number, uint32_t turns);
+// Where the ways of vertices begin that wind bends.
+VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model);

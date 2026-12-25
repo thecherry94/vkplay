@@ -7,10 +7,12 @@
 //
 // Set 0 is the texture table, set 1 the G-buffer and what is declared here.
 import clear;
+import cloud_shade;
 import environment;
 import gbuffer;
 import glass;
 import guides_core;     // mirror_direction
+import leaves;
 import material_split;
 import mirrors;
 import pane_sheets;
@@ -72,6 +74,7 @@ static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on
 static const uint kWetInShader = 8192;      // likewise: rain has made something wet
 static const uint kPanesInShader = 16384;   // likewise: there is thin glass
 static const uint kClearInShader = 131072;  // likewise: there are clear bodies, whose pixels are the business of clear_paths.slang
+static const uint kLeavesInShader = 524288; // likewise: there are leaves that light goes through, or things without a skin
 static const uint kMovingShadows = 32768;   // realtime_paths.h: shadows of moving things are kept apart
 [[vk::constant_id(0)]] const uint pipeline_features = 0;
 
@@ -109,6 +112,19 @@ float3 reaching(Frame f, float3 origin, float3 ray, float end, inout uint gave_u
 {
     float blocked_at;
     return reaching(f, origin, ray, end, gave_up, blocked_at);
+}
+
+// A leaf that a path has reached is one of its two sides from here on, by chance. Returns what the light then counts for.
+float one_side(Frame f, inout PathSurface p, inout float3 v, inout Random random)
+{
+    if (!has(f, kLeavesInShader)) {
+        p.surface.finish = kSkin;       // the compiler sees that, and leaves out what asks for it
+        return 1;
+    }
+    const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, f->paths.options.z);
+    if (!(leaf.share > 0)) return 1;
+    leaf_side(p.surface, p.geometric_normal, v, leaf, random_next(random) < 0.5);
+    return 2;
 }
 
 // book-begin: light-rays
@@ -216,8 +232,8 @@ void light_at(Frame f, PathSurface p, float3 v, float3 origin, inout Lights ligh
     float3 to_sun = f->paths.to_sun.xyz;
     if (f->paths.to_sun.w > 0) to_sun = towards_sun(to_sun, f->paths.to_sun.w, float2(random_next(random), random_next(random)));
     const float height = dot(p.surface.n, to_sun);
-    if (any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
-        promise(f, lights, origin, to_sun, 1e9, brdf(p.surface, v, to_sun) * f->paths.sun_light.rgb * height, 0, random, gave_up);
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+        promise(f, lights, origin, to_sun, 1e9, brdf(p.surface, v, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height, 0, random, gave_up);
     }
     if (f->options.z > 0 && f->paths.sun_light.w > 0) {
         const EnvironmentSample e = environment_sample(f->paths.environment, float2(random_next(random), random_next(random)));
@@ -337,7 +353,8 @@ float3 arriving_light(Frame f, float3 origin, float3 direction, float found, int
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(lamps, hit, p, origin, found, f->paths.options.z);
         light += through * p.emission * lamp_through;
         if (i == bounces) break;    // beyond the last surface only the sky counts, and what glows
-        const float3 v = -direction;
+        float3 v = -direction;
+        through *= one_side(f, p, v, random);
         origin = p.position + p.geometric_normal * leaving_offset(p.position, origin);
         lamps = lamps_for(f, false);
         Lights lights = no_light_yet(has(f, kOneLaterRay));
@@ -445,16 +462,21 @@ void trace_pixel(uint3 id)
     Random random = random_start(pixel, frame + f->paths.options.y * 0x9E3779B9u);
     float u[7];
     for (uint i = 0; i < 7; ++i) u[i] = random_next(random);
-    const float3 v = normalize(f->paths.view.camera.xyz - g.position);
-    const float3 origin = g.position + g.geometric_normal * leaving_offset(g.position, f->paths.view.camera.xyz);
+    const float3 eye = normalize(f->paths.view.camera.xyz - g.position);
+    const float offset = leaving_offset(g.position, f->paths.view.camera.xyz);
     uint gave_up = 0;
+    Leaf leaf = { 0, float3(1) };
+    if (has(f, kLeavesInShader)) leaf = leaf_at(hdr_image[pixel].a, f->paths.scene.materials, g.surface, f->paths.options.z);
 
     // The sun: only whether it is seen. Its light needs no random numbers
     // and is added where the picture is put together.
     float3 to_sun = f->paths.to_sun.xyz;
     if (f->paths.to_sun.w > 0) to_sun = towards_sun(to_sun, f->paths.to_sun.w, float2(u[0], u[1]));
     float sun = 0;
-    if (any(f->paths.sun_light.rgb > 0) && dot(g.geometric_normal, to_sun) > 0) {
+    // On which side of a leaf it stands does not matter to the ray, only where that begins.
+    const float sun_side = leaf.share > 0 && f->paths.options.z != kLeafSunBefore && dot(g.geometric_normal, to_sun) < 0 ? -1 : 1;
+    if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && sun_side * dot(g.geometric_normal, to_sun) > 0) {
+        const float3 origin = g.position + g.geometric_normal * (sun_side * offset);
         float blocked_at;
         if (has(f, kPanesInShader)) {
             // There is one number per pixel for how much, and the filter smooths
@@ -474,6 +496,11 @@ void trace_pixel(uint3 id)
 
     // Everything else. A direction chosen for one part of the material tells
     // something about the other part too, so each path counts for both.
+    float3 v = eye;
+    const bool behind = leaf.share > 0 && random_next(random) < 0.5;       // which side of a leaf it is about
+    const float counts = leaf.share > 0 ? 2 : 1;
+    if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, v, leaf, behind);
+    const float3 origin = g.position + g.geometric_normal * offset;
     Surface s = g.surface;
     float3 diffuse = 0, specular = 0;
     float distance_to_hit = 0;
@@ -495,9 +522,12 @@ void trace_pixel(uint3 id)
     }
     // and for the lamps the surface is read once more. That is cheaper than to keep it.
     g = load_surface(pixel, f->paths.view);
+    if (has(f, kLeavesInShader)) leaf = leaf_at(hdr_image[pixel].a, f->paths.scene.materials, g.surface, f->paths.options.z);
+    const MaterialShares shares = material_shares(g.surface, eye);         // of the leaf as a whole
+    v = eye;
+    if (leaf.share > 0) leaf_side(g.surface, g.geometric_normal, v, leaf, behind);
     s = g.surface;
     // book-end: read-again
-    const MaterialShares shares = material_shares(s, v);
     Lights lights = no_light_yet(has(f, kOneVisibleRay));
     // The shadows on something that moves come along with it, and stay as they are.
     lights.apart = has(f, kMovingShadows) && moved_image.Load(int3(int2(pixel), 0)).a == 0;
@@ -515,10 +545,12 @@ void trace_pixel(uint3 id)
     settle(f, lights, origin, gave_up);
     diffuse += lights.diffuse;
     specular += lights.specular;
+    diffuse *= counts;
+    specular *= counts;
     if (has(f, kMovingShadows)) {
         // The filters get the light as if nothing moved, and moving_shadows.slang the difference.
         const bool shows_others = is_mirror(s) && !behind_glass;        // a mirror, and what it shows is somebody else's light
-        const float3 lost_diffuse = lights.lost_diffuse, lost_specular = shows_others ? float3(0) : lights.lost_specular;
+        const float3 lost_diffuse = counts * lights.lost_diffuse, lost_specular = shows_others ? float3(0) : counts * lights.lost_specular;
         diffuse += lost_diffuse;
         specular += lost_specular;
         const bool seen = any(lights.lost_diffuse + lights.lost_specular > 0);
@@ -607,11 +639,13 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         p = surface_at(scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
     }
     if (has(f, kWetInShader)) rain_on_later(p, f->paths.rain, direction, true);
-    const float3 back = -direction;
+    float3 back = -direction;
     const float away = distance(p.position, origin);
     mirror_place[pixel] = float4(p.position - f->paths.view.camera.xyz, away);
     mirror_normals[pixel] = float4(oct_encode(p.surface.n), oct_encode(p.geometric_normal));
-    mirror_color[pixel] = float4(returned(p.surface, back), 0);
+    const float3 whole = returned(p.surface, back);
+    mirror_color[pixel] = float4(whole, 0);
+    const float counts = one_side(f, p, back, random);
     // Only where there is something. Nobody asks elsewhere, and most pixels are no mirrors.
     if (has(f, kMirrorsMove)) mirror_came[pixel] = float4(way_of(hit, scene, f->ways), 0);
     const float3 leaving = p.position + p.geometric_normal * leaving_offset(p.position, origin);
@@ -621,9 +655,9 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
     const float height = dot(p.surface.n, to_sun);
     float3 direct = p.emission;
     const bool lit = f->paths.options.x > 1;    // else this surface is one too many
-    if (lit && any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+    if (lit && sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
         const float3 arrives = reaching(f, leaving, to_sun, 1e9, gave_up);
-        if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * f->paths.sun_light.rgb * height * arrives;
+        if (any(arrives > 0)) direct += brdf(p.surface, back, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height * arrives * counts;
     }
     direct = direct * tints + mirror.glint;
     if (!mirror.before_sky) mirror_direct[pixel] = float4(usable(f, direct), 0);
@@ -647,9 +681,9 @@ void show_in_mirror(Frame f, uint2 pixel, Mirror mirror, inout Random random, in
         }
     }
     if (lit) add_lamp(f, p.surface, p.position, p.geometric_normal, back, leaving, false, lights, random, gave_up);
-    const float3 color = returned(p.surface, back);
+    const float3 color = has(f, kLeavesInShader) ? whole : returned(p.surface, back);
     settle(f, lights, leaving, gave_up);
-    light = (light + (lights.diffuse + lights.specular)) * tints;
+    light = (light + (lights.diffuse + lights.specular)) * tints * counts;
     if (mirror.before_sky) {
         mirror_direct[pixel] = float4(usable(f, direct + light), 0);
         light = 0;
@@ -765,8 +799,8 @@ void trace_pane(uint3 id)
         const float3 to_sun = f->paths.to_sun.xyz;
         const float height = dot(p.surface.n, to_sun);
         float3 glint = 0;
-        if (any(f->paths.sun_light.rgb > 0) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
-            glint = brdf(white, v, to_sun) * f->paths.sun_light.rgb * height;
+        if (sun_shines(f->paths.shade, f->paths.sun_light.rgb) && height > 0 && dot(p.geometric_normal, to_sun) > 0) {
+            glint = brdf(white, v, to_sun) * sunlight_on(f->paths.shade, f->paths.sun_light.rgb, p.position) * height;
             if (any(glint > 1e-3)) glint *= reaching(f, origin, to_sun, 1e9, gave_up);
             else glint = 0;
         }

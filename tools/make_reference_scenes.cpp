@@ -19,6 +19,7 @@
 //            an answer, close between a large lamp and rough metal
 // Small mixtures, for comparing two path tracers:
 //   corner   a white box between a red and a green wall: light that bounced
+//   leaves   a leaf, soil without a skin, leaves of white and red; and far away a wall and a floor behind leaves
 //   sheet    a sheet with holes, seen from below; a wall with a normal map;
 //            a sphere with smoothed normals
 //   metals   blocks from smooth to rough (metals up to roughness 0.3)
@@ -97,12 +98,15 @@ struct Look {
     bool masked = false;
     float pane = 0.0f;                      // thin glass: its index of refraction
     float clear = 0.0f;                     // a closed body that bends light: likewise; base is what a centimetre leaves
+    float leaf = 0.0f;                      // this share of the light inside comes out on the far side,
+    vec3 leaf_tint = vec3(1.0f);            //   in the base colour times this
+    bool bare = false;                      // without a skin that mirrors
 };
 
 struct File {
     std::vector<uint8_t> bin;
     std::string views, accessors, meshes, nodes, materials, images, textures;
-    bool has_panes = false, has_clear = false;
+    bool has_panes = false, has_clear = false, has_leaves = false;
     int view_count = 0, accessor_count = 0, mesh_count = 0, material_count = 0, texture_count = 0;
 
     static void next(std::string& list, const std::string& item) { list += (list.empty() ? "\n    " : ",\n    ") + item; }
@@ -153,6 +157,14 @@ struct File {
                                "\"KHR_materials_volume\": {{\"thicknessFactor\": 1, \"attenuationDistance\": 0.01, \"attenuationColor\": [{}, {}, {}]}}}}",
                                look.clear, look.base.r, look.base.g, look.base.b);
         }
+        if (look.leaf > 0.0f || look.bare) {
+            has_leaves = true;
+            const vec3 through = look.base * look.leaf_tint;
+            const std::string picture = look.base_texture >= 0 ? std::format(", \"diffuseTransmissionColorTexture\": {{\"index\": {}}}", look.base_texture) : "";
+            text += std::format(", \"extensions\": {{\"KHR_materials_specular\": {{\"specularFactor\": {}}}, \"KHR_materials_diffuse_transmission\": "
+                                "{{\"diffuseTransmissionFactor\": {}, \"diffuseTransmissionColorFactor\": [{}, {}, {}]{}}}}}",
+                                look.bare ? 0 : 1, look.leaf, through.r, through.g, through.b, picture);
+        }
         next(materials, text + "}");
         return material_count++;
     }
@@ -202,7 +214,8 @@ struct File {
         for (int i = 0; i < mesh_count; ++i) scene_nodes += (i ? ", " : "") + std::to_string(i);
         std::string json = "{\n  \"asset\": {\"version\": \"2.0\", \"generator\": \"vkplay tools/make_reference_scenes\"},\n"
                            "  \"extensionsUsed\": [\"KHR_materials_emissive_strength\"" +
-                           std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") + "],\n"
+                           std::string(has_panes ? ", \"KHR_materials_transmission\", \"KHR_materials_ior\"" : "") + (has_clear ? ", \"KHR_materials_volume\"" : "") +
+                           (has_leaves ? ", \"KHR_materials_specular\", \"KHR_materials_diffuse_transmission\"" : "") + "],\n"
                            "  \"scene\": 0,\n  \"scenes\": [{\"nodes\": [" + scene_nodes + "]}],\n";
         const auto list = [&json](const char* name, const std::string& items) {
             if (!items.empty()) json += std::format("  \"{}\": [{}\n  ],\n", name, items);
@@ -617,6 +630,27 @@ File make_glass()
     return f;
 }
 
+// Leaves for the exact answers, far from each other; and at x = 400 a mixture: a floor without a skin, a wall, three leaves that shade it and each other, one
+// of them with a picture, and a lamp behind the last.
+File make_leaves()
+{
+    File f;
+    const vec3 tint = {1.4f, 1.2f, 0.5f};
+    const auto lying = [](float x, float size) { return sheet({x - size, 0, size}, {2 * size, 0, 0}, {0, 0, -2 * size}); };
+    f.add(lying(0, 1), {.base = {0.25f, 0.5f, 0.1f}, .roughness = 0.5f, .leaf = 0.4f, .leaf_tint = tint}, "leaf");
+    f.add(lying(100, 1), {.base = {0.3f, 0.25f, 0.2f}, .roughness = 0.4f, .bare = true}, "soil");
+    f.add(lying(200, 1), {.leaf = 0.5f, .bare = true}, "white leaf");
+    f.add(lying(300, 1), {.base = {0.8f, 0.2f, 0.1f}, .leaf = 0.4f, .leaf_tint = tint, .bare = true}, "red leaf");
+    const int veins = f.texture(8, true, [](int x, int y) { return x == 3 || (x + y) % 4 == 0 ? glm::u8vec4(190, 210, 110, 255) : glm::u8vec4(90, 150, 50, 255); });
+    f.add(lying(400, 1.5f), {.base = {0.45f, 0.4f, 0.3f}, .roughness = 0.4f, .bare = true}, "floor");
+    f.add(sheet({398.5f, 0, -1.5f}, {3, 0, 0}, {0, 2, 0}), {.base = vec3(0.6f), .roughness = 0.8f}, "wall");
+    f.add(sheet({399.2f, 0.9f, 0.3f}, {0.9f, 0.1f, 0.1f}, {0, 0.25f, -0.9f}), {.roughness = 0.35f, .base_texture = veins, .leaf = 0.45f, .leaf_tint = tint}, "leaf above");
+    f.add(sheet({399.3f, 0.1f, -0.2f}, {0.7f, 0, 0.25f}, {0, 0.7f, 0.1f}), {.base = {0.3f, 0.55f, 0.12f}, .roughness = 0.5f, .leaf = 0.5f, .leaf_tint = tint}, "leaf upright");
+    f.add(sheet({400.45f, 0.1f, 0.0f}, {0.6f, 0, -0.2f}, {0, 0.8f, 0}), {.base = {0.7f, 0.3f, 0.2f}, .leaf = 0.3f, .bare = true}, "petal");
+    f.add(sheet({400.6f, 0.4f, -0.5f}, {0.3f, 0, 0}, {0, 0.3f, 0}), {.base = vec3(0.5f), .emission = {7, 6, 4}}, "lamp");
+    return f;
+}
+
 // Must match add_clear_probes in src/base/reference/exact.cpp.
 File make_clear()
 {
@@ -766,7 +800,7 @@ int main(int argc, char** argv)
                     make_lamps().write(dir / "lamps.gltf") && make_water().write(dir / "water.gltf") &&
                     make_puddles().write(dir / "puddles.gltf") && make_bumps().write(dir / "bumps.gltf") &&
                     make_panes().write(dir / "panes.gltf") && make_glass().write(dir / "glass.gltf") &&
-                    make_clear().write(dir / "clear.gltf") && make_bottles().write(dir / "bottles.gltf") &&
+                    make_clear().write(dir / "clear.gltf") && make_leaves().write(dir / "leaves.gltf") && make_bottles().write(dir / "bottles.gltf") &&
                     make_pool().write(dir / "pool.gltf");       // its place is assets/models/pool, beside its water.txt
     const auto environment = [&](const char* name, float light) {
         const std::vector<float> pixels(16 * 8 * 3, light);

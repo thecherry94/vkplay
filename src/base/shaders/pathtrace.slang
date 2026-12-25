@@ -5,11 +5,14 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 what is
 // declared here.
+import air_near;
 import clear;
+import cloud_shade;
 import compact;
 import environment;
 import glass;
 import gbuffer;         // ViewRays only: the G-buffer itself is not bound
+__exported import leaves;
 __exported import path_surface;
 import pbr;
 import pbr_sample;
@@ -45,6 +48,8 @@ struct PathFrame {
     uint2 behind_glass;         // x: 1 = behind clear bodies the sun is found by chance, as everything else is; without it the sun shines through them, not bent.
                                 //    2 = there is a pool;
                                 // y: changes when the water has moved
+    AirNear air;                // between things, by day
+    CloudShade shade;           // where clouds take the sun away
 };
 // Must match PathPush in pathtracer.cpp.
 struct Push {
@@ -114,7 +119,7 @@ float3 sun_under_water(PathFrame f, PathSurface p, float3 v, float3 origin, floa
     if (ray_blocked_checked(world, f.scene, origin, s.enters - origin, 0, 1, too_many)) return 0;
     const float3 share = light_through(world, f.scene, s.enters, l, 0, 1e9, mistake, gave_up, false, kSolidThings | kPanes);
     if (!any(share > 0)) return 0;
-    return brdf(p.surface, v, s.direction) * f.sun_light.rgb * s.share * share * (cosine * pattern);
+    return brdf(p.surface, v, s.direction) * sunlight_on(f.shade, f.sun_light.rgb, p.position) * s.share * share * (cosine * pattern);
 }
 
 // Light that reaches a surface straight from the sun and the surroundings,
@@ -134,10 +139,10 @@ float3 direct_light(PathFrame f, PathSurface p, float3 v, float3 origin, inout R
     if (f.to_sun.w > 0) l = towards_sun(l, f.to_sun.w, at);
     float cosine = dot(s.n, l);
     if (in_water && !sun_by_chance_only(f)) {
-        if (f.options.w == 0 && l.y > 0 && any(f.sun_light.rgb > 0)) light += sun_under_water(f, p, v, origin, l, gave_up);
-    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && any(f.sun_light.rgb > 0)) {
+        if (f.options.w == 0 && l.y > 0 && sun_shines(f.shade, f.sun_light.rgb)) light += sun_under_water(f, p, v, origin, l, gave_up);
+    } else if (f.options.w == 0 && cosine > 0 && dot(p.geometric_normal, l) > 0 && sun_shines(f.shade, f.sun_light.rgb)) {
         const float3 share = arriving(f, origin, l, gave_up, !sun_by_chance_only(f));
-        if (any(share > 0)) light += brdf(s, v, l) * f.sun_light.rgb * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
+        if (any(share > 0)) light += brdf(s, v, l) * sunlight_on(f.shade, f.sun_light.rgb, p.position) * (mistake == kNoCosine ? 1 : cosine) * (mistake == kSunTwice ? 2 : 1) * share;
     }
     // book-end: sun
 
@@ -295,6 +300,11 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
         gave_up += way.lost ? 1 : 0;
         through *= way.through;
         if (hit.found && any(medium < 1)) through *= absorbed(medium, hit.t, mistake);
+        else if (hit.found && f.air.lost.w > 0) {
+            const float metres = hit.t * (camera ? length(ray) : 1);
+            light += through * air_adds(f.air, direction, metres, f.to_sun.xyz, mistake);
+            through *= air_leaves(f.air, metres);
+        }
         if (!hit.found && !way.lost) {
             float weight = 1;    // from the camera there was no other way to find it
             if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f.environment, direction));
@@ -330,12 +340,18 @@ float3 trace_path(PathFrame f, uint2 pixel, inout Random random, inout uint gave
             p.emission = 0;
         }
         if (foamy) p.surface = foam_surface();
+        if (f.options.w != 0 || way.mirrored || foamy) p.leaf.share = 0, p.surface.finish = kSkin;
         light += through * p.emission * lamp_weight(f.lights, hit, p, origin, found_by_bounce, mistake);
         // The last surface scattered this ray to where only light counts that
         // starts there: the surroundings, or something that glows.
         if (i == bounces) break;
 
-        const float3 v = -direction;
+        float3 v = -direction;
+        const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, mistake);
+        if (leaf.share > 0) {           // one side by chance, for both
+            leaf_side(p.surface, p.geometric_normal, v, leaf, random_next(random) < 0.5);
+            through *= 2;
+        }
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
         const bool in_water = has_pool(f) && any(medium < 1) && in_pool(f.water, p.position.xz) && p.position.y < f.water.level.x;

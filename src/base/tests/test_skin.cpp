@@ -645,6 +645,31 @@ static void test_structures()
     ages.assign(8, 5);
     CHECK(accel_choose_builds(ages, triangles, 1, 1u << 30) == std::vector<uint8_t>(8, 1));
     CHECK(!accel_bend_problem(ages, std::vector<uint8_t>(7), 8).empty());
+
+    // Three with joints, and behind them three that the wind bends in turns, one of them a tree with more than a million triangles. The second one with joints is a
+    // statue for a while. Nothing in the wind is ever built again, and nothing keeps those with joints from it.
+    const std::vector<uint32_t> sizes = {9000, 9000, 9000, 40000, 1292567, 40000};
+    const std::vector<uint8_t> turns = {0, 0, 0, 1, 2, 1};
+    std::vector<uint32_t> since(6, kNeverBuilt), built(6), done(6);
+    const BendWork first = accel_bend_work(since, sizes, turns, std::vector<Bending>(3, Bending::Stays), 0, 30);
+    CHECK(first.builds == std::vector<uint8_t>(6, 1) && first.rests == std::vector<uint8_t>(6, 0));     // also whoever stays, and whose turn it is not
+    since.assign(6, 0);
+    uint32_t oldest = 0;
+    for (uint32_t frame = 0; frame < 1000; ++frame) {
+        const std::vector<Bending> bending = {Bending::Follows, frame < 500 ? Bending::Stays : Bending::Follows, Bending::Follows};
+        const BendWork work = accel_bend_work(since, sizes, turns, bending, 1 + frame % 2, 30);
+        for (size_t i = 0; i < 6; ++i) {
+            CHECK(!(work.rests[i] && work.builds[i]) && (i != 1 || work.rests[i] == (frame < 500)));
+            built[i] += work.builds[i];
+            done[i] += !work.rests[i];
+            if (!work.rests[i]) since[i] = work.builds[i] ? 0 : since[i] + 1;
+            if (i < 3) oldest = std::max(oldest, since[i]);
+        }
+    }
+    std::printf("with wind: built %u %u %u and %u %u %u times in 1000 frames, touched %u %u %u and %u %u %u times; with joints none is older than %u frames\n", built[0], built[1], built[2], built[3],
+                built[4], built[5], done[0], done[1], done[2], done[3], done[4], done[5], oldest);
+    CHECK(built[3] + built[4] + built[5] == 0 && built[0] > 25 && built[1] > 12 && built[2] > 25 && oldest <= 30 + 3);
+    CHECK(done[0] == 1000 && done[1] == 500 && done[3] == 500 && done[4] == 500 && done[5] == 500);
 }
 
 // The same shader on a GPU: nothing else runs, and what it has written is read

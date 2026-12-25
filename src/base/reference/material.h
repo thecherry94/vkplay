@@ -1,5 +1,5 @@
 // The material of shaders/pbr.slang, written a second time from the formulas
-// (docs/book/02-real-scenes/03-physically-based-materials.md) in double
+// (book, "Physically based materials") in double
 // precision. Shares no code with the shader, on purpose: the two are
 // compared.
 //
@@ -33,6 +33,9 @@ struct Surface {
     dvec3 base = dvec3(1.0);
     double metallic = 0.0, roughness = 1.0;
     dvec3 n = {0, 1, 0};
+    double leaf = 0.0;              // of the light that gets into it, this share comes out on the far side,
+    dvec3 leaf_tint = dvec3(1.0);   //   in the base colour times this
+    bool bare = false;              // it has no skin: nothing on it mirrors
 };
 
 // What of the material is used. The defaults are the real thing.
@@ -41,11 +44,13 @@ struct MaterialRules {
     bool lambert = false;               // base / pi and nothing else: for scenes with a textbook answer
     bool roughness_not_squared = false; // deliberate mistakes, see tracer.h
     bool pdf_without_masking = false;
+    bool leaf_opaque = false;           // no light goes through leaves
+    bool leaf_untinted = false;         // and what does is as green as what comes back
 };
 
 double alpha_of(double roughness, const MaterialRules& rules);
 
-// Outgoing per incoming light, without the cosine.
+// Outgoing per incoming light, without the cosine. Of a leaf also if l is on the far side.
 dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules);
 
 // Choosing a direction to follow. Two ways, each used half the time (metals

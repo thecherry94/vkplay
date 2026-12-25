@@ -253,6 +253,7 @@ uint32_t realtime_features(const RealtimeSettings& s, const PathScene& scene, bo
     if (scene.rain.wet > 0.0f) features |= kWetInShader;
     if (s.panes) features |= kPanesInShader;
     if (scene.clear) features |= kClearInShader;
+    if (scene.leaves) features |= kLeavesInShader;
     if (s.moving_shadows && scene.moves && travels) features |= kMovingShadows;
     return features;
 }
@@ -299,6 +300,8 @@ void realtime_paths_draw(Gpu& gpu, RealtimePaths& paths, VkCommandBuffer cmd, ui
                 .rain = scene.rain,
                 .water = scene.water,
                 .behind_glass = scene.water ? 2u : 0u,
+                .air = scene.air,
+                .shade = scene.shade,
             },
         .options = {frame, s.sky_ray ? 1u : 0u, s.later_sky_rays ? 1u : 0u, s.later_candidates},
         .ways = scene.ways,

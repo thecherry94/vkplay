@@ -20,6 +20,6 @@ struct WorldHit {
     uint32_t instance = 0;          // which part of which object it is, in ModelData::instances
     float moving_t = -1;            // to the nearest thing that can move, if that is nearer; below 0: there is none
     uint32_t moving_instance = 0;
-    uint32_t unused = 0;
+    uint32_t looked_at = 0;         // so many triangles the card has asked about: in deep grass a ray goes through many soft ones
 };
 static_assert(sizeof(WorldRay) == 32 && sizeof(WorldHit) == 32);

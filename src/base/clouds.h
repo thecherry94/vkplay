@@ -45,6 +45,7 @@ struct CloudFrame {
     VkDeviceAddress map = 0, unused = 0;
     glm::vec4 to_light = {};
     glm::uvec4 size = {}, work = {};
+    glm::vec4 land = {};
 };
 // seconds: how long the wind has blown. north: as DaySettings::north.
 CloudField cloud_field(const CloudSettings& checked, double seconds, float north);
@@ -74,6 +75,14 @@ float cloud_blend(const CloudTurns& turns, uint32_t mistake = 0);
 // read; the sun shines through clouds.
 constexpr uint32_t kBreakCloudsJump = 407, kBreakNoWind = 408, kBreakSunThroughClouds = 409;
 
+// Shadows of clouds on the land: a map from above, one for each frame, 16 km wide. Must match CloudShade in shaders/cloud_shade.slang; all 0: none.
+struct CloudShade {
+    glm::vec4 light = {}, place = {};
+    VkDeviceAddress map = 0, unused = 0;
+};
+constexpr uint32_t kShadeSide = 256;        // texels
+constexpr float kShadeTexel = 64.0f;        // metres
+
 struct Clouds {
     VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
     VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -83,6 +92,8 @@ struct Clouds {
     VkPipeline make_lumps = VK_NULL_HANDLE, make_wisps = VK_NULL_HANDLE;   //   and what makes it, until it is made
     GpuBuffer maps[3];                          // kCloudMap, 8 bytes each
     GpuBuffer frames[kFramesInFlight];          // CloudFrame
+    VkPipeline shade = VK_NULL_HANDLE;          // made when shadows are first wanted,
+    GpuBuffer shades[kFramesInFlight], shade_frames[kFramesInFlight];      //   and so are these
     CloudTurns turns;
     CloudWork work;                             // of this frame
 };
@@ -94,3 +105,6 @@ bool clouds_begin(Gpu& gpu, Clouds& clouds, float eye);
 // Records this frame's tiles. Nobody reads them before a later frame, and they read only what never
 // changes: so this may run beside whatever else the card has to do.
 void clouds_draw(Gpu& gpu, Clouds& clouds, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, float eye);
+// Records this frame's map of shadows, around `centre`, for clouds as they are `now`. light: the sun's where it shines. Compute shaders may read it afterwards.
+bool clouds_shade(Gpu& gpu, Clouds& clouds, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, const CloudField& now, glm::vec3 to_light, glm::vec3 light, glm::vec3 centre, uint32_t mistake,
+                  CloudShade& out);

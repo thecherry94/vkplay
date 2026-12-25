@@ -48,7 +48,7 @@ The same on an RTX 3080, without and with `--variant on=<folder>:moving_shadows=
 | our denoiser and DLSS | 80 % | 19 % | 102 % | 27 % |
 | Ray Reconstruction | 44 % | 19 % | 113 % | 31 % |
 
-How that works: `docs/book/05-real-time/16-shadows-on-time.md`. What was tried and lost: `docs/superpowers/research/changed-light.md`.
+How that works: the book, "Shadows on time". What was tried and lost: `docs/superpowers/research/changed-light.md`.
 `--set view=18` shows the share of the light alone.
 
 `live.py` tells what a compute shader has to remember, during each ray and where it is most, with the line of the source; no graphics
@@ -65,6 +65,9 @@ scenes as `show.sh` shows them, among them the whole walk through the lane. Use 
 
     python tools/measure/passes.py before=<folder of the old build> now=build/release --view walk court --quality 1 3
 
+With `--write` it keeps the times of one build in a file. The book's map of a frame ("The rest of the frame") is drawn from one: after a change to the order of
+the passes or their times, measure `tools/book/frame_lane.json` anew (the command is at the top of `passes.py`), then run `tools/book/make_diagrams.py`.
+
 `wet.py` in this folder asks the same of wet surfaces and splashes, and compares with the reference, since drops sparkle in every film alike.
 Its options are at its top.
 `glass.py` does the same for thin glass: soundness from harmless to demanding, stills, and the lane with panes beside the lane without.
@@ -76,10 +79,10 @@ Without a GPU: `realtime_on_cpu --noise N` gives `swim` for small pictures, and 
 
 `copies.py` puts one of our scenes there 1, 4, 16 and 64 times and prints one table of what grows: loading, memory on the card by kind, time per pass, and the
 time of the processor. Read it after every change that goes through all objects. RTX 3080, 2026-12-24: 6.68, 7.00, 7.20, 7.18 ms per frame
-(`docs/book/07-large-worlds/01-a-town-out-of-one-street.md`).
+(book, "A town out of one street").
 
 `opening.py` says how long somebody waits before the first picture, step by step, for builds that take turns: everything in its cache, with shaders the driver has never
-seen, or with new textures as well (`docs/book/07-large-worlds/02-opening-quickly.md`). `opening_times` beside the program does the processor's part of it without a card,
+seen, or with new textures as well (book, "Opening quickly"). `opening_times` beside the program does the processor's part of it without a card,
 with a checksum of what each step makes. Compare those after every change to loading: they must stay the same.
 
     python tools/measure/opening.py before=<folder of the old build> now=build/release --scene lane lanes --start second shaders

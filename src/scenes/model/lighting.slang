@@ -3,8 +3,11 @@
 //
 // Set 0 is the texture table (declared in raytrace.slang), set 1 the
 // G-buffer (gbuffer.slang) and, as binding 6, the scene to trace rays in.
+import air_near;
+import cloud_shade;
 import environment;
 import gbuffer;
+import leaves;
 import material_split;
 import model_frame;
 import pbr;
@@ -46,7 +49,8 @@ float2 ray_sample(uint2 pixel, uint ray, uint draw)
 
 // book-begin: sun-visibility
 // How much of the sun is visible from the surface: 0 to 1.
-float sun_visibility(GSurface g, uint2 pixel)
+// both_sides: of a leaf, which the sun may light from behind.
+float sun_visibility(GSurface g, uint2 pixel, bool both_sides = false)
 {
     const FrameData frame = *push.frame;
     const uint mistake = frame.options.z;
@@ -57,7 +61,8 @@ float sun_visibility(GSurface g, uint2 pixel)
 
     // The triangle's own normal decides which side the point is on. The
     // shading normal bends with the normal map and would let light through.
-    const float3 n = mistake == kShadingNormal ? g.surface.n : g.geometric_normal;
+    float3 n = mistake == kShadingNormal ? g.surface.n : g.geometric_normal;
+    if (both_sides && dot(n, centre) < 0) n = -n;
 
     float offset = leaving_offset(g.position, frame.view.camera.xyz);
     if (mistake == kOffset1cm) offset = 0.01;
@@ -129,6 +134,7 @@ float3 surroundings(float3 d, float blur)
 // Light leaving the surface towards v.
 float3 reflected_light(GSurface g, float3 v, uint2 pixel)
 {
+    const Leaf leaf = leaf_at(hdr[pixel].a, push.scene.materials, g.surface, push.frame.options.z);
     const Surface s = g.surface;
     // book-begin: lighting
     // The sun: one direction, so the BRDF is evaluated once.
@@ -136,18 +142,26 @@ float3 reflected_light(GSurface g, float3 v, uint2 pixel)
     // No ray where the surface could not reflect sunlight anyway.
     const float facing = saturate(dot(s.n, l));
     float3 light = 0;
-    if (facing > 0 && any(push.frame.sun_light.rgb > 0)) light = brdf(s, v, l) * push.frame.sun_light.rgb * (facing * sun_visibility(g, pixel));
+    if (leaf.share > 0) {
+        GSurface side = g;                  // the one that the sun is on
+        float3 back = v;
+        leaf_side(side.surface, side.geometric_normal, back, leaf, dot(g.geometric_normal, l) < 0);
+        light = brdf(side.surface, back, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (saturate(dot(side.surface.n, l)) * sun_visibility(g, pixel, push.frame.options.z != kLeafSunBefore));
+    } else if (facing > 0 && sun_shines(push.frame.shade, push.frame.sun_light.rgb)) light = brdf(s, v, l) * sunlight_on(push.frame.shade, push.frame.sun_light.rgb, g.position) * (facing * sun_visibility(g, pixel));
 
     // The surroundings: light from everywhere, approximated in parts: mirrored,
     // mirrored by several facets, scattered inside.
     const float nv = max(dot(s.n, v), 1e-3);
     const float2 fit = environment_fit(s.roughness, nv);
+    const bool bare = s.finish == kBare;
     const float3 f0 = surface_f0(s);
     const float3 mirrored = reflect(-v, s.n);
     const float sky = g.occlusion * push.frame.sun_light.w;
-    light += sky * (f0 * fit.x + fit.y) * surroundings(mirrored, s.roughness);
+    if (!bare) light += sky * (f0 * fit.x + fit.y) * surroundings(mirrored, s.roughness);
     light += sky * multiple_scattering_albedo(s, nv) * surroundings(s.n, 1);
-    light += sky * s.base_color * (1 - s.metallic) * (1 - (0.04 * fit.x + fit.y)) * surroundings(s.n, 1);
+    float3 arrives = surroundings(s.n, 1);
+    if (leaf.share > 0) arrives = lerp(arrives, leaf.tint * surroundings(-s.n, 1), leaf.share);
+    light += sky * s.base_color * (1 - s.metallic) * (bare ? 1 : 1 - (0.04 * fit.x + fit.y)) * arrives;
     // book-end: lighting
     return light;
 }
@@ -181,7 +195,10 @@ void cs_main(uint3 id : SV_DispatchThreadID)
     if (frame.options.x == 8) light = compare_with_ray(g, pixel);
     else if (!g.exists) light = frame.options.x == 7 ? float3(0.2159) : frame.sun_light.w * surroundings(ray, 0) + sun_disc(push.night, ray, frame.to_sun, frame.sun_light.rgb);   // 0.2159 is stored as 128
     else if (frame.options.x != 0) light = debug_view(g, pixel, frame.options.x);
-    else light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
+    else {
+        light = hdr[pixel].rgb + reflected_light(g, -ray, pixel);
+        light = behind_air(frame.air, light, ray, distance(g.position, frame.view.camera.xyz), frame.to_sun.xyz, frame.options.z);
+    }
     hdr[pixel] = float4(light, 1);
 }
 // book-end: pass

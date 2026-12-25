@@ -32,7 +32,7 @@ moved out of the way, the old picture shows the thing, not what is behind.
 The method is called **temporal anti-aliasing**, TAA for short. A filter that also
 makes a small picture large is an **upscaler**. NVIDIA's DLSS is one, with a neural
 network in place of our rules, and it wants the same inputs. A later network of the same family,
-[Ray Reconstruction](05-ray-reconstruction.md), also removes the noise of path-traced light, and it is what our
+[Ray Reconstruction](07-ray-reconstruction.md), also removes the noise of path-traced light, and it is what our
 pictures are made with today. Our own upscaler runs on every GPU and is what remains when those are missing.
 
 ## The details
@@ -271,7 +271,7 @@ lanterns and a neon sign. In the yard light is simple, in the passage it is not.
 {{figure: figures/05-court.png}}
 
     vkplay --model assets/models/showcase/showcase.gltf --camera 4.853,1.65,2.749,63.75,-3
-        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 --set time=1
         --set renderer=1 --set fast=1 --set bounces=3 --set samples=3000 --screenshot x.png
 
 GPU time in milliseconds (median of 200 frames, the court at 1920x1080

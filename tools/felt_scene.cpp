@@ -36,7 +36,7 @@ void felt_scene_build(ModelData&& model, double seconds, FeltScene& out)
     out.first_moving = static_cast<uint32_t>(felt.size());
     for (const FeltScene::Moving& thing : out.moving) felt.push_back(thing.instance);
     m.instances = std::move(felt);
-    out.stays = ray_scene_build(m, 0, out.first_moving);
+    out.stays = ray_scene_build(m, 0, out.first_moving, placed_triangles(m) > kMostPlaced);
     out.moves = ray_scene_build(m, out.first_moving);
 }
 
@@ -70,7 +70,7 @@ WorldHit felt_answer(const FeltScene& scene, const WorldRay& ray)
     WorldHit hit;
     if (ray.length <= 0) return hit;
     if (const RayHit still = ray_nearest(scene.stays, ray.from, ray.direction, 0, ray.length); still.found) {
-        const RayTriangle& t = scene.stays.triangles[still.triangle];
+        const RayTriangle t = ray_triangle(scene.stays, still);
         const glm::vec3 across = glm::normalize(glm::cross(t.e1, t.e2));
         hit.t = still.t, hit.instance = t.instance;
         hit.normal = glm::dot(across, ray.direction) > 0 ? -across : across;

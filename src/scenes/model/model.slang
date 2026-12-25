@@ -4,6 +4,7 @@ import gbuffer;
 import model_frame;
 import scene_data;
 import visible_surface;
+import way_within;
 
 // Must match Push in model_scene.cpp.
 struct Push {
@@ -12,6 +13,7 @@ struct Push {
     StoredInstance* instance;
     StoredMaterial* material;
     StoredMovement* movement; // for vs_moving and vs_bent only
+    float* own_way;           // for vs_bent: how far each vertex has come within its object, three numbers
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Sampler2D textures[];
@@ -111,15 +113,16 @@ MovingVsOut vs_moving(uint id : SV_VertexID)
     return o;
 }
 
-// Bent by a skin: `movement` then leads to the way of each vertex, three
-// numbers, which skin.slang has left there.
+// Bent by a skin or the wind: skin.slang or bend.slang has left there how far each
+// vertex has come. The object may have moved as well (way_of in ways.slang).
 [shader("vertex")]
 MovingVsOut vs_bent(uint id : SV_VertexID)
 {
     MovingVsOut o;
     o.o = vs_main(id);
-    float* way = (float*)push.movement + 3 * id;
-    o.came = float3(way[0], way[1], way[2]);
+    float* way = push.own_way + 3 * id;
+    o.came = way_come(push.movement, load_position(push.vertices, push.instance.first_vertex + id)) +
+             way_within(push.movement[0], load_instance(push.instance), float3(way[0], way[1], way[2]));
     return o;
 }
 

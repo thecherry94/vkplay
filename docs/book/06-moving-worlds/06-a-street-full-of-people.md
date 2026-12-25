@@ -3,7 +3,7 @@
 ## Why
 
 The [town](../07-large-worlds/03-a-town-of-parts.md) had 219 houses, hundreds of lamps, fruit on the stands, and nobody who would have bought any. In
-one lane [somebody walked](04-somebody-walks.md). His walk had been worked out for this lane alone, and it takes two minutes to make thirty seconds
+one lane [somebody walked](05-somebody-walks.md). His walk had been worked out for this lane alone, and it takes two minutes to make thirty seconds
 of it. A street needs twenty people. They come from somewhere, stop at a window, let others pass, and none of them may do it as the next one does.
 
 And a film shows them for twenty seconds, at a few metres. Nobody will look for pores. What everybody notices, without knowing why, is a foot that slides.
@@ -76,15 +76,15 @@ touches the ground one point always moves least: the heel, the ball, then the to
 **How few are enough?** Twenty people out of three walks look as varied as twenty with a walk each. That is what
 [measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same face and jacket are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
-Whoever walks borrows a [face](08-faces.md), too.
+Whoever walks borrows a [face](07-faces.md), too.
 
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
 town fit into 500 seconds. So a program can follow everybody for 500 seconds and then knows that nobody will ever walk through anybody.
 
-**Wet through.** [Rain](../05-real-time/14-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
+**Wet through.** [Rain](../05b-air-fire-water-glass/05-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
 pixel of a jacket's picture which place on the body it covers, and paints a second picture of the same jacket, soaked. The script says who gets it: `drenched`.
 
-**The cat.** Its shape is one formula like the [umbrella mender's cat](../05-real-time/10-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
+**The cat.** Its shape is one formula like the [umbrella mender's cat](../05b-air-fire-water-glass/01-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
 
 **Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
@@ -101,7 +101,7 @@ well, from the joints of the last frame.
 
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
 
-| | nobody | 21 people and two cats, always bent | only who can be noticed, and [trees built quickly](03-skins.md#the-details) |
+| | nobody | 21 people and two cats, always bent | only who can be noticed, and [trees built quickly](04-skins.md#the-details) |
 |---|---|---|---|
 | skins | 0.00 | 0.033 | 0.023 |
 | refitting and building their trees | 0.00 | 0.188 | 0.056 |
@@ -109,7 +109,7 @@ well, from the joints of the last frame.
 | paths | 1.87 | 2.05 | 2.06 |
 | whole frame | 6.01 | 6.41 | 6.27 |
 
-(The middle frame is calculated without the light in the [steam](../05-real-time/12-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
+(The middle frame is calculated without the light in the [steam](../05b-air-fire-water-glass/03-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
@@ -203,12 +203,12 @@ calculation has no answer: from one pose to the next the shin turned by 180 degr
 
 **A scar.** In the first film an umbrella's rib ran across the face of the man who held it. The library's hands hold an umbrella before the chest, and ours was too short for that. Its stick is now 21 cm longer.
 
-**An even load is not a lighter one.** Every [tree](03-skins.md) was built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
+**An even load is not a lighter one.** Every [tree](04-skins.md) was built anew after 30 refits. All of them had been built in the same frame, so they were due in the same frames too, and for seven of thirty the pass took 0.47 ms instead of 0.16. That looked like something to repair:
 one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back, and now build
 every tree after 120 refits. That saves a tenth of a millisecond, and the rays are as quick as before (2.12 ms against 2.11).
 
 **The same program, twice.** Did anybody see that people far away stood still? We filmed two flights through the town with everybody bent and with only those who can be noticed, with the same random numbers. The pictures were not the same: 0.9 to 1.0
-steps of 255 apart, with an eye's measure of 6.2 and 7.8 (`seen`, [The denoiser](../05-real-time/04-denoising.md#checking-it)). That looked bad, until we filmed the *old* program twice. It differs from itself by as much, 0.9 steps, 6.0 and 7.5. For a
+steps of 255 apart, with an eye's measure of 6.2 and 7.8 (`seen`, [The denoiser](../05-real-time/05-denoising.md#checking-it)). That looked bad, until we filmed the *old* program twice. It differs from itself by as much, 0.9 steps, 6.0 and 7.5. For a
 hundred frames two runs are the same to the last bit. Then one pixel differs, we do not know why, and the network remembers it. With other random numbers it is 4.1 steps and 38. Without that second film we would have hunted a fault that is none.
 
 **Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.

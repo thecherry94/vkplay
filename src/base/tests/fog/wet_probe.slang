@@ -35,6 +35,7 @@ void cs_wet(uint3 id : SV_DispatchThreadID)
     s.metallic = a.color_metallic.a;
     s.roughness = a.rough_porosity_grain_around.x;
     s.n = a.facing_footprint.xyz;
+    s.finish = kSkin;
     WetPlace p;
     p.position = a.position_kind.xyz;
     p.facing = a.facing_footprint.xyz;

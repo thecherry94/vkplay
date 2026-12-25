@@ -74,7 +74,7 @@ the lane at 1920x1080, Ray Reconstruction, quality 1: at most 0.4 ms.
 
 ## Steps
 
-1. Loader, masks, checks. 2. Reference and exact answers. 3. Real-time rays. 4. What the eye sees, denoiser, Ray Reconstruction. 5. The lane. 6. Measuring, chapter 6.5.
+1. Loader, masks, checks. 2. Reference and exact answers. 3. Real-time rays. 4. What the eye sees, denoiser, Ray Reconstruction. 5. The lane. 6. Measuring, chapter "Glass".
 
 ## Where this stands
 
@@ -91,7 +91,7 @@ Written on 2026-12-23 for whoever goes on, on another machine, without the conve
 | 5 The lane | done: shop window, vending machine, three house windows |
 | 6 Measuring on the GPU | done on an RTX 3080: see *The cost*. On the RTX 2000 Ada the last version has not been measured |
 
-The chapter is `docs/book/05-real-time/15-glass.md` (beside mirrors and rain, not in part 6).
+The chapter is "Glass" (beside rain and water, not among the things that move).
 
 The tests that need no GPU, in a build folder:
 

@@ -1,6 +1,7 @@
 // The G-buffer without a rasterizer, for realtime_on_cpu: one camera ray per
 // pixel, and the visible surface as the path tracer sees it. Textures are read
 // at their finest, without mip levels.
+import leaves;
 import clear;
 import gbuffer;
 import motion;
@@ -71,6 +72,9 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
         p.surface.base_color = dark_colour(p.surface.base_color);
         if (has_pool(*f)) p.surface.n = seen_normal(waved(f->water, p.surface.n, p.position, p.wet.footprint, f->options.z), -ray, p.geometric_normal);
     }
+    const uint material = f->scene.instances[hit.instance].material_flags & 0xffffff;
+    const bool leafy = p.leaf.share > 0 || p.surface.finish != kSkin;
+    if (p.surface.finish == kBare) p.surface.roughness = 1;
     const float3 from_camera = p.position - f->view.camera.xyz;
     const float3 came = way_of(hit, f->scene, drawing.ways), told = f->options.z == kBreakWrongWay ? -came : came;
     const GBufferTargets o = gbuffer_pack(p.surface, p.geometric_normal, 1, p.emission,
@@ -79,7 +83,7 @@ void cs_gbuffer(uint3 id : SV_DispatchThreadID)
     if (f->options.z == kBreakDrawOrder && hit.instance < drawing.ways.first_moving && (instance_flags(f->scene, hit.instance) & kMasked) != 0) {
         moved_out[id.xy] = float4(way_behind(hit, f->scene, f->view.camera.xyz, ray), 1);
     }
-    light_out[id.xy] = clear_body ? float4(0, 0, 0, kClearMark + float(f->scene.instances[hit.instance].material_flags & 0xffffff)) : o.light;
+    light_out[id.xy] = clear_body ? float4(0, 0, 0, kClearMark + float(material)) : float4(o.light.rgb, leafy ? leaf_mark(material) : 1);
     depth_out[id.xy] = f->view.camera.w / dot(from_camera, f->view.ahead.xyz);
     base_metal_out[id.xy] = o.base_metal;
     normal_out[id.xy] = o.normal;

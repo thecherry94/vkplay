@@ -54,6 +54,7 @@ public float specular_pdf(float3 n, float3 h, float nv, float alpha)
 // samples of great weight.
 public float specular_share(Surface s, float nv)
 {
+    if (s.finish != kSkin) return 0;
     const float mirrored = dot(f_schlick(surface_f0(s), nv), float3(1.0 / 3));
     const float enters = 1 - f_schlick(float3(kDielectricF0), nv).x;
     const float scattered = dot(s.base_color * ((1 - s.metallic) * enters) + multiple_scattering_albedo(s, nv), float3(1.0 / 3));

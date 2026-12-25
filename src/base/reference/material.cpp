@@ -131,9 +131,13 @@ double single_scatter_average(double alpha)
 // book-begin: brdf
 dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules)
 {
-    const double nv = glm::dot(s.n, v), nl = glm::dot(s.n, l);
-    if (nv <= 0.0 || nl <= 0.0) return dvec3(0.0);
-    if (rules.lambert) return s.base / kPi;
+    const double nv = glm::dot(s.n, v), nl = std::abs(glm::dot(s.n, l));
+    const bool through = glm::dot(s.n, l) < 0.0;
+    if (nv <= 0.0 || nl <= 0.0 || (through && !(s.leaf > 0.0))) return dvec3(0.0);
+    const double leaf = rules.leaf_opaque ? 0.0 : s.leaf;
+    const dvec3 base = through ? s.base * (rules.leaf_untinted ? dvec3(1.0) : s.leaf_tint) * leaf : s.base * (1.0 - leaf);
+    if (rules.lambert) return base / kPi;
+    if (s.bare) return base * ((1.0 - s.metallic) / kPi);
 
     // The boundary: D F G / (4 (n.l) (n.v)).
     const dvec3 h = glm::normalize(v + l);
@@ -146,7 +150,8 @@ dvec3 brdf(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules)
     // What enters and comes out again, through the boundary twice.
     const double in = 1.0 - (kF0 + (1.0 - kF0) * fresnel_rise(nl));
     const double out = 1.0 - (kF0 + (1.0 - kF0) * fresnel_rise(nv));
-    const dvec3 inside = s.base * ((1.0 - s.metallic) * in * out / (kPi * (1.0 - kF0) * (20.0 / 21.0)));
+    const dvec3 inside = base * ((1.0 - s.metallic) * in * out / (kPi * (1.0 - kF0) * (20.0 / 21.0)));
+    if (through) return inside;         // the skin mirrors nothing to the other side
 
     if (rules.multi_scatter == MultiScatter::KullaConty && s.metallic > 0.0) {
         const double ev = single_scatter_albedo(nv, alpha), el = single_scatter_albedo(nl, alpha), avg = single_scatter_average(alpha);
@@ -207,7 +212,7 @@ namespace {
 // How often the boundary's way of choosing is taken.
 double boundary_share(const Surface& s, const MaterialRules& rules)
 {
-    if (rules.lambert) return 0.0;
+    if (rules.lambert || s.bare) return 0.0;
     const bool second_lobe = rules.multi_scatter == MultiScatter::KullaConty ||
                              (rules.multi_scatter == MultiScatter::Renderer && s.roughness > 0.15);
     return s.metallic >= 1.0 && !second_lobe ? 1.0 : 0.5;
@@ -218,6 +223,11 @@ double boundary_share(const Surface& s, const MaterialRules& rules)
 // book-begin: sampling
 bool sample_direction(const Surface& s, dvec3 v, dvec3 u, const MaterialRules& rules, dvec3& l)
 {
+    // A leaf: every second one goes on behind it, spread like the cosine.
+    if (s.leaf > 0.0) {
+        if (u.z < 0.5) return sample_direction({.n = -s.n, .bare = true}, v, u, rules, l);
+        u.z = 2.0 * u.z - 1.0;
+    }
     dvec3 x, y;
     frame_of(s.n, x, y);
     const double phi = 2.0 * kPi * u.x;
@@ -244,14 +254,15 @@ bool sample_direction(const Surface& s, dvec3 v, dvec3 u, const MaterialRules& r
 
 double sample_density(const Surface& s, dvec3 v, dvec3 l, const MaterialRules& rules)
 {
-    const double nv = glm::dot(s.n, v), nl = glm::dot(s.n, l);
+    const double nv = glm::dot(s.n, v), nl = glm::dot(s.n, l), side = s.leaf > 0.0 ? 0.5 : 1.0;
+    if (nv > 0.0 && nl < 0.0 && s.leaf > 0.0) return side * -nl / kPi;
     if (nv <= 0.0 || nl <= 0.0) return 0.0;
     const double share = boundary_share(s, rules);
     const double alpha = alpha_of(s.roughness, rules);
     const double g1 = rules.pdf_without_masking ? 1.0 : 1.0 / (1.0 + lambda(nv, alpha));
     // Facets turned to v: D G1 (v.h) / (n.v); mirroring spreads them by 4 (v.h).
     const double boundary = ggx(s.n, glm::normalize(v + l), alpha) * g1 / (4.0 * nv);
-    return share * boundary + (1.0 - share) * nl / kPi;
+    return side * (share * boundary + (1.0 - share) * nl / kPi);
 }
 // book-end: sampling
 

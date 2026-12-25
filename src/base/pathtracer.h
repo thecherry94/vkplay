@@ -11,6 +11,7 @@
 #include "base/fast_paths.h"
 #include "base/light_list.h"
 #include "base/panes.h"
+#include "base/day_sky.h"     // AirNearData
 #include "base/moving.h"      // WaysRef
 #include "base/presenter.h"   // kFramesInFlight
 #include "base/rain_data.h"
@@ -127,12 +128,15 @@ struct PathScene {
     std::vector<VkRect2D> clear_areas, pool_areas;       //   in this frame at most here on the screen, those in the pool's own water apart; for real-time paths
     VkDeviceAddress water = 0;                           // the pool among them, if one is known (water.h),
     uint32_t water_moment = 0;                           //   and this number changes whenever its surface has
+    bool leaves = false;                                 // there are leaves that light goes through, or things without a skin
     bool panes = false;                                  // there is thin glass,
     std::vector<VkRect2D> pane_areas;                    //   and in this frame at most here (panes.h),
     PaneSheets pane_sheets;                              //   on the screen and in the world; for real-time paths
     bool moves = false;                                  // something in it does,
     uint32_t version = 0;                                //   and this number changes whenever it has
     WaysRef ways;                                        // how far things have come that rays meet
+    AirNearData air;                                     // between the things, only with a time of day
+    CloudShade shade;                                    // where clouds take the sun away
 };
 struct PathLight {
     glm::vec4 to_sun = {};           // xyz: unit vector, w: the sun's apparent radius, as a tangent; 0: a point
@@ -153,6 +157,8 @@ struct PathFrame {
     RainData rain;
     VkDeviceAddress water = 0;       // WaterData of this frame; 0: no pool
     uint32_t behind_glass = 0, water_moment = 0;     // 1: the sun is found there by chance only; 2: there is a pool
+    AirNearData air;
+    CloudShade shade;
 };
 // What pathfast.slang and realtime_paths.slang are told besides FastFeature:
 // lamps are chosen on purpose.
@@ -160,6 +166,7 @@ constexpr uint32_t kLampsInShader = 256;
 constexpr uint32_t kWetInShader = 8192;     // if rain has made something wet (RainData::wet); dry scenes keep their shader
 constexpr uint32_t kPanesInShader = 16384;  // there is thin glass (shaders/glass.slang)
 constexpr uint32_t kClearInShader = 131072; // there are clear bodies (shaders/clear.slang)
+constexpr uint32_t kLeavesInShader = 524288;    // there are leaves that light goes through, or things without a skin (shaders/leaves.slang)
 constexpr uint32_t kPoolAlone = 262144;     // clear_paths.slang for the pixels of the pool, and for no others
 
 struct PathTracer {

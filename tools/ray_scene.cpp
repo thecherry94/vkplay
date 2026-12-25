@@ -15,7 +15,7 @@ float half_area(glm::vec3 size)
 }
 
 struct Builder {
-    RayScene& scene;
+    std::vector<RayScene::Node>& nodes;
     std::vector<glm::vec3> lo, hi, centre;
     std::vector<uint32_t> order;
 
@@ -35,7 +35,7 @@ void Builder::split(uint32_t index, uint32_t first, uint32_t count, int depth)
     }
     // A little larger, so that rounding cannot hide a flat box.
     const glm::vec3 pad = glm::max(glm::abs(node_lo), glm::abs(node_hi)) * 1e-6f + 1e-7f;
-    scene.nodes[index] = {node_lo - pad, node_hi + pad, first, count};
+    nodes[index] = {node_lo - pad, node_hi + pad, first, count};
     if (count <= kLeafSize || depth > 60) return;
 
     float best = half_area(node_hi - node_lo) * static_cast<float>(count);
@@ -79,12 +79,35 @@ void Builder::split(uint32_t index, uint32_t first, uint32_t count, int depth)
     const auto middle = std::partition(order.begin() + first, order.begin() + first + count,
                                        [&](uint32_t t) { return bin_of(t, best_axis) <= best_bin; });
     const uint32_t left = static_cast<uint32_t>(middle - order.begin()) - first;
-    const uint32_t child = static_cast<uint32_t>(scene.nodes.size());
-    scene.nodes.resize(child + 2);
-    scene.nodes[index].first = child;
-    scene.nodes[index].count = 0;
+    const uint32_t child = static_cast<uint32_t>(nodes.size());
+    nodes.resize(child + 2);
+    nodes[index].first = child;
+    nodes[index].count = 0;
     split(child, first, left, depth + 1);
     split(child + 1, first + left, count - left, depth + 1);
+}
+
+// Sorts triangles into a tree at the end of `nodes`, whose leaves count from the start of `triangles`; returns its root.
+uint32_t plant_tree(std::vector<RayTriangle>& triangles, size_t from, std::vector<RayScene::Node>& nodes)
+{
+    Builder b{nodes, {}, {}, {}, {}};
+    const uint32_t count = static_cast<uint32_t>(triangles.size() - from), root = static_cast<uint32_t>(nodes.size());
+    if (count == 0) return root;
+    for (size_t i = from; i < triangles.size(); ++i) {
+        const RayTriangle& t = triangles[i];
+        const glm::vec3 p1 = t.a + t.e1, p2 = t.a + t.e2;
+        b.lo.push_back(glm::min(t.a, glm::min(p1, p2)));
+        b.hi.push_back(glm::max(t.a, glm::max(p1, p2)));
+        b.centre.push_back((b.lo.back() + b.hi.back()) * 0.5f);
+    }
+    b.order.resize(count);
+    std::iota(b.order.begin(), b.order.end(), 0u);
+    nodes.resize(root + 1);
+    b.split(root, 0, count, 0);
+    const std::vector<RayTriangle> was(triangles.begin() + static_cast<ptrdiff_t>(from), triangles.end());
+    for (uint32_t i = 0; i < count; ++i) triangles[from + i] = was[b.order[i]];
+    for (size_t n = root; n < nodes.size(); ++n) if (nodes[n].count > 0) nodes[n].first += static_cast<uint32_t>(from);
+    return root;
 }
 
 bool hit_triangle(const RayTriangle& t, glm::vec3 o, glm::vec3 d, float t_min, float t_max, RayHit& hit)
@@ -124,11 +147,10 @@ bool solid_at(const RayScene& scene, const RayTriangle& t, const RayHit& hit, bo
     return alpha >= material.alpha_cutoff;
 }
 
-// Calls found(hit) for hits nearer than t_max; it returns the new t_max.
-template <typename Found>
-void walk(const RayScene& scene, glm::vec3 o, glm::vec3 d, float t_min, float t_max, bool skip_backs, Found&& found)
+// Walks a tree from its root, nearest boxes first. leaf(node) looks at what is in one and returns the new t_max.
+template <typename Leaf>
+void walk_tree(const std::vector<RayScene::Node>& nodes, uint32_t root, glm::vec3 o, glm::vec3 d, float t_min, float& t_max, Leaf&& leaf)
 {
-    if (scene.triangles.empty()) return;
     const glm::vec3 inv = 1.0f / d;
     const auto enter = [&](const RayScene::Node& n) {
         const glm::vec3 a = (n.min - o) * inv, b = (n.max - o) * inv;
@@ -142,25 +164,48 @@ void walk(const RayScene& scene, glm::vec3 o, glm::vec3 d, float t_min, float t_
     };
     uint32_t stack[128];
     int top = 0;
-    if (enter(scene.nodes[0]) < 1e30f) stack[top++] = 0;
+    if (enter(nodes[root]) < 1e30f) stack[top++] = root;
     while (top > 0) {
-        const RayScene::Node& node = scene.nodes[stack[--top]];
+        const RayScene::Node& node = nodes[stack[--top]];
         if (node.count > 0) {
-            if (enter(node) >= 1e30f) continue;   // something nearer was found meanwhile
-            for (uint32_t i = node.first; i < node.first + node.count; ++i) {
-                RayHit hit;
-                if (!hit_triangle(scene.triangles[i], o, d, t_min, t_max, hit)) continue;
-                if (!solid_at(scene, scene.triangles[i], hit, skip_backs)) continue;
-                hit.triangle = i;
-                t_max = found(hit);
-            }
+            if (enter(node) < 1e30f) t_max = leaf(node);      // else something nearer was found meanwhile
             continue;
         }
-        const float a = enter(scene.nodes[node.first]), b = enter(scene.nodes[node.first + 1]);
+        const float a = enter(nodes[node.first]), b = enter(nodes[node.first + 1]);
         const uint32_t first_nearer = a <= b ? 0u : 1u;
         if (std::max(a, b) < 1e30f) stack[top++] = node.first + 1 - first_nearer;
         if (std::min(a, b) < 1e30f) stack[top++] = node.first + first_nearer;
     }
+}
+
+// Calls found(hit) for hits nearer than t_max; it returns the new t_max.
+template <typename Found>
+void walk(const RayScene& scene, glm::vec3 o, glm::vec3 d, float t_min, float t_max, bool skip_backs, Found&& found)
+{
+    const auto look = [&](const std::vector<RayTriangle>& triangles, const RayScene::Node& node, glm::vec3 from, glm::vec3 along, uint32_t placed) {
+        for (uint32_t i = node.first; i < node.first + node.count; ++i) {
+            RayHit hit;
+            RayTriangle t = triangles[i];
+            if (placed) t.instance = scene.places[placed - 1].instance;
+            if (!hit_triangle(t, from, along, t_min, t_max, hit)) continue;
+            if (!solid_at(scene, t, hit, skip_backs)) continue;
+            hit.triangle = i;
+            hit.placed = placed;
+            t_max = found(hit);
+        }
+        return t_max;
+    };
+    if (!scene.triangles.empty()) walk_tree(scene.nodes, 0, o, d, t_min, t_max, [&](const RayScene::Node& node) { return look(scene.triangles, node, o, d, 0); });
+    if (scene.places.empty()) return;
+    walk_tree(scene.place_nodes, 0, o, d, t_min, t_max, [&](const RayScene::Node& node) {
+        for (uint32_t p = node.first; p < node.first + node.count; ++p) {
+            // Not made as long as one again, the direction leaves every distance as it is in the world.
+            const RayScene::KeptPlace& place = scene.places[p];
+            const glm::vec3 from(place.to_part * glm::vec4(o, 1)), along(place.to_part * glm::vec4(d, 0));
+            walk_tree(scene.kept_nodes, place.root, from, along, t_min, t_max, [&](const RayScene::Node& n) { return look(scene.kept, n, from, along, p + 1); });
+        }
+        return t_max;
+    });
 }
 
 }   // namespace
@@ -184,43 +229,69 @@ void pose_model(ModelData& model, double seconds)
     }
 }
 
-RayScene ray_scene_build(const ModelData& model, uint32_t first, uint32_t end)
+uint64_t placed_triangles(const ModelData& model)
+{
+    uint64_t all = 0;
+    for (const Instance& i : model.instances) all += model.primitives[i.primitive].index_count / 3;
+    return all;
+}
+
+RayScene ray_scene_build(const ModelData& model, uint32_t first, uint32_t end, bool keep)
 {
     RayScene scene;
     scene.model = &model;
-    for (uint32_t i = first; i < std::min(end, static_cast<uint32_t>(model.instances.size())); ++i) {
-        const Instance& instance = model.instances[i];
-        const Primitive& part = model.primitives[instance.primitive];
-        // Mirroring turns the winding around; the front must stay the front.
-        const bool mirrored = glm::determinant(glm::mat3(instance.world)) < 0.0f;
+    end = std::min(end, static_cast<uint32_t>(model.instances.size()));
+    std::vector<uint32_t> times(model.primitives.size(), 0), roots(model.primitives.size(), UINT32_MAX);
+    if (keep) for (uint32_t i = first; i < end; ++i) ++times[model.instances[i].primitive];
+    const auto add = [&](std::vector<RayTriangle>& to, const Primitive& part, const glm::mat4& world, uint32_t instance, bool mirrored) {
         for (uint32_t k = 0; k + 2 < part.index_count; k += 3) {
             glm::vec3 p[3];
             for (uint32_t c = 0; c < 3; ++c) {
                 const uint32_t index = model.indices[part.first_index + k + c];
-                p[c] = glm::vec3(instance.world * glm::vec4(model.vertices[part.first_vertex + index].position, 1.0f));
+                p[c] = glm::vec3(world * glm::vec4(model.vertices[part.first_vertex + index].position, 1.0f));
             }
-            scene.triangles.push_back({p[0], p[1] - p[0], p[2] - p[0], i, part.first_index + k, mirrored});
+            to.push_back({p[0], p[1] - p[0], p[2] - p[0], instance, part.first_index + k, mirrored});
         }
+    };
+    std::vector<RayTriangle> boxes;                     // of the places: a triangle from corner to corner has the same box
+    for (uint32_t i = first; i < end; ++i) {
+        const Instance& instance = model.instances[i];
+        const Primitive& part = model.primitives[instance.primitive];
+        // Mirroring turns the winding around; the front must stay the front.
+        const bool mirrored = glm::determinant(glm::mat3(instance.world)) < 0.0f;
+        if (times[instance.primitive] < 2) {
+            add(scene.triangles, part, instance.world, i, mirrored);
+            continue;
+        }
+        if (part.index_count < 3) continue;
+        uint32_t& root = roots[instance.primitive];
+        if (root == UINT32_MAX) {
+            const size_t from = scene.kept.size();
+            add(scene.kept, part, glm::mat4(1), 0, false);
+            root = plant_tree(scene.kept, from, scene.kept_nodes);
+        }
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (int c = 0; c < 8; ++c) {
+            const glm::vec3 corner(instance.world * glm::vec4(c & 1 ? part.max.x : part.min.x, c & 2 ? part.max.y : part.min.y, c & 4 ? part.max.z : part.min.z, 1));
+            lo = glm::min(lo, corner), hi = glm::max(hi, corner);
+        }
+        boxes.push_back({lo, hi - lo, glm::vec3(0), i, root, false});
     }
-    const uint32_t count = static_cast<uint32_t>(scene.triangles.size());
-    if (count == 0) return scene;
-    Builder b{scene, {}, {}, {}, {}};
-    for (const RayTriangle& t : scene.triangles) {
-        const glm::vec3 p1 = t.a + t.e1, p2 = t.a + t.e2;
-        b.lo.push_back(glm::min(t.a, glm::min(p1, p2)));
-        b.hi.push_back(glm::max(t.a, glm::max(p1, p2)));
-        b.centre.push_back((b.lo.back() + b.hi.back()) * 0.5f);
-    }
-    b.order.resize(count);
-    std::iota(b.order.begin(), b.order.end(), 0u);
-    scene.nodes.reserve(count);
-    scene.nodes.resize(1);
-    b.split(0, 0, count, 0);
-    std::vector<RayTriangle> sorted;
-    sorted.reserve(count);
-    for (uint32_t t : b.order) sorted.push_back(scene.triangles[t]);
-    scene.triangles = std::move(sorted);
+    plant_tree(scene.triangles, 0, scene.nodes);
+    plant_tree(boxes, 0, scene.place_nodes);
+    for (const RayTriangle& box : boxes) scene.places.push_back({glm::inverse(model.instances[box.instance].world), box.instance, box.first_index});
     return scene;
+}
+
+RayTriangle ray_triangle(const RayScene& scene, const RayHit& hit)
+{
+    if (hit.placed == 0) return scene.triangles[hit.triangle];
+    RayTriangle t = scene.kept[hit.triangle];
+    t.instance = scene.places[hit.placed - 1].instance;
+    const glm::mat4& world = scene.model->instances[t.instance].world;
+    t.mirrored = glm::determinant(glm::mat3(world)) < 0.0f;
+    t.a = glm::vec3(world * glm::vec4(t.a, 1)), t.e1 = glm::vec3(world * glm::vec4(t.e1, 0)), t.e2 = glm::vec3(world * glm::vec4(t.e2, 0));
+    return t;
 }
 
 RayHit ray_nearest(const RayScene& scene, glm::vec3 origin, glm::vec3 direction, float t_min, float t_max, bool skip_backs)
