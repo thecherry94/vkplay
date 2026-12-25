@@ -39,7 +39,7 @@ public float3 way_come(StoredMovement* movement, float3 p)
     return float3(dot(m.rows[0], point), dot(m.rows[1], point), dot(m.rows[2], point));
 }
 
-// Sixteen numbers of 16 bits: floats, except for the textures' numbers. And
+// Eleven floats, the numbers of its textures and its porosity in 16 bits each, and
 // how large the textures are, for rays that choose a mip level.
 public struct StoredMaterial {
     public float base_color_r, base_color_g, base_color_b, alpha_cutoff;
