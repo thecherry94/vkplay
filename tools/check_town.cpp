@@ -244,6 +244,8 @@ bool damage(ModelData& m, const std::string& what)
 {
     if (what == "texture") {
         m.textures[0].width -= 1;
+    } else if (what == "lids") {            // awnings that let no light through
+        cloth_lets_through(m, {"awning"}, 0);
     } else if (what == "lamp") {
         for (MaterialData& material : m.materials) material.emissive *= 3.0f;
     } else if (what == "inside_out") {      // a piece of the long street's road
@@ -299,7 +301,7 @@ int main(int argc, char** argv)
     const std::string catch_what = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     const bool follow = argc == 5 && std::string(argv[2]) == "--ray";
     if (argc != 2 && catch_what.empty() && !follow) {
-        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy]");
+        log_error("usage: check_town <town.gltf> [--catch texture|lamp|inside_out|coplanar|leak|blocked|twins|flicker|heavy|lids]");
         return 2;
     }
     const std::filesystem::path file = argv[1], folder = file.parent_path();
@@ -326,6 +328,7 @@ int main(int argc, char** argv)
     const auto asks = [&](std::initializer_list<const char*> about) { return all || std::ranges::any_of(about, [&](const char* one) { return catch_what == one; }); };
     if (asks({"heavy"})) check_cost(model, folder);
     if (asks({"texture", "lamp"})) check_materials(model, 32.0f);
+    if (asks({"lids"})) check_cloth(model, {"awning ", "washing ", "cloth white", "cloth blue", "cloth signs", "canopy "}, {"tarpaulin", "sack", "raincoat", "trousers", "suit"});
     if (asks({"twins"})) check_twins(model);
     if (asks({"flicker"})) check_flicker(model, argv[1]);
     if (asks({"inside_out", "leak", "blocked"})) {

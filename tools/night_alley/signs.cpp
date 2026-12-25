@@ -17,7 +17,7 @@ void lantern(const mat4& place, float wind)
 {
     static const int body = [] {
         Parts parts;
-        put(parts, "lantern", turned({{0.070f, -0.44f}, {0.135f, -0.40f}, {0.165f, -0.29f}, {0.165f, -0.23f}, {0.135f, -0.12f}, {0.070f, -0.08f}}, 14, 1, 1, 0.435f), mat4(1), 80);
+        put(parts, "lantern", turned({{0.070f, -0.44f}, {0.118f, -0.415f}, {0.150f, -0.355f}, {0.166f, -0.285f}, {0.166f, -0.235f}, {0.150f, -0.165f}, {0.118f, -0.105f}, {0.070f, -0.08f}}, 24, 1, 1, 0.435f), mat4(1), 80);
         for (float y : {-0.455f, -0.085f}) put(parts, "lacquer", turned({{0, 0, true}, {0.078f, 0, true}, {0.080f, 0.030f, true}, {0, 0.032f}}, 16, 1, 1, 0.2f), at(0, y, 0));
         put(parts, "cable", rod({0, -0.055f, 0}, {0, 0.02f, 0}, 0.004f, 5));
         return file.mesh("lantern", parts);

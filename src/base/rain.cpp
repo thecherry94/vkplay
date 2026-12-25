@@ -16,7 +16,7 @@ namespace {
 // Offsets as slangc lays RainFrame out behind an address.
 static_assert(offsetof(RainFrame, grid) == 128 && offsetof(RainFrame, vertices) == 176 && offsetof(RainFrame, stored) == 208 &&
               offsetof(RainFrame, environment) == 216 && offsetof(RainFrame, lights) == 272 && offsetof(RainFrame, rain) == 320 && offsetof(RainFrame, rows) == 368 && offsetof(RainFrame, splashes) == 376 && offsetof(RainFrame, drip_rows) == 400 && offsetof(RainFrame, leans) == 408 && sizeof(RainFrame) == 416);
-static_assert(kMaxRainCells * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
+static_assert(kRainCellCount * kRainTries * 3 <= kMaxPathSegmentsPerDispatch);
 static_assert(offsetof(RingsFrame, drawn) == 96 && offsetof(RingsFrame, rain) == 192 && offsetof(RingsFrame, work) == 240 && offsetof(RingsFrame, distance_in_x) == 264 && sizeof(RingsFrame) == 272);
 constexpr uint32_t kWorld = 6;              // binding in rain.slang
 constexpr VkDeviceSize kDripsBehind = 512;  // bytes from the beginning of a frame's data
@@ -45,49 +45,37 @@ RainData rain_data(const RainMap& map, VkDeviceAddress squares, float amount, do
     };
 }
 
-RainGrid rain_grid(const RainMap& map)
+// book-begin: rain-turns
+// A third of them below the camera, for one looks up into the rain more than down.
+glm::ivec3 rain_cells_from(glm::vec3 eye)
 {
-    if (map.size.x == 0) return {};
-    // So many metres above the lowest ground the light in the air is kept.
-    // Above, it counts as that of the highest layer. A shaft or a pit may lie
-    // deeper: a fiftieth of the ground that is more than a metre lower than
-    // the rest is left out, or all of the light could end up below the street.
-    constexpr float kHigh = 8.0f, kPit = 1.0f;
-    std::vector<float> ground;
-    for (const RainSquare& square : map.squares) {
-        if (square.height > kNoGround) ground.push_back(square.height);
-    }
-    if (ground.empty()) return {};
-    float lowest = *std::min_element(ground.begin(), ground.end());
-    const auto usual = ground.begin() + static_cast<ptrdiff_t>(ground.size() / 50);
-    std::nth_element(ground.begin(), usual, ground.end());
-    if (*usual - lowest > kPit) lowest = *usual;
-    const glm::vec3 space = {static_cast<float>(map.size.x) / map.per_metre, kHigh, static_cast<float>(map.size.y) / map.per_metre};
-    float side = std::max(std::cbrt(space.x * space.y * space.z / static_cast<float>(kMaxRainCells)), 0.25f);
-    const auto cells = [&] { return glm::max(glm::ceil(space / side), glm::vec3(1)); };
-    while (cells().x * cells().y * cells().z > static_cast<float>(kMaxRainCells)) side *= 1.03f;
-    return {glm::vec4(map.corner.x, lowest, map.corner.y, 1 / side), glm::uvec3(cells())};
+    constexpr float kFarthest = 1e6f;       // metres; further out numbers get too coarse for cells
+    const glm::vec3 at = glm::clamp(eye, -kFarthest, kFarthest) / kRainCell;
+    return glm::ivec3(glm::floor(at)) - glm::ivec3(kRainCells.x / 2, kRainCells.y / 3, kRainCells.z / 2);
 }
 
-// book-begin: rain-turns
-RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light, const PathScene& scene,
+RainFrame rain_frame(const RainData& rain, const ViewRays& output, VkExtent2D depth, const PathLight& light, const PathScene& scene,
                      uint32_t lamps, RainPast& past, uint32_t& turns, glm::vec2 leans)
 {
-    const uint32_t count = grid.cells.x * grid.cells.y * grid.cells.z;
+    constexpr uint32_t count = kRainCellCount;
+    const glm::vec3 eye = output.camera;
     const AirLit lit = air_lit({.lamps = lamps}, light, scene);
     // Where things move, lamps may, too. Then light is kept for two seconds
-    // at 60 frames per second, not for the eight that a large scene takes.
-    const uint32_t most = scene.moves ? std::clamp(120 * kRainCellsPerFrame / std::max(count, 1u), 8u, kRainMemory) : kRainMemory;
+    // at 60 frames per second, not for the eight that all turns take.
+    const uint32_t most = scene.moves ? 120 * kRainCellsPerFrame / count : kRainMemory;
+    // After a jump of the camera there are only new cells around it.
+    constexpr float kJump = 2.0f;           // metres in one frame
+    if (!(glm::distance(eye, past.eye) < kJump)) past.turns = 0;
     const uint32_t memory = past.turns == 0 ? 1 : air_memory(past.lit, lit, most, rain.mistake);
     if (memory == 1) past.turns = 0;        // other light: from the beginning
     // Eight frames for everybody, so that there is light at once; after that a
     // few cells at a time.
-    turns = past.turns < 8 ? count : std::min(kRainCellsPerFrame, count);
+    turns = past.turns < 8 ? count : kRainCellsPerFrame;
     RainFrame out = {
         .view = output,
         .light = light,
-        .grid = grid.corner,
-        .cells = {grid.cells, past.next},
+        .grid = {rain_cells_from(eye), 1 / kRainCell},
+        .cells = {kRainCells, past.next},
         .options = {past.turns, memory, depth.width, depth.height},
         .vertices = scene.vertices,
         .indices = scene.indices,
@@ -100,7 +88,8 @@ RainFrame rain_frame(const RainGrid& grid, const RainData& rain, const ViewRays&
     out.leans = leans;
     out.lights.candidates = scene.lights.count > 0 ? std::min(lamps, kMaxLightCandidates) : 0;
     past.lit = lit;
-    past.next = count > 0 ? (past.next + turns) % count : 0;
+    past.eye = eye;
+    past.next = (past.next + turns) % count;
     ++past.turns;
     return out;
 }
@@ -141,21 +130,19 @@ bool rain_create(Gpu& gpu, VkDescriptorSetLayout textures, RainPass& out)
 bool rain_upload(Gpu& gpu, const RainMap& map, RainPass& rain)
 {
     const VkBufferUsageFlags usage = kReadByAddress;
-    rain.grid = rain_grid(map);
-    if (rain.grid.cells.x == 0) {
+    if (map.size.x == 0) {
         log_warn("no rain: nothing in this scene can be seen from above, or it is far too large");
         return false;
     }
     if (!buffer_create_with_data(gpu, usage, map.squares.data(), map.squares.size() * sizeof(RainSquare), rain.squares) ||
-        !buffer_create(gpu, sizeof(glm::vec4) * kMaxRainCells, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
+        !buffer_create(gpu, 2 * sizeof(glm::vec4) * kRainCellCount, usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false, rain.cells) ||
         !buffer_create(gpu, VkDeviceSize{16} * kRainDirections * (kRainRows + kRainSplashes + kDripRows), usage, false, rain.rows)) {
         log_warn("no memory for the rain, doing without");
         for (GpuBuffer* buffer : {&rain.squares, &rain.cells, &rain.rows}) buffer_destroy(gpu, *buffer);
         return false;
     }
     rain.map = {.corner = map.corner, .per_metre = map.per_metre, .size = map.size};
-    log_info("rain over {} x {} squares of {:.2f} m, light in {} x {} x {} cells of {:.2f} m", map.size.x, map.size.y, 1 / map.per_metre,
-             rain.grid.cells.x, rain.grid.cells.y, rain.grid.cells.z, 1 / rain.grid.corner.w);
+    log_info("rain over {} x {} squares of {:.2f} m", map.size.x, map.size.y, 1 / map.per_metre);
     return true;
 }
 
@@ -189,7 +176,7 @@ void rain_trace(Gpu& gpu, RainPass& pass, VkCommandBuffer cmd, uint32_t slot, Gp
     if (!(rain.amount > 0.0f) || rain.parts == 0 || !pass.cells.buffer) return;
     pass.traced = true;
     uint32_t turns = 0;
-    RainFrame data = rain_frame(pass.grid, rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
+    RainFrame data = rain_frame(rain, output, gbuffer.depth.extent, light, scene, lamps, pass.past, turns, leans);
     data.stored = pass.cells.address;
     data.rows = pass.rows.address;
     data.splashes = data.rows + VkDeviceSize{16} * kRainDirections * kRainRows;

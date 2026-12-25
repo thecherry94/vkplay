@@ -1,6 +1,6 @@
 // Checks the showcase scene (tools/make_showcase.cpp) without a GPU:
 //   check_showcase <showcase_leaves.gltf> --leaves [--catch aside]     the leaves that fall in it
-//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk]
+//   check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk|lids]
 // It loads without a warning; sizes and materials are sensible; the building
 // is closed except for its two openings; nothing is inside out; no two
 // surfaces lie in the same place; the camera poses are in free space; the
@@ -247,6 +247,8 @@ bool damage(ModelData& m, const std::string& what)
     } else if (what == "inside_out") {
         Primitive& p = m.primitives[m.instances[0].primitive];
         for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
+    } else if (what == "lids") {     // what hangs to dry lets no light through
+        cloth_lets_through(m, {"hung ", "cloth tied"}, 0);
     } else if (what == "sunk") {     // one glass a millimetre too low
         std::ranges::find_if(m.instances, [&](const Instance& i) { return is_glass(m, i); })->world[3].y -= 0.001f;
     } else if (what == "coplanar") {
@@ -343,7 +345,7 @@ int main(int argc, char** argv)
     }
     const std::string catch_what = argc == 5 && std::string(argv[3]) == "--catch" ? argv[4] : "";
     if (argc != 3 && catch_what.empty()) {
-        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk]");
+        log_error("usage: check_showcase <showcase.gltf> <poses.txt> [--catch leak|crack|inside_out|coplanar|texture|linen|mosaic|polished|rows|sunk|lids]");
         return 2;
     }
     const std::filesystem::path log_file = "show_check" + (catch_what.empty() ? "" : "_" + catch_what) + ".log";
@@ -355,6 +357,7 @@ int main(int argc, char** argv)
     const SceneLimits limits = {{kLeft, 0.1f, kBack}, {kRight, kCourtCeiling, kFront}, 600'000, 12.0f, 20'000};
     check_size(scene, limits);
     check_materials(model, limits.glow);
+    check_cloth(model, {"hung ", "cloth tied"}, {"cloth saffron", "cloth red", "cloth plain"});       // yarn and what lies folded are thick
     if (catch_what != "texture") {      // that picture's size is a lie
         check_limewash(model);
         check_water(model);

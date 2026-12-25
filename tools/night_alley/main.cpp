@@ -50,6 +50,7 @@ int with_person(const std::filesystem::path& from, const std::filesystem::path& 
 int main(int argc, char** argv)
 {
     namespace fs = std::filesystem;
+    g_round_within = 0.0015f;       // less than a pixel from two metres away
     if (argc >= 5 && std::string(argv[1]) == "--person") {
         alley::PersonOptions options;
         for (int i = 5; i < argc; ++i) {

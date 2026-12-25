@@ -57,7 +57,7 @@ glm::dvec2 slope(const RainMap& map, double amount, double clock, glm::dvec2 at)
                 const glm::dvec2 middle = (glm::dvec2(x, z) + glm::dvec2(drop)) * 0.42, away = at - middle;
                 const double distance = std::max(glm::length(away), 1e-4), behind = distance - age * 0.22, inside = 1 - behind * behind / (0.032 * 0.032);
                 if (inside <= 0 || !open_to_sky(map, glm::vec3(middle.x, 0, middle.y))) continue;
-                sum += away / distance * (0.16 * inside * inside * (1 - age / 0.8) * std::sin(2 * 3.14159265358979 / 0.034 * behind));
+                sum += away / distance * (0.07 * inside * inside * (1 - age / 0.8) * std::sin(2 * 3.14159265358979 / 0.034 * behind));
             }
         }
     }
@@ -233,10 +233,10 @@ int main()
     }
     expect(worst < 0.01, text("rings where they should be, also across the squares' borders: %.4f off at most", worst));
     const Off heavy = off(map, 1, 3.3, 0, {-3, -3}), light = off(map, 0.3f, 3.3, 0, {-3, -3});
-    expect(heavy.water > 0.2 && light.water < 0.6 * heavy.water && light.water > 0.03, text("in motion: %.0f %% of the water in heavy rain (slope %.3f), %.0f %% in light rain", 100 * heavy.water, heavy.steep, 100 * light.water));
+    expect(heavy.water > 0.1 && light.water < 0.6 * heavy.water && light.water > 0.03, text("in motion: %.0f %% of the water in heavy rain (slope %.3f), %.0f %% in light rain", 100 * heavy.water, heavy.steep, 100 * light.water));
     const Off stands = off(map, 1, 3.3, 204, {-3, -3}), dry = off(map, 1, 3.3, 205, {0.4f, -3});
-    expect(stands.rms > 0.02, text("rings that do not spread (204): %.3f", stands.rms));
-    expect(dry.rms > 0.01, text("rings under a roof (205): %.3f", dry.rms));
+    expect(stands.rms > 0.01, text("rings that do not spread (204): %.3f", stands.rms));
+    expect(dry.rms > 0.005, text("rings under a roof (205): %.3f", dry.rms));
     bool level = true;
     for (const glm::vec4& p : probe(map, 0, 3.3, 0, {-3, -3}).pixels) level = level && p.z == 0 && p.w == 0;
     for (const glm::vec4& p : probe({}, 1, 3.3, 0, {-3, -3}).pixels) level = level && p.z == 0 && p.w == 0;

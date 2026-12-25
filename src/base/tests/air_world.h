@@ -202,10 +202,10 @@ World lamp_world()
 }
 
 // The light of all lamps at a place, turned towards the camera: added up over
-// small pieces of them.
-std::function<dvec3(dvec3)> lamps_in(const World& w, const FogSettings& s, dvec3 d)
+// small pieces of them. lens: how much more of it if it comes from straight ahead.
+std::function<dvec3(dvec3)> lamps_in(const World& w, const FogSettings& s, dvec3 d, double lens = 0)
 {
-    return [&w, s, d](dvec3 p) {
+    return [&w, s, d, lens](dvec3 p) {
         constexpr int kPieces = 8;
         dvec3 sum(0);
         for (const Square& q : kSquares) {
@@ -220,7 +220,7 @@ std::function<dvec3(dvec3)> lamps_in(const World& w, const FogSettings& s, dvec3
                 }
                 if (in < out) continue;
                 const double r2 = glm::dot(to, to), r = std::sqrt(r2);
-                sum += q.light * (std::abs(glm::dot(to, n)) / (r * r2) * phase(s.forward, glm::dot(d, to) / r));
+                sum += q.light * (std::abs(glm::dot(to, n)) / (r * r2) * phase(s.forward, glm::dot(d, to) / r) * (1 + lens * glm::dot(d, to) / r));
             }
         }
         return sum;

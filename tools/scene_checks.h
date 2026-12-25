@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <format>
 #include <functional>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,10 @@ glm::vec3 random_direction(Rng& rng);
 // only two that are seen from the same side can flicker.
 void check_overlaps(const RayScene& scene, bool facing_alike = false);
 void check_materials(const ModelData& model, float glow_limit);
+// Thin cloth lets a fifth to two fifths of the light through; clothes and canvas none. Materials whose names begin like these.
+void check_cloth(const ModelData& model, std::initializer_list<const char*> thin, std::initializer_list<const char*> thick);
+// Damage for that: cloth of these names lets as much through.
+void cloth_lets_through(ModelData& model, std::initializer_list<const char*> names, float share);
 void check_poses(const RayScene& scene, const std::filesystem::path& file, const SceneLimits& limits);
 // The camera poses of a file: "<name> | ... --camera <pose> ...", # for remarks.
 struct NamedPose {
