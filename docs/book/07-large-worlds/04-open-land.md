@@ -80,7 +80,8 @@ The rest is in `tools/land`, one file for each kind of thing.
 
 The paths take 1.5 to 3.1 of it. In the lane, which has 330,000 triangles and not two thousand million, they take 2.8 at `quality=1`; here 2.8 to 5.4. On the card the scene takes 1.35 GB.
 
-**Opening.** OPENTIMES
+**Opening.** The first picture comes after 2.1 seconds, in six runs between 2.05 and 2.20, if the shaders have been made before and the files are still in the computer's memory. Reading takes 0.7 of it. The parts of the model are read side by side, which made that step a quarter shorter. Packing and sending everything to the card takes 0.7 as well, putting its triangles into one piece 0.34, building the
+trees of boxes 0.1. Some of that runs side by side. The images the renderer needs for itself take 0.4. The very first time, when 310 MB come from a hard disk, it was 6 seconds.
 
 ## What went wrong
 
