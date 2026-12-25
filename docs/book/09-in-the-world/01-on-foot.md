@@ -75,7 +75,7 @@ And people are soft at the edge. A wall stops whoever walks into it at once, as 
 
     x(t) = (x₀ + (v₀ + 10 x₀) t) · e^(−10 t)
 
-A spring with just enough friction not to swing has this solution. So it can be calculated for any length of a frame, and needs no small steps. After a jump the eyes dip by 10 centimetres.
+Here x is how far the eyes are from where they belong, x₀ how far they were when the feet arrived, and v₀ how fast they came. A spring with just enough friction not to swing has this solution. So it can be calculated for any length of a frame, and needs no small steps. After a jump the eyes dip by 10 centimetres.
 
 **Two kind lies** that nearly every game tells. A jump still counts within 0.12 seconds *after* one has walked over the edge (coyote time, after a coyote in cartoons who only falls when he looks down), and if one has pressed the key within 0.12 seconds *before* landing. People press when they see the edge, and
 that is a tenth of a second after it was there. Without the lies the key seems to fail now and then.
@@ -183,7 +183,7 @@ And the script of the film, once on the card and once on the processor, both wit
 | 549 | a tree that rocks in the wind is somebody who comes along | `world_rays_gpu_meadow_break_549` |
 
 **What it costs.** On the RTX 3080, in the long street with 21 people about, the 490 rays take 0.014 milliseconds of a frame of 6.6, whatever the size of the picture. They run beside the paths, so the frame gets longer by about as much; three runs with and
-three without differ by more than that among themselves. The processor needs 0.03 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent. In [open land](../07-large-worlds/04-open-land.md), among 150,000 things, the pass takes 0.05 milliseconds, and still a frame on foot is as long as one that flies the same way.
+three without differ by more than that among themselves. The processor needs 0.03 milliseconds for all of the arithmetic. The buffers have 64 kilobytes. Whoever flies, or takes a picture, pays nothing: no ray is sent. In [open land](../07-large-worlds/04-open-land.md), among 150,000 objects, the pass takes 0.05 milliseconds, and still a frame on foot is as long as one that flies the same way.
 
 ## What went wrong
 

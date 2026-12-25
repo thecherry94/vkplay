@@ -54,7 +54,7 @@ One sees the difference in bad weather. Before, a closed cover was as blue as th
 switch.
 
 **Shadows that travel.** So the sun goes out everywhere at once. In a lane that is right; the next cloud's edge is a hundred metres away and nobody can see so far. On [open land](../07-large-worlds/04-open-land.md) it is wrong: there the shadow of a cloud lies on one hill while the next one is in the sun, and it wanders. So for such a scene
-(`cloud_shadows=1`) a second map is made, of the land from above, 256 × 256 places in 64 metres distance. From each of them a walk of 16 steps goes towards the sun, through the same clouds. What it finds is a share between 0 and 1, and with it each surface weighs its sunlight. That map follows the clock: it is made anew in every frame, so there is nothing to blend and nothing to move.
+(`cloud_shadows=1`) a second map is made, of the land from above, 256 × 256 places that lie 64 metres apart. From each of them a walk of 16 steps goes towards the sun, through the same clouds. What it finds is a share between 0 and 1, and with it each surface weighs its sunlight. That map follows the clock: it is made anew in every frame, so there is nothing to blend and nothing to move.
 {{code: src/base/shaders/clouds.slang#shade}} {{code: src/base/shaders/cloud_shade.slang#sunlight-on}}
 
 **Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
