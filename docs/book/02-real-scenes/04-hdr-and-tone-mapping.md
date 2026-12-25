@@ -55,6 +55,15 @@ colour then drifts to yellow, cyan or magenta. *Warm* takes the mean of both, as
 209, 118. Greys come out the same in all three, and so does everything that is
 nowhere brighter than 0.76.
 
+{{figure: figures/02-warm.png}}
+
+In our lane, court and town between one and three pixels in a hundred change
+visibly, and the pass takes 0.027 ms instead of 0.026 on an RTX 3080. The
+figure is cut out of these, taken with `tonemapper=0` and `3`:
+
+    scripts/dev.sh show lane --set tonemapper=3 --frames 90 --screenshot out/lane.png
+    scripts/dev.sh show court-dusk --set tonemapper=3 --frames 90 --screenshot out/dusk.png
+
 **Broken values stop here.** Dividing zero by zero in some
 [material](02-physically-based-materials.md) yields NaN ("not a number"), and
 one NaN pixel spreads to its neighbours in every later filter. The pass treats
