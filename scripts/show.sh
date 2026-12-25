@@ -34,7 +34,7 @@ elif [ "$scene" = town ]; then
     person=assets/downloaded/town_person/town_person.gltf
     [ -f "$person" ] && model=$person
     options+=(--model "$model" --environment "$folder/town_sky.hdr" --flight "$folder/flight.txt"
-        --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set fog=0.04 --set fog_height=6
+        --set sun_strength=0 --set exposure=1 --set auto_exposure=1 --set exposure_strength=0.3 --set bloom=0.05 --set fog=0.04 --set fog_height=6
         --set steam=1 --set particles=1 --set wind=1 --set rain=1 --set people=1)
 else
     # At dusk there is a real sky with clouds, and a day takes twelve minutes: first the sun sets.
@@ -50,7 +50,8 @@ else
         options+=(--set time_of_day=17.5 --set day_speed=120 --set north=100 --set clouds=0.35 --set stars=1
             --set city_azimuth=180 --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5 --set fog=0.01)
     else
-        options+=(--environment "$folder/night_sky.hdr" --set sun_strength=0 --set exposure=1.5 --set fog=0.04)
+        # An eye that gets used to the dark, but only by a third of the way: night stays night.
+        options+=(--environment "$folder/night_sky.hdr" --set sun_strength=0 --set exposure=1 --set auto_exposure=1 --set exposure_strength=0.3 --set fog=0.04)
     fi
     case "$scene" in lane | flight) options+=(--set rain=1) ;; esac
     case "$scene" in

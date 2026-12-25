@@ -1950,9 +1950,10 @@ def rain_walk():
     """Rain from above: the squares that a line of sight crosses, the row of
     drops in each, and the few that are close enough (cs_rain_rows in rain.slang)."""
     d = Drawing(264)
-    square, scale = 0.3, 100.0                              # SQUARE; units per metre
-    drop, reach, directions, rows_of_pixels = 0.003, 12, 4096, 1080     # DROP, TO, DIRECTIONS
-    wide = max(2 * math.tan(math.radians(30)) / rows_of_pixels * reach, drop)   # 60 degrees from top to bottom
+    square, scale = 0.25, 120.0                             # SQUARE; units per metre
+    drop, reach, directions, rows_of_pixels = 0.003, 12, 8192, 1080     # DROP, TO, DIRECTIONS
+    lens, focus, sway = 0.006, 4, 0.012                     # LENS, FOCUS, SWAY
+    pixel = 2 * math.tan(math.radians(30)) / rows_of_pixels             # 60 degrees from top to bottom
     opens = 4 / directions
 
     def rain_random(x, z):
@@ -1967,7 +1968,7 @@ def rain_walk():
         u, v = rain_random(x, z)
         return (x + 0.1 + 0.8 * u) * square, (z + 0.1 + 0.8 * v) * square
 
-    eye, turn = (0.2, 0.42), math.radians(20)
+    eye, turn = (0.2, 0.42), math.radians(21)
     way = (math.cos(turn), math.sin(turn))
 
     def walk(length):
@@ -1986,7 +1987,8 @@ def rain_walk():
         px, pz = row(x, z)
         ahead = (px - eye[0]) * way[0] + (pz - eye[1]) * way[1]
         beside = abs((px - eye[0]) * way[1] - (pz - eye[1]) * way[0])
-        return ahead > 0 and beside < wide + opens * ahead
+        wide = max(pixel * ahead * 1.27, drop + lens * max(1 - ahead / focus, 0))      # for those that look up or down the most, 1.1 / cos(30)
+        return ahead > 0 and beside < wide + sway / 4 + opens * ahead
 
     across, down = 14, 8
     side = square * scale
@@ -2010,7 +2012,6 @@ def rain_walk():
     all_of_them = list(walk(reach))
     FACTS["rain-walk: squares in the drawing, rows met there"] = (len(crossed), sum(met(*c) for c in crossed))
     FACTS["rain-walk: squares within 12 m, rows met"] = (len(all_of_them), sum(met(*c) for c in all_of_them))
-    FACTS["rain-walk: a row is met within, centimetres"] = round(100 * wide, 1)
     return d
 
 
