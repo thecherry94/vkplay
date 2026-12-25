@@ -2880,6 +2880,74 @@ def kerb_ramp():
     return d
 
 
+def shared_ray():
+    """One ray for two lights (one-ray in realtime_paths.slang): 160 pixels of a wall that a sun could give 8 and a lamp 2."""
+    d = Drawing(0)
+    sun, lamp, across, down, rng = 8.0, 2.0, 40, 4, random.Random(7)
+    luck = [rng.random() for _ in range(across * down)]
+    whole = sun + lamp
+    d.text(0, 14, "Chance picks a place in the bar", "strong")
+    d.box(0, 26, 440 * sun / whole, 20, "solid light")
+    d.box(440 * sun / whole, 26, 440 * lamp / whole, 20, "solid view")
+    d.text(440 * sun / whole / 2, 62, "the sun promises 8: in 8 of 10 cases, times 10/8", "small middle light")
+    d.text(440, 78, "the lamp 2: in 2 of 10, times 10/2", "small end view")
+    cell, y, results = 11, 122, {}
+    for title, sun_arrives in (("Nothing is in the way", 1), ("The sun is hidden", 0)):
+        exact = sun * sun_arrives + lamp
+        d.text(0, y - 8, title, "strong")
+        d.text(440, y - 8, f"right is {exact:.0f}", "small quiet end")
+        for name, values in (("a ray for each light", [exact] * len(luck)),
+                             ("one ray for both", [sun * sun_arrives * whole / sun if u * whole < sun else lamp * whole / lamp for u in luck])):
+            for i, value in enumerate(values):
+                d.box(i % across * cell, y + i // across * cell, cell - 1, cell - 1, "solid light", opacity=f"{0.06 + 0.94 * value / whole:.2f}")
+            y += down * cell
+            results[title, name] = round(sum(values) / len(values), 2)
+            d.text(0, y + 14, name, "small quiet")
+            d.text(440, y + 14, f"mean of these {across * down} pixels: {results[title, name]:.1f}", "small quiet end")
+            y += 24
+        y += 32
+    FACTS["shared-ray: means"] = results
+    d.height = round(y - 32)
+    return d
+
+
+def mirror_place():
+    """Where one looks for the past of a pixel of water: on the water, or where the image stands. From the side; one step of the eye."""
+    d = Drawing(300)
+    scale, ground, left = 88, 176, 22
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+    before, now, lamp = (0.0, 1.5), (1.1, 1.5), (4.1, 1.15)
+    image = (lamp[0], -lamp[1])
+    water = now[0] + (image[0] - now[0]) * now[1] / (now[1] - image[1])         # where the pixel meets the water
+    d.line(0, ground, 440, ground, "line view")
+    d.text(0, ground + 17, "water", "small view")
+    d.line(x(now[0]), y(now[1]), x(water), y(0), "line light")
+    d.arrow(x(water), y(0), x(lamp[0]) - 5, y(lamp[1]) + 5, "light")
+    d.line(x(water), y(0), x(image[0]), y(image[1]), "line dash light")
+    d.line(x(before[0]), y(before[1]), x(image[0]), y(image[1]), "line dash")
+    # What one saw a step ago in the same place of the water: from the old eye through it, and mirrored there.
+    d.line(x(before[0]), y(before[1]), x(water), y(0), "line thin quiet")
+    slope = before[1] / (water - before[0])
+    other = (lamp[0], slope * (lamp[0] - water))
+    d.arrow(x(water), y(0), x(other[0]), y(other[1]), "quiet", "line thin", 7)
+    d.dot(x(lamp[0]), y(lamp[1]), 6, "solid light")
+    d.dot(x(image[0]), y(image[1]), 6, "solid paper")
+    d.dot(x(image[0]), y(image[1]), 6, "line light")
+    d.dot(x(water), y(0), 3.5, "solid view")
+    d.dot(x(now[0]), y(now[1]), 5)
+    d.dot(x(before[0]), y(before[1]), 5, "solid paper")
+    d.dot(x(before[0]), y(before[1]), 5, "line")
+    d.text(x(now[0]) + 10, y(now[1]) - 4, "the eye now", "small")
+    d.text(0, y(before[1]) - 14, "a step ago", "small")
+    d.text(x(lamp[0]) + 4, y(lamp[1]) - 13, "lamp", "small light middle")
+    d.text(440, ground - 7, "something else", "small quiet end")
+    d.text(x(image[0]) - 14, y(image[1]) + 12, "the lamp's image", "small light end")
+    angle = lambda eye, to: math.degrees(math.atan2(eye[1] - to[1], to[0] - eye[0]))
+    FACTS["mirror-place: degrees between the image and the same place on the water, a step ago"] = round(angle(before, (water, 0)) - angle(before, image), 1)
+    FACTS["mirror-place: metres below the lamp where the same water looked"] = round(lamp[1] - other[1], 2)
+    return d
+
+
 DIAGRAMS = {
     "opening-order": opening_order,
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
@@ -2887,7 +2955,7 @@ DIAGRAMS = {
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,
     "core-bundles": core_bundles, "one-of-32": one_of_32,
-    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
+    "path-times": path_times, "frame-side-by-side": frame_side_by_side, "shared-ray": shared_ray, "mirror-place": mirror_place, "bloom-chain": bloom_chain, "exposure-histogram": exposure_histogram, "lamp-angles": lamp_angles, "a-trous": a_trous, "alias-table": alias_table,
     "chosen-directions": chosen_directions, "two-ways": two_ways, "region-spread": region_spread, "eye-speeds": eye_speeds, "film-noise": film_noise,
     "path-rays": path_rays, "reservoir-family": reservoir_family, "reservoir-floor": reservoir_floor,
     "fog-ray": fog_ray, "fog-lamp": fog_lamp, "steam-cells": steam_cells, "rain-walk": rain_walk, "ring-shift": ring_shift, "wet-film": wet_film, "pane": pane, "sheet": sheet, "rain-rooms": rain_rooms,

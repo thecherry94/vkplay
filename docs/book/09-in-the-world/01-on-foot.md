@@ -26,7 +26,7 @@ That costs no memory and nothing before the first picture. A cat that gets up is
 This would be hard if the answers were distances. *The wall is 40 centimetres away* is wrong two frames later. But *there is wall at this place* stays right, however far one has gone on. So every answer is turned into a place in the world.
 Only things that move really are somewhere else by then, by a few centimetres, and nobody notices that of a passer-by.
 
-Mouse and keys do not wait for any of this. The camera moves in the frame in which a key is read. Only what is *known* is two frames old, never what is *wanted*.
+Mouse and keys do not wait for any of this. The camera moves in the frame in which a key is read. Only what is known is two frames old, never what is wanted.
 
 **Rays like the fingers of a blind man.** Out to all sides, at five heights: these find walls. And down, from the height of the head, close to the body and further away: these find the ground, and everything one would bump into
 with a hip, such as a table.
@@ -34,7 +34,7 @@ with a hip, such as a table.
 {{diagram: diagrams/walker-rays.svg}}
 
 **The feet stand on an average.** A kerb is eleven centimetres high and has no slope at all. Whoever puts a camera on the ground below it gets a jump of eleven centimetres. The usual cure is to let the camera follow slowly. Then it is late
-on every slope, and how late depends on the frame rate. We ask another question: not how high the ground is *here*, but how high it is *around here*, on average, within 30 centimetres. That turns a kerb into a ramp, and stairs into one long ramp. No time is involved, so
+on every slope, and how late depends on the frame rate. We ask another question: not how high the ground is here, but how high it is around here, on average, within 30 centimetres. That turns a kerb into a ramp, and stairs into one long ramp. No time is involved, so
 it is the same ramp at 30 and at 240 frames a second.
 
 {{diagram: diagrams/kerb-ramp.svg}}
@@ -52,9 +52,9 @@ into the picture's corner, and half of the distance is left for what is not know
 Each hit is a point. If the next ray to the side has met the same flat surface, there is wall between the two points as well. After each small step the walker looks for the piece of wall that he is deepest in, and is moved out of it, square to the wall. Then he looks
 again, up to six times. Of his speed he keeps what does not go against the wall. That is all there is to sliding: whoever walks towards a wall, but 40 degrees to one side, goes along it with 64 % of his speed.
 
-The *deepest* first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
+The deepest one first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
 
-**Narrow places.** Between two walls that are closer together than he is wide, both push, and he goes nowhere. So he makes himself thin there, as one does: by up to 6 centimetres on each side, and only bit by bit. Through 50 centimetres he gets with some patience, through 45 he does not. Afterwards he is as wide as before. Whoever has *fallen* into a gap that he could not walk into, behind a counter for example, may be 3 centimetres thinner still, or he would never get out again.
+**Narrow places.** Between two walls that are closer together than he is wide, both push, and he goes nowhere. So he makes himself thin there, as one does: by up to 6 centimetres on each side, and only bit by bit. Through 50 centimetres he gets with some patience, through 45 he does not. Afterwards he is as wide as before. Whoever has fallen into a gap that he could not walk into, behind a counter for example, may be 3 centimetres thinner still, or he would never get out again.
 
 **Edges.** A ray that falls onto a table knows how high the table is, but not where it begins. The edge is somewhere between this ray and the one before. So in the next frame one more ray goes out in that direction, a centimetre and a half below the height of the table top. It meets the edge itself.
 
@@ -63,15 +63,15 @@ What stays where it is he remembers as long as it is within reach, and what can 
 
 And somebody who has not moved for a quarter of a second is a wall like others, until he does.
 
-**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/07-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things *can* move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
+**Trees move, too.** In [open land](../07-large-worlds/04-open-land.md) every trunk [rocks a little in the wind](../06-moving-worlds/07-wind-over-land.md). For the card such a thing moves. But nobody steps aside for a tree. So the card is told from which number on things can move by themselves, and what only sways stands before that number: it is wall, like a house. Its bark gives way by a few centimetres, slowly, and he goes along
 with it.
 
-**People** are not walls. Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
+**People are not walls.** Each ray gives two answers: the nearest thing that stays where it is, and, if it comes earlier, the nearest thing that can move. First those that move push, then the walls, so that the walls have the last word. Nobody can push the walker into one. If
 somebody comes along who is stronger than the space that is left, he walks through the camera. That is bad, but he is a recording and cannot see us.
 
 And people are soft at the edge. A wall stops whoever walks into it at once, as it should. But when somebody's elbow brushed past, the camera jumped aside by a centimetre and a half, in a single frame. So the last five centimetres before a person do not stop anybody. In them the walker makes room, as one does, within a tenth of a second: back, and to the side on which there is less of the other. If somebody comes straight on, to the right.
 
-**Falling** is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the *eyes* go on as fast as before, and a spring catches them, like knees:
+**Falling.** It is a real fall, with 9.81 metres per second squared. A jump is 37 centimetres high. When the feet arrive, the eyes go on as fast as before, and a spring catches them, like knees:
 
     x(t) = (x₀ + (v₀ + 10 x₀) t) · e^(−10 t)
 
@@ -85,8 +85,8 @@ that is a tenth of a second after it was there. Without the lies the key seems t
 **What does a body feel?** Not everything that is there. One walks through falling leaves, through the cloth in the door of a bar, through washing. The material says so in the glTF file, with `"extras": {"soft": 1}`, as it says how much [water gets into it](../05b-air-fire-water-glass/05-wet.md). Without a word, whatever has holes is soft. Those are leaves, mostly. Panes of
 [glass](../05b-air-fire-water-glass/07-glass.md) are walls. Water is not: one wades.
 
-**Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there *kneels*. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
-Whoever has got in under something low ducks by himself. But that does not count for climbing: a step is ground only if he could *stand* on it, or if the key is held.
+**Kneeling.** The first picture of the lane is taken from 1.15 metres, because puddles are beautiful from there. So whoever starts there kneels. The camera stays where it was put until the first key is pressed, and then he gets up. And if one can kneel, there may as well be a key for it. It also leads out from under a low shelf.
+Whoever has got in under something low ducks by himself. But that does not count for climbing: a step is ground only if he could stand on it, or if the key is held.
 
 **A last resort.** Whoever falls for more than four seconds has fallen out of the world, and is put back to where he stood before. And one key always switches to flying.
 

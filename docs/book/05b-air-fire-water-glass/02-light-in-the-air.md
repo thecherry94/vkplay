@@ -172,8 +172,8 @@ The rays are sent in one place and the fog is added in another, before the upsca
 ## Checking it
 
     vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4
-        --set renderer=2 --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
-        --set exposure=1.5 --set fog=0.06 --set fog_height=10
+        --set renderer=2 --set upscaler=3 --set quality=1 --set sun_azimuth=62 --set sun_elevation=40
+        --set sun_size=0.53 --set exposure=1.5 --set fog=0.06 --set fog_height=10 --frames 90
 
 {{figure: figures/05-fog.png}}
 
@@ -185,9 +185,9 @@ Without `fog` nothing is calculated. `fog_lamps` is the number of candidates,
 By night, in the lane:
 
     vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.1,1.15,4.9,0,-4
-        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2 --set upscaler=3 --set quality=1
         --set sun_strength=0 --set exposure=1.6 --set bloom=0.05
-        --set fog=0.05 --set fog_height=6
+        --set fog=0.05 --set fog_height=6 --frames 90
 
 {{figure: figures/05-fog-lamps.png}}
 

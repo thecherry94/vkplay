@@ -6,13 +6,15 @@ When somebody saw the dyer's court [swim](06-judging-moving-pictures.md#the-deta
 place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 
-{{figure: figures/05-pool.png}}
+Today that pool has [clear water](../05b-air-fire-water-glass/09-water-one-looks-into.md), which is drawn in another way. The puddles of the
+night lane still show the same, before and after:
 
-    vkplay --model assets/models/showcase/showcase.gltf --camera -0.4,0.75,3.3,14,-24
-        --path move:0.02,0,0 --frames 60 --size 960x360 --set renderer=2
-        --set upscaler=2 --set quality=1 --set rt_mirrors=0 (below: 1)
-        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
-        --set exposure=1.4 --screenshot pool.png
+{{figure: figures/05-puddle.png}}
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --environment assets/models/night_alley/night_sky.hdr
+        --camera 0.1,1.15,4.2,0,-24 --path move:0,0,-0.012 --frames 60 --size 1280x480
+        --set sun_strength=0 --set exposure=2.5 --set renderer=2 --set upscaler=2 --set quality=1
+        --set rt_mirrors=0 (right: 1) --screenshot puddle.png       (cut out: 420 x 300 pixels from 400,150)
 
 [The denoiser](05-denoising.md) makes a picture calm by averaging neighbours
 and earlier frames. On a wall that works, because light changes slowly along a
@@ -35,6 +37,11 @@ replacement*.
 All this is for our own filter. NVIDIA's [Ray Reconstruction](07-ray-reconstruction.md), with which the picture is made today, wants the noisy light of
 the water itself. It only has to be told *where the image stands* that is seen in it. That takes the same ray and the same geometry, and has a paragraph of its own
 in each of the sections below.
+
+{{diagram: diagrams/mirror-place.svg}}
+
+For both it is the place of the image that counts, and not that of the water. A step ago the same spot of water showed something else, so what one remembers of it is of no use. The image of the lamp stands
+as deep below the water as the lamp stands above it. From wherever one looks, one sees it there in a straight line, and so it can be found again like any other thing.
 
 ## The details
 
