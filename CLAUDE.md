@@ -316,7 +316,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--benchmark <file.json>` renders without a window and reports GPU time
   per pass (release build!). Compare with
   `cmake -DBASELINE=benchmarks/<x>.json -DRESULT=<file> -P scripts/benchmark-compare.cmake`.
-  Baseline: Sponza 1920x1080, 0.93 ms on the RTX 2000 Ada.
+  Baseline: Sponza 1920x1080, 1.25 ms on the RTX 2000 Ada, shadow rays included.
 - Each test runs in `build/<preset>/test-out/runs/<name>`.
 - `--pace <n>` measures how evenly frames reach a real window, `--trace
   <file>` records the controls. GPU time alone says nothing about that.
@@ -345,7 +345,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
   the executable, then the source tree's).
 - Exit codes: `0` ok, `1` runtime failure, `2` bad command line,
-  `3` validation errors were reported. Treat `3` as a failed run.
+  `3` validation errors were reported. Treat `3` as a failed run. A mistake found while a frame is recorded ends with `1`: that frame is not sent.
 - **`--validate-shaders`** also finds missing barriers between compute passes; `--validate` never sees them (nor does either of them in buffers behind addresses). Use it whenever a barrier changes.
   Tests `waiting_gpu_*`, mistake 341.
 - Validation (Debug builds, or `--validate`) includes synchronisation

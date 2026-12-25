@@ -1,7 +1,8 @@
 // Meshes: triangles described by a list of vertices and a list of indices
 // into it.
 //
-// One vertex layout for everything: position, normal, texture coordinate.
+// One vertex layout for all of these: position, normal, texture coordinate.
+// (Loaded models have their own, see vertex_pack.h.)
 // Conventions: counter-clockwise seen from outside; texture coordinate
 // (0, 0) is the top-left corner of the image.
 #pragma once

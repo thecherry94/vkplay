@@ -94,7 +94,6 @@ void display_image_end_frame(DisplayImage& display, VkCommandBuffer cmd)
 }
 // book-end: frame-barriers
 
-// book-begin: read-pixels
 void display_image_clear(DisplayImage& display, VkCommandBuffer cmd)
 {
     const VkRenderingAttachmentInfo color = {
@@ -116,6 +115,7 @@ void display_image_clear(DisplayImage& display, VkCommandBuffer cmd)
     vkCmdEndRendering(cmd);
 }
 
+// book-begin: read-pixels
 bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint8_t>& rgba)
 {
     const VkDeviceSize size = static_cast<VkDeviceSize>(display.extent.width) * display.extent.height * 4;
