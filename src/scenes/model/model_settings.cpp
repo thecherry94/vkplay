@@ -23,7 +23,8 @@ std::vector<ModelSetting> model_settings(ModelSettings& s)
         {"exposure_strength", kAny, "0 to 1: how much of a difference in light it takes away", &s.metering.strength, {0, 1}},
         {"bloom", {0, 1}, "share of all light that a lens scatters; a clean one 0.05", &s.bloom.share, {0, 0.3f}},
         {"bloom_width", kAny, "0 to 1: how far", &s.bloom.width, {0, 1}},
-        {"tonemapper", {0, 3}, "0 neutral, 1 ACES, 2 none, 3 warm", &s.tonemapper},
+        {"local_tone", {0, kMostLocalTone}, "how much of the difference in light between areas is taken away, such as sky and meadow; what is in them keeps its contrast", &s.local_tone.strength},
+        {"tonemapper", {0, 4}, "0 neutral, 1 ACES, 2 none, 3 warm, 4 that of Gran Turismo 7", &s.tonemapper},
 
         heading("Fewer pixels, enlarged afterwards"),
         {"upscaler", {0, 3}, "0 none, 1 our own, 2 DLSS, 3 DLSS Ray Reconstruction, which removes the noise as well", &s.upscaler},

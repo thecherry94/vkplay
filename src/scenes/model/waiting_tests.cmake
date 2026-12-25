@@ -4,7 +4,7 @@
 # validation looks here at everything that shaders write and others read: the night
 # lane with all that moves, falls and glows, in each way to light it.
 set(waiting_lane --model ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_alley_walker.gltf --environment ${CMAKE_SOURCE_DIR}/assets/models/night_alley/night_sky.hdr
-    --camera 0.1,1.15,4.9,0,-4 --size 320x186 --frames 4 --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set auto_exposure=1
+    --camera 0.1,1.15,4.9,0,-4 --size 320x186 --frames 4 --set sun_strength=0 --set exposure=1.5 --set bloom=0.05 --set auto_exposure=1 --set local_tone=0.5
     --set fog=0.04 --set steam=1 --set rain=1 --set moving_shadows=1
     --set particles=1 --set time=3.2 --set time=-1@1)       # a sign fails in the fourth frame, and throws sparks
 foreach(way raster:0:1:1:0 own:2:1:1:0 plain:2:0:0:0 reconstructed:2:3:1:0 view_rays:2:1:1:1)

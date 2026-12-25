@@ -11,7 +11,7 @@
 #include <cstring>
 #include <iterator>
 
-static_assert(sizeof(ExposurePush) == 56 && sizeof(ExposureMemory) == 4 * (128 * 9 + 2));
+static_assert(sizeof(ExposurePush) == 56 && sizeof(ExposureMemory) == 4 * (128 * 9 + 4));
 
 ExposureSettings exposure_settings_checked(ExposureSettings s)
 {
