@@ -228,7 +228,7 @@ up to 24 centimetres beside him. In a narrow place that is inside the wall, and 
 
 **1.** The feet leave the ground with √(2 · 9.81 · 0.37) = 2.7 m/s and are back after 0.55 s, 2.3 metres further. That is 33 frames, so there is time to ask about the other side again and again. Two frames of delay count only at the very end, and there they are 14 centimetres.
 
-**2.** With 580 they are thrown back by walls 75 times in two minutes instead of 5, and tremble: the wall they were told of moves along with them for two frames, then the next answer pushes them back. With 585 somebody ends up *in* the ground, and a lamp comes as close as 13 cm to the eyes. The rays to the sides go out at five heights only, and what lies between two of them is not there for them.
+**2.** With 580 they are thrown back by walls about 80 times in two minutes instead of 5, and tremble: the wall they were told of moves along with them for two frames, then the next answer pushes them back. With 585 somebody ends up *in* the ground, again and again. The rays to the sides go out at five heights only, and what lies between two of them is not there for them.
 Neither of them would be found by looking at one picture.
 
 ## Further reading

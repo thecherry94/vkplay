@@ -218,7 +218,7 @@ Which of them will grow if the denoiser remembers 8 frames instead of 32? Run it
 **1.** A screen of 27 inches with 2560 columns is 60 cm wide, so a pixel is 0.23 mm. From 60 cm away a degree covers 10.5 mm, 45 pixels. With 3840 columns it is 67. The more there are, the finer is noise of the size of a pixel for the eye, and the worse it sees it: such noise is less visible. Patches of 8×8 pixels get smaller as well,
 but they are large enough to be seen on all of these screens.
 
-**2.** All three, but not alike: the noise of single pixels goes from 5.8 to 7.2 and that from picture to picture from 3.7 to 4.6, a quarter more. Swim goes from 0.52 to 0.92, nearly twice as much. The filter over neighbours takes away what single pixels do for themselves, whatever the memory is.
+**2.** All three, but not alike: the noise of single pixels goes from 5.9 to 7.3 and that from picture to picture from 3.7 to 4.7, a quarter more. Swim goes from 0.52 to 0.94, nearly twice as much. The filter over neighbours takes away what single pixels do for themselves, whatever the memory is.
 What whole blocks have in common only the memory can calm. (In the films above the camera turns and DLSS comes after the filter. There swim hardly noticed the short memory.)
 
 ## Further reading

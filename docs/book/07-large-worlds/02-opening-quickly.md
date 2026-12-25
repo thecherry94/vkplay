@@ -176,13 +176,13 @@ can take the driver down. And Vulkan itself takes 180 to 320 ms to begin, in whi
 
 ## Try it yourself
 
-**1. What grows?** This prints how long the processor's steps take for one lane. Which of them will take longer if the lane stands there 16 times: `file`, `rain map`, `drips`, `lamps`, `lamp regions`, `triangles`? Say it first, then run it with `--copies 16`. The checksums belong to the results; the same command must always print the same ones.
+**1. What grows?** This prints how long the processor's steps take for one lane. Which of them will take longer if the lane stands there 16 times: `file`, `rain map`, `drips`, `lamps`, `lamp regions`, `triangles`? Say it first, then run it with `--copies 16`, and look at the medians of nine times. The checksums belong to the results; the same command must always print the same ones.
 
-    opening_times assets/models/night_alley/night_alley_walker.gltf --copies 1
+    opening_times assets/models/night_alley/night_alley_walker.gltf --repeat 9 --copies 1
 
 ### Answers
 
-**1.** Not `file`, `lamps` and `triangles`: all of that is known from the first lane, and done once. With two cores of a home PC they take as long as before. The rain map takes 1.8 times as long, since it has as many squares as before but sixteen times the triangles fall into them. `drips` takes 8 times as long, from 0.10 to 0.88 seconds, and `lamp regions` 17 times,
+**1.** Not `file` and `triangles`: they are known from the first lane, and done once. `lamps` takes two or three hundredths of a second more. With two cores of a home PC the rain map takes 1.6 times as long, since it has as many squares as before but sixteen times the triangles fall into them. `drips` takes 8 times as long, about one second instead of 0.13, and `lamp regions` nearly as many times,
 but only 0.13 seconds: these belong to places, and every place is another one.
 
 ## Further reading
