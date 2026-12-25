@@ -220,7 +220,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `exposure_strength`; `night` (0/1) with `clouds`, `city`, `city_azimuth`, `stars`, `moon`.
   Mistakes 110-119.
 - **A time of day** (book, part 8): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
-  `day_speed` (times faster than a real day), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
+  `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
   (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
   shape (`kCuts`). Weak, but not seen in films (best-parts plan, 5): edges stepped like texels, land and clouds do not shift with the camera.
@@ -267,6 +267,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
+- `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people and settings that change on the way included; 18 short runs, two minutes. Before the
+  change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
   RTX 3080 (`python tools/measure/water.py time`). Still water for tests: `streaks=0 splashes=0 drips=0 pane_drops=0`.
@@ -353,7 +355,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   to prove the chain still ends in exit code 3; two tests rely on it.
 - `--inject-error memory` lets every buffer and image fail in frames 3 to 5; a frame
   that cannot be drawn is black, the run goes on and ends with exit code 1.
-  `break=49`: NVIDIA's upscaler refuses.
+  `break=49`: NVIDIA's upscaler refuses. `--inject-error resize`: the window changes its size at every page before the first picture.
 - Each run writes `vkplay.log` into the working directory. Validation
   messages are prefixed `vulkan:`.
 - One kind of validation error is logged but not counted: synchronisation inside
@@ -467,6 +469,7 @@ small module (plain structs, free functions); no structure ahead of need.
   be the one that is wrong. A new shading feature needs an object in the
   test scene (`tools/make_test_model.cpp`) that shows it; break the feature
   on purpose once and see the test fail.
+- Limits of what files may ask for: 1024 levels of nodes, 16384 pixels a side, movements of 600 s, joints 1000 m away, ways of 10 km, 100 m/s. More is refused with a sentence.
 - Files from outside (models, images) are untrusted: check ranges before
   reading, never let an exception leave a thread, use `path_text` and
   `read_file` from `platform.h` instead of `path.string()`.
