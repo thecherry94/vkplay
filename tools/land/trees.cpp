@@ -26,7 +26,7 @@ namespace {
 // One half of a leaf's outline between stalk (0, 0) and tip (1, 0): how far along, how far out.
 struct Outline { std::vector<vec2> half; float narrow; std::vector<vec2> close; };       // close: the same for whoever stands below it
 const Outline kOutlines[] = {
-    {{{0.10f, 0.34f}, {0.48f, 0.46f}}, 1.00f, {{-0.05f, 0.20f}, {0.10f, 0.42f}, {0.40f, 0.47f}, {0.74f, 0.24f}}},                               // a heart: lime
+    {{{0.05f, 0.32f}, {0.27f, 0.47f}, {0.62f, 0.32f}}, 1.00f, {{-0.06f, 0.14f}, {-0.02f, 0.30f}, {0.11f, 0.43f}, {0.29f, 0.48f}, {0.48f, 0.43f}, {0.66f, 0.29f}, {0.84f, 0.12f}}},                               // a heart: lime
     {{{0.30f, 0.28f}, {0.48f, 0.17f}, {0.74f, 0.34f}}, 0.95f, {{0.18f, 0.18f}, {0.30f, 0.12f}, {0.46f, 0.29f}, {0.55f, 0.18f}, {0.76f, 0.34f}, {0.92f, 0.20f}}},   // lobes: oak
     {{{0.30f, 0.38f}}, 0.92f, {{0.08f, 0.20f}, {0.30f, 0.40f}, {0.62f, 0.22f}}},                                                          // a rhombus: birch
     {{{0.40f, 0.42f}}, 0.20f, {}},                                                                       // a twig with its needles: spruce
@@ -439,7 +439,7 @@ MeshData shoot_mesh(const TreeKind& k, int shape, int light, const Detail& detai
             const vec3 way(std::cos(a), rng.in(-0.45f, 0.15f), std::sin(a));
             const mat4 at = frame(0.05f * way, way, vec3(0, 1, 0) + 0.4f * anywhere_on_ball(rng));
             const int color = picture(false);
-            const float size = 1.62f * k.leaf * rng.in(0.7f, 1.25f) * larger;
+            const float size = (fine ? 1.25f : 1.62f) * k.leaf * rng.in(0.7f, 1.25f) * larger;
             if (!stays(i)) continue;
             leaf(m, at, size, color, k.outline, fine);
             if (fine && stalks) stalk_to({}, 0.05f * way);
