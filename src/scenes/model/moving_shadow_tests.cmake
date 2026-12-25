@@ -108,6 +108,14 @@ vkplay_run_test(moving_shadows_gpu_switched CODE 0 ARGS --model ${walker} --vali
     --frames 16 --set sun_strength=0 --set exposure=1.3 --set renderer=2 --set upscaler=1 --set fog=0.02 --set steam=1 --set rain=0.5 --set moving_shadows=1
     --set moving_shadows=0@3 --set moving_shadows=1@5 --set scale=0.6@7 --set view=18@9 --set view=0@11 --set upscaler=0@13
     --screenshot ${TEST_OUT}/moving_shadows_gpu_switched.png)
+# Ray Reconstruction refuses (49), and one frame is made black. The shadows laid over it have to wait for that; if they did not,
+# validation would find a hazard and refuse the frame.
+if(VKPLAY_DLSS_RR)
+    vkplay_run_test(moving_shadows_gpu_refused CODE 0 REGEX "Ray Reconstruction gave up" ARGS --model ${walker} --validate-shaders ${walker_night} --camera 0.75,1.45,0.2,48,-14
+        --size 320x180 --frames 8 --set sun_strength=0 --set renderer=2 --set upscaler=3 --set moving_shadows=1 --set break=49@5 --screenshot ${TEST_OUT}/moving_shadows_gpu_refused.png)
+    set_tests_properties(moving_shadows_gpu_refused PROPERTIES RUN_SERIAL ON LABELS dlss TIMEOUT 120)
+    set_property(TEST moving_shadows_gpu_refused APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
+endif()
 set_tests_properties(moving_shadows_gpu_still_0 moving_shadows_gpu_still_1 moving_shadows_gpu_switched PROPERTIES RUN_SERIAL ON TIMEOUT 300)
 set_property(TEST moving_shadows_gpu_switched APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
 

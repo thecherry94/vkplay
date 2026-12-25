@@ -87,16 +87,23 @@ void ui_destroy(Gpu& gpu, Ui& ui)
     ui = {};
 }
 
+UiLayout ui_layout(VkExtent2D image, glm::vec2 density)
+{
+    if (!(density.x > 0 && density.y > 0 && density.x < 100 && density.y < 100)) density = glm::vec2(1);    // a window without a size
+    return {glm::vec2(image.width, image.height) / density, density};
+}
+
 void ui_begin_frame(Ui& ui, VkExtent2D display_extent, float dt)
 {
     ImGui_ImplVulkan_NewFrame();
     if (ui.with_input) ImGui_ImplGlfw_NewFrame();
 
-    // The UI is laid out for the image it is drawn into, as a window in screenshot
-    // mode does not exist.
+    // The UI covers the image it is drawn into: a window in screenshot mode does not exist, and one that is
+    // being resized may already have another size.
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = {static_cast<float>(display_extent.width), static_cast<float>(display_extent.height)};
-    io.DisplayFramebufferScale = {1.0f, 1.0f};
+    const UiLayout layout = ui_layout(display_extent, ui.with_input ? glm::vec2(io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y) : glm::vec2(1));
+    io.DisplaySize = {layout.size.x, layout.size.y};
+    io.DisplayFramebufferScale = {layout.density.x, layout.density.y};
     if (!ui.with_input) io.DeltaTime = dt > 0.0f ? dt : 1.0f / 60.0f;
     ImGui::NewFrame();
 }

@@ -276,6 +276,7 @@ private:
     bool steams() const { return !plumes_.empty() && steam_settings_.amount > 0.0f; }
     LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
     std::optional<NightSky> wanted_night() const;
+    void sums_begin_again();
     bool surroundings_changed() const;
     bool make_surroundings(Gpu& gpu);
     // The sky of day_sky.h, if there is a time of day and no photograph.
@@ -345,7 +346,8 @@ private:
     SkyColours night_colours_ = {};
     DaySky day_;                  // made when there first is a time of day
     DayMoment moment_;            // of this frame
-    double day_clock_ = 0.0;      // seconds since time_of_day_ was set
+    double day_hours_ = 0.0;      // how far the day has come since time_of_day_ was set
+    double wind_seconds_ = 0.0;   // for how long the wind has carried the clouds
     uint64_t since_start_ = 0;    // frames with a time of day
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
@@ -663,14 +665,13 @@ std::optional<NightSky> ModelScene::wanted_night() const
 DaySettings ModelScene::day_settings() const
 {
     DaySettings day = day_place_;
-    day.hours = static_cast<float>(std::fmod(time_of_day_ + static_cast<double>(day_speed_) * day_clock_ / 3600.0, 24.0));
+    day.hours = static_cast<float>(std::fmod(time_of_day_ + day_hours_, 24.0));
     day.night = night_sky_;
     day.night.clouds = 0;           // the night has its own only without a time of day
     day.clouds = clouds_;
     // It never rains out of a blue sky.
     day.clouds.amount = std::max(night_sky_.clouds, rains() ? 0.8f + 0.2f * rain_amount_ : 0.0f);
-    // In a time lapse clouds race, too, though not as fast as the sun: they would only flicker.
-    day.wind_seconds = day_clock_ * static_cast<double>(std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f));
+    day.wind_seconds = wind_seconds_;
     day.moon = moon_;
     day.to_moon = direction_at(sun_azimuth_, sun_elevation_);
     return day;
@@ -681,12 +682,23 @@ bool ModelScene::surroundings_changed() const
     return in_day() ? day_sky_changes(day_, day_settings()) : !environment_.buffer.buffer || wanted_night() != made_night_;
 }
 
+// Other light than a frame ago. No mean of many frames may hold both: neither the reference's nor that of the real-time paths.
+void ModelScene::sums_begin_again()
+{
+    paths_.used = false;
+    realtime_.in_sum = 0;
+}
+
 // The old surroundings stay until the new ones are complete.
 bool ModelScene::make_surroundings(Gpu& gpu)
 {
     if (in_day()) {
-        paths_.used = false;
-        return (day_.layout || day_sky_create(gpu, day_)) && day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
+        sums_begin_again();
+        if (!day_.layout && !day_sky_create(gpu, day_)) {
+            day_sky_destroy(gpu, day_);     // or the next frame would take half a sky for a whole one
+            return false;
+        }
+        return day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
     }
     const std::optional<NightSky> night = wanted_night();
     EnvironmentData data;
@@ -699,7 +711,7 @@ bool ModelScene::make_surroundings(Gpu& gpu)
     environment_ = made;
     made_night_ = night;
     night_colours_ = night ? sky_colours(data) : SkyColours{};
-    paths_.used = false;   // the path tracer's sum starts again
+    sums_begin_again();
     return true;
 }
 // book-end: surroundings
@@ -1142,6 +1154,8 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
             const VkClearColorValue black = {};
             const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdClearColorImage(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+            memory_barrier(frame.cmd, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, compute,
+                           VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);       // the shadows of moving things are laid over it
         }
     } else {
         taa_.mistake = static_cast<uint32_t>(break_);
@@ -1281,7 +1295,7 @@ void ModelScene::flicker(VkCommandBuffer cmd)
     if (flickers_.empty() && flame_lamps_ == 0) return;
     const bool changed = flicker_record(flickers_, particles_.lines, clock_, burns(), particle_settings_, cmd, model_.materials);
     if (flame_lamps_ > 0) flame_lamps_record(particles_.lines, clock_, burns(), particle_settings_, cmd, lights_.lights, flame_lamps_);
-    if (changed || (burns() && hold_ < 0.0f)) paths_.used = false;      // no sum of light that changes
+    if (changed || (burns() && hold_ < 0.0f)) sums_begin_again();
     switched_lamp_ = switched_lamp(flickers_, particles_.lines);
 }
 
@@ -1342,8 +1356,11 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
 // The sky of this moment. Passes that read it come later in the same frame.
 void ModelScene::light_the_day(const SceneFrame& frame)
 {
-    if (hold_ >= 0.0f) day_clock_ = hold_;
-    else if (since_start_++ > 0) day_clock_ += static_cast<double>(frame.dt);
+    // Added up from frame to frame: another speed counts from now on, not for the time that has passed. In a time lapse
+    // clouds race, too, though not as fast as the sun: they would only flicker.
+    const double speed = day_speed_, wind = std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f);
+    if (hold_ >= 0.0f) day_hours_ = speed * hold_ / 3600.0, wind_seconds_ = wind * hold_;
+    else if (since_start_++ > 0) day_hours_ += speed * frame.dt / 3600.0, wind_seconds_ += wind * frame.dt;
     const DaySettings settings = day_settings();
     moment_ = day_moment(day_.air_tables, settings, day_.night_colours);
     if (day_sky_clouds(*gpu_, day_, frame.slot, settings, moment_.to_light)) {
@@ -1351,8 +1368,7 @@ void ModelScene::light_the_day(const SceneFrame& frame)
         moment_ = day_moment(day_.air_tables, settings, day_.night_colours, day_.seen);
     }
     if (day_sky_draw(*gpu_, day_, frame.cmd, frame.slot, frame.timers, settings, moment_, static_cast<uint32_t>(break_)) && break_ != kBreakSumsGoOn) {
-        paths_.used = false;                // other light: sums begin again
-        realtime_.in_sum = 0;
+        sums_begin_again();
         if (path_tracing() && !fresh_paths() && hold_ < 0.0f && since_start_ > 1 && !told_about_clock_) {
             log_warn("the sky changes, so the reference starts again in every frame; --set time=<seconds> stops clock and clouds");
             told_about_clock_ = true;
@@ -1854,9 +1870,9 @@ void ModelScene::ui()
 
 void ModelScene::day_ui()
 {
-    if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) time_of_day_ = on ? 12.0f : -1.0f, day_clock_ = 0.0;
+    if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) time_of_day_ = on ? 12.0f : -1.0f, day_hours_ = 0.0;
     if (!in_day()) return;
-    if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) time_of_day_ = hours, day_clock_ = 0.0;
+    if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) time_of_day_ = hours, day_hours_ = 0.0;
     ImGui::SliderFloat("times faster than real", &day_speed_, 0.0f, 3600.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("latitude", &day_place_.latitude, -80.0f, 80.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
@@ -1930,6 +1946,7 @@ void ModelScene::fast_ui()
 
 bool ModelScene::set(std::string_view name, float value)
 {
+    realtime_.in_sum = 0;       // of nothing but frames with the same settings; the reference compares them itself
     if (name == "exposure") exposure_ = value;
     else if (name == "auto_exposure") auto_exposure_ = value != 0.0f;
     else if (name == "exposure_strength") exposure_settings_.strength = value;
@@ -1983,7 +2000,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "stars") night_sky_.stars = value;
     else if (name == "land") night_sky_.land = value != 0.0f;
     else if (name == "moon") moon_ = value;
-    else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_clock_ = 0.0;
+    else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_hours_ = 0.0;
     else if (name == "day_speed") day_speed_ = std::isfinite(value) ? value : 0.0f;
     else if (name == "latitude") day_place_.latitude = value;
     else if (name == "day_of_year") day_place_.day = value;

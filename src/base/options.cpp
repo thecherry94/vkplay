@@ -154,8 +154,8 @@ ParseResult parse_options(std::span<const char* const> args)
             o.gpu = v;
         } else if (arg == "--inject-error") {
             if (!value(v)) return result;
-            if (v != "validation" && v != "sync" && v != "many" && v != "memory") {
-                result.error = "invalid --inject-error value '" + std::string(v) + "' (expected validation, sync, many or memory)";
+            if (v != "validation" && v != "sync" && v != "many" && v != "memory" && v != "resize") {
+                result.error = "invalid --inject-error value '" + std::string(v) + "' (expected validation, sync, many, memory or resize)";
                 return result;
             }
             o.inject_error = v;
@@ -264,10 +264,11 @@ const char* usage_text()
            "  --validate-shaders   the same, and look for missing barriers between what shaders\n"
            "                       write and what others read of it\n"
            "  --shader-stats       log what the driver tells about each compute shader: registers, size\n"
-           "  --inject-error <validation|sync|many|memory>\n"
+           "  --inject-error <validation|sync|many|memory|resize>\n"
            "                       testing: commit a deliberate Vulkan usage error, once or many\n"
            "                       times, to prove that the validation layers catch it (expect exit\n"
-           "                       code 3); or run out of GPU memory in frames 3 to 5 (exit code 1)\n"
+           "                       code 3); or run out of GPU memory in frames 3 to 5 (exit code 1);\n"
+           "                       or resize the window while it says what it is waiting for\n"
            "  --help               show this text\n"
            "\n"
            "Exit codes: 0 ok, 1 runtime failure, 2 bad command line, 3 validation errors.\n";

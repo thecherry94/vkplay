@@ -72,6 +72,51 @@ foreach(way seen unseen)
 endforeach()
 set_tests_properties(day_gpu_stops_unseen_content PROPERTIES WILL_FAIL ON)
 
+# A day that is made faster or slower on the way goes on from the hour it has reached, and from where the wind has carried the clouds.
+# That happens in the last frame, so the picture is nearly that of a run in which nothing changes: the sun is 10 seconds of a day apart, and
+# the clouds 30 m. As it was, the hour was the speed times all the time that had passed. It jumped by 17 minutes, the clouds by three kilometres (error 20 to 27).
+# And if somebody sets the hour that it is, nothing changes at all; the clouds began again from where they had been at first. That needs a few frames to be seen.
+set(day_turns ${day_model} --validate --size 320x180 --frames 102 --set time_of_day=15)
+set(day_turn_slow)
+set(day_turn_faster --set day_speed=600@101)
+set(day_turn_racing --set day_speed=600)
+set(day_turn_stops --set day_speed=600 --set day_speed=0@101)
+set(day_turn_set --set day_speed=600 --set time_of_day=15.247222@90)
+set(day_sees_ground --camera ${day_pose})
+set(day_sees_clouds --camera 0,50,0,40,25 --set clouds=0.5 --set cloud_wind=30 --set north=90)
+foreach(sees ground clouds)
+    foreach(way slow faster racing stops set)
+        vkplay_run_test(day_gpu_turn_${sees}_${way} CODE 0 ARGS ${day_turns} ${day_sees_${sees}} ${day_turn_${way}} --screenshot ${TEST_OUT}/day_gpu_turn_${sees}_${way}.pfm)
+        set_tests_properties(day_gpu_turn_${sees}_${way} PROPERTIES TIMEOUT 120 FIXTURES_SETUP day_gpu_turn_${sees})
+    endforeach()
+    foreach(pair faster:slow stops:racing set:racing)
+        string(REPLACE ":" ";" pair ${pair})
+        list(GET pair 0 way)
+        list(GET pair 1 right)
+        add_test(NAME day_gpu_turn_${sees}_${way}_content COMMAND compare_light ${TEST_OUT}/day_gpu_turn_${sees}_${way}.pfm ${TEST_OUT}/day_gpu_turn_${sees}_${right}.pfm
+            --exposure -9 --at-most 5 --mean-within 0.01)
+        set_tests_properties(day_gpu_turn_${sees}_${way}_content PROPERTIES FIXTURES_REQUIRED day_gpu_turn_${sees})
+    endforeach()
+endforeach()
+
+# No memory in frames 3 to 5, when there first is a day, or first are clouds. Nothing half-made is used: once there is
+# memory again both come, and the last picture is that of a run that had enough. Without a sky a frame stays black; without clouds it only has none.
+set(day_first ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 20 --set time=5)
+set(day_first_sky --set time_of_day=12@3)
+set(day_first_clouds --set time_of_day=12 --set clouds=0.5@3)
+foreach(what sky clouds)
+    vkplay_run_test(day_gpu_first_${what} CODE 0 ARGS ${day_first} ${day_first_${what}} --screenshot ${TEST_OUT}/day_gpu_first_${what}.pfm)
+    set(code 0)
+    if(what STREQUAL "sky")
+        set(code 1)
+    endif()
+    vkplay_run_test(day_gpu_first_${what}_no_memory CODE ${code} REGEX "wrote" ARGS ${day_first} ${day_first_${what}} --inject-error memory
+        --screenshot ${TEST_OUT}/day_gpu_first_${what}_no_memory.pfm)
+    add_test(NAME day_gpu_first_${what}_comes COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/day_gpu_first_${what}_no_memory.pfm ${TEST_OUT}/day_gpu_first_${what}.pfm)
+    set_tests_properties(day_gpu_first_${what} day_gpu_first_${what}_no_memory PROPERTIES FIXTURES_SETUP day_gpu_first_${what})
+    set_tests_properties(day_gpu_first_${what}_comes PROPERTIES FIXTURES_REQUIRED day_gpu_first_${what})
+endforeach()
+
 # A photograph is the surroundings, at any hour.
 vkplay_run_test(day_gpu_photograph CODE 0 REGEX "time_of_day is ignored" ARGS ${day_model} --camera ${day_pose} --validate --size 320x180
     --environment ${REFERENCE_MODELS}/white.hdr --set time_of_day=12 --set renderer=1 --set samples=1 --screenshot ${TEST_OUT}/day_gpu_photograph.png)

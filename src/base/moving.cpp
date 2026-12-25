@@ -102,7 +102,8 @@ void moving_lamps(MovingScene& scene, const ModelData& data, const LightListData
     scene.lamp_shapes.clear();
     scene.first_lamp = static_cast<uint32_t>(list.lights.size());
     if (scene.objects.empty()) return;
-    while (scene.first_lamp > 0 && list.lights[scene.first_lamp - 1].instance >= scene.first_instance) --scene.first_lamp;
+    // Down to the flames, which stand first and belong to no instance.
+    while (scene.first_lamp > list.unseen && list.lights[scene.first_lamp - 1].instance >= scene.first_instance) --scene.first_lamp;
     scene.lamps.assign(list.lights.begin() + scene.first_lamp, list.lights.end());
     for (const LightTriangle& l : scene.lamps) {
         const Primitive& p = data.primitives[data.instances[l.instance].primitive];
@@ -287,7 +288,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
     };
     // The previous frame may still be reading the tables. It keeps its own
     // numbers: only when its last ray is done are they overwritten.
-    const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     barrier(readers, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkBufferCopy region = {.dstOffset = scene.first_instance * sizeof(GpuInstance), .size = upload.size};
     vkCmdCopyBuffer(cmd, upload.buffer, model.instances.buffer, 1, &region);

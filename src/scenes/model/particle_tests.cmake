@@ -88,6 +88,15 @@ add_test(NAME fire_gpu_late_as_ran COMMAND ${CMAKE_COMMAND} -E compare_files ${T
 set_tests_properties(fire_gpu_never fire_gpu_was_on fire_gpu_ran fire_gpu_held fire_gpu_late PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_moments)
 set_tests_properties(fire_gpu_leaves_no_trace fire_gpu_ran_as_held fire_gpu_late_as_ran PROPERTIES FIXTURES_REQUIRED fire_gpu_moments)
 
+# The exact mean of paths (rt_sum) knows one moment only: while the fire burns it begins again in every frame, as the reference does.
+# So its last picture is about as bright as many frames of that moment, and not as the mean of a second in which the fire flickers.
+set(fire_mean --model ${fire_room}/path_scene.gltf --validate --size 320x192 --camera ${realtime_room_pose} --set renderer=2 --set rt_sum=1 --set particles=1 --set sun_strength=0 --set sky=0)
+vkplay_run_test(fire_gpu_mean_ran CODE 0 ARGS ${fire_mean} --set samples=64 --screenshot ${TEST_OUT}/fire_gpu_mean_ran.pfm)
+vkplay_run_test(fire_gpu_mean_held CODE 0 ARGS ${fire_mean} --set samples=64 --set time=1.05 --screenshot ${TEST_OUT}/fire_gpu_mean_held.pfm)
+set_tests_properties(fire_gpu_mean_ran fire_gpu_mean_held PROPERTIES RUN_SERIAL ON TIMEOUT 120 FIXTURES_SETUP fire_gpu_mean)
+add_test(NAME fire_gpu_mean_of_one_moment COMMAND compare_light ${TEST_OUT}/fire_gpu_mean_ran.pfm ${TEST_OUT}/fire_gpu_mean_held.pfm --at-most 100 --mean-within 0.01)
+set_tests_properties(fire_gpu_mean_of_one_moment PROPERTIES FIXTURES_REQUIRED fire_gpu_mean)
+
 # A high fire behind the red sphere, whose edge cuts through the flames. What stands before them is known for one pixel in
 # four only, as at quality=3 (coarse), and they must end at the same places all the same: where those pixels disagree, rays
 # are asked. 432: nobody asks.

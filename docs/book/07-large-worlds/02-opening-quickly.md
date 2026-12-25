@@ -164,6 +164,9 @@ address. In plain words, `a < b ? a : b`, it saw it at once. And six divisions b
 touched. The shaders were the same files. Had it to do with where things lie in memory now? It was the card. The old program had let it rest for 0.9 s longer before the first frame, and a card that
 has rested runs faster. The new program with a nap of 0.9 s took 8.12 ms. Who compares two programs has to let the card rest equally long.
 
+**Pulled while it waited.** The page that says what is being waited for follows a window that changes its size. If that happened while the scene was making its images, they had the old size and the page already the new one. Then the main loop compared the window with the
+page, found no difference, and nobody told the scene: a picture 672 pixels wide in one of 1120, until the window changed once more. Now the loop compares with what the scene was told last.
+
 **Not done.** The first start would be shorter still if it only waited for shaders that the first picture needs; a third of the work is for renderers that nobody has chosen. But then somebody who chooses one meets a shader that is not there yet, and drawing with it
 can take the driver down. And Vulkan itself takes 180 to 320 ms to begin, in which the file could already be read.
 

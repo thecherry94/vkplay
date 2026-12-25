@@ -2,6 +2,7 @@
 // broken files written here. No GPU.
 #include "base/model_data.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -227,10 +228,34 @@ int main(int argc, char** argv)
     CHECK(!model_load(write_file("zeros.gltf", replaced(ok, position, R"({"componentType":5126,"count":67108864)")), m));
     CHECK(!model_load(write_file("brackets.gltf", replaced(ok, R"("scene":0)", R"("extras":)" + std::string(200000, '[') + std::string(200000, ']') + R"(,"scene":0)")), m));
     {
-        // 30 000 nodes inside each other, and 3 million objects.
-        std::string chain = "[";
-        for (int i = 0; i < 30000; ++i) chain += "{\"mesh\":0" + (i + 1 < 30000 ? ",\"children\":[" + std::to_string(i + 1) + "]}," : std::string("}]"));
-        CHECK(model_load(write_file("chain.gltf", replaced(ok, R"("nodes":[{"mesh":0}])", "\"nodes\":" + chain)), m));
+        // Each of these took between 13 and 42 seconds. Now they are refused at once.
+        const auto start = std::chrono::steady_clock::now();
+        // Brackets behind a quote that begins no string: it is the end of a word.
+        for (const char* before : {"[1\",", "[1:\",", "[\"a\",1\",", "[1\"[\"]x\",", "[\"\\\"\",x\" "}) {
+            CHECK(!model_load(write_file("quote.gltf", replaced(ok, R"("scene":0)", std::string(R"("extras":)") + before + std::string(160000, '[') + std::string(160000, ']') + R"(],"scene":0)")), m));
+        }
+        // One object that the scene names 20 000 times, with 20 000 below it.
+        std::string again, below;
+        for (int i = 0; i < 20000; ++i) again += i ? ",0" : "0", below += (i ? "," : "") + std::to_string(i + 1);
+        std::string family = "[{\"children\":[" + below + "]}";
+        for (int i = 0; i < 20000; ++i) family += i == 0 ? ",{\"mesh\":0}" : ",{}";
+        CHECK(!model_load(write_file("again.gltf", replaced(replaced(ok, R"([{"mesh":0}])", family + "]"), R"("nodes":[0])", "\"nodes\":[" + again + "]")), m));
+        // Three times is odd, but no fault: it is there three times.
+        CHECK(model_load(write_file("three.gltf", replaced(ok, R"("nodes":[0])", R"("nodes":[0,0,0])")), m) && m.instances.size() == 3);
+        // Objects inside each other. A real model has a few dozen levels.
+        const auto chain = [&](int levels) {
+            std::string nodes = "[";
+            for (int i = 0; i < levels; ++i) nodes += "{\"mesh\":0" + (i + 1 < levels ? ",\"children\":[" + std::to_string(i + 1) + "]}," : std::string("}]"));
+            return model_load(write_file("chain.gltf", replaced(ok, R"([{"mesh":0}])", nodes)), m);
+        };
+        CHECK(chain(1024) && m.instances.size() == 1024);
+        CHECK(!chain(1025));
+        CHECK(!chain(100000));
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        std::printf("files that want to keep us busy: %.2f s for all of them\n", seconds);
+        CHECK(seconds < 10);
+
+        // 3 million objects.
         std::string nodes = "[", roots, prims;
         for (int i = 0; i < 3000; ++i) {
             nodes += (i ? "," : "") + std::string("{\"mesh\":0}");

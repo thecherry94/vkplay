@@ -205,6 +205,16 @@ average, with a warning, when there are too many. Triangles with two
 corners in one place are kept from it altogether: it searches the whole
 mesh for each.
 
+**A guard who reads differently.** The brackets were counted by code that
+took every quote for the beginning of a string. The parser does not: to
+it `1"` is a word, and what follows is no string. So 160 000 brackets
+behind such a word went unseen, and the parser was busy for a minute. Who
+checks a text for somebody else has to read it exactly as they do.
+
+**Small files, large pictures.** A PNG of 65 KB can unpack to gigabytes,
+and we asked how large a picture is after unpacking it. Its first bytes
+say it, so now they are asked first.
+
 ## Further reading
 
 - glTF 2.0 specification: <https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html>

@@ -299,6 +299,22 @@ void check_moving(const std::string& models)
     moving_lamps(none, still, light_list_build(still));
     CHECK(none.lamps.empty());
 
+    // Something moves, but a fire is all that glows. Flames belong to no instance, so they are no lamps that move.
+    const LightTriangle flame = {.corner = {0, 5, 0}, .edge1 = {1, 0, 0}, .edge2 = {0, 1, 0}, .light = glm::vec3(4)};
+    const LightTriangle flames[] = {flame, flame};
+    ModelData dark = m.data;
+    for (MaterialData& material : dark.materials) material.emissive = glm::vec3(0);
+    const LightListData fire = light_list_build(dark, flames);
+    MovingScene by_the_fire = moving_scene(dark, std::vector<GpuInstance>(dark.moving_instances), {});
+    moving_lamps(by_the_fire, dark, fire);
+    CHECK(by_the_fire.objects.size() == 1 && fire.lights.size() == 2 && by_the_fire.lamps.empty() && by_the_fire.first_lamp == 2);
+    // Beside the flames a lamp that moves, and none that stands still: only that one.
+    ModelData lit = m.data;
+    for (size_t i = 0; i < m.scene.first_instance; ++i) lit.materials[lit.primitives[lit.instances[i].primitive].material].emissive = glm::vec3(0);
+    const LightListData both = light_list_build(lit, flames);
+    moving_lamps(m.scene, lit, both);
+    CHECK(both.lights.size() == 14 && m.scene.lamps.size() == 12 && m.scene.first_lamp == 2);
+
     // What it costs a frame, with as many lamps as the whole night lane has.
     MovingLamps many("many", models + "/moving_lamps.gltf");
     while (many.scene.lamps.size() < 9090) {

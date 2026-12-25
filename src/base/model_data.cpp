@@ -139,7 +139,9 @@ const char* find_range_error(const cgltf_data& data)
 // book-end: ranges
 
 // How deep brackets are nested. The parser needs quadratic time for deep
-// nesting, so a small hostile file could keep it busy for minutes.
+// nesting, so a small hostile file could keep it busy for minutes. This has to
+// divide the text as the parser does: a word such as 1" goes on to the next
+// blank, comma or closing bracket, and its quote begins no string.
 bool nested_too_deeply(const std::vector<uint8_t>& bytes)
 {
     size_t begin = 0, end = bytes.size();
@@ -162,7 +164,27 @@ bool nested_too_deeply(const std::vector<uint8_t>& bytes)
             if (++depth > 256) return true;
         } else if (c == ']' || c == '}') {
             --depth;
+        } else if (!std::strchr("\t\r\n :,", c)) {
+            while (i + 1 < end && !std::strchr("\t\r\n ,]}", bytes[i + 1])) ++i;
         }
+    }
+    return false;
+}
+
+// How deep nodes hang on each other, before anybody follows them: cgltf_validate
+// climbs from every node to the top. The levels are also those of the calls that
+// find where a joint is (people.cpp), and a thread of Windows has 1 MB for them.
+constexpr uint32_t kMaxLevels = 1024;
+bool hang_too_deep(const cgltf_data& data)
+{
+    // Down from the top, a level at a time. Nodes that go round in a circle have no top; cgltf_validate finds them.
+    std::vector<const cgltf_node*> level, below;
+    for (size_t i = 0; i < data.nodes_count; ++i) if (!data.nodes[i].parent) level.push_back(&data.nodes[i]);
+    for (uint32_t levels = 1; !level.empty(); ++levels) {
+        if (levels > kMaxLevels) return true;
+        below.clear();
+        for (const cgltf_node* node : level) below.insert(below.end(), node->children, node->children + node->children_count);
+        std::swap(level, below);
     }
     return false;
 }
@@ -1492,7 +1514,13 @@ bool Loader::scene()
             if (!data->nodes[i].parent) stack.push_back({&data->nodes[i], origin, kNoNode});
         }
     }
+    // An object that the scene lists twice is there twice, with all that hangs on it. A small file can multiply that.
+    size_t visits = 0;
     while (!stack.empty()) {
+        if (++visits > data->nodes_count + kMaxInstances) {
+            log_error("cannot load '{}': its scene lists the same objects again and again, more than {} times", name, kMaxInstances);
+            return false;
+        }
         auto [node, parent, moving] = stack.back();
         stack.pop_back();
         glm::mat4 local;
@@ -1623,6 +1651,10 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
         // Ranges first: cgltf's own check trusts its arithmetic.
         if (const char* error = find_range_error(*data)) {
             log_error("cannot load '{}': {}", name, error);
+            return false;
+        }
+        if (hang_too_deep(*data)) {
+            log_error("cannot load '{}': objects hang on each other more than {} deep", name, kMaxLevels);
             return false;
         }
         result = cgltf_validate(data.get());
