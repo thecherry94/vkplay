@@ -25,6 +25,8 @@ Make it again (the photographs are only needed for the pictures of the roads):
     cmake -P scripts/fetch-night-alley-sources.cmake
     build/linux-release/make_town assets/models/night_alley/night_alley_walker.gltf assets/models/town assets/downloaded/night_alley_sources
 
+With `own` in place of the last folder it makes the pictures that need no photographs, which is all but the roads.
+
 The committed files come from GCC in the Linux container. Another compiler asks for random numbers in another
 order here and there, and its town differs in details.
 
