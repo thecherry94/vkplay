@@ -42,7 +42,7 @@ struct Push { DayFrame* frame; };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
 // Deliberate mistakes (--set break=N).
-static const uint kTwiceAsLikely = 401, kHazeEverywhere = 402, kNoGroundLight = 403, kNoWind = 408;
+static const uint kTwiceAsLikely = 401, kHazeEverywhere = 402, kNoGroundLight = 403, kNoWind = 408, kGapsInTheSun = 544;
 
 // ---- Directions -----------------------------------------------------------------
 
@@ -163,8 +163,11 @@ float4 with_clouds(DayFrame* f, float3 d, float3 sky, float3 behind)
     const float3 light = seen.x * f->cloud_sun.rgb + seen.y * f->cloud_above.rgb + seen.z * f->cloud_below.rgb;
     const float high = f->cloud_above.w;
     const float3 lost = way / high * (f->air.molecules.rgb * 8 * (1 - exp(-high / 8)) + f->air.haze_lost.rgb * 1.2 * (1 - exp(-high / 1.2)));
-    const float3 clear = exp(-lost), cloud = light / max(1 - seen.w, 1e-3);
-    return float4(lerp(sky + behind, lerp(sky * f->cloud_below.w, cloud, clear), hidden), 1 - hidden);
+    const float3 clear = exp(-lost);
+    // The air on this side of the clouds lies in their shade, before a gap as before a cloud. Without that a gap near the horizon is a white fleck in a grey bank.
+    const float3 shaded = sky * f->cloud_below.w, gap = lerp(sky, shaded, closed);
+    const float3 before = f->work.z == kGapsInTheSun ? lerp(shaded, sky, 1 - hidden) : shaded;
+    return float4(lerp(before, light + seen.w * gap, clear) + behind * (1 - hidden), 1 - hidden);
 }
 // book-end: lay
 

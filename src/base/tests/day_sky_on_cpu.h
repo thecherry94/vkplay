@@ -38,6 +38,13 @@ public:
         const auto address = [](const auto& v) { return reinterpret_cast<VkDeviceAddress>(v.data()); };
         frame.work.x = work.first;
         frame.work.y = work.count;
+        if (!clouds.empty()) {
+            const CloudField still = cloud_field(settings.clouds, 0, settings.north);
+            CloudTurns turns;
+            turns.fields[turns.older] = turns.fields[turns.newer] = still;
+            day_clouds(frame, turns, still, painted, mistake);
+            frame.older = frame.newer = address(clouds);
+        }
         frame.air.sunlight = address(air.sunlight);
         frame.air.around = address(air.around);
         frame.night = address(dark);
@@ -69,6 +76,7 @@ public:
     const AirTables& air;
     EnvironmentData made;       // as environment_light and the rest of environment.slang read it
     std::vector<glm::vec4> view, dark;
+    std::vector<glm::uvec2> clouds;         // a map of kCloudMap as clouds.slang makes it; empty: none
     DayProgress progress;
     DayMoment painted;
 };

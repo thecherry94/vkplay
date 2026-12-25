@@ -127,7 +127,7 @@ float shape(vec3 p)
 // On which bones a point of the skin hangs: the closest ones, softly.
 Hold holds(vec3 p)
 {
-    std::array<float, kBones> far{};
+    std::array<float, kBones> apart{};
     for (int b = 0; b < kBones; ++b) {
         vec3 a = at_bone(b), e = a;
         float thick = 0.02f;
@@ -140,16 +140,16 @@ Hold holds(vec3 p)
             if (part < 3) e = at_bone(b + 1);
             else e = a + vec3(0, 0, -0.022f);
             thick = part == 0 ? 0.030f : part == 1 ? 0.014f : 0.011f;
-            if (side((b - Leg0) / 4) * p.x < -0.004f) { far[static_cast<size_t>(b)] = 1e3f; continue; }
+            if (side((b - Leg0) / 4) * p.x < -0.004f) { apart[static_cast<size_t>(b)] = 1e3f; continue; }
         }
-        far[static_cast<size_t>(b)] = std::max(capsule(p, a, e + vec3(0, 1e-5f, 0), 0, 0) / thick, 0.0f);
+        apart[static_cast<size_t>(b)] = std::max(capsule(p, a, e + vec3(0, 1e-5f, 0), 0, 0) / thick, 0.0f);
     }
     std::array<int, kBones> order{};
     for (int b = 0; b < kBones; ++b) order[static_cast<size_t>(b)] = b;
-    std::partial_sort(order.begin(), order.begin() + 4, order.end(), [&](int a, int b) { return far[static_cast<size_t>(a)] < far[static_cast<size_t>(b)]; });
+    std::partial_sort(order.begin(), order.begin() + 4, order.end(), [&](int a, int b) { return apart[static_cast<size_t>(a)] < apart[static_cast<size_t>(b)]; });
     Hold h;
-    const float least = far[static_cast<size_t>(order[0])];
-    for (int k = 0; k < 4; ++k) h.joints[k] = order[static_cast<size_t>(k)], h.weights[k] = std::exp(-(far[static_cast<size_t>(order[static_cast<size_t>(k)])] - least) / 0.16f);
+    const float least = apart[static_cast<size_t>(order[0])];
+    for (int k = 0; k < 4; ++k) h.joints[k] = order[static_cast<size_t>(k)], h.weights[k] = std::exp(-(apart[static_cast<size_t>(order[static_cast<size_t>(k)])] - least) / 0.16f);
     for (int k = 1; k < 4; ++k) if (h.weights[k] < 0.02f) h.weights[k] = 0, h.joints[k] = 0;
     h.weights /= h.weights.x + h.weights.y + h.weights.z + h.weights.w;
     return h;
@@ -356,7 +356,7 @@ Paw paw_at(const Walk& w, int leg, float t)
     // In the air: quickly up, a flat arc, and gently down.
     const Step next = step_of(w, leg, number + 1);
     const float u = saturate((t - now.to) / std::max(next.from - now.to, 1e-3f)), way = ramp(0, 1, u) * 0.6f + 0.4f * u;
-    const float far = glm::distance(now.at, next.at), high = (h ? 0.030f : 0.036f) * saturate(far / 0.12f);
+    const float apart = glm::distance(now.at, next.at), high = (h ? 0.030f : 0.036f) * saturate(apart / 0.12f);
     // Whoever lifts a paw as soon as it gets up has not rolled over it yet.
     const float rolled = now.sitting ? saturate((now.to - w.begins) / 0.45f) : 1.0f;
     const vec2 left = stands_like(now, rolled), lands = stands_like(next, 0);

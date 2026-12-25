@@ -92,6 +92,7 @@ Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_win
 - `day_gpu_clouds_*`: clouds that have drifted for five seconds against a run that begins at that moment, in the simple renderer and in the reference.
 - Whoever stands in the shadow of a cloud sees it before the sun. So the map of the land must say of a place what the sky's picture says in the direction of the sun, although one walks up from the ground and the other out from the eye. For 240 skies: 51 % shade against 48 %, and they contradict each other in 7 of 100, at edges. If shadows lie straight below their clouds
   (mistake 542) it is 34.
+- Under clouds that let 60 % of the light through, a gap 2.5 degrees above the horizon has 0.75 of the light of a clear sky, and one at 40 degrees 0.96 (`day_sky_on_cpu`). With mistake 544 it is 0.99 and 1.00.
 - For eyes: `test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 1920` draws a part of the sky as the map holds it, on the processor and without a renderer, a denoiser or an upscaler behind it.
 - The outline has a fractal dimension between 1.1 and 1.4. The first clouds, with 1.03, fail.
 - A held clock ends all work, so that a reference can add up its samples.
@@ -137,6 +138,11 @@ outline of a cloud that make it smaller than the lump it is cut from.
 
 **A reference that never began.** Clouds drift, so the sky was painted anew in every frame, also when the clock was held. A picture that adds up samples starts again whenever the sky changes. It would have stayed at its first sample for ever. Now everything rests when both maps are what one would make
 now.
+
+**White flecks in a grey bank.** When the [open land](../07-large-worlds/04-open-land.md) was there, one looked over the woods at the horizon for the first time, and in the grey clouds down there lay small white bars. They were gaps, one row of the map high. My first guess was their colour. Near the
+horizon gaps are closed on purpose, and I thought that they were filled with the colour of the last wisp in them, which glows when the sun is behind it. So I gave them the colour of the clouds beside them. The flecks stayed as they were. Then I looked at what stands *around* them, and that was the
+mistake: a cloud far away is seen through a hundred kilometres of air, and we had made that air darker, for it lies in the shade of the clouds. In the gap beside it the same air was as bright as under a clear sky. Air does not know whether there is a cloud behind it. Now both have the same air before them,
+the formula has become shorter, and nothing in it is divided by nearly nothing any more.
 
 ## Further reading
 

@@ -226,7 +226,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
-  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
+  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409, 544). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
   shape (`kCuts`). Weak, but not seen in films (best-parts plan, 5): edges stepped like texels, land and clouds do not shift with the camera.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the

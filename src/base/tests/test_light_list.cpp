@@ -374,9 +374,9 @@ void check_far_things()
     add_square(data, glowing(glm::vec3(1)), glm::mat4(1.0f));
     const LightListData list = checked("a lamp", data);
     const float alone = light_regions_build(list, data).per_metre;
-    MaterialData far;
-    far.sheltered = true;
-    add_square(data, far, scaled(5000, 5000, 1));
+    MaterialData houses;
+    houses.sheltered = true;
+    add_square(data, houses, scaled(5000, 5000, 1));
     const float among_others = light_regions_build(checked("a lamp and far houses", data), data).per_metre;
     std::printf("%.2f regions per metre, with houses far away %.2f\n", alone, among_others);
     CHECK(among_others == alone);
