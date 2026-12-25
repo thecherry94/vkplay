@@ -3,9 +3,10 @@
     python tools/measure/same_models.py before=build/before now=build/linux-release
     python tools/measure/same_models.py before=build/before now=build/linux-release --below assets <folder> --damaged 3000
 
-Loads every glTF file below assets/ (or below other folders) with model_sums of two builds, in three ways each, and compares all
-it prints: one sum per part of a model, and every warning and refusal word for word. Times are left out. --damaged: also so many
-copies of our small scenes, each with a few things in it changed by chance, the same ones every time. Before the change:
+Loads every glTF file below assets/ (or below other folders) with model_sums of two builds, in three ways each, and once more
+with the people of the people.txt beside it, if there is one. Compares all it prints: a sum for each part of a model, and every
+warning and refusal word for word. Times are left out. --damaged: also so many copies of our small scenes, each with a few
+things in it changed by chance, the same ones every time. Before the change:
 
     mkdir build/before; cp -a build/linux-release/model_sums build/before/
 
@@ -119,8 +120,8 @@ def main():
     for a, b in different[:5]:
         print(f"---- {asked.versions[0]}\n{a}---- {asked.versions[1]}\n{b}")
     refused = sum("\nrefused: " in a for a in answers[0])
-    print(f"{len(files)} files in three ways each: {len(answers[0]) - refused} times loaded, {refused} times refused, {len(different)} times different. All of it: {out}")
-    return 0 if not different and len(answers[0]) == len(answers[1]) == 3 * len(files) else 1
+    print(f"{len(files)} files: {len(answers[0]) - refused} times loaded, {refused} times refused, {len(different)} times different. All of it: {out}")
+    return 0 if not different and len(answers[0]) == len(answers[1]) >= 3 * len(files) else 1
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 // scripts/same-models.cmake compares two builds with it. opening_times has the sum of the vertices and textures as well, but not
 // of materials, objects, movement and skins: a mistake there would only be seen in a picture.
 #include "base/model_data.h"
+#include "base/people.h"
 #include "base/texture_cache.h"
 
 #include <algorithm>
@@ -85,6 +86,7 @@ Sum sum_of_movement(const ModelData& m)
         s.text(clip.name).of(clip.length);
         for (const AnimationChannel& c : clip.channels) s.of(c.pose, c.target, c.step, c.first_key, c.key_count, c.first_value);
     }
+    if (a.people) for (const Person& p : a.people->persons) s.text(p.name).of(p.skeleton, p.first_node, p.length);
     return s;
 }
 
@@ -96,11 +98,11 @@ Sum sum_of_skins(const ModelData& m)
     return s;
 }
 
-void load(const char* file, const char* how, const PictureSettings& pictures, uint32_t animation)
+void load(const char* file, const char* how, const PictureSettings& pictures, uint32_t animation, bool people = false)
 {
     std::printf("%s, %s\n", file, how);
     ModelData m;
-    const bool ok = model_load(file, m, pictures, animation);
+    const bool ok = model_load(file, m, pictures, animation) && (!people || people_of_model(file, m, pictures, true));
     std::printf("%s: %zu vertices %016llx, materials %016llx, textures %016llx, objects %016llx, movement %016llx, skins %016llx\n", ok ? "loaded" : "refused", m.vertices.size(),
                 Sum().all(m.vertices).all(m.indices).value(), sum_of_materials(m).value(), sum_of_textures(m).value(), sum_of_objects(m).value(), sum_of_movement(m).value(), sum_of_skins(m).value());
 }
@@ -119,6 +121,7 @@ int main(int argc, char** argv)
         load(argv[i], "textures not compressed, every animation", {.bake = true, .compress = false}, kEveryAnimation);
         // The sum has their names in the cache as well: other names would mean that everybody's textures are made anew.
         load(argv[i], "textures for somebody who waits, the second animation", {.bake = true, .cache = argv[1], .impatient = true}, 1);
+        if (std::filesystem::exists(std::filesystem::path(argv[i]).replace_filename("people.txt"))) load(argv[i], "with everybody in its people.txt, in the rain", {.bake = true, .compress = false}, kAllAnimations, true);
     }
     return 0;
 }
