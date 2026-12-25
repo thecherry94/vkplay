@@ -75,6 +75,22 @@ What does catch the eye is the hair. It is painted on the head, and in the sun i
 
 By the way, the first of these pictures had a mistake in it: the curved eye pointed into the head, and mirrored nothing. *That* one saw at any size, because both eyes were black. So it matters how bright an eye is. How sharp the point of light in it is matters less.
 
+**Painted hair.** On the heads of the library hair is a photograph, glued to a skull. That is good enough at a metre and a half, if light treats it as hair. Ours treated it as everything else: a surface has its colour, and above it a clear skin that mirrors 4 per cent. On
+a red apple nobody minds. But dark hair sends back 1 per cent of the light. With the eye on one side of a man's head and the sun on the other, each 45 degrees from the vertical, the mirror was 15 times as bright as the hair below it.
+
+{{figure: figures/06-painted-hair.png}}
+
+    python3 tools/films/faces.py film final C --moments 7.5,8,8.5,9
+
+Real hair mirrors, too. But each hair is a thin round rod, and lies in the shade of a thousand others. What gets out is a faint shimmer, not the light of a polished ball.
+
+So hair gets no skin that mirrors, as [leaves far away](../05b-air-fire-water-glass/11-light-through-leaves.md) have none. That is one word in the material. The question is only *where there is hair*, because head, face and neck are one mesh with one picture. The tool that makes the cast looks at the photograph.
+Two things give hair away. It is darker than the cheeks of the same face, or it is streaky in a place where no skin is: above the brows, behind the ears, on the chin of a man. Neither is enough alone. A neck in the shade is dark but smooth. Fair hair is as bright as skin.
+And dark skin looks grainy in a photograph, so what counts as streaky is measured on the cheeks first.
+
+**A shader for hair?** There are beautiful formulas for the light on a strand, with one shimmer in the colour of the lamp and a second one in the colour of the hair, a little further along. Before we wrote one we let Cycles draw the heads with it. On a painted skull it makes a bright ring around the crown, and
+that looks like a polished ball again. A ring is right if there are strands with shade between them. We have a photograph, and the shimmer is in it already. A fringe of a thousand small cards with tufts of hair, around the outline of the head, was a little fuzzier than none if one held the two pictures side by side. We built neither.
+
 ## In our code
 
 Joints that follow another recording:
@@ -92,6 +108,10 @@ When it begins and ends:
 And what turns, by how much:
 
 {{code: src/base/glances.cpp#look}}
+
+Where a photograph shows hair:
+
+{{code: tools/people/hair.cpp#hair-in}}
 
 Whether it is right, on the processor, for everybody in a scene:
 
@@ -120,6 +140,9 @@ To see it: `python3 tools/films/faces.py film <name>`, four films of ten seconds
 | 623 | the head goes with the eyes, as quickly | `glances`, `people_faces_break_623`: 12 degrees |
 | 624 | eyes follow the camera although the clock stands | `glances` |
 | 625 | lids stay when the eyes look down | `glances` |
+| 627 | whatever is darker than the cheeks is hair | `people_hair`: a neck in the shade |
+| 628 | all skin is as smooth in a picture as light skin | `people_hair`: a dark neck |
+| 629 | hair mirrors like skin | `people_hair_break_629` |
 
 ## What went wrong
 
@@ -133,6 +156,11 @@ to the limit and never gets there. The worst change of speed went from 2.6 degre
 
 **Lids that were not there.** The first check found no lids, and said that they were 999999995904.0 mm apart. It had looked for corners that hang mostly on the joint of a lid. The lower lid in these heads hangs on it with a quarter of its weight.
 
+**Dull is not dark.** The obvious cure for hair that shines is to make it rough. We gave it the greatest roughness there is, and it was still a grey ball. A rough surface mirrors as much light as a smooth one, only in all directions. With eye and sun 45 degrees from the vertical, its mirror was still
+half as bright again as the hair, and three times as bright at 60 degrees. The mirror had to go, not the gloss.
+
+**Everybody's eyelids are hair.** In the first version lids, nostrils and lips were hair as well: they are dark, and there is an edge next to them. Around the eyes there is none now, and none in the middle of a woman's face.
+
 ## Further reading
 
 - Christine Looser and Thalia Wheatley, *The Tipping Point of Animacy: How, When, and Where We Perceive Life in a Face*, 2010: it is the eyes
@@ -140,4 +168,5 @@ to the limit and never gets there. The worst change of speed went from 2.6 degre
 - Andrew Duchowski and others, *An Inverse-Linear Logistic Model of the Main Sequence*, 2017, with the numbers of Collewijn, 1988: how long an eye takes for a jump
 - Ilkka Arminen and Anna Heino, *Civil Inattention: On the Sources of Relational Segregation*, 2023: how long strangers look at each other
 - Laura Trutoiu and others, *Modeling and Animating Eye Blinks*, 2011
+- Brian Karis, *Physically Based Hair Shading in Unreal*, 2016: the shimmers of a strand, for those who have strands
 - Anna Rita Bentivoglio and others, *Analysis of Blink Rate Patterns in Normal Subjects*, 1997

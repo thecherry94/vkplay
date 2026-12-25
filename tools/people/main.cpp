@@ -321,7 +321,7 @@ void meet(const Person& person, std::vector<JointPlaces>& poses, const JointPlac
 
 // The recorded women hold an umbrella so close that its stick goes through the head as soon as they look to that side. So the forearm swings out by
 // 12 degrees, around the upper arm, and the wrist bends by 14. Then the stick stands more upright than before, 13 degrees from the vertical instead of 23,
-// passes the head five centimetres away, and the cloth is over the head and not behind it. Found by trying all directions with everybody in the
+// passes the head 4.7 centimetres away at least, and the cloth is over the head and not behind it. Found by trying all directions with everybody in the
 // town; check_people looks after it. The men's sticks stood well.
 void hold_beside(const Person& person, std::vector<JointPlaces>& poses)
 {
