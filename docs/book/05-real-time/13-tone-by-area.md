@@ -7,10 +7,10 @@ and you get one of them. Exposed for the grass, the sky is a sheet of coloured p
 
 Our renderer had exactly this fault. Its light was right: rendered two stops darker, every cloud was there. But
 [one curve for the whole picture](../02-real-scenes/04-hdr-and-tone-mapping.md) has to choose, and
-[the exposure](12-through-the-lens.md) chose the grass. A critic who looked at 67 of our pictures found nothing that would gain more.
+[the exposure](12-through-the-lens.md) chose the grass. A critic who had looked at 67 of our pictures called this the repair with the largest gain.
 
 Eyes do not have this problem, since they get used to each part of what they see by itself. Photographers
-have fought it for 150 years: they hold a hand over a part of the paper in the darkroom, or a grey filter before the upper half of the lens.
+have fought it for as long as there are photographs: they hold a hand over a part of the paper in the darkroom, or a grey filter before the upper half of the lens.
 
 {{figure: figures/05-local-tone.png}}
 
@@ -67,11 +67,11 @@ block, leaves would get a bright rim. So for each block a straight line is store
 pixel is, fitted to the 3×3 blocks around it (a *guided filter*). The tone mapping asks the line with the brightness of its own pixel. Leaf and sky then
 get different answers out of the same block.
 
-| Against all pixels and 64 brightnesses, evening in the land | mean, of 255 | 99 of 100 pixels less than |
-|---|---|---|
-| without tone by area | 30.8 | 58.5 |
-| a quarter, seven brightnesses, stops of the block | 0.5 | 5.3 |
-| the same with a line for each block | 0.3 | 2.0 |
+| Compared with all pixels and 64 brightnesses | evening in the land: mean, of 255 | 99 of 100 pixels less than | looking up into a tree: mean | 99 of 100 less than |
+|---|---|---|---|---|
+| without tone by area | 28.8 | 69 | 16.8 | 66 |
+| a quarter, seven brightnesses, stops of the block | 1.2 | 4 | 5.3 | 46 |
+| the same with a line for each block | 1.1 | 4 | 2.1 | 13 |
 
 **Who decides how bright the picture is?** The [automatic exposure](12-through-the-lens.md), and nobody else. Two programs that both lighten dark
 pictures would soon fight. So this one has no opinion about the whole: it takes the mean brightness that the
@@ -99,7 +99,7 @@ edge of four stops:
 | local Laplacian | 0.19 | 85 to 88 % |
 
 (Fusion pushed the two areas closer together than the others, so it looks a little worse here than it is.) In the evening, fusion made the top of a tree black and drew a dark
-cloud of its own into the blue. The guided filter has no halo either, but around every edge a strip is a little flat: leaves, a roof line, the grass on the hill. The local Laplacian is the only one that is good at both.
+cloud of its own into the blue. The guided filter has no halo either, but a strip beside every edge is a little flat: tiles below a roof line, grass on top of a hill. The local Laplacian is the only one that does well in both columns.
 
 ## In our code
 
