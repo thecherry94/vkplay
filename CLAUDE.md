@@ -612,6 +612,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
 | `src/scenes/model/opening.*` | From the file to the first picture: what is made on other threads meanwhile, and lives until then |
 | `src/scenes/model/surroundings.*` | What lights the scene from outside: photograph, computed day or night, the sky of an hour |
+| `src/scenes/model/this_frame.h` | What is found out once in a frame and handed on as `const`: which kind of picture, the scene for rays, the light |
 | `src/scenes/model/raster.*`, `lighting.*`, `model_frame.h` | Drawing the G-buffer triangle by triangle (`gbuffer_rays.*`: by rays); lighting it without paths; the data of a frame that both read |
 | `src/scenes/model/model_settings.*`, `model_panel.*` | Everything one can choose, a table with a line for each name; the sliders. `settings_recorded.txt`: what each name makes of odd values |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |

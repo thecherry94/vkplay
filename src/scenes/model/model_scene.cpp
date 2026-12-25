@@ -8,6 +8,7 @@
 #include "scenes/model/opening.h"
 #include "scenes/model/raster.h"
 #include "scenes/model/surroundings.h"
+#include "scenes/model/this_frame.h"
 
 #include "base/accel.h"
 #include "base/auto_exposure.h"
@@ -69,9 +70,9 @@ namespace {
 // Deliberate mistakes of this file, for tests: a changed sky goes unnoticed.
 constexpr int kBreakOldSky = 119;
 // The picture is put together before its light is there. No picture need show that, but validation does.
-constexpr int kBreakNobodyWaits = 341;
+constexpr uint32_t kBreakNobodyWaits = 341;
 // View rays do not wait until the top level of this frame is built. As above.
-constexpr int kBreakRaysTooEarly = 366;
+constexpr uint32_t kBreakRaysTooEarly = 366;
 
 // book-begin: sweep
 // --set sweep=1: another one of these every frame, each timed under its own
@@ -118,31 +119,25 @@ private:
     bool create_for_rays(Gpu& gpu);
     bool make_images(Gpu& gpu, VkExtent2D output);
     VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return frame_data_[frame.slot].address; }
-    void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
-    void trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    void trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first);
-    void put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light);
-    PathScene path_scene();
-    WaysRef ways();
+    void rasterize(const ThisFrame& now);
+    void trace_paths(const ThisFrame& now);
+    void trace_light(const ThisFrame& now, const ViewRays& view, const std::function<void()>& first);
+    FilteredLight put_together(const ThisFrame& now, const ViewRays& view);
+    Picture picture() const;
+    ThisFrame this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas);
+    PathScene path_scene(VkAccelerationStructureKHR tlas, const SceneFrame& frame, bool rings_after) const;
+    VkDeviceAddress stir_water(const ThisFrame& now);
+    WaysRef ways() const;
     bool moves() const { return !moving_.objects.empty() || sways(); }     // something in this scene can
     bool sways() const { return moving_.swaying > 0; }        // at least in the wind
     bool deforms() const { return !moving_.skins.empty(); }   // and some of it is bent by joints
     bool bends() const { return deforms() || !model_.sway.jobs.empty(); }   // by joints or by the wind
-    bool move_things(const SceneFrame& frame);
+    VkAccelerationStructureKHR move_things(const SceneFrame& frame);
     bool path_tracing() const { return settings_.path_tracing(); }
     bool realtime() const { return settings_.realtime_paths(); }
     bool adding_up() const { return realtime() && settings_.add_up; }
-    // Light is traced through panes, and then they do not belong into the
-    // G-buffer. Where it is not, they are plates.
-    bool sees_through() const { return path_tracing() || realtime(); }
-    // Every frame a new picture for Ray Reconstruction, instead of one that
-    // gets better the longer nothing changes.
-    bool fresh_paths() const { return path_tracing() && kind_ == UpscalerKind::RayReconstruction; }
     bool travels() const { return moving_.first_traveller != UINT32_MAX; }  // and even leave its place
     bool shadows_apart() const { return settings_.moving_shadows && travels() && realtime() && (settings_.view == 0 || settings_.view == kShadowView) && !adding_up(); }
-    // Ray Reconstruction wants the noise and removes it itself.
-    bool own_denoiser() const { return settings_.denoise && !adding_up() && kind_ != UpscalerKind::RayReconstruction; }
-
     // Upscaling: everything up to the light is drawn at `render_size()`, tone
     // mapping happens at the size of the output.
     struct Upscaling {
@@ -172,54 +167,33 @@ private:
     bool prepare_upscaling(const SceneFrame& output);
     SceneFrame at_render_size(const SceneFrame& output);
     void add_motion(const SceneFrame& frame, FrameData& data);
-    const GpuImage& upscale(const SceneFrame& frame);
-    bool reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs);
-    bool air_shows() const;
+    const GpuImage& upscale(const ThisFrame& now);
+    bool reconstruct(const ThisFrame& now, const UpscalerInputs& inputs);
     FogSettings fog_now() const;
-    void trace_air(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
-    void add_fog(const SceneFrame& frame);
+    void trace_air(const ThisFrame& now);
+    void add_fog(const ThisFrame& now);
     void flicker(VkCommandBuffer cmd);
-    void find_shadows(const SceneFrame& frame, const ViewRays& view);
-    void lay_shadows(const SceneFrame& frame, const GpuImage& picture);
+    void find_shadows(const ThisFrame& now, const FilteredLight& light);
+    void lay_shadows(const ThisFrame& now, const GpuImage& picture);
     // Drops need the depth of what is seen; the reference has none.
     bool rains() const { return settings_.rain > 0.0f && !rain_failed_ && !rain_map_.squares.empty(); }
     // For whoever asks a surface; with nothing in it unless it rains.
-    RainData rain_now() const
+    RainData rain_now(bool rings_after) const
     {
-        const float rings = rains() && settings_.rings != 0 && !rings_after() ? settings_.rain : 0.0f;
+        const float rings = rains() && settings_.rings != 0 && !rings_after ? settings_.rain : 0.0f;
         return rings > 0.0f || wetness() > 0.0f ? rain_data(rain_, rings, clock_, static_cast<uint32_t>(settings_.mistake), wetness()) : RainData{};
     }
     float wetness() const { return rain_failed_ || rain_map_.squares.empty() ? 0.0f : settings_.wetness(); }
-    // Rings are drawn over the finished picture where it is known how far away
-    // mirrored things are; elsewhere they are a matter of the surfaces.
-    bool rings_after() const
-    {
-        return rains() && settings_.rings == 1 && settings_.view == 0 && !adding_up() && mirrors_known();
-    }
-    // Whether it is known how far away the thing is that one sees in a mirror, and by whom.
-    bool mirrors_known() const
-    {
-        if (kind_ == UpscalerKind::RayReconstruction) return settings_.reflections && (realtime() || fresh_paths());
-        return realtime() && realtime_settings_checked(wanted_realtime(), hdr_.extent).mirrors;
-    }
-    MirrorDistance mirror_distance() const
-    {
-        if (!mirrors_known()) return {};
-        return kind_ == UpscalerKind::RayReconstruction ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
-                                                        : MirrorDistance{&realtime_.signals.mirror_place};
-    }
     bool burns() const { return settings_.particles && !particles_.lines.empty(); }
     RainData rain_falling();
-    void add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit);
+    void add_rain(const ThisFrame& now, const GpuImage& lit);
     bool steams() const { return !plumes_.empty() && settings_.steam.amount > 0.0f; }
-    LensLight through_the_lens(const SceneFrame& output, const GpuImage& lit);
+    LensLight through_the_lens(const ThisFrame& now, const GpuImage& lit);
     void sums_begin_again();
     void reference_restarts(const char* why, const char* what_stops = "the clock");
     bool in_day() const { return ::in_day(sky_, settings_); }
     // An exposure that is measured already does its share of it.
     float given_exposure() const { return stops_of_the_hour(sky_, settings_) * (settings_.auto_exposure && settings_.view == 0 ? 1.0f - exposure_settings_checked(settings_.metering).strength : 1.0f); }
-    // All of it together, for whoever wants to know how bright a thing will be shown. The measured part is that of a few frames ago.
-    float stops_now() const { return settings_.exposure + given_exposure() + (settings_.auto_exposure ? metered_.stops : 0.0f); }
 
     Gpu* gpu_ = nullptr;
     TextureTable table_;
@@ -237,17 +211,12 @@ private:
     std::optional<Pool> pool_;                // one of them, with a surface that moves
     MaterialData water_material_;
     Water water_;
-    VkDeviceAddress water_now_ = 0;           // WaterData of this frame
     uint32_t pool_material_ = 0;              // see mark_pool
-    std::vector<VkRect2D> clear_areas_, pool_areas_;      // where on the screen clear bodies may be, and the water of the pool
-    std::vector<VkRect2D> pane_areas_;        // where on the screen, in this frame,
-    std::vector<PaneShape> pane_shapes_;      // and what light has to pass in the world
-    PaneSheets pane_sheets_;                  //   in this frame
+    std::vector<PaneShape> pane_shapes_;      // of the panes, what light has to pass in the world
     MovingScene moving_;                      // what moves by itself; empty in most scenes, as are the buffers
     MovingBuffers moving_buffers_;
     Skinning skinning_;
     Sway sway_;
-    VkAccelerationStructureKHR tlas_ = VK_NULL_HANDLE;   // the scene for rays, in this frame
     double clock_ = 0.0;                      // seconds since the start of the animation
     bool clock_runs_ = false;                 // something moved in the previous frame: things, or steam
     bool told_about_clock_ = false;
@@ -276,7 +245,6 @@ private:
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
-    FilteredLight filtered_;      // of this frame, if it is lit by real-time paths
     MovingShadows shadows_;       // exist only if something can move
     CameraPose start_;
     SkyMotion sky_motion_;
@@ -441,7 +409,7 @@ void ModelScene::sums_begin_again()
 // Said once: whoever waits for a reference that gets better shall know why it does not.
 void ModelScene::reference_restarts(const char* why, const char* what_stops)
 {
-    if (!path_tracing() || fresh_paths() || told_about_clock_) return;
+    if (picture() != Picture::Reference || told_about_clock_) return;
     log_warn("{}, so the reference starts again in every frame; --set time=<seconds> stops {}", why, what_stops);
     told_about_clock_ = true;
 }
@@ -622,7 +590,7 @@ bool ModelScene::read_light(Gpu& gpu, FloatImage& out)
         for (float& value : out.rgb) value /= static_cast<float>(realtime_.in_sum);
         return true;
     }
-    if (!path_tracing() || fresh_paths()) {
+    if (picture() != Picture::Reference) {
         const GpuImage& lit = kind_ == UpscalerKind::None ? hdr_ : upscaled_;
         return hdr_read_back(gpu, lit, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, out);
     }
@@ -756,12 +724,10 @@ void ModelScene::add_motion(const SceneFrame& frame, FrameData& data)
     depth_of_moved_ = previous_depth_of_moved(data.motion, data.view);
 }
 
-// Who reads the finished light: exposure and bloom, then tone mapping.
-constexpr VkPipelineStageFlags2 kLightReaders = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-
 // From the lit picture at render size to one at output size, both HDR.
-const GpuImage& ModelScene::upscale(const SceneFrame& frame)
+const GpuImage& ModelScene::upscale(const ThisFrame& now)
 {
+    const SceneFrame& frame = now.frame;
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute,
                   VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, compute, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -779,13 +745,13 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
         .motion = &gbuffer_.motion,
         .output = &upscaled_,
         .jitter = jitter_,
-        .exposure = stops_now(),
-        .reset = since_cut_ == 0 && settings_.mistake != kBreakIgnoreCut,
+        .exposure = now.stops,
+        .reset = now.number == 0 && static_cast<int>(now.mistake) != kBreakIgnoreCut,
         .dt = frame.dt,
     };
     if (kind_ == UpscalerKind::Dlss || kind_ == UpscalerKind::RayReconstruction) {
         const bool dlss = kind_ == UpscalerKind::Dlss;
-        if (settings_.mistake == kBreakUpscalerGivesUp || !(dlss ? dlss_->evaluate(inputs) : reconstruct(frame, inputs))) {
+        if (static_cast<int>(now.mistake) == kBreakUpscalerGivesUp || !(dlss ? dlss_->evaluate(inputs) : reconstruct(now, inputs))) {
             // One black frame; the next one is made without it.
             log_error("{} gave up; going on without", dlss ? "DLSS" : "DLSS Ray Reconstruction");
             (dlss ? dlss_failed_ : reconstruction_failed_) = true;
@@ -796,20 +762,20 @@ const GpuImage& ModelScene::upscale(const SceneFrame& frame)
                            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);       // the shadows of moving things are laid over it
         }
     } else {
-        taa_.mistake = static_cast<uint32_t>(settings_.mistake);
+        taa_.mistake = now.mistake;
         taa_evaluate(taa_, inputs, depth_terms_, {moves() ? &gbuffer_.moved : nullptr, depth_of_moved_});
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    lay_shadows(frame, upscaled_);
+    lay_shadows(now, upscaled_);
     image_barrier(frame.cmd, upscaled_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, writes,
                   written, kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     return upscaled_;
 }
 
 // book-begin: reconstruct
-bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inputs)
+bool ModelScene::reconstruct(const ThisFrame& now, const UpscalerInputs& inputs)
 {
-    glm::mat4 proj = frame.proj;
+    glm::mat4 proj = now.frame.proj;
     proj[2][0] = proj[2][1] = 0.0f;   // it wants the camera without jitter
     UpscalerInputs seen = inputs;
     if (looks_through()) seen.depth = &guides_.depth, seen.motion = &guides_.motion;
@@ -820,7 +786,7 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
         .normal_roughness = &guides_.normal_roughness,
         .specular_distance = settings_.reflections && !looks_through() ? &guides_.reflection_distance : nullptr,
         .specular_motion = looks_through() ? &guides_.motion : nullptr,     // mirrored light moves as the pixel does
-        .view = frame.view,
+        .view = now.frame.view,
         .proj = proj,
     });
 }
@@ -828,9 +794,9 @@ bool ModelScene::reconstruct(const SceneFrame& frame, const UpscalerInputs& inpu
 
 // book-begin: move-things
 // Everything that moves, brought to where it is in this frame, for the
-// rasterizer and for rays. Before anything is drawn. False: something about it
-// is not safe to hand to the GPU, and this frame must not be drawn.
-bool ModelScene::move_things(const SceneFrame& frame)
+// rasterizer and for rays. Before anything is drawn. Returns the top level of this frame. None: something
+// about it is not safe to hand to the GPU, and this frame must not be drawn.
+VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
 {
     const uint32_t version = moving_.version;
     const std::vector<glm::mat4> old_worlds = settings_.mistake == kBreakOldStructure ? moving_.worlds : std::vector<glm::mat4>();
@@ -875,24 +841,19 @@ bool ModelScene::move_things(const SceneFrame& frame)
         if (ok && (changed || swayed || never) && !forgotten) ok = accel_bend(accel_, frame.cmd, settings_.refits, moving_.bending, sway_.turns);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
-    if (!ok) {
-        tlas_ = VK_NULL_HANDLE;
-        return false;
-    }
+    if (!ok) return VK_NULL_HANDLE;
     // book-end: bend
 
     // The tables first: the build does not read them, and so they need not wait for it.
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "moving");
     ok = moving_upload(*gpu_, moving_buffers_, frame.cmd, frame.slot, moving_, model_, lights_);
-    tlas_ = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, settings_.refits);
+    const VkAccelerationStructureKHR tlas = accel_move(*gpu_, accel_, frame.cmd, frame.slot, old_worlds.empty() ? moving_.worlds : old_worlds, moving_.shown, settings_.refits);
     gpu_timer_end(frame.timers, frame.cmd, timer);
-    return ok && tlas_ != VK_NULL_HANDLE;
+    return ok ? tlas : VK_NULL_HANDLE;
 }
 // book-end: move-things
 
 // book-begin: fog
-bool ModelScene::air_shows() const { return settings_.view == 0 && !adding_up(); }
-
 FogSettings ModelScene::fog_now() const
 {
     FogSettings settings = settings_.fog;
@@ -906,37 +867,37 @@ FogSettings ModelScene::fog_now() const
 
 // The light in steam, rain and fog. All of it is found with rays, in images and
 // buffers of their own: none has to wait for another, nor for whatever lights the surfaces.
-void ModelScene::trace_air(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light)
+void ModelScene::trace_air(const ThisFrame& now)
 {
-    if (!air_shows()) return;
-    const auto number = static_cast<uint32_t>(since_cut_);
+    if (!now.air_shows) return;
+    const SceneFrame &frame = now.frame, &output = now.output;
     if (steams()) {
         SteamSettings steam = settings_.steam;
         if (in_day() && !rains()) steam.amount *= sky_.moment.steam;       // air in which it rains takes up nothing
-        steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, clock_,
-                    settings_.wind ? plumes_blown(plumes_, particles_.lines.wind, clock_, static_cast<uint32_t>(settings_.mistake)) : plumes_, steam, fog_now());
+        steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.view, now.light, now.number, now.clock,
+                    settings_.wind ? plumes_blown(plumes_, particles_.lines.wind, now.clock, now.mistake) : plumes_, steam, fog_now());
     }
-    const ViewRays whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
     if (burns()) {
         ParticleSettings fire = settings_.fire;
         fire.wind = settings_.wind;
-        fire.mistake = static_cast<uint32_t>(settings_.mistake);
-        fire.exposure = std::exp2(settings_.mistake == kBreakFlamesMissTheHour ? stops_now() - given_exposure() : stops_now());
-        particles_trace(*gpu_, particles_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, whole, output.view_proj, view, clock_, mirror_distance(), fire);
+        fire.mistake = now.mistake;
+        fire.exposure = std::exp2(settings_.mistake == kBreakFlamesMissTheHour ? now.stops - (now.exposure - settings_.exposure) : now.stops);
+        particles_trace(*gpu_, particles_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, now.whole, output.view_proj, now.view, now.clock, now.mirrors, fire);
     }
     if (rains()) {
-        rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, whole, light, settings_.choose_lights ? settings_.fog.lamps : 0,
-                   rain_falling(), settings_.drips ? drips_near(drips_, output.camera_position, whole.ahead) : DripsNear(),
-                   settings_.wind ? rain_leans(wind_at(particles_.lines.wind, clock_, output.camera_position.z), static_cast<uint32_t>(settings_.mistake)) : RainFrame().leans);
+        rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.whole, now.light, settings_.choose_lights ? settings_.fog.lamps : 0,
+                   rain_falling(), settings_.drips ? drips_near(drips_, output.camera_position, now.whole.ahead) : DripsNear(),
+                   settings_.wind ? rain_leans(wind_at(particles_.lines.wind, now.clock, output.camera_position.z), now.mistake) : RainFrame().leans);
     }
-    fog_trace(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, path_scene(), gbuffer_, hdr_, view, light, number, fog_now());
+    fog_trace(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.view, now.light, now.number, fog_now());
 }
 
 // Into the picture at render size, so that an upscaler smooths it too. The
 // debug views show surfaces, and the exact mean of paths knows no fog.
-void ModelScene::add_fog(const SceneFrame& frame)
+void ModelScene::add_fog(const ThisFrame& now)
 {
-    if (!air_shows()) return;
+    if (!now.air_shows) return;
+    const SceneFrame& frame = now.frame;
     fog_draw(fog_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_);
     steam_draw(steam_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_.light);
 }
@@ -956,18 +917,20 @@ void ModelScene::flicker(VkCommandBuffer cmd)
 // The shadows of moving things are not in the light that denoisers and upscalers
 // remember. How dark they are is found before the upscaler, and laid over what
 // comes out of it (base/moving_shadows.h).
-void ModelScene::find_shadows(const SceneFrame& frame, const ViewRays& view)
+void ModelScene::find_shadows(const ThisFrame& now, const FilteredLight& light)
 {
+    const SceneFrame& frame = now.frame;
     MovingShadowSettings settings = settings_.shadows;
-    settings.mistake = static_cast<uint32_t>(settings_.mistake);
+    settings.mistake = now.mistake;
     settings.show = settings_.view == kShadowView;
-    const MovingShadowNow now = {.frame = frame.index, .view = view, .jitter = jitter_, .output = output_size_, .reset = since_cut_ == 0, .panes = panes_};
-    moving_shadows_find(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, realtime_.signals, filtered_, hdr_, now, settings);
+    const MovingShadowNow moment = {.frame = frame.index, .view = now.view, .jitter = jitter_, .output = output_size_, .reset = now.number == 0, .panes = panes_};
+    moving_shadows_find(*gpu_, shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, realtime_.signals, light, hdr_, moment, settings);
 }
 
-void ModelScene::lay_shadows(const SceneFrame& frame, const GpuImage& picture)
+void ModelScene::lay_shadows(const ThisFrame& now, const GpuImage& picture)
 {
-    if (shadows_apart()) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
+    const SceneFrame& frame = now.frame;
+    if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
 }
 // book-end: moving-shadows
 
@@ -981,22 +944,21 @@ RainData ModelScene::rain_falling()
 
 // Rings on puddles and streaks in front of the finished picture, at its full
 // size: no filter and no memory sees them, so they cannot make anything restless.
-// drawn: the view of the G-buffer.
-void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const GpuImage& lit)
+void ModelScene::add_rain(const ThisFrame& now, const GpuImage& lit)
 {
+    const SceneFrame& output = now.output;
     const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
                   VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
-    const ViewRays view = view_rays(output.view, output.proj, output.camera_position, output.extent);
     const RainData rain = rain_falling();
-    if (rings_after()) {
-        if (!rings_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, gbuffer_, lit, mirror_distance(), view, drawn, rain)) {
+    if (now.rings_after) {
+        if (!rings_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, gbuffer_, lit, now.mirrors, now.whole, now.view, rain)) {
             log_warn("no memory for rings on the water, doing without");
             settings_.rings = 0;
         }
     }
-    if (settings_.pane_drops && !pane_drops_draw(*gpu_, pane_drops_, output.cmd, output.slot, output.timers, gbuffer_, lit, view, output.view_proj, moving_.instances, rain)) {
+    if (settings_.pane_drops && !pane_drops_draw(*gpu_, pane_drops_, output.cmd, output.slot, output.timers, gbuffer_, lit, now.whole, output.view_proj, moving_.instances, rain)) {
         log_warn("no memory for drops on panes, doing without");
         settings_.pane_drops = false;
     }
@@ -1008,26 +970,27 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
 
 // book-begin: lens
 // Between the finished light and the film. The debug views are no photographs.
-LensLight ModelScene::through_the_lens(const SceneFrame& output, const GpuImage& lit)
+LensLight ModelScene::through_the_lens(const ThisFrame& now, const GpuImage& lit)
 {
+    const SceneFrame& output = now.output;
     LensLight lens;
     if (settings_.auto_exposure && settings_.view == 0) {
         const uint32_t timer = gpu_timer_begin(output.timers, output.cmd, "exposure");
         ExposureSettings settings = exposure_settings_checked(settings_.metering);
-        settings.mistake = static_cast<uint32_t>(settings_.mistake);
+        settings.mistake = now.mistake;
         settings.least += settings.strength * stops_of_the_hour(sky_, settings_);      // the limits are meant for a picture exposed for its hour
         settings.most += settings.strength * stops_of_the_hour(sky_, settings_);
-        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, since_cut_ == 0);
+        lens.exposure = auto_exposure_draw(*gpu_, metered_, output.cmd, output.slot, lit, settings, output.dt, now.number == 0);
         gpu_timer_end(output.timers, output.cmd, timer);
     } else {
         metered_.fresh = true;
     }
     if (asked_.glow && settings_.view == 0) {
         BloomSettings bloom = settings_.bloom;
-        bloom.mistake = static_cast<uint32_t>(settings_.mistake);
+        bloom.mistake = now.mistake;
         lens.glow = &bloom_draw(bloom_, output.cmd, lit, bloom, output.timers);
         lens.glow_share = bloom.share;
-        lens.glow_added = settings_.mistake == static_cast<int>(kBreakBloomAdds);
+        lens.glow_added = now.mistake == kBreakBloomAdds;
     }
     return lens;
 }
@@ -1042,7 +1005,6 @@ bool ModelScene::draw(const SceneFrame& output)
         sums_begin_again();
         if (!surroundings_make(*gpu_, sky_, settings_, rains())) return false;
     }
-    tlas_ = accel_.tlas;
     // The first frame with something to see on it shows the clock's start.
     if (settings_.hold >= 0.0f) clock_ = settings_.hold;
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(settings_.speed);
@@ -1055,53 +1017,40 @@ bool ModelScene::draw(const SceneFrame& output)
         realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
         reference_restarts(rings ? "rings spread" : "water moves");
     }
-    if (moves() && !move_things(output)) return false;
-    if (tlas_ == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
+    const VkAccelerationStructureKHR tlas = moves() ? move_things(output) : accel_.tlas;
+    if (tlas == VK_NULL_HANDLE) {         // never seen, and never to be handed to a GPU
         log_error("there is no structure for rays to search");
         return false;
     }
-    const SceneFrame frame = at_render_size(output);
     if (in_day() && surroundings_draw(*gpu_, sky_, output, settings_, rains())) {
         sums_begin_again();
         if (settings_.hold < 0.0f && sky_.frames > 1) reference_restarts("the sky changes", "clock and clouds");
     }
-    const ViewRays view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
-    const PathLight light = light_now(sky_, settings_);
-
-    if (pool_) {
-        WaterData water = water_at(*pool_, water_material_, clock_, settings_.waves);
-        water.churn.z = static_cast<float>(pool_material_);
-        // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
-        const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
-        const bool sun = glm::any(glm::greaterThan(glm::vec3(light.sun_light), glm::vec3(0))) && light.to_sun.y > 0;
-        water_now_ = water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, light.to_sun, sun && in_view, static_cast<uint32_t>(settings_.mistake));
-    }
-
-    if (!output.rays.empty()) world_rays_trace(*gpu_, world_rays_, frame.cmd, frame.slot, frame.timers, path_scene(), output.rays, moving_.first_instance, static_cast<uint32_t>(settings_.mistake));
+    const ThisFrame now = this_frame(output, tlas);
+    const SceneFrame& frame = now.frame;
+    if (!output.rays.empty()) world_rays_trace(*gpu_, world_rays_, frame.cmd, frame.slot, frame.timers, now.scene, output.rays, moving_.first_instance, now.mistake);
 
     // book-begin: renderers
-    if (path_tracing() && !fresh_paths()) {
-        trace_paths(frame, view, light);   // without fog: there is no G-buffer to see how far it reaches
+    if (now.picture == Picture::Reference) {
+        trace_paths(now);   // without fog: there is no G-buffer to see how far it reaches
         if (in_day()) clouds_draw(*gpu_, sky_.day.clouds, frame.cmd, frame.slot, frame.timers, kLandEye);
     } else {
-        rasterize(frame, output, view, light);
-        add_fog(frame);
-        if (shadows_apart()) find_shadows(frame, view);
+        rasterize(now);
     }
     const GpuImage* lit = &hdr_;
     if (upscaler() == UpscalerKind::None) {
-        lay_shadows(frame, hdr_);
+        lay_shadows(now, hdr_);
         image_barrier(frame.cmd, hdr_.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                       VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                       kLightReaders, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     } else {
-        lit = &upscale(frame);
+        lit = &upscale(now);
     }
-    if (burns() && !(path_tracing() && !fresh_paths()) && air_shows()) particles_draw(particles_, output.cmd, output.slot, output.timers, gbuffer_, *lit, mirror_distance(), path_scene(), kLightReaders);
-    if (rains() && (settings_.streaks || settings_.splashes || settings_.drips || rings_after() || settings_.pane_drops) && !(path_tracing() && !fresh_paths()) && air_shows()) add_rain(output, view, *lit);
-    const LensLight lens = through_the_lens(output, *lit);
+    if (now.air_shows && burns()) particles_draw(particles_, output.cmd, output.slot, output.timers, gbuffer_, *lit, now.mirrors, now.scene, kLightReaders);
+    if (now.air_shows && rains() && (settings_.streaks || settings_.splashes || settings_.drips || now.rings_after || settings_.pane_drops)) add_rain(now, *lit);
+    const LensLight lens = through_the_lens(now, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
-    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, settings_.exposure + given_exposure(),
+    tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, now.exposure,
                  static_cast<ToneMapper>(settings_.tonemapper), lens);
     gpu_timer_end(frame.timers, frame.cmd, timer);
     // book-end: renderers
@@ -1109,10 +1058,58 @@ bool ModelScene::draw(const SceneFrame& output)
     return true;
 }
 
-PathScene ModelScene::path_scene()
+Picture ModelScene::picture() const
 {
-    return {
-        .tlas = tlas_,
+    if (path_tracing()) return kind_ == UpscalerKind::RayReconstruction ? Picture::FreshPaths : Picture::Reference;
+    return !realtime() ? Picture::Drawn : settings_.add_up ? Picture::ExactSum : Picture::RealTime;
+}
+
+// Once everything has moved to its place and the sky is that of this frame.
+ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructureKHR tlas)
+{
+    ThisFrame now = {.output = output, .frame = at_render_size(output), .picture = picture(), .number = static_cast<uint32_t>(since_cut_), .clock = clock_,
+                     .mistake = static_cast<uint32_t>(settings_.mistake)};
+    const SceneFrame& frame = now.frame;
+    now.view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
+    now.whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
+    now.light = light_now(sky_, settings_);
+    now.air_shows = settings_.view == 0 && has_gbuffer(now.picture) && now.picture != Picture::ExactSum;
+    now.shadows_apart = shadows_apart();
+    now.exposure = settings_.exposure + given_exposure();
+    now.stops = now.exposure + (settings_.auto_exposure ? metered_.stops : 0.0f);
+    if (lit_by_paths(now.picture)) {
+        now.realtime = realtime_settings_checked(wanted_realtime(), hdr_.extent);
+        tell_less(realtime_settings_less(wanted_realtime(), now.realtime));
+    }
+    // Ray Reconstruction is told where mirrored things are; otherwise the paths know, if they look through mirrors.
+    if (kind_ == UpscalerKind::RayReconstruction ? settings_.reflections && sees_through_panes(now.picture) : now.realtime.mirrors && lit_by_paths(now.picture)) {
+        now.mirrors = kind_ == UpscalerKind::RayReconstruction ? MirrorDistance{&guides_.reflection_distance, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true}
+                                                               : MirrorDistance{&realtime_.signals.mirror_place};
+    }
+    // Rings are drawn over the finished picture where it is known how far away
+    // mirrored things are; elsewhere they are a matter of the surfaces.
+    now.rings_after = now.air_shows && rains() && settings_.rings == 1 && now.mirrors.image;
+    now.scene = path_scene(tlas, frame, now.rings_after);
+    if (pool_) now.scene.water = stir_water(now);
+    return now;
+}
+
+// The waves of this moment, and the pattern that the sun makes under them. Returns where the shaders find them.
+VkDeviceAddress ModelScene::stir_water(const ThisFrame& now)
+{
+    const SceneFrame& frame = now.frame;
+    WaterData water = water_at(*pool_, water_material_, now.clock, settings_.waves);
+    water.churn.z = static_cast<float>(pool_material_);
+    // In real time only the eye asks for the pattern on the ground; so only while the pool may be in the picture.
+    const bool in_view = path_tracing() || frustum_sees_box(frustum_from(frame.view_proj), {pool_->rect.x, pool_->bottom, pool_->rect.y}, {pool_->rect.z, pool_->level, pool_->rect.w});
+    const bool sun = glm::any(glm::greaterThan(glm::vec3(now.light.sun_light), glm::vec3(0))) && now.light.to_sun.y > 0;
+    return water_draw(*gpu_, water_, frame.cmd, frame.slot, frame.timers, water, now.light.to_sun, sun && in_view, now.mistake);
+}
+
+PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFrame& frame, bool rings_after) const
+{
+    PathScene scene = {
+        .tlas = tlas,
         .textures = table_.set,
         .vertices = model_.vertices.address,
         .indices = model_.indices.address,
@@ -1123,27 +1120,32 @@ PathScene ModelScene::path_scene()
         .first_triangles = triangles_.first.address,
         .shared_triangles = triangles_.placed,
         .lights = light_list_ref(lights_, settings_.by_region()),
-        .rain = rain_now(),
+        .rain = rain_now(rings_after),
         .deforms = bends(),
         .clear = clear_,
-        .clear_areas = clear_areas_,
-        .pool_areas = pool_areas_,
-        .water = water_now_,
         .water_moment = pool_ && settings_.waves ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
         .leaves = leaves_,
         .panes = panes_,
-        .pane_areas = pane_areas_,
-        .pane_sheets = pane_sheets_,
         .moves = moves(),
         .version = moving_.version,
         .ways = ways(),
         .air = air_now(sky_, settings_),
         .shade = shade_now(sky_, settings_),
     };
+    // Where on the screen paths have to look for such things, and what light has to pass.
+    if (clear_ && realtime()) {
+        scene.clear_areas = clear_areas(model_.draws, frame.view_proj, frame.extent);
+        scene.pool_areas = pool_areas(model_.draws, frame.view_proj, frame.extent);
+    }
+    if (panes_ && realtime()) {
+        scene.pane_areas = pane_areas(model_.draws, frame.view_proj, frame.extent);
+        scene.pane_sheets = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(settings_.mistake));
+    }
+    return scene;
 }
 
 // How far things have come lies behind the instances, see moving.h.
-WaysRef ModelScene::ways()
+WaysRef ModelScene::ways() const
 {
     if (!moves()) return {};
     const auto all = static_cast<uint32_t>(moving_.first_instance + moving_.instances.size());
@@ -1159,9 +1161,10 @@ WaysRef ModelScene::ways()
 
 // The reference: slow, and right in the long run. For Ray Reconstruction one
 // new, noisy picture.
-void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+void ModelScene::trace_paths(const ThisFrame& now)
 {
-    PathSettings settings = fresh_paths() ? fresh_path_settings() : path_settings();
+    const SceneFrame& frame = now.frame;
+    PathSettings settings = now.picture == Picture::FreshPaths ? fresh_path_settings() : path_settings();
     tell_less(path_settings_less(path_settings(), settings));
     const char* name = "paths";
     if (settings_.sweep) {
@@ -1170,53 +1173,47 @@ void ModelScene::trace_paths(const SceneFrame& frame, const ViewRays& view, cons
         name = step.name;
     }
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, name);
-    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, path_scene(), view, light, settings, hdr_);
+    pathtracer_draw(*gpu_, paths_, frame.cmd, frame.slot, now.scene, now.view, now.light, settings, hdr_);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
-void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light_in)
+void ModelScene::rasterize(const ThisFrame& now)
 {
+    const SceneFrame& frame = now.frame;
+    const PathScene& scene = now.scene;
     const SkyColours sky = colours_now(sky_, settings_);
     FrameData data = {
         .view_proj = frame.view_proj,
-        .view = view,
-        .to_sun = light_in.to_sun,
-        .sun_light = light_in.sun_light,
+        .view = now.view,
+        .to_sun = now.light.to_sun,
+        .sun_light = now.light.sun_light,
         .options = {static_cast<uint32_t>(settings_.view <= kLastSurfaceView ? settings_.view : 0), rays_per_pixel(settings_.sun_size, settings_.shadow_rays, frame.extent),
-                    static_cast<uint32_t>(settings_.mistake),
+                    now.mistake,
                     // Ray Reconstruction averages over frames; the others would show noise that changes.
-                    kind_ == UpscalerKind::RayReconstruction ? static_cast<uint32_t>(since_cut_) : 0},
+                    kind_ == UpscalerKind::RayReconstruction ? now.number : 0},
         .night_zenith = glm::vec4(sky.zenith, 0),
         .night_horizon = glm::vec4(sky.horizon, 0),
         .night_ground = glm::vec4(sky.ground, 0),
-        .rain = rain_now(),
-        .water = water_now_,
+        .rain = scene.rain,
+        .water = scene.water,
         .pool = {pool_ ? 1 : 0, 0},
-        .air = air_now(sky_, settings_),
-        .shade = shade_now(sky_, settings_),
+        .air = scene.air,
+        .shade = scene.shade,
     };
     add_motion(frame, data);
-    if (clear_ && realtime()) {
-        clear_areas_ = clear_areas(model_.draws, frame.view_proj, frame.extent);
-        pool_areas_ = pool_areas(model_.draws, frame.view_proj, frame.extent);
-    }
-    if (panes_ && realtime()) {
-        pane_areas_ = pane_areas(model_.draws, frame.view_proj, frame.extent);
-        pane_sheets_ = pane_sheets(pane_shapes_, moving_.instances, frame.camera_position, static_cast<uint32_t>(settings_.mistake));
-    }
     buffer_write(*gpu_, frame_data_[frame.slot], &data, sizeof(data));
     const VkDeviceAddress frame_data = frame_data_[frame.slot].address;
 
     // book-begin: passes
     uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "gbuffer");
-    if (by_view_rays() && moves() && settings_.mistake != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
+    if (by_view_rays() && moves() && now.mistake != kBreakRaysTooEarly) gbuffer_rays_wait(frame.cmd);
     gbuffer_begin(frame.cmd, gbuffer_, hdr_);
     if (by_view_rays()) {
-        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, path_scene(), !sees_through());
+        gbuffer_rays_draw(gbuffer_rays_, frame.cmd, frame_data, scene, !sees_through_panes(now.picture));
         if (frame.index == 0) log_info("view rays look for the surfaces of {} objects", model_.draws.size());
     } else {
         drawn_ = raster_draw(raster_, frame.cmd, frame_data, frame.view_proj, {model_, moving_, skinning_, sway_, moves(), table_.set},
-                             {settings_.culling, settings_.depth_first, !sees_through(), static_cast<uint32_t>(settings_.mistake)});
+                             {settings_.culling, settings_.depth_first, !sees_through_panes(now.picture), now.mistake});
         if (frame.index == 0) log_info("drawing {} of {} objects", drawn_, model_.draws.size());
     }
     sky_motion_draw(sky_motion_, frame.cmd, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion));
@@ -1225,8 +1222,8 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
 
     if (kind_ == UpscalerKind::RayReconstruction) {
         timer = gpu_timer_begin(frame.timers, frame.cmd, "guides");
-        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), path_scene(),
-                    static_cast<ReflectionGuide>(settings_.reflections), static_cast<uint32_t>(settings_.mistake));
+        guides_draw(guides_, frame.cmd, gbuffer_, hdr_, frame_data + offsetof(FrameData, view), frame_data + offsetof(FrameData, motion), scene,
+                    static_cast<ReflectionGuide>(settings_.reflections), now.mistake);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
     // book-begin: side-by-side
@@ -1234,47 +1231,50 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
     // what lights the air. (The other way round the paths took longer.) One wait for all.
     // The clouds have few threads, but each waits for memory many times in a row: they begin with the paths.
     const auto clouds = [&] { if (in_day()) clouds_draw(*gpu_, sky_.day.clouds, frame.cmd, frame.slot, frame.timers, kLandEye); };
-    if (fresh_paths()) {
+    if (now.picture == Picture::FreshPaths) {
         clouds();
-        trace_paths(frame, view, light_in);   // overwrites hdr_, glow included
-    } else if (realtime()) {
-        trace_light(frame, data.view, light_in, clouds);
+        trace_paths(now);   // overwrites hdr_, glow included
+    } else if (lit_by_paths(now.picture)) {
+        trace_light(now, data.view, clouds);
     } else {
         clouds();
         timer = gpu_timer_begin(frame.timers, frame.cmd, "lighting");
-        lighting_draw(lighting_, frame.cmd, frame_data, path_scene(), gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
+        lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
-    trace_air(frame, output, view, light_in);
-    if (settings_.mistake != kBreakNobodyWaits) compute_barrier(frame.cmd);
-    if (realtime()) put_together(frame, data.view, light_in);
+    trace_air(now);
+    if (now.mistake != kBreakNobodyWaits) compute_barrier(frame.cmd);
+    FilteredLight light;
+    if (lit_by_paths(now.picture)) light = put_together(now, data.view);
     // book-end: side-by-side
     // book-end: passes
+    add_fog(now);
+    if (now.shadows_apart) find_shadows(now, light);
 }
 
 // book-begin: light-by-paths
 // The other way to light the G-buffer: noisy paths, a filter, and then the
 // picture put together. The upscaler follows as always.
-void ModelScene::trace_light(const SceneFrame& frame, const ViewRays& view, const PathLight& light, const std::function<void()>& first)
+void ModelScene::trace_light(const ThisFrame& now, const ViewRays& view, const std::function<void()>& first)
 {
-    const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
-    tell_less(realtime_settings_less(wanted_realtime(), settings));
+    const SceneFrame& frame = now.frame;
     realtime_.show_unwritten = settings_.add_up;
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "paths");
-    realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, path_scene(), gbuffer_, hdr_, view, light,
-                        static_cast<uint32_t>(since_cut_), settings, first);
+    realtime_paths_draw(*gpu_, realtime_, frame.cmd, frame.slot, now.scene, gbuffer_, hdr_, view, now.light,
+                        now.number, now.realtime, first);
     gpu_timer_end(frame.timers, frame.cmd, timer);
 }
 
-void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, const PathLight& light)
+FilteredLight ModelScene::put_together(const ThisFrame& now, const ViewRays& view)
 {
-    const RealtimeSettings settings = realtime_settings_checked(wanted_realtime(), hdr_.extent);
+    const SceneFrame& frame = now.frame;
     uint32_t timer = 0;
-    if (kind_ == UpscalerKind::RayReconstruction && clear_) guides_clear(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals, path_scene(), frame_data_address(frame) + offsetof(FrameData, view),
-                                                                          frame_data_address(frame) + offsetof(FrameData, motion), static_cast<uint32_t>(settings_.mistake));
-    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, path_scene());
-    filtered_ = unfiltered(realtime_);
-    if (own_denoiser()) {
+    if (kind_ == UpscalerKind::RayReconstruction && clear_) guides_clear(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals, now.scene, frame_data_address(frame) + offsetof(FrameData, view),
+                                                                          frame_data_address(frame) + offsetof(FrameData, motion), now.mistake);
+    if (kind_ == UpscalerKind::RayReconstruction) guides_panes(guides_, frame.cmd, gbuffer_, hdr_, realtime_.signals.pane, now.scene);
+    FilteredLight filtered = unfiltered(realtime_);
+    // Ray Reconstruction wants the noise and removes it itself.
+    if (settings_.denoise && now.picture == Picture::RealTime && kind_ != UpscalerKind::RayReconstruction) {
         const DenoiserInputs inputs = {
             .signals = &realtime_.signals,
             .gbuffer = &gbuffer_,
@@ -1282,23 +1282,24 @@ void ModelScene::put_together(const SceneFrame& frame, const ViewRays& view, con
             .now = {.frame = frame.index,
                     .view = view,
                     .jitter = jitter_,
-                    .mirrors = settings.mirrors,
+                    .mirrors = now.realtime.mirrors,
                     .panes = panes_,
-                    .sun_radius = light.to_sun.w,
-                    .reset = since_cut_ == 0 && settings_.mistake != kBreakDenoiserIgnoresCut},
+                    .sun_radius = now.light.to_sun.w,
+                    .reset = now.number == 0 && now.mistake != kBreakDenoiserIgnoresCut},
         };
         DenoiserSettings filter = settings_.denoiser;
-        filter.mistake = settings.mistake;
+        filter.mistake = now.mistake;
         timer = gpu_timer_begin(frame.timers, frame.cmd, "denoise");
-        filtered_ = denoise(*gpu_, denoiser_, frame.cmd, frame.slot, frame.timers, inputs, filter);
+        filtered = denoise(*gpu_, denoiser_, frame.cmd, frame.slot, frame.timers, inputs, filter);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
 
     timer = gpu_timer_begin(frame.timers, frame.cmd, "compose");
-    if (!realtime_compose(*gpu_, realtime_, frame.cmd, frame.slot, gbuffer_, hdr_, filtered_, settings_.view == kShadowView ? 0 : static_cast<uint32_t>(settings_.view), settings_.add_up)) {
+    if (!realtime_compose(*gpu_, realtime_, frame.cmd, frame.slot, gbuffer_, hdr_, filtered, settings_.view == kShadowView ? 0 : static_cast<uint32_t>(settings_.view), settings_.add_up)) {
         log_error("cannot put the picture together");
     }
     gpu_timer_end(frame.timers, frame.cmd, timer);
+    return filtered;
 }
 // book-end: light-by-paths
 
