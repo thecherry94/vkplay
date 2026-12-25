@@ -59,20 +59,23 @@ The slow path tracer of the processor does it in another way on purpose. It neve
 
 {{code: src/base/reference/exact.cpp#leaf-probes}}
 
-**All renderers against the reference**, for three leaves in front of a wall, by day and by a lamp that stands behind the last one: `pathtrace_leaves*`, `path_cpu_reference_leaves*`, `realtime_*_leaves*`.
+**All renderers against the reference**, for three leaves in front of a wall, by day, by a lamp that stands behind the last one, and by day from behind, against the light: `pathtrace_leaves*`, `path_cpu_reference_leaves*`, `realtime_*_leaves*`.
 
 | N | Mistake | Noticed by |
 |---|---|---|
-| 536 | no light goes through | `path_cpu_reference_break_536`, `realtime_cpu_leaves_536` |
+| 536 | no light goes through | `path_cpu_reference_break_536`, `realtime_*_break_536` |
 | 537 | what does is as green as what comes back | `..._537` |
 | 538 | what is bare has a skin after all | `..._538` |
-| 539 | the sun behind a leaf does not count | `realtime_cpu_leaves_539` |
+| 539 | the sun behind a leaf does not count | `realtime_*_break_539`, only from behind |
 
 **What it costs.** At most 0.16 ms on the RTX 3080, under a crown, from 640×360 to 1920×1080. And 8 more bytes that a thread has to [remember across a ray](02-faster-paths.md), 508 instead of 500.
 
 ## What went wrong
 
 **A number that was not there.** Where nothing is drawn, the HDR image holds whatever was in memory. A mark read there would have been the number of a material that does not exist, and an address somewhere. It was seen while writing, not by a test. Now the mark is only asked for where there is a surface.
+
+**A mistake that nobody noticed.** For the last of the four mistakes the test failed: with it the picture was as right as without. The camera stood on the side of the sun, and from there no leaf is lit from behind. So nothing guarded the very thing this chapter is about, and what the meadow looks like against the sun was only known to look good. From the other side, 0.55 metres above the
+floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 % of the light is missing in a part of the picture. The failure had been in the list of the first complete run already. The little program that searched that list for failures did not know all the ways in which a test can say no.
 
 **A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The error was nearly 0, the seventh digit was rounded, and the answer was 5754 standard errors.
 

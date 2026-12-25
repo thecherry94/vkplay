@@ -79,7 +79,7 @@ function(realtime_converges name)
         set(regions "")
         if(test MATCHES "gpu")
             set(file ${gpu})
-            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps|leaves|leaves_night)$")
+            if(name MATCHES "^(floor|mirror|sheet|metals|rough|bumps|leaves|leaves_night|leaves_behind)$")
                 set(allowance 0.015)    # colours and roughness between two 8-bit steps
                 set(must_find 0.017)
             endif()
@@ -100,7 +100,11 @@ function(realtime_converges name)
             set(must_find 0.015)
         endif()
         if(name STREQUAL "leaves_night")
-            set(must_find 0.012)        # its lamp is small, and the leaf before it takes most of the light
+            # Its lamp is small, and the leaf before it takes most of the light. On the card the allowance for 8-bit colours comes on top.
+            set(must_find 0.012)
+            if(test MATCHES "gpu")
+                set(must_find 0.025)
+            endif()
         endif()
         if(suffix MATCHES "by_chance$")
             set(must_find 0.015)        # they are noisier still
@@ -124,9 +128,10 @@ realtime_converges(corner 60)
 realtime_converges(floor 62)
 realtime_converges(sheet 63)
 # Leaves let no light through, or without their tint; what is bare has a skin; the sun does not count behind a leaf.
-foreach(mistake 536 537 538 539)
+foreach(mistake 536 537 538)
     realtime_converges(leaves ${mistake})
 endforeach()
+realtime_converges(leaves_behind 539)     # nobody sees it from the other side
 # Lamps, found by chance as the paths did before they had a list of them; and
 # the mistakes of lights.slang.
 realtime_converges(lamps by_chance)
