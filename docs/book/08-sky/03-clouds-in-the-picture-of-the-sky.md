@@ -51,6 +51,10 @@ One sees the difference in bad weather. Before, a closed cover was as blue as th
 **The sun behind a cloud.** The sun is no part of the picture; every surface sends its own ray to it. So the card looks at the clouds in 32 directions around the sun and tells the processor what is left, two frames later. One number for the whole scene. Since it looks at a disc a little wider than the sun, the light fades and does not
 switch.
 
+**Shadows that travel.** So the sun goes out everywhere at once. In a lane that is right; the next cloud's edge is a hundred metres away and nobody can see so far. On [open land](../07-large-worlds/04-open-land.md) it is wrong: there the shadow of a cloud lies on one hill while the next one is in the sun, and it wanders. So for such a scene
+(`cloud_shadows=1`) a second map is made, of the land from above, 256 × 256 places in 64 metres distance. From each of them a walk of 16 steps goes towards the sun, through the same clouds. What it finds is a share between 0 and 1, and with it each surface weighs its sunlight. That map follows the clock: it is made anew in every frame, so there is nothing to blend and nothing to move.
+{{code: src/base/shaders/clouds.slang#shade}} {{code: src/base/shaders/cloud_shade.slang#sunlight-on}}
+
 **Rain.** It never falls from a blue sky: with rain at least 80 % of it are covered.
 
 **What it costs.** RTX 3080, the court at 1920×1080 with [Ray Reconstruction](../05-real-time/05-ray-reconstruction.md), against a clear sky with a held clock; five runs of each, taking turns, without the upscaler, whose time drifts with the card's clock rate. Milliseconds per frame:
@@ -84,6 +88,8 @@ Settings: `clouds` (share of the sky they cover), `cloud_wind` (m/s), `cloud_win
 - A map that is read further to windward has to look like a new one. After 200 metres of wind it is 2.8 % off; without the wind (408) 7.8 %.
 - `clouds=0.5` covers 47 % of the sky on average, 0.8 covers 85 %. A closed cover lets 9 % of the sunlight through, as a dull day does.
 - `day_gpu_clouds_*`: clouds that have drifted for five seconds against a run that begins at that moment, in the simple renderer and in the reference.
+- Whoever stands in the shadow of a cloud sees it before the sun. So the map of the land must say of a place what the sky's picture says in the direction of the sun, although one walks up from the ground and the other out from the eye. For 240 skies: 51 % shade against 48 %, and they contradict each other in 7 of 100, at edges. If shadows lie straight below their clouds
+  (mistake 542) it is 34.
 - For eyes: `test_clouds look out/sky.ppm 17.95 0.5 0 20 2048 1920` draws a part of the sky as the map holds it, on the processor and without a renderer, a denoiser or an upscaler behind it.
 - The outline has a fractal dimension between 1.1 and 1.4. The first clouds, with 1.03, fail.
 - A held clock ends all work, so that a reference can add up its samples.
@@ -121,6 +127,9 @@ Three things helped, and one that seemed obvious did not:
 - Half as many threads per frame changed nothing one could measure.
 
 And during these measurements the clouds were drawn twice in every frame, by an old call that had been left behind the paths. The sum of all passes was 0.5 ms shorter than the frame, and both suspects, a barrier and a pass, were innocent. Only a list of when each pass begins and ends showed the same name twice. Since then the work of a frame can be done only once.
+
+**Too much shade.** The map of shadows first used the function that looks for light *inside* a cloud. It takes steps that double, and for the long ones the mean of the neighbourhood, which is right for light that wanders. A shadow does not wander: 65 % of the land was dark. More steps did not help, 68 %. What helped was to ask for the heads as well, those round shapes at the
+outline of a cloud that make it smaller than the lump it is cut from.
 
 **A half that was not half.** `clouds=0.7` closed 96 % of the sky, and 0.15 did nothing at all. The number went straight into a threshold for noise, and noise has its values crowded in the middle. Now the curve is measured once and turned round.
 

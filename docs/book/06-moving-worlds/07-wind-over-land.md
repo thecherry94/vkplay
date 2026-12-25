@@ -97,7 +97,7 @@ log: *6 structures bend*. Now the test reads it from a file.
 **Then the first bent leaf crashed.** Not on the card, thanks to the rule to try new layouts of data on the processor first. Pipelines for bent things were only made in scenes with skins.
 
 **A film without a gust.** The first film showed twelve seconds of a meadow in which nearly nothing happened. Everything was right; a gust had just passed, and the next one came after 22 seconds. Noise does that: its hills are nowhere near each other when one waits for them. Smaller noise brought one weak gust in fifteen seconds. Then came the fronts. How did we see that nothing happened? By a slice through time: take
-one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust makes them bend, one after the other.
+one row of pixels of each frame and put them below each other. What stands still makes upright lines. A gust is a bright band that crosses them on a slant; that is the figure at the beginning of this chapter.
 
 **The wind that would not die down.** While the clock is held nothing changes, so after a few frames the pass stops working. Then somebody switched off the wind, and the meadow stood there, bent, for ever.
 
