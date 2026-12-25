@@ -39,7 +39,7 @@ VARIANTS = ("today", "cornea", "lobes", "walk", "all")
 # on the square, with many small lamps.
 CLIPS = {
     "B": ("woman_boots", "idle_look_around_01", 0.4, (14.15, 0.112, -21.14), 45, (13.05, 1.72, -22.05, -130, -1), 1.5, None),
-    "S": ("woman_leather", "idle_look_around_03", 0.3, (40.60, 0, -28.20), -52, (42.05, 1.60, -28.60, 103, 0), 1.5, None),
+    "S": ("woman_leather", "idle_neutral_02", 1.0, (40.60, 0, -28.20), -52, (42.05, 1.60, -28.60, 103, 0), 1.5, None),
     "C": ("woman_boots", "idle_look_around_01", 0.4, (39.3, 0, -82.0), 0, (38.35, 1.66, -83.15, -140, -1), -0.8, (9.5, 182)),
 }
 

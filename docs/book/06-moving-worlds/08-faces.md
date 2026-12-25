@@ -70,6 +70,7 @@ path tracer that takes as long as it likes. It got our town, our lamps, one of o
 | light that walks about below the skin | 4.0 | 4.0 |
 
 The numbers are mean differences of the face in steps of 255. Side by side, and as large as in a film, nobody could tell the five pictures before the arcade apart. With the sun behind her one thing can be seen at once: light under the skin makes the ear glow red. The other two cannot be seen there either.
+Nor could we see the curved eye at a stall among many small lamps (clip=S), where it had the best chance: two or three pixels changed. All this is true of pictures that stand still. Whether a point of light catches the eye when it moves, we have not looked.
 What does catch the eye is the hair. It is painted on the head, and in the sun it shines like a bald one.
 
 By the way, the first of these pictures had a mistake in it: the curved eye pointed into the head, and mirrored nothing. *That* one saw at any size, because both eyes were black. So it matters how bright an eye is. How sharp the point of light in it is matters less.
