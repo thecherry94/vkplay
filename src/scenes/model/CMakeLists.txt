@@ -1,10 +1,15 @@
-target_sources(vkplay_scenes PRIVATE model_scene.cpp gbuffer_rays.cpp)
+target_sources(vkplay_scenes PRIVATE model_scene.cpp model_settings.cpp gbuffer_rays.cpp)
 
 vkplay_compile_shaders(model_shaders model.slang traced.slang lighting.slang)
 add_dependencies(vkplay_scenes model_shaders)
 
 add_executable(check_model check_model.cpp)
 target_link_libraries(check_model PRIVATE vkplay_base)
+
+# What --set does with each name.
+add_executable(test_model_settings test_model_settings.cpp)
+target_link_libraries(test_model_settings PRIVATE vkplay_scenes)
+add_test(NAME model_settings COMMAND test_model_settings ${CMAKE_CURRENT_SOURCE_DIR}/settings_recorded.txt)
 
 # model_test(<name> <mode> [extra vkplay args...]): render the test scene,
 # then inspect the picture.
