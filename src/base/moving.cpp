@@ -288,7 +288,7 @@ bool moving_upload(Gpu& gpu, MovingBuffers& buffers, VkCommandBuffer cmd, uint32
     };
     // The previous frame may still be reading the tables. It keeps its own
     // numbers: only when its last ray is done are they overwritten.
-    const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+    const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
     barrier(readers, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkBufferCopy region = {.dstOffset = scene.first_instance * sizeof(GpuInstance), .size = upload.size};
     vkCmdCopyBuffer(cmd, upload.buffer, model.instances.buffer, 1, &region);
