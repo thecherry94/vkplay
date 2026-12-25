@@ -1,12 +1,15 @@
 // Checks "open land" (tools/land/) without a GPU, on what is stored: two thousand million triangles cannot be looked at one by one.
-//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out]
+//   check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose]
 // --catch damages the scene first; then something must be noticed.
 #include "scene_checks.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <numeric>
+#include <unordered_map>
 #include <utility>
 
 using glm::mat4, glm::vec2, glm::vec3;
@@ -45,6 +48,95 @@ void check_cost(const ModelData& m)
     if (stored > kMostStored) problem("{} triangles are stored, more than {}", stored, kMostStored);
     if (m.instances.size() > kMostObjects) problem("{} objects are more than {}", m.instances.size(), kMostObjects);
 }
+
+// book-begin: loose
+// Which vertices of a part hang together, by triangles or because they lie in the same place: for each the number of its piece.
+struct Pieces {
+    std::vector<uint32_t> above;            // union-find
+    uint32_t of(uint32_t i)
+    {
+        while (above[i] != i) i = above[i] = above[above[i]];
+        return i;
+    }
+    void join(uint32_t a, uint32_t b) { above[of(a)] = of(b); }
+};
+Pieces pieces_of(const ModelData& m, const Primitive& p)
+{
+    Pieces pieces;
+    pieces.above.resize(p.vertex_count);
+    std::iota(pieces.above.begin(), pieces.above.end(), 0u);
+    std::map<std::array<float, 3>, uint32_t> there;
+    for (uint32_t v = 0; v < p.vertex_count; ++v) {
+        const vec3 at = m.vertices[p.first_vertex + v].position;
+        const auto [first, isnew] = there.try_emplace({at.x, at.y, at.z}, v);
+        if (!isnew) pieces.join(v, first->second);
+    }
+    for (uint32_t i = 0; i < p.index_count; i += 3) for (uint32_t k = 1; k < 3; ++k) pieces.join(m.indices[p.first_index + i], m.indices[p.first_index + i + k]);
+    return pieces;
+}
+
+float away_from_triangle(vec3 p, vec3 a, vec3 b, vec3 c)
+{
+    const vec3 ab = b - a, ac = c - a, n = glm::cross(ab, ac), ap = p - a;
+    const auto to_edge = [&](vec3 from, vec3 way) { return glm::distance(p, from + way * std::clamp(glm::dot(p - from, way) / std::max(glm::dot(way, way), 1e-12f), 0.0f, 1.0f)); };
+    const float nn = glm::dot(n, n), u = nn > 0 ? glm::dot(glm::cross(ap, ac), n) / nn : -1, v = nn > 0 ? glm::dot(glm::cross(ab, ap), n) / nn : -1;
+    if (u >= 0 && v >= 0 && u + v <= 1) return std::abs(glm::dot(ap, n)) / std::sqrt(nn);
+    return std::min({to_edge(a, ab), to_edge(a, ac), to_edge(b, c - b)});
+}
+
+// A plant is made of pieces that are put onto each other: a stalk, twigs, grains. Every piece has to hang on something that hangs on something ... that stands
+// on the ground. Two millimetres are touching. Of the squares one looks at from close by.
+void check_plants(const ModelData& m)
+{
+    constexpr float kTouch = 0.002f, kCell = 0.02f;
+    size_t looked_at = 0, loose = 0;
+    for (const MeshRange& mesh : m.meshes) {
+        if (mesh.windy != Windy::Grass || mesh.primitive_count != 1) continue;
+        const Primitive& p = m.primitives[mesh.first_primitive];
+        const auto at = [&](uint32_t v) { return m.vertices[p.first_vertex + v].position; };
+        Pieces pieces = pieces_of(m, p);
+        std::vector<float> lowest(p.vertex_count, 1e9f);
+        for (uint32_t v = 0; v < p.vertex_count; ++v) lowest[pieces.of(v)] = std::min(lowest[pieces.of(v)], at(v).y);
+        // Triangles by cells of two centimetres. They are slim: points along the longest side find all cells but the neighbours.
+        const auto cell = [](vec3 v) { return glm::ivec3(glm::floor(v / kCell)); };
+        const auto key = [](glm::ivec3 c) { return (static_cast<uint64_t>(c.x + 1000) << 40) | (static_cast<uint64_t>(c.y + 1000) << 20) | static_cast<uint64_t>(c.z + 1000); };
+        std::unordered_map<uint64_t, std::vector<uint32_t>> cells;
+        const auto corner = [&](uint32_t i) { return m.indices[p.first_index + i]; };
+        for (uint32_t i = 0; i < p.index_count; i += 3) {
+            const vec3 a = at(corner(i)), b = at(corner(i + 1)), c = at(corner(i + 2));
+            const float ab = glm::distance(a, b), bc = glm::distance(b, c), ca = glm::distance(c, a);
+            const auto [from, to] = ab >= bc && ab >= ca ? std::pair{a, b} : bc >= ca ? std::pair{b, c} : std::pair{c, a};
+            const int points = static_cast<int>(glm::distance(from, to) / (0.5f * kCell)) + 1;
+            for (int k = 0; k <= points; ++k) {
+                std::vector<uint32_t>& list = cells[key(cell(glm::mix(from, to, static_cast<float>(k) / static_cast<float>(points))))];
+                if (list.empty() || list.back() != i) list.push_back(i);
+            }
+        }
+        const auto stands = [&](uint32_t piece) { return lowest[piece] < 0.01f; };
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            if (stands(pieces.of(v))) continue;
+            const glm::ivec3 here = cell(at(v));
+            for (int n = 0; n < 27; ++n) {
+                const auto found = cells.find(key(here + glm::ivec3(n % 3 - 1, n / 3 % 3 - 1, n / 9 - 1)));
+                if (found == cells.end()) continue;
+                for (const uint32_t i : found->second) {
+                    const uint32_t mine = pieces.of(v), other = pieces.of(corner(i));
+                    if (mine == other || away_from_triangle(at(v), at(corner(i)), at(corner(i + 1)), at(corner(i + 2))) > kTouch) continue;
+                    const float low = std::min(lowest[mine], lowest[other]);
+                    pieces.join(mine, other);
+                    lowest[pieces.of(mine)] = low;
+                }
+            }
+        }
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            if (pieces.of(v) != v) continue;
+            ++looked_at;
+            if (!stands(v) && ++loose <= 6) problem("a piece of a plant hangs in the air, {:.2f} m above the ground, in the square of meadow {}", lowest[v], &mesh - m.meshes.data());
+        }
+    }
+    log_info("{} plants stand by themselves, {} pieces are loose", looked_at - loose, loose);
+}
+// book-end: loose
 
 // book-begin: carpet
 // Meadow is laid in squares of 1, 4 and 8 metres. On a map with cells of half a metre none may be missing between others, and none may lie on another.
@@ -239,6 +331,12 @@ bool damage(ModelData& m, const std::string& what)
             Primitive& p = m.primitives[m.meshes[lime->mesh].first_primitive + i];
             if (m.materials[p.material].name.ends_with("leaves")) p.index_count = p.index_count / 6 * 3;
         }
+    } else if (what == "loose") {               // the highest grain of a square is two centimetres higher
+        const Primitive& p = first_part(m, *one("meadow"));
+        Pieces pieces = pieces_of(m, p);
+        uint32_t top = 0;
+        for (uint32_t v = 0; v < p.vertex_count; ++v) if (m.vertices[p.first_vertex + v].position.y > m.vertices[p.first_vertex + top].position.y) top = v;
+        for (uint32_t v = 0; v < p.vertex_count; ++v) if (pieces.of(v) == pieces.of(top)) m.vertices[p.first_vertex + v].position.y += 0.02f;
     } else if (what == "heavy") {
         m.primitives.insert(m.primitives.end(), m.primitives.begin(), m.primitives.end());
     } else if (what == "inside_out") {
@@ -256,7 +354,7 @@ int main(int argc, char** argv)
 {
     const std::string caught = argc == 4 && std::string(argv[2]) == "--catch" ? argv[3] : "";
     if (argc != 2 && caught.empty()) {
-        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out]");
+        log_error("usage: check_land <land.gltf> [--catch gap|twice|floats|blocked|thin|heavy|inside_out|loose]");
         return 2;
     }
     const std::filesystem::path file = argv[1];
@@ -269,6 +367,7 @@ int main(int argc, char** argv)
     if (asks({"gap", "twice"})) check_carpet(model);
     if (asks({"inside_out"})) check_solids(model);
     if (asks({"thin"})) check_crowns(model);
+    if (asks({"loose"})) check_plants(model);
     if (asks({"floats", "blocked"})) {
         const Ground ground = ground_of(model);
         if (asks({"floats"})) check_standing(model, ground);

@@ -49,6 +49,7 @@ endfunction()
 # 0.041 % in sheet. (On another GPU the 0.05 % are still to be confirmed.)
 set(PATHTRACE_ALLOWANCE_floor --region-allowance 0.0025)
 set(PATHTRACE_ALLOWANCE_sheet --allowance 0.0005 --region-allowance 0.0025)
+set(PATHTRACE_ALLOWANCE_leaves_night --must-find 0.015)                          # its lamp is small
 set(PATHTRACE_ALLOWANCE_clear --allowance 0.001 --region-allowance 0.0025)       # see PATH_CPU_FEW_clear
 set(PATHTRACE_ALLOWANCE_glass --allowance 0.0005 --region-allowance 0.0025)      # one of its panes has a picture
 

@@ -59,8 +59,8 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
     add_test(NAME land_is_made COMMAND make_land fresh ${land})
     set_tests_properties(land_is_made PROPERTIES FIXTURES_SETUP land PROCESSORS 8 TIMEOUT 300)
     add_test(NAME land_scene COMMAND check_land ${land}/land.gltf)
-    # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out.
-    foreach(damage gap twice floats blocked thin heavy inside_out)
+    # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing.
+    foreach(damage gap twice floats blocked thin heavy inside_out loose)
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()

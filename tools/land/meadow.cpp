@@ -75,11 +75,15 @@ void scale(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv, fl
     append(to, m);
 }
 
-// A little body with an inside: two scales across each other.
+// A little body with four sides, pointed at both ends: whole from everywhere, also for whoever looks at its tip.
 void grain(MeshData& to, vec3 from, vec3 way, vec3 side, float wide, vec2 uv)
 {
-    scale(to, from, way, side, wide, uv);
-    scale(to, from, way, glm::normalize(glm::cross(way, side)), 0.8f * wide, uv);
+    const vec3 mid = from + 0.45f * way, tip = from + way, over = 0.4f * wide * glm::normalize(glm::cross(way, side)), beside = 0.5f * wide * side;
+    const vec3 around[] = {mid + beside, mid + over, mid - beside, mid - over};
+    for (int i = 0; i < 4; ++i) {
+        triangle(to, from, around[(i + 1) % 4], around[i], uv, uv, uv);
+        triangle(to, tip, around[i], around[(i + 1) % 4], uv, uv, uv);
+    }
 }
 
 // The heads by which one knows grasses apart. How: Close is for those beside the track, where one looks down on them from a metre.
@@ -115,10 +119,11 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, Look 
         return;
     }
     const int spikelets = kind == 0 ? 15 : 9;       // oat-grass: loose, all round; cocksfoot: a few thick clumps
-    const float length = kind == 0 ? rng.in(0.12f, 0.20f) : rng.in(0.06f, 0.10f);
+    // Twigs come from the last straight piece of the stalk, and the topmost one from its very tip.
+    const float length = std::min(kind == 0 ? rng.in(0.12f, 0.20f) : rng.in(0.06f, 0.10f), 0.95f * glm::distance(path[path.size() - 1], path[path.size() - 2]));
     for (int i = 0; i < spikelets; ++i) {
-        const float t = static_cast<float>(i) / static_cast<float>(spikelets), a = 2.4f * static_cast<float>(i) + rng.in(-0.4f, 0.4f), reach = (kind == 0 ? 0.030f : 0.012f) * (1.1f - t);
-        const vec3 node = top + along * (length * (t - 0.85f)), from = node + reach * vec3(std::cos(a), 0.4f, std::sin(a));
+        const float t = static_cast<float>(i) / static_cast<float>(spikelets - 1), a = 2.4f * static_cast<float>(i) + rng.in(-0.4f, 0.4f), reach = (kind == 0 ? 0.030f : 0.012f) * (1.1f - t);
+        const vec3 node = top - along * (length * (1 - t)), from = node + reach * vec3(std::cos(a), 0.4f, std::sin(a));
         const vec3 way = glm::normalize(along + 0.7f * vec3(std::cos(a), rng.in(-0.6f, 0.3f), std::sin(a))) * (kind == 0 ? 0.011f : 0.014f), side = glm::normalize(glm::cross(way, vec3(std::sin(a), 0.4f, std::cos(a))));
         if (kind == 0 && look == Look::Close) {     // the thread it hangs on: as wide at its end as where it begins, or the grain would float
             const vec3 over = node + 0.6f * (from - node) + vec3(0, 0.22f * reach, 0), across = glm::normalize(glm::cross(from - node, along) + vec3(1e-4f, 0, 0));
@@ -133,7 +138,7 @@ void head(MeshData& to, Rng& rng, const std::vector<vec3>& path, int kind, Look 
         } else if (kind == 0) {         // three grains one behind the other, the last on a hair of its own
             for (int g = 0; g < 3; ++g) grain(to, from + way * (0.36f * static_cast<float>(g) - 0.06f) + 0.0004f * static_cast<float>(g) * side * (g % 2 ? 1.0f : -1.0f), way * (0.72f - 0.1f * static_cast<float>(g)), side, 0.0024f, swatch(color, rng.in(0.2f, 1)));
         } else {                        // a clump of husks, pressed together
-            for (int g = 0; g < 5; ++g) grain(to, node + (from - node) * (0.3f + 0.2f * static_cast<float>(g)), glm::normalize(way + 0.006f * anywhere_on_ball(rng)) * 0.0085f, side, 0.0030f, swatch(color, rng.in(0.2f, 1)));
+            for (int g = 0; g < 5; ++g) grain(to, node + (from - node) * (0.15f * static_cast<float>(g)), glm::normalize(way + 0.006f * anywhere_on_ball(rng)) * 0.0085f, side, 0.0030f, swatch(color, rng.in(0.2f, 1)));
         }
     }
 }
