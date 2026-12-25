@@ -40,6 +40,7 @@ struct ThisFrame {
     // How bright the picture will be shown, in stops: what somebody has chosen, and what the hour asks for, as far as no
     // measured exposure does that; and with the measured one, which is that of a few frames ago.
     float exposure = 0.0f, stops = 0.0f;
+    float steam = 1.0f;             // times that of steam.txt: how much the air of this hour takes up
     bool air_shows = false;         // fog, steam, fire and rain; the views of parts show surfaces, and the exact sum knows no fog
     bool rings_after = false;       // rings on puddles are drawn over the finished picture
     bool shadows_apart = false;     // those of moving things, see moving_shadows.h

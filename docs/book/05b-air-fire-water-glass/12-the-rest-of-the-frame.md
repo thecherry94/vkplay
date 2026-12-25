@@ -116,7 +116,7 @@ What runs side by side, and the one wait:
 
 {{code: src/scenes/model/model_scene.cpp#side-by-side}}
 
-{{code: src/scenes/model/model_scene.cpp#fog}}
+{{code: src/scenes/model/air_effects.cpp#fog}}
 
 A pass cut in two. Here the first half:
 

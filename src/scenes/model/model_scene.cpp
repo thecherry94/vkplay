@@ -1,5 +1,6 @@
 #include "scenes/model/model_scene.h"
 
+#include "scenes/model/air_effects.h"
 #include "scenes/model/gbuffer_rays.h"
 #include "scenes/model/lighting.h"
 #include "scenes/model/model_frame.h"
@@ -19,7 +20,6 @@
 #include "base/dlss.h"
 #include "base/dlss_rr.h"
 #include "base/fast_paths.h"
-#include "base/fog.h"
 #include "base/frustum.h"
 #include "base/gbuffer.h"
 #include "base/guides.h"
@@ -31,14 +31,10 @@
 #include "base/moving.h"
 #include "base/moving_shadows.h"
 #include "base/night_sky.h"
-#include "base/pane_drops.h"
 #include "base/panes.h"
-#include "base/particles.h"
 #include "base/pathtracer.h"
-#include "base/rain.h"
 #include "base/realtime_paths.h"
 #include "base/skinning.h"
-#include "base/steam.h"
 #include "base/taa.h"
 #include "base/texture_finisher.h"
 #include "base/tonemap.h"
@@ -46,7 +42,6 @@
 #include "base/upscaler.h"
 #include "base/vk_util.h"
 #include "base/water.h"
-#include "base/wind.h"
 #include "base/world_rays.h"
 
 #include <algorithm>
@@ -113,9 +108,8 @@ public:
 
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
-    bool create_passes(Gpu& gpu, VkFormat target);
+    bool create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file);
     void guess_shaders(bool flames);
-    void rain_on_panes(Gpu& gpu);
     bool create_for_rays(Gpu& gpu);
     bool make_images(Gpu& gpu, VkExtent2D output);
     VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return frame_data_[frame.slot].address; }
@@ -157,7 +151,7 @@ private:
         }
     };
     bool make_bloom_images(Gpu& gpu) { return bloom_resize(gpu, asked_.glow ? output_size_ : VkExtent2D{}, bloom_); }
-    bool make_fog_images(Gpu& gpu) { return fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, fog_); }
+    bool make_fog_images(Gpu& gpu) { return fog_resize(gpu, asked_.fog ? hdr_.extent : VkExtent2D{}, air_.fog); }
     Upscaling wanted_upscaling() const;
     UpscalerKind upscaler() const { return kind_; }
     VkExtent2D render_size() const { return hdr_.extent; }
@@ -169,25 +163,10 @@ private:
     void add_motion(const SceneFrame& frame, FrameData& data);
     const GpuImage& upscale(const ThisFrame& now);
     bool reconstruct(const ThisFrame& now, const UpscalerInputs& inputs);
-    FogSettings fog_now() const;
-    void trace_air(const ThisFrame& now);
-    void add_fog(const ThisFrame& now);
-    void flicker(VkCommandBuffer cmd);
     void find_shadows(const ThisFrame& now, const FilteredLight& light);
     void lay_shadows(const ThisFrame& now, const GpuImage& picture);
-    // Drops need the depth of what is seen; the reference has none.
-    bool rains() const { return settings_.rain > 0.0f && !rain_failed_ && !rain_map_.squares.empty(); }
-    // For whoever asks a surface; with nothing in it unless it rains.
-    RainData rain_now(bool rings_after) const
-    {
-        const float rings = rains() && settings_.rings != 0 && !rings_after ? settings_.rain : 0.0f;
-        return rings > 0.0f || wetness() > 0.0f ? rain_data(rain_, rings, clock_, static_cast<uint32_t>(settings_.mistake), wetness()) : RainData{};
-    }
-    float wetness() const { return rain_failed_ || rain_map_.squares.empty() ? 0.0f : settings_.wetness(); }
-    bool burns() const { return settings_.particles && !particles_.lines.empty(); }
-    RainData rain_falling();
-    void add_rain(const ThisFrame& now, const GpuImage& lit);
-    bool steams() const { return !plumes_.empty() && settings_.steam.amount > 0.0f; }
+    bool rains() const { return ::rains(air_, settings_); }
+    bool burns() const { return ::burns(air_, settings_); }
     LensLight through_the_lens(const ThisFrame& now, const GpuImage& lit);
     void sums_begin_again();
     void reference_restarts(const char* why, const char* what_stops = "the clock");
@@ -232,16 +211,7 @@ private:
     Tonemap tonemap_;
     Bloom bloom_;                 // its images exist while it is used
     AutoExposure metered_;
-    Fog fog_;                     // the same
-    Steam steam_;
-    Particles particles_;                     // fire and sparks, from the file beside the model
-    std::vector<Flicker> flickers_;           // and materials whose light goes with them
-    uint32_t flame_lamps_ = 0;                // so many of the lamps are flames
-    glm::vec4 switched_lamp_ = {};            // see FogSettings
-    RainPass rain_;
-    std::vector<Drip> drips_;                 // everywhere in the scene
-    std::vector<RainedPane> rained_panes_;    // where rain reaches glass; handed on when it first rains
-    PaneDrops pane_drops_;
+    AirEffects air_;
     PathTracer paths_;
     RealtimePaths realtime_;
     Denoiser denoiser_;
@@ -265,9 +235,6 @@ private:
     glm::vec4 depth_terms_ = {};  // of this frame, see previous_depth_terms
     glm::vec3 depth_of_moved_ = {};
 
-    RainMap rain_map_;              // where it can fall; on the GPU once it has rained
-    bool rain_failed_ = false;
-    std::vector<Plume> plumes_;     // from the file beside the model
     bool by_view_rays() const { return settings_.by_view_rays(placed_triangles_ > kMostTrianglesDrawn); }
     uint32_t drawn_ = 0;   // objects drawn in the last frame
     bool fast_by_itself_ = false;   // if nobody has said anything
@@ -284,7 +251,6 @@ private:
 };
 
 constexpr uint32_t kScreenshotSamples = 64;
-constexpr int kBreakFlamesMissTheHour = 434;   // a deliberate mistake: they are shown with the exposure somebody chose, without that of the hour
 constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: guess_shaders overlooks the rain
 constexpr const char* kReconstruction = "DLSS Ray Reconstruction";
 
@@ -323,15 +289,13 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     Opening& opening = *opening_;
     const ModelData& data = opening.data;
     // Shaders do not depend on the model, but for those of things that move. Others make them while this thread reads the file.
-    if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format) ||
-        !particles_create(gpu, table_.layout, kHdrFormat, particles_of_model(file), particles_)) return false;
+    if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format, file)) return false;
     if (in_day()) opening.day = std::async(std::launch::async, day_make, day_wanted(sky_, settings_, rains()));
     if (wanted_upscaling().kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
     if (!opening_read(opening, gpu, file, settings_, init.interactive)) return false;
     opening.tell("handing it to the graphics card");
 
-    plumes_ = plumes_of_model(file);
-    flickers_ = flickers_of(particles_.lines, opening.data);
+    air_.flickers = flickers_of(air_.particles.lines, opening.data);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_has_leaves(data);
@@ -342,7 +306,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     }
     pane_shapes_ = pane_shapes(data);
     // Flames light the scene if they burn from the start.
-    const std::vector<LightTriangle> flames = burns() ? flame_lamps(particles_.lines, -1) : std::vector<LightTriangle>();
+    const std::vector<LightTriangle> flames = burns() ? flame_lamps(air_.particles.lines, -1) : std::vector<LightTriangle>();
     opening_begin(opening, flames, settings_.sweep || (fast() & kCompactHits) != 0, settings_);
     if (realtime()) guess_shaders(!flames.empty());
 
@@ -374,10 +338,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
 
-bool ModelScene::create_passes(Gpu& gpu, VkFormat target)
+bool ModelScene::create_passes(Gpu& gpu, VkFormat target, const std::filesystem::path& file)
 {
     return tonemap_create(gpu, target, tonemap_) && bloom_create(gpu, bloom_) && auto_exposure_create(gpu, metered_) &&
-           fog_create(gpu, table_.layout, fog_) && steam_create(gpu, table_.layout, steam_) && rain_create(gpu, table_.layout, rain_) &&
+           air_create(gpu, table_.layout, file, air_) &&
            taa_create(gpu, taa_) && lighting_create(gpu, table_.layout, lighting_) &&
            pathtracer_create(gpu, table_.layout, paths_) && realtime_paths_create(gpu, table_.layout, realtime_) &&
            denoiser_create(gpu, denoiser_) && guides_create(gpu, table_.layout, guides_) &&
@@ -414,12 +378,6 @@ void ModelScene::reference_restarts(const char* why, const char* what_stops)
     told_about_clock_ = true;
 }
 
-// The first time that rain reaches a window pane.
-void ModelScene::rain_on_panes(Gpu& gpu)
-{
-    if (rains() && settings_.pane_drops && !rained_panes_.empty()) settings_.pane_drops = pane_drops_create(gpu, table_.layout, std::exchange(rained_panes_, {}), pane_drops_);
-}
-
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
@@ -427,7 +385,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     if (!accel_build(gpu, opening.data, model_, accel_, (fast() & kMicromaps) != 0)) return false;
     opening.laps.lap("structures");
     const LightListData lamps = light_list_create(gpu, opening.lamps.get(), lights_);
-    flame_lamps_ = lamps.unseen;
+    air_.flame_lamps = lamps.unseen;
     moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
     opening.laps.lap("lamps");
@@ -435,11 +393,9 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     opening.laps.lap("triangles");
     opening.tell("looking where rain can fall");
     Weather weather = opening.weather.get();
-    rain_map_ = std::move(weather.map);
-    plumes_find_wind(plumes_, rain_map_);
-    drips_ = std::move(weather.drips);
-    rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(settings_.mistake));
-    rain_on_panes(gpu);
+    const std::string rain_took = weather.laps.text();
+    air_take(air_, std::move(weather), pane_shapes_, moving_.instances, static_cast<uint32_t>(settings_.mistake));
+    rain_on_panes(gpu, air_, settings_, table_.layout);
     opening.laps.lap("rain");
     if (!opening.pipelines->finish([&](size_t left) { opening.tell(std::format("{} shaders are being translated for this graphics card, which takes long only the first time", left)); })) return false;
     opening.pipelines.reset();
@@ -449,7 +405,7 @@ bool ModelScene::create_for_rays(Gpu& gpu)
     log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
     log_sizes(gpu, model_, accel_, triangles_, lights_);
     log_info("loading in ms: {}", opening.laps.text());
-    log_info("  of the rain, beside the others: {}", weather.laps.text());
+    log_info("  of the rain, beside the others: {}", rain_took);
     opening_finish_textures(opening, finisher_);
     return true;
 }
@@ -494,15 +450,14 @@ bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
     image_destroy(gpu, upscaled_);
     gbuffer_destroy(gpu, gbuffer_);
     guides_free_images(gpu, guides_);
-    rings_forget_size(gpu, rain_);
-    pane_drops_forget_size(gpu, pane_drops_);
+    air_forget_size(gpu, air_);
     if (kind_ == UpscalerKind::RayReconstruction && !guides_resize(gpu, extent, guides_)) return false;
     if (kind_ != UpscalerKind::None &&
         (!image_create(gpu,
                        {.extent = output,
                         .format = kHdrFormat,
                         .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | kUpscalerOutputUsage |
-                                 (particles_.lines.empty() ? 0u : VkImageUsageFlags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))},
+                                 (air_.particles.lines.empty() ? 0u : VkImageUsageFlags(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))},
                        upscaled_) ||
          (kind_ == UpscalerKind::Taa && !taa_resize(gpu, extent, output, taa_)))) {
         return false;
@@ -853,66 +808,6 @@ VkAccelerationStructureKHR ModelScene::move_things(const SceneFrame& frame)
 }
 // book-end: move-things
 
-// book-begin: fog
-FogSettings ModelScene::fog_now() const
-{
-    FogSettings settings = settings_.fog;
-    settings.mistake = static_cast<uint32_t>(settings_.mistake);
-    settings.small_groups = (fast() & kSmallGroups) != 0;
-    if (!settings_.choose_lights) settings.lamps = 0;
-    if (!asked_.fog) settings.density = 0.0f;
-    settings.switched = switched_lamp_;
-    return settings;
-}
-
-// The light in steam, rain and fog. All of it is found with rays, in images and
-// buffers of their own: none has to wait for another, nor for whatever lights the surfaces.
-void ModelScene::trace_air(const ThisFrame& now)
-{
-    if (!now.air_shows) return;
-    const SceneFrame &frame = now.frame, &output = now.output;
-    if (steams()) {
-        SteamSettings steam = settings_.steam;
-        if (in_day() && !rains()) steam.amount *= sky_.moment.steam;       // air in which it rains takes up nothing
-        steam_trace(*gpu_, steam_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.view, now.light, now.number, now.clock,
-                    settings_.wind ? plumes_blown(plumes_, particles_.lines.wind, now.clock, now.mistake) : plumes_, steam, fog_now());
-    }
-    if (burns()) {
-        ParticleSettings fire = settings_.fire;
-        fire.wind = settings_.wind;
-        fire.mistake = now.mistake;
-        fire.exposure = std::exp2(settings_.mistake == kBreakFlamesMissTheHour ? now.stops - (now.exposure - settings_.exposure) : now.stops);
-        particles_trace(*gpu_, particles_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, now.whole, output.view_proj, now.view, now.clock, now.mirrors, fire);
-    }
-    if (rains()) {
-        rain_trace(*gpu_, rain_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.whole, now.light, settings_.choose_lights ? settings_.fog.lamps : 0,
-                   rain_falling(), settings_.drips ? drips_near(drips_, output.camera_position, now.whole.ahead) : DripsNear(),
-                   settings_.wind ? rain_leans(wind_at(particles_.lines.wind, now.clock, output.camera_position.z), now.mistake) : RainFrame().leans);
-    }
-    fog_trace(*gpu_, fog_, frame.cmd, frame.slot, frame.timers, now.scene, gbuffer_, hdr_, now.view, now.light, now.number, fog_now());
-}
-
-// Into the picture at render size, so that an upscaler smooths it too. The
-// debug views show surfaces, and the exact mean of paths knows no fog.
-void ModelScene::add_fog(const ThisFrame& now)
-{
-    if (!now.air_shows) return;
-    const SceneFrame& frame = now.frame;
-    fog_draw(fog_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_);
-    steam_draw(steam_, frame.cmd, frame.slot, frame.timers, gbuffer_, hdr_, fog_.light);
-}
-// book-end: fog
-
-// Fire and signs with a loose contact shine as they do at this moment. Before anybody reads a lamp or a material.
-void ModelScene::flicker(VkCommandBuffer cmd)
-{
-    if (flickers_.empty() && flame_lamps_ == 0) return;
-    const bool changed = flicker_record(flickers_, particles_.lines, clock_, burns(), settings_.fire, cmd, model_.materials);
-    if (flame_lamps_ > 0) flame_lamps_record(particles_.lines, clock_, burns(), settings_.fire, cmd, lights_.lights, flame_lamps_);
-    if (changed || (burns() && settings_.hold < 0.0f)) sums_begin_again();
-    switched_lamp_ = switched_lamp(flickers_, particles_.lines);
-}
-
 // book-begin: moving-shadows
 // The shadows of moving things are not in the light that denoisers and upscalers
 // remember. How dark they are is found before the upscaler, and laid over what
@@ -933,40 +828,6 @@ void ModelScene::lay_shadows(const ThisFrame& now, const GpuImage& picture)
     if (now.shadows_apart) moving_shadows_lay(shadows_, frame.cmd, frame.slot, frame.timers, gbuffer_, picture);
 }
 // book-end: moving-shadows
-
-// book-begin: rain
-RainData ModelScene::rain_falling()
-{
-    RainData rain = rain_data(rain_, settings_.rain, clock_, static_cast<uint32_t>(settings_.mistake));
-    rain.parts = (settings_.streaks ? kStreaks : 0) | (settings_.splashes ? kSplashes : 0) | (settings_.drips && !drips_.empty() ? kDrips : 0);
-    return rain;
-}
-
-// Rings on puddles and streaks in front of the finished picture, at its full
-// size: no filter and no memory sees them, so they cannot make anything restless.
-void ModelScene::add_rain(const ThisFrame& now, const GpuImage& lit)
-{
-    const SceneFrame& output = now.output;
-    const VkPipelineStageFlags2 compute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
-    const VkAccessFlags2 both = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, kLightReaders,
-                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, compute, both);
-    const RainData rain = rain_falling();
-    if (now.rings_after) {
-        if (!rings_draw(*gpu_, rain_, output.cmd, output.slot, output.timers, gbuffer_, lit, now.mirrors, now.whole, now.view, rain)) {
-            log_warn("no memory for rings on the water, doing without");
-            settings_.rings = 0;
-        }
-    }
-    if (settings_.pane_drops && !pane_drops_draw(*gpu_, pane_drops_, output.cmd, output.slot, output.timers, gbuffer_, lit, now.whole, output.view_proj, moving_.instances, rain)) {
-        log_warn("no memory for drops on panes, doing without");
-        settings_.pane_drops = false;
-    }
-    rain_draw(rain_, output.cmd, output.slot, output.timers, gbuffer_, lit);
-    image_barrier(output.cmd, lit.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, compute, both, kLightReaders,
-                  VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-}
-// book-end: rain
 
 // book-begin: lens
 // Between the finished light and the film. The debug views are no photographs.
@@ -1008,10 +869,9 @@ bool ModelScene::draw(const SceneFrame& output)
     // The first frame with something to see on it shows the clock's start.
     if (settings_.hold >= 0.0f) clock_ = settings_.hold;
     else if (clock_runs_) clock_ += static_cast<double>(output.dt) * static_cast<double>(settings_.speed);
-    if ((rains() || wetness() > 0.0f) && !rain_.cells.buffer) rain_failed_ = !rain_upload(*gpu_, rain_map_, rain_);
-    rain_on_panes(*gpu_);
-    clock_runs_ = moves() || steams() || rains() || burns() || (pool_ && settings_.waves);
-    flicker(output.cmd);
+    rain_prepare(*gpu_, air_, settings_, table_.layout);
+    clock_runs_ = moves() || steams(air_, settings_) || rains() || burns() || (pool_ && settings_.waves);
+    if (flicker(air_, settings_, clock_, output.cmd, model_.materials, lights_.lights)) sums_begin_again();
     const bool waves = pool_ && settings_.waves, rings = rains() && settings_.rings;
     if ((rings || waves) && settings_.hold < 0.0f && since_cut_ > 0) {
         realtime_.in_sum = 0;               // no two frames have the same rings, or the same waves
@@ -1046,8 +906,7 @@ bool ModelScene::draw(const SceneFrame& output)
     } else {
         lit = &upscale(now);
     }
-    if (now.air_shows && burns()) particles_draw(particles_, output.cmd, output.slot, output.timers, gbuffer_, *lit, now.mirrors, now.scene, kLightReaders);
-    if (now.air_shows && rains() && (settings_.streaks || settings_.splashes || settings_.drips || now.rings_after || settings_.pane_drops)) add_rain(now, *lit);
+    air_lay_over(*gpu_, air_, now, gbuffer_, *lit, settings_, moving_.instances);
     const LensLight lens = through_the_lens(now, *lit);
     const uint32_t timer = gpu_timer_begin(frame.timers, frame.cmd, "tonemap");
     tonemap_draw(tonemap_, frame.cmd, lit->view, output.target, output.extent, now.exposure,
@@ -1073,6 +932,7 @@ ThisFrame ModelScene::this_frame(const SceneFrame& output, VkAccelerationStructu
     now.view = view_rays(frame.view, frame.proj, frame.camera_position, frame.extent);
     now.whole = view_rays(output.view, output.proj, output.camera_position, output.extent);
     now.light = light_now(sky_, settings_);
+    if (in_day()) now.steam = sky_.moment.steam;
     now.air_shows = settings_.view == 0 && has_gbuffer(now.picture) && now.picture != Picture::ExactSum;
     now.shadows_apart = shadows_apart();
     now.exposure = settings_.exposure + given_exposure();
@@ -1120,7 +980,7 @@ PathScene ModelScene::path_scene(VkAccelerationStructureKHR tlas, const SceneFra
         .first_triangles = triangles_.first.address,
         .shared_triangles = triangles_.placed,
         .lights = light_list_ref(lights_, settings_.by_region()),
-        .rain = rain_now(rings_after),
+        .rain = rain_on_surfaces(air_, settings_, clock_, rings_after),
         .deforms = bends(),
         .clear = clear_,
         .water_moment = pool_ && settings_.waves ? std::bit_cast<uint32_t>(static_cast<float>(clock_)) : 0,
@@ -1242,13 +1102,13 @@ void ModelScene::rasterize(const ThisFrame& now)
         lighting_draw(lighting_, frame.cmd, frame_data, scene, gbuffer_, hdr_, in_day() || sky_.made_night ? environment_ref(environment_now(sky_, settings_)) : EnvironmentRef{}, data.options.y);
         gpu_timer_end(frame.timers, frame.cmd, timer);
     }
-    trace_air(now);
+    air_trace(*gpu_, air_, now, gbuffer_, hdr_, settings_, (fast() & kSmallGroups) != 0);
     if (now.mistake != kBreakNobodyWaits) compute_barrier(frame.cmd);
     FilteredLight light;
     if (lit_by_paths(now.picture)) light = put_together(now, data.view);
     // book-end: side-by-side
     // book-end: passes
-    add_fog(now);
+    air_add_fog(air_, now, gbuffer_, hdr_);
     if (now.shadows_apart) find_shadows(now, light);
 }
 
@@ -1330,10 +1190,10 @@ void ModelScene::ui()
         .sun_height = glm::degrees(std::asin(sky_.moment.to_sun.y)),
         .hour_stops = sky_.moment.stops,
         .eye_stops = metered_.stops,
-        .can_rain = !rain_map_.squares.empty() && !rain_failed_,
-        .steam = !plumes_.empty(),
-        .fire = !particles_.lines.empty(),
-        .gusts = particles_.lines.wind != glm::vec2(0),
+        .can_rain = can_rain(air_),
+        .steam = !air_.plumes.empty(),
+        .fire = !air_.particles.lines.empty(),
+        .gusts = air_.particles.lines.wind != glm::vec2(0),
         .pool = pool_.has_value(),
     };
     for (const AnimationClip& clip : moving_.animation.clips) facts.clip = std::max(facts.clip, clip.length);
@@ -1362,12 +1222,8 @@ void ModelScene::destroy(Gpu& gpu)
     tonemap_destroy(gpu, tonemap_);
     bloom_destroy(gpu, bloom_);
     auto_exposure_destroy(gpu, metered_);
-    fog_destroy(gpu, fog_);
-    steam_destroy(gpu, steam_);
     water_destroy(gpu, water_);
-    particles_destroy(gpu, particles_);
-    rain_destroy(gpu, rain_);
-    pane_drops_destroy(gpu, pane_drops_);
+    air_destroy(gpu, air_);
     sky_motion_destroy(gpu, sky_motion_);
     taa_destroy(gpu, taa_);
     image_destroy(gpu, upscaled_);
