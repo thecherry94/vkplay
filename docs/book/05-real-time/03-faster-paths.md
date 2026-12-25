@@ -269,6 +269,10 @@ with an array that nobody uses. How much work lies between two rays does not mat
 it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
 be sent, and nothing remembered for it.
 
+That was on 2026-12-23. Two days later, at 1920x1080, small groups save 1 to 2 % in the court and nothing in Sponza. The path shader has learnt about glass, water, leaves and
+air since then, and has to remember more. In the court the driver gives it 128 registers in both sizes, and in both it puts aside: 9472 bytes for a group of 64, 4736 for one of 32, which is the same for each thread.
+So the way out is closed until the shader remembers less.
+
 **To measure it again**, in about a minute on a release build (the first time in two or three, because the driver compiles the shaders):
 
     cmake -P scripts/measure-rays.cmake
