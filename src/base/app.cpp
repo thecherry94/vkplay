@@ -49,6 +49,7 @@ struct App {
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     Presenter presenter;
     DisplayImage display;
+    VkExtent2D scene_size = {};  // for which the scene has made its images
     GpuTimers timers;
     std::filesystem::path assets;
     CameraPose camera;
@@ -215,14 +216,39 @@ void tell_first_picture(App& app)
     log_info("the first picture came {:.0f} ms after the start: {}", app.opening.all_ms(), app.opening.text());
 }
 
+// The scene's images follow the display image, which follows the window. Compared with what the scene was told
+// last: the window may also change its size while the scene is still making images for another one, and says what it is waiting for.
+bool resize_scene(App& app)
+{
+    const VkExtent2D size = app.display.extent;
+    if (size.width == app.scene_size.width && size.height == app.scene_size.height) return true;
+    vkDeviceWaitIdle(app.gpu.device);
+    app.scene_size = size;
+    return app.scene.resize(app.gpu, size);
+}
+
+// --inject-error resize: somebody pulls at the window while it says what it is waiting for, and at every page anew.
+void pull_at_window(App& app)
+{
+    int before = 0, width = 0, height = 0;
+    glfwGetFramebufferSize(app.window, &before, &height);
+    glfwSetWindowSize(app.window, before < 1600 ? before + 16 : static_cast<int>(app.options.width), height);
+    for (int i = 0; i < 100 && (width == 0 || width == before); ++i) {       // X11 takes its time
+        glfwWaitEventsTimeout(0.01);
+        glfwGetFramebufferSize(app.window, &width, &height);
+    }
+}
+
 // book-begin: page
 // The scene is still being made. An empty window looks like a program that has died, so it says
 // what is going on. No more than ten times a second: each time may wait for the display.
 void show_page(App& app, const std::string& doing)
 {
     const auto now = std::chrono::steady_clock::now();
-    if (app.pages > 0 && now - app.page_at < std::chrono::milliseconds(100)) return;
+    const bool pulled = app.options.inject_error == "resize";
+    if (app.pages > 0 && now - app.page_at < std::chrono::milliseconds(100) && !pulled) return;
     app.page_at = now;
+    if (pulled) pull_at_window(app);
     glfwPollEvents();
     int width = 0, height = 0;
     glfwGetFramebufferSize(app.window, &width, &height);
@@ -296,6 +322,10 @@ void record_frame(App& app, VkCommandBuffer cmd, uint32_t slot, uint64_t index, 
 {
     follow_script(app, index);
     const VkExtent2D extent = app.display.extent;
+    if (extent.width != app.scene_size.width || extent.height != app.scene_size.height) {
+        if (!app.failed) log_error("frame {} is {}x{}, but the scene was told {}x{}", index, extent.width, extent.height, app.scene_size.width, app.scene_size.height);
+        app.failed = true;
+    }
     const float aspect = static_cast<float>(extent.width) / static_cast<float>(extent.height);
     const glm::mat4 view = camera_view(app.camera);
     const glm::mat4 proj = camera_projection(app.camera.fov_y, aspect);
@@ -493,7 +523,6 @@ bool main_loop(App& app)
     Presenter& presenter = app.presenter;
     SelfTest selftest;
     double last_time = glfwGetTime();
-    Scene& scene = app.scene;
 
     // book-begin: main-loop
     std::vector<double> starts;   // --pace: when each frame began
@@ -519,10 +548,7 @@ bool main_loop(App& app)
         if (presenter.stale) continue;   // became minimised meanwhile
 
         // The display image follows the window size.
-        const VkExtent2D before = app.display.extent;
-        if (!display_image_resize(app.gpu, app.display, presenter.swapchain.extent)) return false;
-        const bool resized = before.width != app.display.extent.width || before.height != app.display.extent.height;
-        if (resized && !scene.resize(app.gpu, app.display.extent)) return false;
+        if (!display_image_resize(app.gpu, app.display, presenter.swapchain.extent) || !resize_scene(app)) return false;
 
         // Wait for the display first, and only then look at mouse and keys:
         // the other way round, a movement would be a whole frame old before
@@ -648,7 +674,7 @@ bool run_scene(const Options& options, Gpu& gpu, Scene& scene, bool headless, co
                                        .environment = options.environment,
                                        .interactive = !headless && !options.selftest && options.pace_frames == 0, .tell = tell}) && lap("scene") &&
                     place_camera(app) &&
-                    scene.resize(gpu, app.display.extent) && lap("its images") &&
+                    resize_scene(app) && lap("its images") &&
                     (!headless                        ? main_loop(app)
                      : options.benchmark_path.empty() ? run_headless(app)
                                                       : run_benchmark(app));
