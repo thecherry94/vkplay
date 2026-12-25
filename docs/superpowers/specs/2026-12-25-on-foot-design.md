@@ -4,7 +4,7 @@
 The first piece of the engine that is not a picture.
 
 **As built:** as below, and what the walks by chance have asked for: each ray gives two answers, what stays and what can move, or somebody who stands before a wall would hide it; more rays go up, so that
-nobody climbs to where there is no room for a head; a key to kneel, or one could jump in under a shelf and never get out; 490 rays instead of a few hundred. Numbers: `docs/book/09-in-the-world/01-on-foot.md`.
+nobody climbs to where there is no room for a head; a key to kneel, or one could jump in under a shelf and never get out; he remembers thin things that he has touched, or he trembles before them; where it is narrow he makes himself thinner by 6 cm; whoever falls for more than four seconds is put back, not three; 490 rays instead of a few hundred. Numbers: `docs/book/09-in-the-world/01-on-foot.md`.
 
 ## Who knows where the walls are?
 

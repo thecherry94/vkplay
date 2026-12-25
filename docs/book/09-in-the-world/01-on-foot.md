@@ -42,7 +42,7 @@ it is the same ramp at 30 and at 240 frames a second.
 ## The details
 
 **What counts as ground?** The rays that fall are read from the feet to the outside, in each of 32 directions. A place that is at most 35 centimetres higher than the feet or the place before is ground. If it is higher, it is a wall. If it is lower by more
-than 40, it is a hole, and what lies beyond the hole may be ground again. So one steps over a gap of a hand's breadth without noticing it, and a flight of stairs is ground all the way up, although its upper end is far above one's head.
+than 40, it is a hole, and what lies beyond the hole may be ground again. So one steps over a gap of a hand's breadth without noticing it, and a flight of stairs is ground all the way up, although its upper end is far above one's head. On the edge of a pile the average may lie far below the edge; his feet are never deeper in it than one step.
 
 Slope and height of the average come from the same sum: a plane of least squares through all these places, the close ones counting more. The slope says how much slower he gets uphill. On a kerb he goes 1.3 metres a second instead of 1.6, for a moment. One hardly sees it, and it helps to believe in the kerb.
 
@@ -54,7 +54,7 @@ again, up to six times. Of his speed he keeps what does not go against the wall.
 
 The *deepest* first: it is the piece right beside him. The first version took them in the order of the rays, and it began with pieces far to the side. They pushed him along the wall instead of away from it.
 
-**Narrow places.** Between two walls that are closer together than he is wide, both push, and he goes nowhere. So he makes himself thin there, as one does: by up to 6 centimetres on each side, and only bit by bit. Through 48 centimetres he gets with some patience, through less he does not. Afterwards he is as wide as before.
+**Narrow places.** Between two walls that are closer together than he is wide, both push, and he goes nowhere. So he makes himself thin there, as one does: by up to 6 centimetres on each side, and only bit by bit. Through 50 centimetres he gets with some patience, through 45 he does not. Afterwards he is as wide as before. Whoever has *fallen* into a gap that he could not walk into, behind a counter for example, may be 3 centimetres thinner still, or he would never get out again.
 
 **Edges.** A ray that falls onto a table knows how high the table is, but not where it begins. The edge is somewhere between this ray and the one before. So in the next frame one more ray goes out in that direction, a centimetre and a half below the height of the table top. It meets the edge itself.
 
@@ -152,8 +152,8 @@ between here and the last place? Is there ground above the feet? Is he still whe
 
 {{code: tools/check_walk.cpp#never}}
 
-18 hours of this, six in each scene, are 64 kilometres and 7000 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is too close to the eyes. That happened in 15 of 972 000 looks, for a few frames each: thin rods, such as the one
-that carries the cloth in the door of the bar. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
+18 hours of this, six in each scene, are 64.6 kilometres and 6700 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is closer to the eyes than the corners of the near plane. That happened in 52 of 972 000 looks, for a few frames each, and the closest was 6 centimetres away: thin rods, such as the one
+that carries the cloth in the door of the bar, and the edges of awnings. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
 
 Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. TODO-CROWD
 
@@ -200,12 +200,15 @@ been when he asked. Now such an answer may stop him, but it cannot move him.
 
 **Trembling.** That was one spot, and we took it for the only one. All checks passed: nobody went through anything. Then one of them failed at a crate, and the list of places beside it read like a seismograph: three centimetres to the left, two to the right, thirty times a second. None of our checks had asked for that. When one did, it found 1200 frames in three hours of walking
 in which somebody went back and forth for the sixth time within a second. A person at the keys would have found it in a minute. There were five causes: thin things that rays miss, jars whose round side is found a centimetre further on each time, a crate that was *ground* or *wall* depending on how high he stood on the ramp in front of it, knees that are slimmer than shoulders from one millimetre to the
-next, and somebody's sleeve. TODO-TREMBLE
+next, and somebody's sleeve. In 18 hours of the walker of today there are 263 such frames, where somebody is wedged in between crooked things and goes on pushing.
 
 **Up through the ceiling, by six centimetres at a time.** In a niche between two houses somebody stood for three minutes and could not get out, so he learned to make himself thin. The next long walks were the worst of all: somebody was 1.80 metres above the street, with his head in the concrete.
 Our first explanation was that he ducks: whoever ducks is less tall, whoever is less tall has room on the next step, and there he ducks again. That was a mistake, and we repaired it, and he still went through ceilings. The second explanation was a tolerance of two centimetres that might climb along with him. This time the test came first, a slope under a ceiling, and it passed: it was not that.
 What was left was the new thing itself. A place without room for his head is a wall of which nobody knows where it begins, so it is taken to be exactly as far away as he is. That was the cure for the rubber band. But whoever is thin may get six centimetres further into a wall, and with the next answer this one was again as far away as he. The same slope *between two walls* showed it at once: feet at 1.60 metres, under
 a ceiling where 0.57 are possible. Now only walls whose place is known give way.
+
+**A ceiling inside the wall.** The last one who was stuck had jumped over a crate into a pocket behind a shelf, 48 centimetres wide. He was as thin as he may be, it was not enough by a few millimetres, and so every way out was forbidden as *worse*. For a test we built such a gap from blocks, and there was a second mistake in it that we had not been looking for: he knelt, with nothing but the sky above him. The rays that look for room above his head begin
+up to 24 centimetres beside him. In a narrow place that is inside the wall, and there they had found something. A ray that begins behind a wall does not count any more.
 
 **The stairs that nobody can climb.** They were to be the best part of the film. At their foot stands a bin. It has stood there since the lane was built, and in a hundred films nobody had noticed. A camera that flies does not care.
 
