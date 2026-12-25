@@ -177,17 +177,22 @@ That is no noise. It is a second way for the program to be. And the file was the
 All that we had written was the same in both runs. So we asked the driver what it had made of our shader. A `VkPipelineCache` gives that away: 319 052 bytes, and three starts of nineteen had different ones. A number of the driver's own was new each time. The rest was the same but for seven bytes. Six of them stand in numbers such as `0x01030287`, which had become `0x00030287`.
 In the upper byte stands which kinds of things a ray asks for. We ask for kind 1, everything solid. In the bad shader the ray asks for kind 0. That is nothing, and nothing never stands in the way.
 
-It happened only to shaders that were the first in the line, and only with several threads. NVIDIA's driver (620.70.06) seems to make itself ready while it translates its first shader, and those who come at that same moment meet it half ready. And it keeps what it has made on the disk, so a bad start could stay bad. We cannot repair the driver. But one tiny shader,
+It happened only to shaders that were the first in the line. With one thread we never saw it (in 71 starts, too few to be sure). NVIDIA's driver (620.70.06) seems to make itself ready while it translates its first shader, and those who come at that same moment meet it half ready. And it keeps what it has made on the disk, so a bad start could stay bad. We cannot repair the driver. But one tiny shader,
 made alone before all others, wakes it up:
 
 {{code: src/base/pipeline_batch.cpp#first-alone}}
 
-| 120 starts, sixteen shaders at once in each | shaders whose rays find nothing |
+| sixteen shaders at once in each start | shaders whose rays find nothing |
 |---|---|
-| all of them together | in 9 starts |
-| one alone first | in none |
+| all of them together | in 11 of 180 starts |
+| one alone first | in none of 120 |
+| one alone first, which the driver has on disk already | in 17 of 240 |
+| one alone first, and another one at each start | in none of 375 |
 
-Among the shaders of fog and steam, 16 came out differently in 507 starts, ten of them with rays, and none in 557 with one alone first. `gpu_first_pipeline` starts a small program thirty times and asks each of its shaders whether rays that fall onto a room find it. By the numbers above it notices in nine cases of ten when the repair is gone. Vulkan's validation layers cannot see such a thing, for our side of it is right.
+The third line nearly escaped us. All trials had been made without the driver's store, to have every shader translated each time. With it the tiny shader is there from the second start on. The driver has nothing to translate, and does not wake up. On the day on which our own shaders change, all is as before. So the tiny shader gets a number from the clock,
+as a constant, and is never the same twice. This leaves 6 KB on the disk at each start.
+
+Among the shaders of fog and steam, 16 came out differently in 507 starts, ten of them with rays, and none in 557 with one alone first. `gpu_first_pipeline` starts a small program thirty times, each time with only the tiny shader's traces in the store, and asks each of its shaders whether rays that fall onto a room find it. By the numbers above it notices in five cases of six when the repair is gone. Vulkan's validation layers cannot see such a thing, for our side of it is right.
 
 **A store that was full.** On one day every start took 3 to 8 seconds longer than it should, in one line of the log: "shaders". We noticed it when we were looking for something else. NVIDIA's driver keeps what it has translated in a single file, and that file may be 1 GB large. Each build with new shaders adds some of them; nothing ever
 leaves. When it is full the driver keeps no more, says nothing, and translates everything anew at each start. The old programs stayed fast, for theirs were still in it: 79 ms for all shaders, against 2500 to 8300. Now `scripts/dev.sh` throws the file away when it is nearly full. A cache needs somebody who asks how full it is.

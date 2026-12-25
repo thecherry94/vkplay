@@ -312,7 +312,7 @@ add_executable(test_first_pipeline tests/test_first_pipeline.cpp)
 target_link_libraries(test_first_pipeline PRIVATE vkplay_base)
 add_dependencies(test_first_pipeline base_shaders base_test_shaders)
 add_test(NAME gpu_first_pipeline COMMAND test_first_pipeline ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf 30)
-set_tests_properties(gpu_first_pipeline PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1;__GL_SHADER_DISK_CACHE=0" TIMEOUT 120
+set_tests_properties(gpu_first_pipeline PROPERTIES ENVIRONMENT "DISABLE_VULKAN_OBS_CAPTURE=1;__GL_SHADER_DISK_CACHE_PATH=${CMAKE_BINARY_DIR}/first-pipeline" TIMEOUT 180
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 # The material shaders once more without a GPU, translated to C++.
 foreach(test pbr pbr_sample)

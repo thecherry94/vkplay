@@ -2,9 +2,10 @@
 // then made one whose rays asked for nothing at all, if several threads were the first together (PipelineBatch).
 //   test_first_pipeline <path_scene.gltf> [rounds]            as the program does it
 //   test_first_pipeline <path_scene.gltf> [rounds] together   all at once, to see how often that goes wrong
-// On an RTX 3080, 120 starts each: none went wrong the one way, 9 the other. So 30 starts notice in nine cases of ten that the repair is gone.
-// It takes a new process for each round, for only the first moment counts. The driver must keep nothing on disk:
-// __GL_SHADER_DISK_CACHE=0, which CMake sets.
+// On an RTX 3080 none of 375 starts went wrong the one way, 11 of 180 the other. So 30 starts notice in five cases of six that the repair is gone.
+// It takes a new process for each round, for only the first moment counts. Before each the driver's store of shaders is emptied, and then filled with
+// what every start leaves there, as on a day on which our shaders have changed. The store must be one of our own: __GL_SHADER_DISK_CACHE_PATH, which
+// CMake sets. Without that nothing is emptied, and the test sees little, for then the driver translates nothing.
 #include "base/accel.h"
 #include "base/compute.h"
 #include "base/gpu.h"
@@ -14,7 +15,7 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <optional>
+#include <filesystem>
 #include <string>
 #include <thread>
 #include <vector>
@@ -121,6 +122,16 @@ int one_start(const char* file, bool together)
     std::_Exit(wrong);      // nothing is destroyed one by one: the process ends here
 }
 
+// A start that makes nothing of its own.
+int empty_start()
+{
+    Gpu gpu;
+    if (!gpu_create({.present = false}, gpu)) return 2;
+    const bool ok = PipelineBatch(gpu).finish();
+    gpu_destroy(gpu);
+    return ok ? 0 : 2;
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -128,12 +139,19 @@ int main(int argc, char** argv)
     if (argc < 2) return 2;
     const std::string mode = argc > 3 ? argv[3] : "";
     if (mode == "round" || mode == "round-together") return one_start(argv[1], mode == "round-together");
+    if (mode == "empty") return empty_start();
     const int rounds = argc > 2 ? std::atoi(argv[2]) : 20;
     // Windows' shell takes the quotes away from a line that begins with one.
-    const std::string again = "cd . && \"" + std::string(argv[0]) + "\" \"" + argv[1] + "\" 1 " + (mode == "together" ? "round-together" : "round");
+    const std::string again = "cd . && \"" + std::string(argv[0]) + "\" \"" + argv[1] + "\" 1 ";
+    const char* store = std::getenv("__GL_SHADER_DISK_CACHE_PATH");
     int wrong = 0;
     for (int i = 0; i < rounds; ++i) {
-        wrong += std::system(again.c_str()) != 0;       // the round has told why
+        if (store) {
+            std::filesystem::create_directories(store);
+            std::filesystem::remove_all(std::filesystem::path(store) / "GLCache");
+            if (std::system((again + "empty").c_str()) != 0) return 2;
+        }
+        wrong += std::system((again + (mode == "together" ? "round-together" : "round")).c_str()) != 0;       // the round has told why
     }
     std::printf("%d of %d starts went wrong\n", wrong, rounds);
     return wrong == 0 ? 0 : 1;

@@ -12,14 +12,16 @@
 
 // book-begin: first-alone
 // NVIDIA's driver (620.70.06) makes itself ready while it translates the first shader of a program. If several threads
-// are the first together, one start in 13 to 50 ends with a shader that is not what we wrote: its rays ask for nothing at all, so
-// nothing is ever in their way. And the driver keeps what it makes on disk. So the first is a tiny one, and alone.
+// are the first together, one start in 10 to 50 ends with a shader that is not what we wrote: its rays ask for nothing at all, so
+// nothing is ever in their way. And the driver keeps what it makes on disk. So the first is a tiny one, and alone; and always a
+// new one, for one that the driver finds on disk wakes nothing. That leaves 6 KB there at each start.
 static void make_first_pipeline(Gpu& gpu)
 {
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkPipeline first = VK_NULL_HANDLE;
-    if (!pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, 0, layout)) return;
-    if (compute_pipeline_create(gpu, "first.spv", "cs_first", layout, first)) vkDestroyPipeline(gpu.device, first, nullptr);
+    if (!pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(VkDeviceAddress), layout)) return;
+    const auto always_new = static_cast<uint32_t>(std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1)) | 1u;
+    if (compute_pipeline_create(gpu, "first.spv", "cs_first", layout, first, always_new)) vkDestroyPipeline(gpu.device, first, nullptr);
     vkDestroyPipelineLayout(gpu.device, layout, nullptr);
 }
 
