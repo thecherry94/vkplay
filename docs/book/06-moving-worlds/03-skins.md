@@ -88,6 +88,17 @@ for it the builds are there. For a long time it was every 30 refits. Then [peopl
 have nearly twice as many triangles each, and they were traced as quickly with 120. With 50 figures "every frame" is
 only five of them per frame, because of the 25 000 triangles.
 
+**Built quickly or built well?** Whoever builds a tree tells Vulkan which of the two matters more, rays that are fast or a build that is. For everything that rests the answer is rays: it is built once. We had given the same answer for what bends, without a thought.
+Then somebody counted. In the lane, with one person, the refit took 0.10 ms, and in a street with 23 it took 0.17. So it is not the work that costs, but the steps that wait for each other, from the leaves of the tree to its root. A tree that was *built* quickly is also *refitted* quickly. On the RTX 3080:
+
+| | built well | built quickly |
+|---|---|---|
+| refit of 1 person | 0.096 | 0.028 |
+| refit of 23 people | 0.172 | 0.085 |
+| paths in that street, where they are in view | 1.91 | 1.88 |
+
+Vulkan says nothing about refits there, so another card may answer differently. (The table further up is older than this.) For the top level it changed nothing, neither the refit nor the rays.
+
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
 vertex number, same flags, and only of something that was built. Because our vertices never change their
 addresses, the first ones hold by themselves, and one check when loading is enough. The last one is

@@ -28,9 +28,10 @@ moving_same(people_gpu_late people_gpu_usual 0)
 
 # Whoever cannot be noticed is not bent (base/unwatched.h). For ten frames the camera looks away from the cats, 26 metres away; then
 # it has turned round to them. Three frames later the picture must be the one in which they were always bent, to the last bit.
-# 561: those who wake up have come from where they were left standing, and that leaves its mark in the memory of the upscaler.
+# 567: nobody wakes up again. (561, those who wake up have come from the wrong place, cannot be seen here: they come into the picture from
+# its edge, where nobody has a memory of them. The test `skin` looks after it.)
 set(unseen ${yard} --validate --camera 0,1.2,26,180,-2 --path turn:14 --size 1280x720 --frames 14 --set people=1 --set renderer=2 --set upscaler=1 --set sun_size=0.53)
-foreach(case "always;1;0" "unseen;0;0" "break_561;0;561")
+foreach(case "always;1;0" "unseen;0;0" "break_567;0;567")
     list(GET case 0 name)
     list(GET case 1 all)
     list(GET case 2 mistake)
@@ -48,6 +49,6 @@ trails(gpu_cats_ours cats 640x360 3 45 "renderer=2 upscaler=1" SPEED 2)
 if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
     trails(gpu_cats_reconstruction cats 640x360 1.5 15 "renderer=2 upscaler=3 quality=3" SPEED 2 MISTAKES 162)
 endif()
-foreach(test people_gpu_small people_gpu_rays people_gpu_usual people_gpu_late people_gpu_turn_always people_gpu_turn_unseen people_gpu_turn_break_561)
+foreach(test people_gpu_small people_gpu_rays people_gpu_usual people_gpu_late people_gpu_turn_always people_gpu_turn_unseen people_gpu_turn_break_567)
     set_property(TEST ${test} APPEND PROPERTY FIXTURES_REQUIRED accel_plan)
 endforeach()

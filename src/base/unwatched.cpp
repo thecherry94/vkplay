@@ -31,6 +31,7 @@ void leave_unwatched(MovingScene& scene, const std::vector<ModelDraw>& draws, co
         const bool noticed = !who || could_notice(*who, now.min, now.max, mistake) ||
                              (mistake != kBreakStatuesSeen && could_notice(*who, scene.lies[i].min, scene.lies[i].max, mistake));
         Bending& bending = scene.bending[i];
+        if (mistake == kBreakNobodyWakes && bending == Bending::Stays) continue;
         bending = !noticed ? Bending::Stays : bending == Bending::Stays ? Bending::Wakes : Bending::Follows;
         if (noticed) scene.lies[i] = now;
     }

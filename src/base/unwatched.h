@@ -37,3 +37,4 @@ constexpr int kBreakStatuesSeen = 560;     // nobody looks whether the statue is
 constexpr int kBreakWokenJump = 561;       // whoever wakes up has come from where the statue stood
 constexpr int kBreakPuddlesForgotten = 562;    // what stands in puddles is not thought of
 constexpr int kBreakShadowsForgotten = 563;    // nor how far a low sun throws a shadow
+constexpr int kBreakNobodyWakes = 567;     // whoever has been left alone once stays a statue for ever

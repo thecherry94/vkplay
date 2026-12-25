@@ -172,7 +172,8 @@ walks past. One per cent of the old picture shines through where it was.
 
 `skin` lets somebody run 120 metres to and fro while a camera jumps about and a low sun shines now and then. In 6000 frames they stay a statue in more than half and wake up more than 200 times. Whenever they stay, no vertex may be in
 the picture, in a puddle or in a shadow, neither where it lies nor where it should be, and that is worked out in another way than by boxes. Whenever they do not, every vertex must be exactly where it would be, and have come exactly as far, as if they
-had always been bent.
+had always been bent. On the card, `people_gpu_turn_unseen` looks away from the cats for ten frames, turns round, and wants the picture to the last bit. There mistake 561 cannot be seen, and that is worth knowing: whoever wakes up comes into the picture from its edge, where no denoiser remembers
+anything.
 
 | N | Mistake | Noticed by |
 |---|---|---|
@@ -186,6 +187,7 @@ had always been bent.
 | 561 | whoever wakes up has come from where the statue stood | `skin` |
 | 562 | puddles are not thought of | `skin` |
 | 563 | nor how far a low sun throws a shadow | `skin` |
+| 567 | nobody wakes up again | `skin`, `people_gpu_turn_break_567` |
 
 ## What went wrong
 

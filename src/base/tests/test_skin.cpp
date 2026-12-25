@@ -589,7 +589,7 @@ static void test_unwatched()
     const Unwatched right = follow_unwatched(0);
     std::printf("unwatched: stayed as they were in %d frames of 6000, woke up %d times; %d vertices seen meanwhile, %d in the wrong place\n", right.stayed, right.woke, right.seen, right.wrong);
     CHECK(right.stayed > 1000 && right.woke > 100 && right.seen == 0 && right.wrong == 0);
-    for (const int mistake : {kBreakStatuesSeen, kBreakWokenJump, kBreakPuddlesForgotten, kBreakShadowsForgotten}) {
+    for (const int mistake : {kBreakStatuesSeen, kBreakWokenJump, kBreakPuddlesForgotten, kBreakShadowsForgotten, kBreakNobodyWakes}) {
         const Unwatched broken = follow_unwatched(mistake);
         std::printf("  mistake %d: %d seen, %d wrong\n", mistake, broken.seen, broken.wrong);
         CHECK(mistake == kBreakWokenJump ? broken.wrong > 0 && broken.seen == 0 : broken.seen > 0 && broken.wrong == 0);
