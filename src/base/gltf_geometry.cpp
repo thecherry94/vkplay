@@ -150,7 +150,12 @@ std::string Geometry::material_of(const cgltf_primitive& source, const std::stri
         }
     }
     if (colour == std::array<float, 4>{1, 1, 1, 1}) return {};
-    if (materials[material].clear > 0.0f && materials.size() > kMostClearMaterial) return {};      // its copy would be no clear body
+    // Pixels of clear bodies and of leaves carry the number of their material, and cannot carry a large one.
+    const MaterialData& own = materials[material];
+    if (materials.size() > (own.clear > 0.0f ? kMostClearMaterial : own.leaf > 0.0f || own.bare ? kMostLeafMaterial : UINT32_MAX)) {
+        in.warnings.add("vertex colours of leaves and of solid glass are ignored in a file with too many materials", mesh_name.c_str());
+        return {};
+    }
     const auto [it, added] = tinted.try_emplace({material, colour}, static_cast<uint32_t>(materials.size()));
     if (added) {
         MaterialData m = materials[material];

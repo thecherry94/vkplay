@@ -79,6 +79,9 @@ floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 %
 
 **A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The error was nearly 0, the seventh digit was rounded, and the answer was 5754 standard errors.
 
+**One more way to a large number.** A pixel carries the number of a leaf's material in half a float, which has no 2049, so only the first 2000 materials of a file may be leaves. But a mesh may give its vertices a colour. It then gets a copy of the material with that colour in it, and the copy stands behind all others. Nobody had asked how large its number is:
+a leaf with number 2048 would have been drawn as material 2047. No picture showed it, for none of our scenes has so many materials. It was found by reading, when the loader was cut into parts. Now such a mesh keeps the material without the colour, and a warning says so.
+
 ## Further reading
 
 - Khronos, [KHR_materials_diffuse_transmission](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission/README.md): the extension, with its formula
