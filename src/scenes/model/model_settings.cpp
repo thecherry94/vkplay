@@ -16,6 +16,12 @@ int whole(float value, int least, int most)
     return value < static_cast<float>(most) ? static_cast<int>(value) : most;
 }
 
+// What is no number at all becomes the least.
+float within(float value, float least, float most)
+{
+    return value > least ? std::min(value, most) : least;
+}
+
 // The settings of renderer 2.
 bool set_realtime(ModelSettings& s, std::string_view name, float value)
 {
@@ -53,7 +59,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "exposure_strength") s.metering.strength = value;
     else if (name == "bloom") s.bloom.share = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
     else if (name == "bloom_width") s.bloom.width = value;
-    else if (name == "fog") s.fog.density = fog_settings_checked({.density = value}).density;
+    else if (name == "fog") s.fog.density = within(value, 0.0f, 10.0f);
     else if (name == "rain") s.rain = value > 0.0f ? std::min(value, 1.0f) : 0.0f;
     else if (name == "rings") s.rings = whole(value, 0, 2);
     else if (name == "wet") s.wet = value >= 0.0f ? std::min(value, 1.0f) : -1.0f;
@@ -63,7 +69,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "pane_drops") s.pane_drops = value != 0.0f;
     else if (name == "waves") s.waves = value != 0.0f;
     else if (name == "sun_by_chance") s.sun_by_chance = value != 0.0f;
-    else if (name == "steam") s.steam.amount = std::isfinite(value) ? std::clamp(value, 0.0f, 10.0f) : 0.0f;
+    else if (name == "steam") s.steam.amount = within(value, 0.0f, 10.0f);
     else if (name == "particles") s.particles = value != 0.0f;
     else if (name == "breeze") s.breeze = value > 0.0f ? std::min(value, 2.0f) : 0.0f;
     else if (name == "wind") s.wind = value != 0.0f;
@@ -75,7 +81,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "fog_lamps") s.fog.lamps = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxLightCandidates)));
     else if (name == "fog_frames") s.fog.frames = static_cast<uint32_t>(whole(value, 1, static_cast<int>(kMaxFogFrames)));
     else if (name == "fog_passes") s.fog.passes = static_cast<uint32_t>(whole(value, 0, static_cast<int>(kMaxFogPasses)));
-    else if (name == "tonemapper") s.tonemapper = std::clamp(static_cast<int>(value), 0, 3);
+    else if (name == "tonemapper") s.tonemapper = whole(value, 0, 3);
     else if (name == "view") s.view = whole(value, 0, kLastView);
     else if (name == "culling") s.culling = value != 0.0f;
     else if (name == "depth_first") s.depth_first = value != 0.0f;
@@ -93,8 +99,8 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "sun_azimuth") s.sun_azimuth = value;
     else if (name == "sun_elevation") s.sun_elevation = value;
     else if (name == "sun_strength") s.sun_strength = value;
-    else if (name == "sun_size") s.sun_size = std::clamp(value, 0.0f, 90.0f);
-    else if (name == "shadow_rays") s.shadow_rays = std::clamp(static_cast<int>(value), 1, kMaxShadowRays);
+    else if (name == "sun_size") s.sun_size = within(value, 0.0f, 90.0f);
+    else if (name == "shadow_rays") s.shadow_rays = whole(value, 1, kMaxShadowRays);
     else if (name == "sky") s.sky = value > 0.0f ? value : 0.0f;
     else if (name == "night") s.night = value != 0.0f;
     else if (name == "clouds") s.night_sky.clouds = value;
@@ -103,7 +109,7 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "stars") s.night_sky.stars = value;
     else if (name == "land") s.night_sky.land = value != 0.0f;
     else if (name == "moon") s.moon = value;
-    else if (name == "time_of_day") s.time_of_day = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, s.day_hours = 0.0;
+    else if (name == "time_of_day") s.time_of_day = value >= 0.0f && std::isfinite(value) ? std::fmod(value, 24.0f) : -1.0f, s.day_hours = 0.0;
     else if (name == "day_speed") s.day_speed = std::isfinite(value) ? value : 0.0f;
     else if (name == "latitude") s.day.latitude = value;
     else if (name == "day_of_year") s.day.day = value;
@@ -130,8 +136,8 @@ bool model_setting_set(ModelSettings& s, std::string_view name, float value)
     else if (name == "upscaler") s.upscaler = whole(value, 0, 3);
     else if (name == "reflections") s.reflections = whole(value, 0, 2);
     else if (name == "quality") s.quality = whole(value, 0, kUpscalerQualityCount - 1);
-    else if (name == "scale") s.scale = std::clamp(value, 0.25f, 1.0f);
-    else if (name == "mip_bias") s.mip_bias = std::clamp(value, -8.0f, 8.0f);
+    else if (name == "scale") s.scale = within(value, 0.25f, 1.0f);
+    else if (name == "mip_bias") s.mip_bias = within(value, -8.0f, 8.0f);
     else return set_realtime(s, name, value);
     return true;
 }
