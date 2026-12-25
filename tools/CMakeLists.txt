@@ -93,7 +93,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 # People for the streets, from files of others (scripts/fetch-people.cmake), and our umbrellas.
-add_executable(make_people people/main.cpp people/hair.cpp people/soles.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_people people/main.cpp people/folds.cpp people/hair.cpp people/relief.cpp people/soles.cpp ray_scene.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
 # assets/models/cat: a cast of one, all our own.
 add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
@@ -143,6 +143,29 @@ target_link_libraries(test_person PRIVATE vkplay_base ufbx)
 add_executable(test_hair tests/test_hair.cpp people/hair.cpp mesh_builder.cpp)
 target_link_libraries(test_hair PRIVATE vkplay_base)
 add_test(NAME people_hair COMMAND test_hair)
+# Folds in the shape of clothes (people/folds.h). 636: a relief that is upside down is believed, 637: the two sides of a seam are cut differently, 638: a skirt
+# comes through the jacket, 639: the two sides of a seam count as layers.
+add_executable(test_folds tests/test_folds.cpp people/folds.cpp people/relief.cpp ray_scene.cpp mesh_builder.cpp paint.cpp)
+target_link_libraries(test_folds PRIVATE vkplay_base stb)
+add_test(NAME people_folds COMMAND test_folds)
+foreach(mistake "636;put right" "637;no gap at the seam" "638;comes out through the jacket" "639;sewn together are taken for")
+    list(POP_BACK mistake says)
+    add_test(NAME people_folds_break_${mistake} COMMAND test_folds ${mistake})
+    set_tests_properties(people_folds_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*${says}")
+endforeach()
+# The same for the clothes of all bodies in all movements, if the library is there (scripts/fetch-people.cmake); three minutes of processor time.
+add_test(NAME people_folds_in_all_movements COMMAND make_people ${CMAKE_SOURCE_DIR}/assets/downloaded/rocketbox none folds=all)
+foreach(mistake "636;man_vest;WARNING: and stay so" "638;man_hood;comes through is [0-9.]+ mm[^\n]*WARNING")
+    list(POP_BACK mistake says)
+    list(POP_BACK mistake who)
+    add_test(NAME people_folds_in_all_movements_break_${mistake} COMMAND make_people ${CMAKE_SOURCE_DIR}/assets/downloaded/rocketbox none folds=${who} break=${mistake})
+    set_tests_properties(people_folds_in_all_movements_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "${says}")
+    list(APPEND in_all_movements people_folds_in_all_movements_break_${mistake})
+endforeach()
+set_tests_properties(people_folds_in_all_movements ${in_all_movements} PROPERTIES PROCESSORS 6 TIMEOUT 1200)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/rocketbox/movements OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+    set_tests_properties(people_folds_in_all_movements ${in_all_movements} PROPERTIES DISABLED ON)
+endif()
 add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
 set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
 
