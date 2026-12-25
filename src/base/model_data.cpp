@@ -171,31 +171,22 @@ bool nested_too_deeply(const std::vector<uint8_t>& bytes)
     return false;
 }
 
-// What hangs on what, and how often, before anybody follows it: cgltf_validate
-// climbs from every node to the top, and whoever walks down from a node that is
-// listed twice walks twice. The levels are also those of the calls that find
-// where a joint is (people.cpp), and a thread of Windows has 1 MB for them.
+// How deep nodes hang on each other, before anybody follows them: cgltf_validate
+// climbs from every node to the top. The levels are also those of the calls that
+// find where a joint is (people.cpp), and a thread of Windows has 1 MB for them.
 constexpr uint32_t kMaxLevels = 1024;
-std::string find_tangle(const cgltf_data& data)
+bool hang_too_deep(const cgltf_data& data)
 {
-    std::vector<size_t> listed_by(data.nodes_count, SIZE_MAX);       // the last scene that did
-    for (size_t i = 0; i < data.scenes_count; ++i) {
-        for (size_t k = 0; k < data.scenes[i].nodes_count; ++k) {
-            size_t& last = listed_by[cgltf_node_index(&data, data.scenes[i].nodes[k])];
-            if (last == i) return "a scene lists the same object twice";
-            last = i;
-        }
-    }
     // Down from the top, a level at a time. Nodes that go round in a circle have no top; cgltf_validate finds them.
     std::vector<const cgltf_node*> level, below;
     for (size_t i = 0; i < data.nodes_count; ++i) if (!data.nodes[i].parent) level.push_back(&data.nodes[i]);
     for (uint32_t levels = 1; !level.empty(); ++levels) {
-        if (levels > kMaxLevels) return std::format("objects hang on each other more than {} deep", kMaxLevels);
+        if (levels > kMaxLevels) return true;
         below.clear();
         for (const cgltf_node* node : level) below.insert(below.end(), node->children, node->children + node->children_count);
         std::swap(level, below);
     }
-    return {};
+    return false;
 }
 
 // A file name as a model may use it: next to the model, not somewhere on
@@ -1523,7 +1514,13 @@ bool Loader::scene()
             if (!data->nodes[i].parent) stack.push_back({&data->nodes[i], origin, kNoNode});
         }
     }
+    // An object that the scene lists twice is there twice, with all that hangs on it. A small file can multiply that.
+    size_t visits = 0;
     while (!stack.empty()) {
+        if (++visits > data->nodes_count + kMaxInstances) {
+            log_error("cannot load '{}': its scene lists the same objects again and again, more than {} times", name, kMaxInstances);
+            return false;
+        }
         auto [node, parent, moving] = stack.back();
         stack.pop_back();
         glm::mat4 local;
@@ -1656,8 +1653,8 @@ static bool load(const fs::path& file, ModelData& out, const PictureSettings& pi
             log_error("cannot load '{}': {}", name, error);
             return false;
         }
-        if (const std::string tangle = find_tangle(*data); !tangle.empty()) {
-            log_error("cannot load '{}': {}", name, tangle);
+        if (hang_too_deep(*data)) {
+            log_error("cannot load '{}': objects hang on each other more than {} deep", name, kMaxLevels);
             return false;
         }
         result = cgltf_validate(data.get());

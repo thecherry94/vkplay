@@ -240,8 +240,8 @@ int main(int argc, char** argv)
         std::string family = "[{\"children\":[" + below + "]}";
         for (int i = 0; i < 20000; ++i) family += i == 0 ? ",{\"mesh\":0}" : ",{}";
         CHECK(!model_load(write_file("again.gltf", replaced(replaced(ok, R"([{"mesh":0}])", family + "]"), R"("nodes":[0])", "\"nodes\":[" + again + "]")), m));
-        // Two scenes may share an object.
-        CHECK(model_load(write_file("shared.gltf", replaced(ok, R"([{"nodes":[0]}])", R"([{"nodes":[0]},{"nodes":[0]}])")), m));
+        // Three times is odd, but no fault: it is there three times.
+        CHECK(model_load(write_file("three.gltf", replaced(ok, R"("nodes":[0])", R"("nodes":[0,0,0])")), m) && m.instances.size() == 3);
         // Objects inside each other. A real model has a few dozen levels.
         const auto chain = [&](int levels) {
             std::string nodes = "[";
