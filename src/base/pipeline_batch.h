@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+// The first of all it makes by itself, alone: see first-alone in pipeline_batch.cpp.
 // While one of these exists, compute_pipeline_create and graphics_pipeline_create only note down
 // what is wanted and say yes. Others do it, while the caller goes on. So until `finish`:
 //   - the VkPipeline handed to them must stay where it is, and is not there yet;

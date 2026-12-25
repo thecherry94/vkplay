@@ -1,5 +1,7 @@
 #include "base/pipeline_batch.h"
 
+#include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/share_work.h"
 
@@ -8,10 +10,25 @@
 #include <exception>
 #include <utility>
 
+// book-begin: first-alone
+// NVIDIA's driver (620.70.06) makes itself ready while it translates the first shader of a program. If several threads
+// are the first together, one start in 13 to 50 ends with a shader that is not what we wrote: its rays ask for nothing at all, so
+// nothing is ever in their way. And the driver keeps what it makes on disk. So the first is a tiny one, and alone.
+static void make_first_pipeline(Gpu& gpu)
+{
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+    VkPipeline first = VK_NULL_HANDLE;
+    if (!pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, 0, layout)) return;
+    if (compute_pipeline_create(gpu, "first.spv", "cs_first", layout, first)) vkDestroyPipeline(gpu.device, first, nullptr);
+    vkDestroyPipelineLayout(gpu.device, layout, nullptr);
+}
+
 PipelineBatch::PipelineBatch(Gpu& gpu) : gpu_(gpu)
 {
+    make_first_pipeline(gpu);
     gpu_.pipelines = this;
 }
+// book-end: first-alone
 
 PipelineBatch::~PipelineBatch()
 {

@@ -70,7 +70,7 @@ Only one thread may hand work to the card. It does that all the time, and gather
 **The shaders.** A shader comes to the driver in a language for all cards, and the driver translates it for the one that is there. For our largest that takes 2.6 seconds, for all of them together 15. It keeps the result on the disk, and the
 second time all of them take 50 ms. (Vulkan lets a program keep such a collection of its own. There is nothing left for one to save here.) So this is about the first start only, and about every start after a change of ours or of the driver.
 
-They were made one after the other. Nothing in Vulkan asks for that: every thread may make pipelines at the same time. So for a while the function that makes one only notes down what is wanted and says yes. Others do it.
+They were made one after the other. Nothing in Vulkan asks for that: every thread may make pipelines at the same time (all but the very first, see below). So for a while the function that makes one only notes down what is wanted and says yes. Others do it.
 
 Then only the longest matters. No number of threads makes 2.6 seconds shorter, so it has to begin first. That was the trouble: the shaders for the paths exist in
 [many variants](../05-real-time/03-faster-paths.md), with rain and without, with things that move and without, and the right one was made when the first frame asked for it, after all the others. But what the first frame will ask can be
@@ -170,6 +170,24 @@ has rested runs faster. The new program with a nap of 0.9 s took 8.12 ms. Who co
 
 **Pulled while it waited.** The page that says what is being waited for follows a window that changes its size. If that happened while the scene was making its images, they had the old size and the page already the new one. Then the main loop compared the window with the
 page, found no difference, and nobody told the scene: a picture 672 pixels wide in one of 1120, until the window changed once more. Now the loop compares with what the scene was told last.
+
+**Fog without walls.** Two or three times in some hundred runs the picture of a room was wrong: the air in it was as bright as if no wall threw a shadow. Everything else was right, the shadows on the floor included. Started again, it was right. Twice the wrong picture came out, and twice it was the same file, bit for bit.
+That is no noise. It is a second way for the program to be. And the file was the one that our deliberate mistake 134 makes, "nothing throws a shadow in the fog".
+
+All that we had written was the same in both runs. So we asked the driver what it had made of our shader. A `VkPipelineCache` gives that away: 319 052 bytes, and three starts of nineteen had different ones. A number of the driver's own was new each time. The rest was the same but for seven bytes. Six of them stand in numbers such as `0x01030287`, which had become `0x00030287`.
+In the upper byte stands which kinds of things a ray asks for. We ask for kind 1, everything solid. In the bad shader the ray asks for kind 0. That is nothing, and nothing never stands in the way.
+
+It happened only to shaders that were the first in the line, and only with several threads. NVIDIA's driver (620.70.06) seems to make itself ready while it translates its first shader, and those who come at that same moment meet it half ready. And it keeps what it has made on the disk, so a bad start could stay bad. We cannot repair the driver. But one tiny shader,
+made alone before all others, wakes it up:
+
+{{code: src/base/pipeline_batch.cpp#first-alone}}
+
+| 120 starts, sixteen shaders at once in each | shaders whose rays find nothing |
+|---|---|
+| all of them together | in 9 starts |
+| one alone first | in none |
+
+Among the shaders of fog and steam, 16 came out differently in 507 starts, ten of them with rays, and none in 557 with one alone first. `gpu_first_pipeline` starts a small program thirty times and asks each of its shaders whether rays that fall onto a room find it. By the numbers above it notices in nine cases of ten when the repair is gone. Vulkan's validation layers cannot see such a thing, for our side of it is right.
 
 **A store that was full.** On one day every start took 3 to 8 seconds longer than it should, in one line of the log: "shaders". We noticed it when we were looking for something else. NVIDIA's driver keeps what it has translated in a single file, and that file may be 1 GB large. Each build with new shaders adds some of them; nothing ever
 leaves. When it is full the driver keeps no more, says nothing, and translates everything anew at each start. The old programs stayed fast, for theirs were still in it: 79 ms for all shaders, against 2500 to 8300. Now `scripts/dev.sh` throws the file away when it is nearly full. A cache needs somebody who asks how full it is.
