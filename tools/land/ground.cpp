@@ -1,4 +1,4 @@
-// The ground under everything: far away as water has made it, near by with our own small hollows, and a field track with two ruts. One grid for all of it,
+// The ground under everything: far away as water has made it, near by with our own small hollows, and the shape of a field track. One grid for all of it,
 // fine where somebody walks and coarser with every step away from there, so that it has no seams and no holes.
 #include "land.h"
 
@@ -11,7 +11,7 @@ namespace land {
 
 namespace {
 
-const std::vector<vec2>& track()
+const std::vector<vec2>& bends()
 {
     static const std::vector<vec2> points = smooth({{30, 330}, {22, 250}, {16, 170}, {13, 120}, {5, 84}, {-3, 56}, {-1, 30}, {5, 8}, {4, -14}, {-4, -38}, {-6, -62}, {2, -88}, {12, -116}, {10, -150}, {-8, -190}, {-34, -250},
                                                     {-62, -330}, {-70, -430}, {-50, -540}, {-58, -640}, {-84, -720}, {-92, -768}});
@@ -40,7 +40,7 @@ struct Grid {
         for (float z : zs) {
             for (float x : xs) {
                 const float side = std::abs(beside_track({x, z}).across);
-                height.push_back(ground_height({x, z}) - 0.16f * ramp(1.3f, 0.9f, side) * ramp(275, 262, -z));      // the track lies above
+                height.push_back(ground_height({x, z}) - 0.30f * ramp(1.50f, 1.05f, side) * ramp(275, 262, -z));      // the track lies above
             }
         }
     }
@@ -65,7 +65,7 @@ std::vector<vec2> smooth(const std::vector<vec2>& points)
 
 Beside beside_track(vec2 at)
 {
-    const std::vector<vec2>& t = track();
+    const std::vector<vec2>& t = bends();
     Beside best{1e9f, 0};
     float along = 0;
     for (size_t i = 0; i + 1 < t.size(); ++i) {
@@ -83,7 +83,7 @@ float track_length()
 {
     static const float all = [] {
         float sum = 0;
-        for (size_t i = 0; i + 1 < track().size(); ++i) sum += glm::distance(track()[i], track()[i + 1]);
+        for (size_t i = 0; i + 1 < bends().size(); ++i) sum += glm::distance(bends()[i], bends()[i + 1]);
         return sum;
     }();
     return all;
@@ -91,7 +91,7 @@ float track_length()
 
 vec2 on_track(float along, vec2& way)
 {
-    const std::vector<vec2>& t = track();
+    const std::vector<vec2>& t = bends();
     for (size_t i = 0; i + 1 < t.size(); ++i) {
         const float length = glm::distance(t[i], t[i + 1]);
         if (along <= length || i + 2 == t.size()) {
@@ -117,6 +117,15 @@ float from_people(vec2 at)
     return std::min(track + 2 * away, glm::distance(at, kLookout));
 }
 
+float from_ways(vec2 at)
+{
+    constexpr vec2 kCorner(-80, -912);              // where three fields meet
+    const vec2 border = kCorner - kLookout;
+    const float beside = glm::distance(at, kLookout + border * std::clamp(glm::dot(at - kLookout, border) / glm::dot(border, border), 0.0f, 1.0f));
+    const float track = std::abs(beside_track(at).across) * glm::mix(1.0f, 2.5f, ramp(0, -30, inside_meadow(at))) + 2 * std::max(at.y - 100, 0.0f);
+    return std::min(track, 1.5f * beside);
+}
+
 // Without the ruts: what plants stand on.
 float ground_height(vec2 at)
 {
@@ -125,13 +134,23 @@ float ground_height(vec2 at)
     return carved_height(kPlace + at) - base + small * ramp(500, 250, glm::length(at));
 }
 
+// Where the grid is coarse the track lies on it like a low dam, and its ruts are less deep.
+static float coarse(vec2 at) { return std::max({ramp(-246, -258, at.y), ramp(118, 128, at.y), ramp(23, 25, std::abs(at.x))}); }
+
+// book-begin: track-height
+// A cross section: two ruts, flat below, with soft shoulders and a low bank outside of them; between them a ridge where nobody drives. None of it is the same three metres further on.
 float track_height(vec2 at, const Beside& b)
 {
-    const float side = std::abs(b.across), wheel = std::exp(-std::pow((side - 0.78f) / 0.26f, 2.0f));
-    const float uneven = 0.35f + 0.65f * ramp(-0.3f, 0.5f, noise2({b.along / 3.5f, b.across > 0 ? 3.5f : 8.5f}, 0, 0, 54));
-    const float floor = at.y > -258 && at.y < 128 && std::abs(at.x) < 25 ? ground_height(at) : mesh_height(at) + 0.05f;
-    return floor - 0.075f * wheel * uneven + 0.012f * noise2(at / 0.45f, 0, 0, 55) * ramp(1.6f, 1.0f, side);
+    const float side = std::abs(b.across), which = b.across > 0 ? 3.5f : 8.5f, far_off = coarse(at);
+    const float rut = ramp(0.38f, 0.18f, std::abs(side - kRut + 0.05f * noise2({b.along / 1.8f, which}, 0, 0, 207)));
+    const float uneven = 0.45f + 0.55f * ramp(-0.3f, 0.5f, noise2({b.along / 3.5f, which}, 0, 0, 54)), puddle = ramp(0.15f, 0.45f, noise2({b.along / 4.2f, which}, 0, 0, 208));
+    const float middle = ramp(0.52f, 0.22f, side) * (0.032f + 0.024f * noise2({b.along / 1.2f, 0.5f}, 0, 0, 209)), bank = std::exp(-std::pow((side - 1.17f) / 0.11f, 2.0f)) * (0.018f + 0.020f * noise2({b.along / 0.8f, which}, 0, 0, 210));
+    const float lumps = (0.014f * noise2(at / 0.42f, 0, 0, 55) + 0.009f * noise2(at / 0.19f, 0, 0, 211)) * (1 - 0.75f * rut) * ramp(1.7f, 1.4f, side);
+    const float wavy = 0.13f * noise2({b.along / 1.1f, which}, 0, 0, 58) + 0.07f * noise2({b.along / 0.37f, which}, 0, 0, 212), tucked = 0.10f * ramp(1.26f, 1.52f, side + wavy);    // its edges go under the meadow
+    const float floor = far_off <= 0 ? ground_height(at) : glm::mix(ground_height(at), mesh_height(at) + 0.05f, far_off);
+    return floor + 0.035f - tucked - 0.06f * ramp(1.52f, 1.6f, side) + (1 - 0.45f * far_off) * (middle + bank + lumps - rut * (0.084f * uneven + 0.040f * puddle));
 }
+// book-end: track-height
 
 float mesh_height(vec2 at)
 {
@@ -176,6 +195,14 @@ MeshData strip(const std::vector<vec2>& way, float wide, int across, float step,
 
 void grounds()
 {
+    // Its pictures are laid on from above, that of the track along the track.
+    const auto level = [](vec3 n, vec3 way, float side) { return glm::vec4(glm::normalize(way - n * glm::dot(n, way)), side); };
+    for (const char* material : {"soil", "cut grass", "field soil"}) file().tangents[material] = [level](const Vertex& v) { return level(v.normal, {1, 0, 0}, 1); };
+    file().tangents["track"] = [level](const Vertex& v) {
+        vec2 way;
+        on_track(v.uv.y * kTrackRepeats, way);
+        return level(v.normal, {-way.y, 0, way.x}, -1);
+    };
     const Grid& g = grid();
     const size_t row = g.xs.size();
     const auto normal = [&](size_t i, size_t j) {
@@ -183,8 +210,25 @@ void grounds()
         return glm::normalize(glm::cross(at(i, j + 1) - at(i, j > 0 ? j - 1 : 0), at(i + 1, j) - at(i > 0 ? i - 1 : 0, j)));
     };
     std::vector<Part> parts;
-    // Three pictures: what lies between the stalks, a square of 1.6 km around us, and all of it.
-    for (int which = 0; which < 3; ++which) {
+    // Pictures of what one stands on, close to the ways, and two of the land from above: a square of 1.6 km around us, and all of it.
+    struct Floor { const char* material; float wide; };
+    static constexpr Floor floors[] = {{"soil", 2}, {"near cover", 0}, {"far cover", 0}, {"cut grass", 2}, {"field soil", 3}};
+    const auto floor_of = [&](size_t i, size_t j) {
+        const vec2 mid((g.xs[i] + g.xs[i + 1]) / 2, (g.zs[j] + g.zs[j + 1]) / 2);
+        if (std::max({std::abs(g.xs[i]), std::abs(g.xs[i + 1]), std::abs(g.zs[j]), std::abs(g.zs[j + 1])}) > kNearCover / 2 && from_ways(mid) > kFieldsReach) return 2;
+        if (std::abs(mid.x) < 25.6f && mid.y > -262 && mid.y < 130) return 0;
+        if (inside_meadow(mid) > 2) return from_ways(mid) < 66 ? 0 : 1;
+        if (wooded(mid) > 0.3f || from_ways(mid) > kFieldsReach) return 1;
+        bool bare = true, cut = false;
+        for (const vec2 at : {mid, vec2(g.xs[i], g.zs[j]), vec2(g.xs[i + 1], g.zs[j]), vec2(g.xs[i], g.zs[j + 1]), vec2(g.xs[i + 1], g.zs[j + 1])}) {
+            const Crop crop = field_at(at).crop;
+            bare = bare && (crop == Crop::Wheat || crop == Crop::Barley || crop == Crop::Maize), cut = cut || crop == Crop::Mown || crop == Crop::Hay;
+        }
+        return bare ? 4 : cut ? 3 : 0;
+    };
+    std::vector<int> floor(g.height.size(), 0);
+    for (size_t j = 0; j + 1 < g.zs.size(); ++j) for (size_t i = 0; i + 1 < row; ++i) floor[j * row + i] = floor_of(i, j);
+    for (int which = 0; which < static_cast<int>(std::size(floors)); ++which) {
         MeshData m;
         std::vector<uint32_t> number(g.height.size(), UINT32_MAX);
         const auto corner = [&](size_t i, size_t j) {
@@ -192,32 +236,80 @@ void grounds()
             if (n == UINT32_MAX) {
                 n = static_cast<uint32_t>(m.vertices.size());
                 const vec3 p = g.at(i, j);
-                const vec2 uv = which == 0 ? vec2(p.x, p.z) / 2.0f : vec2(p.x, p.z) / (which == 1 ? kNearCover : kFarCover) + 0.5f;
+                const vec2 uv = floors[which].wide > 0 ? vec2(p.x, p.z) / floors[which].wide : vec2(p.x, p.z) / (which == 1 ? kNearCover : kFarCover) + 0.5f;
                 m.vertices.push_back({p, normal(i, j), uv});
             }
             return n;
         };
         for (size_t j = 0; j + 1 < g.zs.size(); ++j) {
             for (size_t i = 0; i + 1 < row; ++i) {
-                const vec2 mid((g.xs[i] + g.xs[i + 1]) / 2, (g.zs[j] + g.zs[j + 1]) / 2);
-                const float reach = std::max({std::abs(g.xs[i]), std::abs(g.xs[i + 1]), std::abs(g.zs[j]), std::abs(g.zs[j + 1])});
-                const int here = reach > kNearCover / 2 ? 2 : std::abs(mid.x) < 25.6f && mid.y > -262 && mid.y < 130 ? 0 : 1;
-                if (here != which) continue;
+                if (floor[j * row + i] != which) continue;
                 const uint32_t a = corner(i, j), b = corner(i, j + 1), c = corner(i + 1, j + 1), d = corner(i + 1, j);
                 m.indices.insert(m.indices.end(), {a, b, c, a, c, d});
             }
         }
-        parts.push_back({which == 0 ? "soil" : which == 1 ? "near cover" : "far cover", std::move(m)});
+        parts.push_back({floors[which].material, std::move(m)});
     }
     file().object("ground", parts);
+}
 
-    // The track lies on it like a cloth whose edges are tucked in.
-    float along = 0;
-    file().object("track", {{"track", strip(track(), 2.5f, 18, 0.35f, [&](vec2 p, float s) {
-        along = s < -1.24f ? along + 0.35f : along;                    // a new row
-        const float wavy = 0.10f * noise2({along / 1.1f, s > 0 ? 1.5f : 7.5f}, 0, 0, 58);
-        return track_height(p, {s, along}) + 0.035f - 0.11f * ramp(0.94f, 1.22f, std::abs(s) + wavy);
-    })}});
+namespace {
+
+// The rows and columns of the track. Finest where one walks and across the shoulders of the ruts; coarser where the meadow has ended, and in the wood behind us, where nobody goes.
+struct TrackGrid {
+    std::vector<float> along, across;
+    TrackGrid()
+    {
+        for (float a = 0; a < track_length(); a += a < 150 ? 0.45f : a < 520 ? 0.17f : 0.40f) along.push_back(a);
+        along.push_back(track_length());
+        static constexpr float kColumns[] = {0, 0.11f, 0.22f, 0.33f, 0.41f, 0.49f, 0.57f, 0.65f, 0.78f, 0.91f, 0.99f, 1.07f, 1.15f, 1.23f, 1.31f, 1.39f, 1.48f, kTrackWide / 2};
+        for (size_t i = std::size(kColumns); i-- > 1;) across.push_back(-kColumns[i]);
+        for (const float s : kColumns) across.push_back(s);
+    }
+};
+const TrackGrid& track_grid()
+{
+    static const TrackGrid g;
+    return g;
+}
+vec2 beside_way(float along, float across)
+{
+    vec2 way;
+    const vec2 on = on_track(along, way);
+    return on + across * vec2(-way.y, way.x);
+}
+
+}   // namespace
+
+float on_track_mesh(const Beside& b)
+{
+    const TrackGrid& g = track_grid();
+    const auto cell = [](const std::vector<float>& l, float x) { return static_cast<size_t>(std::clamp<std::ptrdiff_t>(std::ranges::upper_bound(l, x) - l.begin() - 1, 0, static_cast<std::ptrdiff_t>(l.size()) - 2)); };
+    const size_t j = cell(g.along, b.along), i = cell(g.across, b.across);
+    const float v = saturate((b.along - g.along[j]) / (g.along[j + 1] - g.along[j])), u = saturate((b.across - g.across[i]) / (g.across[i + 1] - g.across[i]));
+    const auto high = [&](size_t row, size_t column) { return track_height(beside_way(g.along[row], g.across[column]), {g.across[column], g.along[row]}); };
+    const float here = high(j, i), there = high(j + 1, i + 1);
+    return u > v ? glm::mix(here, high(j, i + 1), u) + (there - high(j, i + 1)) * v : glm::mix(here, high(j + 1, i), v) + (there - high(j + 1, i)) * u;       // the two triangles of the cell
+}
+
+MeshData track_mesh()
+{
+    const TrackGrid& g = track_grid();
+    MeshData m;
+    for (const float along : g.along) {
+        for (const float s : g.across) {
+            const vec2 p = beside_way(along, s);
+            m.vertices.push_back({{p.x, track_height(p, {s, along}), p.y}, {}, {s / kTrackWide + 0.5f, along / kTrackRepeats}});
+        }
+    }
+    const auto n = static_cast<uint32_t>(g.across.size());
+    for (uint32_t j = 0; j + 1 < g.along.size(); ++j) for (uint32_t i = 0; i + 1 < n; ++i) m.indices.insert(m.indices.end(), {j * n + i, (j + 1) * n + i + 1, j * n + i + 1, j * n + i, (j + 1) * n + i, (j + 1) * n + i + 1});
+    flat_normals(m);
+    if (m.vertices[0].normal.y < 0) {
+        for (size_t i = 0; i < m.indices.size(); i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
+        for (Vertex& v : m.vertices) v.normal = -v.normal;
+    }
+    return m;
 }
 
 }   // namespace land

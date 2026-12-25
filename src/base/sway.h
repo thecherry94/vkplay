@@ -1,9 +1,9 @@
 // Wind over land: a meadow and its trees move. Two layers, both worked out from the clock alone, so that where a thing was
 // in the last frame needs no memory:
 //   each object leans as a whole, by its matrix, where the gust is just now (shaders/sway.slang). That is one matrix each, for 20,000 of them.
-//   the few meshes that all of them share are bent vertex by vertex, once per frame, and their structures refitted (shaders/bend.slang).
+//   the few meshes that all of them share are bent vertex by vertex, once per frame, and their structures refitted (shaders/bend.slang). Leaves turn on their stalks there.
 // The wind itself is in shaders/gust.slang. What sways says so in the glTF file, and how much: "extras": {"sways": x} at a
-// node, 1 for grass, and {"windy": 1} for grass or 2 for a tree at a mesh that shall be bent. Things that sway are neither those that stand still nor
+// node, 1 for grass, and {"windy": 1} for grass, 2 for a tree or 3 for a conifer at a mesh that shall be bent. Things that sway are neither those that stand still nor
 // those of moving.h: they come between the two.
 #pragma once
 
@@ -16,8 +16,9 @@
 #include <vector>
 
 // Deliberate mistakes (--set break=N) of the shaders: nothing ever leant differently; each has a clock of its own; the feet move;
-// structures lean as in the last frame; normals stay; the ways of bent vertices are forgotten.
-constexpr uint32_t kBreakNothingLeant = 530, kBreakOwnClocks = 531, kBreakFeetSlide = 532, kBreakOldLean = 533, kBreakNormalsStiff = 534, kBreakNoWaysBent = 535;
+// structures lean as in the last frame; normals stay; the ways of bent vertices are forgotten; leaves turn about their tips; all alike; trees do not lag behind the gust; light falls on leaves as if they had not turned.
+constexpr uint32_t kBreakNothingLeant = 530, kBreakOwnClocks = 531, kBreakFeetSlide = 532, kBreakOldLean = 533, kBreakNormalsStiff = 534, kBreakNoWaysBent = 535,
+                   kBreakTurnsAboutTip = 700, kBreakAllAlike = 701, kBreakNoDelay = 702, kBreakLeavesUnlit = 703;
 
 struct Wind {                       // must match Wind in gust.slang
     glm::vec2 way = {0.95f, -0.312f};      // where it blows to, along x and z
@@ -27,6 +28,8 @@ struct Wind {                       // must match Wind in gust.slang
 // As in gust.slang.
 float gust_at(const Wind& wind, glm::vec2 place, float clock);
 glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples);
+constexpr float kTrunkHertz = 0.25f, kTrunkDamping = 0.16f, kBoughHertz = 0.8f, kBoughDamping = 0.20f;
+float swing_at(const Wind& wind, glm::vec2 place, float clock, float hertz, float damping);      // the gust as something heavy feels it
 // Seconds that numbers in a shader can hold finely enough. All over again after 68 minutes.
 float wind_clock(double clock);
 
@@ -51,7 +54,7 @@ constexpr uint32_t kTurnShift = 30;     // the turn of a mesh stands above the p
 struct BendJob {
     uint32_t count = 0, first_rest = 0, first_way = 0, first_vertex = 0, first_attribute = 0, attribute_words = 0;
     float height = 1, reach = 0;    // reach 0: grass
-    uint32_t leaves = 0;
+    uint32_t leaves = 0;            // 1: its vertices are leaves, one after the other, each beginning with the end of its stalk and its tip
     glm::vec2 place = {};           // where it stands, or the first of those that share it
     float turned = 0;               // and how far its X axis is turned to the left, in radians
     bool alone = false, few = false;    // it stands there only; it and a few others do
@@ -73,20 +76,23 @@ struct BendPush {                   // must match Push in bend.slang
     float clock = 0;
     uint32_t leaves = 0;
     uint32_t fresh = 0, mistake = 0;
+    float swing = 0;
+    uint32_t unused = 0;
 };
-static_assert(sizeof(LeanPush) == 72 && sizeof(BendPush) == 88);
+static_assert(sizeof(LeanPush) == 72 && sizeof(BendPush) == 96);
 constexpr uint32_t kSwayGroup = 64; // places or vertices per workgroup; numthreads in both shaders
 constexpr uint32_t kBendRestWords = 5;
 
 // Everything that sways or bends in a scene, as the shaders want it. Empty if nothing does.
 struct SwayTables {
     std::vector<SwayPlace> places;
-    std::vector<uint32_t> rest;     // of the meshes that are bent, as they are in the file
+    std::vector<uint32_t> rest;     // of the meshes that are bent, as they are in the file; of leaves the last word says which corner of its leaf it is
     std::vector<BendJob> jobs;
     std::vector<uint32_t> first_way;        // of each instance that sways: where the ways of its vertices begin, and above that its turn; kNoWay if it only leans
     uint32_t bent_vertices = 0;
 };
 constexpr uint32_t kNoWay = UINT32_MAX;
+std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& leaves);
 SwayTables sway_tables(const ModelData& data, const PackedVertices& packed);
 // Says why the shaders must not be given these; empty = nothing found. Follows every number: only objects that
 // sway may be changed, each once, and only vertices of meshes that nothing else uses.

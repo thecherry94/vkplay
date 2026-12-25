@@ -163,6 +163,12 @@ std::string ModelFile::primitive(const std::string& material_name, const MeshDat
     const int na = fine ? accessor(view(n16.data(), n16.size() * 2, 8), n.size(), "VEC3", 5122, ", \"normalized\": true")
                         : accessor(view(n8.data(), n8.size(), 4), n.size(), "VEC3", 5120, ", \"normalized\": true");
     const int ta = accessor(view(t.data(), t.size() * 8), t.size(), "VEC2", 5126);
+    std::string along;
+    if (const auto known = tangents.find(material_name); known != tangents.end()) {
+        std::vector<glm::vec4> all;
+        for (const Vertex& v : m.vertices) all.push_back(known->second(v));
+        along = std::format(", \"TANGENT\": {}", accessor(view(all.data(), all.size() * 16), all.size(), "VEC4", 5126));
+    }
     int ia;
     if (m.vertices.size() <= 65535) {
         const std::vector<uint16_t> small(m.indices.begin(), m.indices.end());
@@ -191,8 +197,8 @@ std::string ModelFile::primitive(const std::string& material_name, const MeshDat
         std::printf("no material '%s'\n", material_name.c_str());
         std::exit(1);
     }
-    return std::format("{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}}}, \"indices\": {}, \"material\": {}}}",
-                       pa, na, ta, bent, ia, found->second);
+    return std::format("{{\"attributes\": {{\"POSITION\": {}, \"NORMAL\": {}, \"TEXCOORD_0\": {}{}{}}}, \"indices\": {}, \"material\": {}}}",
+                       pa, na, ta, along, bent, ia, found->second);
 }
 
 int ModelFile::mesh(const std::string& name, const std::vector<Part>& parts, const std::function<Hold(vec3)>& hold)

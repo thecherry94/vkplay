@@ -81,7 +81,7 @@ std::string extras_of(const cgltf_data& data, const cgltf_mesh& mesh)
 Windy windy_of(const std::string& extras)
 {
     const float windy = gltf_extra(extras.c_str(), "\"windy\"", 0.0f);
-    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : Windy::No;
+    return windy == 1.0f ? Windy::Grass : windy == 2.0f ? Windy::Tree : windy == 3.0f ? Windy::Conifer : Windy::No;
 }
 
 uint32_t Geometry::marks_of(const std::string& extras, const std::string& mesh_name)
