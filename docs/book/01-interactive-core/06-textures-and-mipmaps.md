@@ -56,7 +56,7 @@ filtered copy (*blit*). Because the format is sRGB, the blit decodes,
 averages and re-encodes, so the averaging is in linear light. Each level
 is first written, then read as the source for the next, then left ready
 for sampling, which is three layouts per level and the reason the loop
-is mostly barriers.
+is mostly [barriers](../00-foundation/06-synchronisation.md).
 
 **Number of levels.** Halve the larger side, rounding down, until it is
 1: 128×128 has 8 levels, 512×256 has 10.
@@ -67,7 +67,7 @@ checker image covers a 20 m floor in one-metre squares.
 **Not every format can be blitted with filtering** on every GPU. 8-bit sRGB
 can on all desktop GPUs, so the code does not ask. Compressed formats cannot.
 The textures of loaded models are compressed, so their levels are calculated on
-the CPU, see [Loading a real scene](../02-real-scenes/05-loading-gltf.md#the-details).
+the CPU, see [Lean scene data](../02-real-scenes/11-lean-scene-data.md#small-levels-must-mean-the-right-thing).
 
 ## In our code
 

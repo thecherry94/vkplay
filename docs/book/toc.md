@@ -4,6 +4,7 @@
 
 1. [Foreword](00-front/01-foreword.md)
 2. [How to read this book](00-front/02-how-to-read.md)
+3. [A map of the program](00-front/03-a-map-of-the-program.md)
 
 ## Part 0 — Foundation
 
@@ -13,6 +14,7 @@
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
 3. [The first triangle](00-foundation/03-first-triangle.md)
 4. [Frames and the swapchain](00-foundation/04-frames-and-swapchain.md)
+5. [Synchronisation](00-foundation/06-synchronisation.md)
 5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
 
 ## Part 1 — Interactive core
@@ -43,6 +45,7 @@
 8. [Even motion](02-real-scenes/08-even-motion.md)
 9. [Drawing only what is in view](02-real-scenes/09-view-culling.md)
 10. [Real scenes, measured](02-real-scenes/10-a-real-scene.md)
+11. [Lean scene data](02-real-scenes/11-lean-scene-data.md)
 
 ## Part 3 — First rays
 
