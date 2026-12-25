@@ -40,8 +40,8 @@ wind_same(wind_gpu_blows wind_gpu_calm ON)
 # Two frames under way at once share nothing by mistake.
 # Cats beside the meadow: in the list of what bends, skins come before what the wind bends, and each has its own reason to rest. Rays find both where the
 # rasterizer draws them; two frames under way share nothing; and whoever nobody could notice is where they should be once the camera has turned round
-# (as in people_tests.cmake; 567: nobody wakes up again). Without the filter, which remembers for some frames what light fell beside the statues: one step of 255
-# in three pixels, with and without wind.
+# (as in people_tests.cmake; 567: nobody wakes up again). Not to the last bit here: with and without wind one or two pixels beside the cats differ by one step of 255, for
+# they were statues some frames ago. Without the filter, which remembers more of that. Error 0.001 at most; with the mistake 0.22.
 set(cats_scene --model ${wind_folder}/patch.gltf --validate --set wind=1 --set people=1)
 set(cats_pose 5,1,8,-27,-6)
 function(cats_run name)
@@ -55,11 +55,19 @@ cats_run(wind_cats_gpu_early --camera ${cats_pose} --size 640x360 --frames 7)
 cats_run(wind_cats_gpu_late --camera ${cats_pose} --size 640x360 --frames 7 --late)
 wind_same(wind_cats_gpu_late wind_cats_gpu_early OFF)
 set(cats_turn --camera 0,1.2,26,180,-2 --path turn:14 --size 640x360 --frames 14 --set renderer=2 --set upscaler=1 --set denoise=0 --set sun_size=0.53)
-cats_run(wind_cats_gpu_always ${cats_turn} --set bend_unseen=1)
-cats_run(wind_cats_gpu_unseen ${cats_turn})
-cats_run(wind_cats_gpu_break_567 ${cats_turn} --set break=567)
-wind_same(wind_cats_gpu_unseen wind_cats_gpu_always OFF)
-wind_same(wind_cats_gpu_break_567 wind_cats_gpu_always ON)
+foreach(case "always;1;0" "unseen;0;0" "break_567;0;567")
+    list(GET case 0 name)
+    list(GET case 1 all)
+    list(GET case 2 mistake)
+    set(test wind_cats_gpu_${name})
+    vkplay_run_test(${test} CODE 0 REGEX "2 people in the streets" ARGS ${cats_scene} ${cats_turn} --set bend_unseen=${all} --set break=${mistake} --screenshot ${TEST_OUT}/${test}.pfm)
+    set_tests_properties(${test} PROPERTIES FIXTURES_REQUIRED wind_scene FIXTURES_SETUP ${test} TIMEOUT 120)
+    if(NOT name STREQUAL "always")
+        add_test(NAME ${test}_content COMMAND compare_light ${TEST_OUT}/${test}.pfm ${TEST_OUT}/wind_cats_gpu_always.pfm --exposure 0 --at-most 0.02)
+        set_tests_properties(${test}_content PROPERTIES FIXTURES_REQUIRED "${test};wind_cats_gpu_always")
+    endif()
+endforeach()
+set_tests_properties(wind_cats_gpu_break_567_content PROPERTIES PASS_REGULAR_EXPRESSION "light WRONG")
 
 # The exact mean of real-time paths knows one moment only, so while the wind blows it begins again in every frame. A setting that is set to what it
 # is makes it begin again as well: in the last frame that must change nothing.
