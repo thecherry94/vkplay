@@ -152,10 +152,10 @@ between here and the last place? Is there ground above the feet? Is he still whe
 
 {{code: tools/check_walk.cpp#never}}
 
-18 hours of this, six in each scene, are 64.6 kilometres and 6700 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is closer to the eyes than the corners of the near plane. That happened in 52 of 972 000 looks, for a few frames each, and the closest was 6 centimetres away: thin rods, such as the one
+18 hours of this, six in each scene, are 64 kilometres and 6700 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is closer to the eyes than the corners of the near plane. That happened in 62 of 972 000 looks, for a few frames each, and the closest was 4 centimetres away: thin rods, such as the one
 that carries the cloth in the door of the bar, and the edges of awnings. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
 
-Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. In half an hour somebody came closer than 40 centimetres to his eyes 90 times, and never closer than 21. Nobody walked through him.
+Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. In half an hour somebody came closer than 40 centimetres to his eyes 66 times, and never closer than 22. Nobody walked through him.
 
 And the script of the film, once on the card and once on the processor, both with all 21 people in the street: in 27 seconds, with three kerbs up, two down, a wall and four people who are in the way, the two cameras are at no moment further apart than 0.15 *millimetres*.
 
@@ -200,7 +200,7 @@ been when he asked. Now such an answer may stop him, but it cannot move him.
 
 **Trembling.** That was one spot, and we took it for the only one. All checks passed: nobody went through anything. Then one of them failed at a crate, and the list of places beside it read like a seismograph: three centimetres to the left, two to the right, thirty times a second. None of our checks had asked for that. When one did, it found 1200 frames in three hours of walking
 in which somebody went back and forth for the sixth time within a second. A person at the keys would have found it in a minute. There were five causes: thin things that rays miss, jars whose round side is found a centimetre further on each time, a crate that was *ground* or *wall* depending on how high he stood on the ramp in front of it, knees that are slimmer than shoulders from one millimetre to the
-next, and somebody's sleeve. In 18 hours of the walker of today there are 263 such frames, where somebody is wedged in between crooked things and goes on pushing.
+next, and somebody's sleeve. In 18 hours of the walker of today there are 330 such frames, where somebody is wedged in between crooked things and goes on pushing.
 
 **Up through the ceiling, by six centimetres at a time.** In a niche between two houses somebody stood for three minutes and could not get out, so he learned to make himself thin. The next long walks were the worst of all: somebody was 1.80 metres above the street, with his head in the concrete.
 Our first explanation was that he ducks: whoever ducks is less tall, whoever is less tall has room on the next step, and there he ducks again. That was a mistake, and we repaired it, and he still went through ceilings. The second explanation was a tolerance of two centimetres that might climb along with him. This time the test came first, a slope under a ceiling, and it passed: it was not that.
