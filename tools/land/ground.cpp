@@ -72,8 +72,8 @@ Beside beside_track(vec2 at)
         const vec2 way = t[i + 1] - t[i], off = at - t[i];
         const float length = glm::length(way), s = std::clamp(glm::dot(off, way) / (length * length), 0.0f, 1.0f);
         const vec2 from = off - s * way;
-        const float far = glm::length(from);
-        if (far < std::abs(best.across)) best = {way.x * off.y - way.y * off.x > 0 ? far : -far, along + s * length};
+        const float away = glm::length(from);
+        if (away < std::abs(best.across)) best = {way.x * off.y - way.y * off.x > 0 ? away : -away, along + s * length};
         along += length;
     }
     return best;

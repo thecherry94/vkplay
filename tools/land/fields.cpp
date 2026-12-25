@@ -19,10 +19,10 @@ Acre field_at(vec2 at)
             const vec2 c = glm::floor(g) + vec2(i, j);
             Rng rng(static_cast<uint64_t>((static_cast<int64_t>(c.x) + 4096) * 8192 + static_cast<int64_t>(c.y) + 4096));
             const vec2 off = glm::abs(g - c - vec2(rng.in(0.25f, 0.75f), rng.in(0.25f, 0.75f)));
-            const float far = off.x + off.y;
+            const float away = off.x + off.y;
             const uint32_t number = rng.next();
-            if (far < first) second = first, f.neighbour = f.number, first = far, f.number = number;
-            else if (far < second) second = far, f.neighbour = number;
+            if (away < first) second = first, f.neighbour = f.number, first = away, f.number = number;
+            else if (away < second) second = away, f.neighbour = number;
         }
     }
     Rng rng(f.number);

@@ -50,7 +50,7 @@ void colonise(Tree& t, std::vector<vec3> marks, float step, float reached, float
             for (size_t n = seen; n < t.nodes.size(); ++n) {
                 if (t.nodes[n].y < lowest) continue;
                 const vec3 way = marks[m] - t.nodes[n];
-                const float far = glm::length(way), c = far * (1 + rising * std::max(0.0f, 0.6f - way.y / std::max(far, 1e-6f)));
+                const float away = glm::length(way), c = away * (1 + rising * std::max(0.0f, 0.6f - way.y / std::max(away, 1e-6f)));
                 if (c < cost[m]) cost[m] = c, nearest[m] = static_cast<int>(n);
             }
         }

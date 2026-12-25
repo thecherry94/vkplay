@@ -115,7 +115,7 @@ void woods()
 
     // Further away in pieces of 46 metres, 36 trees that are one mesh, and at the edges in pieces of 15.
     constexpr Detail afar[2] = {{false, 0.0020f, 9, 3, true}, {false, 0.0003f, 9, 3, true}};
-    struct Piece { int far, kind, small; MeshData leaves; };        // kind: broad, mixed, spruce
+    struct Piece { int remote, kind, small; MeshData leaves; };        // kind: broad, mixed, spruce
     std::vector<Piece> made;
     constexpr int kPieces = 2;                   // of each sort
     for (int i = 0; i < 2 * 3 * 2 * kPieces; ++i) made.push_back({i / (6 * kPieces), i / (2 * kPieces) % 3, i / kPieces % 2, {}});
@@ -128,22 +128,22 @@ void woods()
             const vec2 cell(static_cast<float>(j % side) + here.in(0.1f, 0.9f), static_cast<float>(j / side) + here.in(0.1f, 0.9f)), off = (cell - static_cast<float>(side) / 2) * kApart;
             const TreeKind& of = p.kind == 2 || (p.kind == 1 && here.unit() < 0.4f) ? kSpruce : any_broad(here);
             const float size = here.in(0.72f, 1.12f), high = size * here.in(0.9f, 1.2f), turn = here.in(0, 360);
-            append(p.leaves, moved(foliage(grown(of, static_cast<int>(here.next() % 2)), afar[p.far]), at(off.x, -0.4f, off.y) * turn_y(turn) * glm::scale(mat4(1), vec3(size, high, size))));
+            append(p.leaves, moved(foliage(grown(of, static_cast<int>(here.next() % 2)), afar[p.remote]), at(off.x, -0.4f, off.y) * turn_y(turn) * glm::scale(mat4(1), vec3(size, high, size))));
         }
     });
     std::vector<int> pieces[2][3][2];
-    for (const Piece& p : made) pieces[p.far][p.kind][p.small].push_back(f.mesh("wood", {{"far leaves", p.leaves}}));
+    for (const Piece& p : made) pieces[p.remote][p.kind][p.small].push_back(f.mesh("wood", {{"far leaves", p.leaves}}));
     int large = 0, little = 0;
     for (float z = -6600; z < 4300; z += kPiece) {
         for (float x = -5700; x < 5700; x += kPiece) {
             const vec2 piece = (glm::floor(vec2(x, z) / kPiece) + 0.5f) * kPiece;
-            const float far = glm::length(piece);
-            if (far <= kNear) continue;
+            const float remote = glm::length(piece);
+            if (remote <= kNear) continue;
             int in = 0;
             for (const vec2 c : {vec2(0), {-0.45f, -0.45f}, {0.45f, -0.45f}, {-0.45f, 0.45f}, {0.45f, 0.45f}}) in += wooded(piece + c * kPiece) > 0.5f;
             if (in == 0) continue;
             const auto put = [&](vec2 at, float size, int small) {
-                const std::vector<int>& of = pieces[far > 2000][in_spruces(at) ? 2 : noise2(at / 330.0f, 0, 0, 78) > 0.1f ? 1 : 0][small];
+                const std::vector<int>& of = pieces[remote > 2000][in_spruces(at) ? 2 : noise2(at / 330.0f, 0, 0, 78) > 0.1f ? 1 : 0][small];
                 const float e = size / 2;
                 stand("wood", of[rng.next() % of.size()], {.at = {at.x, mesh_height(at), at.y}, .turn = turned(90.0f * static_cast<float>(rng.next() % 4)),
                                                           .slope = {(mesh_height(at + vec2(e, 0)) - mesh_height(at - vec2(e, 0))) / size, (mesh_height(at + vec2(0, e)) - mesh_height(at - vec2(0, e))) / size}});
