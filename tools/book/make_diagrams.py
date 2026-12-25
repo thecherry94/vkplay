@@ -2808,6 +2808,78 @@ def cloud_maps():
     return d
 
 
+def walker_rays():
+    """The rays with which somebody on foot feels his way (walker_rays in src/base/walker.cpp), from the side: he stands
+    before a kerb, a table and a wall."""
+    d = Drawing(286)
+    scale, left, ground = 122.0, 150, 262
+    x, y = lambda m: left + m * scale, lambda m: ground - m * scale
+    kerb, high, table, top, thick, wall = 0.33, 0.112, 0.60, 0.80, 0.035, 1.15
+    heights, rings, body, reach = (0.40, 0.70, 1.05, 1.40, 1.70), (0.06, 0.12, 0.18, 0.24, 0.30, 0.38, 0.50, 0.68), 1.75, 1.3
+
+    def solid(x0, y0, x1, y1):
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale, "wash")
+        d.box(x(x0), y(y1), (x1 - x0) * scale, (y1 - y0) * scale)
+
+    solid(-1.3, -0.12, kerb, 0)
+    solid(kerb, -0.12, 2.45, high)
+    solid(wall, high, 2.45, 2.05)
+    solid(table, top - thick, wall, top)
+    for h in heights:
+        d.line(x(0), y(h), x(wall), y(h), "line thin view")
+        d.dot(x(wall), y(h), 3, "solid view")
+        d.line(x(0), y(h), x(-reach) + 4, y(h), "line thin view faint")
+    for r in (0, *rings):
+        hit = top if r >= table else high if r >= kerb else 0
+        d.line(x(r), y(body), x(r), y(hit), "line thin light")
+        d.dot(x(r), y(hit), 3, "solid light")
+        if r:
+            d.line(x(-r), y(body), x(-r), y(0), "line thin light")
+            d.dot(x(-r), y(0), 3, "solid light")
+    edge = top - 0.015
+    d.line(x(0), y(edge), x(table), y(edge), "line normal")
+    d.dot(x(table), y(edge), 4, "solid normal")
+    d.dot(x(0), y(1.65), 5)
+    d.text(x(0), y(1.65) - 22, "eyes", "small middle")
+    d.text(x(wall) + 12, y(1.40) + 4, "outwards: walls", "small view")
+    d.text(x(wall) + 12, y(1.05) + 4, "down: ground, and", "small light")
+    d.text(x(wall) + 12, y(1.05) + 20, "what is too high", "small light")
+    d.text(x(wall) + 12, y(edge) + 14, "one more: its edge", "small normal")
+    return d
+
+
+def kerb_ramp():
+    """How high somebody stands who walks over a kerb: the mean of the ground around him (footing_at in
+    src/base/walker.cpp), and the highest point below his feet."""
+    d = Drawing(236)
+    c = Chart(d, 46, 30, 382, 160, (-0.6, 0.6), (0, 14))
+    c.axes((-0.6, -0.3, 0, 0.3, 0.6), (0, 5, 10), lambda v: f"{100 * v:.0f}", lambda v: f"{v} cm")
+    kerb, radius, foot, steps = 11.2, 0.30, 0.18, 400
+
+    def mean(at):
+        above = all_of_it = 0
+        for i in range(steps):
+            off = (i + 0.5) / steps * 2 * radius - radius
+            # The weight (1 - r2 / radius2)^2, added up along the kerb: a power of 5/2, up to a factor.
+            share = (1 - (off / radius) ** 2) ** 2.5
+            all_of_it += share
+            above += share * (at + off > 0)
+        return kerb * above / all_of_it
+
+    d.path([(c.x(-0.6), c.y(0)), (c.x(-foot), c.y(0)), (c.x(-foot), c.y(kerb)), (c.x(0.6), c.y(kerb))], "line light dash")
+    c.curve(mean, "line view")
+    d.path([(c.x(-0.6), c.y(0)), (c.x(0), c.y(0)), (c.x(0), c.y(kerb)), (c.x(0.6), c.y(kerb))], "line thin")
+    d.text(c.x(-foot) - 8, c.y(9.2), "the highest point", "small light end")
+    d.text(c.x(-foot) - 8, c.y(9.2) + 16, "below his feet", "small light end")
+    d.text(c.x(0.07), c.y(3.6), "the ground around", "small view")
+    d.text(c.x(0.07), c.y(3.6) + 16, "him, on average", "small view")
+    d.text(WIDTH - 14, 226, "his way over the kerb, cm", "small quiet end")
+    reaches = lambda share: next(i / 1000 for i in range(-600, 601) if mean(i / 1000) >= share * kerb)
+    FACTS["kerb-ramp: 90 % of the height within so many cm"] = round(100 * (reaches(0.95) - reaches(0.05)))
+    FACTS["kerb-ramp: steepest, cm per cm"] = round(max(mean(i / 500 + 0.001) - mean(i / 500 - 0.001) for i in range(-150, 150)) / 0.2, 2)
+    return d
+
+
 DIAGRAMS = {
     "opening-order": opening_order,
     "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
@@ -2824,7 +2896,8 @@ DIAGRAMS = {
     "pool-light": pool_light,
     "drop-lens": drop_lens, "drip-times": drip_times, "glow-colors": glow_colors,
     "town-triangles": town_triangles, "town-gbuffer": town_gbuffer, "town-plan": town_plan,
-    "sun-colours": sun_colours, "cloud-maps": cloud_maps}
+    "sun-colours": sun_colours, "cloud-maps": cloud_maps,
+    "walker-rays": walker_rays, "kerb-ramp": kerb_ramp}
 
 
 def all_diagrams():

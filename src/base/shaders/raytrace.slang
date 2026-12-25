@@ -20,7 +20,7 @@ public struct Hit {
 // book-begin: alpha-test
 // Whether a masked part is solid at this point of a triangle. There are no
 // neighbouring pixels to derive a mip level from, so it is given: the finest.
-bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
+public bool solid_at(SceneRef data, uint instance, uint triangle, float2 bary)
 {
     const float3 weights = float3(1 - bary.x - bary.y, bary.x, bary.y);
     float2 uv = 0;

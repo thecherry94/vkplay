@@ -49,10 +49,15 @@ int main()
     CHECK(camera_path_pose(p, start, 9).pitch == -20 && !camera_path_cuts(p, 9));
     CHECK(camera_path_pose(p, start, 9).fov_y == 50);
 
+    // On foot: keys that are held. Where that leads is not for this file to say.
+    CHECK(parse_camera_path("walk:-1,0.5", p) && p.kind == CameraPath::Kind::Walk && close(p.step, {-1, 0, 0.5f}) && p.degrees == 0 && !p.fast);
+    CHECK(parse_camera_path("run:0,1,-0.5", p) && p.kind == CameraPath::Kind::Walk && close(p.step, {0, 0, 1}) && p.degrees == -0.5f && p.fast);
+    CHECK(close(camera_path_pose(p, start, 9).position, start.position));
+
     const CameraPath kept = p;
     for (const char* bad : {"", "move", "move:", "move:1,2", "move:1,2,3,4", "move:1,2,x", "move:1,2,nan", "move:1,2,1e9", "turn:",
                             "turn:1,2", "orbit:1,0", "orbit:1,-2", "orbit:1,2,3", "fly:1", "cut:1", "cut:0,1,2,3,4,5",
-                            "cut:-1,1,2,3,4,5", "cut:2,1,2,3,4,95", "cut:2,1,2,3,4", "cut:,1,2,3,4,5", "turn:1 "}) {
+                            "cut:-1,1,2,3,4,5", "cut:2,1,2,3,4,95", "cut:2,1,2,3,4", "cut:,1,2,3,4,5", "turn:1 ", "walk:1", "walk:0,2", "walk:0,1,2,3", "run:"}) {
         CHECK(!parse_camera_path(bad, p));
         CHECK(p.kind == kept.kind && p.frame == kept.frame);
     }

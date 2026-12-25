@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 236">
+<path class="line thin faint" d="M46 190L428 190"/>
+<text class="small quiet end" x="39" y="195">0 cm</text>
+<path class="line thin faint" d="M46 132.9L428 132.9"/>
+<text class="small quiet end" x="39" y="137.9">5 cm</text>
+<path class="line thin faint" d="M46 75.7L428 75.7"/>
+<text class="small quiet end" x="39" y="80.7">10 cm</text>
+<path class="line thin quiet" d="M46 190L46 195"/>
+<text class="small quiet middle" x="46" y="210">-60</text>
+<path class="line thin quiet" d="M141.5 190L141.5 195"/>
+<text class="small quiet middle" x="141.5" y="210">-30</text>
+<path class="line thin quiet" d="M237 190L237 195"/>
+<text class="small quiet middle" x="237" y="210">0</text>
+<path class="line thin quiet" d="M332.5 190L332.5 195"/>
+<text class="small quiet middle" x="332.5" y="210">30</text>
+<path class="line thin quiet" d="M428 190L428 195"/>
+<text class="small quiet middle" x="428" y="210">60</text>
+<path class="line thin quiet" d="M46 190L428 190"/>
+<path class="line light dash" d="M46 190L179.7 190L179.7 62L428 62"/>
+<path class="line view" d="M46 190L48.1 190L50.2 190L52.4 190L54.5 190L56.6 190L58.7 190L60.9 190L63 190L65.1 190L67.2 190L69.3 190L71.5 190L73.6 190L75.7 190L77.8 190L80 190L82.1 190L84.2 190L86.3 190L88.4 190L90.6 190L92.7 190L94.8 190L96.9 190L99.1 190L101.2 190L103.3 190L105.4 190L107.5 190L109.7 190L111.8 190L113.9 190L116 190L118.2 190L120.3 190L122.4 190L124.5 190L126.6 190L128.8 190L130.9 190L133 190L135.1 190L137.3 190L139.4 190L141.5 190L143.6 190L145.7 190L147.9 190L150 190L152.1 189.9L154.2 189.8L156.4 189.7L158.5 189.6L160.6 189.4L162.7 189.2L164.8 188.8L167 188.5L169.1 187.9L171.2 187.5L173.3 186.8L175.5 186.1L177.6 185.2L179.7 184.4L181.8 183.5L183.9 182.3L186.1 181.2L188.2 179.7L190.3 178.4L192.4 176.7L194.6 175.3L196.7 173.3L198.8 171.7L200.9 170L203 167.7L205.2 165.8L207.3 163.3L209.4 161.3L211.5 158.6L213.7 156.4L215.8 153.6L217.9 151.2L220 148.8L222.1 145.8L224.3 143.3L226.4 140.2L228.5 137.7L230.6 134.4L232.8 131.9L234.9 128.6L237 126L239.1 123.4L241.2 120.1L243.4 117.6L245.5 114.3L247.6 111.8L249.7 108.7L251.9 106.2L254 103.2L256.1 100.8L258.2 98.4L260.3 95.6L262.5 93.4L264.6 90.7L266.7 88.7L268.8 86.2L271 84.3L273.1 82L275.2 80.3L277.3 78.7L279.4 76.7L281.6 75.3L283.7 73.6L285.8 72.3L287.9 70.8L290.1 69.7L292.2 68.5L294.3 67.6L296.4 66.8L298.5 65.9L300.7 65.2L302.8 64.5L304.9 64.1L307 63.5L309.2 63.2L311.3 62.8L313.4 62.6L315.5 62.4L317.6 62.3L319.8 62.2L321.9 62.1L324 62L326.1 62L328.3 62L330.4 62L332.5 62L334.6 62L336.7 62L338.9 62L341 62L343.1 62L345.2 62L347.4 62L349.5 62L351.6 62L353.7 62L355.8 62L358 62L360.1 62L362.2 62L364.3 62L366.5 62L368.6 62L370.7 62L372.8 62L374.9 62L377.1 62L379.2 62L381.3 62L383.4 62L385.6 62L387.7 62L389.8 62L391.9 62L394 62L396.2 62L398.3 62L400.4 62L402.5 62L404.7 62L406.8 62L408.9 62L411 62L413.1 62L415.3 62L417.4 62L419.5 62L421.6 62L423.8 62L425.9 62L428 62"/>
+<path class="line thin" d="M46 190L237 190L237 62L428 62"/>
+<text class="small light end" x="171.7" y="84.9">the highest point</text>
+<text class="small light end" x="171.7" y="100.9">below his feet</text>
+<text class="small view" x="259.3" y="148.9">the ground around</text>
+<text class="small view" x="259.3" y="164.9">him, on average</text>
+<text class="small quiet end" x="426" y="226">his way over the kerb, cm</text>
+</svg>

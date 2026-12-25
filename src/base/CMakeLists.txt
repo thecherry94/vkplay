@@ -87,6 +87,8 @@ add_library(vkplay_base STATIC
     vk_util.cpp
     vertex_pack.cpp
     vma_impl.cpp
+    walker.cpp
+    world_rays.cpp
     wind.cpp
 )
 # Includes are written from src/: "base/gpu.h", "scenes/scenes.h".
@@ -123,6 +125,11 @@ add_test(NAME camera COMMAND test_camera)
 add_executable(test_camera_path tests/test_camera_path.cpp)
 target_link_libraries(test_camera_path PRIVATE vkplay_base)
 add_test(NAME camera_path COMMAND test_camera_path)
+
+add_executable(test_walker tests/test_walker.cpp)
+target_link_libraries(test_walker PRIVATE vkplay_base)
+add_test(NAME walker COMMAND test_walker)
+set_tests_properties(walker PROPERTIES TIMEOUT 900)         # slow in a debug build
 
 add_executable(test_benchmark tests/test_benchmark.cpp)
 target_link_libraries(test_benchmark PRIVATE vkplay_base)
@@ -260,7 +267,7 @@ vkplay_compile_shaders(base_shaders shaders/tonemap.slang shaders/pathtrace.slan
     shaders/taa.slang shaders/guides.slang shaders/realtime_paths.slang shaders/realtime_compose.slang
     shaders/denoise.slang shaders/bloom.slang shaders/auto_exposure.slang shaders/fog.slang shaders/steam.slang shaders/rain.slang shaders/rings_after.slang shaders/pane_drops.slang
     shaders/skin.slang shaders/moving_shadows.slang shaders/particles.slang shaders/flames_shared.slang shaders/day_sky.slang shaders/clouds.slang
-    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang)
+    shaders/water_light.slang shaders/clear_paths.slang shaders/guides_clear.slang shaders/world_rays.slang)
 add_dependencies(vkplay_base base_shaders)
 
 # GPU tests: no window, but a GPU and the validation layers.

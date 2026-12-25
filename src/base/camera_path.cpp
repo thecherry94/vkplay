@@ -58,6 +58,11 @@ bool parse_camera_path(std::string_view text, CameraPath& path)
         out.kind = CameraPath::Kind::Orbit;
         out.degrees = v[0];
         if (v.size() == 2) out.distance = v[1];
+    } else if ((name == "walk" || name == "run") && (v.size() == 2 || v.size() == 3) && std::abs(v[0]) <= 1 && std::abs(v[1]) <= 1) {
+        out.kind = CameraPath::Kind::Walk;
+        out.step = {v[0], 0, v[1]};
+        if (v.size() == 3) out.degrees = v[2];
+        out.fast = name == "run";
     } else {
         return false;
     }
@@ -71,7 +76,8 @@ CameraPose camera_path_pose(const CameraPath& path, const CameraPose& start, uin
     const float n = static_cast<float>(frame);
     const float turned = std::fmod(path.degrees * n, 360.0f);
     switch (path.kind) {
-        case CameraPath::Kind::None: break;
+        case CameraPath::Kind::None:
+        case CameraPath::Kind::Walk: break;
         case CameraPath::Kind::Move: pose.position += path.step * n; break;
         case CameraPath::Kind::Turn: pose.yaw += turned; break;
         case CameraPath::Kind::Orbit: {

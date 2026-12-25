@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 286">
+<rect class="wash" x="-8.6" y="262" width="198.9" height="14.6"/>
+<rect class="line" x="-8.6" y="262" width="198.9" height="14.6"/>
+<rect class="wash" x="190.3" y="248.3" width="258.6" height="28.3"/>
+<rect class="line" x="190.3" y="248.3" width="258.6" height="28.3"/>
+<rect class="wash" x="290.3" y="11.9" width="158.6" height="236.4"/>
+<rect class="line" x="290.3" y="11.9" width="158.6" height="236.4"/>
+<rect class="wash" x="223.2" y="164.4" width="67.1" height="4.3"/>
+<rect class="line" x="223.2" y="164.4" width="67.1" height="4.3"/>
+<path class="line thin view" d="M150 213.2L290.3 213.2"/>
+<circle class="solid view" cx="290.3" cy="213.2" r="3"/>
+<path class="line thin view faint" d="M150 213.2L-4.6 213.2"/>
+<path class="line thin view" d="M150 176.6L290.3 176.6"/>
+<circle class="solid view" cx="290.3" cy="176.6" r="3"/>
+<path class="line thin view faint" d="M150 176.6L-4.6 176.6"/>
+<path class="line thin view" d="M150 133.9L290.3 133.9"/>
+<circle class="solid view" cx="290.3" cy="133.9" r="3"/>
+<path class="line thin view faint" d="M150 133.9L-4.6 133.9"/>
+<path class="line thin view" d="M150 91.2L290.3 91.2"/>
+<circle class="solid view" cx="290.3" cy="91.2" r="3"/>
+<path class="line thin view faint" d="M150 91.2L-4.6 91.2"/>
+<path class="line thin view" d="M150 54.6L290.3 54.6"/>
+<circle class="solid view" cx="290.3" cy="54.6" r="3"/>
+<path class="line thin view faint" d="M150 54.6L-4.6 54.6"/>
+<path class="line thin light" d="M150 48.5L150 262"/>
+<circle class="solid light" cx="150" cy="262" r="3"/>
+<path class="line thin light" d="M157.3 48.5L157.3 262"/>
+<circle class="solid light" cx="157.3" cy="262" r="3"/>
+<path class="line thin light" d="M142.7 48.5L142.7 262"/>
+<circle class="solid light" cx="142.7" cy="262" r="3"/>
+<path class="line thin light" d="M164.6 48.5L164.6 262"/>
+<circle class="solid light" cx="164.6" cy="262" r="3"/>
+<path class="line thin light" d="M135.4 48.5L135.4 262"/>
+<circle class="solid light" cx="135.4" cy="262" r="3"/>
+<path class="line thin light" d="M172 48.5L172 262"/>
+<circle class="solid light" cx="172" cy="262" r="3"/>
+<path class="line thin light" d="M128 48.5L128 262"/>
+<circle class="solid light" cx="128" cy="262" r="3"/>
+<path class="line thin light" d="M179.3 48.5L179.3 262"/>
+<circle class="solid light" cx="179.3" cy="262" r="3"/>
+<path class="line thin light" d="M120.7 48.5L120.7 262"/>
+<circle class="solid light" cx="120.7" cy="262" r="3"/>
+<path class="line thin light" d="M186.6 48.5L186.6 262"/>
+<circle class="solid light" cx="186.6" cy="262" r="3"/>
+<path class="line thin light" d="M113.4 48.5L113.4 262"/>
+<circle class="solid light" cx="113.4" cy="262" r="3"/>
+<path class="line thin light" d="M196.4 48.5L196.4 248.3"/>
+<circle class="solid light" cx="196.4" cy="248.3" r="3"/>
+<path class="line thin light" d="M103.6 48.5L103.6 262"/>
+<circle class="solid light" cx="103.6" cy="262" r="3"/>
+<path class="line thin light" d="M211 48.5L211 248.3"/>
+<circle class="solid light" cx="211" cy="248.3" r="3"/>
+<path class="line thin light" d="M89 48.5L89 262"/>
+<circle class="solid light" cx="89" cy="262" r="3"/>
+<path class="line thin light" d="M233 48.5L233 164.4"/>
+<circle class="solid light" cx="233" cy="164.4" r="3"/>
+<path class="line thin light" d="M67 48.5L67 262"/>
+<circle class="solid light" cx="67" cy="262" r="3"/>
+<path class="line normal" d="M150 166.2L223.2 166.2"/>
+<circle class="solid normal" cx="223.2" cy="166.2" r="4"/>
+<circle class="solid" cx="150" cy="60.7" r="5"/>
+<text class="small middle" x="150" y="38.7">eyes</text>
+<text class="small view" x="302.3" y="95.2">outwards: walls</text>
+<text class="small light" x="302.3" y="137.9">down: ground, and</text>
+<text class="small light" x="302.3" y="153.9">what is too high</text>
+<text class="small normal" x="302.3" y="180.2">one more: its edge</text>
+</svg>
