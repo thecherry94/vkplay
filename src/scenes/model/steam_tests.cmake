@@ -7,7 +7,7 @@ set(steam_room ${CMAKE_CURRENT_BINARY_DIR}/steam_room)
 foreach(file path_scene.gltf path_scene.bin)
     configure_file(${CMAKE_SOURCE_DIR}/assets/models/${file} ${steam_room}/${file} COPYONLY)
 endforeach()
-file(GENERATE OUTPUT ${steam_room}/steam.txt CONTENT "0 0.4 0.8  0.2 1.6 16 0.5   # in the middle, thick, for steam as close as this is thinned\n0.7 0.2 1.6  0.12 1.2 25 0.4\n0 0.3 -6.5  0.5 2.5 8 0.5   # behind the back wall: nobody may see it\n")
+file(GENERATE OUTPUT ${steam_room}/steam.txt CONTENT "0 0.4 0.8  0.2 1.6 30 0.5   # in the middle, thick, for steam as close as this is thinned\n0.7 0.2 1.6  0.12 1.2 45 0.4\n0 0.3 -6.5  0.5 2.5 8 0.5   # behind the back wall: nobody may see it\n")
 
 # The same frames of a moving camera, on the CPU and on the GPU: in fog; by the
 # light of the room's lamp alone, without fog; and with a clock that runs,
