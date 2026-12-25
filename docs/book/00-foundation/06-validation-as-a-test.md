@@ -153,6 +153,28 @@ quality would have used up the ten, and a mistake of ours of the same kind would
 have passed. `enable_message_limit` is off now, and `--inject-error many`
 expects all 20.
 
+## Try it yourself
+
+**1. What does it cost to be watched?** Measure the same scene as it is, then with `--validate`, then with `--validate-shaders`. Will the GPU get slower, or the CPU, or both?
+Look at `frame` in the table, and at `processor_ms_per_frame` in `x.json`.
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1280x720 --frames 100 --set renderer=2 --benchmark x.json
+
+**2. Who sees it?** With `break=341` a barrier between two compute passes is missing: one reads images that the other is still writing. Run this with `--validate`, and then with
+`--validate-shaders` in its place. Which exit codes do you expect?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf --size 640x360 --frames 3 \
+        --set renderer=2 --set denoise=0 --set fog=0.1 --set break=341 --validate --screenshot x.png
+
+### Answers
+
+**1.** The GPU does the same work as before, 4.1 to 4.3 ms on an RTX 3080. The CPU needs 13 ms for each frame instead of 0.4, and 16 with `--validate-shaders`: every
+call is checked before the driver gets it. That is why validation is for tests, and why times are measured without it.
+
+**2.** 0, and then 1. `--validate` does not look at what shaders read and write, so to it all is well. A test that relied on it would guard nothing here.
+
 ## Further reading
 
 - Validation layer overview:

@@ -82,6 +82,18 @@ chosen on paper before the first render, including a check that the cube
 does not hide them, and the measured colours matched the predicted ones
 to the unit.
 
+## Try it yourself
+
+**1. The dark side in numbers.** The camera behind the scene sees the side of the sphere that no sun reaches. Its colour is stored as (220, 60, 40). Which three numbers will the picture hold there?
+Work them out as above, then look (`python3 -c "from PIL import Image; print(Image.open('x.png').getpixel((380, 300)))"`):
+
+    vkplay --scene shapes --size 960x540 --camera 0,1.5,-5,180,-12 --screenshot x.png
+
+### Answers
+
+**1.** (106, 24, 14). A fifth of the light is left: 0.716 · 0.2 = 0.143 of red, which is stored as 106, nearly half of 220. A fifth of the light does not look like a fifth, neither to the
+sRGB code nor to an eye.
+
 ## Further reading
 
 - Johann Heinrich Lambert, *Photometria*, 1760

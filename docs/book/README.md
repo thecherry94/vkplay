@@ -64,7 +64,7 @@ tasks are required:
 | In our code | Where it lives, by reference to the real code |
 | Checking it | Which test proves it, and how to look at it yourself |
 | What went wrong | Mistakes really made while building it, and how they showed |
-| Try it yourself | Two or three small tasks, where there is something worth trying. See *Tasks* below |
+| Try it yourself | One to three small tasks, where there is something worth trying. See *Tasks* below |
 | Further reading | Specification sections, papers, articles |
 
 ## References instead of pasted code
@@ -98,16 +98,20 @@ listing follows the paragraph, folded.
 ## Tasks
 
 *Try it yourself* is for somebody who has the program in front of them. It has
-two or three tasks and ends with the answers:
+one to three tasks and ends with the answers. Two good ones are better than three with a weak third:
 
     ## Try it yourself
 
     **1. Three balls.** Run this and say what is wrong with the picture before
     you read on.
 
-        vkplay --scene model --set break=7 --screenshot out/x.png
+        vkplay --scene model --size 640x360 \
+            --set break=7 --screenshot x.png
 
-    **2. Fewer candidates.** What will ... cost? Then measure it.
+    **2. Fewer candidates.** What will ... cost? Measure it with 8, and then with
+    `light_candidates=1`:
+
+        vkplay ...
 
     ### Answers
 
@@ -126,12 +130,15 @@ is one of these, the first ones being the better ones:
 - **See.** Run it with a mistake, and say what is wrong before you read on.
 - **Predict, then measure.** What happens to the time or to the noise if this is switched off?
 - **Calculate**, by hand or with a few lines of code, and compare with what a test or a tool prints.
-- **Change a line**, now and then: say which one, what to look at, and how to take it back.
+- **Change a line**, at most once in a chapter, since a build takes minutes, and only where that teaches more than
+  a setting would: say which line, what to look at, and how to take it back.
 
 And these hold for each:
 
 - It works as it is written. Whoever writes it has run every command once, and the answer says what
   came out, with the numbers and the card.
+- A command can be copied: it is the one for the first run, and the sentence before it says what to change
+  for the second. A line that goes on ends with a backslash.
 - It is small: a picture of 640×360, a few frames, no window, and it ends by itself.
 - It needs nothing that comes later in the book, or says so.
 - It never lets the card read wrong addresses, stale structures or damaged models.

@@ -158,6 +158,22 @@ rebuild that then stopped early because the window had become minimised.
 The frame after that would have used a swapchain of the wrong size.
 Nothing had failed yet; it was found by reading.
 
+## Try it yourself
+
+**1. Who waits for whom?** The CPU prepares a frame while the GPU still draws the one before. The table that is printed says how long the GPU takes for a frame, and `x.json` holds
+two more numbers: `processor_ms_per_frame`, the work of the CPU, and `wall_ms_per_frame`, the time from one frame to the next. What must the third be if they work at the same time,
+and what if they took turns? Try it with a scene that keeps the GPU busy:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 300 --set renderer=2 \
+        --set upscaler=3 --set quality=1 --benchmark x.json
+
+### Answers
+
+**1.** The larger of the two if they work side by side, and their sum if they take turns. Here the GPU, an RTX 3080, took 6.79 ms and the CPU 0.54, and it was 6.97 from
+one frame to the next, not 7.33. That is what the second frame in flight is for.
+
 ## Further reading
 
 - Vulkan specification, chapters "Window System Integration" and

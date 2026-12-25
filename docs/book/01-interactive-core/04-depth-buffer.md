@@ -90,6 +90,21 @@ conventional projection matrix but our clear value and comparison, the
 picture is not empty but inside out: the farthest surface wins every
 pixel.
 
+## Try it yourself
+
+**1. Without the test.** In `src/base/pipeline.cpp` write `.depthTestEnable = VK_FALSE`. Then the last one drawn is the one that is seen. The order is ground, cube, sphere. What
+will the picture look like from the front, and what from behind? Decide, build, and look:
+
+    vkplay --scene shapes --size 640x360 --screenshot front.png
+    vkplay --scene shapes --size 640x360 --camera 0,1.5,-5,180,-12 --screenshot back.png
+
+(`git checkout src/base/pipeline.cpp` takes it back.)
+
+### Answers
+
+**1.** From the front the sphere stands before the cube, although it is behind it. From behind everything is right, by luck: there the order of drawing happens to be the order from far to near.
+Programs without a depth buffer had to sort everything like this for each view, and two things that pass through each other cannot be sorted.
+
 ## Further reading
 
 - Vulkan specification, "Depth Test"
