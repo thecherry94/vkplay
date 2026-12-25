@@ -89,7 +89,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 # People for the streets, from files of others (scripts/fetch-people.cmake), and our umbrellas.
-add_executable(make_people people/main.cpp people/soles.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_people people/main.cpp people/hair.cpp people/soles.cpp night_alley/common.cpp night_alley/umbrella.cpp person.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_people PRIVATE vkplay_base stb ufbx)
 # assets/models/cat: a cast of one, all our own.
 add_executable(make_cat cat/main.cpp night_alley/common.cpp model_file.cpp mesh_builder.cpp paint.cpp)
@@ -99,12 +99,21 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_BUILD_TYPE STREQUAL "Release")
         -DOUT=${TEST_OUT}/runs/cat_again -P ${CMAKE_SOURCE_DIR}/tests/cat_again.cmake)
 endif()
 
-add_executable(check_people check_people.cpp ray_scene.cpp)
+add_executable(check_people check_people.cpp held_things.cpp ray_scene.cpp)
 target_link_libraries(check_people PRIVATE vkplay_base)
 # Everybody in the town, for as long as it takes until all of them have met in every way there is. Without the people of
 # others (scripts/fetch-people.cmake) only the cats are followed.
 add_test(NAME people_town COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500)
 set_tests_properties(people_town PROPERTIES TIMEOUT 600)
+# 626: women hold their umbrellas as they were recorded, with the stick through the head as soon as they look to that side.
+# 629: their hair mirrors like skin.
+add_test(NAME people_held_break_626 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=60 only_held=1 break=626)
+set_tests_properties(people_held_break_626 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*as close as [0-9] mm to '[a-z_]* head'" TIMEOUT 300)
+add_test(NAME people_hair_break_629 COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=1 only_held=1 break=629)
+set_tests_properties(people_hair_break_629 PROPERTIES PASS_REGULAR_EXPRESSION "FAIL [0-9]+ parts of people are hair" TIMEOUT 300)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
+    set_tests_properties(people_held_break_626 people_hair_break_629 PROPERTIES DISABLED ON)
+endif()
 # Faces (base/people.h, base/glances.h) have only the people of others. 620: whoever walks has a mask, 621: all of them blink at once,
 # 622: heads follow somebody all around, 623: they turn as quickly as eyes.
 foreach(mistake "620; 0[.]0 blinks a minute" "621;blink in step" "622;until 1[0-9][0-9] degrees to the side" "623;the head jerks by 1[0-9]")
@@ -122,6 +131,10 @@ target_link_libraries(test_cloth PRIVATE vkplay_base)
 add_test(NAME cloth COMMAND test_cloth)
 add_executable(test_person tests/test_person.cpp person.cpp mesh_builder.cpp)
 target_link_libraries(test_person PRIVATE vkplay_base ufbx)
+# Finding hair in a photograph of a head (people/hair.h).
+add_executable(test_hair tests/test_hair.cpp people/hair.cpp mesh_builder.cpp)
+target_link_libraries(test_hair PRIVATE vkplay_base)
+add_test(NAME people_hair COMMAND test_hair)
 add_test(NAME person COMMAND test_person ${TEST_OUT}/runs/person)
 set_tests_properties(cloth person PROPERTIES TIMEOUT 120)
 
