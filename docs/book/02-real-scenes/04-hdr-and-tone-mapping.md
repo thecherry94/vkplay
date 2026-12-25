@@ -23,9 +23,12 @@ steps of about 0.1 % at any brightness above 0.00006. Eight bytes per pixel, 16.
 at 1920×1080.
 
 **Exposure in stops**, as photographers count it: each stop doubles the
-light. It is applied before the curve.
+light. It is applied before the curve. Here it is set by hand (`--set
+exposure=1`); a program that finds it by itself, and the glow of a lens,
+came with [Through the lens](../05-real-time/09-through-the-lens.md).
 
-**Which curve.** There is no correct one; it is a choice of look.
+**Which curve.** There is no correct one; it is a choice of look. `--set
+tonemapper=N` takes one of four, counted from 0:
 
 - *Khronos PBR Neutral* (our default) keeps colours up to about 0.8
   apart from a small shift, and compresses above. A material then looks on screen like
@@ -59,7 +62,8 @@ nowhere brighter than 0.76.
 
 In our lane, court and town between one and three pixels in a hundred change
 visibly, and the pass takes 0.027 ms instead of 0.026 on an RTX 3080. The
-figure is cut out of these, taken with `tonemapper=0` and `3`:
+figure is cut out of these, taken with `tonemapper=0` and `3` (on Windows
+`scripts/show.ps1` takes the same words):
 
     scripts/dev.sh show lane --set tonemapper=3 --frames 90 --screenshot out/lane.png
     scripts/dev.sh show court-dusk --set tonemapper=3 --frames 90 --screenshot out/dusk.png

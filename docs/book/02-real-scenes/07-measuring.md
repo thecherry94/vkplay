@@ -40,12 +40,14 @@ times still add up, but each says only how much longer the frame takes because o
 
 **Median, not mean.** Now and then a frame takes much longer because the
 system did something else. One such frame shifts a mean and leaves the
-median alone. The 95th percentile stands next to it because those slow
-frames are what a player feels as stutter. What neither number can show
+median alone. The 95th percentile, the time that 95 of 100 frames stay
+below, stands next to it because the slow frames are what a player feels as
+stutter. What neither number can show
 is the subject of the [next chapter](08-even-motion.md).
 
 **Warm-up.** The first 30 frames are rendered and not counted: clocks
-are still rising and caches are cold.
+are still rising and caches are cold. The 300 after them are measured, or as
+many as `--frames` says.
 
 **A laptop's numbers drift** with temperature, power source and whatever
 else is running. Differences of a few percent between runs mean

@@ -178,6 +178,30 @@ row; D makes the highlight. A single facet returns only 4 % of the light,
 but where so many line up, that is more than all the light scattered from
 inside.
 
+### Light that meets several facets
+
+D, F and V follow light to one facet. What that facet sends on may run into the
+next one, and V counts it as lost. On smooth surfaces this hardly ever happens. A
+rough white metal, which should return all light, loses up to 69 % of it
+([measured below](#checking-it)). Since step 4 a third part puts it back
+(Kulla and Conty, 2017).
+
+If a facet mirror loses the share M(v) of the light on its way towards v, then
+the term
+
+$$
+f_\text{several} = \frac{M(v) \, M(l)}{\pi \, M_\text{mean}}
+$$
+
+returns exactly that share, and swapping light and viewer changes nothing.
+$M_\text{mean}$ is the mean of M over all directions, weighted by their cosine. M
+has no closed form; a polynomial stands in for it, fitted so that it is never too
+large and at most 0.011 too small. Below roughness 0.15 nothing is added, and
+the full amount from 0.35 on: smooth surfaces lose light only at grazing angles,
+and there the second reflection goes on forwards, not in all directions as the
+term assumes. Coloured metals lose some of the extra light at every further
+facet, so rough gold becomes not only brighter but more golden.
+
 ### Two rules every surface obeys
 
 They can be tested without knowing the right answer:
@@ -215,8 +239,9 @@ roughness and metalness, half of them on a tilted surface, are compared with
 formulas written separately in C++ in double precision: the largest relative
 difference is 1.2·10⁻⁵. (For the light that meets several facets the formulas
 take the shader's own fitted numbers, and 2 % are allowed for their mean. The fit
-itself is compared with the integral it stands for: at 45 angles and nine
-roughnesses from 0.3 to 1 it is between 0.0001 and 0.0091 too small.)
+itself is compared with the sum over all directions that it stands for: at 45
+angles and nine roughnesses from 0.3 to 1 it is between 0.0001 and 0.0091 too
+small.)
 Swapping light and viewer changes at most 5·10⁻⁶.
 
 The furnace, for a white surface; 1.000 is "returns exactly what it
@@ -237,28 +262,18 @@ One loss shows here. Rough non-metal is too dark at grazing angles because
 the diffuse part always gives up as much light as a *smooth* surface would
 reflect there, and the rough reflection returns less than that.
 
-Until step 4 there was a second one. The reflected part alone follows light
-for one bounce between facets and forgets the rest:
+Until step 4 there was a second one. This is how much a white metal returned
+before light that meets [several
+facets](#light-that-meets-several-facets) was put back:
 
 | one bounce only | 0.1 | 0.3 | 0.6 | 1.0 |
 |---|---|---|---|---|
 | metal, roughness 0.50 | 0.894 | 0.837 | 0.872 | 0.916 |
 | metal, roughness 1.00 | 0.760 | 0.560 | 0.412 | 0.307 |
 
-The missing light is now put back (Kulla and Conty, 2017). If a facet
-mirror loses the share M(v) of the light on its way towards v, then a term
-M(v) M(l) / (π M̄), with M̄ the mean of M, returns exactly that share, and
-swapping light and viewer changes nothing. M has no closed form; a
-polynomial stands in for it, fitted so that it is never too large and at
-most 0.011 too small. Below roughness 0.15 nothing is added, and the full
-amount from 0.35 on: smooth surfaces lose light only at grazing angles, and
-there the second reflection goes on forwards, not in all directions as the
-term assumes. Coloured metals lose some of the extra light at every further
-facet, so rough gold becomes not only brighter but more golden.
-
 ## What went wrong
 
-**An allowance larger than what it was for.** The fit may be 0.011 off. The test
+**An allowance larger than what it was for.** The fit for light that meets several facets may be 0.011 off. The test
 granted that to every *product* of two fitted numbers, and where these are small, at
 roughness 0.6, that made 30 % of the term. The furnace test beside it was strict enough to
 catch a bad fit, the comparison of single directions was not. Now the
@@ -291,5 +306,6 @@ The one that asked a question about physics did.
 - Ashikhmin and Shirley, "An Anisotropic Phong BRDF Model", 2000
 - Walter et al., "Microfacet Models for Refraction through Rough Surfaces", 2007
 - Heitz, "Understanding the Masking-Shadowing Function in Microfacet-Based BRDFs", 2014
-- Filament documentation, "Physically Based Rendering in Filament"
+- "Physically Based Rendering in Filament", the documentation of Google's
+  renderer: <https://google.github.io/filament/main/filament.html>
 - Kulla and Conty, "Revisiting Physically Based Shading at Imageworks", 2017

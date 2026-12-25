@@ -58,7 +58,12 @@ The windowless loop:
 10 seconds. Before the change it was stopped at the limit; after it, the
 whole run including start-up took 0.41 seconds on the RTX 2000 Ada.
 Every other image test now runs this way as well, and none of their
-expected colours had to change.
+expected colours had to change. By hand:
+
+    build/debug/vkplay.exe --scene triangle --size 640x360 --frames 1200 --screenshot shot.png
+
+`--frames` says how many frames are drawn before the picture is saved. Without it
+there are 3.
 
 ## What went wrong
 

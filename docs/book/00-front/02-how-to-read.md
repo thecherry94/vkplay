@@ -117,7 +117,9 @@ Then draw a picture, or fly through a scene:
     build/debug/vkplay.exe --scene shapes
 
 Hold the right mouse button to look around, move with W A S D, leave with
-Esc. The commands beside the screenshots in this book work the same way. Later chapters
+Esc. To see first where all of this leads, make a release build
+(`scripts/build.ps1 -Preset release`) and start `scripts/show.ps1`: a lane on a
+rainy night, lit by the paths of part 5. The commands beside the screenshots in this book work the same way. Later chapters
 write only the program's name, such as `vkplay`: the programs are in `build/debug` and, much
 faster, in `build/release`. A command that goes on in an indented line is one command.
 
@@ -129,7 +131,7 @@ the repository says how to set that up. Then one script does the rest:
     scripts/dev.sh run debug --scene shapes
 
 So where the book writes `build/debug/vkplay.exe`, write `scripts/dev.sh run debug`, and for
-`build/release/vkplay.exe` just `scripts/dev.sh run`. Paths must lie inside the project; the folder
+`build/release/vkplay.exe` just `scripts/dev.sh run`. `scripts/dev.sh show` opens the lane. Paths must lie inside the project; the folder
 `out/` is there for your pictures.
 
 The best exercise needs no preparation: break something. Turn a sign around,

@@ -31,6 +31,8 @@ the commands for the others are below.
 **A baseline.** One [benchmark](07-measuring.md) result is committed. A
 comparison script reports the difference per pass and fails above 15 %. It
 refuses to compare different GPUs, builds, models, settings, cameras or sizes.
+The one in the repository is from the day step 3 was finished: Sponza in 1.25 ms,
+a ray for the sun's shadow in every pixel included.
 
 ## In our code
 

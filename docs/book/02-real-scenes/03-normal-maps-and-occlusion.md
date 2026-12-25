@@ -56,7 +56,8 @@ and the result is brought to length one. Red 204 becomes 0.6, green 128
 becomes 0.004 (zero falls between two steps of an 8-bit number), blue 230
 becomes 0.8. This direction leans along the tangent, by 37°. A spot that
 is flat is stored as (128, 128, 255), which is why normal maps look light
-blue.
+blue. Our shaders read only red and green. The direction is one long and
+points out of the surface, so the third number follows from the other two.
 
 **Not colours, though.** These images hold plain numbers. Read as sRGB
 colours, like the base colour, they would be bent by a curve that has no
@@ -99,12 +100,13 @@ So a normal is only believed as far as it makes sense: what it mirrors to must n
 triangle. Exactly along it would not do. No surface is a perfect mirror, and half of
 what scatters around that direction would still go into the ground. So the direction must
 rise a little, and a normal that does not manage that is turned towards the triangle's own, just far
-enough. How much is a little? For a viewer who is low, a quarter of the viewer's height h. For one who
-looks straight down, nothing: a bump that mirrors no light into the ground from there
+enough. How much is a little? Call the cosine between v and the triangle's normal the viewer's height h:
+0 for somebody who looks along the triangle, 1 for somebody straight above. (It has nothing to do with the
+half vector of the last chapter.) For a viewer who is low, a little is a quarter of h. For one who
+looks straight down it is nothing: a bump that mirrors no light into the ground from there
 is to stay as it was painted. One formula says both, h (1 − h) / 4.
 
-How far to turn can be calculated. Let a be the angle between the two normals, h the height of the
-viewer over the triangle (the cosine between v and the triangle's normal), and s
+How far to turn can be calculated. Let a be the angle between the two normals and s
 the cosine between v and the direction in which the bump leans. Then the mirrored
 direction has the height
 
@@ -157,7 +159,12 @@ The three axes at a corner, for everybody who needs them:
 
 {{code: src/base/shaders/scene_data.slang#tangent-frame}}
 
-What the fragment shader makes of the material's textures. (How it gets at
+The direction in a normal map:
+
+{{code: src/base/shaders/scene_data.slang#normal-from-map}}
+
+What the fragment shader makes of the material's textures. The parts about water and rain
+[came later](../05-real-time/14-wet.md). (How it gets at
 them is the subject of [One table for all
 textures](06-one-table-for-all-textures.md), where the lighting that uses
 the occlusion is listed too.)
@@ -187,12 +194,16 @@ sky. Next to the middle are the normal map with strength 0, which must look
 flat, and one whose tangent carries the opposite sign: there up and down
 change places.
 
-The scene `bumps` is a floor of three white metals in white light, seen from 18
+The scene `bumps` belongs to [part 4](../04-path-tracing/03-proving-it-right.md), which explains why white
+things must vanish in white light. It is a floor of three white metals, seen from 18
 degrees above it and less, and before it a small sheet whose normals point into it. The reference picture, from a tracer with its own version of the rule, must be
 white: it loses 0.6 % as a whole and 4.3 % in the worst of 64 regions. Without the
 rule it was 8.8 and 41 %.
 
 ## What went wrong
+
+Most of these stories are from later, when there were path tracers to compare
+with ([part 4](../04-path-tracing/02-following-light.md)). They stand here because normals are what they are about.
 
 **Nobody would have noticed.** When a reviewer broke the renderer on
 purpose, the first tests did not see most of the breakages, among others
