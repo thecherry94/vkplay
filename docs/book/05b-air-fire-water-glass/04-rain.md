@@ -435,6 +435,8 @@ $1 - e^{-0.48}$ = 38 % of the water in at least one. The test says 12 %. It only
 - John Amanatides and Andrew Woo, *A Fast Voxel Traversal Algorithm for Ray Tracing*,
   Eurographics 1987: the walk from square to square
 - Kshitiz Garg and Shree Nayar, *Vision and Rain*, International Journal of Computer Vision, 2007:
-  what a drop shows, and when a camera sees rain at all
+  what a drop shows, and when a camera sees rain at all. A [report of 2004](https://www.cs.columbia.edu/CAVE/publications/pdfs/Garg_TR04.pdf) by the same authors has the arithmetic: a drop shows
+  165 degrees of its surroundings, and is nearly always brighter than what it hides
+- Cinematographers on [photographing rain](https://cinematography.net/edited-pages/Photographing_Rain.htm): light from behind, dark walls, and more water than one thinks
 - Sébastien Lagarde, *Water drop*, a series of articles from 2012 and 2013: rain in a
   game, with everything that is left out here
