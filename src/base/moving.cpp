@@ -13,6 +13,7 @@ namespace {
 bool bend(MovingScene& scene, int mistake)
 {
     bool changed = false;
+    scene.joints_before = scene.joints;
     std::vector<JointMatrix> now;
     for (const MovingScene::Skin& skin : scene.skins) {
         now.clear();
@@ -88,6 +89,9 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
         animation_worlds(scene.animation, 0.0, scene.poses, scene.nodes);
         bend(scene, 0);
     }
+    while (scene.first_bent < scene.objects.size() && scene.objects[scene.first_bent].first < scene.first_deformed) ++scene.first_bent;
+    scene.bending.assign(scene.objects.size() - scene.first_bent, Bending::Follows);
+    scene.lies.resize(scene.bending.size());
     scene.instances = std::move(instances);
     scene.movement.resize(scene.parts.size());
     return scene;

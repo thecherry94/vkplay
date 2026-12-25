@@ -54,7 +54,7 @@ the tool that makes the cast bends the first and the last six poses of each move
 **When does a foot stand?** As long as any part of its sole rests: first the heel, then all of it, in the end the toes. We look at three points of each sole, thirty times a second. If one of them is near the
 ground and slower than 20 centimetres a second, the foot stands on it. In the middle of the time that all three rest, we ask where the body is along the way, and there the foot's print is.
 
-**Between two prints** a foot leaves the one bit by bit and comes closer to the other. The recording still decides how high it is lifted and how the ankle turns. Only the frame around it is exchanged: at the beginning of the
+**Between two prints.** A foot leaves the one bit by bit and comes closer to the other. The recording still decides how high it is lifted and how the ankle turns. Only the frame around it is exchanged: at the beginning of the
 swing the recording is laid out from the old print, at its end from the new one, and in between it is a mean of the two.
 
 **Whole steps.** A way of 12.3 metres is not a whole number of strides. So the street is stretched a little: each step is a few per cent longer than the recorded one. While a foot stands,
@@ -64,17 +64,17 @@ centimetres to the other side, until less than a millimetre is left.
 **Turning towards something.** The library has turns by 60, 120 and 180 degrees. Somebody who needs 97 takes the one by 120, and turns 23 degrees less during the first 70 per cent of it, while the feet step about anyway.
 
 **A leg has an end.** Close to straight, a knee is nervous: one millimetre more at the foot moves it by centimetres. So the last three hundredths of a leg are never used up. It gets a
-centimetre longer instead. It is said that people do not notice even a fifth more, if nobody points at the leg.
+centimetre longer instead. In [experiments](https://www.cs.ubc.ca/labs/imager/tr/2004/harrison-ea-2004-obscuring) people noticed 3 per cent when they looked for it, and could miss more than 20 when they had something else to look at.
 
 **A kerb** is a step half way between two points of the way that have different heights. Prints keep clear of it: if the sole would hang over the edge, the step gets up to twelve centimetres longer or shorter, as ours
 do. The body is carried by the lower foot. For a cat the same kerb is half as high as its legs are long. Its front goes up first, and the back leans.
 
 **Soles.** Whatever recorded these people did not look at their soles. While they walk, a sole slides by up to 6 centimetres in a step and sinks into the ground by up to 3. How much of that would somebody
 see? In [an experiment](https://people.rennes.inria.fr/Ludovic.Hoyet/Documents/Articles/SCA2011.pdf), on a floor with a grid, people noticed 11 millimetres if the body was too slow for its feet, and 21 if it was too fast. So the tool that makes the cast repairs it. Of all that
-touches the ground one point always moves least: the heel, the ball, then the toes. Whatever *that* point has moved, the foot is moved back.
+touches the ground one point always moves least: the heel, the ball, then the toes. Whatever this one has moved, the foot is moved back.
 
 **How few are enough?** Twenty people out of three walks look as varied as twenty with a walk each. That is what
-[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same *face and jacket* are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
+[measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same face and jacket are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
 
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
@@ -83,20 +83,32 @@ town fit into 500 seconds. So a program can follow everybody for 500 seconds and
 **Wet through.** [Rain](../05-real-time/14-wet.md) wets what faces up. A jacket that has been outside for half an hour is wet elsewhere, too: down the chest, the thighs that walk into the rain, the shins. The tool knows for each
 pixel of a jacket's picture which place on the body it covers, and paints a second picture of the same jacket, soaked. The script says who gets it: `drenched`.
 
-**The cat.** Its shape is one formula like the [umbrella mender's cat](../02-real-scenes/10-a-real-scene.md), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
+**The cat.** Its shape is one formula like the [umbrella mender's cat](../05-real-time/10-a-street-at-night.md#the-details), its skeleton has 30 joints, and its walk comes from a study that filmed walking cats 425 times. The hind paw comes down, a fifth of a stride later the forepaw of the same side,
 then the other side. Each paw stands for two thirds of the time. The hind paw lands almost in the print of the forepaw. Sitting down is the same walk with a clock that slows: paws come down as long as it runs, the last ones where a sitting cat has them.
+
+**Statues.** At any moment most of the 21 are behind the camera, or round the next corner. Their joints cost the processor little, and those go on moving. But the card moved
+all their vertices and mended all their trees in every frame, wherever they were. So whoever *could not be noticed* stays as they are: a statue, at the place where they were last bent.
+
+What can be noticed? Whatever is in the picture. But also what is above it, if there may be a puddle below: so the box around a body is made twice as tall, downwards. And a shadow: with a low sun it is long, so the box is drawn out to where the shadow
+ends. And whoever is within 20 metres, wherever they are, because there lamps throw their shadow into the picture and shop windows mirror them.
+
+Each of them has two places now, and both must be asked: where the body should be, and where the statue stands. Otherwise one walks backwards far enough and meets a man who left a minute ago.
+
+In the frame in which somebody can be seen again they are where they should be, at once, because everything follows from the clock. But a denoiser also wants to know *how they have come* ([The past of moving
+things](02-the-past-of-moving-things.md)), and that was the difference between the vertices now and the vertices as they still lie in memory. There stands the statue. So for those who wake up the shader works out the last frame's place as
+well, from the joints of the last frame.
 
 **What it costs.** On the RTX 3080 at 1920×1080 with Ray Reconstruction from a quarter of the pixels, the walk down the long street, medians in ms:
 
-| | nobody | 21 people and two cats |
-|---|---|---|
-| skins | 0.008 | 0.033 |
-| refitting and building their trees | 0.10 | 0.19 |
-| G-buffer | 0.29 | 0.31 |
-| paths | 1.84 | 2.03 |
-| whole frame | 6.11 | 6.47 |
+| | nobody | 21 people and two cats, always bent | only who can be noticed, and [trees built quickly](03-skins.md#the-details) |
+|---|---|---|---|
+| skins | 0.00 | 0.033 | 0.023 |
+| refitting and building their trees | 0.00 | 0.188 | 0.056 |
+| G-buffer | 0.26 | 0.27 | 0.28 |
+| paths | 1.87 | 2.05 | 2.06 |
+| whole frame | 6.01 | 6.41 | 6.27 |
 
-Over the whole flight through the town it is 0.14 ms. In a street where nobody is it is 0.13, because all of them walk on elsewhere. They take 183 MiB on the card, 134 of them pictures. The processor
+(The middle frame is calculated without the light in the [steam](../05-real-time/12-steam.md), which got cheaper at the same time.) So most of what they still cost is rays that hit them. In a street where nobody is, they cost 0.22 ms as long as everybody was bent, and now 0.02. They take 183 MiB on the card, 134 of them pictures. The processor
 needs a third of a millisecond for all poses.
 
 **Before the first picture** there is more to do as well: 98 movements to read and to look at, 21 rounds to work out. At first the town opened 0.4 seconds later for it. Now the people are read while another
@@ -134,6 +146,12 @@ Soles that hold, in the tool that makes the cast:
 
 {{code: tools/people/soles.cpp#hold-soles}}
 
+Who can be noticed, and who may stay as they are:
+
+{{code: src/base/unwatched.cpp#could-notice}}
+
+{{code: src/base/unwatched.cpp#leave-unwatched}}
+
 And how a cat gets up, walks, and sits down:
 
 {{code: tools/cat/main.cpp#cat-walks}}
@@ -152,6 +170,11 @@ And how a cat gets up, walks, and sits down:
 `people` tests the parts, on four cats in a yard with a kerb, and on a person of eleven joints that the test makes up itself. It also damages the script in 3000 ways. On the card, `trails_gpu_cats_reconstruction` films a cat that
 walks past. One per cent of the old picture shines through where it was.
 
+`skin` lets somebody run 120 metres to and fro while a camera jumps about and a low sun shines now and then. In 6000 frames they stay a statue in more than half and wake up more than 200 times. Whenever they stay, no vertex may be in
+the picture, in a puddle or in a shadow, neither where it lies nor where it should be, and that is worked out in another way than by boxes. Whenever they do not, every vertex must be exactly where it would be, and have come exactly as far, as if they
+had always been bent. On the card, `people_gpu_turn_unseen` looks away from the cats for ten frames, turns round, and wants the picture to the last bit. There mistake 561 cannot be seen, and that is worth knowing: whoever wakes up comes into the picture from its edge, where no denoiser remembers
+anything.
+
 | N | Mistake | Noticed by |
 |---|---|---|
 | 480 | no prints: feet go with the body | `people`, `people_yard_break_480` |
@@ -160,6 +183,11 @@ walks past. One per cent of the old picture shines through where it was.
 | 483 | whoever carries something lets the arm hang | `people` |
 | 484 | everybody is bent by the joints of the first | `people` |
 | 162 | nobody is told how the vertices have come | `trails_gpu_cats_reconstruction`: 1.9 % |
+| 560 | nobody looks whether the statue is in view | `skin` |
+| 561 | whoever wakes up has come from where the statue stood | `skin` |
+| 562 | puddles are not thought of | `skin` |
+| 563 | nor how far a low sun throws a shadow | `skin` |
+| 567 | nobody wakes up again | `skin`, `people_gpu_turn_break_567` |
 
 ## What went wrong
 
@@ -178,6 +206,10 @@ calculation has no answer: from one pose to the next the shin turned by 180 degr
 one person per frame, always the same small load. Then it took 0.39 ms in *every* frame. The card builds three trees side by side in nearly the time of one. We took it back, and now build
 every tree after 120 refits. That saves a tenth of a millisecond, and the rays are as quick as before (2.12 ms against 2.11).
 
+**The same program, twice.** Did anybody see that people far away stood still? We filmed two flights through the town with everybody bent and with only those who can be noticed, with the same random numbers. The pictures were not the same: 0.9 to 1.0
+steps of 255 apart, with an eye's measure of 6.2 and 7.8 (`seen`, [The denoiser](../05-real-time/04-denoising.md#checking-it)). That looked bad, until we filmed the *old* program twice. It differs from itself by as much, 0.9 steps, 6.0 and 7.5. For a
+hundred frames two runs are the same to the last bit. Then one pixel differs, we do not know why, and the network remembers it. With other random numbers it is 4.1 steps and 38. Without that second film we would have hunted a fault that is none.
+
 **Dry in the rain.** The man in the checked shirt walked through a downpour and looked as if he had just come out of a door. Our rain wets what faces up, and of somebody who stands upright that is a cap and two shoulders.
 
 **Whose bone is it?** A body is bent by a list of joints, and only the first was asked to whom it belongs. The others were given new numbers all the same. One bone of somebody else, or one that hangs on nothing, and the program read what lies behind the last joint.
@@ -187,6 +219,7 @@ every tree after 120 refits. That saves a tenth of a millisecond, and the rays a
 
 ## Further reading
 
+- Jason Harrison, Ronald Rensink and Michiel van de Panne, *Obscuring Length Changes During Animated Motion*, 2004: how much longer a leg may get
 - Rune Skovbo Johansen, *Automated Semi-Procedural Animation for Character Locomotion*, 2009: prints that are known before the foot is there
 - Martin Pražák, Ludovic Hoyet and Carol O'Sullivan, *Perceptual Evaluation of Footskate Cleanup*, 2011: how much sliding people see
 - Robin Adili and others, *Perception of Motion Variations in Large-Scale Virtual Human Crowds*, 2021

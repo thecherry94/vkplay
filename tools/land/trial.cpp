@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <map>
 
 namespace land {
@@ -66,7 +68,12 @@ bool write_patch(const std::filesystem::path& dir)
     tree(kOak, 3, false, {{-14, 0, -15}, {13, 0, -16}}, 0.6f);
     f.object("stone", {{"soil", rounded_box({0.8f, 0.5f, 0.6f}, 0.05f, {1.0f})}}, at(-2, 0.25f, 1));
     all_stand();
-    return f.write(dir, "patch", "make_land");
+    if (!f.write(dir, "patch", "make_land")) return false;
+    // Two cats beside the meadow (--set people=1): things with joints and things in the wind, in one scene.
+    std::ofstream(dir / "people.txt", std::ios::binary) << "cast assets/models/cat/cat.gltf        # looked for in all folders above this one: tests make this scene inside the checkout\n"
+                                                           "person walks cat\n  round 7.4 0 3.6  7.4 0 1.0  8.2 0 0.2  9.2 0 0.2  10.0 0 1.0  10.0 0 3.6  9.2 0 4.4  8.2 0 4.4\n"
+                                                           "person sits cat\n  from 8.6 0 2.4 200\n  stands sit_look sit_wash\n";
+    return std::filesystem::exists(dir / "people.txt");
 }
 
 bool write_trial(const std::string& whole_form, const std::filesystem::path& dir)

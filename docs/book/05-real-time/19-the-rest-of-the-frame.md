@@ -3,12 +3,12 @@
 ## Why
 
 The night lane in the rain, 1920×1080 made by [Ray Reconstruction](05-ray-reconstruction.md) from 1280×720, takes 9.2 ms on an
-RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](02-faster-paths.md). What is left are eighteen passes: the
+RTX 3080. The network takes 4.2 of them, and the paths 2.8 since they [remember less](07-one-ray-for-all-lights.md#the-details). What is left are eighteen passes: the
 G-buffer, guides, fog, steam, rain, rings, the glow of the lens. The longest takes 0.35 ms. None is worth a week
 of anybody's time, and together they are 2.2 ms, a quarter of the frame.
 
 Passes like these are written one after the other, each measured alone and found cheap enough. Nobody looks at what
-stands between them. This chapter does, and gets back 0.56 ms at this quality and 0.52 at the lowest one. All but one of its
+stands between them. This chapter does, and gets back 0.56 ms at this quality (`quality=1`) and 0.52 at `quality=3`, with a quarter of the pixels. All but one of its
 steps leave every bit of the picture as it was.
 
 ## The idea
@@ -29,7 +29,7 @@ its slowest thread: four places, one after the other, at each a ray to the sky, 
 time at their end, when the last threads are still on their way.
 
 A **barrier** makes everything after it wait for everything before it. In Vulkan it stands between two passes when the second reads what the first has
-written. Ours stood between *any* two. Each pass ended with one, because then it could not be wrong, whoever came next.
+written. Ours stood between each pass and the next, whatever they were. Each pass ended with one, because then it could not be wrong, whoever came next.
 
 **One wait for all.** Paths, steam, rain and fog all read the G-buffer and the structures, and each writes images or buffers of its own. None needs anything of
 another. So they are sent off one after the other without a wait, and one barrier stands behind them all, before the picture is put together:
@@ -47,9 +47,9 @@ nobody. Whatever it is that they leave behind, the passes that follow now do not
 
 **What a queue cannot do side by side.** The structures for what moves are built by compute work, and the G-buffer is drawn by the rasterizer. Neither needs the other. We let
 them run without a barrier between them, in both orders, and gained nothing at all. NVIDIA explains it: on one queue, changing between
-graphics and compute makes the card run empty, barrier or not. A second queue could do it, see [below](#what-went-wrong).
+graphics and compute makes the card run empty, barrier or not. A second queue could do it. What that would bring is measured [below](#what-went-wrong).
 
-**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](02-faster-paths.md#the-details). The shaders
+**What all threads share** comes from a [uniform buffer](../01-interactive-core/07-binding-data.md) now, as it does [for the paths](07-one-ray-for-all-lights.md#the-details). The shaders
 of fog, steam, rain and rings had read it behind an address, and each thread had to load its own copy into registers. The rays of the fog need 292 bytes at
 their worst place instead of 332, and in groups of 32 threads instead of 64 nothing has to be put aside.
 
@@ -67,6 +67,9 @@ cloth. But in a rough surface there is no image. It is blurred until only a shee
 [own denoiser](04-denoising.md) had known that from the start. So now only pixels of a mirror ask (roughness up to 0.1), and
 everything else says that its mirrored light moves as it does itself. This is the one step that changes the picture; whether for
 the worse is measured below.
+
+**Light for nobody.** The [town](../07-large-worlds/03-a-town-of-parts.md) brought eight plumes of steam: in the lane, on the square, in the long street. From most places one sees one of them or none, and yet the light in all eight was looked for in every frame. Now those that are in the picture have
+their turn in every frame, and of the others one, whichever is due. So nobody comes into the picture with light from long ago, and with it from where the camera was long ago. A plume that stays in the picture is lit as before, to the last bit.
 
 ## In our code
 
@@ -90,6 +93,10 @@ Whether a refit will do, and either of them:
 
 {{code: src/base/accel.cpp#accel-move}}
 
+Whose light is looked for:
+
+{{code: src/base/steam.cpp#steam-turns}}
+
 Only mirrors send a ray:
 
 {{code: src/base/shaders/guides.slang#through-mirrors}}
@@ -97,7 +104,7 @@ Only mirrors send a ray:
 ## Checking it
 
 **The time.** RTX 3080, 1920×1080 with Ray Reconstruction, the median over the whole walk through the lane (`flight.txt`, 30 seconds), and a turn around the
-[court](03-real-time-paths.md), in ms:
+[court](01-motion-and-history.md#checking-it), in ms:
 
 | | walk, quality 1 | now | walk, quality 3 | now | court, quality 1 | now | court, quality 3 | now |
 |---|---|---|---|---|---|---|---|---|
@@ -134,6 +141,13 @@ DLSS 7.33 become 6.83, and without any paths (`renderer=0`) 2.35 become 1.99.
 | fog in groups of 32 | -0.06 | -0.02 |
 | steam, rain and fog beside the paths | -0.15 | -0.17 |
 | rays for the guides only from mirrors | -0.22 | -0.13 |
+
+**Later, in the town**, with light only for the plumes whose turn it is: what the light in steam, rain and fog adds to the paths, RTX 3080, quality 3, in ms:
+
+| | flight through the town | square | long street | a street without steam |
+|---|---|---|---|---|
+| all eight plumes in every frame | 0.45 | 0.51 | 0.48 | 0.46 |
+| those in the picture, and one more | 0.38 | 0.46 | 0.36 | 0.34 |
 
 **The same picture.** After 60 frames the finished pictures are the same files as before for all steps but the last: the lane, a turn before the bar, a walk past
 the puddle with our own denoiser, and the court with fog.
@@ -184,6 +198,10 @@ rested, and was up to 4 % faster than it deserved. The network, which no version
 **An answer from somebody else's scene.** The chapter on [things that move](../06-moving-worlds/01-things-that-move.md) said that a top level of a few hundred boxes is better built anew, and that NVIDIA
 advises it. That was true to the source, and nobody had measured it here.
 
+**Six per cent of the work, and all of the time.** The rain looked like the next case. Which drops are where is worked out for 4096 directions of the compass, of which a picture needs 1152. And light was looked for in 2048 cells per frame all over the town, although nobody
+sees a drop that is further away than 14 metres: 78 would do. Both changes were written, tested and right. Together they brought 0.01 to 0.02 ms in the town and nothing in the lane. All this runs beside the paths and the rays of the fog, and those take longer anyway. What a pass costs *beside others* is
+not its share of the threads. We had looked at the shaders and not measured first what there was to win. It was all taken out again.
+
 **What was tried and lost.** On the RTX 3080, in the lane at quality 1:
 
 | Idea | Measured |
@@ -199,17 +217,41 @@ advises it. That was true to the source, and nobody had measured it here.
 | Looking at fewer drops for each direction | 0.01 |
 | Drawing without depth first | 0.05 slower, in the court 0.08 |
 | A top level built fast instead of well | 0.00 |
+| Drops only for the directions in the picture (quality 3, town) | 0.00 |
+| Light in the rain only around the camera (quality 3, town) | 0.02 |
+| Rows of drops only as far as the wall behind them (quality 3) | from 0.02 faster to 0.00 |
 
 Whatever brought less than 0.03 ms was taken out again.
 
-**Not built.** The structures could be built on a second queue while the G-buffer is drawn, as NVIDIA proposes. That could save up to 0.2 ms. It would cut each frame into four pieces
-that wait for each other through semaphores, and every buffer they share would have to change hands between two queues.
+**Not built: two queues.** Half of each frame is the network. While it works on one picture, the card could already trace the paths of the next one, on a second queue that knows only compute. NVIDIA says that the network
+leaves the rest of the card largely free, and NVIDIA's own path tracer has done just this since 2026. It would cost a lot here: every frame cut into pieces that wait for each other through semaphores, all pictures the network reads kept twice, and wrong
+waiting between two queues can bring down the driver. So we asked first what there is to be won *at best*.
+
+A throwaway program did the two halves of a frame again and again, without any waiting between them: the *front* is skins, structures, paths, and the light in the air; then the network. Neither writes what the other reads. First both on one queue, then each on its own.
+RTX 3080, 1920×1080 from 960×540, medians of four rounds of 400, in ms:
+
+| | lane | town |
+|---|---|---|
+| front alone / network alone | 1.97 / 3.02 | 2.69 / 3.02 |
+| one after the other, on one queue | 4.98 | 5.67 |
+| **front on the compute queue, network on the other** | 4.57 | 5.20 |
+| how long the two take now | 3.81 and 4.55 | 4.88 and 5.17 |
+| the other way round | 4.72 | 5.32 |
+| only the structures beside the network, one queue / two | 3.18 / 3.12 | 3.27 / 3.14 |
+
+Not even the best case is two for the price of one. The network gets half as slow again, and the front nearly twice as slow. So the two do want the same parts of this card; which ones we have not looked at. 0.39 ms are left in the lane and 0.48 in the town, 7 per cent of a frame. That is before
+the first semaphore. And it has a price for whoever plays: each picture must go through both halves, and both take longer. So it would reach the screen 3.4 to 4.4 ms later. We had said beforehand that we wanted 8 per cent for no more than 1 ms. So it was not built.
+On a newer card the answer may be another one.
+
+[Validation](../00-foundation/05-validation-as-a-test.md) refused the first attempt at the structures before anything was sent: our barriers for skins name the vertex shader, and a queue that cannot draw has none. Whoever builds this one day has to
+go through all barriers.
 
 ## Further reading
 
 - Matt Pettineo, [Breaking Down Barriers](https://therealmjp.github.io/posts/breaking-down-barriers-part-1-whats-a-barrier/), 2018: what a barrier does to the hardware
 - NVIDIA, [Advanced API Performance: Async Compute and Overlap](https://developer.nvidia.com/blog/advanced-api-performance-async-compute-and-overlap/): what makes a
   card run empty, and what to put into the gaps. It warns against ray tracing passes beside each other; ours gained by it, but only in one order
+- NVIDIA, [RTX Path Tracing 1.9](https://github.com/NVIDIA-RTX/RTXPT), 2026, and its design document: paths on the compute queue beside the network of the frame before, for Direct3D 12. What it brings by itself they do not say
 - François Guthmann, [Occupancy explained](https://gpuopen.com/learn/occupancy-explained/), 2024: how many threads are on their way, and why not more. About AMD's cards
 - Vulkan specification: `VkBuildAccelerationStructureModeKHR` and "Inactive Primitives and Instances"
 - Khronos, [Synchronization validation](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/syncval_usage.md)

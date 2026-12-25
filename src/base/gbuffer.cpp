@@ -66,6 +66,18 @@ ViewRays view_rays(const glm::mat4& view, const glm::mat4& proj, glm::vec3 camer
 }
 // book-end: view-rays
 
+Frustum frustum_from(const ViewRays& view)
+{
+    const glm::vec3 right = view.right, down = view.down, forward = view.forward, ahead = view.ahead, camera = view.camera;
+    const auto plane = [&](glm::vec3 inwards, float behind = 0) { return glm::vec4(inwards, -glm::dot(inwards, camera) - behind); };
+    // Each side holds the camera and two corners of the picture; a normal points to the middle.
+    const auto side = [&](glm::vec3 along, glm::vec3 out) {
+        const glm::vec3 normal = glm::cross(along, forward + out);
+        return plane(glm::dot(normal, forward) < 0 ? -normal : normal);
+    };
+    return {{side(down, -right), side(down, right), side(right, -down), side(right, down), plane(ahead, view.camera.w)}};
+}
+
 bool gbuffer_create(Gpu& gpu, VkExtent2D extent, GBuffer& out, bool moves)
 {
     return target_create(gpu, extent, kGBufferDepthFormat, true, out.depth) &&

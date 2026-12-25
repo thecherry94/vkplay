@@ -11,6 +11,7 @@
 #include "base/fog.h"
 
 #include <filesystem>
+#include <span>
 #include <string_view>
 
 struct Plume {
@@ -29,6 +30,7 @@ constexpr uint32_t kSteamTries = 4;         // TRIES of each; up to three rays f
 // Deliberate mistakes: it does not rise; its light is remembered however the
 // camera moves. 151 and 152: steam.slang.
 constexpr uint32_t kBreakSteamStands = 153, kBreakSteamOldSide = 154;
+constexpr uint32_t kBreakSteamAsleep = 566;     // whoever is not in the picture is never looked after
 
 // Lines `x y z radius height density speed`, and if wanted `lean_x lean_z`;
 // # starts a comment. On false,
@@ -55,7 +57,7 @@ struct SteamFrame {
     ViewRays view;
     PathLight light;
     glm::vec4 fog = {};         // density at height 0, 1 / height, forward, 1 = there is a past
-    glm::uvec4 options = {};    // number of the frame, unused, plumes, mistake
+    glm::uvec4 options = {};    // number of the frame, whose light is looked for (their numbers, 3 bits each; from bit 24 how many), plumes, mistake
     VkDeviceAddress vertices = 0, indices = 0, instances = 0, materials = 0;
     VkDeviceAddress cells = 0;
     PathEnvironment environment;
@@ -66,10 +68,17 @@ struct SteamFrame {
 // as long as the camera sees the plume from about the same side; turning on the
 // spot changes nothing. before, now: where the camera was a frame ago, and is.
 uint32_t steam_memory(const Plume& plume, glm::vec3 before, glm::vec3 now, uint32_t most);
+// How things were when the light in a plume was last looked for.
 struct SteamPast {
-    glm::vec3 camera = {};                  // in the previous frame
-    AirLit lit;
+    glm::vec3 camera[kMaxPlumes] = {};
+    AirLit lit[kMaxPlumes];
 };
+// Whose light is looked for in this frame: all that are in the picture, and one of the others,
+// so that nobody comes into it with light from long ago. By their numbers in `plumes`.
+std::vector<uint32_t> steam_turns(std::span<const Plume> plumes, const ViewRays& view, uint32_t frame, bool all = false, uint32_t mistake = 0);
+inline uint32_t steam_turns(const SteamFrame& frame) { return frame.options.y >> 24; }      // how many they are
+// Notes for the next frame what this one has seen.
+void steam_remember(SteamPast& past, const SteamFrame& frame, const AirLit& lit);
 // clock: seconds. With the same clock the steam is the same. before: null if
 // there was no frame before this one that counts.
 SteamFrame steam_frame(const SteamSettings& settings, const std::vector<Plume>& plumes, const FogSettings& fog, const ViewRays& view,
@@ -84,7 +93,8 @@ struct Steam {
     GpuBuffer frames[kFramesInFlight];      // SteamFrame
     GpuBuffer cells;                        // light, kSteamStored times vec4
     bool fresh = true;                      // nothing in the cells yet
-    uint32_t traced = 0;                    // plumes whose light steam_trace has found for steam_draw
+    uint32_t traced = 0;                    // plumes whose light steam_trace has found for steam_draw, of `drawn`
+    uint32_t drawn = 0;
     SteamPast past;
 };
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out);

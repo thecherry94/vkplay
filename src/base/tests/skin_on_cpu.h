@@ -17,7 +17,7 @@ inline void skin_on_cpu(std::span<const SkinJob> jobs, const std::vector<uint32_
     const auto address = [](const auto& items) { return reinterpret_cast<uint64_t>(items.data()); };
     ways.resize(rest.size() / kRestWords);
     for (const SkinJob& job : jobs) {
-        const SkinPush push = {address(rest), address(joints), address(vertices), address(ways), job, fresh ? 1u : 0u, mistake};
+        const SkinPush push = {address(rest), address(joints), address(vertices), address(ways), job, fresh ? 1u : 0u, mistake, 0};
         const SkinPush* globals = &push;
         CpuGroups groups = {{0, 0, 0}, {(job.count + kSkinGroup - 1) / kSkinGroup, 1, 1}};
         cs_skin(&groups, nullptr, &globals);

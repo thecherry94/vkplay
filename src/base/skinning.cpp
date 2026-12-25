@@ -2,6 +2,9 @@
 
 #include "base/compute.h"
 #include "base/log.h"
+#include "base/unwatched.h"
+
+#include <algorithm>
 
 namespace {
 
@@ -39,7 +42,7 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     }
     if (model.skins.empty()) return true;
     for (GpuBuffer& joints : out.joints) {
-        if (!buffer_create(gpu, scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
+        if (!buffer_create(gpu, 2 * scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
     const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SkinPush)};
     const VkPipelineLayoutCreateInfo layout = {
@@ -68,11 +71,15 @@ void skinning_destroy(Gpu& gpu, Skinning& skinning)
 bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t slot, const MovingScene& scene, const Model& model, bool fresh,
                      uint32_t mistake, bool& changed)
 {
-    changed = !skinning.written || skinning.bent != scene.bent;
+    const bool woken = std::ranges::find(scene.bending, Bending::Wakes) != scene.bending.end();
+    const std::vector<SkinJob> jobs = jobs_now(scene, model.skins, mistake);
+    changed = !jobs.empty() && (!skinning.written || woken || skinning.bent != scene.bent);
     // One more round after the last movement: then all ways are 0.
-    if (!changed && skinning.resting) return true;
+    if (jobs.empty() || (!changed && skinning.resting)) return true;
     GpuBuffer& joints = skinning.joints[mistake == kBreakOneList ? 0 : slot];
-    if (!buffer_write(gpu, joints, scene.joints.data(), scene.joints.size() * sizeof(JointMatrix))) return false;
+    const VkDeviceSize bytes = scene.joints.size() * sizeof(JointMatrix);
+    if (!buffer_write(gpu, joints, scene.joints.data(), bytes)) return false;
+    if (woken && !buffer_write(gpu, joints, scene.joints_before.data(), bytes, bytes)) return false;
 
     // The vertices exist once. Whoever read them in the frame before must be
     // done: the rasterizer, rays, builds of structures. And what that frame has
@@ -90,7 +97,7 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
         .fresh = fresh || !skinning.written ? 1u : 0u,
         .mistake = mistake,
     };
-    for (const SkinJob& job : model.skins) {   // each writes vertices of its own: no waiting between them
+    for (const SkinJob& job : jobs) {          // each writes vertices of its own: no waiting between them
         push.job = job;
         vkCmdPushConstants(cmd, skinning.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, (job.count + kSkinGroup - 1) / kSkinGroup, 1, 1);
