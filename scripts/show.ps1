@@ -18,6 +18,9 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $program = Join-Path $root "build/release/vkplay.exe"
 if (-not (Test-Path $program)) { throw "Build it first: scripts/build.ps1 -Preset release" }
+if (Test-Path (Join-Path $root "build/release/unfinished")) {
+    throw "The last build failed or is not finished, so shaders and program may not belong together. Build again: scripts/build.ps1 -Preset release"
+}
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.

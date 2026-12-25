@@ -5,6 +5,7 @@
 // dark places along a street: no wall lamp could do it as well.
 #include "town.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 

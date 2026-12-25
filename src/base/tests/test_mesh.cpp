@@ -4,6 +4,7 @@
 #include "base/image_io.h"
 #include "base/mesh.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>

@@ -5,7 +5,10 @@
 // sees to it that none is close to its twin.
 #include "town.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 
 namespace town {

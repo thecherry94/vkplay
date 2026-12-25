@@ -33,7 +33,7 @@ int main()
     const std::vector<glm::vec3> colors = {
         {0, 0, 0},       {0.01f, 0.01f, 0.01f}, {0.18f, 0.18f, 0.18f}, {0.5f, 0.2f, 0.05f}, {0.8f, 0.8f, 0.8f},
         {1, 1, 1},       {3, 0.5f, 0.1f},       {0.1f, 5, 40},         {1000, 900, 800},    {60000, 1, 0},
-        {inf, inf, inf}, {nan, 0.5f, 0.5f},     {-1, 0.5f, 0.5f},
+        {inf, inf, inf}, {nan, 0.5f, 0.5f},     {-1, 0.5f, 0.5f},     {3, 0.9f, 0.15f},
     };
     const uint32_t width = static_cast<uint32_t>(colors.size());
     std::vector<uint64_t> halves;
@@ -71,7 +71,8 @@ int main()
     };
     for (const Case& test : {Case{"neutral", ToneMapper::Neutral, 0}, Case{"neutral +1", ToneMapper::Neutral, 1},
                              Case{"aces", ToneMapper::Aces, 0}, Case{"none", ToneMapper::None, 0},
-                             Case{"none -2", ToneMapper::None, -2}}) {
+                             Case{"none -2", ToneMapper::None, -2}, Case{"warm", ToneMapper::Warm, 0},
+                             Case{"warm +1", ToneMapper::Warm, 1}}) {
         std::vector<uint8_t> pixels;
         ok = ok && gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             display_image_begin_frame(display, cmd);
@@ -87,6 +88,7 @@ int main()
             c *= std::exp2(double(test.stops));
             const glm::dvec3 want = test.mapper == ToneMapper::Neutral ? neutral(c)
                                     : test.mapper == ToneMapper::Aces  ? aces(c)
+                                    : test.mapper == ToneMapper::Warm  ? warm(c)
                                                                        : c;
             for (int k = 0; k < 3; ++k) {
                 const int got = pixels[i * 4 + k], expected = encode(want[k]);

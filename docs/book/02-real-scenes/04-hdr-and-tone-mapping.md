@@ -35,11 +35,34 @@ light. It is applied before the curve.
   contrast, and it shifts colours. Middle greys come out brighter than
   with Neutral (0.18 becomes 0.27).
 - *None* cuts off at 1, for looking at raw values.
+- *Warm* is a proposal, off until somebody has walked around with it: half
+  Neutral, half a curve that bends red, green and blue each by itself.
 
 **Very bright colours fade to white.** Scaling all three channels down by
 the same factor would keep a strong red light pure red at any brightness, which
 looks like a flat sticker. Neutral blends towards white as it
 compresses.
+
+**On the way there, orange becomes pink.** To bleach a colour evenly means to
+add as much blue as green. An orange three times as bright as white, (3, 0.9,
+0.15), arrives on the screen as 252, 178, 137, and that is salmon. Film does
+something else: each of its layers reaches its limit by itself. Red gets there
+first, green catches up, and red with green is yellow. So a fire in a film is
+yellow where it is brightest, although nothing in it is. A curve for each colour
+alone would make 252, 235, 93 of our orange, which goes too far: every bright
+colour then drifts to yellow, cyan or magenta. *Warm* takes the mean of both, as
+*Gran Turismo 7* mixes a colour that keeps its hue with one that does not: 252,
+209, 118. Greys come out the same in all three, and so does everything that is
+nowhere brighter than 0.76.
+
+{{figure: figures/02-warm.png}}
+
+In our lane, court and town between one and three pixels in a hundred change
+visibly, and the pass takes 0.027 ms instead of 0.026 on an RTX 3080. The
+figure is cut out of these, taken with `tonemapper=0` and `3`:
+
+    scripts/dev.sh show lane --set tonemapper=3 --frames 90 --screenshot out/lane.png
+    scripts/dev.sh show court-dusk --set tonemapper=3 --frames 90 --screenshot out/dusk.png
 
 **Broken values stop here.** Dividing zero by zero in some
 [material](02-physically-based-materials.md) yields NaN ("not a number"), and
@@ -55,14 +78,20 @@ triangle](../00-foundation/03-first-triangle.md#the-details).
 
 {{code: src/base/shaders/tonemap.slang#neutral}}
 
+{{code: src/base/shaders/tonemap.slang#warm}}
+
 {{code: src/base/tonemap.cpp#draw}}
 
 ## Checking it
 
-`gpu_tonemap` sends 13 colours through the pass with five settings and
+`gpu_tonemap` sends 14 colours through the pass with seven settings and
 compares the 8-bit results with formulas written separately in C++, to
 within one step of 255. The colours include black, mid grey, strongly
 coloured light, 60000, infinity, NaN and a negative value.
+
+To compare *Neutral* and *Warm* by eye, open a scene and choose in the panel
+under "tone mapper", or start it with `--set tonemapper=3`. Look at lanterns, at
+the fire and at cloth in the sun; the rest hardly changes.
 
 ## What went wrong
 
@@ -74,6 +103,8 @@ was written around the wrong belief.
 
 ## Further reading
 
+- Kenichiro Yasutomi, Kentaro Suzuki, Hajime Uchimura, "Driving Toward Reality:
+  Physically Based Tone Mapping and Perceptual Fidelity in Gran Turismo 7", 2025
 - Khronos PBR Neutral tone mapper: <https://github.com/KhronosGroup/ToneMapping>
 - Krzysztof Narkowicz, "ACES Filmic Tone Mapping Curve", 2016
 - Reinhard et al., "Photographic Tone Reproduction for Digital Images", 2002

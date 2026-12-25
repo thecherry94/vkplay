@@ -101,7 +101,7 @@ def main():
                     code = card.run(command, limit=3600, out=file)
         report(log, f"{asked.which} {number + 1} of {len(parts)}", code)
         worst = max(worst, code)
-        if code in (card.DRIVER_EVENT, card.NO_MEMORY):
+        if code in (card.DRIVER_EVENT, card.NO_MEMORY, card.UNFINISHED_BUILD):
             break
     return worst
 
