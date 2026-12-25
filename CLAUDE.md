@@ -43,7 +43,7 @@ an hour with 27 MB each: before a long series of such runs, and during it, check
 memory is free (on 2026-12-23 they filled it, and a test lost the device).
 `python tools/run/card.py --limit 90 -- <program> ...` does all of that for one run: it waits its turn, looks
 at the memory, and reads the driver's log afterwards; exit code 99 means stop and look. Whole test suites:
-`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`).
+`python tools/run/suite.py build/release cpu -j6`, then `... gpu` (`list` only counts them; without windows: `-E selftest`). Never build in a checkout while a suite runs there: on 2026-12-25 31 tests failed for no other reason.
 
 First session on a computer: copy the notes in `docs/superpowers/memory/` into your own memory; they say how
 Philipp likes to work.
@@ -345,6 +345,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   per cent need several seeds. Test `eye_on_cpu`, mistakes 270-277. Its unit is that of a laboratory. Philipp's own limit lies between 11.5 and 15.8 (blind test in the passage of the court, 2026-12-23: the truth and Ray Reconstruction
   "looked fine", all with our own denoiser "completely weird with random colored blinking lights" on the glazed tiles); a difference of 6.9 between two films was not noticed.
 - **Before building against a fault, film how the picture would look without it**, beside today's. If nobody can tell them apart, do not build it.
+- **On foot** (book, 9.1): `--on-foot` (in `show`) walks instead of flying; `--walk <file>`, written like a flight, is a script for somebody who walks; `--path walk:right,forward[,turn]` or `run:` holds keys. The card answers 490 rays a frame, two frames late (`world_rays.*`, 0.014 ms, none
+  while one flies or takes pictures); `walker.*` is arithmetic without Vulkan. `check_walk <scene> [minutes= seed= people=1 walk=<file> break=N]` sends walkers through a scene by chance: after a change to `walker.cpp` seeds 1 to 3 with `minutes=120` in lane, court and town, since every serious fault
+  was found there and none by the tests of shapes. `"extras": {"soft": 1}` in a glTF material: one walks through it; without a word that is so for whatever has holes. Panes are walls, water is not. Mistakes 580-589. Tests: `walker`, `walk_*`, `world_rays_gpu_*`, `on_foot_gpu_*`, `keys_selftest`.
 - `--ui` draws the UI panel in a screenshot too (off by default, so image
   tests see the scene alone).
 - `--assets <dir>` overrides the assets folder (default: `assets` beside
@@ -366,9 +369,9 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - Set `DISABLE_VULKAN_OBS_CAPTURE=1` to silence the OBS layer's loader
   warnings (the tests do this).
 - A fresh machine: `scripts/setup-toolchain.ps1` (needs UAC, Visual Studio closed).
-- Interactive controls: hold the right mouse button to look, W A S D move,
-  E / Q up and down, Shift 4x, mouse wheel changes speed, F1 hides the
-  panel, Esc closes. Never start the interactive mode yourself: it does
+- Interactive controls: hold the right mouse button to look, W A S D move, F switches between walking and flying. On foot Shift runs, Space jumps, C kneels;
+  flying E / Q go up and down, Shift 4x, mouse wheel changes speed. F1 hides the
+  panel, F2 starts a flight again, Esc closes. Never start the interactive mode yourself: it does
   not end by itself.
 
 ## Two halves
@@ -393,6 +396,7 @@ A scene implements `Scene` (`src/base/scene.h`):
   frame slot (per-frame GPU data must exist once per slot).
 - `ui()`: its own ImGui widgets inside the base's panel; `set()`: the same
   settings by name.
+- `answers_rays()`, `answers(slot)` and `SceneFrame::rays`: questions of the program about the scene, at most 512 rays a frame, answered when the frame is done.
 - Time its passes with `gpu_timer_begin/end(frame.timers, ...)`.
 - `start_pose()`: where the camera starts (asked after `create`).
 - `destroy(gpu)`.
@@ -549,6 +553,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
 | `src/base/camera_path.*` | The scripted camera (`--path`) |
+| `src/base/walker.*`, `world_rays.*`, `world_ray.h` | Somebody on foot, pure arithmetic; what it asks the card about the scene. `tools/check_walk.cpp`, `felt_scene.*`: the same on the processor |
 | `src/base/frustum.*` | Skipping objects out of view |
 | `src/base/dlss_rr.*`, `ngx.*`, `guides.*` | DLSS Ray Reconstruction (optional, `VKPLAY_DLSS_RR`); what it shares with DLSS; the pictures that guide it |
 | `src/base/upscaler.*`, `dlss.*` | The interface of all upscalers; NVIDIA DLSS (optional, `VKPLAY_DLSS`; notes: `docs/superpowers/research/dlss-notes.md`) |
@@ -617,9 +622,7 @@ From the step-0 review:
 
 From step 1:
 
-- No test covers the glue from real mouse and key presses to the fly
-  camera (`read_fly_input` in `app.cpp`), F1, or the wheel. The controller
-  behind it is unit-tested.
+- Real keys and a real mouse are tested on Linux only, on a virtual screen (`keys_selftest`, not part of runs with `-E selftest`); F1 and the wheel not at all.
 - `texture_create` does not ask whether the format can be blitted with
   filtering (true for 8-bit sRGB on desktop GPUs; not for compressed formats).
 - Nothing checks that per-frame uniform data exists once per frame slot
