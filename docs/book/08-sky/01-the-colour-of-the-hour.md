@@ -115,6 +115,9 @@ second quietly took over all the work. The mistake that is tested now says *twic
 
 **An address compared with nothing.** One comparison of a pointer with `nullptr` in a shader, and the program asked every graphics card for 64-bit integers. Validation said so on the first run, on the processor, before a card had seen it.
 
+**A clock that thought everything over again.** The hour was the speed times all the seconds that had passed. That is right until somebody changes the speed. After five minutes at noon, 60 times as fast meant 17:00 at once, and back at speed 0 it was noon again, while the clouds leapt by kilometres.
+What has a rate that can change must be added up from frame to frame.
+
 ## Further reading
 
 - Sébastien Hillaire, [A Scalable and Production Ready Sky and Atmosphere Rendering Technique](https://sebh.github.io/publications/egsr2020.pdf), 2020, with [code](https://github.com/sebh/UnrealEngineSkyAtmosphere) (MIT): the tables, and light that is scattered many times.

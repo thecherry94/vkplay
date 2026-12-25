@@ -345,7 +345,8 @@ private:
     SkyColours night_colours_ = {};
     DaySky day_;                  // made when there first is a time of day
     DayMoment moment_;            // of this frame
-    double day_clock_ = 0.0;      // seconds since time_of_day_ was set
+    double day_hours_ = 0.0;      // how far the day has come since time_of_day_ was set
+    double wind_seconds_ = 0.0;   // for how long the wind has carried the clouds
     uint64_t since_start_ = 0;    // frames with a time of day
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline depth_ = VK_NULL_HANDLE, opaque_ = VK_NULL_HANDLE, masked_ = VK_NULL_HANDLE;
@@ -663,14 +664,13 @@ std::optional<NightSky> ModelScene::wanted_night() const
 DaySettings ModelScene::day_settings() const
 {
     DaySettings day = day_place_;
-    day.hours = static_cast<float>(std::fmod(time_of_day_ + static_cast<double>(day_speed_) * day_clock_ / 3600.0, 24.0));
+    day.hours = static_cast<float>(std::fmod(time_of_day_ + day_hours_, 24.0));
     day.night = night_sky_;
     day.night.clouds = 0;           // the night has its own only without a time of day
     day.clouds = clouds_;
     // It never rains out of a blue sky.
     day.clouds.amount = std::max(night_sky_.clouds, rains() ? 0.8f + 0.2f * rain_amount_ : 0.0f);
-    // In a time lapse clouds race, too, though not as fast as the sun: they would only flicker.
-    day.wind_seconds = day_clock_ * static_cast<double>(std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f));
+    day.wind_seconds = wind_seconds_;
     day.moon = moon_;
     day.to_moon = direction_at(sun_azimuth_, sun_elevation_);
     return day;
@@ -1342,8 +1342,11 @@ void ModelScene::add_rain(const SceneFrame& output, const ViewRays& drawn, const
 // The sky of this moment. Passes that read it come later in the same frame.
 void ModelScene::light_the_day(const SceneFrame& frame)
 {
-    if (hold_ >= 0.0f) day_clock_ = hold_;
-    else if (since_start_++ > 0) day_clock_ += static_cast<double>(frame.dt);
+    // Added up from frame to frame: another speed counts from now on, not for the time that has passed. In a time lapse
+    // clouds race, too, though not as fast as the sun: they would only flicker.
+    const double speed = day_speed_, wind = std::clamp(day_speed_ / 10.0f, 1.0f, 60.0f);
+    if (hold_ >= 0.0f) day_hours_ = speed * hold_ / 3600.0, wind_seconds_ = wind * hold_;
+    else if (since_start_++ > 0) day_hours_ += speed * frame.dt / 3600.0, wind_seconds_ += wind * frame.dt;
     const DaySettings settings = day_settings();
     moment_ = day_moment(day_.air_tables, settings, day_.night_colours);
     if (day_sky_clouds(*gpu_, day_, frame.slot, settings, moment_.to_light)) {
@@ -1854,9 +1857,9 @@ void ModelScene::ui()
 
 void ModelScene::day_ui()
 {
-    if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) time_of_day_ = on ? 12.0f : -1.0f, day_clock_ = 0.0;
+    if (bool on = in_day(); ImGui::Checkbox("time of day", &on)) time_of_day_ = on ? 12.0f : -1.0f, day_hours_ = 0.0;
     if (!in_day()) return;
-    if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) time_of_day_ = hours, day_clock_ = 0.0;
+    if (float hours = day_settings().hours; ImGui::SliderFloat("hours", &hours, 0.0f, 23.99f, "%.2f", ImGuiSliderFlags_AlwaysClamp)) time_of_day_ = hours, day_hours_ = 0.0;
     ImGui::SliderFloat("times faster than real", &day_speed_, 0.0f, 3600.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SliderFloat("latitude", &day_place_.latitude, -80.0f, 80.0f, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SliderFloat("day of the year", &day_place_.day, 1.0f, 365.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
@@ -1983,7 +1986,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "stars") night_sky_.stars = value;
     else if (name == "land") night_sky_.land = value != 0.0f;
     else if (name == "moon") moon_ = value;
-    else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_clock_ = 0.0;
+    else if (name == "time_of_day") time_of_day_ = value >= 0.0f ? std::fmod(value, 24.0f) : -1.0f, day_hours_ = 0.0;
     else if (name == "day_speed") day_speed_ = std::isfinite(value) ? value : 0.0f;
     else if (name == "latitude") day_place_.latitude = value;
     else if (name == "day_of_year") day_place_.day = value;
