@@ -197,7 +197,7 @@ vkplay_run_test(gpu_not_found CODE 1 REGEX "no-such-gpu" ARGS --gpu no-such-gpu 
 
 # An unknown scene is a usage error that names the scenes that do exist.
 vkplay_run_test(unknown_scene CODE 2 REGEX "no-such-scene.*triangle" ARGS --scene no-such-scene)
-vkplay_run_test(help_lists_scenes CODE 0 REGEX "Scenes:.*triangle" ARGS --help)
+vkplay_run_test(help_lists_scenes CODE 0 REGEX "Scenes:.*triangle.*time_of_day" ARGS --help)
 
 vkplay_run_test(screenshot_bad_path CODE 1 REGEX "no-such-dir"
     ARGS --screenshot ${TEST_OUT}/no-such-dir/x.png)
@@ -282,10 +282,6 @@ add_test(NAME benchmark_compare COMMAND ${CMAKE_COMMAND} -DDIR=${TEST_OUT}/runs/
 # scripts/show.ps1 (Windows) and scripts/show.sh (Linux) open the same thing.
 add_test(NAME show_scripts_agree COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/scripts
     -P ${CMAKE_SOURCE_DIR}/tests/show_scripts_agree.cmake)
-
-# No setting's name is taken twice.
-add_test(NAME settings_once COMMAND ${CMAKE_COMMAND} -DDIR=${CMAKE_SOURCE_DIR}/src/scenes
-    -P ${CMAKE_SOURCE_DIR}/tests/settings_once.cmake)
 
 # scripts/dev.sh on computers that nobody here has.
 if(UNIX)

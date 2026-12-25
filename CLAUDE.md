@@ -164,7 +164,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   tracer (`samples`, `bounces`, `seed`); `--environment <file.hdr>` lights
   it with a photograph. Mistakes 20-26 belong to it. About 24 ms per
   sample for Sponza at 1080p on the RTX 2000 Ada.
-- `--set name=value` changes a scene setting (repeatable): for `model`
+- `--set name=value` changes a scene setting (repeatable). `--help` lists all of them with limits and what they are at first; a new one is a line in the table of
+  `src/scenes/model/model_settings.cpp`, and a slider (`model_panel.cpp`) takes its limits from there. For `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
   sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
   `pathtrace.slang`, which tests must catch).
@@ -225,7 +226,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
-  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
+  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409, 544). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
   shape (`kCuts`). Weak, but not seen in films (best-parts plan, 5): edges stepped like texels, land and clouds do not shift with the camera.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the
@@ -233,7 +234,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Fire and sparks** (book, "Fire and sparks"): `--set particles=1`, set from the start: flames, sparks and signs with a loose contact from `particles.txt` beside the model (`particles.*`, `flames.slang`, `sparks.slang`), drawn after the
   upscaler. Flames are also lamps that no ray can hit (`kLightUnseen`). `flames`, `sparks` 0/1; `glow` holds the flicker. 0.09 ms in the whole court, at most 0.2 ms at 2 to 4 m from the vat. Mistakes 420-427, 430-434, 550-552. Tests: `fire_*`, `particles_on_cpu`.
   Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`). `tonemapper=3` ("warm" in the panel) does not; it is off until Philipp has walked around with both.
-- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
+- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.
@@ -278,7 +279,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539.
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much. Mistakes 540, 541, 543.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
-- `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people and settings that change on the way included; 18 short runs, two minutes. Before the
+- `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
   change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
@@ -300,6 +301,10 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   `scripts/dev.sh people` (1.5 GB, also makes the lane's person) writes `assets/downloaded/people` and `town_person`; without them only our own cats (`assets/models/cat`, by `make_cat`) are there. After a change to `people.txt`:
   `check_people <scene> seconds=500` (sliding soles, jumps, walls, each other), then `dev.sh people` again, since `town_person` holds a copy. The engine finds joints by name (`foot_...`, `hand_left`, `arm_...`); materials ending in
   ` clothes` or ` fur` take the tint, ` clothes wet` is for `drenched`. Mistakes 480-484. Tests: `people*`, `trails_gpu_cats_*`, `cat_is_what_is_written`.
+- **Faces** (book, "Faces that live"): whoever walks was recorded with a still face and borrows that of `idle_neutral_05`, each at another moment (`Loan` in `people.h`); which recordings blink is found out when the cast is loaded. `--set glances=1` (off): within 4 m and in front of somebody
+  the eyes come to the camera for 1 to 1.8 s, the head 0.2 s later (`glances.*`). That follows from the clock and the way of the camera, and rests while the clock stands. Joints are found by the library's names (`Head`, `LEye`, `LEyeBlinkTop`). `check_people <scene> only_faces=1` counts lids that meet and walks
+  around everybody. Mistakes 620-625. Tests: `glances`, `people_faces_*`, `people_gpu_glance*`. Films of people at 1.5 m: `python3 tools/films/faces.py film <name> [A B C D] [-- setting=value]` (Linux, outside the container; `blind` mixes them up). `tools/people/cycles_face.py` puts the same heads into Blender:
+  what would a better eye or skin bring? Ask that before building it.
 - `--set moving_shadows=1` (`renderer=2`, off): shadows of things that leave their place (over 0.5 m) are kept apart from the light that is
   remembered for long (`moving_shadows.*`), so they are 3 to 4 frames late instead of 10 to 11, with every upscaler. +0.37 ms on the RTX 3080. `moving_frames` (8),
   `moving_passes` (3), `moving_softness`; view 18 shows what is left of the light. It stays off: Philipp could not tell the two films apart. Mistakes 220-225. Tests: `moving_shadows_*`, `trails_gpu_shadow_*`.
@@ -555,9 +560,12 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/path_scene.h` | `PathScene` and `PathLight`: what every pass that sends rays is told |
 | `src/base/realtime_paths.*`, `material_split.slang` | Real-time paths: the noisy images (documented in the header, Ray Reconstruction reads them too), limits, putting the picture together |
 | `src/base/denoiser.*` | Our denoiser; tested on a calculated world in `tests/denoiser` |
-| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes |
+| `src/base/text_lines.*` | The small text files beside a model, line by line: words and numbers within limits |
+| `src/base/layouts.*` | Descriptor sets and pipeline layouts in one line, the entries of push descriptors, the scene for rays among them |
+| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes (`memory_barrier` between any stages: `vk_util.h`) |
 | `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
@@ -578,6 +586,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/animation.*`, `moving.*` | Keyframes; moving things in the acceleration structure and the buffers. Moving instances come last, bent ones at the very end |
 | `src/base/people.*`, `people_join.cpp` | Who walks through a scene: a text file, recorded movements, footprints; their bodies become part of the model |
 | `src/base/skin.*`, `skinning.*`, `skin.slang` | Skins: data, arithmetic and checks; the pass that bends the vertices in place. `accel_bend` refits their structures |
+| `src/base/glances.*` | Faces that look at whoever comes close |
 | `src/base/unwatched.*` | Who need not be bent in this frame, because nobody could notice |
 | `src/base/moving_shadows.*` | Shadows of moving things apart from the rest: their share of the light, calm by its own short memory, laid over the finished picture |
 | `src/base/panes.*`, `glass.slang`, `pane_sheets.slang` | Thin glass: where panes are on the screen and in the world, what they mirror and let through |
@@ -601,6 +610,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/scenes.*` | The list of scenes by name; the first is the default |
 | `src/scenes/shapes/` | Step 1: textured cube and sphere on a checkered ground; `check_shapes.cpp`, `check_ui.cpp` |
 | `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
+| `src/scenes/model/raster.*`, `lighting.*`, `model_frame.h` | Drawing the G-buffer triangle by triangle (`gbuffer_rays.*`: by rays); lighting it without paths; the data of a frame that both read |
+| `src/scenes/model/model_settings.*`, `model_panel.*` | Everything one can choose, a table with a line for each name; the sliders. `settings_recorded.txt`: what each name makes of odd values |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |
@@ -668,7 +679,7 @@ From step 2:
   anything: interiors are too bright until step 4.
 - Objects hidden behind others are still drawn in small scenes (large ones use view rays instead of occlusion culling).
 
-From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody; whoever walks has a still face (whoever stands blinks and glances: the recordings do that); 14 bodies for 21 people.
+From the people (step 6): somebody out of the picture and over 20 m away stands still in a shop window's mirror image; nobody reacts to anybody but the camera; hair is painted on most heads and shines in the sun like a bald one; the stick of an umbrella goes through a head that turns to it; 14 bodies for 21 people.
 
 From motion and TAA (step 5):
 

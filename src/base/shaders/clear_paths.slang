@@ -14,6 +14,7 @@ import glass;
 import guides_core;
 import material_split;
 import mirrors;
+import path_features;
 import path_surface;
 import pathtrace;
 import pbr;
@@ -31,7 +32,6 @@ import ways;
 // The pool fills much of a picture, and behind its surface lies its ground: one ray, no further faces. Whoever has
 // that alone to do is a tenth of a millisecond faster (RTX 3080), so the pool's pixels have a program of
 // their own, made of this same source, and bottles and streams another. On the processor one does both.
-static const uint kPoolAlone = 262144;          // pathtracer.h
 bool pool_alone(Frame f)
 {
     __target_switch

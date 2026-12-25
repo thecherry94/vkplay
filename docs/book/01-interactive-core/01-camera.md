@@ -108,6 +108,22 @@ the code passed on the first build. The real test of the conventions was the
 first [lit mesh](08-simple-lighting.md): a sign error here shows as a
 mirrored or inside-out picture. There was none.
 
+## Try it yourself
+
+**1. From straight above.** The cube stands in the middle of the ground. The red sphere is at (0.6, 0.5, −1). Write down a pose
+six metres above the ground that looks straight down on the cube. In which corner of the picture will the sphere be? Then run it with your numbers in place of these:
+
+    vkplay --scene shapes --size 640x360 --camera 0,1.5,4,0,-12 --screenshot x.png
+
+**2. Look at it.** You stand at (4, 0.5, 3), your eyes as high as the middle of the sphere. Which yaw puts the sphere into the middle of the picture? Work it out and try it.
+
+### Answers
+
+**1.** `--camera 0,6,0,0,-90`, and the sphere is at the upper right. With a yaw of 0 the camera looks along −Z, and when it tips forward, what was ahead of it comes to the top.
+
+**2.** From there to the sphere it is −3.4 along x and −4 along z. The viewing direction is (−sin ψ, 0, −cos ψ), so tan ψ = 3.4 / 4 and ψ = 40.4°: `--camera 4,0.5,3,40.4,0`. It is
+positive because one turns left.
+
 ## Further reading
 
 - glTF 2.0 specification, "Coordinate System and Units"

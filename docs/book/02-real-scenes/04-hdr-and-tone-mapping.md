@@ -105,6 +105,25 @@ it subtracts, a visibly darker grey (105 instead of 118 out of 255). That
 is by design, and reading the specification settled it before the test
 was written around the wrong belief.
 
+## Try it yourself
+
+**1. One stop more.** With `tonemapper=2` there is no curve, only a limit. A pixel of the ground, (480, 480), is stored as (148, 157, 176). Which numbers will it have with `exposure=1`? Then run it:
+
+    vkplay --scene model --camera 0,1.5,7,0,0 --size 960x540 --set tonemapper=2 --set exposure=1 --screenshot x.png
+
+**2. The lanterns.** Paper lanterns shine with an orange like (3, 0.9, 0.15). Which colour will they get if everything above 1 is simply cut off? Look at them with `tonemapper=2`, and then with 0:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 --set exposure=1.5 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1280x720 --frames 30 --set renderer=2 --set tonemapper=2 --screenshot x.png
+
+### Answers
+
+**1.** (202, 215, 239). Twice the light, not twice the number: decode, double, encode. Most of the sky has reached the limit and is white.
+
+**2.** Yellow. Red is cut off at 1 and green stays at 0.9. *Neutral* scales all three down together and adds white: salmon. No curve can show such a light as it is, since a screen
+has no orange brighter than its red allows.
+
 ## Further reading
 
 - Kenichiro Yasutomi, Kentaro Suzuki, Hajime Uchimura, "Driving Toward Reality:

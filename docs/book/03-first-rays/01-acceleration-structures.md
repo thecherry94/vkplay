@@ -211,6 +211,20 @@ new files during those runs, so it is probably compiling its own building
 programs at first use. That is a guess. On the NVIDIA GPU a build took 11
 to 38 ms.
 
+## Try it yourself
+
+**1. Sixteen times the triangles.** `copies=16` puts the lane there sixteen times, with 5 million triangles instead of 318 000. How much longer will the rays take? (The pass `paths` belongs to part 5. It sends several rays from
+each pixel, and hardly does anything else.) Guess, then run it with 1 and with 16:
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 1920x1080 --frames 200 --set renderer=2 \
+        --set upscaler=3 --set quality=3 --set copies=1 --benchmark x.json
+
+### Answers
+
+**1.** On an RTX 3080 1.51 ms instead of 1.28, 18 % more. A tree over sixteen times as many things is only four steps deeper, if each step halves them.
+
 ## Further reading
 
 - Vulkan specification, chapters "Acceleration Structures" and "Ray Traversal"

@@ -186,6 +186,42 @@ ever wrong, and validation has never said a word. Now both have their barrier.
 No test of ours can tell the difference, and none ever could: here only
 reading helps.
 
+## Try it yourself
+
+**1. Two copies.** This copies 64 bytes into a buffer, and at once 64 bytes into the same buffer again. What does the log
+complain about? And which four things would a barrier between the two copies have to name?
+
+    vkplay --validate --inject-error sync --list-gpus
+
+**2. A barrier that waits for nobody.** In `display_image_end_frame`, listed above, write `VK_PIPELINE_STAGE_2_NONE, 0` in place of
+the colour output and what it wrote. The change of layout stays. Will the triangle be damaged? Will validation notice? Decide first,
+then build and run both:
+
+    vkplay --scene triangle --screenshot x.png
+    vkplay --scene triangle --screenshot x.png --validate
+
+(`git checkout src/base/display_image.cpp` takes it back.)
+
+**3. Sixty-eight waits or one.** The [path tracer](../04-path-tracing/02-following-light.md) of part 4 sends a picture of this size off in
+68 pieces that need nothing of each other. With `fast_bands=0` a barrier stands behind each piece, with `fast_bands=1` only behind the last. What
+will that do to the time? Look at the line `paths` in the table that is printed, and then run it again with `fast_bands=1`:
+
+    vkplay --model assets/models/test_scene.gltf --size 1920x1080 --frames 60 \
+        --set renderer=1 --set fast=1 --set bounces=16 --set fast_bands=0 --benchmark x.json
+
+Ask the same of a room, in which paths go from wall to wall and are much longer: `--model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0`.
+
+### Answers
+
+**1.** `WRITE_AFTER_WRITE`: both write the same bytes, and nothing says which comes last. The barrier has to name the stage `COPY` with the access
+`TRANSFER_WRITE` as its source, and the same two as its destination.
+
+**2.** The picture is the same file as before. With `--validate` the frame is refused before the GPU gets it, and the exit code is 1. The message is
+worth a second look: it does not speak of the copy, but of the change of layout, which is a write of its own and collides with the triangle's.
+
+**3.** On an RTX 3080 1.6 to 1.8 ms with 68 waits and 0.5 to 0.6 with one. In the room it is 7.5 and 3.1. A wait does not cost anything by itself. It costs what
+the GPU could have done meanwhile: at the end of each piece a few last paths are still on their way, and everybody else stands idle.
+
 ## Further reading
 
 - Vulkan specification, "Synchronization and Cache Control":

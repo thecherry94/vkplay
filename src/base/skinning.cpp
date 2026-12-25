@@ -1,8 +1,10 @@
 #include "base/skinning.h"
 
 #include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/unwatched.h"
+#include "base/vk_util.h"
 
 #include <algorithm>
 
@@ -10,19 +12,6 @@ namespace {
 
 constexpr VkDeviceSize kWayBytes = 3 * sizeof(float);
 constexpr uint32_t kBreakOneList = 166;    // a mistake: the next frame's joints overwrite those of the last
-
-void barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from, VkAccessFlags2 written, VkPipelineStageFlags2 to, VkAccessFlags2 access)
-{
-    const VkMemoryBarrier2 memory = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = from,
-        .srcAccessMask = written,
-        .dstStageMask = to,
-        .dstAccessMask = access,
-    };
-    const VkDependencyInfo info = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
-    vkCmdPipelineBarrier2(cmd, &info);
-}
 
 uint32_t rest_vertices(const Model& model) { return static_cast<uint32_t>(model.rest.size / (kRestWords * sizeof(uint32_t))); }
 
@@ -44,17 +33,8 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     for (GpuBuffer& joints : out.joints) {
         if (!buffer_create(gpu, 2 * scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SkinPush)};
-    const VkPipelineLayoutCreateInfo layout = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("skins: cannot create the pipeline layout");
-        return false;
-    }
-    return compute_pipeline_create(gpu, "skin.spv", "cs_skin", out.layout, out.pipeline);
+    return pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(SkinPush), out.layout) &&
+           compute_pipeline_create(gpu, "skin.spv", "cs_skin", out.layout, out.pipeline);
 }
 
 void skinning_destroy(Gpu& gpu, Skinning& skinning)
@@ -87,13 +67,13 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
     constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kVertex = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
                                     kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    barrier(cmd, kCompute | kVertex | kBuild | VK_PIPELINE_STAGE_2_COPY_BIT, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+    memory_barrier(cmd, kCompute | kVertex | kBuild | VK_PIPELINE_STAGE_2_COPY_BIT, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, skinning.pipeline);
     SkinPush push = {
-        .rest = buffer_address(gpu, model.rest),
-        .joints = buffer_address(gpu, joints),
-        .vertices = buffer_address(gpu, model.vertices),
-        .ways = buffer_address(gpu, skinning.ways),
+        .rest = model.rest.address,
+        .joints = joints.address,
+        .vertices = model.vertices.address,
+        .ways = skinning.ways.address,
         .fresh = fresh || !skinning.written ? 1u : 0u,
         .mistake = mistake,
     };
@@ -102,7 +82,7 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
         vkCmdPushConstants(cmd, skinning.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
         vkCmdDispatch(cmd, (job.count + kSkinGroup - 1) / kSkinGroup, 1, 1);
     }
-    barrier(cmd, kCompute, kWrite, kCompute | kVertex | kBuild, kRead | VK_ACCESS_2_SHADER_READ_BIT);
+    memory_barrier(cmd, kCompute, kWrite, kCompute | kVertex | kBuild, kRead | VK_ACCESS_2_SHADER_READ_BIT);
     skinning.resting = !changed;
     skinning.bent = scene.bent;
     skinning.written = true;
@@ -110,14 +90,14 @@ bool skinning_record(Gpu& gpu, Skinning& skinning, VkCommandBuffer cmd, uint32_t
 }
 // book-end: record
 
-VkDeviceAddress skinning_ways(Gpu& gpu, const Skinning& skinning, uint32_t number, uint32_t turns)
+VkDeviceAddress skinning_ways(const Skinning& skinning, uint32_t number, uint32_t turns)
 {
     if (number >= skinning.starts.size() || skinning.starts[number] == kNoWay) return 0;
     const uint32_t turn = skinning.starts[number] >> kTurnShift, first = skinning.starts[number] & ((1u << kTurnShift) - 1);
-    return turn == 0 || (turn & turns) != 0 ? buffer_address(gpu, skinning.ways) + first * kWayBytes : 0;
+    return turn == 0 || (turn & turns) != 0 ? skinning.ways.address + first * kWayBytes : 0;
 }
 
-VkDeviceAddress skinning_ways_of_wind(Gpu& gpu, const Skinning& skinning, const Model& model)
+VkDeviceAddress skinning_ways_of_wind(const Skinning& skinning, const Model& model)
 {
-    return skinning.ways.buffer ? buffer_address(gpu, skinning.ways) + rest_vertices(model) * kWayBytes : 0;
+    return skinning.ways.buffer ? skinning.ways.address + rest_vertices(model) * kWayBytes : 0;
 }

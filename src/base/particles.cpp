@@ -2,15 +2,15 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/panes.h"
 #include "base/pipeline.h"
-#include "base/platform.h"
+#include "base/text_lines.h"
 #include "base/vk_util.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -30,16 +30,6 @@ constexpr uint32_t kFlameLampPieces = 12;       // around each fire, two triangl
 // What that band must send out to give as much light as the flames, for each metre that the fire is wide (test_particles adds them up).
 constexpr double kRingLight = 15.3, kHeapLight = 4.3;
 
-std::string_view next_word(std::string_view& rest)
-{
-    rest.remove_prefix(std::min(rest.find_first_not_of(" \t\r,"), rest.size()));
-    const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-    rest.remove_prefix(word.size());
-    return word;
-}
-
-bool within(float x, float least, float most) { return x >= least && x <= most; }
-
 bool parse_line(std::string_view rest, ParticleLines& out)
 {
     const std::string_view kind = next_word(rest);
@@ -54,13 +44,7 @@ bool parse_line(std::string_view rest, ParticleLines& out)
     }
     float v[7] = {};
     size_t count = 0;
-    for (std::string_view word = next_word(rest); !word.empty(); word = next_word(rest)) {
-        const char* end = word.data() + word.size();
-        if (count == std::size(v)) return false;
-        const auto [ptr, ec] = std::from_chars(word.data(), end, v[count]);
-        if (ec != std::errc() || ptr != end || !(std::abs(v[count]) <= 1e4f)) return false;
-        ++count;
-    }
+    if (!next_numbers(rest, 1e4f, v, count)) return false;
     const glm::vec3 at = {v[0], v[1], v[2]};
     if (kind == "flames" && count == 7 && out.flames.size() < kMostFires && within(v[3], 0, 10) && within(v[4], 0.01f, 5) && within(v[5], 0.02f, 10) && within(v[6], -2, 2)) {
         out.flames.push_back({at, v[3], v[4], v[5], v[6]});
@@ -108,30 +92,25 @@ uint32_t slots_of(const SparkLine& s)
 bool parse_particles(std::string_view text, ParticleLines& out, uint32_t& line)
 {
     ParticleLines lines;
-    for (line = 1; !text.empty(); ++line) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        if (!parse_line(rest.substr(0, rest.find('#')), lines)) return false;
-    }
-    uint32_t sparks = 0;
-    for (const SparkLine& s : lines.sparks) sparks += slots_of(s);
-    if (sparks > kMostSparks) return false;
-    line = 0;
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
+        if (!parse_line(rest, lines)) return false;
+        uint32_t sparks = 0;
+        for (const SparkLine& s : lines.sparks) sparks += slots_of(s);
+        return sparks <= kMostSparks;
+    });
+    if (!ok) return false;
     out = std::move(lines);
     return true;
 }
 
 ParticleLines particles_of_model(const std::filesystem::path& model)
 {
-    const std::filesystem::path file = model.parent_path() / "particles.txt";
-    std::error_code error;
-    std::vector<uint8_t> bytes;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return {};
+    std::string text;
+    if (!text_beside(model, "particles.txt", text)) return {};
     ParticleLines lines;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_particles({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, lines, line)) {
-        log_warn("no fire and no sparks: line {} of '{}' is none that base/particles.h knows, or there are too many", line, path_text(file));
+    if (!parse_particles(text, lines, line)) {
+        log_warn("no fire and no sparks: line {} of particles.txt beside the model is none that base/particles.h knows, or there are too many", line);
         return {};
     }
     log_info("{} fires and {} sources of sparks, switched on with --set particles=1", lines.flames.size(), lines.sparks.size());
@@ -356,20 +335,11 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
     out.lines = std::move(lines);
     if (out.lines.empty()) return true;         // a wind alone needs no shaders
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = 0; i < kGBufferHdrBinding; ++i) bindings.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, kStages, nullptr});
-    bindings.push_back({kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, kStages, nullptr});
-    bindings.push_back({kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, kStages, nullptr});
-    bindings.push_back({kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, kStages, nullptr});
-    const VkDescriptorSetLayoutCreateInfo set = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(bindings.size()),
-        .pBindings = bindings.data(),
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set, nullptr, &out.set_layout) != VK_SUCCESS || !pass_layout_create(gpu, textures, out.set_layout, 0, out.layout)) {
-        log_error("cannot create the layouts for fire and sparks");
-        return false;
-    }
+    for (uint32_t i = 0; i < kGBufferHdrBinding; ++i) bindings.push_back(set_binding(i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kStages));
+    bindings.push_back(set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, kStages));
+    bindings.push_back(set_binding(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kStages));
+    bindings.push_back(set_binding(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kStages));
+    if (!push_set_layout_create(gpu, bindings, out.set_layout) || !pass_layout_create(gpu, textures, out.set_layout, 0, out.layout)) return false;
     for (GpuBuffer& frame : out.frames) {
         if (!buffer_create(gpu, sizeof(ParticlesFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
@@ -415,14 +385,12 @@ void push(VkCommandBuffer cmd, VkPipelineBindPoint point, const Particles& p, ui
                                             {.imageView = gbuffer.geometric_normal.view, .imageLayout = readable},
                                             {.imageView = gbuffer.rough_occlusion.view, .imageLayout = readable}};
     const VkDescriptorBufferInfo frame = {.buffer = p.frames[slot].buffer, .range = sizeof(ParticlesFrame)};
-    const VkWriteDescriptorSetAccelerationStructureKHR structure = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, .accelerationStructureCount = 1, .pAccelerationStructures = &tlas};
-    std::vector<VkWriteDescriptorSet> writes;
+    const WorldEntry world(kWorld, tlas);
+    std::vector<VkWriteDescriptorSet> writes = {world.entry};
     const auto add = [&](uint32_t binding, VkDescriptorType type) -> VkWriteDescriptorSet& {
         return writes.emplace_back(VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = type});
     };
     add(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &frame;
-    add(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext = &structure;
     if (mirrored) {
         for (uint32_t i = 0; i < std::size(images); ++i) add(i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = &images[i];
         add(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = mirrored;
@@ -443,7 +411,7 @@ void particles_trace(Gpu& gpu, Particles& p, VkCommandBuffer cmd, uint32_t slot,
     data.indices = scene.indices;
     data.instances = scene.instances;
     data.materials = scene.materials;
-    data.sparks = buffer_address(gpu, p.states);
+    data.sparks = p.states.address;
     p.count = data.options.w;
     p.rectangles = data.more.y;
     p.copies = data.more.z;

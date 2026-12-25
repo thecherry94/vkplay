@@ -309,6 +309,38 @@ surface come out at exactly 1. The largest value is now 1.001.
 A test that compares code with its own source formula cannot find this.
 The one that asked a question about physics did.
 
+## Try it yourself
+
+**1. Half the roughness.** The table with the numbers is for roughness 0.4. Work out its first row, the mirror direction, for roughness 0.2.
+How much brighter does the middle of the highlight get? And where does all that light come from?
+
+**2. White things in white light.** Four white boxes, two of plastic and two of metal, two of them open at the top, stand in light that is equally strong
+from everywhere. What will the picture look like? (It is made by the [path tracer](../04-path-tracing/02-following-light.md) of part 4, because that
+collects light from all directions.)
+
+    vkplay --model assets/models/reference/furnace.gltf \
+        --environment assets/models/reference/white.hdr --size 640x360 --set renderer=1 --set samples=200 \
+        --set sun_strength=0 --set exposure=-1 --set tonemapper=2 --screenshot x.png
+
+**3. The formula of the specification.** Now make the mistake that is told above. In `brdf_diffuse`, in `src/base/shaders/pbr.slang`, let the last line be
+
+    return s.base_color * ((1 - s.metallic) * (1 - f_schlick(float3(kDielectricF0), dot(v, normalize(v + l))).x) / kPi);
+
+Build, and make the same picture. Which boxes can be seen now, where are they brightest, and why there?
+(`git checkout src/base/shaders/pbr.slang` takes it back.)
+
+### Answers
+
+**1.** D is 199 instead of 12.4 and DFV 4.18 instead of 0.258, 16 times as much: the peak goes with one over the *fourth* power of the roughness. No light has been
+added. The highlight is also a quarter as wide in each direction: D falls to half at 1.5° off the normal instead of 6.0°.
+
+**2.** An even grey, and hardly anything in it. Whatever returns exactly what it receives cannot be told from its surroundings. What one can still make out is
+a little noise, and the inside of the open plastic box, up to a tenth too dark: there light goes from wall to wall, and the path tracer stops
+after eight surfaces. With `--set bounces=16` 2 % are missing.
+
+**3.** The two plastic ones, by their edges: sides that are seen at a flat angle are up to half as bright again as the light they stand in. There F has risen to
+a full mirror, and the scattered part does not give way to it. Metal has no scattered part, so the metal boxes stay hidden.
+
 ## Further reading
 
 - glTF 2.0 specification, appendix B

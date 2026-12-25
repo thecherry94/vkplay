@@ -13,6 +13,9 @@
 
 class PipelineBatch;
 
+// While the GPU draws one frame, the next one is recorded. What the GPU reads of a frame, such as its uniform data, must exist so many times.
+constexpr uint32_t kFramesInFlight = 2;
+
 struct Gpu {
     VkInstance instance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT messenger = VK_NULL_HANDLE;

@@ -147,6 +147,23 @@ are separate places that must agree with this matrix. What it would look like if
 they did not is told where they are set, in [The depth
 buffer](04-depth-buffer.md#what-went-wrong).
 
+## Try it yourself
+
+**1. The other corner.** The corner behind the one of the example is (0.5, 1, −0.5). Take it through the same four steps, and say before you calculate: will it be left or right of the
+first, above or below? Then look for it in the picture:
+
+    vkplay --scene shapes --size 960x540 --screenshot x.png
+
+**2. Half of all depths.** The depth is 0.1 m divided by the distance. Which distances get the values from 0.5 to 1, the upper half of them all? And why is that no waste?
+
+### Answers
+
+**1.** At the pixel (532, 224), 14 to the left of the first corner and 14 above it. It is 4.51 m ahead instead of 3.53. Whatever is farther away moves towards the horizon
+straight ahead, and that lies above the middle, since the camera looks down.
+
+**2.** Those from 10 to 20 cm. All the rest of the world shares the values from 0 to 0.5. But of all numbers that a float can hold between 0 and 1 not even one in a hundred lies in that upper half:
+every time a value halves there are just as many again. So the small depths of far things have the finest steps.
+
 ## Further reading
 
 - Nathan Reed, "Depth Precision Visualized":

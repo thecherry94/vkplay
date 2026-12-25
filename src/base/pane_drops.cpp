@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -164,7 +165,7 @@ bool pane_drops_create(Gpu& gpu, VkDescriptorSetLayout textures, std::vector<Rai
     std::vector<float> reached;
     for (const RainedPane& pane : panes) reached.insert(reached.end(), pane.reached.begin(), pane.reached.end());
     const VkDescriptorSetLayoutBinding bindings[] = {
-        {.binding = kFrame, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        set_binding(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER),
     };
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) || !pass_layout_create(gpu, textures, out.set_layout, sizeof(PaneDropsPush), out.layout) ||
         !buffer_create_with_data(gpu, kReadByAddress, reached.data(), reached.size() * sizeof(float), out.reached) ||
@@ -203,23 +204,17 @@ bool pane_drops_draw(Gpu& gpu, PaneDrops& drops, VkCommandBuffer cmd, uint32_t s
     const PaneTurns turns = pane_turns(drops.panes, moving, view_proj, output.camera, picture.extent);
     if (turns.count == 0) return true;      // most of the time: no pane close by
     if (!drops.kept.buffer && !buffer_create(gpu, VkDeviceSize{4} * picture.extent.width * picture.extent.height, kReadByAddress, false, drops.kept)) return false;
-    const VkDeviceAddress running = buffer_address(gpu, drops.running);
+    const VkDeviceAddress running = drops.running.address;
     PaneDropsFrame data = {.view = output,
-                           .rain = {.amount = rain.amount, .clock = rain.clock, .mistake = rain.mistake, .reached = buffer_address(gpu, drops.reached), .lanes = running, .tracks = running + PaneTracks::kLanes},
+                           .rain = {.amount = rain.amount, .clock = rain.clock, .mistake = rain.mistake, .reached = drops.reached.address, .lanes = running, .tracks = running + PaneTracks::kLanes},
                            .depths = {gbuffer.depth.extent.width, gbuffer.depth.extent.height},
-                           .kept = buffer_address(gpu, drops.kept)};
+                           .kept = drops.kept.address};
     std::copy_n(turns.panes, turns.count, data.panes);
     buffer_write(gpu, drops.frames[slot], &data, sizeof(data));
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "pane drops");
     const VkDescriptorBufferInfo buffer = {.buffer = drops.frames[slot].buffer, .range = VK_WHOLE_SIZE};
-    const VkWriteDescriptorSet frame = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstBinding = kFrame,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-        .pBufferInfo = &buffer,
-    };
+    const VkWriteDescriptorSet frame = uniform_entry(kFrame, buffer);
     gbuffer_push(cmd, drops.layout, 1, gbuffer, picture, {&frame, 1});
     compute_barrier(cmd);                   // the picture, and the tracks of the last frame
     const auto tell = [&](uint32_t pane) {

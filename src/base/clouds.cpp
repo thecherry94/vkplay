@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -61,18 +62,15 @@ void bind(VkCommandBuffer cmd, const Clouds& c, const GpuImage* made)
 {
     const VkDescriptorImageInfo lumps = {.imageView = c.lumps.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, wisps = {.imageView = c.wisps.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
     const VkDescriptorImageInfo sampler = {.sampler = c.sampler}, written = {.imageView = made ? made->view : VK_NULL_HANDLE, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-    const auto write = [](uint32_t binding, VkDescriptorType type, const VkDescriptorImageInfo& info) {
-        return VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = type, .pImageInfo = &info};
-    };
-    const VkWriteDescriptorSet read[] = {write(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lumps), write(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, wisps), write(2, VK_DESCRIPTOR_TYPE_SAMPLER, sampler)};
-    const VkWriteDescriptorSet make = write(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, written);
+    const VkWriteDescriptorSet read[] = {image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lumps), image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, wisps), image_entry(2, VK_DESCRIPTOR_TYPE_SAMPLER, sampler)};
+    const VkWriteDescriptorSet make = image_entry(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, written);
     if (made) vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.layout, 0, 1, &make);
     else vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.layout, 0, static_cast<uint32_t>(std::size(read)), read);
 }
 
-CloudFrame frame_for(Gpu& gpu, const Clouds& c, uint32_t map, float eye, CloudWork work)
+CloudFrame frame_for(const Clouds& c, uint32_t map, float eye, CloudWork work)
 {
-    return {.field = c.turns.fields[map], .map = buffer_address(gpu, c.maps[map]), .to_light = glm::vec4(c.turns.lights[map], eye),
+    return {.field = c.turns.fields[map], .map = c.maps[map].address, .to_light = glm::vec4(c.turns.lights[map], eye),
             .size = {kCloudMap, work.first, work.count}};
 }
 
@@ -161,23 +159,9 @@ float cloud_blend(const CloudTurns& t, uint32_t mistake)
 
 bool clouds_create(Gpu& gpu, Clouds& out)
 {
-    const auto binding = [](uint32_t number, VkDescriptorType type) {
-        return VkDescriptorSetLayoutBinding{.binding = number, .descriptorType = type, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    };
-    const VkDescriptorSetLayoutBinding bindings[] = {binding(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), binding(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                                                     binding(2, VK_DESCRIPTOR_TYPE_SAMPLER), binding(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)};
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(std::size(bindings)),
-        .pBindings = bindings,
-    };
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(VkDeviceAddress)};
-    VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &out.set_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS ||
-        vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the layout of the clouds");
+    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
+    if (!push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) ||
+        !pipeline_layout_create(gpu, {&out.set_layout, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(VkDeviceAddress), out.layout)) {
         return false;
     }
     constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -232,9 +216,9 @@ bool clouds_begin(Gpu& gpu, Clouds& c, float eye)
 {
     constexpr uint32_t kBand = 32;              // pieces per submission: short pieces of work
     for (uint32_t first = 0; first < kPieces; first += kBand) {
-        const CloudFrame both[2] = {frame_for(gpu, c, c.turns.older, eye, {first, kBand}), frame_for(gpu, c, c.turns.newer, eye, {first, kBand})};
+        const CloudFrame both[2] = {frame_for(c, c.turns.older, eye, {first, kBand}), frame_for(c, c.turns.newer, eye, {first, kBand})};
         if (!buffer_write(gpu, c.frames[0], both, sizeof(both)) || !gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
-                for (uint32_t i = 0; i < 2; ++i) march(cmd, c, buffer_address(gpu, c.frames[0]) + i * sizeof(CloudFrame), kBand);
+                for (uint32_t i = 0; i < 2; ++i) march(cmd, c, c.frames[0].address + i * sizeof(CloudFrame), kBand);
                 compute_barrier(cmd);
             })) {
             return false;
@@ -246,10 +230,10 @@ bool clouds_begin(Gpu& gpu, Clouds& c, float eye)
 void clouds_draw(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTimers* timers, float eye)
 {
     if (c.work.count == 0) return;
-    const CloudFrame frame = frame_for(gpu, c, c.turns.making, eye, c.work);
+    const CloudFrame frame = frame_for(c, c.turns.making, eye, c.work);
     buffer_write(gpu, c.frames[slot], &frame, sizeof(frame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "clouds");
-    march(cmd, c, buffer_address(gpu, c.frames[slot]), c.work.count);
+    march(cmd, c, c.frames[slot].address, c.work.count);
     gpu_timer_end(timers, cmd, timer);
     c.work = {};                                // done, and not twice
 }
@@ -271,7 +255,7 @@ bool clouds_shade(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTi
     // In whole texels, so that a place has the same shade wherever the camera is.
     const glm::vec2 corner = (glm::floor(glm::vec2(centre.x, centre.z) / kShadeTexel) - 0.5f * static_cast<float>(kShadeSide)) * kShadeTexel;
     const CloudFrame frame = {.field = now,
-                              .map = buffer_address(gpu, c.shades[slot]),
+                              .map = c.shades[slot].address,
                               .to_light = glm::vec4(to_light, 0),
                               .size = {kShadeSide, kShadeSide, 0, 0},
                               .work = {mistake, 0, 0, 0},
@@ -280,11 +264,11 @@ bool clouds_shade(Gpu& gpu, Clouds& c, VkCommandBuffer cmd, uint32_t slot, GpuTi
     const uint32_t timer = gpu_timer_begin(timers, cmd, "cloud shadows");
     bind(cmd, c, nullptr);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.shade);
-    const VkDeviceAddress address = buffer_address(gpu, c.shade_frames[slot]);
+    const VkDeviceAddress address = c.shade_frames[slot].address;
     vkCmdPushConstants(cmd, c.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(address), &address);
     vkCmdDispatch(cmd, kShadeSide / 8, kShadeSide / 8, 1);
     compute_barrier(cmd);
     gpu_timer_end(timers, cmd, timer);
-    out = {.light = glm::vec4(light, 1), .place = {corner, 1 / kShadeTexel, static_cast<float>(kShadeSide)}, .map = buffer_address(gpu, c.shades[slot])};
+    out = {.light = glm::vec4(light, 1), .place = {corner, 1 / kShadeTexel, static_cast<float>(kShadeSide)}, .map = c.shades[slot].address};
     return true;
 }

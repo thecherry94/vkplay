@@ -223,10 +223,10 @@ bool environment_upload(Gpu& gpu, const EnvironmentData& data, Environment& out)
                                    bytes.data(), bytes.size(), out.buffer);
 }
 
-EnvironmentRef environment_ref(Gpu& gpu, const Environment& environment)
+EnvironmentRef environment_ref(const Environment& environment)
 {
     if (!environment.buffer.buffer) return {};   // size 0: the shader reads nothing and sees black
-    const VkDeviceAddress start = buffer_address(gpu, environment.buffer);
+    const VkDeviceAddress start = environment.buffer.address;
     return {
         .texels = start,
         .rows = start + environment.rows_offset,
