@@ -105,6 +105,22 @@ a leaf with number 2048 would have been drawn as material 2047. No picture showe
 **Black lids.** The lane has 17 umbrellas over it. It was built in the days when no surface of ours let light through, and in the pictures at dusk they hung before a bright sky like the lids of pots. Two days later there were leaves. Nobody thought of the umbrellas: the leaves were made for a meadow, by somebody
 who was at work on a meadow. It took a stranger, who asked why an umbrella is black, and then a number in a file. When a renderer learns something, it is worth walking through all old scenes with that one question.
 
+## Try it yourself
+
+**1. Against the light.** We stand below a lime tree and look up, and the sun is behind it. The picture is made without light that goes through leaves. What colour will the crown have, and will it be darker or brighter than it should be? The [open land](../07-large-worlds/04-open-land.md) has to be made first, which takes half a minute:
+
+    make_land fresh assets/made/land
+    vkplay --model assets/made/land/land.gltf --camera 17.5,-1.78,-27,128,46 --size 640x360 \
+        --set time_of_day=15.5 --set day_of_year=170 --set day_speed=0 --set clouds=0.3 --set exposure=1 \
+        --set auto_exposure=1 --set renderer=2 --set upscaler=3 --set quality=1 --frames 60 \
+        --set break=536 --screenshot x.png
+
+Then without `break`, and then with 537, in which the light that comes through has the colour of that which comes back.
+
+### Answers
+
+**1.** Darker, and a dull bluish green: what is left is only what the undersides of the leaves send back, and they are lit by the sky and the grass. In the right picture the whole crown glows yellow-green. With 537 it is as bright, but the green is cold. The yellow comes from the longer way through the leaf.
+
 ## Further reading
 
 - Khronos, [KHR_materials_diffuse_transmission](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission/README.md): the extension, with its formula

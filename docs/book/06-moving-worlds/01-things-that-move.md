@@ -215,6 +215,23 @@ of two counts says whether anything in its stretch is wrong. 2000 channels take 
 kept the whole model from loading. Before there were animations the same file had loaded. A model
 without its movement is still worth seeing, so a damaged channel is left out now, with a warning.
 
+## Try it yourself
+
+**1. One is missing.** Something is not in this picture though it should be. Find it by comparing with the picture without `break`. All things that move here are treated alike. Why is it this one that is gone?
+
+    vkplay --model assets/models/moving_scene.gltf --camera 0.3,1.3,-1.6,0,-6 --size 640x360 \
+        --set time=0.6 --set break=103 --screenshot x.png
+
+**2. A door that turns half round.** A file has two keys for a door: now, and one second later turned by 180 degrees. The door follows the arc, so after a quarter of a second it has turned by 45 degrees. Where would it be if the four numbers of the two quaternions were blended along a straight line, and the result made one unit long again?
+A turn by the angle a is the quaternion (cos a/2, sin a/2), with the other two numbers zero.
+
+### Answers
+
+**1.** The yellow lamp at the left edge. Mistake 103 leaves the boxes for [culling](../02-real-scenes/09-view-culling.md) where they were when the file was loaded. The lamp has swung into the picture, but its old box is outside, so nobody draws it. The other boxes are in view, though in the wrong place, and there the mistake does no harm.
+That is why such things are noticed late: they happen at the edge, and only sometimes.
+
+**2.** At a quarter of the time the numbers are (0.75, 0.25), and that is a turn by 2 · atan(0.25 / 0.75) = 36.9 degrees instead of 45. In the middle both agree. So such a door starts slowly, hurries through the middle and slows down again. For a turn of 10 degrees nobody could tell the two apart: keys that lie close together forgive a lot.
+
 ## Further reading
 
 - Khronos, *glTF 2.0 Specification*, section 3.11 (animations) and appendix C
