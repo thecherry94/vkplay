@@ -34,6 +34,7 @@ struct Worn {
     std::vector<uint32_t> piece;             // for each corner
     std::vector<glm::vec3> out;              // for each point: away from the body
     std::vector<float> height;               // for each point: metres that it shall move there
+    std::vector<char> still;                 // for each point: it never moves; shoes, and where cloth is joined to a hand or a neck
 };
 // `folds`: for each piece of the pattern whether it is cloth. What is not, such as a shoe, stays as it is.
 Worn cut(const BentPart& cloth, const Pattern& pattern, const std::vector<char>& folds, const std::vector<float>& height, const std::vector<const BentPart*>& others, const FoldRules& rules = {});

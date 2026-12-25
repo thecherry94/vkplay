@@ -54,7 +54,7 @@ two pieces vote. Then it bends the body into 400 poses from all 98 movements and
 
 After that it asks again, in 1500 poses. If something below comes out further than it did without folds, the folds go at that place. In the end the worst that is left on all 14 bodies is 1.1 millimetres.
 
-**What it costs.** 37,476 triangles, almost as many as all clothes had. FRAMECOST
+**What it costs.** 35,348 triangles, nine tenths of what all clothes had before. FRAMECOST
 
 ## The relief that was upside down
 
@@ -111,6 +111,7 @@ All of it for one body:
 - Hills whose height is a formula. Their slopes give the heights back, 6 % off. A piece with green exchanged is found, and after the cure green is off by 1.3 steps of 255 instead of 37. The piece beside it stays the same, byte for byte.
 - A sleeve with a seam at the back, straight and with a bent elbow. No edge is open. In the middle of its triangles it is 1.3 millimetres away from where the relief wants it, on average.
 - A skirt below a jacket that slides when an arm goes up, with folds that run against each other.
+- A leg of two pieces that are sewn together, and the same with a boot, of which not a corner may move.
 
 `people_folds_in_all_movements` asks the same of the real clothes, if the library is there: is each relief the right way up, and does nothing come through by more than 3 millimetres in any movement? The program that makes the cast says both, with names, each time it runs.
 
@@ -120,6 +121,7 @@ All of it for one body:
 | 637 | each side of a seam is cut as it likes | `people_folds_break_637`: 54 open edges |
 | 638 | nobody looks what is worn above and below | `people_folds_break_638`: the skirt comes out by 10 mm; `people_folds_in_all_movements_break_638` |
 | 639 | the two sides of a seam count as two layers | `people_folds_break_639` |
+| 640 | shoes are made as round as sleeves | `people_folds_break_640` |
 
 ## What went wrong
 
@@ -130,6 +132,9 @@ All of it for one body:
 **Both of them below.** At a seam two pieces touch, so the distance is 0, and each took the other for the layer above. Cuffs moved in by 12 millimetres where a hand begins, and the check said that the hand came through. Now two pieces are no layers where they share a corner.
 
 **An arm that was too thin.** The rule for round edges had the wrong sign. New corners went inwards by 3 millimetres instead of outwards. The test with the sleeve found it before there was a picture: the cloth was 4.4 millimetres off on average, and is 1.3 now.
+
+**Round soles.** Shoes got no folds, but the rule for round edges had cut them all the same. A sole became a little rounder, and grew 3 millimetres into the ground. Nobody would have seen that. `check_people`, which follows everybody through the town for 500 seconds, found a boot 15 millimetres deep in the
+street. Now shoes stay as they are, and all feet stand where they stood.
 
 **A cure for a fault that was gone.** The plan also said: take away the triangles that nobody can see, such as the upper end of the skirt. It comes through the jacket as a small black spot. We wrote it, with rays from every triangle to everywhere, in 40 poses. Of 67,461 triangles 528 were never seen, and 46 of them could go without a risk. The black
 spot was gone already, because the skirt had moved in. So this code is not here any more.

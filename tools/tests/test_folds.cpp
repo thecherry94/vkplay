@@ -221,6 +221,14 @@ static void check_layers()
     expect(folds > 0.003f, "below the jacket it has all its folds: " + mm(folds));
 
 
+    // A skirt that is no cloth: a tin one. The jacket has to make room for it.
+    Worn tin = cut(both, p, {0, 1}, h, {});
+    keep_apart(tin, layers_of(tin), poses);
+    const std::vector<vec3> tin_flat = shape(tin);
+    float moved = 0;
+    for (size_t i = 0; i < tin.corners; ++i) if (tin.piece[i] == 0) moved = std::max(moved, glm::distance(tin_flat[i], tin.part.mesh.vertices[i].position));
+    expect(moved == 0 && comes_through(tin, tin_flat, layers_of(tin), poses).at(0).metres < 0.003f, "what is no cloth is pressed in by " + mm(moved) + " by what is worn above it");
+
     // A leg of two pieces that are sewn together at the knee: neither is worn above the other.
     BentPart leg = tube("leg", 0.080f, 0.25f, 0.50f, 12, 3, {0.02f, 0.02f}, {0.98f, 0.48f}, 0, 0);
     const BentPart lower = tube("leg", 0.080f, 0.00f, 0.25001f, 12, 3, {0.02f, 0.52f}, {0.98f, 0.98f}, 0, 0);
