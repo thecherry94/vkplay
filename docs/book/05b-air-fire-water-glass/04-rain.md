@@ -346,6 +346,11 @@ has no past: it is somewhere else in every frame, so either its old picture trai
 new one has nothing to be cleaned with. With Ray Reconstruction half of the old
 picture was left after a quarter of a second, with our own denoiser distant rings vanished.
 
+**The rest of a negative number.** A cell finds its place in memory by the rest of a division: cell 40 of 36 lies where cell 4 was. The rest of −3 divided by 36 is 33, or −3, as one likes. C++ says −3, and the shader added 36 to whatever was negative. All tests on the processor passed. On the
+card the rain in the test with lamps was not the processor's: 2.4 steps of 255 apart, where 1.8 were allowed. In that test chance decides which lamp a ray asks, so that looked like noise. But with four times as many frames noise would have been halved, and it stayed at 2.4. The streaks stood in
+the right places and had the wrong light, only on one side of the picture. Vulkan leaves open what a card makes of the rest of a negative number. Ours took it for a number without a sign, a little over four thousand million, and that has another rest: the light came from a cell four further along, nearly three metres. In the lane that is
+all rain left of the middle. By eye nobody had found anything wrong with it. Now a large multiple of 36 is added first, so that nothing is negative, and the two are 1.6 apart, nearly all of it from ten pixels at the edge of a lamp.
+
 **Rings of dots.** With our denoiser those first rings fell apart into specks, and we suspected its memory.
 It was the step after that. Water is not a perfect [mirror](../05-real-time/11-mirrors.md), so each pixel asks 16
 neighbours what they see. That is right if they look the same way, which on level

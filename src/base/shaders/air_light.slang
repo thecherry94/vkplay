@@ -35,18 +35,17 @@ bool blocked(RaytracingAccelerationStructure world, AirLight a, float3 origin, f
 
 // book-begin: sun-and-sky
 // One ray to the sun and one to the surroundings. way: the direction in which
-// the camera looks. from: the directions towards the light, each times its
-// brightness.
-public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random, out float3 from)
+// the camera looks. To `from` the directions towards the light are added, each times
+// its brightness.
+public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random, inout float3 from)
 {
-    from = 0;
     const float g = a.forward, turned = a.turned_back ? -1 : 1;
     float3 light = 0;
     if (any(a.sun_light.rgb > 0)) {
         const float u = random_next(random);
         const float3 to_sun = towards_sun(a.to_sun.xyz, a.to_sun.w, float2(u, random_next(random)));
         if (!blocked(world, a, at, to_sun, 1e9)) light = a.sun_light.rgb * phase(g, turned * dot(way, to_sun));
-        from = to_sun * brightness(light);
+        from += to_sun * brightness(light);
     }
     // Most rays to the surroundings go where the fog turns light from, some
     // to where the surroundings are bright; divided by the chance of both
@@ -68,7 +67,7 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
 }
 public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, float3 at, float3 way, inout Random random)
 {
-    float3 from;
+    float3 from = 0;
     return sun_and_sky(world, a, at, way, random, from);
 }
 // book-end: sun-and-sky
@@ -77,11 +76,10 @@ public float3 sun_and_sky(RaytracingAccelerationStructure world, AirLight a, flo
 // (lights.slang), with the phase function instead of a surface. No lamp counts
 // as closer than `closest`: right beside one its light grows without end, and
 // whoever wants the mean of a space with a lamp in it would wait forever.
-// to: the direction of the lamp.
+// from: as above.
 public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, float closest, uint mistake,
-                      inout Random random, out float3 to)
+                      inout Random random, inout float3 from)
 {
-    to = 0;
     if (list.count == 0 || list.candidates == 0) return 0;
     LampPoint kept = {};
     float3 ray = 0;
@@ -103,15 +101,16 @@ public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightLi
         kept = p;
         kept_target = target;
         kept_share = share;
-        to = l;
         ray = to_lamp + p.normal * ((facing < 0 ? 1 : -1) * leaving_offset(p.position, at));
     }
     if (!(sum > 0) || blocked(world, a, at, ray, 1)) return 0;
-    return light_from(a.scene, kept) * (kept_share * sum / (float(candidates) * kept_target));
+    const float3 light = light_from(a.scene, kept) * (kept_share * sum / (float(candidates) * kept_target));
+    from += normalize(ray) * brightness(light);
+    return light;
 }
 public float3 lamp_at(RaytracingAccelerationStructure world, AirLight a, LightListRef list, float3 at, float3 way, float closest, uint mistake,
                       inout Random random)
 {
-    float3 to;
-    return lamp_at(world, a, list, at, way, closest, mistake, random, to);
+    float3 from = 0;
+    return lamp_at(world, a, list, at, way, closest, mistake, random, from);
 }

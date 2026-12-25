@@ -108,11 +108,11 @@ static const uint kLightLeftBehind = 680, kNoLens = 681, kAllSharp = 682;
 // book-begin: rain-light
 // The cells lie around the camera. One that is left behind makes room for one that
 // comes into reach on the other side, and the rest stay where they are in the world.
-uint3 wrapped(int3 cell, uint3 cells)
-{
-    const int3 rest = cell % int3(cells);
-    return uint3(select(rest < 0, rest + int3(cells), rest));
-}
+// The rest of a division by the number of cells. Of a negative number a card may make what it likes (OpSRem), so there
+// are none: nobody gets as far as 2^24 times all the cells.
+uint3 wrapped(int3 cell, uint3 cells) { return (uint3(cell) + (cells << 24)) % cells; }
+float3 sensible(float3 light) { return select(light > 0, min(light, 65000), float3(0)); }
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void cs_rain_light(uint3 id : SV_DispatchThreadID)
@@ -132,14 +132,13 @@ void cs_rain_light(uint3 id : SV_DispatchThreadID)
         const float x = random_next(random), y = random_next(random);
         const float3 at = (float3(cell) + float3(x, y, random_next(random))) / f.grid.w;
         const float3 up = float3(0, 1, 0);          // scattered evenly, any direction will do
-        float3 directions, to_lamp;
-        const float3 far_light = sun_and_sky(world, air, at, up, random, directions);
-        const float3 lamp = lamp_at(world, air, f.lights, at, up, 1 / f.grid.w, f.rain.mistake, random, to_lamp);     // as if none were closer than a cell is wide: one drop beside a lamp must not outshine it
-        const float3 one = far_light + lamp;
-        if (!(all(one >= 0) && all(one < 65000))) continue;     // not a number: a comparison with it is false
-        light += one;
-        from += directions + to_lamp * brightness(lamp);
+        // Added up at once: whatever waits for the next ray has to be remembered (tools/measure/live.py). A comparison with
+        // what is not a number is false.
+        light += sensible(sun_and_sky(world, air, at, up, random, from));
+        // As if no lamp were closer than a cell is wide: one drop beside it must not outshine it.
+        light += sensible(lamp_at(world, air, f.lights, at, up, 1 / f.grid.w, f.rain.mistake, random, from));
     }
+    from = select(abs(from) < 65000, from, float3(0));
     const float own = float((cell.x & 255) | (cell.y & 255) << 8 | (cell.z & 255) << 16);
     const float4 past = f.light[2 * number], past_from = f.light[2 * number + 1];
     const float frames = past_from.w == own || f.rain.mistake == kLightLeftBehind && past.w > 0 ? min(past.w, float(f.options.y) - 1) + 1 : 1;

@@ -40,7 +40,7 @@ endforeach()
 # Rings on water: a level mirror under the sky, before coloured boards. The
 # reference and the real-time paths must show the same ones; level water (dry)
 # or rings of another moment (204) are far off. In real time a ring that is
-# finer than a pixel fades, which costs some of the 3.5.
+# finer than a pixel fades, which costs some of the 3.1.
 set(rings_pond ${REFERENCE_MODELS}/mirror.gltf)
 set(rings_pose 0,1.2,1.2,0,-35)
 set(rings_view --size 512x512 --set time=3 --set sun_strength=0 --set rings=1)
@@ -58,10 +58,10 @@ endforeach()
 add_test(NAME rings_cpu_realtime COMMAND realtime_on_cpu ${rings_pond} ${rings_pose} ${rings_view} --set rain=1 --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --exact 1
     --frames 16 --out ${TEST_OUT}/rings_cpu_realtime.pfm)
 set_tests_properties(rings_cpu_realtime PROPERTIES PROCESSORS 8 TIMEOUT 900 FIXTURES_SETUP rings_cpu)
-add_test(NAME rings_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/rings_cpu_realtime.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.005)
+add_test(NAME rings_cpu_realtime_is_right COMMAND compare_light ${TEST_OUT}/rings_cpu_realtime.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.1 --mean-within 0.005)
 set_tests_properties(rings_cpu_realtime_is_right PROPERTIES FIXTURES_REQUIRED rings_cpu)
 foreach(way dry break_204)
-    add_test(NAME rings_cpu_is_not_${way} COMMAND compare_light ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 5)
+    add_test(NAME rings_cpu_is_not_${way} COMMAND compare_light ${TEST_OUT}/rings_cpu_reference_${way}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.3)
     set_tests_properties(rings_cpu_is_not_${way} PROPERTIES FIXTURES_REQUIRED rings_cpu PASS_REGULAR_EXPRESSION "light WRONG")
 endforeach()
 # While the rings spread, with our filter and its soft mirrors. As a matter of
@@ -105,7 +105,7 @@ vkplay_run_test(rings_gpu_realtime CODE 0 ARGS --model ${rings_pond} --camera ${
     --set streaks=0 --set splashes=0 --set drips=0 --set rt_sum=1 --set samples=16 --screenshot ${TEST_OUT}/rings_gpu_realtime.pfm)
 foreach(who reference realtime)
     set_tests_properties(rings_gpu_${who} PROPERTIES RUN_SERIAL ON TIMEOUT 180 FIXTURES_SETUP rings_gpu)
-    add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.5 --mean-within 0.01)
+    add_test(NAME rings_gpu_${who}_is_right COMMAND compare_light ${TEST_OUT}/rings_gpu_${who}.pfm ${TEST_OUT}/rings_cpu_reference_rain.pfm --at-most 3.1 --mean-within 0.01)
     set_tests_properties(rings_gpu_${who}_is_right PROPERTIES FIXTURES_REQUIRED "rings_gpu;rings_cpu")
 endforeach()
 
@@ -147,8 +147,9 @@ foreach(part pane_drops drips)
         add_test(NAME water_cpu_${part}_${way} COMMAND realtime_on_cpu ${model} ${pose} ${water_view} --set ${way_${way}} --out ${TEST_OUT}/water_cpu_${part}_${way}.pfm)
         set_tests_properties(water_cpu_${part}_${way} PROPERTIES PROCESSORS 8 TIMEOUT 300 FIXTURES_SETUP water_cpu_${part})
     endforeach()
+    # Strings of drops are faint: 0.31 without them, where drops on a pane make 4.7.
     foreach(way without wrong)
-        add_test(NAME water_cpu_${part}_is_not_${way} COMMAND compare_light ${TEST_OUT}/water_cpu_${part}_${way}.pfm ${TEST_OUT}/water_cpu_${part}_right.pfm --at-most 1)
+        add_test(NAME water_cpu_${part}_is_not_${way} COMMAND compare_light ${TEST_OUT}/water_cpu_${part}_${way}.pfm ${TEST_OUT}/water_cpu_${part}_right.pfm --at-most 0.2)
         set_tests_properties(water_cpu_${part}_is_not_${way} PROPERTIES FIXTURES_REQUIRED water_cpu_${part} PASS_REGULAR_EXPRESSION "light WRONG")
     endforeach()
     vkplay_run_test(water_gpu_${part} CODE 0 ARGS --model ${model} --camera ${pose} --validate --set renderer=2 ${water_view} --screenshot ${TEST_OUT}/water_gpu_${part}.pfm)
