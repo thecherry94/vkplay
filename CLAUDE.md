@@ -270,6 +270,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
+- `scripts/dev.sh shell python3 -B tools/measure/same_models.py before=build/before now=build/linux-release --damaged 3000`: the same question for the loader: what it makes of every glTF file here and of 3000 damaged ones, and
+  each warning and refusal word for word. `build/before` needs `model_sums`. Three to five minutes, most of them for the town and what was downloaded.
 - **Open land** (book, "Open land"): `scripts/show.sh land`. Not in Git: `make_land fresh <folder>` (`tools/land/`) writes it if it is not there or older than the program, 310 MB; `show` into `assets/made/land`, the tests into `<build>/land`. The same bytes each time
   (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (`from_people`, `kPoses`), not on the camera. At most 8,388,608
   triangles may be *stored* (`compact_triangles.h`); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
@@ -280,8 +282,6 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
 - `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people and settings that change on the way included; 18 short runs, two minutes. Before the
   change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
-- `scripts/dev.sh shell python3 -B tools/measure/same_models.py before=build/before now=build/linux-release --damaged 3000`: the same question for the loader, without a card: what it makes of every glTF file here and of 3000 damaged ones, and
-  each warning and refusal word for word. `build/before` needs `model_sums`. Three to five minutes, most of them for the town and what was downloaded.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
   RTX 3080 (`python tools/measure/water.py time`). Still water for tests: `streaks=0 splashes=0 drips=0 pane_drops=0`.
