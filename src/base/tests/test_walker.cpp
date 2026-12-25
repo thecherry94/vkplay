@@ -408,7 +408,7 @@ void ground()
         const World hill = floor_and({{{-9, -1, -30}, {9, 0, 0}, glm::translate(glm::mat4(1), vec3(0, 0, -2)) * glm::rotate(glm::mat4(1), a, vec3(1, 0, 0))}});
         at_all_rates(angle < 45 ? "a hill of 30 degrees" : "a hill of 65 degrees", hill, at(0, 0), 5, on, 0.10f, [&](const Walk& w, int) {
             if (angle > 45) {
-                CHECK(w.end().y < 0.35f, "he is %.3f up", w.end().y);
+                CHECK(w.end().y < 0.40f, "he is %.3f up", w.end().y);         // one step, and no further
                 return;
             }
             const float along = (5 - 2 / kWalkSpeed) * kWalkSpeed * std::cos(a) * std::exp(-0.5f * std::tan(a));

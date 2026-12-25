@@ -104,7 +104,8 @@ Footing footing_at(const Walker& w, vec2 at)
         shares += share, sum += share * height, middle += share * off, risen += share * height * off;
         xx += share * off.x * off.x, zz += share * off.y * off.y, xz += share * off.x * off.y;
     }
-    Footing f = {.carries = true, .height = w.mistake == kBreakNoRamp || shares <= 0 ? highest : highest + sum / shares, .highest = highest};
+    // On the edge of a pile the ramp may be steep, but his feet are never deeper in what he stands on than a step.
+    Footing f = {.carries = true, .height = w.mistake == kBreakNoRamp || shares <= 0 ? highest : highest + std::max(sum / shares, -kStepUp), .highest = highest};
     if (shares <= 0) return f;
     // The plane of least squares.
     const vec2 r = risen - middle * (sum / shares);
