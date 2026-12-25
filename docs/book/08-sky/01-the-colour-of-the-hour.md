@@ -4,7 +4,7 @@
 
 Our courtyard had a sun that one could put anywhere, and a sky that did not care where. Blue above, pale below, always the same. With the sun on the horizon it was noon with long shadows.
 
-At night there was a [picture of a night](../05-real-time/10-a-street-at-night.md), painted by formula. Between the two lay nothing: no morning, no evening, no dusk in which the lamps of a street take over
+At night there was a [picture of a night](../04-path-tracing/01-light-from-everywhere.md#the-details), painted by formula. Between the two lay nothing: no morning, no evening, no dusk in which the lamps of a street take over
 from the sky. That hour is the one photographers wait for.
 
 {{figure: figures/08-dusk.png}}
@@ -19,14 +19,14 @@ Now there is one number, the time of day, and the rest follows from it.
 **Air is not empty.** Sunlight on its way to us meets molecules, and now and then one of them throws a bit of light aside. What is thrown aside comes to us from all directions: that is the sky. What is left comes from
 the sun.
 
-**Short waves are thrown aside more often.** For molecules it goes with the fourth power, so blue light three to four times as often as red. That one fact makes the sky blue *and* the evening sun red. In the evening
+**Short waves are thrown aside more often.** A molecule is far smaller than a wave of light, and then the chance goes with one over the fourth power of the wavelength: three to four times as often for blue light as for red. This is **Rayleigh scattering**. That one fact makes the sky blue *and* the evening sun red. In the evening
 light comes in flat and has a far longer way through the air:
 
 {{diagram: diagrams/sun-colours.svg}}
 
 With the sun at 60 degrees 66 % of the blue and 80 % of the orange light arrive. At 5 degrees it is 2 % and 14 %.
 
-**Haze is the second half.** Fine dust near the ground scatters light of all colours, and most of it nearly straight on. This is the bright glow around the sun and the white of the horizon.
+**Haze is the second half.** Fine dust near the ground scatters light of all colours, and most of it nearly straight on. Its grains are about as large as a wave, and the theory for those is Gustav Mie's, so this is called **Mie scattering**. It is the bright glow around the sun and the white of the horizon.
 
 **So we calculate air, not a sky.** Go along each line of sight, ask at every step how much sunlight arrives there and how much of it turns towards us. The hour only decides where the sun stands.
 
@@ -58,13 +58,13 @@ Twice the red it should have: the blue hour turns purple. Red on a screen is no 
 and blue. 620, 530 and 450 nm win. All it costs is one matrix for each entry of a small table.
 
 **Real light.** A clear noon gives 100 000 lux, a street under lamps 10, and a sky over a town at night less than one. The picture used to hide that, with a day about as bright as a night. For a dusk it has to be true, since what one wants to
-see is which of the two lights is the stronger one, minute by minute. So the sky now has the strength it has, one unit being about 13 lux, and the picture is exposed for its hour, like a photograph: by 10.6 stops
+see is which of the two lights is the stronger one, minute by minute. So the sky now has the strength it has, one unit being about 13 lux, and the picture is exposed for its hour, like a photograph: by 10.6 [stops](../02-real-scenes/04-hdr-and-tone-mapping.md#the-details)
 less at noon, by nothing at night. A lantern that glows in the evening is then a pale thing by day, without anybody having switched it off.
 
 **No switch between day and night.** The night's picture is simply added, always. By day it is less than a ten-thousandth of the light and nobody can tell. When the sun is far enough below the horizon it is all that is left. Only the one strong
 light in the scene has to change its place, from the sun to the moon. It does so between 4 and 9 degrees below the horizon, where both are dark.
 
-**Making it while it runs.** The picture of the sky has two million texels, and the [tables for choosing directions](../04-path-tracing/02-following-light.md) hang on it. Both must be made anew when the sun moves. So the work comes in rounds
+**Making it while it runs.** The picture of the sky has two million texels, and the [tables for choosing directions](../04-path-tracing/01-light-from-everywhere.md#the-details) hang on it. Both must be made anew when the sun moves. So the work comes in rounds
 of nine frames: eight paint an eighth of the picture each, the ninth makes the tables. While the clock stands still nothing is done at all.
 
 **A table made by one thread.** Choosing a direction by its brightness needs an alias table for each row. Making one is a chain: every step needs the one before. Our first version read the picture's memory in that chain, 768 times, and waited each

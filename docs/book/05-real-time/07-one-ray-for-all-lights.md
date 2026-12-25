@@ -120,6 +120,8 @@ What this brought is [below](#checking-it), and it did not come step by step.
 
 ## In our code
 
+What each light promises, who gets the ray, and what it then speaks for:
+
 {{code: src/base/shaders/realtime_paths.slang#light-rays}}
 
 Each part has a switch, like the other [faster paths](02-faster-paths.md):

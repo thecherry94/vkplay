@@ -120,9 +120,15 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 
 ## In our code
 
+One ray into the mirror, and the surface it finds:
+
 {{code: src/base/shaders/realtime_paths.slang#mirrors}}
 
+Finding the light of that surface again in the previous frame:
+
 {{code: src/base/shaders/denoise.slang#mirror-history}}
+
+The mirror picture made smaller five times, and the sixteen looks aside that read it:
 
 {{code: src/base/shaders/realtime_compose.slang#mirror-levels}}
 

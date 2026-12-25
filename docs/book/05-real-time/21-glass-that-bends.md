@@ -57,9 +57,13 @@ Also missing: glass that is rough, a liquid *in* a bottle as a body of its own, 
 
 ## In our code
 
+The way through a body to what is behind it, and the shorter one for the pool:
+
 {{code: src/base/shaders/clear_paths.slang#look-into}}
 
 {{code: src/base/shaders/clear_paths.slang#pool-alone}}
+
+What a face does to a shadow ray in the reference, and the same shares written a second way for the tracer that judges:
 
 {{code: src/base/shaders/raytrace.slang#clear-face-at}}
 

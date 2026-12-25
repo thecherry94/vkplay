@@ -101,17 +101,27 @@ nothing is assumed to stand in the water. The water throws no net of light *up* 
 
 ## In our code
 
+A corner of the net, sent down to the ground:
+
 {{code: src/base/shaders/water_light.slang#carried}}
+
+What the GPU gets of the water in each frame, and how a petal lies on it:
 
 {{code: src/base/water.cpp#water-at}}
 
 {{code: src/base/water.cpp#afloat}}
 
+The foam:
+
 {{code: src/base/shaders/water.slang#foam}}
+
+The pass for all pixels that show water or solid glass, and the light that is left to chance there:
 
 {{code: src/base/shaders/clear_paths.slang#trace-clear}}
 
 {{code: src/base/shaders/clear_paths.slang#rest-of-light}}
+
+What Ray Reconstruction is told of them:
 
 {{code: src/base/shaders/guides_clear.slang#guides-clear}}
 

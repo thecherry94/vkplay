@@ -107,7 +107,11 @@ pixels in a block of 4×4; the exposure does not need more.
 
 ## In our code
 
+How often the picture is halved, and the passes that follow from it:
+
 {{code: src/base/bloom.cpp#plan}}
+
+One step down, one step up, and the rounding:
 
 {{code: src/base/shaders/bloom.slang#down}}
 

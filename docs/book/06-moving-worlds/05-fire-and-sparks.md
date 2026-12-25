@@ -150,6 +150,8 @@ nothing burns down. A leaf that lies still has a dark shadow below it. As long a
 
 ## In our code
 
+What a scene can ask for:
+
 {{code: src/base/particles.h#particles-file}}
 
 A spark's life, the air, and one step:

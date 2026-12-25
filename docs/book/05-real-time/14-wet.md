@@ -113,15 +113,23 @@ closely.
 
 ## In our code
 
+How far gusts carry rain under a roof, and how wet a place is:
+
 {{code: src/base/shaders/wet.slang#blown-in}}
 
 {{code: src/base/shaders/wet.slang#wetness}}
+
+What that does to a material, and the drops and stones on it:
 
 {{code: src/base/shaders/wet.slang#wetted}}
 
 {{code: src/base/shaders/wet.slang#round}}
 
+The short version, for what a path meets after a bounce:
+
 {{code: src/base/shaders/wet.slang#wetted-on-average}}
+
+What the map knows of the surroundings of each square:
 
 {{code: src/base/rain_map.cpp#shelter}}
 

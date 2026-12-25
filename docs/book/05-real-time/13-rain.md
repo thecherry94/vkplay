@@ -128,25 +128,39 @@ the rings.
 
 ## In our code
 
+The map from above:
+
 {{code: src/base/rain_map.cpp#rain-map}}
+
+The rows of drops that lie in one direction of the compass, and what a pixel sees of a drop:
 
 {{code: src/base/shaders/rain.slang#rain-rows}}
 
 {{code: src/base/shaders/rain.slang#streak}}
 
+Splashes, found along the same directions:
+
 {{code: src/base/shaders/rain.slang#splashes}}
+
+Laying all of it over the picture, and the light that the drops get:
 
 {{code: src/base/shaders/rain.slang#rain-mix}}
 
 {{code: src/base/shaders/rain.slang#rain-light}}
 
+Rings: the slope of the water at a point.
+
 {{code: src/base/shaders/rain_rings.slang#rings}}
+
+Over the finished picture: which tiles have a ring, where a tilted piece of water finds its light, and the four looks of a pixel:
 
 {{code: src/base/shaders/rings_after.slang#rings-tiles}}
 
 {{code: src/base/shaders/rings_after.slang#rings-shift}}
 
 {{code: src/base/shaders/rings_after.slang#rings-look}}
+
+The passes for that, the last two dispatched by the GPU itself:
 
 {{code: src/base/rain.cpp#draw-rings}}
 

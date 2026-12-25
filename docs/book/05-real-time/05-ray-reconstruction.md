@@ -130,6 +130,8 @@ The signs and matrices, derived:
 
 {{code: src/base/dlss_rr.cpp#signs}}
 
+Asking for the network, and handing it a frame:
+
 {{code: src/base/dlss_rr.cpp#create-feature}}
 
 {{code: src/base/dlss_rr.cpp#evaluate}}

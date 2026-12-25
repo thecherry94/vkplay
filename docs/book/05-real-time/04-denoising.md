@@ -91,19 +91,29 @@ neighbours, a sharp one gets a single frame and none.
 
 ## In our code
 
+Is it the same surface? And one more frame for the mean:
+
 {{code: src/base/shaders/denoise.slang#same-surface}}
 
 {{code: src/base/shaders/denoise.slang#running-mean}}
+
+Following what a smooth surface mirrors, and how round that surface is:
 
 {{code: src/base/shaders/denoise.slang#mirror-motion}}
 
 {{code: src/base/shaders/mirror_image.slang#curvature}}
 
+Old light that has to go:
+
 {{code: src/base/shaders/denoise.slang#anti-lag}}
+
+Which neighbours count, and the filter that runs over them four times:
 
 {{code: src/base/shaders/denoise.slang#edges}}
 
 {{code: src/base/shaders/denoise.slang#a-trous}}
+
+How wide the edge of a shadow is:
 
 {{code: src/base/shaders/denoise.slang#half-shadow}}
 

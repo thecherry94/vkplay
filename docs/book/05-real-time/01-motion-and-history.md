@@ -131,7 +131,11 @@ most about 2 of 255 steps.
 
 ## In our code
 
+Where each frame looks inside its pixels:
+
 {{code: src/base/motion.cpp#jitter}}
+
+The two cameras, now and a frame ago, without the large numbers of the world, and the motion that follows from them:
 
 {{code: src/base/motion.cpp#motion-camera}}
 
@@ -145,11 +149,17 @@ pixel". That is what lets a test run it without a GPU.
 
 {{code: src/base/shaders/taa_core.slang#resolve}}
 
+Was something in front a frame ago?
+
 {{code: src/base/shaders/taa_core.slang#disocclusion}}
+
+The curve that reads the history, and the space in which colours are averaged and compared:
 
 {{code: src/base/shaders/taa_core.slang#catmull-rom}}
 
 {{code: src/base/shaders/taa_core.slang#weighted-space}}
+
+And the pass around it, with its two images that take turns:
 
 {{code: src/base/taa.cpp#evaluate}}
 

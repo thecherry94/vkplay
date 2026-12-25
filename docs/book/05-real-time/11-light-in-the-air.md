@@ -139,6 +139,8 @@ with, only the exact answers below.
 
 ## In our code
 
+How much fog lies on a way, and which way its light goes on:
+
 {{code: src/base/shaders/fog_medium.slang#optical-depth}}
 
 {{code: src/base/shaders/fog_medium.slang#phase}}
