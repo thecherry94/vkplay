@@ -158,6 +158,13 @@ sun behind. Unlabelled for Philipp, as before. Times on the RTX 3080. Days are g
 
 **Step 0, small, no code of ours.** Films A to C of today, also at `quality=1`, and today's Rocketbox head in Blender's Cycles on the processor, at the same size in pixels, four times: as it is; with cornea; with two lobes; with a random walk under the skin. This says what each later step can bring at most, and orders them.
 
+*Done on 2026-12-25* (places and films: `tools/films/faces.py`; heads: `tools/people/cycles_face.py`; book, "Faces that live"). At the size of a film:
+- `quality=1` beside 3: lashes and irises a little sharper if one stops the film, nothing in motion. Half the pixels are not the limit.
+- **Cornea** (step 2): cannot be seen, neither before the arcade nor in the low sun nor at a stall among small lamps: a few pixels per eye change, by 21 to 29 steps of 255. These were stills; before anything is built, the same two heads in motion, a second or two. What one does see at any size is an eye that is too dark or too bright as a whole.
+- **Two lobes** (step 3): cannot be seen side by side, 2 to 3 steps on average over the face.
+- **Light under the skin** (step 4): cannot be seen before the arcade (4 steps); with the sun low behind somebody the ear glows red, and that one sees at once. Nowhere else.
+- What disturbs more than any of these: hair that is painted on the head shines in the sun like a bald one (step 5, items 1 and 2), and the stick of an umbrella goes through the head of whoever looks to that side.
+
 **Step 1. Faces that live: one day.**
 - One sees: passers-by blink, glance aside, and one of them looks at you for a second and turns his head after it. Today they stare ahead like masks.
 - How: `people.*` borrows the face as it borrows an arm, each person starting elsewhere in the recording; the gaze as in section 4. Whoever carries an umbrella needs two loans, arm and face.

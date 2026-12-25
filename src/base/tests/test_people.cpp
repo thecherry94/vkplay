@@ -190,6 +190,93 @@ static void test_arms(uint32_t mistake, bool& arm_noticed)
     CHECK(!person_plan(m.people, line, 7, p).empty());
 }
 
+// ---- Faces ------------------------------------------------------------------------
+
+// The same with a head on it that has two eyes and lids. Three movements: "rest", in which nothing in the face moves; "talks", in which the eyes
+// are closed for a moment after half a second; and the one from which still faces borrow, with a glance and two moments of closed eyes.
+static Made stick_with_face()
+{
+    Made m = stick_figure();
+    AnimationData& a = m.people.moves;
+    const auto head = static_cast<uint32_t>(a.nodes.size());
+    m.joint("Head", 0, {0, 0.6f, 0});
+    for (const char* side : {"L", "R"}) {
+        const float x = *side == 'L' ? -0.03f : 0.03f;
+        m.joint(std::string(side) + "Eye", head, {x, 0.08f, -0.08f});
+        m.joint(std::string(side) + "EyeBlinkTop", head, {x, 0.085f, -0.1f});
+        m.joint(std::string(side) + "EyeBlinkBottom", head, {x, 0.075f, -0.1f});
+    }
+    const glm::vec4 shut(0, -0.01f, 0, 0);
+    AnimationClip talks{.name = "talks"}, idle{.name = kFaceMovement};
+    m.channel(talks, 0, KeyTarget::Translation, {0, 3}, {glm::vec4(0), glm::vec4(0)});
+    m.channel(talks, 9, KeyTarget::Rotation, {0, 3}, {glm::vec4(5), glm::vec4(5)});        // as in "rest", or it would not go on from there
+    m.channel(idle, 0, KeyTarget::Translation, {0, 5}, {glm::vec4(0.4f, 0, 0, 0), glm::vec4(0.4f, 0, 0, 0)});
+    for (const uint32_t eye : {head + 1, head + 4}) {
+        m.channel(talks, eye + 1, KeyTarget::Translation, {0, 0.4f, 0.5f, 0.7f, 3}, {glm::vec4(0), glm::vec4(0), shut, glm::vec4(0), glm::vec4(0)});
+        m.channel(idle, eye + 1, KeyTarget::Translation, {0, 1.0f, 1.1f, 1.3f, 3.8f, 3.9f, 4.1f, 5}, {glm::vec4(0), glm::vec4(0), shut, glm::vec4(0), glm::vec4(0), shut, glm::vec4(0), glm::vec4(0)});
+        m.channel(idle, eye, KeyTarget::Rotation, {0, 5}, {glm::vec4(20), glm::vec4(20)});
+    }
+    a.clips.push_back(talks), a.clips.push_back(idle);
+    return m;
+}
+
+static void test_faces(uint32_t mistake, bool& noticed)
+{
+    Made m = stick_with_face();
+    CHECK(animation_problem(m.people.moves).empty() && skeletons_find(m.people).empty());
+    const Skeleton& s = m.people.skeletons[0];
+    CHECK(std::ranges::count(s.face, true) == 6 && !s.face[0] && !s.face[11] && s.face[12] && s.face[17]);
+    CHECK(!s.movement("rest")->blinks && !s.movement("holds")->blinks && s.movement("talks")->blinks && s.movement(kFaceMovement)->blinks);
+    // Of two who do the same, each has a face of their own.
+    Person people[2];
+    const PersonLine line{.name = "a", .body = "stick", .acts = {{.does = {"rest", "talks"}}}};
+    for (uint32_t n = 0; n < 2; ++n) {
+        people[n].number = n;
+        const std::string problem = person_plan(m.people, line, 0, people[n], mistake);
+        CHECK(problem.empty() && std::abs(people[n].length - 5) < 1e-6);
+        if (!problem.empty()) { std::printf("%s\n", problem.c_str()); return; }
+        people[n].first_node = 0;
+    }
+    std::vector<NodePose> poses[2] = {m.people.moves.rest, m.people.moves.rest}, idle = m.people.moves.rest;
+    const auto lid = [](const std::vector<NodePose>& pose) { return pose[13].translation.y - pose[14].translation.y; };
+    const auto turned = [](const std::vector<NodePose>& pose) { return glm::degrees(glm::angle(pose[12].rotation)); };
+    int alone[2] = {}, together = 0;       // sixtieths of a second with closed eyes, while "rest" is played
+    float quickest = 0, before = -1;
+    bool hips = true, talks = true;
+    for (int i = 0; i < 60 * 50; ++i) {
+        const double t = i / 60.0, in_round = std::fmod(t, 5.0);
+        bool shut[2];
+        for (int n = 0; n < 2; ++n) {
+            person_poses(m.people, people[n], m.people.moves.nodes, t, poses[n]);
+            shut[n] = in_round < 2 && lid(poses[n]) < 0.005f;
+            alone[n] += shut[n];
+            hips = hips && std::abs(poses[n][0].translation.x) < 0.021f;        // 0.4 if the whole body were borrowed
+            if (in_round > 2 && in_round < 5) talks = talks && turned(poses[n]) < 0.01f && (std::abs(in_round - 2.5) > 0.01 || lid(poses[n]) < 0.002f);
+        }
+        together += shut[0] && shut[1];
+        if (before >= 0) quickest = std::max(quickest, std::abs(turned(poses[0]) - before));
+        before = turned(poses[0]);
+    }
+    CHECK(hips && talks);
+    // One face changes into the other within a third of a second: 20 degrees in 18 pictures, at most half as fast again as on average.
+    CHECK(quickest < 20.0f / 18 * 1.6f);
+    noticed = alone[0] == 0 || alone[1] == 0 || together > alone[0] / 3;
+    if (mistake == 0) std::printf("closed eyes: %d and %d pictures, %d of them together; an eye turns by %.1f degrees at most\n", alone[0], alone[1], together, static_cast<double>(quickest));
+    // Whoever holds something borrows an arm as well.
+    PersonLine both = line;
+    both.carries = "umbrella", both.held = "holds", both.hand = "hand_left";
+    Person p;
+    CHECK(person_plan(m.people, both, 0, p).empty() && p.loans.size() == 2);
+    p.first_node = 0;
+    person_poses(m.people, p, m.people.moves.nodes, 1.1, poses[0]);
+    CHECK(lid(poses[0]) < 0.002f && glm::degrees(glm::angle(poses[0][9].rotation)) > 80);
+    // Whoever closes their eyes in all they do borrows nothing.
+    PersonLine alive = line;
+    alive.acts[0].does = {"talks"};
+    Person q;
+    CHECK(person_plan(m.people, alive, 0, q).empty() && q.loans.empty());
+}
+
 // ---- Cats in a yard -----------------------------------------------------------------
 
 struct Yard {
@@ -469,6 +556,10 @@ int main()
     CHECK(!noticed);
     test_arms(kBreakArmNotBorrowed, noticed);
     CHECK(noticed);
+    for (const uint32_t mistake : {0u, kBreakStillFaces, kBreakOneClock}) {
+        test_faces(mistake, noticed);
+        CHECK(noticed == (mistake != 0));
+    }
     const std::string models = std::string(VKPLAY_SOURCE_ASSETS) + "/models/";
     g_cast.resize(1);
     if (!model_load(models + "cat/cat.gltf", g_cast[0], {}, kEveryAnimation) || !model_load(models + "yard/yard.gltf", g_yard)) return 1;

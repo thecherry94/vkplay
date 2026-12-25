@@ -1,18 +1,21 @@
 // Whether the people of a scene walk as people do: feet that stand, stand; they are on the ground, not in it; nobody walks through a
-// wall, a thing or somebody else. Follows everybody for some minutes, on the CPU.
-//   check_people <scene.gltf> [seconds=300] [break=N]
+// wall, a thing or somebody else; and faces live. Follows everybody for some minutes, on the CPU.
+//   check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1]
 #include "ray_scene.h"
 
 #include "base/animation.h"
+#include "base/glances.h"
 #include "base/log.h"
 #include "base/people.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
 #include <map>
+#include <span>
 #include <string>
 
 using glm::vec3;
@@ -32,11 +35,133 @@ void expect(bool right, const std::string& what)
     g_wrong += !right;
 }
 
+// book-begin: living-faces
+// The lids of one eye, by the edges that meet when it closes: corners of the skin close to the middle of the pupil.
+struct Lids {
+    std::vector<std::pair<ModelVertex, SkinWeights>> upper, lower;
+    // Millimetres between the two edges; less than 0 where they overlap.
+    float open(std::span<const JointMatrix> joints, vec3 up) const
+    {
+        float above = 1e9f, below = -1e9f;
+        for (const auto& [rest, w] : upper) above = std::min(above, glm::dot(up, skin_vertex(rest, w, joints, 1).position));
+        for (const auto& [rest, w] : lower) below = std::max(below, glm::dot(up, skin_vertex(rest, w, joints, 1).position));
+        return 1000 * (above - below);
+    }
+};
+Lids find_lids(const ModelData& model, uint32_t skin_number, const Face::Eye& eye)
+{
+    const SkinData& skin = model.skins[skin_number];
+    vec3 pupil(0);
+    for (size_t j = 0; j < skin.joints.size(); ++j) if (skin.joints[j] == eye.ball) pupil = glm::inverse(skin.inverse_bind[j])[3];
+    std::vector<std::pair<ModelVertex, SkinWeights>> on[2];
+    for (const SkinnedPart& part : model.skinned) {
+        const Primitive& p = model.primitives[part.primitive];
+        if (part.skin != skin_number || !model.materials[p.material].name.ends_with(" head")) continue;     // lashes are hair, and longer
+        for (uint32_t v = 0; v < p.vertex_count; ++v) {
+            const SkinWeights& w = model.weights[part.first_rest + v];
+            const ModelVertex& rest = model.rest[part.first_rest + v];
+            if (std::abs(rest.position.x - pupil.x) > 0.0065f) continue;
+            for (size_t k = 0; k < 4; ++k) {
+                if (w.weights[k] < 65535 / 5) continue;
+                if (skin.joints[w.joints[k]] == eye.upper) on[0].push_back({rest, w});
+                if (skin.joints[w.joints[k]] == eye.lower) on[1].push_back({rest, w});
+            }
+        }
+    }
+    const auto height = [](const auto& corner) { return corner.first.position.y; };
+    // The edge itself: whatever is within a millimetre and a half of the lowest corner above the eye, and of the highest one below.
+    Lids lids;
+    const float lowest = on[0].empty() ? 0 : height(*std::ranges::min_element(on[0], {}, height)), highest = on[1].empty() ? 0 : height(*std::ranges::max_element(on[1], {}, height));
+    for (const auto& c : on[0]) if (height(c) < lowest + 0.0015f) lids.upper.push_back(c);
+    for (const auto& c : on[1]) if (height(c) > highest - 0.0015f) lids.lower.push_back(c);
+    return lids;
+}
+
+// Whether everybody blinks as often as people do (17 times a minute at rest, 26 in a conversation: Bentivoglio 1997), nobody together with somebody else, and nobody turns the eyes too far. Then somebody walks
+// around each of them at a metre and a half, once in seven seconds, and is looked at.
+void check_faces(const ModelData& model, double seconds, uint32_t mistake)
+{
+    constexpr double kEvery = 1.0 / 60;
+    const People& people = *model.animation.people;
+    struct Watched {
+        const Person* person;
+        uint32_t skin;
+        Glances glances;               // of this face alone
+        Lids lids;
+        std::vector<double> blinks = {};
+        bool shut = true;
+        float widest_open = 0, least_open = 99, eyes = 0, eyes_at_visitor = 0, jerk = 0;
+        int looks = 0;
+        bool looked = false;
+        float aside = 0;               // degrees between the recorded direction of the head and the visitor, while the look rests there
+        glm::vec3 recorded[2] = {}, turned[2] = {};      // where the head looked in the last two pictures, without the visitor and with them
+    };
+    std::vector<Watched> all;
+    const Glances found = glances_find(model);
+    for (size_t n = 0; n < people.persons.size(); ++n) {
+        const Person& p = people.persons[n];
+        const auto skin = static_cast<uint32_t>(model.skins.size() - people.persons.size() + n);
+        for (const Face& face : found.faces) {
+            if (face.head < p.first_node || face.head >= p.first_node + people.skeletons[p.skeleton].count) continue;
+            all.push_back({&p, skin, {.faces = {face}, .each = {{}}}, find_lids(model, skin, face.eyes[0])});
+        }
+    }
+    std::vector<NodePose> poses;
+    std::vector<glm::mat4> worlds;
+    double busy = 0;
+    int pictures = 0;
+    for (double t = 0; t < seconds; t += kEvery, ++pictures) {
+        const auto begin = std::chrono::steady_clock::now();
+        animation_worlds(model.animation, t, poses, worlds);
+        busy += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        for (Watched& w : all) {
+            const Face& face = w.glances.faces[0];
+            const SkinData& skin = model.skins[w.skin];
+            std::vector<JointMatrix> joints;
+            for (size_t j = 0; j < skin.joints.size(); ++j) joints.push_back(joint_matrix(worlds[skin.joints[j]], skin.inverse_bind[j]));
+            const auto head_axis = [&](vec3 axis) { return glm::normalize(glm::mat3(worlds[face.head]) * (face.made * axis)); };
+            const float open = w.lids.open(joints, head_axis({0, 1, 0}));
+            w.widest_open = std::max(w.widest_open, open), w.least_open = std::min(w.least_open, open);
+            // They meet if less than half a millimetre is left; whoever wants to blink again has to open them first.
+            if (!w.shut && open < 0.5f) w.shut = true, w.blinks.push_back(t);
+            if (open > 0.5f * w.widest_open) w.shut = false;
+            for (size_t e = 0; e < 2; ++e) w.eyes = std::max(w.eyes, glm::length(eye_direction(face, e, worlds)));
+            // The visitor.
+            const vec3 pupil = worlds[face.eyes[0].ball][3];
+            const vec3 recorded = head_axis({0, 0, -1});
+            const auto angle = static_cast<float>(t * 0.93);
+            const vec3 visitor(std::sin(angle), 0, std::cos(angle));
+            glances_step(w.glances, t, pupil + 1.5f * visitor, worlds, mistake);
+            for (size_t e = 0; e < 2; ++e) w.eyes_at_visitor = std::max(w.eyes_at_visitor, glm::length(eye_direction(face, e, worlds)));
+            const bool looks = t < w.glances.each[0].until;
+            w.looks += looks && !w.looked, w.looked = looks;
+            if (looks) w.aside = std::max(w.aside, glm::degrees(std::acos(std::clamp(glm::dot(recorded, visitor), -1.0f, 1.0f))));
+            const vec3 turned = head_axis({0, 0, -1});
+            const auto jerk = [](vec3 now, const vec3(&ago)[2]) { return glm::degrees(glm::length(now - 2.0f * ago[0] + ago[1])); };
+            if (t > 2 * kEvery) w.jerk = std::max(w.jerk, jerk(turned, w.turned) - jerk(recorded, w.recorded));
+            w.recorded[1] = w.recorded[0], w.recorded[0] = recorded, w.turned[1] = w.turned[0], w.turned[0] = turned;
+        }
+    }
+    for (const Watched& w : all) {
+        const double often = 60 * static_cast<double>(w.blinks.size()) / seconds;
+        expect(often >= 8 && often <= 32 && w.eyes < kEyesTurn, std::format("{:<8} {:4.1f} blinks a minute, lids {:.1f} mm apart at most and {:.1f} at least, eyes turn by {:.0f} degrees at most", w.person->name, often, w.widest_open, w.least_open, w.eyes));
+        expect(w.looks > 0 && w.eyes_at_visitor < kEyesTurn + 0.1f && w.jerk < 0.8f && w.aside < kLosesWithin + 15, std::format("{:<8} looks at a visitor {} times, until {:.0f} degrees to the side; the eyes turn by {:.0f} at most, and the head jerks by {:.2f} degrees a picture more than recorded", w.person->name, w.looks, w.aside, w.eyes_at_visitor, w.jerk));
+    }
+    // Of ten blinks of somebody, less than one happens by chance within a tenth of a second of one of somebody else.
+    for (size_t a = 0; a < all.size(); ++a) for (size_t b = 0; b < all.size(); ++b) {
+        if (a == b || all[a].blinks.size() < 10) continue;
+        const auto together = std::ranges::count_if(all[a].blinks, [&](double t) { return std::ranges::any_of(all[b].blinks, [&](double s) { return std::abs(s - t) < 0.1; }); });
+        if (3 * static_cast<size_t>(together) > all[a].blinks.size()) expect(false, std::format("{} and {} blink in step: {} of {}", all[a].person->name, all[b].person->name, together, all[a].blinks.size()));
+    }
+    std::printf("     %zu faces; the poses of everybody take %.3f ms\n", all.size(), busy / pictures);
+}
+// book-end: living-faces
+
 }   // namespace
 
 int main(int argc, char** argv)
 {
-    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}};
+    std::map<std::string, double> set = {{"seconds", 300}, {"break", 0}, {"trace", -1}, {"only_faces", 0}};
     for (int i = 2; i < argc; ++i) {
         const std::string text = argv[i];
         const size_t eq = text.find('=');
@@ -44,7 +169,7 @@ int main(int argc, char** argv)
         else set[text.substr(0, eq)] = std::strtod(text.c_str() + eq + 1, nullptr);
     }
     if (argc < 2) {
-        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N]\n");
+        std::printf("usage: check_people <scene.gltf> [seconds=300] [break=N] [only_faces=1]\n");
         return 2;
     }
     ModelData model;
@@ -52,6 +177,11 @@ int main(int argc, char** argv)
     if (!model.animation.people) {
         std::printf("nobody is there\n");
         return 1;
+    }
+    check_faces(model, set["seconds"], static_cast<uint32_t>(set["break"]));
+    if (set["only_faces"] != 0) {
+        std::printf("%d wrong\n", g_wrong);
+        return g_wrong ? 1 : 0;
     }
     const People& people = *model.animation.people;
     std::vector<NodePose> poses;
@@ -194,7 +324,7 @@ int main(int argc, char** argv)
             }
             for (size_t other = 0; other < n; ++other) {
                 const vec3 way = (at[n] - at[other]) * vec3(1, 0, 1);
-                const float apart = p.held != kNoNode && people.persons[other].held != kNoNode ? kUmbrellas : small || people.skeletons[people.persons[other].skeleton].legs.size() > 2 ? 0.35f : kApart;
+                const float apart = !p.borrows.empty() && !people.persons[other].borrows.empty() ? kUmbrellas : small || people.skeletons[people.persons[other].skeleton].legs.size() > 2 ? 0.35f : kApart;
                 if (glm::length(way) >= apart) continue;
                 std::snprintf(text, sizeof text, "%s and %s meet", people.persons[other].name.c_str(), p.name.c_str());
                 if (bumps[text]++ == 0) std::printf("%s after %.1f s at %.2f %.2f, %.2f m apart\n", text, t, at[n].x, at[n].z, glm::length(way));

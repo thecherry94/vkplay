@@ -76,6 +76,7 @@ touches the ground one point always moves least: the heel, the ball, then the to
 **How few are enough?** Twenty people out of three walks look as varied as twenty with a walk each. That is what
 [measurements](https://mig2021.inria.fr/files/2021/11/mig21_adili.pdf) say, if nobody walks in step. Copies of the same face and jacket are found much sooner than copies of a gait. So nobody in the long street wears what another one wears, everybody begins at another
 moment of the stride, is a little taller or smaller, and some hold an umbrella. That is an arm borrowed from another recording: everything from the collar bone on comes from somebody who stands there with an umbrella, the rest walks.
+Whoever walks borrows a [face](07-faces.md), too.
 
 **Who meets whom?** Two rounds of 83 and 125 seconds have met in every possible way after 250. A round may say how long it `takes`, and is played a little faster or slower for it. All rounds of the
 town fit into 500 seconds. So a program can follow everybody for 500 seconds and then knows that nobody will ever walk through anybody.

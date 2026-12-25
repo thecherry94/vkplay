@@ -41,6 +41,7 @@ MovingScene moving_scene(ModelData& data, std::vector<GpuInstance> instances, co
     scene.first_instance = static_cast<uint32_t>(data.instances.size()) - data.moving_instances;
     scene.swaying = data.swaying_instances;
     if (data.moving_instances == 0) return scene;
+    scene.glances = glances_find(data);
     scene.animation = std::move(data.animation);
     if (data.travelling_instances > 0) scene.first_traveller = static_cast<uint32_t>(data.instances.size()) - data.travelling_instances;
     for (const NodeData& node : data.nodes) {
@@ -149,9 +150,10 @@ void moving_lamps_step(MovingScene& scene)
 // book-end: moving-lamps-step
 
 // book-begin: moving-step
-void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat)
+void moving_step(MovingScene& scene, double time, bool cut, int mistake, const std::function<glm::mat4(const glm::mat4&)>& afloat, const glm::vec3* visitor)
 {
     animation_worlds(scene.animation, time, scene.poses, scene.nodes);
+    if (visitor) glances_step(scene.glances, time, *visitor, scene.nodes, static_cast<uint32_t>(mistake));
     const bool from_here = cut || !scene.started || mistake == kBreakNothingCame;
     bool changed = !scene.started;
     for (size_t i = 0; i < scene.objects.size(); ++i) {
