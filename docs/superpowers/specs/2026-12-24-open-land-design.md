@@ -10,6 +10,8 @@
 - **Leaves**: one side is chosen by chance; the G-buffer keeps the number of the material. **Air**: a closed form with the numbers of `air.*`, not looked up in the sky.
 - **Mistakes** are 530 to 543, not 520 to 536: 530-535 wind, 536-539 leaves, 540, 541 and 543 air, 542 shadows of clouds.
 - **Shadows of clouds** travel over the land after all (`cloud_shadows=1`, 0.1 ms).
+- **At one's feet** (2026-12-25, after `../research/2026-12-25-fresh-eyes.md`): the track, the ground under the grass, fields beside the ways, stalks and twigs for the leaves, bark. Leaves turn on their stalks, trees lag behind the gust. 6.4 million triangles, 185,000 objects,
+  1.5 GB on the card. Mistakes 700 to 703. What belongs at one's feet is in `../research/plants.md`, "At one's feet".
 - The book has it all: "Light through leaves", "Wind over land", "Open land", "Air before the hills".
 
 ## What one should see

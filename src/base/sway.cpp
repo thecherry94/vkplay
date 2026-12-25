@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <numeric>
 #include <utility>
 
 namespace {
@@ -46,14 +47,26 @@ float gust_at(const Wind& wind, glm::vec2 place, float clock)
     return strong * glm::smoothstep(0.0f, 0.16f, behind) * (1 - glm::smoothstep(0.24f, 1.0f, behind));
 }
 
+float swing_at(const Wind& wind, glm::vec2 place, float clock, float hertz, float damping)
+{
+    const float swings = 6.2831853f * hertz, apart = 0.16f / hertz;
+    float sum = 0, all = 0;
+    for (int i = 0; i < 16; ++i) {
+        const float ago = (static_cast<float>(i) + 0.5f) * apart, share = std::exp(-damping * swings * ago) * std::sin(swings * ago);
+        sum += share * gust_at(wind, place, clock - ago);
+        all += share;
+    }
+    return sum / all;
+}
+
 glm::vec2 lean_at(const Wind& wind, glm::vec2 place, float clock, float ripples)
 {
-    const float gust = gust_at(wind, place, clock);
+    const float gust = ripples > 0 ? gust_at(wind, place, clock) : swing_at(wind, place, clock, kTrunkHertz, kTrunkDamping);
     const glm::vec2 beside(-wind.way.y, wind.way.x);
     const float along = glm::dot(place, wind.way) - 0.62f * kGustSpeed * clock, across = glm::dot(place, beside);
     const float wave = chance({along / 3.1f, across / 6.5f}, 3), aside = chance({along / 5.3f, across / 4.1f}, 4);
     const float rocks = std::sin(2.1f * clock + 40 * chance(place / 9.0f, 5));
-    const float with = 0.08f + 0.95f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.04f + 0.16f * gust) * rocks);
+    const float with = 0.08f + 0.95f * gust + (ripples > 0 ? ripples * (0.09f + 0.26f * gust) * wave : (0.03f + 0.08f * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05f + 0.14f * gust) * (ripples > 0 ? ripples * aside : 0.5f * rocks * aside) * beside);
 }
 
@@ -78,6 +91,27 @@ std::vector<uint8_t> wind_turns(const ModelData& data)
     }
     return turns;
 }
+
+// book-begin: leaf-corners
+// Which corner of its leaf each vertex is, counted from the end of the stalk. A leaf is a run of vertices that no triangle leaves. One that is too small to have a tip belongs to the one before it.
+std::vector<uint32_t> leaf_corners(const ModelData& data, const Primitive& p)
+{
+    std::vector<uint32_t> farthest(p.vertex_count);
+    std::iota(farthest.begin(), farthest.end(), 0u);
+    for (uint32_t i = p.first_index; i < p.first_index + p.index_count; i += 3) {
+        const auto [low, high] = std::minmax({data.indices[i], data.indices[i + 1], data.indices[i + 2]});
+        farthest[low] = std::max(farthest[low], high);
+    }
+    std::vector<uint32_t> corners(p.vertex_count, 0);
+    uint32_t begins = 0, ends = p.vertex_count > 0 ? farthest[0] : 0;
+    for (uint32_t v = 1; v < p.vertex_count; ++v) {
+        if (v > ends && v >= begins + 2 && v + 1 < p.vertex_count) begins = v;
+        ends = std::max(ends, farthest[v]);
+        corners[v] = v - begins;
+    }
+    return corners;
+}
+// book-end: leaf-corners
 
 SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
 {
@@ -123,8 +157,8 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
                               .first_attribute = at.first_attribute,
                               .attribute_words = at.attribute_words(),
                               .height = std::max(height, 0.1f),
-                              .reach = mesh.windy == Windy::Tree ? std::max(reach, 0.1f) : 0.0f,
-                              .leaves = data.materials[p.material].double_sided ? 1u : 0u,
+                              .reach = mesh.windy == Windy::Grass ? 0.0f : std::max(reach, 0.1f),
+                              .leaves = mesh.windy == Windy::Tree && data.materials[p.material].double_sided && data.materials[p.material].tex_normal < 0 ? 1u : 0u,
                               .place = {stands->world[3].x, stands->world[3].z},
                               .turned = std::atan2(-stands->world[0].z, stands->world[0].x),
                               .alone = times[m] == 1,
@@ -142,6 +176,9 @@ SwayTables sway_tables(const ModelData& data, const PackedVertices& packed)
             std::copy_n(&packed.words[size_t{j.first_vertex + v} * 3], 3, to);
             std::copy_n(&packed.words[size_t{j.first_attribute} + size_t{j.attribute_words} * v], 2, to + 3);
         }
+        if (j.leaves == 0) return;
+        const std::vector<uint32_t> corners = leaf_corners(data, *std::ranges::find_if(data.primitives, [&](const Primitive& p) { return p.first_vertex == j.first_vertex && p.vertex_count == j.count; }));
+        for (uint32_t v = 0; v < j.count; ++v) t.rest[size_t{j.first_rest + v} * kBendRestWords + 4] = corners[v];
     });
     std::vector<uint32_t> first_job(data.meshes.size(), kNoWay);
     uint32_t job = 0;
@@ -189,6 +226,11 @@ std::string sway_problem(const ModelData& data, const PackedVertices& packed, co
         if (j.first_attribute != at.first_attribute || j.attribute_words != at.attribute_words()) return bad("it would write into other vertices");
         if (j.first_rest != rest || j.first_way != rest || uint64_t{rest} + j.count >= (1u << kTurnShift)) return bad("its resting vertices are those of another");
         if (j.turn != 1 && j.turn != 2) return bad("it is never its turn");
+        // A leaf asks for the end of its stalk and for its tip, in front of it or behind it: both must be there.
+        for (uint32_t v = 0; j.leaves != 0 && v < j.count; ++v) {
+            const uint32_t corner = t.rest[size_t{j.first_rest + v} * kBendRestWords + 4];
+            if (corner > v || v - corner + 1 >= j.count) return bad("a leaf that begins outside of it");
+        }
         rest += j.count;
         if (!(j.height > 0 && j.height < 1e4f && j.reach >= 0 && j.reach < 1e4f)) return bad("an impossible size");
     }
@@ -211,10 +253,10 @@ BendPush bend_push(const BendJob& j, const Wind& wind, float clock)
     // One that stands alone feels the gust that is there. A few that share a mesh feel that of the first of them, the one the
     // file names first. What very many share cannot: it gets a middling one, and the rest is done by leaning.
     const float gust = j.few ? gust_at(wind, j.place, clock) : 0.3f, c = std::cos(j.turned), s = std::sin(j.turned);
-    const glm::vec2 blows = j.alone ? wind.way * (wind.strength * (0.15f + gust)) : glm::vec2(0);
+    const glm::vec2 blows = j.alone ? wind.way * (wind.strength * (0.15f + swing_at(wind, j.place, clock, kTrunkHertz, kTrunkDamping))) : glm::vec2(0);
     return {.count = j.count, .first_rest = j.first_rest, .first_way = j.first_way, .first_vertex = j.first_vertex, .first_attribute = j.first_attribute,
             .attribute_words = j.attribute_words, .wind = {c * blows.x - s * blows.y, s * blows.x + c * blows.y}, .gust = gust, .strength = wind.strength,
-            .height = j.height, .reach = j.reach, .clock = clock, .leaves = j.leaves};
+            .height = j.height, .reach = j.reach, .clock = clock, .leaves = j.leaves, .swing = j.few ? swing_at(wind, j.place, clock, kBoughHertz, kBoughDamping) : 0.3f};
 }
 
 float sway_reach(float sways, float high) { return kMostLean * sways * high + 0.02f * high + 0.45f; }

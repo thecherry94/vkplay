@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <utility>
 #include <vector>
 
 inline float saturate(float x) { return std::clamp(x, 0.0f, 1.0f); }
@@ -26,6 +27,7 @@ struct Field {
     int w, h;
     std::vector<float> v;
     Field(int width, int height, const std::function<float(float, float)>& f);   // f(u, v), 0 .. 1, at pixel centres
+    Field(int width, int height, std::vector<float> values) : w(width), h(height), v(std::move(values)) {}
     float at(int x, int y) const { return v[static_cast<size_t>((y % h + h) % h) * w + (x % w + w) % w]; }
 };
 

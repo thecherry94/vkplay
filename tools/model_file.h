@@ -102,6 +102,9 @@ struct ModelFile {
     // ("extras": {"porosity": x}, model_data.h). Empty: nothing is said.
     std::map<std::string, float> porosity;
     std::map<std::string, float> grain;      // likewise the size of stones that stick out of water, in metres
+    // Which way a picture runs along +U (xyz) and on which side +V is (w, 1 or -1), for materials with a normal map whose pictures are laid on in a way that is known. Without it whoever reads the file
+    // has to find out, triangle by triangle, and for a large part that is what everybody waits for.
+    std::map<std::string, std::function<glm::vec4(const Vertex&)>> tangents;
     std::set<std::string> soft;              // materials that a body goes through ("extras": {"soft": 1}): leaves, cloth that hangs
 
     void material(const Material& m);
@@ -117,7 +120,7 @@ struct ModelFile {
     void node(const std::string& name, int mesh_number, const glm::mat4& at = glm::mat4(1), int above = -1);
     // The mesh in all these places, as one node. sways: how far they give way to the wind (NodeData::sways).
     void many(const std::string& name, int mesh_number, const std::vector<Place>& places, float sways = 0);
-    // Wind bends this mesh as well: 1 like grass, 2 like a tree (Windy in base/model_data.h).
+    // Wind bends this mesh as well: 1 like grass, 2 like a tree, whose leaves begin with the end of their stalk and their tip, 3 like a conifer (Windy in base/model_data.h).
     void bends_in_wind(int mesh_number, int how);
     // The same for something that an animation may turn; `at` must not stretch it. Returns its number.
     int node_that_moves(const std::string& name, int mesh_number, const glm::mat4& at, int above = -1);

@@ -35,10 +35,7 @@ void all_stand()
     g_standing.clear();
 }
 
-namespace {
-
-// Meadow is laid on the slope in flat squares: feet go up and down with the ground, plants stay upright.
-Place square(vec2 at, float size, float turn, float tall, vec2 lean)
+Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean)
 {
     const bool ours = glm::length(at) < 400;
     const auto h = [&](vec2 p) { return ours ? ground_height(p) : mesh_height(p); };
@@ -46,6 +43,8 @@ Place square(vec2 at, float size, float turn, float tall, vec2 lean)
     return {.at = {at.x, h(at), at.y}, .turn = turned(turn), .scale = {1, tall, 1},
             .slope = {(h(at + vec2(e, 0)) - h(at - vec2(e, 0))) / size, (h(at + vec2(0, e)) - h(at - vec2(0, e))) / size}, .lean = lean};
 }
+
+namespace {
 
 // What grows where: patches of 5 to 30 metres that run into each other. Two kinds side by side are not equally high, so towards their border
 // each takes on the mean of both, by `rise`: else it looks as if somebody had laid turf.
@@ -97,17 +96,18 @@ void meadow()
 {
     ModelFile& f = file();
     Rng rng(21);
-    // Each kind in a few squares: close up, near, further, far.
+    // Each kind in a few squares: close up, near, from twelve metres on, further, far.
     struct Fine { float size, density; Look look; int different; };
-    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 4}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 2}};
-    std::vector<int> made[4][6];
-    for (int d = 0; d < 4; ++d) {
+    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 3}, {1, 0.55f, Look::Near, 2}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
+    constexpr int kOneMetre = 2, kDetails = 5;      // the last of those that are one metre wide
+    std::vector<int> made[kDetails][6];
+    for (int d = 0; d < kDetails; ++d) {
         for (int k = 0; k < 6; ++k) {
             for (int i = 0; i < fines[d].different; ++i) {
                 std::vector<Part> parts;
                 sward(parts, static_cast<Sward>(k), fines[d].size, static_cast<uint64_t>(1000 * d + 100 * k + i), fines[d].density, fines[d].look);
                 made[d][k].push_back(f.mesh("meadow", parts));
-                if (d < 2) f.bends_in_wind(made[d][k].back(), 1);
+                if (d <= kOneMetre) f.bends_in_wind(made[d][k].back(), 1);
             }
         }
     }
@@ -116,7 +116,7 @@ void meadow()
         const std::vector<int>& of = made[d][static_cast<int>(kind)];
         const float turn = 90.0f * static_cast<float>(rng.next() % 4);
         const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
-        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
+        stand("meadow", of[rng.next() % of.size()], on_slope(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
     };
     // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
     // A square that does not fit at the edge is divided as well.
@@ -126,11 +126,12 @@ void meadow()
             for (float dx = size / 2; dx < side; dx += size) {
                 const vec2 at = low + vec2(dx, dz);
                 if (!grows(at, size)) {
-                    if (d > 1) again(again, d - 1, at - size / 2, size, grows);
-                } else if (d > 1) {
+                    if (d > kOneMetre) again(again, d - 1, at - size / 2, size, grows);
+                } else if (d > kOneMetre) {
                     grow(d, at);
                 } else if (const float beside = std::abs(beside_track(at).across); beside > 1.80f + 0.30f * noise2(at / 1.7f, 0, 0, 67)) {
-                    grow(from_eyes(at) < 5 ? 0 : 1, at, ramp(1.0f, 4.5f, beside));
+                    const float eyes = std::min(from_eyes(at), from_ways(at));
+                    grow(eyes < 5 ? 0 : eyes < 12 ? 1 : 2, at, ramp(1.0f, 4.5f, beside));
                 }
             }
         }
@@ -138,15 +139,21 @@ void meadow()
     const auto cover = [&](vec2 low, vec2 high, const auto& grows) {
         for (float z = low.y; z < high.y; z += 8) {
             for (float x = low.x; x < high.x; x += 8) {
-                const float away = from_people({x + 4, z + 4});
-                fill(fill, away > 66 ? 3 : away > 30 ? 2 : 1, {x, z}, 8, grows);
+                const float away = from_ways({x + 4, z + 4});
+                fill(fill, away > 66 ? 4 : away > 30 ? 3 : kOneMetre, {x, z}, 8, grows);
             }
         }
     };
-    cover({-264, -304}, {272, 240}, [](vec2 at, float size) { return inside_meadow(at) > 0.4f * size; });
-    cover(glm::round(kLookout / 8.0f) * 8.0f - 72.0f, glm::round(kLookout / 8.0f) * 8.0f + 72.0f, [](vec2 at, float size) { return glm::distance(at, kLookout) < 70 && clear_of_houses(at, 0.7f * size); });
+    // Our meadow, and those fields beside the ways that are meadows as well.
+    cover({-264, -1040}, {272, 240}, [](vec2 at, float size) {
+        const float inside = inside_meadow(at);
+        if (inside > 0.4f * size) return true;
+        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, 0.7f * size)) return false;
+        const Acre acre = field_at(at);
+        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
+    });
 
-    // Beside the track and between its ruts grass is trodden and short.
+    // Beside the track grass is trodden and short. What grows in it: track.cpp.
     std::vector<int> low;
     for (int i = 0; i < 8; ++i) {
         std::vector<Part> parts;
@@ -157,14 +164,12 @@ void meadow()
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
-        if (inside_meadow(on) < -6) continue;
-        for (const float side : {-2.35f, -1.5f, 0.0f, 1.5f, 2.35f}) {
-            const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : side > 0 ? 7.5f : 4.5f}, 0, 0, 65);
+        if (inside_meadow(on) < -6 && (wooded(on) > 0.05f || !clear_of_houses(on, 1))) continue;
+        for (const float side : {-2.40f, -1.62f, 1.62f, 2.40f}) {
+            const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : 7.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
-            const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
-            Place p = square(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {});
-            if (side == 0) p.scale.z = 0.62f;
-            stand("short grass", low[rng.next() % low.size()], p, 0.4f);
+            const float grows = 0.9f + 0.9f * (std::abs(side) - 1.5f);
+            stand("short grass", low[rng.next() % low.size()], on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {}), 0.4f);
         }
     }
 }
@@ -182,28 +187,107 @@ static MeshData boulder(uint64_t seed, int fine)
     for (Vertex& v : m.vertices) {
         vec3 p = v.position;
         for (const glm::vec4& c : cuts) if (const float out = glm::dot(p, vec3(c)) - c.w; out > 0) p -= vec3(c) * out * 0.93f;
-        p *= 1 + 0.07f * noise3(p * 2.1f, number) + 0.030f * noise3(p * 5.5f, number + 1) + 0.014f * noise3(p * 14.0f, number + 2);
+        p *= 1 + 0.10f * noise3(p * 2.1f, number) + 0.050f * noise3(p * 5.5f, number + 1) + 0.020f * noise3(p * 14.0f, number + 2);
         v.position = p * wide;
     }
     return m;
+}
+
+// A picture `wide` metres wide laid onto each face from the side it looks to most: from one side alone it would be drawn out into streaks on all faces that look elsewhere.
+static MeshData pictured(const MeshData& m, float wide)
+{
+    MeshData out;
+    std::map<std::pair<uint32_t, int>, uint32_t> number;
+    for (size_t i = 0; i < m.indices.size(); i += 3) {
+        const vec3 a = m.vertices[m.indices[i]].position, n = glm::abs(glm::cross(m.vertices[m.indices[i + 1]].position - a, m.vertices[m.indices[i + 2]].position - a));
+        const int side = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
+        for (size_t k = 0; k < 3; ++k) {
+            const uint32_t v = m.indices[i + k];
+            const auto [found, isnew] = number.try_emplace({v, side}, static_cast<uint32_t>(out.vertices.size()));
+            if (isnew) {
+                Vertex copy = m.vertices[v];
+                const vec3 p = copy.position;
+                copy.uv = (side == 0 ? vec2(p.z, p.y) : side == 1 ? vec2(p.x, p.z) + 0.37f : vec2(p.x, p.y) + 0.71f) / wide;
+                out.vertices.push_back(copy);
+            }
+            out.indices.push_back(found->second);
+        }
+    }
+    return out;
+}
+
+// How far a mesh reaches at a height of its own, in each direction: the largest radius among the corners near by.
+static std::function<float(float)> outline(const MeshData& m, float y, float size, float turned)
+{
+    constexpr int kBins = 24;
+    std::vector<float> reach(kBins, 0.0f);
+    for (const Vertex& v : m.vertices) {
+        if (std::abs(v.position.y - y) > 0.12f) continue;
+        const float a = std::atan2(v.position.z, v.position.x) / (2 * kPi) * kBins;
+        float& r = reach[static_cast<size_t>((static_cast<int>(std::floor(a)) + kBins) % kBins)];
+        r = std::max(r, glm::length(vec2(v.position.x, v.position.z)));
+    }
+    return [reach, size, turned](float a) {
+        const float x = (a + turned) / (2 * kPi) * kBins - 0.5f, cell = std::floor(x);
+        const auto at = [&](float i) { return reach[static_cast<size_t>(((static_cast<int>(i) % kBins) + kBins) % kBins)]; };
+        return size * glm::mix(at(cell), at(cell + 1), x - cell);
+    };
+}
+
+void settle(vec2 at, const std::function<float(float)>& reach, uint64_t seed)
+{
+    Rng rng(seed * 17 + 400);
+    MeshData heap;
+    constexpr int kAround = 30, kRings = 5;
+    float mean = 0;
+    for (int i = 0; i < kAround; ++i) mean += reach(2 * kPi * static_cast<float>(i) / kAround) / kAround;
+    const float high = std::clamp(0.17f * mean, 0.05f, 0.13f), wide = std::clamp(0.45f * mean, 0.15f, 0.40f);
+    for (int ring = 0; ring < kRings; ++ring) {
+        const float t = static_cast<float>(ring) / (kRings - 1);
+        for (int i = 0; i <= kAround; ++i) {
+            const float a = 2 * kPi * static_cast<float>(i % kAround) / kAround, r = std::max(reach(a) - 0.10f, 0.02f) + (wide + 0.10f) * t;
+            const vec2 p = at + r * vec2(std::cos(a), std::sin(a));
+            const float lumps = 1 + 0.55f * noise2(p / 0.23f, 0, 0, 218) + 0.35f * noise2(p / 0.09f, 0, 0, 219);
+            heap.vertices.push_back({{p.x, mesh_height(p) + high * lumps * (1 - t) * (1 - 0.35f * t) - 0.035f * t, p.y}, {}, p / 2.0f});
+        }
+    }
+    constexpr uint32_t kRow = kAround + 1;
+    for (uint32_t j = 0; j + 1 < kRings; ++j) for (uint32_t i = 0; i < kAround; ++i) heap.indices.insert(heap.indices.end(), {j * kRow + i, j * kRow + i + 1, (j + 1) * kRow + i + 1, j * kRow + i, (j + 1) * kRow + i + 1, (j + 1) * kRow + i});
+    set_normals(heap, 80);
+    if (heap.vertices[heap.indices[0]].normal.y < 0) {
+        for (size_t i = 0; i < heap.indices.size(); i += 3) std::swap(heap.indices[i + 1], heap.indices[i + 2]);
+        for (Vertex& v : heap.vertices) v.normal = -v.normal;
+    }
+    file().object("heap", {{"soil", heap}});
+    for (float a = rng.in(0, 0.2f); a < 2 * kPi; a += 0.13f / std::max(mean, 0.12f) * rng.in(0.6f, 1.4f)) {
+        const float r = reach(a) + 0.03f + 0.20f * rng.unit() * rng.unit();
+        const vec2 p = at + r * vec2(std::cos(a), std::sin(a));
+        const float u = rng.unit(), size = rng.in(0.55f, 1.05f);
+        stand("clump", clump_mesh(u < 0.62f ? Clump::Tall : u < 0.85f ? Clump::Rye : Clump::Turf, rng.next()),
+              {.at = {p.x, mesh_height(p) + 0.25f * high * (1 - (r - reach(a)) / wide), p.y}, .turn = turned(rng.in(0, 360)), .scale = vec3(size), .lean = 0.18f * vec2(std::cos(a), std::sin(a))}, 0.55f);
+    }
 }
 
 void rocks()
 {
     ModelFile& f = file();
     std::vector<int> kinds;
+    std::vector<MeshData> shapes;
     for (uint64_t i = 0; i < 5; ++i) {
         MeshData m = boulder(40 + i, 44);
-        for (Vertex& v : m.vertices) v.uv = vec2(v.position.x + 0.3f * v.position.z, v.position.y + 0.5f * v.position.z) / 1.6f;
         set_normals(m, 75);
+        m = pictured(m, 1.6f);
         kinds.push_back(f.mesh("rock", {{"rock", m}}));
+        shapes.push_back(m);
     }
-    Rng rng(23);
+    Rng rng(27);
     struct Stone { vec2 at; float size, sunk; };
     for (const Stone s : {Stone{{-7.2f, 9.5f}, 1.05f, 0.30f}, {{-9.1f, 7.6f}, 0.62f, 0.25f}, {{-5.9f, 7.4f}, 0.34f, 0.12f}, {{-7.0f, 12.0f}, 0.42f, 0.16f}, {{9.4f, -44}, 0.8f, 0.3f}, {{10.9f, -45.3f}, 0.45f, 0.2f}, {{0.2f, 47}, 0.38f, 0.12f},
                           {{-17, -30}, 0.9f, 0.4f}, {{23, 22}, 1.2f, 0.5f}, {{-26, 38}, 0.7f, 0.3f}, {{21, -72}, 1.3f, 0.5f}, {{23, -70}, 0.7f, 0.3f}}) {
-        stand("rock", kinds[rng.next() % kinds.size()], {.at = {s.at.x, ground_height(s.at) + 0.45f * s.size - s.sunk, s.at.y},
-                                                         .turn = turned(rng.in(0, 360)) * glm::angleAxis(rng.in(-0.25f, 0.25f), vec3(1, 0, 0)), .scale = vec3(s.size)});
+        const size_t which = rng.next() % kinds.size();
+        const float degrees = rng.in(0, 360), tilts = rng.in(-0.25f, 0.25f);
+        stand("rock", kinds[which], {.at = {s.at.x, ground_height(s.at) + 0.45f * s.size - s.sunk, s.at.y}, .turn = turned(degrees) * glm::angleAxis(tilts, vec3(1, 0, 0)), .scale = vec3(s.size)});
+        settle(s.at, outline(shapes[which], (s.sunk - 0.45f * s.size) / s.size, s.size, glm::radians(degrees)), 30 + which + static_cast<uint64_t>(10 * s.size));
     }
 }
 
