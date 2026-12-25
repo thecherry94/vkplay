@@ -25,6 +25,17 @@ bool write_file(const std::filesystem::path& file, const void* data, size_t size
 
 }   // namespace
 
+// book-begin: thin-cloth
+Material thin(Material cloth, float share)
+{
+    constexpr float kWhitest = 0.85f;       // of the light that cloth gets, both sides together
+    const float brightest = std::max({cloth.color.x, cloth.color.y, cloth.color.z});
+    cloth.color *= std::max(std::min(1 / (1 - share), kWhitest / brightest), 1.0f);
+    cloth.leaf = share;
+    return cloth;
+}
+// book-end: thin-cloth
+
 // Used, and wanted: whoever does not know this one must not show the file: everything would stand in one heap.
 static constexpr const char* kPlacesWanted = ", \"EXT_mesh_gpu_instancing\"";
 std::string ModelFile::extensions() const

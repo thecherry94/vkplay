@@ -63,6 +63,10 @@ struct OutlinePoint {
     bool corner = false;                            // otherwise the curve runs smoothly through it
 };
 MeshData turned(const std::vector<OutlinePoint>& outline, int segments, int steps, float u_repeats, float v_size);
+// How far a round thing of 6 cm and more may be from round, in metres: whatever a program turns gets as many sides as
+// that takes, if it asked for fewer. 0: as many as it asked for.
+extern float g_round_within;
+int enough_sides(float radius, int asked);
 
 MeshData tube(const std::vector<glm::vec3>& path, const std::function<float(float)>& radius, int sides, bool closed,
               float uv_size = 1.0f);

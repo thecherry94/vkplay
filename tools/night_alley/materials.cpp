@@ -64,12 +64,12 @@ void materials()
         file.material(photo(name, "enamel_base.jpg", "enamel_normal.jpg", "enamel_orm.jpg", tint, 0.75f));
     }
     for (const auto& [name, tint] : {std::pair{"canopy red", vec3(0.50f, 0.028f, 0.020f)}, {"canopy mustard", vec3(0.56f, 0.30f, 0.035f)}, {"canopy teal", vec3(0.030f, 0.22f, 0.24f)}, {"canopy plum", vec3(0.20f, 0.045f, 0.16f)}, {"canopy cream", vec3(0.60f, 0.54f, 0.42f)}}) {
-        file.material({.name = name, .color = tint, .roughness = 1, .normal = "drops_normal.jpg", .orm = "drops_orm.jpg", .both_sides = true});
+        file.material(thin({.name = name, .color = tint, .roughness = 1, .normal = "drops_normal.jpg", .orm = "drops_orm.jpg", .both_sides = true}, 0.35f));
     }
     for (const auto& [name, tint] : {std::pair{"cloth red", vec3(0.42f, 0.03f, 0.025f)}, {"cloth mustard", vec3(0.52f, 0.30f, 0.05f)}, {"cloth teal", vec3(0.04f, 0.20f, 0.22f)}, {"cloth cream", vec3(0.58f, 0.52f, 0.41f)}, {"cloth plum", vec3(0.17f, 0.05f, 0.14f)}}) plain(name, tint, 0.85f);
     file.material({.name = "signs", .roughness = 0.45f, .base = "signs_base.jpg"});
     file.material({.name = "menu", .roughness = 0.75f, .base = "menu_base.jpg"});
-    file.material({.name = "cloth signs", .roughness = 0.9f, .base = "signs_base.jpg", .both_sides = true});
+    file.material(thin({.name = "cloth signs", .roughness = 0.9f, .base = "signs_base.jpg", .both_sides = true}, 0.3f));
     file.material({.name = "vending side", .roughness = 0.22f, .base = "vending_side.jpg"});
     file.material({.name = "carton", .roughness = 0.8f, .base = "carton_base.jpg"});
     file.material({.name = "posters", .roughness = 0.38f, .base = "posters_base.jpg", .both_sides = true});

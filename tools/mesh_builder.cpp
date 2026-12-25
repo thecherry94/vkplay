@@ -270,8 +270,16 @@ std::vector<glm::vec3> curve(const std::vector<glm::vec3>& points, int steps, bo
     return out;
 }
 
+float g_round_within = 0;
+int enough_sides(float radius, int asked)
+{
+    if (!(g_round_within > 0) || radius < 0.06f) return asked;
+    return std::max(asked, 2 * static_cast<int>(std::ceil(0.5f * 3.14159265f / std::acos(1 - g_round_within / radius))));
+}
+
 MeshData turned(const std::vector<OutlinePoint>& outline, int segments, int steps, float u_repeats, float v_size)
 {
+    segments = enough_sides(std::max_element(outline.begin(), outline.end(), [](const OutlinePoint& a, const OutlinePoint& b) { return a.radius < b.radius; })->radius, segments);
     // Smooth pieces between corners; a corner is stored twice so that the
     // normals on both sides may differ.
     std::vector<glm::vec2> line;
