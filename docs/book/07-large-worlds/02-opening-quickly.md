@@ -171,6 +171,9 @@ has rested runs faster. The new program with a nap of 0.9 s took 8.12 ms. Who co
 **Pulled while it waited.** The page that says what is being waited for follows a window that changes its size. If that happened while the scene was making its images, they had the old size and the page already the new one. Then the main loop compared the window with the
 page, found no difference, and nobody told the scene: a picture 672 pixels wide in one of 1120, until the window changed once more. Now the loop compares with what the scene was told last.
 
+**A store that was full.** On one day every start took 3 to 8 seconds longer than it should, in one line of the log: "shaders". We noticed it when we were looking for something else. NVIDIA's driver keeps what it has translated in a single file, and that file may be 1 GB large. Each build with new shaders adds some of them; nothing ever
+leaves. When it is full the driver keeps no more, says nothing, and translates everything anew at each start. The old programs stayed fast, for theirs were still in it: 79 ms for all shaders, against 2500 to 8300. Now `scripts/dev.sh` throws the file away when it is nearly full. A cache needs somebody who asks how full it is.
+
 **Not done.** The first start would be shorter still if it only waited for shaders that the first picture needs; a third of the work is for renderers that nobody has chosen. But then somebody who chooses one meets a shader that is not there yet, and drawing with it
 can take the driver down. And Vulkan itself takes 180 to 320 ms to begin, in which the file could already be read.
 

@@ -140,6 +140,7 @@ Nobara 44, KDE on Wayland, driver 620.70.06, docker 29.10 (podman 5.8 is there, 
 - Opacity micromaps cost time on this card instead of saving it, 11 to 16 % in Sponza. `fast` leaves them out here by itself (book, "Faster paths").
 - NVIDIA's driver keeps no cache of compiled shaders in a container unless it is told where. `dev.sh` tells it (`build/linux-home`), so only
   the first start after a change of shaders is slow: 20 seconds instead of 3.
+  It is one file of at most 1 GB, and a full one takes nothing new: after some dozen builds every start was slow again. So `dev.sh` throws it away above 900 MB.
 
 Never tried so far: podman with a real card, and `tools/films/showreel.py`, which needs ffmpeg with `libx264`. Fedora's own ffmpeg lacks it,
 so it is not in the image; Nobara's may have it. (`tools/films/films.py` has all it needs.)
