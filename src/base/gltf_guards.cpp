@@ -20,8 +20,6 @@
 #include <format>
 #include <iterator>
 
-namespace fs = std::filesystem;
-
 namespace {
 
 // ---- Before the file is parsed ----------------------------------------------------------
