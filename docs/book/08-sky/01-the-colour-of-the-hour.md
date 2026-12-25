@@ -12,7 +12,13 @@ from the sky. That hour is the one photographers wait for.
     vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.1,1.15,4.9,0,-4 --set north=100
         --set time_of_day=18.5 --set renderer=2 --set upscaler=3 --set auto_exposure=1 ...
 
-Now there is one number, the time of day, and the rest follows from it.
+Now there is one number, the time of day, and the rest follows from it. The [town](../07-large-worlds/03-a-town-of-parts.md) from above at half past twelve, half past five, half past six and eleven at night:
+
+{{figure: figures/08-hours.png}}
+
+    vkplay --model assets/models/town/town.gltf --camera -14,30,46,-20,2 --set north=100 --set clouds=0.35 --set stars=1 --size 1280x720 --frames 120
+        --set renderer=2 --set upscaler=3 --set quality=1 --set exposure=0.8 --set auto_exposure=1 --set exposure_strength=0.5 --set bloom=0.05
+        --set day_speed=0 --set time_of_day=12.5 (17.5, 18.5, 23)
 
 ## The idea
 

@@ -11,9 +11,9 @@ what was here a frame ago is somewhere else now.
 {{figure: figures/05-steam.png}}
 
     vkplay --model assets/models/night_alley/night_alley.gltf --camera 0.45,1.5,-0.2,24,-12
-        --environment assets/models/night_alley/night_sky.hdr --set renderer=2
+        --environment assets/models/night_alley/night_sky.hdr --set renderer=2 --set upscaler=3 --set quality=1
         --set sun_strength=0 --set exposure=1.5 --set bloom=0.05
-        --set fog=0.04 --set steam=1 --set time=5
+        --set fog=0.04 --set steam=1 --set time=5 --frames 90
 
 ## The idea
 

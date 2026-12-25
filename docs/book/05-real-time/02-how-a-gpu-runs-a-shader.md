@@ -141,7 +141,7 @@ The third row is the proof: the same groups, the same work, a larger demand on m
     vkplay --model assets/models/showcase/showcase.gltf --set renderer=2 --shader-stats --screenshot x.png
     python tools/measure/live.py build/release/shaders/realtime_paths.spv cs_paths_small 97774
 
-The second needs no card. It says that the path shader of the night lane keeps 140, 252, 296 and 168 bytes per thread during the four places where it sends rays, and 496 at its worst place, which is none of them. The tests `remembered_*` fail when that number grows, and `live_values`
+The second needs no card. It says that the path shader of the night lane keeps 156, 256, 300 and 176 bytes per thread during the four places where it sends rays, and 500 at its worst place, which is none of them. The tests `remembered_*` fail when that number grows, and `live_values`
 asks for the numbers of the small shader above.
 
 ## What went wrong

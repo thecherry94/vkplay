@@ -271,7 +271,7 @@ lanterns and a neon sign. In the yard light is simple, in the passage it is not.
 {{figure: figures/05-court.png}}
 
     vkplay --model assets/models/showcase/showcase.gltf --camera 4.853,1.65,2.749,63.75,-3
-        --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53 --set exposure=1.5
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 --set time=1
         --set renderer=1 --set fast=1 --set bounces=3 --set samples=3000 --screenshot x.png
 
 GPU time in milliseconds (median of 200 frames, the court at 1920x1080

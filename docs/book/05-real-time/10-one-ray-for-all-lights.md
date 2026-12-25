@@ -27,6 +27,8 @@ the lamp promises 2: in eight of ten cases the ray goes to the sun, in two to th
 lamp. Whoever gets it speaks for both, and its light is multiplied by 10/8 or
 10/2. On average that is exactly the same light, for one ray instead of two.
 
+{{diagram: diagrams/shared-ray.svg}}
+
 **Look at the right lamps.** Of eight lamps looked at, most are far away. If the close ones are
 offered first, fewer looks are enough.
 
@@ -45,9 +47,10 @@ a lamp, only that here the candidates are the kinds of light. A bad promise make
 noise, never a wrong picture. The one condition: nothing that can bring light may
 promise zero.
 
-**What noise it costs.** A promise does not know what is in the way. Deep in
+**What noise it costs.** As long as nothing is in the way there is none: every pixel gets 10, whoever had its ray.
+But a promise does not know what is in the way. Deep in
 the passage the sun promises much and is always hidden, and the lamp waits for its
-turn. Two surfaces side by side then get very different answers.
+turn. Two surfaces side by side then get very different answers, 0 and 10 where 2 would be right.
 
 **The sun at the visible surface keeps its ray.** Its shadow has a picture of its
 own, which the filter treats apart ([From noise to a picture](05-denoising.md)).
@@ -340,7 +343,7 @@ of the pixels in the court differ, nearly all by 1 in 255, three in a thousand b
 The same was then done for everything [around the paths](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md).
 
 **So that it stays.** No picture shows when a shader remembers too much, and the next idea will add a few numbers. So a test counts, without a graphics card, and
-fails above 540 bytes for the paths (496 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
+fails above 540 bytes for the paths (500 today) in the lane with everything on. At about 590 the driver had put so much aside that the gain was gone.
 The tests are `remembered_*`. The counting itself is tested on shaders so small that one can count by hand (`live_values`, mistakes 282 to 284).
 
 ## What went wrong
