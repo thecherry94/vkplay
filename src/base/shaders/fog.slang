@@ -62,7 +62,7 @@ struct Push {
 [[vk::binding(10, 1)]] Texture2D<float4> from;
 [[vk::binding(11, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> to;
 
-// Deliberate mistakes (--set break=N); 135 is made in model_scene.cpp.
+// Deliberate mistakes (--set break=N); 135 is made in fog.cpp.
 static const uint kSameAtEveryHeight = 130, kTurnedBack = 131, kHistoryNotMoved = 132, kEdgesIgnored = 133, kNoShadows = 134;
 
 static const float kFarthest = 10000;       // metres of fog in front of the sky

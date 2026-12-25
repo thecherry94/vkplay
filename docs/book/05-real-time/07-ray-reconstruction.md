@@ -155,7 +155,7 @@ One picture per frame, whatever was asked for:
 
 And the scene, which puts it together:
 
-{{code: src/scenes/model/model_scene.cpp#reconstruct}}
+{{code: src/scenes/model/enlarging.cpp#reconstruct}}
 
 ## Checking it
 

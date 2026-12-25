@@ -269,6 +269,10 @@ with an array that nobody uses. How much work lies between two rays does not mat
 it chooses, small groups save 20 to 21 %. Only without lamps it is 7 %: then one ray less has to
 be sent, and nothing remembered for it.
 
+That was on 2026-12-23. Two days later, at 1920x1080, small groups save 1 to 2 % in the court and nothing in Sponza. The path shader has learnt about glass, water, leaves and
+air since then, and has to remember more. In the court the driver gives it 128 registers in both sizes, and in both it puts aside: 9472 bytes for a group of 64, 4736 for one of 32, which is the same for each thread.
+So the way out is closed until the shader remembers less.
+
 **To measure it again**, in about a minute on a release build (the first time in two or three, because the driver compiles the shaders):
 
     cmake -P scripts/measure-rays.cmake
@@ -309,6 +313,14 @@ chose real-time paths in the panel got them without early roulette and without s
 rays in the night lane. The panel could not tell, because it showed these switches only for the
 path tracer. All our measurements had named the renderer on the command line. A review followed what the
 panel does instead. Now the choice is kept, and what follows from it is worked out in every frame.
+
+**Fast only by name.** When [glass and water](../05b-air-fire-water-glass/10-glass-that-bends.md) came into the court, the fast shader did not know
+them. So the program took the slow one wherever there was any, all switches of `fast` included. Nobody was told. The log went on listing the fast
+parts, and the script that measures them compared the slow shader with itself in the court and found every part at 100 %. The pictures were right, so no test
+complained. It came out when somebody tried out the tasks for this book. Now the fast shader follows light through
+glass and water too. In the court a sample at 1920x1080 on the RTX 3080 takes 25.4 ms instead of 65.3 (2026-12-25). Bands alone bring it to 33.8: where
+light may cross many panes in a row, each band is allowed fewer rows, so there are more of them to wait for. The script says so when all parts together save less than
+5 %, and a test asks that the two shaders do *not* give the same picture to the last bit.
 
 **A test that could not fail.** Cones were tested like the other switches, on
 scenes without large textures. There even a cone twenty times too wide passed,

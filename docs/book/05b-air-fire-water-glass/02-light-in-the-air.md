@@ -167,7 +167,7 @@ Then the memory, how long it may be, and the way into the picture:
 
 The rays are sent in one place and the fog is added in another, before the upscaler, which then smooths it like everything else:
 
-{{code: src/scenes/model/model_scene.cpp#fog}}
+{{code: src/scenes/model/air_effects.cpp#fog}}
 
 ## Checking it
 

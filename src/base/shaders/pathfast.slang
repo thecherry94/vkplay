@@ -6,6 +6,7 @@
 // `f` is an address here, not a copy: what a shader holds in registers while a
 // ray is under way slows it down, and the frame's data are 272 bytes.
 import air_near;
+import clear;
 import compact;
 import environment;
 import path_features;
@@ -16,6 +17,7 @@ import random;
 import raytrace;
 import scene_data;
 import sun_ray;         // leaving_offset
+import water;
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.
@@ -60,25 +62,34 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
     // What the camera sees is read at full resolution, as in the reference:
     // the cone opens at the first bounce.
     Cone cone = {0, 0};
+    // Of clear bodies, as in the reference. Without any, these three never change, and the compiler drops them.
+    const bool clear = has(f, kClearInShader);
+    float3 medium = 1;
+    uint faces = 0;
+    bool bent = false;
 
     for (uint i = 0; i <= bounces; ++i) {
+        const bool camera = i == 0 && !bent;
         Hit hit = {};
         Way way = {float3(1), false, false};
-        if (has(f, kPanesInShader)) {
-            hit = next_thing(f->scene, i == 0, origin, i == 0 ? ray : direction, i == 0 ? f->view.camera.w : 0, f->options.w == 0, mistake, random, way);
+        if (has(f, kPanesInShader) || clear) {
+            hit = next_thing(f->scene, camera, origin, camera ? ray : direction, camera ? f->view.camera.w : 0, f->options.w == 0, mistake, random, way);
             through *= way.through;
-        } else if (i == 0) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, way.lost);
+        } else if (camera) hit = trace_drawn(world, f->scene, origin, ray, f->view.camera.w, 1e9, way.lost);
         else hit = trace_closest_checked(world, f->scene, origin, direction, 0, 1e9, way.lost);
         gave_up += way.lost ? 1 : 0;
         if (!hit.found && !way.lost && f->sun_light.w > 0) {
             float weight = 1;
-            if (i > 0 && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
+            if (i > 0 && !bent && mistake != kNoMisWeight) weight = mis_weight(found_by_bounce, environment_pdf(f->environment, direction));
             light += through * surroundings(*f, direction) * weight;
-            if (i == 0) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
+            if (camera) light += through * sun_disc(f->environment, direction, f->to_sun, f->sun_light.rgb);
         }
+        if (!hit.found && !way.lost && bent && (i == 0 || sun_by_chance_only(*f))) light += through * sun_by_chance(*f, direction);
         if (!hit.found) break;
-        if (f->air.lost.w > 0) {
-            const float metres = hit.t * (i == 0 ? length(ray) : 1);
+        if (clear && any(medium < 1)) {
+            through *= absorbed(medium, hit.t, mistake);
+        } else if (f->air.lost.w > 0) {
+            const float metres = hit.t * (camera ? length(ray) : 1);
             light += through * air_adds(f->air, direction, metres, f->to_sun.xyz, mistake);
             through *= air_leaves(f->air, metres);
         }
@@ -90,18 +101,35 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         } else {
             p = surface_at(f->scene, hit, direction, has(f, kWetInShader) ? kWetCloseBy : kDry);
         }
+        bool foamy = false;
+        if (clear && is_clear(f->scene, hit.instance)) {
+            if (++faces > MAX_FACES) break;
+            if (has_pool(*f)) {
+                const float white = hit.front && on_pool(f->water, p.surface.n, p.position) ? foam_at(f->water, p.position.xz) : 0;
+                foamy = white > 0 && random_next(random) < white;
+                p.surface.n = waved(f->water, p.surface.n, p.position, 0, mistake);
+            }
+            if (!foamy) {
+                cross_face(f->scene, hit, p, mistake, origin, direction, through, medium, random);
+                bent = true;
+                found_by_bounce = 0;
+                --i;                // that was no bounce
+                continue;
+            }
+        }
         if (!way.mirrored) rain_on(p, f->rain, direction, 0, has(f, kWetInShader));     // panes stay dry
         if (f->options.w != 0 || way.mirrored) {
             p.surface.base_color = 1;
             p.surface.metallic = 1;
             p.emission = 0;
         }
+        if (foamy) p.surface = foam_surface();
         if (has(f, kLampsInShader)) p.emission *= lamp_weight(f->lights, hit, p, origin, found_by_bounce, mistake);
         light += through * p.emission;
         if (i == bounces) break;
 
         float3 v = -direction;
-        if (has(f, kLeavesInShader) && f->options.w == 0 && !way.mirrored) {
+        if (has(f, kLeavesInShader) && f->options.w == 0 && !way.mirrored && !foamy) {
             const Leaf leaf = leaf_or_wrong(p.leaf, p.surface, mistake);
             if (leaf.share > 0) {       // one side by chance, for both
                 leaf_side(p.surface, p.geometric_normal, v, leaf, random_next(random) < 0.5);
@@ -111,7 +139,8 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         const float offset = mistake == kNoOffset ? 0 : leaving_offset(p.position, origin);
         origin = p.position + p.geometric_normal * offset;
 
-        light += through * direct_light(*f, p, v, origin, random, gave_up);
+        const bool in_water = clear && has_pool(*f) && any(medium < 1) && in_pool(f->water, p.position.xz) && p.position.y < f->water.level.x;
+        light += through * direct_light(*f, p, v, origin, random, gave_up, in_water);
         if (has(f, kLampsInShader)) light += through * lamp_light(*f, p, v, origin, random, gave_up);
 
         Surface s = p.surface;
@@ -125,6 +154,7 @@ float3 fast_path(PathFrame* f, uint2 pixel, inout Random random, inout uint gave
         through *= b.weight;
         found_by_bounce = b.pdf;
         direction = b.direction;
+        bent = false;
         cone.spread += cone_from(b.pdf) * (mistake == kConeTooWide ? 20 : 1);
 
         if (i + 1 >= roulette_from) {

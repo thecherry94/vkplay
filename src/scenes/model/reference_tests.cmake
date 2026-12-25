@@ -63,11 +63,14 @@ endforeach()
 
 # Its fast twin on the card. What there is in a scene is told to that shader when it is made, a bit for each kind of thing; the tests on the
 # processor below ask while they run, and so cannot notice a bit that never gets there. That was so for leaves: with fast=1 no light went through them.
-foreach(name leaves panes)
+# And for clear bodies the slow shader was taken without a word, for a day: so it must not be the same picture to the last bit, either.
+foreach(name leaves panes bottles bottles_night clear)
     set(file ${TEST_OUT}/pathtrace_fast_${name}.pfm)
     pathtrace_picture(pathtrace_fast_${name} ${name} ${file} --set fast=1 --set fast_cones=0)
     add_test(NAME pathtrace_fast_${name}_is_right COMMAND reference compare ${file} ${REFERENCE_PICTURES}/${name} ${PATHTRACE_ALLOWANCE_${name}})
     set_tests_properties(pathtrace_fast_${name}_is_right PROPERTIES FIXTURES_REQUIRED pathtrace_fast_${name})
+    add_test(NAME pathtrace_fast_${name}_is_another COMMAND ${CMAKE_COMMAND} -E compare_files ${file} ${TEST_OUT}/pathtrace_${name}.pfm)
+    set_tests_properties(pathtrace_fast_${name}_is_another PROPERTIES FIXTURES_REQUIRED "pathtrace_fast_${name};pathtrace_${name}" WILL_FAIL ON)
 endforeach()
 
 # The same without a GPU (cpu/path_on_cpu.cpp), with fewer samples: the shader
@@ -133,14 +136,14 @@ foreach(fast 0 1)
     path_cpu_reference(glass_fast_${fast} glass 1024 fast=${fast})
     path_cpu_reference(glass_night_fast_${fast} glass_night 1024 fast=${fast})
 endforeach()
-# Clear bodies. The faster paths do not know them; the program takes the slow ones then.
+# Leaves, and clear bodies.
 foreach(fast 0 1)
     path_cpu_reference(leaves_fast_${fast} leaves 512 fast=${fast})
     path_cpu_reference(leaves_night_fast_${fast} leaves_night 1024 fast=${fast})
+    path_cpu_reference(bottles_fast_${fast} bottles 1024 fast=${fast})
+    path_cpu_reference(bottles_night_fast_${fast} bottles_night 1024 fast=${fast})
+    path_cpu_reference(clear_fast_${fast} clear 256 fast=${fast})
 endforeach()
-path_cpu_reference(bottles bottles 1024)
-path_cpu_reference(bottles_night bottles_night 1024)
-path_cpu_reference(clear clear 256)
 
 # In white light nothing may be seen. That needs no reference picture, and so
 # it can judge what both path tracers share: the polynomials for the light

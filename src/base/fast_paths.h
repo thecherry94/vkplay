@@ -61,7 +61,7 @@ static_assert(kLastFeature < 1 << 24, "the frame's data carry them in a float, w
 // What pathfast.slang does; the others need no other shader.
 constexpr uint32_t kFastInShader = kCompactHits | kTextureCones | kEarlyRoulette | kSmallGroups | kMovingHits | kDeformingHits;
 // And what it is told of the scene. Other bits would only make a second pipeline that does the same.
-constexpr uint32_t kSceneInPathfast = kLampsInShader | kWetInShader | kPanesInShader | kLeavesInShader;
+constexpr uint32_t kSceneInPathfast = kLampsInShader | kWetInShader | kPanesInShader | kLeavesInShader | kClearInShader;
 // What realtime_paths.slang does. The other path tracers have nothing to share.
 constexpr uint32_t kFastInRealtime = kFastInShader | kOneLaterRay | kOneVisibleRay | kOneLamp;
 // What `fast` stands for there, judged by films (tools/films): behind a filter

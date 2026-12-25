@@ -423,7 +423,7 @@ VkExtent2D scaled(float scale)
 
 // ---- Tests -----------------------------------------------------------------------------
 const CameraPose kStart = {.position = {0, 1.2f, 1.5f}, .yaw = 4, .pitch = -8};
-constexpr uint32_t kCutKept = 43, kJitterInMotion = 41, kNoMipBias = 47;   // made in model_scene.cpp; imitated here
+constexpr uint32_t kCutKept = 43, kJitterInMotion = 41, kNoMipBias = 47;   // made in enlarging.cpp; imitated here
 
 using PostPath = std::function<glm::dvec3(uint32_t)>;
 constexpr uint32_t kWrongWay = 108;                                        // made in model.slang; imitated here
