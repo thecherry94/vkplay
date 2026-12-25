@@ -114,7 +114,7 @@ The shaders that the first picture will need, guessed before it is known:
 
 Tangents, the longest part of reading a file:
 
-{{code: src/base/model_data.cpp#complete-all}}
+{{code: src/base/gltf_geometry.cpp#complete-all}}
 
 Textures that are finished later:
 

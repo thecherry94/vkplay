@@ -226,7 +226,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **A time of day** (book, part "The sky"): `--set time_of_day=0..24` (off without it): sun, sky, the land below the horizon and the exposure follow from what air does to sunlight, in all renderers; a photograph (`--environment`) wins over it.
   `day_speed` (times faster than a real day; another speed counts from then on), `latitude`, `day_of_year`, `north`, `haze`. `time=<seconds>` holds clock and clouds; otherwise the reference starts again in every frame. Mistakes 401-406.
   With it `clouds=0..1` (share of the sky; rain brings at least 0.8), `cloud_wind`, `cloud_wind_from`, `cloud_height`: a map of the sky that is made anew in 256 frames, lights the scene, stands in puddles and covers the sun
-  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
+  (`clouds.*`, `cloud_shape.slang`; 0.18 ms at `quality=3`, also when one does not look up; mistakes 407-409, 544). `test_clouds look <file.ppm> <hour> <share> <yaw> <pitch> <texels>` draws it without a card; `test_clouds curve` after changing the
   shape (`kCuts`). Weak, but not seen in films (best-parts plan, 5): edges stepped like texels, land and clouds do not shift with the camera.
 - `--set fog` (share of light lost per metre, 0 = off) with `fog_height`, `fog_forward`, `fog_lamps`
   (8 candidates; 0: lamps do not light it), `fog_frames` (32), `fog_passes` (3, and one more where the fog asks the regions: mistake 553). Not in the
@@ -271,6 +271,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
 - `cmake -DBASE=<checkout before> -P scripts/same-pictures.cmake`: does a change leave other scenes alone, bit for bit?
+- `scripts/dev.sh shell python3 -B tools/measure/same_models.py before=build/before now=build/linux-release --damaged 3000`: the same question for the loader: what it makes of every glTF file here and of 3000 damaged ones, and
+  each warning and refusal word for word. `build/before` needs `model_sums`. Three to five minutes, most of them for the town and what was downloaded.
 - **Open land** (book, "Open land"): `scripts/show.sh land`. Not in Git: `make_land fresh <folder>` (`tools/land/`) writes it if it is not there or older than the program, 310 MB; `show` into `assets/made/land`, the tests into `<build>/land`. The same bytes each time
   (`land_is_made_the_same`), checked by `check_land` (`--catch <damage>`), which also follows every piece of a plant down to the ground. On foot: grass, leaves, twigs and water are `soft`; what sways is a wall, not somebody (`first_mover` in `world_rays.slang`, mistake 549). A look from the processor: `preview_model <land.gltf> <out.png> <pose of poses.txt>`. How fine a thing is depends on where people walk (`from_people`, `kPoses`), not on the camera. At most 8,388,608
   triangles may be *stored* (`compact_triangles.h`); how many are placed hardly matters. Things placed many times are one node with `EXT_mesh_gpu_instancing`, and our own `_SLOPE` and `_LEAN` (`model_places.*`).
@@ -550,10 +552,10 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/buffer.*` | GPU buffers, staging upload, uniform writes |
 | `src/base/image.*` | Images (depth buffers), textures with mip chain, the sampler |
 | `src/base/mesh.h`, `mesh_data.cpp`, `mesh_gpu.cpp` | Vertex layout, generators (cube, sphere, plane), upload and draw |
-| `src/base/model_data.*` | glTF file → plain CPU data (cgltf) |
+| `src/base/model_data.*`, `gltf_*` | glTF file → plain CPU data (cgltf). `model_data.cpp` has the order of the steps, `gltf_loader.h` says which file does which |
 | `src/base/tangents.*`, `load_warnings.*` | MikkTSpace and averaged tangents; one warning per kind and file |
 | `src/base/vertex_pack.*` | Vertices as the GPU gets them, positions first |
-| `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `model_data.cpp` when the same picture leads to other bytes |
+| `src/base/texture_bake.*`, `texture_cache.*`, `texture_image.*` | Mip levels by meaning, BC4/5/7, KTX2 files in `build/texture-cache` (may be deleted any time). Raise `kBakeVersion` in `gltf_pictures.cpp` when the same picture leads to other bytes |
 | `src/base/upload.*`, `upload_plan.*`, `share_work.h` | The staging ring and its checks; work spread over all cores |
 | `src/base/model.*`, `texture_table.*` | That data on the GPU; the one table of all textures |
 | `src/base/pipeline_batch.*`, `texture_finisher.*`, `blocks/bc4.*` | Pipelines made side by side; textures compressed while the scene is already shown; BC4 and BC5 |

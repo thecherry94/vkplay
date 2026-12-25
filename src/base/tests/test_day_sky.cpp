@@ -9,6 +9,8 @@
 #include "base/tests/environment_mirror.h"
 #include "base/vk_util.h"
 
+#include <glm/packing.hpp>
+
 #include <cstdio>
 #include <random>
 #include <string>
@@ -343,6 +345,31 @@ void before_hills(uint32_t mistake)
     expect(glows < 0.01, text("before a wall that hides the sun air glows by %.4f of what a white floor sends back", glows));
 }
 
+// ---- Gaps between clouds -------------------------------------------------------------
+
+// A closed bank of clouds with a gap of 11 degrees in it. Near the horizon much of the light in the gap comes from air on this side of the clouds, which lies
+// in their shade. Higher up the gap is blue sky, as if there were no clouds.
+void gaps(uint32_t mistake)
+{
+    const DaySettings s = {.hours = 15.5f, .night = {.city = 0}, .clouds = {.amount = 0.4f}};
+    const DayMoment moment = day_moment(tables(), s, {}, {.sun = 1, .open = 0.6f});
+    CpuDaySky sky(tables(), std::vector<glm::vec4>(size_t{kDayPicture.x} * kDayPicture.y));
+    const auto pack = [](glm::vec4 v) { return glm::uvec2(glm::packHalf2x16({v.x, v.y}), glm::packHalf2x16({v.z, v.w})); };
+    sky.clouds.assign(size_t{kCloudMap.x} * kCloudMap.y, pack({0.06f, 0.4f, 0.4f, 0}));
+    const uint32_t middle = kCloudMap.x / 4, half = kCloudMap.x / 64;
+    for (uint32_t y = 0; y < kCloudMap.y; ++y) std::fill_n(sky.clouds.begin() + size_t{y} * kCloudMap.x + middle - half, 2 * half, pack({0, 0, 0, 1}));
+    sky.draw(s, moment, mistake);
+    CpuDaySky clear(tables(), sky.dark);
+    clear.draw(s, moment);
+    const auto left = [&](double degrees) {
+        const uint32_t x = kDayPicture.x / 4, y = static_cast<uint32_t>((90 - degrees) / 180 * kDayPicture.y);
+        return lum(dvec3(texel(sky.made, x, y))) / lum(dvec3(texel(clear.made, x, y)));
+    };
+    const double low = left(2.5), high = left(40);
+    expect(low > 0.6 && low < 0.88, text("under clouds that let 60 %% through, a gap 2.5 degrees above the horizon has %.2f of the light of a clear sky", low));
+    expect(high > 0.95 && high < 1.02, text("and one at 40 degrees %.2f", high));
+}
+
 }   // namespace
 
 int main(int argc, char** argv)
@@ -354,7 +381,8 @@ int main(int argc, char** argv)
         slices();
         a_whole_day();
         before_hills(0);
-        const int missed = caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
+        gaps(0);
+        const int missed = caught("air before a gap lies in the sun", gaps, 544) + caught("air adds no light", before_hills, 540) + caught("and does not care for the sun", before_hills, 541) + caught("and is lit in every shade", before_hills, 543) + caught("cells are said to be twice as likely", tables_agree, 401) + caught("haze shines everywhere", picture, 402) + caught("no light from the ground", picture, 403);
         g_failures += missed;
     } else {
         Gpu gpu;

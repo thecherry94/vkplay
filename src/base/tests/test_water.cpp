@@ -201,7 +201,7 @@ void pattern(uint32_t mistake)
         const glm::dvec2 lands = at + depth * (glm::dvec2(way.x, way.z) / -way.y - glm::dvec2(still.x, still.z) / -still.y);
         add(rays, lands, at, 1.21 * size.x * size.y / kRays / texel);
     }
-    double mean = 0, off = 0, varies = 0, most = 0, aside = 0, far = 0;
+    double mean = 0, off = 0, varies = 0, most = 0, aside = 0, carried = 0;
     for (size_t i = 0; i < net.size(); ++i) {
         const double count = static_cast<double>(net.size());
         mean += net[i].x / count;
@@ -210,15 +210,15 @@ void pattern(uint32_t mistake)
         most = std::max(most, rays[i].x);
         const glm::dvec2 by_net = glm::dvec2(net[i].y, net[i].z) / net[i].x, by_rays = glm::dvec2(rays[i].y, rays[i].z) / rays[i].x;
         aside += glm::dot(by_net - by_rays, by_net - by_rays) / count;
-        far += glm::dot(by_rays, by_rays) / count;
+        carried += glm::dot(by_rays, by_rays) / count;
     }
     std::printf("light on the ground: mean %.4f, varies by %.3f, at most %.2f; the net differs from single rays by %.4f\n", mean, std::sqrt(varies), most, std::sqrt(off));
     expect(std::sqrt(varies) > 0.25 && most > 1.8, "the waves gather the light");
     expect(std::abs(mean - 1) < 0.02, "no light is lost and none is invented");
     expect(std::sqrt(off) < 0.06, "the net brings the light where single rays bring it");       // the rays' own noise is 0.028
 
-    std::printf("it has come in %.1f mm aside; the net is off by %.2f mm\n", 1000 * std::sqrt(far), 1000 * std::sqrt(aside));
-    expect(std::sqrt(far) > 0.004 && aside < 0.02 * far, "and knows through where it has come");
+    std::printf("it has come in %.1f mm aside; the net is off by %.2f mm\n", 1000 * std::sqrt(carried), 1000 * std::sqrt(aside));
+    expect(std::sqrt(carried) > 0.004 && aside < 0.02 * carried, "and knows through where it has come");
     const std::vector<Answer> bent = ask(ask_shadow, water, {{{0.7f, 1.45f, 0.03f, -0.02f}, glm::vec4(glm::vec3(sun), 0)}}, mistake);
     expect(glm::length(glm::vec2(bent[0].first) - glm::vec2(0.03f, -0.02f)) < 1e-4f && std::abs(bent[0].first.z - 2) < 1e-4f, "from there one looks for what stands in the sun");
 

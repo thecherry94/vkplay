@@ -118,13 +118,19 @@ Tangents, exact and averaged:
 
 Where a texture is moved to:
 
-{{code: src/base/model_data.cpp#uv-mapping}}
+{{code: src/base/gltf_materials.cpp#uv-mapping}}
 
 Checking ranges with numbers one cannot trust:
 
-{{code: src/base/model_data.cpp#ranges}}
+{{code: src/base/gltf_guards.cpp#ranges}}
 
-The parsing of the file format itself is done by `cgltf`.
+The parsing of the file format itself is done by `cgltf`. All else is ours, one file for each subject:
+
+{{code: src/base/gltf_loader.h#loader-files}}
+
+And the order in which they get their turn:
+
+{{code: src/base/model_data.cpp#loader-order}}
 
 ## Checking it
 
@@ -142,6 +148,13 @@ worked out by hand (two triangles of 90° and 45°, a mirrored pair of
 squares that must grow from 6 to 8 vertices), moved textures, vertex
 colours, every extension both in use and present without effect, and
 files made to be slow.
+
+**Changing the loader without changing what it does.** It had grown to one file of 1800 lines, and was cut into one for each subject.
+Tests are not enough for such work: they look at what somebody has thought of. `tools/measure/same_models.py` loads every glTF file it
+finds with the program before and after the change. It compares a checksum for each part of a model, and every warning and refusal word
+for word. And it damages our small scenes by chance, a number here, a name there, a list that is gone, in 3000 ways that are the same
+every time. Of 3429 files none was different. With three mistakes made on purpose, a tint cut off, one word of a warning and an
+umbrella that does not travel, it found all three.
 
 The best check of the tangents came for free. Sponza brings its own, and
 `tools/model_stats` computes them again:

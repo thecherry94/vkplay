@@ -558,7 +558,7 @@ void add_clear_probes(ExactScene& scene, const std::string& which)
         // A wall of two colours behind a slab 30 cm thick. The slab shifts what one sees: each ray
         // would meet the other colour if it went straight on. Light that goes back and forth
         // inside comes out further on, and that much is always on the other colour.
-        const dvec3 clearness = {0.99, 0.97, 0.94}, near = {2, 1, 0.5}, far = {0.5, 1, 3};
+        const dvec3 clearness = {0.99, 0.97, 0.94}, close_by = {2, 1, 0.5}, remote = {0.5, 1, 3};
         for (const double degrees : {20.0, 45.0, 65.0}) {
             for (const double side : {1.0, -1.0}) {
                 const double out = glm::radians(degrees), in = std::asin(std::sin(out) / 1.5), thick = 0.3;
@@ -568,7 +568,7 @@ void add_clear_probes(ExactScene& scene, const std::string& which)
                 const dvec3 eye = dvec3(side * 0.5 * shift, 0.0, -2.0) - way * (3.0 / std::cos(out));
                 const double f = face_from_inside(in, 1.5);
                 const dvec3 through = left(clearness, thick / std::cos(in)), again = f * f * through * through;
-                const dvec3 first = side > 0.0 ? near : far, later = side > 0.0 ? far : near;
+                const dvec3 first = side > 0.0 ? close_by : remote, later = side > 0.0 ? remote : close_by;
                 const dvec3 light = (1.0 - f) * (1.0 - f) * through * (first + later * again / (1.0 - again));
                 scene.probes.push_back({std::format("at {} degrees, {}", degrees, side > 0.0 ? "to the right" : "to the left"), eye, way, light, 5e-4});
             }

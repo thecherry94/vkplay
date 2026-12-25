@@ -96,16 +96,16 @@ int main(int argc, char** argv)
     write(file, fbx());
     const auto person = read_person(file);
     if (!person) return expect(false, "a small person can be read"), 1;
-    const auto near = [](vec3 a, vec3 b) { return glm::distance(a, b) < 1e-4f; };
+    const auto alike = [](vec3 a, vec3 b) { return glm::distance(a, b) < 1e-4f; };
     expect(person->joints.size() == 2 && person->joint("hips") == 0 && person->joint("arm") == 1 && person->joint("leg") == -1 && person->joints[0].above == -1 && person->joints[1].above == 0, "two joints, the arm on the hips");
     // They look along +Z there and along -Z here: half a turn, so what was at x = 0.5 is at -0.5.
-    expect(near(person->joints[1].bind[3], {-0.5f, 1, 0}) && near(person->joints[1].bind[0], {-1, 0, 0}) && near(person->joints[1].bind[1], {0, 1, 0}), "the arm is where it should be, turned by half a turn");
+    expect(alike(person->joints[1].bind[3], {-0.5f, 1, 0}) && alike(person->joints[1].bind[0], {-1, 0, 0}) && alike(person->joints[1].bind[1], {0, 1, 0}), "the arm is where it should be, turned by half a turn");
     const PersonPart& part = person->parts.at(0);
     expect(person->parts.size() == 1 && part.material == "cloth" && part.mesh.vertices.size() == 4 && part.mesh.indices.size() == 6 && sensible(*person), "one part of two triangles");
     size_t tip = 0, shared = 0;
     for (size_t v = 0; v < 4; ++v) {
-        if (near(part.mesh.vertices[v].position, {-1, 1, 0})) tip = v;
-        if (near(part.mesh.vertices[v].position, {-0.5f, 0.9f, 0})) shared = v;
+        if (alike(part.mesh.vertices[v].position, {-1, 1, 0})) tip = v;
+        if (alike(part.mesh.vertices[v].position, {-0.5f, 0.9f, 0})) shared = v;
     }
     expect(std::abs(part.mesh.vertices[tip].uv.x - 1) < 1e-5f && std::abs(part.mesh.vertices[tip].uv.y) < 1e-5f && std::abs(std::abs(part.mesh.vertices[tip].normal.z) - 1) < 1e-4f, "its picture hangs upright, and it has normals");
     expect(part.holds[shared].joints[0] == 1 && std::abs(part.holds[shared].weights[0] - 0.75f) < 1e-5f && std::abs(part.holds[shared].weights[1] - 0.25f) < 1e-5f, "a corner on two joints: weights 3 and 1 become 0.75 and 0.25");
@@ -114,7 +114,7 @@ int main(int argc, char** argv)
     if (!recording) return expect(false, "its movement can be read"), 1;
     const float c = 0.5f * std::sqrt(0.5f);
     expect(recording->poses.size() == 31 && recording->rate == 30, std::format("a second has {} poses", recording->poses.size()));
-    expect(near(bent(*person, recording->poses[0], part.holds[tip], {-1, 1, 0}), {-1, 1, 0}) && near(bent(*person, recording->poses[15], part.holds[tip], {-1, 1, 0}), {-0.5f - c, 1 + c, 0}), "after half a second the arm is raised by 45 degrees");
+    expect(alike(bent(*person, recording->poses[0], part.holds[tip], {-1, 1, 0}), {-1, 1, 0}) && alike(bent(*person, recording->poses[15], part.holds[tip], {-1, 1, 0}), {-0.5f - c, 1 + c, 0}), "after half a second the arm is raised by 45 degrees");
 
     // What must be refused.
     const auto refused = [&](const Words& w) { write(file, fbx(w)); return !read_person(file).has_value(); };
