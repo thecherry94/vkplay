@@ -96,7 +96,7 @@ even cleared; `load_surface` does not read them there. The lighting pass
 fills those pixels with sky.
 
 **Waiting.** The compute shader reads what the rasterizer has just
-written, so each image needs a [barrier](../00-foundation/06-synchronisation.md#the-details) in between. The HDR
+written, so each image needs a [barrier](../00-foundation/05-synchronisation.md#the-details) in between. The HDR
 image goes through three layouts: drawn into, read and written by
 compute (`GENERAL`), read by the tone mapping.
 
@@ -212,7 +212,7 @@ previous frame. The tests passed and synchronisation validation was
 silent. A silent validation layer is therefore no proof that the barriers
 around a compute pass are right. Two days later we learned that it can be asked to
 look at shaders too, see [Validation as a
-test](../00-foundation/05-validation-as-a-test.md#the-details).
+test](../00-foundation/06-validation-as-a-test.md#the-details).
 
 ## Further reading
 

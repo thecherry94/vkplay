@@ -6,7 +6,7 @@ Marks: **[O]** seen in our own code, **[C]** calculated here, **[I]** my conclus
 ## What follows for us
 1. **Leaves and blades are real triangles without holes.** Holes cost a stop of the ray at each, and on the RTX 3080 no hardware helps with that.
 2. **One tree is one structure, and two metres of meadow are one.** What overlaps belongs into the same tree of boxes.
-3. **What stands by the hundred leans by its matrix; the few meshes that all of them share are bent as well.** (First I wrote that nothing should be bent. With shared meshes it is affordable: 1.3 ms for everything, book 6.7.)
+3. **What stands by the hundred leans by its matrix; the few meshes that all of them share are bent as well.** (First I wrote that nothing should be bent. With shared meshes it is affordable: 1.3 ms for everything, book "Wind over land".)
 4. **Far away the same plants with fewer, larger leaves**, not pictures of plants.
 5. **Light goes through leaves as a second scattered part** on the other side, thin, as glTF has it. The visible leaf needs it for the sun first of all.
 6. **The land is not committed** but made by a program where it is wanted. (The plan of a small file with lists of shoots and tufts was dropped.)

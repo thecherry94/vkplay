@@ -2,7 +2,7 @@
 
 ## Why
 
-When somebody saw the dyer's court [swim](24-judging-moving-pictures.md#the-details), the water was the first
+When somebody saw the dyer's court [swim](06-judging-moving-pictures.md#the-details), the water was the first
 place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 
@@ -14,7 +14,7 @@ neon sign in it dragged trails behind.
         --set sun_azimuth=62 --set sun_elevation=40 --set sun_size=0.53
         --set exposure=1.4 --screenshot pool.png
 
-[The denoiser](04-denoising.md) makes a picture calm by averaging neighbours
+[The denoiser](05-denoising.md) makes a picture calm by averaging neighbours
 and earlier frames. On a wall that works, because light changes slowly along a
 wall. Along the water it changes as fast as the picture that is seen in it:
 every pixel shows something else. An average there blurs the picture or, if
@@ -32,7 +32,7 @@ What the filter gets is then the light that falls on the *mirrored* wall, and
 that changes as slowly as on any wall. The method is known as *primary surface
 replacement*.
 
-All this is for our own filter. NVIDIA's [Ray Reconstruction](05-ray-reconstruction.md), with which the picture is made today, wants the noisy light of
+All this is for our own filter. NVIDIA's [Ray Reconstruction](07-ray-reconstruction.md), with which the picture is made today, wants the noisy light of
 the water itself. It only has to be told *where the image stands* that is seen in it. That takes the same ray and the same geometry, and has a paragraph of its own
 in each of the sections below.
 
@@ -43,12 +43,12 @@ surface contain no chance at all. The neon sign in the pool, once the noisiest
 thing in the picture, has no noise any more.
 
 **Finding it again.** The image of the mirrored surface stands [behind the
-mirror](04-denoising.md#the-details), and is looked for there in the previous
+mirror](05-denoising.md#the-details), and is looked for there in the previous
 picture. Waves move that image about by some pixels. That does no harm: the
 previous pixel is asked where in the world the surface was that *it* saw. If
 it was the same wall, its light still fits, even from a hand's breadth further on.
 
-**When the thing moves.** In the [night lane](10-a-street-at-night.md) somebody [walks](../06-moving-worlds/04-somebody-walks.md)
+**When the thing moves.** In the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md) somebody [walks](../06-moving-worlds/05-somebody-walks.md)
 past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks as far as the figure does, only mirrored. If the
 filter does not know that, it takes the past from a place 17 mm off. It even accepts it,
 since from the eye by way of the puddle to the figure it is 2.5 to 3 metres, and 1 % of that is forgiven. The light on the
@@ -97,7 +97,7 @@ ring rather than from one spot, and a square as large as that ring would reach b
 patch is too bright. *Interleaved gradient noise* gives any few pixels side by side numbers that are spread evenly. Where one looks to the
 left, the next one looks to the right, and together they have seen everything.
 
-**The same for Ray Reconstruction.** NVIDIA's [network](05-ray-reconstruction.md) filters the light itself and does not
+**The same for Ray Reconstruction.** NVIDIA's [network](07-ray-reconstruction.md) filters the light itself and does not
 want our mirrors. But it asks for each pixel how deep it is and how it has moved, and for a puddle the honest answers are
 wrong. The water lies still, 0.6 metres away; the coat that is seen in it is three metres away and walks. Told of the water, the
 network finds the water again, sees that its light has changed, and takes that for noise of the old picture. So in a smooth mirror a pixel gets the depth and
@@ -106,7 +106,7 @@ mirrored, by the same formula as above. All other guides stay those of the water
 
 There is a second input for motion vectors, for mirrored light alone (NVIDIA's guide, section 3.4.8). It takes the place of the distance, from which
 the network can work out a movement only if nothing but the camera moves. At first every surface got such a vector, rough ones too, for one ray per
-pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](19-the-rest-of-the-frame.md#the-details); of all other
+pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#the-details); of all other
 surfaces the mirrored light is said to move as they do. Both inputs are the same image then.
 
 **How much does it return?** Water returns nearly all light at a very flat angle and next
@@ -170,13 +170,13 @@ flight over the pool:
 | NVIDIA's Ray Reconstruction | 4.93 | 3.88 |
 
 Most of what is left is not in the pool but on the walls around it. These films are older
-than the chapter on [lamps](06-choosing-lamps.md): small ones were still found by chance.
+than the chapter on [lamps](08-choosing-lamps.md): small ones were still found by chance.
 
 `realtime_cpu_water_returns` looks at water, rougher water and gold in white light, at a
 flat angle, where nothing is seen but how much they return. The mean is 0.01 % off. In one frame
 sixteen looks scatter by up to 3 %, most where the water is rough.
 
-`realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](20-water-one-looks-into.md) by now, and 21.1
+`realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](../05b-air-fire-water-glass/09-water-one-looks-into.md) by now, and 21.1
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
 
@@ -326,7 +326,7 @@ water would have passed for progress.
 that divides the light for the filter (Karis, 2014). For smooth water it is 7 % too low at 3
 degrees, 14 % at 12, and too high from above. The test lost 12 % of its light. No test before it had noticed. They compared filtered pictures, whose limits were wide, or sums of
 many frames, for which the mirrors are switched off. It came out in the
-[night lane](10-a-street-at-night.md), where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
+[night lane](../05b-air-fire-water-glass/01-a-street-at-night.md), where the wet ground was 8.6 % too dark: with `rt_mirrors=0` it was
 not. After this repair and the next one it is 0.8 % too bright.
 
 **Two kinds of light in one picture.** Wet ground *beside* puddles was too dark as well, up to 29 %

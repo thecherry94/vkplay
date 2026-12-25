@@ -44,7 +44,7 @@ Two kinds of object order the work:
   acquired", "do not present before rendering has finished".
 
 What the GPU does within a frame has to be ordered as well, by barriers. They have
-the [next chapter](06-synchronisation.md) to themselves.
+the [next chapter](05-synchronisation.md) to themselves.
 
 The scene does not draw into the swapchain image. It draws into our own
 offscreen image, which is then scaled onto the swapchain image. That

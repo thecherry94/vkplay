@@ -51,7 +51,7 @@ same callback description is attached to the instance creation call.
 **Synchronisation validation is off by default.** The standard checks
 look at each call by itself. Whether two uses of a buffer or image are
 properly ordered (the subject of the [previous
-chapter](06-synchronisation.md)) is checked by a
+chapter](05-synchronisation.md)) is checked by a
 separate, more expensive part that has to be switched on, through the
 `VK_EXT_layer_settings` extension and the setting `validate_sync`.
 
@@ -127,7 +127,7 @@ indefinitely. Fix: `--inject-error validation` and a test expecting exit
 code 3. The test was written first and seen failing with exit code 0.
 
 **Synchronisation validation was not on.** The [barriers around the
-triangle](06-synchronisation.md) had been "validated" by a layer
+triangle](05-synchronisation.md) had been "validated" by a layer
 configuration that does not look at them. Fix: the layer setting, and a test
 whose offence only synchronisation validation can see. Seen failing (exit code
 0), then passing (exit code 3).

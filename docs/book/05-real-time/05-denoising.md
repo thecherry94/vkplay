@@ -34,7 +34,7 @@ around their mean.
 
 A filter of this kind is called a *denoiser*. Ours follows the plan of SVGF
 (2017) and takes ideas from NVIDIA's ReBLUR (2021). On NVIDIA's cards the picture is made by
-[a network](05-ray-reconstruction.md) today, which does the same work and does it better. Ours serves all others, and
+[a network](07-ray-reconstruction.md) today, which does the same work and does it better. Ours serves all others, and
 it shows what such a filter has to know.
 
 ## The details
@@ -166,11 +166,11 @@ above shows what they are for.
 On the RTX 2000 Ada at 960x540: 1.67 ms in all, of it 0.40 for the history, 0.43
 for the repair, 0.57 for the four passes of the filter and 0.23 for the sun's
 shadows. Later chapters have added to it: at 1280x720 it now takes 4.53 ms in the passage and 3.41 in
-the [night lane](10-a-street-at-night.md).
+the [night lane](../05b-air-fire-water-glass/01-a-street-at-night.md).
 
 **Is it calm?** A person who flew through the court said it looked "like when you are
 mildly hallucinating". We had judged single pictures, and there all was well. Since then films are judged, and how that is done
-has [a chapter of its own](24-judging-moving-pictures.md). It has two numbers. Swim is how much blocks of 8×8 pixels change from
+has [a chapter of its own](06-judging-moving-pictures.md). It has two numbers. Swim is how much blocks of 8×8 pixels change from
 frame to frame beyond what is right, in steps of 255. Seen is how much of all wrong changes an eye notices, and 1 is just visible.
 
 A longer memory calms the picture up to 32 frames, and no further. In the covered passage, with DLSS behind our filter, an eye sees 18.2 with a memory of

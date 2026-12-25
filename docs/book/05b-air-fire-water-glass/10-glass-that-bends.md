@@ -2,7 +2,7 @@
 
 ## Why
 
-[Window panes](15-glass.md) are so thin that light goes straight through. A bottle is not. It turns the bars behind it, gathers them at its
+[Window panes](07-glass.md) are so thin that light goes straight through. A bottle is not. It turns the bars behind it, gathers them at its
 edges, and is darkest where one looks along its wall. Until now our bottles were painted plastic.
 
 {{figure: figures/05-bottles.png}}
@@ -13,18 +13,18 @@ edges, and is darkest where one looks along its wall. Until now our bottles were
 
 ## The idea
 
-A *clear body* is a closed shape filled with something that light goes through: glass, or [the water of the pool](20-water-one-looks-into.md).
+A *clear body* is a closed shape filled with something that light goes through: glass, or [the water of the pool](09-water-one-looks-into.md).
 At each face it meets, light is divided. One share is thrown back, the rest goes on in another direction. A bottle has four such faces on the way
 through, two for each wall.
 
 The reference lets chance decide at every face. In real time we follow one way only, that of the light that goes through, and it needs no
 chance: at each face the direction is known. At the end stands the thing behind the bottle, and from there on it is
-treated like something seen in a [mirror](08-mirrors.md).
+treated like something seen in a [mirror](../05-real-time/11-mirrors.md).
 
 ## The details
 
 **Snell's law** needs no angle. Take the part of the direction that runs along the face, and multiply it by the ratio of the two [indices of
-refraction](20-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
+refraction](09-water-one-looks-into.md#the-idea): it shrinks on the way into the glass and grows on the way out. What is missing to a length of 1
 goes through the face. If the part along the face has grown longer than 1, there is no way out: all light is thrown
 back. That is why the wall of a bottle shines at its edges.
 
@@ -42,7 +42,7 @@ something that glows *in* the water one cannot.
 {{code: src/base/shaders/pathtrace.slang#cross-face}}
 
 **What is thrown back inside.** The way through leaves out what each inner face throws back. If that were simply missing, bottles would be too dark, as
-[panes](15-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
+[panes](07-glass.md) once were. So it is taken to be as bright as what the face keeps out. Only where all light is thrown back, the ray goes that way.
 
 **Eight faces at most.** After that the ray looks for solid things only. That is a bottle behind a glass.
 
@@ -93,7 +93,7 @@ What a face does to a shadow ray in the reference, and the same shares written a
 
 **What it costs**, RTX 3080, quality 3, 1920x1080: 0.26 to 0.30 ms before the sill with the bottles of the figure above, and 0.50 ms at quality 1. Scenes without glass keep their shaders, and their pictures are the same as before, bit for bit.
 
-**What it is worth.** The [lane](10-a-street-at-night.md) has a bar with forty bottles. They became glass as well, and we filmed them, before and after, two metres away. One could
+**What it is worth.** The [lane](01-a-street-at-night.md) has a bar with forty bottles. They became glass as well, and we filmed them, before and after, two metres away. One could
 hardly tell the films apart: small dark things before a dim wall. It cost 0.14 ms before the bar, 0.16 ms looking down the lane, where they are tiny, and 0.12 ms in the town. That is the
 price of the pass as such: its last few paths take a tenth of a millisecond, and the card waits for them. So the lane's bottles are painted again. Glass
 wants light behind it and somebody close by.

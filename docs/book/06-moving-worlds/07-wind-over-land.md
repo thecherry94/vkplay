@@ -87,7 +87,7 @@ what is drawn; the same moment is the same picture; after the wind everything st
 | refitting the boxes around what was bent | 0.3 |
 | the whole frame, more than without wind | 0.7 to 0.9 |
 
-Two things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](03-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
+Two things brought that down. Without turns it was 0.65, 1.8 and 2.6. And the trees of boxes are [built quickly and not carefully](04-skins.md), which had been found for people. For a meadow it holds as well, although nearly every ray goes through these trees. Refitting takes 0.31 instead of 0.98 milliseconds, and the paths
 take at most 0.15 longer. In three places, at two qualities and in three rounds of each, the whole frame was 0.5 to 0.7 shorter.
 
 **Never built again.** Somebody who walks gets a new tree every two seconds, because their pose gets further and further from the one the tree was made for. A plant always comes back to where it was. So the trees of what the wind bends are built once and then only refitted; after 1500 frames the paths are as quick as at the beginning. {{code: src/base/accel_plan.cpp#bend-work}}

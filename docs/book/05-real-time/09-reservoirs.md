@@ -2,7 +2,7 @@
 
 ## Why
 
-A pixel looks at four [lamps](06-choosing-lamps.md), keeps one, sends its ray, and forgets everything. The pixel beside it does the same, and in the next frame both begin anew. A million pixels ask nearly the same question sixty times a second, and none hears the answer of another.
+A pixel looks at four [lamps](08-choosing-lamps.md), keeps one, sends its ray, and forgets everything. The pixel beside it does the same, and in the next frame both begin anew. A million pixels ask nearly the same question sixty times a second, and none hears the answer of another.
 
 In 2020 Benedikt Bitterli and others found how to pass on not the answer but the *choice*. The method is called **ReSTIR**, for spatiotemporal reservoir resampling. It was made for scenes with millions of lamps, later versions pass on bounced light and whole paths, and Cyberpunk 2077 and Resident Evil Requiem use it.
 
@@ -19,7 +19,7 @@ a **reservoir**.
 
 **Ask the neighbours.** They have reservoirs too, and see nearly the same lamps. If each asks four others, and these have asked four others a frame ago, the numbers explode: after three frames five hundred looks stand behind one ray.
 
-That is almost too good. The catch is in the word "same". If I have my lamp from my neighbour, we both have the same lamp, and when it is a bad one we are wrong together. A [filter](04-denoising.md) lives on neighbours who are wrong independently.
+That is almost too good. The catch is in the word "same". If I have my lamp from my neighbour, we both have the same lamp, and when it is a bad one we are wrong together. A [filter](05-denoising.md) lives on neighbours who are wrong independently.
 
 ## The details
 
@@ -76,14 +76,14 @@ Each of them can be followed back in 3 · 3 · 3 · 3 · 3 = 243 ways. But they 
 
 *Two neighbours hardly differ.* If a poor sample wins, it wins in a whole patch. The error of the single pixel is smaller than before, and the error of the patch is not.
 
-A denoiser takes the mean of many pixels and many frames. Independent errors cancel out there. Common ones do not, and they are of just the size and speed that an [eye sees best](24-judging-moving-pictures.md#the-details): patches that stay for some frames and move on.
+A denoiser takes the mean of many pixels and many frames. Independent errors cancel out there. Common ones do not, and they are of just the size and speed that an [eye sees best](06-judging-moving-pictures.md#the-details): patches that stay for some frames and move on.
 
 ### Why this renderer has none
 
-**The lamps are calm already.** Before building anything we asked what perfect light would bring. The renderer on the CPU can follow as many paths as one likes and hand their mean to the same filter. Eight choices of a lamp instead of one, with a ray for each, changed the picture by next to nothing. And the tables of our [regions](07-one-ray-for-all-lights.md#the-details)
+**The lamps are calm already.** Before building anything we asked what perfect light would bring. The renderer on the CPU can follow as many paths as one likes and hand their mean to the same filter. Eight choices of a lamp instead of one, with a ray for each, changed the picture by next to nothing. And the tables of our [regions](10-one-ray-for-all-lights.md#the-details)
 offer each place the lamps that are close, so a pixel need not find them out by itself.
 
-**The bounces are not, but nobody sees it any more.** Eight bounce paths instead of one take a fifth off the noise that an eye sees behind our own filter, and more once the sun's soft edges are calm as well. Reservoirs for bounced light would go in that direction. But since then the picture is made by [Ray Reconstruction](05-ray-reconstruction.md), and
+**The bounces are not, but nobody sees it any more.** Eight bounce paths instead of one take a fifth off the noise that an eye sees behind our own filter, and more once the sun's soft edges are calm as well. Reservoirs for bounced light would go in that direction. But since then the picture is made by [Ray Reconstruction](07-ray-reconstruction.md), and
 behind it a person saw nothing that crawls.
 
 **They cost more than they could bring.** Estimated for the RTX 2000 Ada at 1280×720, from what others have published: 2 to 3.5 ms for a simple version with one neighbour, and 33 ms for the full method for whole paths. Three buffers of 48 bytes a pixel would take 127 MiB.
@@ -142,14 +142,14 @@ A real implementation does much against this: more neighbours chosen with care, 
 | 8 choices of a lamp instead of one | 2.54 | 15.1 | 10.7 |
 | 8 bounce paths instead of one | 2.18 | 12.3 | 6.5 |
 
-[Choosing lamps](06-choosing-lamps.md#checking-it) has the whole table, how it was measured, and what it does not say. In the night lane eight choices of a lamp changed swim from 2.74 to 2.73.
+[Choosing lamps](08-choosing-lamps.md#checking-it) has the whole table, how it was measured, and what it does not say. In the night lane eight choices of a lamp changed swim from 2.74 to 2.73.
 
 ## What went wrong
 
 **A plan before the question.** We read what there was and wrote down how to build it: ten steps, the bytes of a reservoir, the limits, the mistakes a test must catch (`docs/superpowers/research/restir-plan.md`). Only in the evening of that day, before the first step, did we measure what perfect lamp light would bring. That took the program for the CPU and some
 time, and the answer was: next to nothing. That question belongs on the first page of a plan. In ours it stands above it, as a correction.
 
-**The answer was right for lamps and wrong for bounces.** It was judged by a number that counts what sticks to the walls. [Judging moving pictures](24-judging-moving-pictures.md#what-went-wrong) tells how that came out a day later. The decision stood, for another reason.
+**The answer was right for lamps and wrong for bounces.** It was judged by a number that counts what sticks to the walls. [Judging moving pictures](06-judging-moving-pictures.md#what-went-wrong) tells how that came out a day later. The decision stood, for another reason.
 
 **An example that was unfair.** The first version of the floor had no row in which hidden lamps are dropped. It said that asking the past always makes things worse behind a filter, 9.7 instead of 3.4. But that was the shadows: a pixel that has kept a hidden lamp stays black until chance brings it another. The method asks for the shadow first, and then the
 past alone wins, with 2.7. An example that agrees with what one has decided anyway deserves a second look.

@@ -2,8 +2,8 @@
 
 ## Why
 
-It [rains](13-rain.md) in the lane, things are [wet](14-wet.md), and by now there is real
-[glass](15-glass.md). But whoever stands before the mender's window in a downpour looks through a clean, dry
+It [rains](04-rain.md) in the lane, things are [wet](05-wet.md), and by now there is real
+[glass](07-glass.md). But whoever stands before the mender's window in a downpour looks through a clean, dry
 pane. And the bar's awning, on which 4 litres of water fall every minute, does not lose a drop.
 
 {{figure: figures/05-water-pane.png}}
@@ -21,7 +21,7 @@ once: it is dark along the kerbs, and water that has nothing to mirror is not se
 
 *A drop on a pane is a lens.* It is small and strong, and it turns the room behind it upside down. What it shows is nearly always
 in the finished picture already, a little further up or down. So no ray is needed: a pixel works out where the
-drop sends its line of sight, and fetches the light from there. The [rings](13-rain.md) do the same.
+drop sends its line of sight, and fetches the light from there. The [rings](04-rain.md) do the same.
 
 {{diagram: diagrams/drop-lens.svg}}
 
@@ -47,7 +47,7 @@ at a time of its own. So the track fills up again without anybody filling it.
 **Small drops.** They sit in squares of three sizes, one at most in each. Every kind of square lies askew in another way, or
 one would see rows. Most are 1 to 2.5 mm wide, a few up to 9 mm. All water together covers 19 % of a pane in heavy rain.
 
-**Where a pane is wet** is a question for the [map of the rain](14-wet.md): it knows ledges, lintels and rooms. Only the gusts count three times as strong
+**Where a pane is wet** is a question for the [map of the rain](05-wet.md): it knows ledges, lintels and rooms. Only the gusts count three times as strong
 as on stone. A wall soaks up what the usual wind brings. On glass a drop stays for minutes, so the
 strongest gust of the last minutes is still there. This is worked out once for 32 × 32 parts of each pane, on
 the side from which more rain comes. The other side is a room.
@@ -80,7 +80,7 @@ the pixel does not ask where the drops are. It asks whether one has let go just 
 {{diagram: diagrams/drip-times.svg}}
 
 So drops stand close together at the top and far apart below, by themselves. Where they land they splash with the droplets of the
-[rain](13-rain.md). A thousand square centimetres of roof lose 17 drops a second in heavy rain, if a drop is 5 mm large. We show a third of them, and at most
+[rain](04-rain.md). A thousand square centimetres of roof lose 17 drops a second in heavy rain, if a drop is 5 mm large. We show a third of them, and at most
 12 a second in one place, since no eye counts them.
 
 {{figure: figures/05-water-drips.png}}

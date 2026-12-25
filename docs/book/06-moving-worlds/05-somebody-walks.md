@@ -2,11 +2,11 @@
 
 ## Why
 
-A renderer that can bend [skins](03-skins.md) needs somebody to bend. The usual way is to
+A renderer that can bend [skins](04-skins.md) needs somebody to bend. The usual way is to
 buy a figure and record a person walking. Neither may go into a public repository that is to hold
 only what we made ourselves. And a figure from a shop does not teach how a walk works.
 
-So the lane of [A street at night](../05-real-time/10-a-street-at-night.md) got somebody of its own:
+So the lane of [A street at night](../05b-air-fire-water-glass/01-a-street-at-night.md) got somebody of its own:
 a long raincoat with the hood up, under an umbrella, on the way home. 14 155 triangles, 24 joints,
 and every step calculated.
 
@@ -140,7 +140,7 @@ cut, once and for all. A strip 10 cm long, held at one end, hangs down by 4.65 m
 lie between the legs, because stiff cloth does not get in there, and once in, it never came out again.
 
 **A sewing pattern.** Rain sticks to a thing that bends by its texture coordinates (see [Wet
-things](../05-real-time/14-wet.md)). If a pattern is stretched, so are its drops. So the coat is laid flat as a tailor would, front, back, sleeves
+things](../05b-air-fire-water-glass/05-wet.md)). If a pattern is stretched, so are its drops. So the coat is laid flat as a tailor would, front, back, sleeves
 and a hood of three pieces, and one pixel is one millimetre everywhere. Seams run where the pieces meet. All that is sewn on, the closure with its press studs, flaps, hems,
 a blue lining, a cord, has its place on the pattern and goes where the cloth goes.
 

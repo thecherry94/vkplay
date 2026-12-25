@@ -32,7 +32,7 @@ moved out of the way, the old picture shows the thing, not what is behind.
 The method is called **temporal anti-aliasing**, TAA for short. A filter that also
 makes a small picture large is an **upscaler**. NVIDIA's DLSS is one, with a neural
 network in place of our rules, and it wants the same inputs. A later network of the same family,
-[Ray Reconstruction](05-ray-reconstruction.md), also removes the noise of path-traced light, and it is what our
+[Ray Reconstruction](07-ray-reconstruction.md), also removes the noise of path-traced light, and it is what our
 pictures are made with today. Our own upscaler runs on every GPU and is what remains when those are missing.
 
 ## The details

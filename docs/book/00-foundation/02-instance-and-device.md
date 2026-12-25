@@ -15,7 +15,7 @@ Four objects, created once at start-up and passed around as one struct
 
 - The **instance** is the connection to the Vulkan *loader*, a library
   that finds the installed drivers and passes our calls on to them. It is
-  where the [validation layers](05-validation-as-a-test.md) are switched on.
+  where the [validation layers](06-validation-as-a-test.md) are switched on.
 - The **physical device** is one GPU as the driver describes it. A laptop
   typically has two (integrated and discrete); we choose.
 - The **device** is our session with that GPU: the features we enabled
@@ -56,7 +56,7 @@ it was rejected.
 and one queue from it. A second queue could calculate while the first one
 draws, but the two would have to wait for each other in the right places. We
 have come close to needing it only once, in [The rest of the
-frame](../05-real-time/19-the-rest-of-the-frame.md#what-went-wrong).
+frame](../05b-air-fire-water-glass/12-the-rest-of-the-frame.md#what-went-wrong).
 
 **Features.** Requested through a chain of structures hanging off
 `VkPhysicalDeviceFeatures2`: one structure per Vulkan version that

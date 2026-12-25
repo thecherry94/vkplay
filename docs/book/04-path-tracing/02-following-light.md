@@ -80,7 +80,7 @@ rays go out:
   often](01-light-from-everywhere.md).
 
 Lamps and other things that glow are left to chance here. [Choosing
-lamps](../05-real-time/06-choosing-lamps.md) changes that later, and the listings
+lamps](../05-real-time/08-choosing-lamps.md) changes that later, and the listings
 below show the code of today, with lamps.
 
 **Two ways to find the same light.** The sky is now found by aiming at it
@@ -141,7 +141,7 @@ rays per frame. At 1920 × 1080 with 8 bounces a frame takes one sample per
 pixel, at most 52 million rays in 20 bands. (That is without lamps, which need
 rays of their own.) At 3840 × 2160 a sample is
 spread over more than two frames. (Where every frame has to be a picture of its own, as for [Ray
-Reconstruction](../05-real-time/05-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
+Reconstruction](../05-real-time/07-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
 
 ## In our code
 
@@ -267,7 +267,7 @@ green on the white walls beside the coloured ones is light that has bounced:
 | Intel Arc Pro | 54 ms | not measured |
 
 A still of Sponza at 960 × 540 with 1024 samples takes 8 seconds. This is where
-[Faster paths](../05-real-time/02-faster-paths.md) begins.
+[Faster paths](../05-real-time/03-faster-paths.md) begins.
 
 ## What went wrong
 

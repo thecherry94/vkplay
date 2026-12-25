@@ -1,4 +1,4 @@
-What two queues could save at best (book, 5.19, "Not built: two queues"). A throwaway program, never merged: with VKPLAY_PROBE set it does the two
+What two queues could save at best (book, "The rest of the frame": "Not built: two queues"). A throwaway program, never merged: with VKPLAY_PROBE set it does the two
 halves of a frame, paths and network, again and again, on one queue and on two. Fits commit b168f7f: git switch --detach b168f7f; git apply <this file>.
 Measured on the RTX 3080 on 2026-12-24: 7 % at best, each picture 3 to 4 ms later. Worth another run on a newer card.
 

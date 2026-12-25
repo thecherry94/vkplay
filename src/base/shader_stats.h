@@ -1,7 +1,7 @@
 // What the driver knows about a compute shader once it has compiled it: how
 // many registers a thread needs, how large the program is. Asked for with
-// --shader-stats, for whoever wonders why a shader is slow (the book:
-// docs/book/05-real-time/02-faster-paths.md). Each driver has numbers and names of its own.
+// --shader-stats, for whoever wonders why a shader is slow (book,
+// "How a GPU runs a shader"). Each driver has numbers and names of its own.
 #pragma once
 
 #include "base/gpu.h"

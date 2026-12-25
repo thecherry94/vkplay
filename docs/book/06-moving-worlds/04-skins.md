@@ -100,7 +100,7 @@ Then somebody counted. In the lane, with one person, the refit took 0.10 ms, and
 Vulkan says nothing about refits there, so another card may answer differently. (The table further up is older than this.) For the top level it changed nothing, neither the refit nor the rays.
 
 **Is the picture the same?** Not to the last bit, and it is worth knowing why. A shadow ray stops at the *first* thing it finds, not at the nearest, and which one that is depends on the tree. Whether light arrives is the same. But the denoiser also asks how far away the obstacle was, and
-[shadows on time](../05-real-time/16-shadows-on-time.md) ask who it was. So in two of our 18 comparisons (`scripts/same-frames.cmake`) up to one pixel in a hundred was a little different, and none was brighter or darker on average.
+[shadows on time](03-shadows-on-time.md) ask who it was. So in two of our 18 comparisons (`scripts/same-frames.cmake`) up to one pixel in a hundred was a little different, and none was brighter or darker on average.
 
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
 vertex number, same flags, and only of something that was built. Because our vertices never change their
@@ -108,7 +108,7 @@ addresses, the first ones hold by themselves, and one check when loading is enou
 checked in every frame. So are the joints' matrices: a vertex that is "not a number" makes a triangle vanish,
 which a refit does not allow. A skin with a useless matrix keeps its last pose.
 
-**Shortcuts that have to stand back.** The [fast paths](../05-real-time/02-faster-paths.md) keep each
+**Shortcuts that have to stand back.** The [fast paths](../05-real-time/03-faster-paths.md) keep each
 triangle in one piece, position included. For bent meshes that is out of date after one frame. They are
 marked, and whoever hits one looks at the vertices. A lamp that bends is not in the list of lamps and is
 found by chance. In scenes without skins none of this is even part of the shaders.

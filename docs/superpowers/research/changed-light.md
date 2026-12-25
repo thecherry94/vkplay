@@ -1,7 +1,7 @@
 # Light that has changed: what we tried before splitting it
 
 Date: 2026-12-23. The way that won is in the renderer (`--set moving_shadows=1`, `src/base/moving_shadows.h`) and explained in the book,
-[Shadows on time](../../book/05-real-time/16-shadows-on-time.md). This note keeps what lost, with its numbers, and what is still open.
+"Shadows on time". This note keeps what lost, with its numbers, and what is still open.
 Measured with `realtime_on_cpu` unless a card is named. *Missing*: how much of the change of the last 15 frames has not arrived in the
 picture; *swim*: noise that crawls (`tools/measure/README.md`).
 

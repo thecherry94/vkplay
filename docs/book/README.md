@@ -29,12 +29,20 @@ Fonts and their licences: `tools/book/fonts/README.md`.
 - `toc.md` lists the chapters in reading order. The title must be the
   chapter's own. A `{{figure: ...}}` under a part's heading is the part's
   picture on the title page.
+- A chapter's file has the number of its place in its part; the build
+  checks it. A new chapter in the middle: put its line where it belongs, with
+  any number, and run `python3 tools/book/renumber.py`. It renames the
+  files after it, and the links between chapters follow. Do the same after merging a
+  branch that still knows old numbers.
+- Because these numbers change, everything outside `docs/book` names a
+  chapter by its title: (book, "Wind over land").
 - `00-front` holds the foreword and the introduction. They teach no
   technique, so the sections below do not apply to them.
 - `captions.md` has a caption and a description for every figure and every
   diagram.
 - One folder per roadmap step (`00-foundation`, `01-interactive-core`, ...),
-  one numbered file per technique.
+  one numbered file per technique. Step 5 has two, `05-real-time` and
+  `05b-air-fire-water-glass`, which are parts 5 and 5b.
 - `figures/` holds the pictures. Every figure is a screenshot made by the
   program; the chapter gives the command that produced it.
 - `diagrams/` holds drawings, the one exception to that rule: for what no

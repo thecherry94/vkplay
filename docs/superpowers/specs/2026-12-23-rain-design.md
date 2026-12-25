@@ -7,7 +7,7 @@ it, run on the GPU by the main session.
 (`cs_rain_rows`): 0.235 ms instead of 0.875. In real time the rings
 are not a change of the surface but drawn over the finished picture (`rings_after.slang`), since the
 denoiser either lost them or let them trail; the surfaces have them in the reference and where no
-mirror distance is known. Numbers: `docs/book/05-real-time/13-rain.md`.
+mirror distance is known. Numbers: the book, "Rain".
 
 ## What one should see
 
