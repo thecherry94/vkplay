@@ -92,7 +92,7 @@ twice the same picture had the same star, and without fog it was still there. Th
 
 ### Answers
 
-**1.** With mistake 540: the hills are nearly black, darker than without any air. So what makes hills pale and blue is not that light is lost, but that other light is added.
+**1.** With mistake 540: the hills are of a deep green, little more than half as bright as without any air, and not at all blue. So what makes hills pale is not that light is lost, but that other light is added.
 
 **2.** ln 2 / 0.0726 = 9.6 km, and 41 km for 5 %. That is a clear day. [Fog](../05b-air-fire-water-glass/02-light-in-the-air.md) is what they call it when the same calculation gives less than one kilometre.
 

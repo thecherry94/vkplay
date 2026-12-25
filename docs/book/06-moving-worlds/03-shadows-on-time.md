@@ -254,7 +254,7 @@ minutes. It should have come first.
 
 ### Answers
 
-**1.** On the asphalt under the boot it is darker in the second and the third picture than in the first. Whoever knows that finds it, with the pictures side by side and enlarged. In a film at normal speed nobody did. It costs 0.37 ms of a frame of 7 on an RTX 3080, and so it is switched off.
+**1.** On the asphalt just right of the boot's toe. There the first picture is 20 to 40 % brighter than the truth, the second as dark as it should be. Whoever knows the place finds it, with the pictures side by side and enlarged. In a film at normal speed nobody did. It costs 0.37 ms of a frame of 7 on an RTX 3080, and so it is switched off.
 
 ## Further reading
 
