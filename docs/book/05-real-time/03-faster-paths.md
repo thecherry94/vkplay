@@ -400,7 +400,7 @@ which mip level fits? Then the same for a mirror-like metal with p = 800.
 
 ### Answers
 
-**1.** Hardly: 4.5 ms become 4.3 on an RTX 3080. Chance ends a path as often as it has lost light. Bright walls give nearly all of it back, so nearly every path is allowed to go on.
+**1.** Hardly: 4.5 ms become 4.3 on an RTX 3080. Chance ends a path as often as it has lost light. Bright walls give most of it back, so most paths are allowed to go on.
 
 **2.** 1/p = π is a disc with the diameter 2, so the cone opens by 0.1 metres per metre and is 20 cm wide after two. That is 205 texels, or level 7.7, and the limit of 16 texels a side makes it level 6. For the metal it is 2 · 0.05 / √(800 π) = 0.002, 4 mm at the wall, and level 2:
 what is seen in a mirror stays nearly sharp.

@@ -248,7 +248,7 @@ colour of 0.1 is not among the numbers they can hold. The tests now allow
 
 **1.** The vat, most of all, and the brass below the lantern: metal has no light of its own, it shows other things, and those send nothing. The walls keep what the sun, the sky and the lamps give them. What is in the shade of these, such as the folds of the cloth, goes black as well.
 
-**2.** On an RTX 3080 1.5, 3.3 and 4.4 ms: the first two cost 0.9 each, the next three less than 0.4. Fewer and fewer paths get that far. Chance ends many of them, and others have flown into the sky.
+**2.** On an RTX 3080 1.5, 3.3 and 4.4 ms: the two after the first cost 0.9 each, the three after those less than 0.4. Fewer and fewer paths get that far. Chance ends many of them, and others have flown into the sky.
 
 ## Further reading
 
