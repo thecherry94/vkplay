@@ -56,6 +56,19 @@ foreach(renderer 0 1)
     endforeach()
 endforeach()
 
+# And when there is no hour any more, nothing of it stays: neither its light nor the shadows of its clouds, which hold the light of the
+# sun they were made for.
+foreach(way never over)
+    set(hours --set cloud_shadows=1 --set clouds=0.6)
+    if(way STREQUAL "over")
+        list(APPEND hours --set time_of_day=9 --set time_of_day=-1@8)
+    endif()
+    vkplay_run_test(day_gpu_is_${way} CODE 0 ARGS ${day_change} ${hours} --screenshot ${TEST_OUT}/day_gpu_is_${way}.png)
+    set_tests_properties(day_gpu_is_${way} PROPERTIES FIXTURES_SETUP day_gpu_over)
+endforeach()
+add_test(NAME day_gpu_is_over_content COMMAND ${CMAKE_COMMAND} -E compare_files ${TEST_OUT}/day_gpu_is_over.png ${TEST_OUT}/day_gpu_is_never.png)
+set_tests_properties(day_gpu_is_over_content PROPERTIES FIXTURES_REQUIRED day_gpu_over)
+
 # A clock stops, and the light with it. But the sky is still being painted, slice by slice, for eight more frames. A sum
 # that begins with the last change of the light would keep samples of a sky that is half old (404).
 set(day_stops ${day_model} --camera ${day_pose} --validate --size 320x180 --frames 40 --set renderer=1 --set samples=8 --set samples_per_frame=4 --set time_of_day=18 --set day_speed=60)

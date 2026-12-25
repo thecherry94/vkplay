@@ -51,5 +51,6 @@ SkyColours colours_now(const Surroundings& sky, const ModelSettings& settings); 
 glm::vec3 to_light(const Surroundings& sky, const ModelSettings& settings);          // sun or moon
 PathLight light_now(const Surroundings& sky, const ModelSettings& settings);
 AirNearData air_now(const Surroundings& sky, const ModelSettings& settings);
+CloudShade shade_now(const Surroundings& sky, const ModelSettings& settings);         // of its clouds, over the land
 // On top of the exposure that somebody chose: what the hour asks for. Not for the debug views of surfaces.
 float stops_of_the_hour(const Surroundings& sky, const ModelSettings& settings);

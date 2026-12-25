@@ -1138,7 +1138,7 @@ PathScene ModelScene::path_scene()
         .version = moving_.version,
         .ways = ways(),
         .air = air_now(sky_, settings_),
-        .shade = sky_.shade,
+        .shade = shade_now(sky_, settings_),
     };
 }
 
@@ -1193,7 +1193,7 @@ void ModelScene::rasterize(const SceneFrame& frame, const SceneFrame& output, co
         .water = water_now_,
         .pool = {pool_ ? 1 : 0, 0},
         .air = air_now(sky_, settings_),
-        .shade = sky_.shade,
+        .shade = shade_now(sky_, settings_),
     };
     add_motion(frame, data);
     if (clear_ && realtime()) {

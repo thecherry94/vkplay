@@ -133,6 +133,8 @@ PathLight light_now(const Surroundings& sky, const ModelSettings& settings)
 
 AirNearData air_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) && settings.air ? sky.moment.air : AirNearData{}; }
 
+CloudShade shade_now(const Surroundings& sky, const ModelSettings& settings) { return in_day(sky, settings) ? sky.shade : CloudShade{}; }
+
 float stops_of_the_hour(const Surroundings& sky, const ModelSettings& settings)
 {
     return in_day(sky, settings) && (settings.view == 0 || settings.view > kLastSurfaceView) ? sky.moment.stops : 0.0f;
