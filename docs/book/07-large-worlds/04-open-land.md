@@ -54,6 +54,8 @@ leaves sit on a shoot. The clouds are what makes a tree look like a tree. A crow
 
 {{figure: figures/07-land-down.png}}
 
+    (as above, with) --camera -2.2,8.3,51,16,-48
+
 What makes a farm track look like one is that everything on it has a reason for being where it is. A wheel presses two ruts, flat below and with soft shoulders. It crushes what lies in them and pushes stones into the ground, flat side up. What it throws out lies along the ruts, and there grit is thickest. Between the ruts nobody drives, so things grow: rye grass that comes back after every wheel, plantain and clover, which lie flat. In the hollows
 rain has stood, and mud has dried and burst. So nothing is strewn evenly: each stone, tuft and straw asks first how far it is from the middle of a rut.
 
@@ -70,8 +72,12 @@ lies *over* a stone, and the shadow in the picture and the relief agree.
 
 **Fields.** Beside the track to the hamlet the ground was the picture of the land from above, forty centimetres to a dot: from an aeroplane a field, from a path a green sheet. Now each crop has squares of its own within some forty metres of the way, laid along its rows: wheat 12.5 cm from row to row with an ear on each stalk, hay raked into swaths, stubs of a mown meadow.
 
-**Bark and leaves.** Ridges of bark are cells of a pattern, three centimetres wide and twenty long, whose borders are as wide in every direction. On the lowest three metres of the lime beside the track the ridges are real as well, or its outline against the sky would be a ruler's. Its leaves have twelve triangles as high as one can reach, six above that and two further up, so there are fewer triangles in it than before. Each hangs on a stalk, and
+**Bark and leaves.** Ridges of bark are cells of a pattern, three centimetres wide and twenty long, whose borders are as wide in every direction. On the lowest three metres of the lime beside the track the ridges are real as well, or its outline against the sky would be a ruler's. Its leaves have twenty triangles as high as one can reach, eight above that and two further up, so the tree has no more of them than before. Each hangs on a stalk, and
 the stalk on a twig.
+
+{{figure: figures/07-land-lime.png}}
+
+    (as above, with) --camera 8.2,-1.45,-23.5,-80,38
 
 **No scene in Git.** The files have 330 MB. The program that writes it has 3600 lines and needs three quarters of a minute on three cores. So we keep the program, and `make_land fresh` writes the land wherever it is wanted, if it is not there or older than the program. `scripts/show.sh land` does that by itself.
 
