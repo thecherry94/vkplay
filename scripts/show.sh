@@ -12,7 +12,7 @@ case "${1:-}" in lane | dry | dusk | flight | still | court | court-dusk | town 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction from a quarter of the pixels (quality=3): in a
 # blind test nobody could tell it from quality=1, and it takes two thirds of the time. Without
 # DLSS the program takes our own denoiser and says so.
-options=(--set renderer=2 --set upscaler=3 --set quality=3 --size 1920x1080 --on-foot)
+options=(--set renderer=2 --set upscaler=3 --set quality=3 --set local_tone=0.5 --size 1920x1080 --on-foot)
 if [ "$scene" = court ] || [ "$scene" = court-dusk ]; then
     options+=(--model assets/models/showcase/showcase_leaves.gltf --camera 4.2,1.65,3.75,50,-3 --set bloom=0.05 --set particles=1)
     # At dusk the fire is the light of the court. The hour stands still.

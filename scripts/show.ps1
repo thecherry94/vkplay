@@ -27,7 +27,7 @@ if (Test-Path (Join-Path $root "build/release/unfinished")) {
 
 # One path per pixel, cleaned up and enlarged by Ray Reconstruction. Without
 # DLSS the program takes our own denoiser and says so.
-$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--size", "1920x1080", "--on-foot")
+$options = @("--set", "renderer=2", "--set", "upscaler=3", "--set", "quality=3", "--set", "local_tone=0.5", "--size", "1920x1080", "--on-foot")
 if ($Scene -eq "land") {
     # An afternoon in June. This scene is not in Git: it is made here, at first and whenever its program has changed.
     $folder = Join-Path $root "assets/made/land"
