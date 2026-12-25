@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -52,30 +53,9 @@ ExposurePush exposure_push(VkExtent2D picture, const ExposureSettings& settings,
 
 bool auto_exposure_create(Gpu& gpu, AutoExposure& out)
 {
-    const VkDescriptorSetLayoutBinding bindings[] = {
-        {.binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
-        {.binding = 1, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
-    };
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(std::size(bindings)),
-        .pBindings = bindings,
-    };
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(ExposurePush)};
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS) {
-        log_error("cannot create the descriptor layout of the automatic exposure");
-        return false;
-    }
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1,
-        .pSetLayouts = &out.set_layout,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout of the automatic exposure");
+    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER};
+    if (!push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) ||
+        !pipeline_layout_create(gpu, {&out.set_layout, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(ExposurePush), out.layout)) {
         return false;
     }
     constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
@@ -126,8 +106,8 @@ VkDeviceAddress auto_exposure_draw(Gpu& gpu, AutoExposure& exposure, VkCommandBu
     const VkDescriptorImageInfo picture = {.imageView = hdr.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     const VkDescriptorImageInfo sampler = {.sampler = exposure.sampler};
     const VkWriteDescriptorSet writes[] = {
-        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 0, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = &picture},
-        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 1, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, .pImageInfo = &sampler},
+        image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, picture),
+        image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLER, sampler),
     };
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, exposure.layout, 0, static_cast<uint32_t>(std::size(writes)), writes);
     vkCmdPushConstants(cmd, exposure.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);

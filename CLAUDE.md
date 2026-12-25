@@ -558,7 +558,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
 | `src/base/realtime_paths.*`, `material_split.slang` | Real-time paths: the noisy images (documented in the header, Ray Reconstruction reads them too), limits, putting the picture together |
 | `src/base/denoiser.*` | Our denoiser; tested on a calculated world in `tests/denoiser` |
-| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes |
+| `src/base/layouts.*` | Descriptor sets and pipeline layouts in one line, the entries of push descriptors, the scene for rays among them |
+| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes (`memory_barrier` between any stages: `vk_util.h`) |
 | `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |

@@ -23,6 +23,7 @@
 #include "base/guides.h"
 #include "base/hdr_readback.h"
 #include "base/laps.h"
+#include "base/layouts.h"
 #include "base/pipeline_batch.h"
 #include "base/light_list.h"
 #include "base/log.h"
@@ -748,18 +749,7 @@ void ModelScene::tell_sizes(Gpu& gpu) const
 
 bool ModelScene::create_pipelines(Gpu& gpu)
 {
-    const VkPushConstantRange range = {VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1,
-        .pSetLayouts = &table_.layout,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &layout_) != VK_SUCCESS) {
-        log_error("cannot create the model pipeline layout");
-        return false;
-    }
+    if (!pipeline_layout_create(gpu, {&table_.layout, 1}, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(Push), layout_)) return false;
     GraphicsPipelineDesc desc = {
         .shader_file = "model.spv",
         .color_formats = gbuffer_color_formats(moves()),
@@ -791,27 +781,10 @@ bool ModelScene::create_pipelines(Gpu& gpu)
 
 bool ModelScene::create_lighting(Gpu& gpu)
 {
-    const VkDescriptorSetLayoutBinding scene = {
-        .binding = kSceneBinding,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-        .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-    };
-    if (!gbuffer_set_layout_create(gpu, lighting_set_layout_, {&scene, 1})) return false;
-    const VkDescriptorSetLayout sets[] = {table_.layout, lighting_set_layout_};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(LightingPush)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &lighting_layout_) != VK_SUCCESS) {
-        log_error("cannot create the lighting pipeline layout");
-        return false;
-    }
-    return compute_pipeline_create(gpu, "lighting.spv", "cs_main", lighting_layout_, lighting_);
+    const VkDescriptorSetLayoutBinding scene = set_binding(kSceneBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR);
+    return gbuffer_set_layout_create(gpu, lighting_set_layout_, {&scene, 1}) &&
+           pass_layout_create(gpu, table_.layout, lighting_set_layout_, sizeof(LightingPush), lighting_layout_) &&
+           compute_pipeline_create(gpu, "lighting.spv", "cs_main", lighting_layout_, lighting_);
 }
 
 bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
@@ -1733,19 +1706,8 @@ void ModelScene::light(const SceneFrame& frame, VkDeviceAddress frame_data)
 {
     vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_);
     vkCmdBindDescriptorSets(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, lighting_layout_, 0, 1, &table_.set, 0, nullptr);
-    const VkWriteDescriptorSetAccelerationStructureKHR scene = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &tlas_,
-    };
-    const VkWriteDescriptorSet write = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &scene,
-        .dstBinding = kSceneBinding,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
-    gbuffer_push(frame.cmd, lighting_layout_, 1, gbuffer_, hdr_, {&write, 1});
+    const WorldEntry world(kSceneBinding, tlas_);
+    gbuffer_push(frame.cmd, lighting_layout_, 1, gbuffer_, hdr_, {&world.entry, 1});
 
     // book-begin: bands
     // The operating system resets the graphics driver when one piece of work

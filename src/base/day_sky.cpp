@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -185,16 +186,7 @@ DayWork day_work(DayProgress& p, vec3 to_sun, bool drift)
 
 bool day_sky_create(Gpu& gpu, DaySky& out)
 {
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(VkDeviceAddress)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout of the sky");
-        return false;
-    }
+    if (!pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(VkDeviceAddress), out.layout)) return false;
     for (GpuBuffer& frame : out.frames) {
         if (!buffer_create(gpu, sizeof(DayFrame), kReadByAddress, true, frame)) return false;
     }

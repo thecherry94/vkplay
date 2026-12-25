@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/pipeline.h"
@@ -225,13 +226,8 @@ glm::mat4 afloat(const WaterData& w, const glm::mat4& world)
 
 bool water_create(Gpu& gpu, TextureTable& table, Water& out)
 {
-    const VkPushConstantRange range = {kStages, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    if (vkCreatePipelineLayout(gpu.device, &layout, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("water: cannot create a pipeline layout");
-        return false;
-    }
-    if (!graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
+    if (!pipeline_layout_create(gpu, {}, kStages, sizeof(Push), out.layout) ||
+        !graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
                                         .cull = VK_CULL_MODE_NONE, .adds = true, .layout = out.layout}, out.draw) ||
         !compute_pipeline_create(gpu, "water_light.spv", "cs_net", out.layout, out.corners) ||
         !buffer_create(gpu, sizeof(glm::vec4) * (kPatternCells.x + 1) * (kPatternCells.y + 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, out.net) ||

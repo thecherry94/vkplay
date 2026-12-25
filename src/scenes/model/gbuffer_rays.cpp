@@ -2,6 +2,7 @@
 
 #include "base/accel_plan.h"   // kSolidThings
 #include "base/gbuffer.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/pipeline.h"
 #include "base/vk_util.h"
@@ -21,35 +22,10 @@ static_assert(sizeof(Push) == 88);
 
 bool gbuffer_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, bool moves, GBufferRays& out)
 {
-    const VkDescriptorSetLayoutBinding world = {
-        .binding = 0,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-        .descriptorCount = 1,
-        .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
-    };
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = 1,
-        .pBindings = &world,
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS) {
-        log_error("cannot create the descriptor layout for view rays");
-        return false;
-    }
+    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR};
+    if (!push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_FRAGMENT_BIT, out.set_layout)) return false;
     const VkDescriptorSetLayout sets[] = {textures, out.set_layout};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout for view rays");
-        return false;
-    }
+    if (!pipeline_layout_create(gpu, sets, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(Push), out.layout)) return false;
     GraphicsPipelineDesc desc = {
         .shader_file = "traced.spv",
         .vertex_entry = "vs_whole",
@@ -87,19 +63,8 @@ void gbuffer_rays_draw(const GBufferRays& rays, VkCommandBuffer cmd, VkDeviceAdd
 {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, scene.rain.wet > 0.0f || scene.rain.amount > 0.0f ? rays.wet : rays.dry);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, rays.layout, 0, 1, &scene.textures, 0, nullptr);
-    const VkWriteDescriptorSetAccelerationStructureKHR world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
-    const VkWriteDescriptorSet write = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &world,
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
-    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, rays.layout, 1, 1, &write);
+    const WorldEntry world(0, scene.tlas);
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, rays.layout, 1, 1, &world.entry);
     const Push push = {frame, scene.vertices, scene.indices, scene.instances, scene.materials, scene.ways, kClearThings | (panes ? kSolidThings | kPanes : kSolidThings), 0};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
     vkCmdDraw(cmd, 3, 1, 0, 0);

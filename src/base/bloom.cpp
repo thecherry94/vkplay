@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -66,33 +67,9 @@ std::vector<BloomPass> bloom_passes(VkExtent2D output, const BloomSettings& sett
 bool bloom_create(Gpu& gpu, Bloom& out)
 {
     constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
-    VkDescriptorSetLayoutBinding bindings[std::size(kTypes)];
-    for (uint32_t i = 0; i < std::size(kTypes); ++i) {
-        bindings[i] = {.binding = i, .descriptorType = kTypes[i], .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    }
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(std::size(bindings)),
-        .pBindings = bindings,
-    };
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(BloomPush)};
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS) {
-        log_error("cannot create the descriptor layout of the bloom");
-        return false;
-    }
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1,
-        .pSetLayouts = &out.set_layout,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout of the bloom");
-        return false;
-    }
-    return picture_sampler_create(gpu, out.sampler) && compute_pipeline_create(gpu, "bloom.spv", "cs_bloom_down", out.layout, out.down) &&
+    return push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) &&
+           pipeline_layout_create(gpu, {&out.set_layout, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(BloomPush), out.layout) &&
+           picture_sampler_create(gpu, out.sampler) && compute_pipeline_create(gpu, "bloom.spv", "cs_bloom_down", out.layout, out.down) &&
            compute_pipeline_create(gpu, "bloom.spv", "cs_bloom_up", out.layout, out.up);
 }
 
@@ -156,8 +133,7 @@ const GpuImage& bloom_draw(Bloom& bloom, VkCommandBuffer cmd, const GpuImage& hd
         constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
         VkWriteDescriptorSet writes[std::size(images)];
         for (uint32_t i = 0; i < std::size(images); ++i) {
-            writes[i] = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i, .descriptorCount = 1,
-                         .descriptorType = kTypes[i], .pImageInfo = &images[i]};
+            writes[i] = image_entry(i, kTypes[i], images[i]);
         }
         vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, bloom.layout, 0, static_cast<uint32_t>(std::size(writes)), writes);
         vkCmdPushConstants(cmd, bloom.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pass.push), &pass.push);

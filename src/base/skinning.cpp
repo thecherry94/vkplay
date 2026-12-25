@@ -1,6 +1,7 @@
 #include "base/skinning.h"
 
 #include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/unwatched.h"
 #include "base/vk_util.h"
@@ -32,17 +33,8 @@ bool skinning_create(Gpu& gpu, const MovingScene& scene, const Model& model, Ski
     for (GpuBuffer& joints : out.joints) {
         if (!buffer_create(gpu, 2 * scene.joints.size() * sizeof(JointMatrix), shader, true, joints)) return false;
     }
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(SkinPush)};
-    const VkPipelineLayoutCreateInfo layout = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("skins: cannot create the pipeline layout");
-        return false;
-    }
-    return compute_pipeline_create(gpu, "skin.spv", "cs_skin", out.layout, out.pipeline);
+    return pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(SkinPush), out.layout) &&
+           compute_pipeline_create(gpu, "skin.spv", "cs_skin", out.layout, out.pipeline);
 }
 
 void skinning_destroy(Gpu& gpu, Skinning& skinning)

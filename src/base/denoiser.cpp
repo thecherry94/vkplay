@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 
 #include <algorithm>
@@ -53,12 +54,7 @@ bool denoiser_create(Gpu& gpu, Denoiser& out)
 {
     std::vector<VkDescriptorSetLayoutBinding> bindings;
     for (uint32_t i = kMotion; i <= kPastMirrorNormals; ++i) {
-        bindings.push_back({
-            .binding = i,
-            .descriptorType = i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        });
+        bindings.push_back(set_binding(i, i >= kOutGuide && i <= kOutSun ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE));
     }
     // The G-buffer is always set 1; nothing is needed from set 0.
     const VkDescriptorSetLayoutCreateInfo empty = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};

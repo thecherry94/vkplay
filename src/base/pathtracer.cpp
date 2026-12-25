@@ -1,6 +1,8 @@
 #include "base/pathtracer.h"
 
 #include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -158,38 +160,12 @@ PathEnvironment path_environment(const Environment& environment)
 
 bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out)
 {
-    const auto binding = [](uint32_t number, VkDescriptorType type) {
-        return VkDescriptorSetLayoutBinding{
-            .binding = number, .descriptorType = type, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    };
     const VkDescriptorSetLayoutBinding bindings[] = {
-        binding(kWorldBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
-        binding(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
-        binding(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
+        set_binding(kWorldBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+        set_binding(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
+        set_binding(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
     };
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = 3,
-        .pBindings = bindings,
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's descriptor layout");
-        return false;
-    }
-    const VkDescriptorSetLayout sets[] = {textures, out.set_layout};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PathPush)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's pipeline layout");
-        return false;
-    }
+    if (!push_set_layout_create(gpu, bindings, out.set_layout) || !pass_layout_create(gpu, textures, out.set_layout, sizeof(PathPush), out.layout)) return false;
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
         if (!buffer_create(gpu, sizeof(PathFrame),
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
@@ -296,24 +272,11 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | compute, 0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
 
-    const VkWriteDescriptorSetAccelerationStructureKHR world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
     const VkDescriptorImageInfo sum_info = {.imageView = tracer.sum.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
     const VkDescriptorImageInfo hdr_info = {.imageView = hdr.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-    VkWriteDescriptorSet writes[3] = {};
-    for (VkWriteDescriptorSet& write : writes) {
-        write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
-    }
-    writes[0].dstBinding = kWorldBinding;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-    writes[0].pNext = &world;
-    writes[1].dstBinding = kSumBinding;
-    writes[1].pImageInfo = &sum_info;
-    writes[2].dstBinding = kHdrBinding;
-    writes[2].pImageInfo = &hdr_info;
+    const WorldEntry world(kWorldBinding, scene.tlas);
+    const VkWriteDescriptorSet writes[] = {world.entry, image_entry(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, sum_info),
+                                           image_entry(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, hdr_info)};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tracer.layout, 0, 1, &scene.textures, 0, nullptr);
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tracer.layout, 1, 3, writes);
 

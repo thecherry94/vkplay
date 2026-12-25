@@ -1,6 +1,7 @@
 #include "base/sway.h"
 
 #include "base/compute.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/presenter.h"   // kFramesInFlight
 #include "base/share_work.h"
@@ -230,14 +231,8 @@ bool sway_create(Gpu& gpu, const SwayTables& tables, Sway& out)
         return false;
     }
     out.count = static_cast<uint32_t>(tables.places.size());
-    const auto layout = [&](uint32_t size, VkPipelineLayout& to) {
-        const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, size};
-        const VkPipelineLayoutCreateInfo info = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-        if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &to) == VK_SUCCESS) return true;
-        log_error("wind: cannot create the pipeline layout");
-        return false;
-    };
-    return layout(sizeof(LeanPush), out.lean_layout) && layout(sizeof(BendPush), out.bend_layout) && compute_pipeline_create(gpu, "sway.spv", "cs_lean", out.lean_layout, out.lean) &&
+    return pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(LeanPush), out.lean_layout) &&
+           pipeline_layout_create(gpu, {}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(BendPush), out.bend_layout) && compute_pipeline_create(gpu, "sway.spv", "cs_lean", out.lean_layout, out.lean) &&
            (tables.jobs.empty() || compute_pipeline_create(gpu, "bend.spv", "cs_bend", out.bend_layout, out.bend));
 }
 

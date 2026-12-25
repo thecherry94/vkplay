@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/panes.h"
@@ -356,20 +357,11 @@ bool particles_create(Gpu& gpu, VkDescriptorSetLayout textures, VkFormat picture
     out.lines = std::move(lines);
     if (out.lines.empty()) return true;         // a wind alone needs no shaders
     std::vector<VkDescriptorSetLayoutBinding> bindings;
-    for (uint32_t i = 0; i < kGBufferHdrBinding; ++i) bindings.push_back({i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, kStages, nullptr});
-    bindings.push_back({kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, kStages, nullptr});
-    bindings.push_back({kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, kStages, nullptr});
-    bindings.push_back({kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, kStages, nullptr});
-    const VkDescriptorSetLayoutCreateInfo set = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(bindings.size()),
-        .pBindings = bindings.data(),
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set, nullptr, &out.set_layout) != VK_SUCCESS || !pass_layout_create(gpu, textures, out.set_layout, 0, out.layout)) {
-        log_error("cannot create the layouts for fire and sparks");
-        return false;
-    }
+    for (uint32_t i = 0; i < kGBufferHdrBinding; ++i) bindings.push_back(set_binding(i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kStages));
+    bindings.push_back(set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, kStages));
+    bindings.push_back(set_binding(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kStages));
+    bindings.push_back(set_binding(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kStages));
+    if (!push_set_layout_create(gpu, bindings, out.set_layout) || !pass_layout_create(gpu, textures, out.set_layout, 0, out.layout)) return false;
     for (GpuBuffer& frame : out.frames) {
         if (!buffer_create(gpu, sizeof(ParticlesFrame), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, frame)) return false;
     }
@@ -415,14 +407,12 @@ void push(VkCommandBuffer cmd, VkPipelineBindPoint point, const Particles& p, ui
                                             {.imageView = gbuffer.geometric_normal.view, .imageLayout = readable},
                                             {.imageView = gbuffer.rough_occlusion.view, .imageLayout = readable}};
     const VkDescriptorBufferInfo frame = {.buffer = p.frames[slot].buffer, .range = sizeof(ParticlesFrame)};
-    const VkWriteDescriptorSetAccelerationStructureKHR structure = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, .accelerationStructureCount = 1, .pAccelerationStructures = &tlas};
-    std::vector<VkWriteDescriptorSet> writes;
+    const WorldEntry world(kWorld, tlas);
+    std::vector<VkWriteDescriptorSet> writes = {world.entry};
     const auto add = [&](uint32_t binding, VkDescriptorType type) -> VkWriteDescriptorSet& {
         return writes.emplace_back(VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = type});
     };
     add(kFrame, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER).pBufferInfo = &frame;
-    add(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR).pNext = &structure;
     if (mirrored) {
         for (uint32_t i = 0; i < std::size(images); ++i) add(i, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = &images[i];
         add(kMirrored, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE).pImageInfo = mirrored;

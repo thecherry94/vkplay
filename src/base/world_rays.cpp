@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -23,17 +24,10 @@ constexpr VkBufferUsageFlags kUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BU
 
 bool world_rays_create(Gpu& gpu, VkDescriptorSetLayout textures, std::span<const MaterialData> materials, WorldRays& out)
 {
-    const VkDescriptorSetLayoutBinding world = {
-        .binding = 0, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = 1,
-        .pBindings = &world,
-    };
     std::vector<uint32_t> soft(materials.size() / 32 + 1);
     for (size_t i = 0; i < materials.size(); ++i) soft[i / 32] |= uint32_t{materials[i].soft} << (i % 32);
-    bool ok = vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) == VK_SUCCESS &&
+    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR};
+    bool ok = push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) &&
               pass_layout_create(gpu, textures, out.set_layout, sizeof(Push), out.layout) &&
               buffer_create_with_data(gpu, kUsage, soft.data(), soft.size() * sizeof(uint32_t), out.soft);
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
@@ -77,16 +71,8 @@ void world_rays_trace(Gpu& gpu, WorldRays& rays, VkCommandBuffer cmd, uint32_t s
     const uint32_t timer = gpu_timer_begin(timers, cmd, "world rays");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.pipeline);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 0, 1, &scene.textures, 0, nullptr);
-    const VkWriteDescriptorSetAccelerationStructureKHR world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR, .accelerationStructureCount = 1, .pAccelerationStructures = &scene.tlas};
-    const VkWriteDescriptorSet write = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &world,
-        .dstBinding = 0,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
-    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 1, 1, &write);
+    const WorldEntry world(0, scene.tlas);
+    vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rays.layout, 1, 1, &world.entry);
     const Push push = {rays.rays[slot].address, rays.hits[slot].address, rays.soft.address,
                        scene.vertices, scene.indices, scene.instances, scene.materials, rays.asked[slot], mistake, first_mover, 0};
     vkCmdPushConstants(cmd, rays.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);

@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -61,11 +62,8 @@ void bind(VkCommandBuffer cmd, const Clouds& c, const GpuImage* made)
 {
     const VkDescriptorImageInfo lumps = {.imageView = c.lumps.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}, wisps = {.imageView = c.wisps.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
     const VkDescriptorImageInfo sampler = {.sampler = c.sampler}, written = {.imageView = made ? made->view : VK_NULL_HANDLE, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-    const auto write = [](uint32_t binding, VkDescriptorType type, const VkDescriptorImageInfo& info) {
-        return VkWriteDescriptorSet{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = binding, .descriptorCount = 1, .descriptorType = type, .pImageInfo = &info};
-    };
-    const VkWriteDescriptorSet read[] = {write(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lumps), write(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, wisps), write(2, VK_DESCRIPTOR_TYPE_SAMPLER, sampler)};
-    const VkWriteDescriptorSet make = write(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, written);
+    const VkWriteDescriptorSet read[] = {image_entry(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, lumps), image_entry(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, wisps), image_entry(2, VK_DESCRIPTOR_TYPE_SAMPLER, sampler)};
+    const VkWriteDescriptorSet make = image_entry(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, written);
     if (made) vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.layout, 0, 1, &make);
     else vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, c.layout, 0, static_cast<uint32_t>(std::size(read)), read);
 }
@@ -161,23 +159,9 @@ float cloud_blend(const CloudTurns& t, uint32_t mistake)
 
 bool clouds_create(Gpu& gpu, Clouds& out)
 {
-    const auto binding = [](uint32_t number, VkDescriptorType type) {
-        return VkDescriptorSetLayoutBinding{.binding = number, .descriptorType = type, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    };
-    const VkDescriptorSetLayoutBinding bindings[] = {binding(0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE), binding(1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
-                                                     binding(2, VK_DESCRIPTOR_TYPE_SAMPLER), binding(3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)};
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = static_cast<uint32_t>(std::size(bindings)),
-        .pBindings = bindings,
-    };
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(VkDeviceAddress)};
-    VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &out.set_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS ||
-        vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the layout of the clouds");
+    constexpr VkDescriptorType kTypes[] = {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
+    if (!push_set_layout_create(gpu, kTypes, VK_SHADER_STAGE_COMPUTE_BIT, out.set_layout) ||
+        !pipeline_layout_create(gpu, {&out.set_layout, 1}, VK_SHADER_STAGE_COMPUTE_BIT, sizeof(VkDeviceAddress), out.layout)) {
         return false;
     }
     constexpr VkBufferUsageFlags kReadByAddress = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;

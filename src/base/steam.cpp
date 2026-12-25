@@ -2,6 +2,7 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/platform.h"
 
@@ -153,8 +154,8 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out)
 {
     const VkDescriptorSetLayoutBinding bindings[] = {
-        {.binding = kWorld, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
-        {.binding = kFogLight, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+        set_binding(kFogLight, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
         pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
@@ -197,20 +198,9 @@ void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, Gpu
     steam.fresh = false;
     steam_remember(steam.past, data, air_lit(fog_settings_checked(air), light, scene));
 
-    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
-    const VkWriteDescriptorSet world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &tlas,
-        .dstBinding = kWorld,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
+    const WorldEntry world(kWorld, scene.tlas);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world, 1});
+    gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world.entry, 1});
     pass_frame_push(cmd, steam.layout, kFrame, steam.frames[slot], sizeof(SteamFrame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "steam light");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.shine);

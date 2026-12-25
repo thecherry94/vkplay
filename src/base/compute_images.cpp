@@ -1,5 +1,6 @@
 #include "base/compute_images.h"
 
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -14,13 +15,7 @@ void pass_images_push(VkCommandBuffer cmd, VkPipelineLayout layout, std::span<co
     for (const PassImage& p : images) {
         if (count == kMost) break;
         infos[count] = {.imageView = p.image->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-        writes[count] = {
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstBinding = p.binding,
-            .descriptorCount = 1,
-            .descriptorType = p.written ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .pImageInfo = &infos[count],
-        };
+        writes[count] = image_entry(p.binding, p.written ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, infos[count]);
         ++count;
     }
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, count, writes.data());
@@ -28,36 +23,20 @@ void pass_images_push(VkCommandBuffer cmd, VkPipelineLayout layout, std::span<co
 
 VkDescriptorSetLayoutBinding pass_frame_binding(uint32_t binding)
 {
-    return {.binding = binding, .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
+    return set_binding(binding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 }
 
 void pass_frame_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t binding, const GpuBuffer& frame, VkDeviceSize size)
 {
     const VkDescriptorBufferInfo info = {.buffer = frame.buffer, .range = size};
-    const VkWriteDescriptorSet write = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .dstBinding = binding,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-        .pBufferInfo = &info,
-    };
+    const VkWriteDescriptorSet write = uniform_entry(binding, info);
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 1, 1, &write);
 }
 
 bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1, uint32_t push_size, VkPipelineLayout& out)
 {
     const VkDescriptorSetLayout sets[] = {set0, set1};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, push_size};
-    const VkPipelineLayoutCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = push_size > 0 ? 1u : 0u,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &info, nullptr, &out) == VK_SUCCESS) return true;
-    log_error("cannot create a pipeline layout for compute passes");
-    return false;
+    return pipeline_layout_create(gpu, sets, VK_SHADER_STAGE_COMPUTE_BIT, push_size, out);
 }
 
 void compute_barrier(VkCommandBuffer cmd)
