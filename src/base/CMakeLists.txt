@@ -124,6 +124,7 @@ add_test(NAME camera_path COMMAND test_camera_path)
 add_executable(test_walker tests/test_walker.cpp)
 target_link_libraries(test_walker PRIVATE vkplay_base)
 add_test(NAME walker COMMAND test_walker)
+set_tests_properties(walker PROPERTIES TIMEOUT 900)         # slow in a debug build
 
 add_executable(test_benchmark tests/test_benchmark.cpp)
 target_link_libraries(test_benchmark PRIVATE vkplay_base)

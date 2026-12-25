@@ -140,7 +140,7 @@ between here and the last place? Is there ground above the feet? Is he still whe
 
 {{code: tools/check_walk.cpp#never}}
 
-18 hours of this, six in each scene, are TODO-KM kilometres. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is too close to the eyes. That happened in TODO-N of 972 000 looks, for a few frames each: thin rods, such as the one
+18 hours of this, six in each scene, are 64 kilometres and 7000 jumps. Nobody went through anything, stood in the ground, fell out of the world or was stuck for good. Fifteen times a second it looks whether something is too close to the eyes. That happened in 15 of 972 000 looks, for a few frames each: thin rods, such as the one
 that carries the cloth in the door of the bar. They slip between the rays when somebody jumps past them. A walk of an hour per scene is a test (`walk_lane`, `walk_court`, `walk_town`), and so is the script of the film (`walk_by_script`).
 
 Among people it is the same program with `people=1`, and with everybody's shape made anew for each frame. TODO-CROWD

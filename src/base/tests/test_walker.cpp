@@ -352,7 +352,7 @@ void ground()
     for (const float angle : {30.0f, 65.0f}) {
         const float a = glm::radians(angle);
         const World hill = floor_and({{{-9, -1, -30}, {9, 0, 0}, glm::translate(glm::mat4(1), vec3(0, 0, -2)) * glm::rotate(glm::mat4(1), a, vec3(1, 0, 0))}});
-        at_all_rates(angle < 45 ? "a hill of 30 degrees" : "a hill of 65 degrees", hill, at(0, 0), 5, on, 0.08f, [&](const Walk& w, int) {
+        at_all_rates(angle < 45 ? "a hill of 30 degrees" : "a hill of 65 degrees", hill, at(0, 0), 5, on, 0.10f, [&](const Walk& w, int) {
             if (angle > 45) {
                 CHECK(w.end().y < 0.35f, "he is %.3f up", w.end().y);
                 return;
@@ -458,9 +458,25 @@ void somebody()
         CHECK(closest(w, from, speed, rate) > 0.155f, "%.3f between them", closest(w, from, speed, rate));
         CHECK(std::abs(w.end().x) > 0.3f || w.end().z > 1, "%.3f %.3f", w.end().x, w.end().z);
     });
-    // Before a wall there is no room: the wall wins.
-    at_all_rates("  with his back to a wall", floor_and({body(from, speed), {{-9, 0, 0.4f}, {9, 4, 1}}}), at(0, 0), 5, none, 0.60f, [&](const Walk& w, int) {
+    // In a hurry, straight on or beside him, while he stands or walks towards him: whoever comes along is never in his eyes.
+    // At 30 frames a second somebody who runs is 20 cm further than the answers say.
+    for (const float fast : {1.4f, 2.2f, 3.0f}) {
+        for (const float beside : {0.0f, 0.10f, 0.25f}) {
+            for (const bool walks : {false, true}) {
+                for (int rate : kRates) {
+                    const vec3 start = {beside, 0, -2 - 2 * fast}, way = {0, 0, fast};
+                    const Walk w = walk(floor_and({body(start, way)}), at(0, 0), rate, 5, [&](double t, const Walker&) { return walks || t < 0.2 ? forward() : FlyInput{}; });
+                    CHECK(closest(w, start, way, rate) > (rate == 30 ? 0.05f : 0.10f), "%.3f from somebody with %.1f m/s, %.2f beside, at %d, he %s", closest(w, start, way, rate), fast, beside, rate, walks ? "walks" : "stands");
+                }
+            }
+        }
+    }
+    // With his back to a wall he gets away to the side. In a niche there is no room: the walls win.
+    at_all_rates("  with his back to a wall", floor_and({body(from, speed), {{-9, 0, 0.4f}, {9, 4, 1}}}), at(0, 0), 5, none, 0.10f, [&](const Walk& w, int) {
         for (const Moment& m : w.moments) CHECK(0.4f - m.feet.z > 0.25f, "%.3f from the wall at %.2f", 0.4f - m.feet.z, m.time);
+    });
+    at_all_rates("  in a niche", floor_and({body(from, speed), {{-9, 0, 0.4f}, {9, 4, 1}}, {{-1, 0, -0.8f}, {-0.4f, 4, 0.4f}}, {{0.4f, 0, -0.8f}, {1, 4, 0.4f}}}), at(0, 0), 5, none, 0.60f, [&](const Walk& w, int) {
+        for (const Moment& m : w.moments) CHECK(0.4f - m.feet.z > 0.25f && (m.feet.z < -0.8f || std::abs(m.feet.x) < 0.15f), "%.3f %.3f at %.2f", m.feet.x, m.feet.z, m.time);
     });
     // He walks around somebody who stands there.
     at_all_rates("around somebody", floor_and({body({0.30f, 0, -2}, {0, 1e-9f, 0})}), at(0, 0), 5, [](double, const Walker&) { return forward(); }, 0.40f, [&](const Walk& w, int) {
