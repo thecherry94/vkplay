@@ -234,6 +234,18 @@ hundred frames two runs are the same to the last bit. Then one pixel differs, we
 **Numbers no person has.** A movement of ten million seconds, hips that are 500 000 km away, a round of three nanometres: all of them are valid numbers, and the loader let them pass. The first asked for 38 GB, the second crashed, the third took half a minute for a cat that does not move. We had asked every number of a file
 [how much work it causes](../02-real-scenes/05-loading-gltf.md#what-went-wrong), but only where files are read, and not where their numbers are used for the first time.
 
+## Try it yourself
+
+**1. Cats without prints.** `check_people` follows everybody through their round, on the processor, and says what cannot be. Four cats live in this small yard: one sits, one walks and sits down, one goes in circles, and one climbs a kerb. Which of them will it complain about if feet no longer keep to their prints (480)?
+Which if nobody notices the kerb (481)? Run both, and at last without `break=`:
+
+    check_people assets/models/yard/yard.gltf seconds=60 break=480
+
+### Answers
+
+**1.** With 480 about all that walk. Their soles slide by 27 to 176 mm in a step, where 4 to 20 are normal. It is worst for the one on the kerb, whose tail also jumps by 16 cm once. The one that sits has nothing to slide with. With 481 it complains about the climber only, and with one line: the ground
+is 112 mm lower than a foot believes. Its soles do not slide at all. A check for one fault does not find the other, so there have to be several.
+
 ## Further reading
 
 - Jason Harrison, Ronald Rensink and Michiel van de Panne, *Obscuring Length Changes During Animated Motion*, 2004: how much longer a leg may get

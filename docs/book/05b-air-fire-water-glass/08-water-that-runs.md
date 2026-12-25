@@ -228,6 +228,15 @@ in 37 %.
 **A dry window beside a wet one.** One bay of the mender's window stayed dry. The map knows squares of 5 cm, and the square that touches the glass was half inside the
 room, so it counted as indoors. If the first square is indoors, the next one is asked now.
 
+## Try it yourself
+
+**1. A string of drops.** From an edge 2.5 m above the ground twelve drops let go in a second, one after the other. How many are in the air at a time? How far is the first from the second just when the third lets go, and how far apart are the last two before the ground?
+
+### Answers
+
+**1.** A drop falls for √(2 · 2.5 / 9.81) = 0.71 s, so eight or nine are in the air. One twelfth of a second after letting go a drop has fallen 3.4 cm, after two twelfths 13.6 cm: 10 cm lie between the first two. At the ground a drop has a speed of 7 m/s, and the next one is more than half a metre above it.
+Nobody has to tell the shader that the distance grows. It asks at each height whether a drop has let go just long enough ago.
+
 ## Further reading
 
 - Richard Barnes, Clarence Lehman and David Mulla, *Priority-flood: An optimal depression-filling and watershed-labeling

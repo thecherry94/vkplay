@@ -415,6 +415,23 @@ between 3 % slower and 2 % faster from round to round. That is less than we ask 
 0.07 ms, a wonderful time. It could as well have been wrong addresses. Since then a shader whose data are laid out anew runs on the
 processor first (`VKPLAY_GPU=none`, 64x64 pixels), where the mistake showed at once and nothing can be harmed.
 
+## Try it yourself
+
+**1. A broken promise.** The sun promises 8 and stands behind a wall. The lamp promises 2 and keeps it. One ray goes to either, as this chapter does it. What does a pixel show on average, and how far off is it, as the root of the mean square? What would the error be if the sun promised only 0.8, because it is hidden so often?
+
+**2. Lamps from the other end.** This is one frame as the filter gets it. The lamps are drawn from the list of the whole lane, without regions. Look at the wall at the left with the posters, and at the crates at the right. What will be better there with `light_regions=1`?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.1,1.15,4.9,0,-4 --size 640x360 --frames 1 --set exposure=1.5 \
+        --set renderer=2 --set denoise=0 --set light_regions=0 --screenshot x.png
+
+### Answers
+
+**1.** In eight of ten cases 0, in two 2 · 10/2 = 10: right on average, 2, and off by 4. If the sun promises 0.8, the lamp gets the ray in 71 % of the cases and then shows 2.8: still 2 on average, and off by 1.3. A wrong promise costs noise, never the right mean. So one may guess, as long as one never promises nothing.
+
+**2.** With regions one can make out the posters and the bricks under the lamp. Without them the wall has fewer lit dots, and they are brighter: 53 % of all pixels stay black instead of 44. Both pictures cost one ray to a lamp for each pixel. In the first, many of these rays go to lamps at the far end that have nothing to say here.
+
 ## Further reading
 
 - Justin Talbot, David Cline and Parris Egbert, *Importance Resampling for Global

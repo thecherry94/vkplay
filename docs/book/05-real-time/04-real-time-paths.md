@@ -230,6 +230,26 @@ photograph with a small bright window it may not. For that there is
 colour of 0.1 is not among the numbers they can hold. The tests now allow
 0.4 %.
 
+## Try it yourself
+
+**1. One surface.** With `rt_bounces=1` a path only finds out whether it sees the sky or something that glows; no other surface sends it any light. What in this picture will turn black? Think of the walls, the cloth and the copper vat, and then look:
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 --frames 40 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set rt_bounces=1 --screenshot x.png
+
+**2. What does a surface cost?** Measure the pass `paths` with one surface, then with `rt_bounces=3` and `rt_bounces=6`. Will three more surfaces cost as much as the two before?
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4 --size 1920x1080 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --frames 120 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set rt_bounces=1 --benchmark x.json
+
+### Answers
+
+**1.** The vat, most of all, and the brass below the lantern: metal has no light of its own, it shows other things, and those send nothing. The walls keep what the sun, the sky and the lamps give them. What is in the shade of these goes black as well, such as the upper half of the cloths. The lower half glows: there the sun shines through, and that light comes straight from it.
+
+**2.** On an RTX 3080 1.6, 3.5 and 4.9 ms: the two after the first cost 1 ms each, the three after those less than half as much. Fewer and fewer paths get that far. Chance ends many of them, and others have flown into the sky.
+
 ## Further reading
 
 - B. Karis, *Real Shading in Unreal Engine 4*, 2013, and *Physically Based

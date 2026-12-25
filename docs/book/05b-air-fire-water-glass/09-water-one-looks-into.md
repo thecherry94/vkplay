@@ -227,6 +227,23 @@ fifth from one to the next, nor by half within a millimetre (`water_on_cpu`).
 **A shadow cut with a knife.** The new foam was half in the shade, and the edge was a straight, hard line. In the reference it was soft. Foam had been given the middle of the sun only. It gets any
 point of the sun now, as all that is seen directly.
 
+## Try it yourself
+
+**1. Something is gone.** One thing that one recognises as water is missing here. Which? And which thing that the waves do is still there?
+
+    vkplay --model assets/models/showcase/showcase_leaves.gltf --camera 0.95,1.40,2.75,2,-40 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set time=6 --set time=-1@1 \
+        --frames 60 --set break=505 --screenshot x.png
+
+**2. The sun of a fish.** For a surface that is seen from straight above, or lit from there, water changes nothing but the distance. But light that comes flat over the water is bent the most: sin(outside) = 1.333 · sin(inside), both measured from the vertical. How high above the horizon does a fish see the sun when it sets?
+
+### Answers
+
+**1.** The net of light on the ground: mistake 505, light is not gathered. The lines between the tiles still sway, since each wave bends the *view* as well. The two are often taken for one thing. One happens on the way of the light down, the other on the way of the picture up.
+
+**2.** sin(inside) = 1 / 1.333 gives 48.6 degrees from the vertical, so the sun stands at 41 degrees and gets no lower. For the same reason the shadows under water are always short: that of the beam over this pool falls more steeply below the surface than above it.
+
 ## Further reading
 
 - Evan Wallace, "Rendering Realtime Caustics in WebGL", 2016: the net of light, in one page

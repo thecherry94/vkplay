@@ -347,6 +347,22 @@ made both of them, so switching on the glow of the lens threw away the fog's mem
 frame followed. A review found it by reading. Now each is made only when it is asked for or goes away itself
 (`change_fog_beside_bloom`; mistake 174 brings the old behaviour back).
 
+## Try it yourself
+
+**1. What is missing?** This is the passage of the court in fog, with one of the mistakes in the table above. Which one? Look at the inside of the passage first, then at the yard, and only then make the right picture, without `break`.
+
+    vkplay --model assets/models/showcase/showcase.gltf --camera -4.3,1.6,-3.7,-125,-4 --size 640x360 \
+        --set sun_azimuth=62 --set sun_elevation=60 --set sun_size=0.53 --set exposure=1.5 --frames 60 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set fog=0.06 --set break=134 --screenshot x.png
+
+**2. How thick is our fog?** Meteorologists say *fog* when less than 5 % of the light gets through one kilometre of air. What density σ is that, as a share per metre? And how far does one see, by the same measure, in ours with σ = 0.06?
+
+### Answers
+
+**1.** Nothing throws a shadow, mistake 134. The sun shines on every drop, those under the roof as well, and the passage is full of white light that has no way in. Most of what fog looks like is where it is *not* lit.
+
+**2.** exp(−σ · 1000) = 0.05 gives σ = 0.003. Ours lets 5 % through after 50 m. It is twenty times as thick as the thinnest that a weather report calls fog, and has to be: the yard is only a few steps wide, and in real fog one would not notice any over that distance.
+
 ## Further reading
 
 - Louis Henyey and Jesse Greenstein, *Diffuse radiation in the Galaxy*, 1941:

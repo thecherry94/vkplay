@@ -219,6 +219,21 @@ if the GPU happened to be slow. Now `frames_in_flight` fails for both.
 used up; if there are two, each needs a copy. The first version made the copy for the second
 object from the first one's vertices, which were bent already. It was found by reading, before the first test ran.
 
+## Try it yourself
+
+**1. What was forgotten?** Three columns and a flag bend in this scene. Run it with mistake 160 and without. One of the two matrices of each joint is missing. Which one, and why do things get *longer* and not simply end up in the wrong place?
+
+    vkplay --model assets/models/skin_scene.gltf --camera 0,1.2,3.2,0,-5 --size 640x360 \
+        --set renderer=0 --set time=1.3 --set break=160 --screenshot x.png
+
+**2. How many joints for a wrist?** If one end of a limb twists against the other by the angle t, the middle keeps only cos(t/2) of its radius, since the blend goes along a straight line. A forearm twists by up to 180 degrees. Over how many equal steps must the twist be spread so that it gets nowhere thinner than 98 %?
+
+### Answers
+
+**1.** The inverse bind matrix, the one that asks how far a vertex is from its joint. The upper joint sits 80 cm above the foot. A vertex 1.2 m up is 40 cm away from it, but without that matrix it counts as 1.2 m away and is put 80 cm too high. The lower half hangs on the joint at the foot, where nothing is to be taken away, and stays. So the column is stretched between the two.
+
+**2.** cos(t/2) = 0.98 allows 23 degrees for each step, so eight steps. With a single one nothing would be left in the middle. Animators call it the candy wrapper.
+
 ## Further reading
 
 - Nadia Magnenat-Thalmann, Richard Laperrière and Daniel Thalmann, *Joint-Dependent Local Deformations for Hand Animation

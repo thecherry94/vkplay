@@ -180,6 +180,19 @@ trace rays. All our compute passes share one function for this, so the wider bar
 nothing that we could measure (13.9 to 14.2 ms per frame, before and after). The test that found it asks for
 the same picture bit for bit after a cut as after a start.
 
+## Try it yourself
+
+**1. Three times as thick.** Through the middle of a calm column 54 % of the light gets through. How much will it be with twice as much steam in it, and with three times as much? Then look at the plume over the manhole cover with `steam=3`, and with 1. Does it simply get whiter?
+
+    vkplay --model assets/models/night_alley/night_alley.gltf \
+        --environment assets/models/night_alley/night_sky.hdr --set sun_strength=0 \
+        --camera 0.45,1.5,-0.2,24,-12 --size 640x360 --frames 60 --set exposure=1.5 \
+        --set renderer=2 --set upscaler=3 --set quality=1 --set time=5 --set steam=3 --screenshot x.png
+
+### Answers
+
+**1.** 0.54² = 29 % and 0.54³ = 16 %. So it hides 46, 71 and 84 %: what the first part has hidden the second cannot hide again. The plume does not get whiter. Where nothing gets through one sees the light in the steam and nothing else, and more steam does not add to that. It gets *larger* and more solid, since now one also sees the thin wisps at its edge.
+
 ## Further reading
 
 - Ken Perlin, *An Image Synthesizer*, SIGGRAPH 1985: where noise as a building
