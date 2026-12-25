@@ -78,6 +78,7 @@ struct Movement {
     uint32_t clip = 0;                 // of People::moves
     float length = 0;
     bool strides = false;              // ends as it begins, but further on: can be repeated without end
+    bool blinks = false;               // the eyes are closed at some time. If not, the face is as good as still
     Footing begin, end;                // where the hips are, and how they are turned
     std::vector<std::vector<Stand>> feet;  // one list per leg
 };
@@ -91,6 +92,8 @@ struct Skeleton {
     std::vector<NodePose> rest;        // per joint, in the pose the skeleton was made in
     std::vector<glm::vec3> places;     // where that puts it
     std::vector<Leg> legs;
+    std::vector<bool> face;            // per joint: whether it hangs on "Head", such as eyes, lids, lips and brows. Empty: there are no eyes
+    std::array<uint32_t, 2> lids = {}; // of the left eye, above and below
     std::vector<std::pair<std::string, Movement>> movements;
     const Movement* movement(std::string_view name) const;
 };
@@ -121,8 +124,16 @@ struct Print {
     double from = 0, to = 0;           // seconds since the round began
     Footing place;                     // y: the ground there
 };
+// Joints that follow another recording than the rest of the body, in time with the clock.
+struct Loan {
+    uint32_t movement = 0;             // of the skeleton
+    std::vector<bool> joints;          // which of its joints
+    double ahead = 0;                  // seconds: where the recording is when the clock starts
+    bool face = false;                 // only while the round's own recording has a still face
+};
 struct Person {
     std::string name;
+    uint32_t number = 0;               // which one of the text: no two faces do the same at the same time
     uint32_t skeleton = 0;
     uint32_t first_node = 0;           // its joints in the scene's AnimationData::nodes
     float tall = 1, begins = 0;
@@ -130,8 +141,8 @@ struct Person {
     std::vector<Way> ways;
     std::vector<Stretch> stretches;
     std::vector<std::vector<Print>> prints;    // per leg; before them the last one of the round before, after them the first of the next
-    uint32_t held = kNoNode;           // a movement whose arm it borrows, in time with the clock
-    std::vector<bool> borrows;         // which joints
+    std::vector<Loan> loans;           // the arm that holds something, and a face
+    std::vector<bool> borrows;         // per joint: whether it never follows the round itself. Empty: none
     uint32_t mistake = 0;
 };
 struct People {
@@ -143,7 +154,9 @@ struct People {
 
 // Reads out of a cast's movements what each foot does. Empty: fine, otherwise what is missing.
 std::string skeletons_find(People& people);
-// Works out a round. Empty: fine; `out` needs its name, nothing else. The nodes are given to it later.
+// Whoever walks was recorded with a face like a mask. So they borrow one from somebody who only stands there, for half a minute, and blinks and glances about.
+constexpr const char* kFaceMovement = "idle_neutral_05";
+// Works out a round. Empty: fine; `out` needs its number, nothing else. The nodes are given to it later.
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake = 0);
 void person_poses(const People& people, const Person& person, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses);
 // Every joint of everybody at that moment. `poses` belongs to the scene's `nodes` and has everything else already.
@@ -172,3 +185,5 @@ constexpr uint32_t kBreakKerbs = 481;          // nobody notices a kerb
 constexpr uint32_t kBreakOpenRounds = 482;     // a round ends where its last step happens to end
 constexpr uint32_t kBreakArmNotBorrowed = 483; // whoever carries something lets the arm hang
 constexpr uint32_t kBreakOneForAll = 484;      // everybody is bent by the joints of the first
+constexpr uint32_t kBreakStillFaces = 620;     // nobody borrows a face
+constexpr uint32_t kBreakOneClock = 621;       // all of them borrow the same moment of it

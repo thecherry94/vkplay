@@ -16,6 +16,7 @@ constexpr float kLook = 1.0f / 30;             // seconds between two looks at a
 constexpr float kStands = 0.20f;               // metres per second: if any part of the sole is slower than this, the foot stands on it
 constexpr float kFlat = 0.25f;                 // if all of them are: all of the sole is on the ground
 constexpr float kOnGround = 0.15f;             // in lengths of a foot: higher than this is in the air, however slow
+constexpr float kFaceFades = 0.3f;             // seconds in which somebody's own face becomes a borrowed one, or the other way round
 constexpr float kFits = 0.04f;                 // metres that a joint may jump from one movement to the next
 constexpr size_t kMostPeople = 256, kMostWords = 256, kMostStretches = 20'000;
 constexpr float kFarthest = 1e4f;
@@ -202,6 +203,30 @@ Footing hips(const Skeleton& s, const NodePose& root)
     return {{root.translation.x, 0, root.translation.z}, yaw_towards(ahead)};
 }
 
+// Per joint: whether it hangs on this one, or on one that does.
+std::vector<bool> all_on(const People& people, const Skeleton& s, uint32_t joint)
+{
+    std::vector<bool> joints(s.count);
+    for (uint32_t j = joint + 1; j < s.count; ++j) {
+        const uint32_t above = people.moves.nodes[s.first + j].parent - s.first;
+        joints[j] = above == joint || joints[above];
+    }
+    return joints;
+}
+
+void find_face(const People& people, Skeleton& s)
+{
+    const auto joint = [&](const char* name) {
+        uint32_t j = 0;
+        while (j < s.count && people.moves.names[s.first + j] != name) ++j;
+        return j;
+    };
+    const uint32_t head = joint("Head"), upper = joint("LEyeBlinkTop"), lower = joint("LEyeBlinkBottom");
+    if (head == s.count || upper == s.count || lower == s.count) return;
+    std::vector<bool> face = all_on(people, s, head);
+    if (face[upper] && face[lower]) s.face = std::move(face), s.lids = {upper, lower};
+}
+
 Movement look_at(const People& people, const Skeleton& s, uint32_t clip)
 {
     Movement m{.clip = clip, .length = people.moves.clips[clip].length};
@@ -222,14 +247,17 @@ Movement look_at(const People& people, const Skeleton& s, uint32_t clip)
     }
     std::vector<std::vector<std::array<vec3, 3>>> feet(s.legs.size());
     std::vector<std::vector<Placed>> ankles(s.legs.size());
-    // Only what the feet hang on, but for the last pose, which is compared with the first.
+    // Only what the feet hang on, and the lids, but for the last pose, which is compared with the first.
     std::vector<bool> above(s.count);
     for (const Leg& leg : s.legs) for (uint32_t j = leg.toes;; j = people.moves.nodes[s.first + j].parent - s.first) {
         above[j] = true;
         if (people.moves.nodes[s.first + j].parent == kNoNode) break;
     }
+    if (!s.face.empty()) above[s.lids[0]] = above[s.lids[1]] = true;
+    const auto open = [&](const std::vector<NodePose>& p) { return glm::distance(p[s.lids[0]].translation, p[s.lids[1]].translation); };
     for (int i = 0; i <= looks; ++i) {
         sample(people, clip, step * static_cast<float>(i), pose, i == looks ? nullptr : &above);
+        m.blinks = m.blinks || (!s.face.empty() && open(pose) < 0.5f * open(s.rest));
         if (i == 0) m.begin = hips(s, pose[0]);
         if (i == looks) m.end = hips(s, pose[0]);
         for (size_t leg = 0; leg < s.legs.size(); ++leg) {
@@ -314,6 +342,7 @@ std::string skeletons_find(People& people)
             s.legs.push_back(leg);
         }
         for (uint32_t j = 0; j < s.count; ++j) s.places.push_back(placed(people, s, s.rest, j).at);
+        find_face(people, s);
         if (!s.legs.empty()) people.skeletons.push_back(std::move(s));
     }
     if (people.skeletons.empty()) return "nobody in it has feet";
@@ -844,6 +873,25 @@ std::pair<float, float> under(const Skeleton& s, const std::vector<float>& groun
 
 }   // namespace
 
+namespace {
+
+NodePose between(const NodePose& a, const NodePose& b, float share)
+{
+    if (share == 1) return b;
+    return {glm::mix(a.translation, b.translation, share), glm::slerp(a.rotation, b.rotation, share), a.scale};
+}
+
+// How much of a borrowed face shows, 0 to 1, `now` seconds into a stretch: none in a recording that has a living face of its own.
+float lent(const Skeleton& s, const Person& p, size_t stretch, float now)
+{
+    const auto still = [&](size_t i) { return !s.movements[p.stretches[i % p.stretches.size()].movement].second.blinks; };
+    if (!still(stretch)) return 0;
+    const float left = s.movements[p.stretches[stretch].movement].second.length - now;
+    return std::min(still(stretch + p.stretches.size() - 1) ? 1.0f : smooth(now / kFaceFades), still(stretch + 1) ? 1.0f : smooth(left / kFaceFades));
+}
+
+}   // namespace
+
 void person_poses(const People& people, const Person& p, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
 {
     std::vector<NodePose> pose;
@@ -855,13 +903,17 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     const Movement& m = s.movements[stretch.movement].second;
     const float now = std::clamp(static_cast<float>(t - stretch.begin) * stretch.speed, 0.0f, m.length);
     pose = s.rest;
-    if (p.held == kNoNode) {
-        sample(people, m.clip, now, pose);
-    } else {
-        const Movement& held = s.movements[p.held].second;
-        sample(people, m.clip, now, pose, &p.borrows, false);
-        sample(people, held.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + p.begins, static_cast<double>(held.length))), pose, &p.borrows, true);
+    sample(people, m.clip, now, pose, p.borrows.empty() ? nullptr : &p.borrows, false);
+    // book-begin: loans
+    for (const Loan& loan : p.loans) {
+        const Movement& other = s.movements[loan.movement].second;
+        const float share = loan.face ? lent(s, p, static_cast<size_t>(&stretch - p.stretches.data()), now) : 1.0f;
+        if (share == 0) continue;
+        std::vector<NodePose> theirs = pose;
+        sample(people, other.clip, static_cast<float>(std::fmod(std::max(time, 0.0) + loan.ahead, static_cast<double>(other.length))), theirs, &loan.joints, true);
+        for (uint32_t j = 0; j < s.count; ++j) if (loan.joints[j]) pose[j] = between(pose[j], theirs[j], share);
     }
+    // book-end: loans
     const Footing at = without_height(street(p, s, stretch, pose[0], now));
 
     // book-begin: feet
@@ -915,12 +967,18 @@ void person_poses(const People& people, const Person& p, const std::vector<Movin
     for (uint32_t j = 0; j < s.count; ++j) if (const uint32_t to = nodes[p.first_node + j].pose; to != kNoNode) poses[to] = pose[j];
 }
 
+static uint32_t movement_number(const Skeleton& s, std::string_view name)
+{
+    for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == name) return i;
+    return kNoNode;
+}
+
 std::string person_plan(const People& people, const PersonLine& line, uint32_t skeleton, Person& out, uint32_t mistake)
 {
     if (skeleton >= people.skeletons.size()) return "there is no such skeleton";
     const Skeleton& s = people.skeletons[skeleton];
     out.name = line.name, out.skeleton = skeleton, out.tall = line.tall, out.begins = line.begins, out.mistake = mistake;
-    out.held = kNoNode, out.borrows.clear();
+    out.loans.clear(), out.borrows.clear();
     if (!line.held.empty() && mistake != kBreakArmNotBorrowed) {
         // The arm from which the hand hangs, up to the joint called 'arm_...', and everything on it.
         const auto joint = [&](uint32_t n) -> const std::string& { return people.moves.names[s.first + n]; };
@@ -931,13 +989,23 @@ std::string person_plan(const People& people, const PersonLine& line, uint32_t s
         uint32_t arm = hand;
         while (arm != 0 && !joint(arm).starts_with("arm_")) arm = above(arm);
         if (arm == 0) return std::format("'{}' hangs on no joint called 'arm_...'", line.hand);
-        out.borrows.assign(s.count, false);
-        for (uint32_t j = arm; j < s.count; ++j) out.borrows[j] = j == arm || (j > arm && out.borrows[above(j)]);
-        for (uint32_t i = 0; i < s.movements.size(); ++i) if (s.movements[i].first == line.held) out.held = i;
-        if (out.held == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.held);
+        out.borrows = all_on(people, s, arm);
+        out.borrows[arm] = true;
+        const uint32_t held = movement_number(s, line.held);
+        if (held == kNoNode) return std::format("'{}' has no movement '{}'", s.name, line.held);
+        out.loans.push_back({.movement = held, .joints = out.borrows, .ahead = line.begins});
     }
     Planner planner{people, s, line, out, mistake};
-    return planner.plan();
+    std::string problem = planner.plan();
+    // A face for whoever has none of their own at some time.
+    const uint32_t faces = movement_number(s, kFaceMovement);
+    const bool still = std::ranges::any_of(out.stretches, [&](const Stretch& stretch) { return !s.movements[stretch.movement].second.blinks; });
+    if (!s.face.empty() && still && faces != kNoNode && mistake != kBreakStillFaces) {
+        // Everybody at another moment of it: with this number the moments of any number of people lie well apart.
+        const double share = std::fmod(0.6180339887 * out.number, 1.0);
+        out.loans.push_back({.movement = faces, .joints = s.face, .ahead = mistake == kBreakOneClock ? 0 : share * s.movements[faces].second.length, .face = true});
+    }
+    return problem;
 }
 
 void people_poses(const People& people, const std::vector<MovingNode>& nodes, double time, std::vector<NodePose>& poses)
