@@ -51,7 +51,7 @@ int tree_for(const TreeKind& kind, float away, Rng& rng)
     const auto [found, isnew] = made.try_emplace({kind.name, d, which});
     if (isnew) {
         found->second = file().mesh(kind.name, tree_parts(grown(kind, which), kDetails[d]));
-        if (d < 2) file().bends_in_wind(found->second, 2);
+        if (d < 2) file().bends_in_wind(found->second, kind.habit == Habit::Conifer ? 3 : 2);
     }
     return found->second;
 }
@@ -68,8 +68,10 @@ void woods()
     ModelFile& f = file();
     Rng rng(22);
     plant(kLime, {13.5f, -22}, 1.0f, rng);          // the one that stands by itself
-    for (const vec2 at : {vec2(-33, -66), {-36.5f, -61}}) plant(kBirch, at, rng.in(0.9f, 1.1f), rng);
+    settle({13.5f, -22}, [](float) { return 0.62f; }, 77);
+    for (const vec2 at : {vec2(-33, -66), {-36.5f, -61}}) plant(kBirch, at, rng.in(0.9f, 1.1f), rng), settle(at, [](float) { return 0.21f; }, 78);
     plant(kOak, {47, -92}, 1.05f, rng);
+    settle({47, -92}, [](float) { return 0.68f; }, 79);
     for (const vec2 at : {vec2(-34, -71), {-31, -58}, {49, -84}, {12, 63}, {15, 66}}) plant(kBush, at, rng.in(0.6f, 1.0f), rng);
     for (const vec2 at : {vec2(-88, -40), {-97, -31}, {92, 10}}) plant(rng.unit() < 0.5f ? kLime : kOak, at, rng.in(0.7f, 0.95f), rng);
 
@@ -105,7 +107,7 @@ void woods()
             const vec2 piece = glm::floor(at / kPiece) * kPiece + kPiece / 2;
             if (glm::length(piece) > kNear) continue;
             const float w = wooded(at);
-            if (w <= 0) continue;
+            if (w <= 0 || (at.y > 100 && std::abs(beside_track(at).across) < 3.2f)) continue;       // the track comes out of it
             ++single;
             if (w < 0.95f) plant(rng.unit() < 0.6f ? kBush : kBirch, at, rng.in(0.6f, 1.2f), rng);
             else if (in_spruces(at)) plant(kSpruce, at, rng.in(0.75f, 1.15f), rng);
@@ -114,7 +116,7 @@ void woods()
     }
 
     // Further away in pieces of 46 metres, 36 trees that are one mesh, and at the edges in pieces of 15.
-    constexpr Detail afar[2] = {{false, 0.0020f, 9, 3, true}, {false, 0.0003f, 9, 3, true}};
+    constexpr Detail afar[2] = {{false, 0, 0, 0.0020f, 9, 3, true}, {false, 0, 0, 0.0003f, 9, 3, true}};
     struct Piece { int remote, kind, small; MeshData leaves; };        // kind: broad, mixed, spruce
     std::vector<Piece> made;
     constexpr int kPieces = 2;                   // of each sort

@@ -82,8 +82,8 @@ constexpr uint32_t kMostLeafMaterial = 2046;
 
 // The primitives one mesh of the file became. All of them are panes, or all clear bodies, or none is either:
 // a mesh of the file with several kinds became as many, each placed by a node of its own.
-// windy: wind bends its vertices ("extras": {"windy": 1} or 2 at the mesh, sway.h).
-enum class Windy : uint8_t { No, Grass, Tree };
+// windy: wind bends its vertices ("extras": {"windy": 1}, 2 or 3 at the mesh, sway.h). Leaves of a Tree turn on their stalks; of a Conifer nothing does, its needles sit on twigs.
+enum class Windy : uint8_t { No, Grass, Tree, Conifer };
 struct MeshRange {
     uint32_t first_primitive = 0, primitive_count = 0;
     Windy windy = Windy::No;

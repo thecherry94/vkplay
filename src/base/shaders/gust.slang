@@ -56,16 +56,34 @@ public float gust_at(Wind wind, float2 place, float clock)
     return strong * smoothstep(0, 0.16, behind) * (1 - smoothstep(0.24, 1, behind));
 }
 
-// How far something leans to the side, in metres for each metre of height, if it gives way as much as grass.
-// ripples: 1 for grass, where waves of three metres run inside a gust; 0 for a tree, which rocks after it.
-public float2 lean_at(Wind wind, float2 place, float clock, float ripples)
+// book-begin: swing
+// Heavy things do not follow at once. A trunk, a bough is a mass on a spring: pushed now, it is out farthest half a swing later, comes back, and goes a little too far. What such a thing does under any push
+// is the sum of what it does under many short ones, each fading as it gets older. So the last seconds of the gust are asked for once more in every frame, and nobody has to remember anything.
+static const uint SWING_STEPS = 16;
+public float swing_at(Wind wind, float2 place, float clock, float hertz, float damping)
 {
-    const float gust = gust_at(wind, place, clock);
+    const float swings = 6.2831853 * hertz, apart = 0.16 / hertz;       // sixteen steps are two and a half swings
+    float sum = 0, all = 0;
+    for (uint i = 0; i < SWING_STEPS; ++i) {
+        const float ago = (float(i) + 0.5) * apart, share = exp(-damping * swings * ago) * sin(swings * ago);
+        sum += share * gust_at(wind, place, clock - ago);
+        all += share;
+    }
+    return sum / all;
+}
+public static const float TRUNK_HERTZ = 0.25, TRUNK_DAMPING = 0.16, BOUGH_HERTZ = 0.8, BOUGH_DAMPING = 0.20;    // of a lime of 19 metres in leaf, about
+// book-end: swing
+
+// How far something leans to the side, in metres for each metre of height, if it gives way as much as grass.
+// ripples: 1 for grass, where waves of three metres run inside a gust; 0 for a tree, which swings after it. stiff: it does not (a deliberate mistake).
+public float2 lean_at(Wind wind, float2 place, float clock, float ripples, bool stiff = false)
+{
+    const float gust = ripples > 0 || stiff ? gust_at(wind, place, clock) : swing_at(wind, place, clock, TRUNK_HERTZ, TRUNK_DAMPING);
     const float2 beside = float2(-wind.way.y, wind.way.x);
     const float along = dot(place, wind.way) - 0.62 * GUST_SPEED * clock, across = dot(place, beside);
     const float wave = chance(float2(along / 3.1, across / 6.5), 3), aside = chance(float2(along / 5.3, across / 4.1), 4);
     const float rocks = sin(2.1 * clock + 40 * chance(place / 9, 5));
-    const float with = 0.08 + 0.95 * gust + (ripples > 0 ? ripples * (0.09 + 0.26 * gust) * wave : (0.04 + 0.16 * gust) * rocks);
+    const float with = 0.08 + 0.95 * gust + (ripples > 0 ? ripples * (0.09 + 0.26 * gust) * wave : (0.03 + 0.08 * gust) * rocks);
     return wind.strength * (with * wind.way + (0.05 + 0.14 * gust) * (ripples > 0 ? ripples * aside : 0.5 * rocks * aside) * beside);
 }
 // book-end: gust

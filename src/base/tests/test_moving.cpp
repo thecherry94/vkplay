@@ -289,6 +289,7 @@ static void test_list()
     elsewhere[0].transform.matrix[0][3] += 5;
     CHECK(accel_may_refit(all, all, 0, 2) && accel_may_refit(all, all, 1, 2) && accel_may_refit(elsewhere, all, 1, 2) && accel_may_refit(less, less, 1, 2));
     CHECK(!accel_may_refit(all, all, 2, 2) && accel_may_refit(all, all, 1000, 0));
+    CHECK(accel_may_refit({}, {}, 1000, 2) && !accel_may_refit({}, {}, kNeverBuilt, 2));         // only the wind blows
     CHECK(!accel_may_refit(all, {}, kNeverBuilt, 2) && !accel_may_refit(all, all, kNeverBuilt, 0));
     CHECK(!accel_may_refit(less, all, 0, 2) && !accel_may_refit(all, less, 0, 2) && !accel_may_refit(std::span(all).first(2), all, 0, 2));
 
