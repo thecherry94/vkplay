@@ -99,6 +99,9 @@ Then somebody counted. In the lane, with one person, the refit took 0.10 ms, and
 
 Vulkan says nothing about refits there, so another card may answer differently. (The table further up is older than this.) For the top level it changed nothing, neither the refit nor the rays.
 
+**Is the picture the same?** Not to the last bit, and it is worth knowing why. A shadow ray stops at the *first* thing it finds, not at the nearest, and which one that is depends on the tree. Whether light arrives is the same. But the denoiser also asks how far away the obstacle was, and
+[shadows on time](../05-real-time/16-shadows-on-time.md) ask who it was. So in two of our 18 comparisons (`scripts/same-frames.cmake`) up to one pixel in a hundred was a little different, and none was brighter or darker on average.
+
 **What must never happen.** Vulkan has rules for a refit: same number of triangles, same highest
 vertex number, same flags, and only of something that was built. Because our vertices never change their
 addresses, the first ones hold by themselves, and one check when loading is enough. The last one is
