@@ -2,7 +2,7 @@
 // exposure, bloom, tone by area and tone mapping, by the renderer's own shaders translated
 // to C++ and curves written independently.
 //   camera_on_cpu <light.pfm> [option value]...
-//     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..3>
+//     --bloom <share>  --width <0..1>  --exposure <stops>  --tonemapper <0..4>
 //     --auto <strength>        automatic exposure, first frame
 //     --local <strength>       tone by area
 //     --out <picture.png>
@@ -85,8 +85,9 @@ int main(int argc, char** argv)
                 from = std::min(static_cast<uint32_t>(left) + x - strip * third, light.width - 1);
                 share *= strip == 0 ? 0.0f : strip == 1 ? 0.25f : 1.0f;
             }
-            const glm::dvec3 c = glm::dvec3(with_glow(picture, glow, share, from, y)) * std::exp2(static_cast<double>(stops));
-            const glm::dvec3 shown = mapper == 0 ? neutral(c) : mapper == 1 ? aces(c) : mapper == 3 ? warm(c) : c;
+            glm::dvec3 c = glm::dvec3(with_glow(picture, glow, share, from, y)) * std::exp2(static_cast<double>(stops));
+            if (local > 0) c *= std::exp2(stops_by_area(areas.lines, c, from, y));
+            const glm::dvec3 shown = tone_curve(mapper, c);
             for (int k = 0; k < 3; ++k) pixels[(size_t{y} * light.width + x) * 4 + static_cast<size_t>(k)] = static_cast<uint8_t>(encode(shown[k]));
         }
     }

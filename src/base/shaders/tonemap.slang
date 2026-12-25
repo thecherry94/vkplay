@@ -1,4 +1,5 @@
 // HDR light -> display range, drawn as one triangle covering the image.
+import gt7_tone;
 
 // Must match Push in tonemap.cpp.
 struct Push {
@@ -8,17 +9,17 @@ struct Push {
     float2 glow_size;   // pixels
     float glow_share;   // of all light, that the lens scatters (bloom.slang); 0: no glow
     uint options;       // of these:
-};
     float2 areas_size;  // pixels
+};
 static const uint kAutomatic = 1;       // `automatic` is there
 static const uint kGlowAdded = 2;       // a deliberate mistake: light added instead of moved
-[[vk::push_constant]] ConstantBuffer<Push> push;
 static const uint kByArea = 4;          // `areas` is there
+[[vk::push_constant]] ConstantBuffer<Push> push;
 [[vk::binding(0, 0)]] Texture2D<float4> hdr;
 [[vk::binding(1, 0)]] Texture2D<float4> glow;
 [[vk::binding(2, 0)]] SamplerState between;
-
 [[vk::binding(3, 0)]] Texture2D<float4> areas;      // of local_tone.slang: for each 4x4 pixels a line, from brightness to stops
+
 [shader("vertex")]
 float4 vs_main(uint id : SV_VertexID) : SV_Position
 {
@@ -79,7 +80,6 @@ float4 fs_main(float4 position : SV_Position) : SV_Target
     c *= push.exposure;
     if ((push.options & kAutomatic) != 0) c *= *push.automatic;
     // book-end: lens
-    if (push.mapper == 0) c = neutral(c);
     // book-begin: by-area
     if ((push.options & kByArea) != 0) {
         const float2 fit = areas.SampleLevel(between, 0.25 * position.xy / push.areas_size, 0).rg;
@@ -87,7 +87,9 @@ float4 fs_main(float4 position : SV_Position) : SV_Target
         c *= exp2(clamp(fit.x * stops + fit.y, -14, 14));
     }
     // book-end: by-area
+    if (push.mapper == 0) c = neutral(c);
     else if (push.mapper == 1) c = aces(c);
     else if (push.mapper == 3) c = warm(c);
+    else if (push.mapper == 4) c = gran_turismo(c);
     return float4(saturate(c), 1);
 }

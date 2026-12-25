@@ -13,6 +13,7 @@ enum class ToneMapper : uint32_t {
     Aces,      // film-like contrast (Narkowicz' fit)
     None,      // cut off at 1
     Warm,      // Neutral, but half of a bright colour is bent channel by channel: orange lamps turn yellow, not pink
+    GranTurismo,   // that of Gran Turismo 7: warmer still in lamps, less colour in shadows (gt7_tone.slang)
 };
 
 struct Tonemap {
@@ -28,8 +29,8 @@ struct LensLight {
     float glow_share = 0.0f;          // BloomSettings::share
     bool glow_added = false;          // the deliberate mistake kBreakBloomAdds
     VkDeviceAddress exposure = 0;     // auto_exposure_draw's: a factor on top of the stops
-};
     const GpuImage* areas = nullptr;  // local_tone_draw's: how much lighter or darker each area gets; layout GENERAL
+};
 
 bool tonemap_create(Gpu& gpu, VkFormat target_format, Tonemap& out);
 void tonemap_destroy(Gpu& gpu, Tonemap& tonemap);

@@ -132,7 +132,7 @@ void lens_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slider)
     slider(s.bloom.share, "bloom", s.bloom.share > 0.0f ? "%.3f of all light" : "off");
     if (s.bloom.share > 0.0f) slider(s.bloom.width, "bloom width", "%.2f");
     slider(s.local_tone.strength, "areas alike", s.local_tone.strength > 0.0f ? "%.2f" : "off");
-    ImGui::Combo("tone mapper", &s.tonemapper, "neutral\0ACES\0none\0warm\0");
+    ImGui::Combo("tone mapper", &s.tonemapper, "neutral\0ACES\0none\0warm\0Gran Turismo 7\0");
 }
 
 void upscaler_part(ModelSettings& s, const PanelFacts& facts, const Sliders& slider)

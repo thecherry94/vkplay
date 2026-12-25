@@ -22,7 +22,7 @@ lens_test(bloom "bloom=0.1;bloom_width=0.7" "--bloom;0.1;--width;0.7")
 lens_test(auto "auto_exposure=1;exposure=0.5" "--auto;0.8;--exposure;0.5")
 lens_test(both "auto_exposure=1;exposure_strength=1;bloom=0.05" "--auto;1;--bloom;0.05")
 lens_test(local "local_tone=0.5;exposure=1.5" "--local;0.5;--exposure;1.5")
-lens_test(local_auto "local_tone=0.5;auto_exposure=1;exposure=1;bloom=0.05" "--local;0.5;--auto;0.8;--exposure;1;--bloom;0.05")
+lens_test(local_auto "local_tone=0.5;auto_exposure=1;exposure=1;bloom=0.05;tonemapper=4" "--local;0.5;--auto;0.8;--exposure;1;--bloom;0.05;--tonemapper;4")
 lens_test(local_unexposed "local_tone=0.5;exposure=1.5;break=665" "--local;0.5;--exposure;1.5" WRONG)
 lens_test(break_110 "bloom=0.1;bloom_width=0.7;break=110" "--bloom;0.1;--width;0.7" WRONG)
 

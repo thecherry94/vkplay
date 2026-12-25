@@ -72,7 +72,8 @@ int main()
     for (const Case& test : {Case{"neutral", ToneMapper::Neutral, 0}, Case{"neutral +1", ToneMapper::Neutral, 1},
                              Case{"aces", ToneMapper::Aces, 0}, Case{"none", ToneMapper::None, 0},
                              Case{"none -2", ToneMapper::None, -2}, Case{"warm", ToneMapper::Warm, 0},
-                             Case{"warm +1", ToneMapper::Warm, 1}}) {
+                             Case{"warm +1", ToneMapper::Warm, 1},
+                             Case{"gt7", ToneMapper::GranTurismo, 0}, Case{"gt7 +1", ToneMapper::GranTurismo, 1}, Case{"gt7 -3", ToneMapper::GranTurismo, -3}}) {
         std::vector<uint8_t> pixels;
         ok = ok && gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
             display_image_begin_frame(display, cmd);
@@ -86,10 +87,7 @@ int main()
             glm::dvec3 c;
             for (int k = 0; k < 3; ++k) c[k] = colors[i][k] > 0 ? std::min(double(colors[i][k]), 65504.0) : 0.0;
             c *= std::exp2(double(test.stops));
-            const glm::dvec3 want = test.mapper == ToneMapper::Neutral ? neutral(c)
-                                    : test.mapper == ToneMapper::Aces  ? aces(c)
-                                    : test.mapper == ToneMapper::Warm  ? warm(c)
-                                                                       : c;
+            const glm::dvec3 want = tone_curve(static_cast<int>(test.mapper), c);
             for (int k = 0; k < 3; ++k) {
                 const int got = pixels[i * 4 + k], expected = encode(want[k]);
                 if (std::abs(got - expected) > 1) {
