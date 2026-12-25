@@ -13,6 +13,7 @@
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
 3. [The first triangle](00-foundation/03-first-triangle.md)
 4. [Frames and the swapchain](00-foundation/04-frames-and-swapchain.md)
+5. [Synchronisation](00-foundation/06-synchronisation.md)
 5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
 
 ## Part 1 — Interactive core

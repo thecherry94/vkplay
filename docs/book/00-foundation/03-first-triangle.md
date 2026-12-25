@@ -65,9 +65,8 @@ a washed-out picture.
 **Layouts.** A **layout** is the way the GPU arranges an image's pixels in
 memory. One arrangement suits drawing into the image, another suits
 copying from it, and only the driver knows what they look like. Vulkan
-therefore wants to be told before every new kind of use, by a command
-called a *barrier*, which also makes the new use wait until the old one is
-finished. Per frame the offscreen image goes: undefined (old contents not needed) →
+therefore wants to be told before every new kind of use, by a barrier. (What
+else that does is the subject of [Synchronisation](06-synchronisation.md).) Per frame the offscreen image goes: undefined (old contents not needed) →
 colour attachment (to be drawn into) → transfer source (to be copied to the
 window or read back). The foundation does these transitions around the scene's drawing,
 so a scene only draws.
@@ -89,10 +88,6 @@ rest is the same for every pipeline and lives in a helper (see
 Drawing one frame:
 
 {{code: src/scenes/triangle/triangle_scene.cpp#draw}}
-
-The layout changes around the scene's drawing:
-
-{{code: src/base/display_image.cpp#frame-barriers}}
 
 Reading the picture back for a screenshot:
 

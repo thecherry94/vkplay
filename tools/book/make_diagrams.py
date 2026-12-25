@@ -250,6 +250,55 @@ def frame_timeline():
     return d
 
 
+def barrier():
+    """A triangle is drawn, then its picture is copied, then the next triangle: without a barrier and
+    with two. Rules: a stage begins `lag` after the one before it, each stage has units of its own, and
+    these take one command after the other. The times are invented."""
+    stages = (("vertex shader", 3.0), ("fragment shader", 9.0), ("colour output", 9.0))
+    lag, copying, out = 2.0, 8.0, 2.0      # out: caches written out, the image rearranged
+    rows = [name for name, _ in stages] + ["copy"]
+    end, left, high = 36.0, 112, 20
+    d = Drawing(292)
+    x = lambda t: left + t * (WIDTH - 2 - left) / end
+
+    def bar(top, row, a, b, color, words, kind="wash"):
+        y = top + row * (high + 5)
+        d.box(x(a), y, x(b) - x(a), high, f"{kind} {color}"), d.box(x(a), y, x(b) - x(a), high, f"line thin {color}")
+        d.text((x(a) + x(b)) / 2, y + 15, words, f"small strong middle {color}")
+
+    def drawn(start, free, wait=0.0):
+        """When each stage of a triangle begins and ends; `free`: when its units have done the one before."""
+        times, a, b = [], start - lag, 0.0
+        for row, (_, long) in enumerate(stages):
+            a = max(a + lag, free[row], wait if row == 2 else 0.0)
+            b = max(a + long, b + lag)
+            times.append((a, b))
+        return times
+
+    first = drawn(0.0, (0.0, 0.0, 0.0))
+    for top, title in ((26, "nothing between them"), (166, "a barrier before the copy, and one after it")):
+        d.text(0, top - 11, title, "small strong")
+        for row, name in enumerate(rows):
+            d.text(0, top + row * (high + 5) + 15, name, "small quiet")
+        for row, (a, b) in enumerate(first):
+            bar(top, row, a, b, "view", "1")
+        if top < 100:
+            bar(top, 3, 1.0, 1.0 + copying, "view", "1")
+            d.text(x(1.0 + copying) + 8, top + 3 * (high + 5) + 15, "copies what is not there yet", "small")
+            continue
+        done = first[2][1]
+        copy = (done + out, done + out + copying)
+        bar(top, 3, *copy, "view", "1")
+        second = drawn(first[1][1], [b for _, b in first], copy[1] + out)
+        for row, (a, b) in enumerate(second):
+            bar(top, row, a, b, "light", "2")
+        for a, b in ((done, copy[0]), (copy[1], copy[1] + out)):
+            d.box(x(a), top + 2 * (high + 5) - 3, x(b) - x(a), 2 * high + 11, "solid quiet")
+        FACTS["barrier: copy, second triangle"] = (copy, second)
+    d.text(WIDTH - 2, 286, "time →", "small quiet end")
+    return d
+
+
 # ---- Part 1 ----------------------------------------------------------------------
 
 def coordinate_spaces():
@@ -2270,7 +2319,7 @@ def cloud_maps():
 
 DIAGRAMS = {
     "opening-order": opening_order,
-    "draw-call": draw_call, "frame-timeline": frame_timeline, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
+    "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,

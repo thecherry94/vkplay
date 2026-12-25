@@ -96,8 +96,8 @@ even cleared; `load_surface` does not read them there. The lighting pass
 fills those pixels with sky.
 
 **Waiting.** The compute shader reads what the rasterizer has just
-written, so each image needs a barrier in between, and a change of
-layout. The HDR image goes through three: drawn into, read and written by
+written, so each image needs a [barrier](../00-foundation/06-synchronisation.md#the-details) in between. The HDR
+image goes through three layouts: drawn into, read and written by
 compute (`GENERAL`), read by the tone mapping.
 
 **Depth first.** Objects are drawn in the order of the file. A wall

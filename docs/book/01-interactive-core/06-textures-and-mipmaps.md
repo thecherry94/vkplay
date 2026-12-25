@@ -56,7 +56,7 @@ filtered copy (*blit*). Because the format is sRGB, the blit decodes,
 averages and re-encodes, so the averaging is in linear light. Each level
 is first written, then read as the source for the next, then left ready
 for sampling, which is three layouts per level and the reason the loop
-is mostly barriers.
+is mostly [barriers](../00-foundation/06-synchronisation.md).
 
 **Number of levels.** Halve the larger side, rounding down, until it is
 1: 128×128 has 8 levels, 512×256 has 10.

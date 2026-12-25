@@ -72,8 +72,8 @@ missing.
 
 If a chapter's *Details* become too much, go on to *Checking it* and come back
 later. From part 4 on there is more mathematics everywhere. Before that, three
-chapters are clearly harder than their neighbours: [Frames and
-the swapchain](../00-foundation/04-frames-and-swapchain.md), [Physically based
+chapters are clearly harder than their neighbours:
+[Synchronisation](../00-foundation/06-synchronisation.md), [Physically based
 materials](../02-real-scenes/02-physically-based-materials.md) and
 [Acceleration structures](../03-first-rays/01-acceleration-structures.md).
 Nobody understands synchronisation on the first reading.
