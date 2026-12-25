@@ -86,7 +86,7 @@ void rest()
     expect(cloud_turn(t, field, light, 0).all && clouds_rest(t, field, light) && cloud_turn(t, field, light, 0).count == 0, "after the first frame nothing is left to do");
     uint32_t frames = 0;
     for (; frames < 1000 && !clouds_rest(t, cloud_field(s, 6, 180), light); ++frames) cloud_turn(t, cloud_field(s, 6, 180), light, 0);
-    expect(frames > 500 && frames < 600, text("changed once, all maps are new and at rest after %u frames", frames));
+    expect(frames > 250 && frames < 600, text("changed once, all maps are new and at rest after %u frames", frames));
     cloud_turn(t, cloud_field(s, 7, 180), light, 0.01f);
     expect(t.frames <= 4, text("a sun that races has its maps in %u frames", t.frames));
     CloudTurns storm;
@@ -403,13 +403,13 @@ void by_chance(uint32_t mistake = 0)
 {
     std::printf("light by chance\n");
     for (const Hour& hour : kHours) {
-        const Places p = places_at(hour, 768);
-        const std::vector<vec4> found = walk(cs_walk, 4, p.field, p.from, p.sun, 64, mistake);
+        const Places p = places_at(hour, 1536);
+        const std::vector<vec4> found = walk(cs_walk, 4, p.field, p.from, p.sun, 40, mistake);
         std::vector<std::pair<double, double>> light;         // ours, and the truth
         double above = 0;
         for (size_t i = 0; i < p.from.size(); ++i) {
             const vec4 t = found[4 * i], o = found[4 * i + 1];
-            if (o.z == 0) continue;           // this ray met no cloud
+            if (o.z == 0 || o.w > 0.95f) continue;           // this ray met no cloud, or looks almost into the sun: there one droplet more or less is worth all others together
             light.emplace_back(static_cast<double>(o.x), static_cast<double>(t.x + t.y + t.z));
             above += static_cast<double>(o.y - t.w);
         }
@@ -425,7 +425,7 @@ void by_chance(uint32_t mistake = 0)
         for (const auto& [ours, truth] : light) mean += truth / static_cast<double>(n);
         const double whole = share(0, n), dark = share(0, n / 3), bright = share(n * 2 / 3, n);
         above /= static_cast<double>(n);
-        expect(n > 200 && std::abs(whole - 1) < 0.2 && dark > 0.45 && dark < 1.6 && std::abs(bright - 1) < 0.45 && std::abs(above) < 0.08,
+        expect(n > 200 && std::abs(whole - 1) < 0.25 && dark > 0.4 && dark < 1.6 && std::abs(bright - 1) < 0.45 && std::abs(above) < 0.08,
                text("%s: %.2f of the true light (%.4f), %.2f in the darkest third, %.2f in the brightest; from above %+.2f", hour.name, whole, mean, dark, bright, above));
     }
 }

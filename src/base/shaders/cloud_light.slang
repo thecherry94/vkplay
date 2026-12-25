@@ -52,19 +52,19 @@ public float2 others_before(Texture3D<float4> lumps, SamplerState around, CloudF
 // still knows roughly where it came from; and light that has forgotten it and wanders. Of that there is the more, the closer the side the sun shines on is, compared
 // with the way out on the other side: it falls off in a straight line through the cloud, and not as a power.
 // before, behind: how much cloud lies towards the sun and away from it, within a kilometre; others: see above.
-float wandered(float before, float behind) { return (0.0353 * behind + 0.592) / (0.0353 * (before + behind) + 2 * 0.592); }
+float wandered(float before, float behind) { return (0.0415 * behind + 0.592) / (0.0415 * (before + behind) + 2 * 0.592); }
 public float light_through(float before, float behind, float2 others, float cosine, float steep, float amount)
 {
-    const float straight = exp(-before) * droplet(cosine), turned = 0.841 * exp(-0.135 * before) * lerp(1 / (4 * PI), lobe(0.826, cosine), 0.737);
+    const float straight = exp(-before) * droplet(cosine), turned = 0.915 * exp(-0.146 * before) * lerp(1 / (4 * PI), lobe(0.830, cosine), 0.777);
     // Out at the sides of a single cloud some of it gets lost. A closed cover has no sides.
-    const float lit = wandered(before, behind) * (1 - exp(-0.134 * (before + behind))) * exp(-0.0118 * (1 - amount) * before);
-    const float shaded = wandered(before + others.y, behind) * lerp(0.314, 1, amount);
-    return others.x * (straight + turned) + 2.801 / (4 * PI) * steep * lerp(shaded, lit, others.x);
+    const float lit = wandered(before, behind) * (1 - exp(-0.134 * (before + behind))) * exp(-0.0121 * (1 - amount) * before);
+    const float shaded = wandered(before + others.y, behind) * lerp(0.443, 1, amount);
+    return others.x * (straight + turned) + 3.114 / (4 * PI) * steep * lerp(shaded, lit, others.x);
 }
 // Of the angle at which sunlight falls onto the clouds, from its sine: a low sun throws less onto them.
-public float steepness(float sine) { return pow(max(abs(sine), 0.03), 0.378); }
+public float steepness(float sine) { return pow(max(abs(sine), 0.03), 0.411); }
 // book-end: many-times
 
 // Light from above wanders in from one side and light from below from the other, and they share the cloud between them. The share of what comes from above;
 // the rest is that from below. over, under: how much cloud lies there.
-public float share_from_above(float over, float under) { return (0.733 + 0.0559 * under) / (2 * 0.733 + 0.0559 * (over + under)); }
+public float share_from_above(float over, float under) { return (0.718 + 0.0542 * under) / (2 * 0.718 + 0.0542 * (over + under)); }

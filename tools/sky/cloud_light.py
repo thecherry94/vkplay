@@ -60,6 +60,7 @@ def simplex(f, x, rounds):
 
 def main():
     rows = np.fromfile(sys.argv[1], np.float32).reshape(-1, 28).astype(float)
+    rows = rows[rows[:, 7] < 0.98]          # within ten degrees of the sun a few places have more light than all others together
     once, few, many, above, ours, ours_above, _, cosine = rows[:, :8].T
     found = dict(before=rows[:, 8], behind=rows[:, 9], open=rows[:, 10], far=rows[:, 11], over=rows[:, 12], under=rows[:, 13])
     real = dict(before=rows[:, 16], behind=rows[:, 18], open=np.exp(-rows[:, 17]), far=np.minimum(rows[:, 17], 400), over=rows[:, 20], under=rows[:, 21])
@@ -70,7 +71,7 @@ def main():
     def few_of(x, t):
         a, p, g, b = np.abs(x)
         b = min(b, 1)
-        return t["open"] * a * np.exp(-p * t["before"]) * (b * lobe(min(g, 0.95), cosine) + (1 - b) * ROUND)
+        return t["open"] * a * np.exp(-p * t["before"]) * (b * lobe(min(g, 0.83), cosine) + (1 - b) * ROUND)      # a sharper lobe would say things about places that are left out
 
     def many_of(x, t):
         a, p, k, leak, others = np.abs(x)
@@ -97,7 +98,7 @@ def main():
         return off(made(x, real), truth) + np.mean([(seen[i].mean() / truth[i].mean() - 1) ** 2 for i in hours])
 
     x, error = simplex(together, np.r_[first, second], 1200)
-    print("turned    %.3f exp(-%.3f before), lobe %.3f, its share %.3f" % tuple(x[:4]))
+    print("turned    %.3f exp(-%.3f before), lobe %.3f, its share %.3f" % (x[0], x[1], min(x[2], 0.83), min(x[3], 1)))
     print("wandered  %.3f, steepness ^ %.3f, line %.4f, out at the sides %.4f, behind others %.3f   (off by %.3f)" % (*x[4:], error))
     from_above = lambda x, t: (abs(x[1]) + abs(x[0]) * t["under"]) / (2 * abs(x[1]) + abs(x[0]) * (t["over"] + t["under"]))
     y, error = simplex(lambda x: np.mean([np.mean((from_above(x, real)[i] - above[i]) ** 2) for i in hours]), [0.045, 0.66], 200)

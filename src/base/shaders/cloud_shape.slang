@@ -49,7 +49,7 @@ public struct Inside {
     float bend;            // moves the heads a little, so that they do not stand in rows
 };
 static const float SLOPE = 1.2;
-static const float HEADS = 0.15;       // so much of `s` the heads take on average
+static const float HEADS = 0.18;       // so much of `s` the heads take on average
 
 // Air that rises has a level at which it becomes a cloud: hence the flat lower side. Above it stand domes, a kilometre and half a
 // kilometre wide, the higher the more cloud there is. Small clouds stay flat, large ones become towers.
@@ -104,7 +104,7 @@ public float cloud_at(Texture3D<float4> wisps, SamplerState around, CloudField f
 // The same without asking for the heads, whose mean is known: a third of the reads.
 public float cloud_rough(CloudField field, Inside i, float wide)
 {
-    return saturate(min(filled(i.side - 0.10, SLOPE, 0.16, wide), filled(6 * i.below - 0.04, 6, 0.12, wide))) * lost_at(field, i.up);
+    return saturate(min(filled(i.side - 0.13, SLOPE, 0.16, wide), filled(6 * i.below - 0.04, 6, 0.12, wide))) * lost_at(field, i.up);
 }
 // book-end: shape
 
