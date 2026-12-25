@@ -164,7 +164,8 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   tracer (`samples`, `bounces`, `seed`); `--environment <file.hdr>` lights
   it with a photograph. Mistakes 20-26 belong to it. About 24 ms per
   sample for Sponza at 1080p on the RTX 2000 Ada.
-- `--set name=value` changes a scene setting (repeatable): for `model`
+- `--set name=value` changes a scene setting (repeatable). `--help` lists all of them with limits and what they are at first; a new one is a line in the table of
+  `src/scenes/model/model_settings.cpp`, and a slider (`model_panel.cpp`) takes its limits from there. For `model`
   exposure, tonemapper, view (debug views 0-8: 7 sun visibility, 8 rays against raster), culling, sun_*, shadow_rays,
   sky, break (deliberate mistakes 1-10 in `lighting.slang`, 20-26 in
   `pathtrace.slang`, which tests must catch).
@@ -233,7 +234,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Fire and sparks** (book, "Fire and sparks"): `--set particles=1`, set from the start: flames, sparks and signs with a loose contact from `particles.txt` beside the model (`particles.*`, `flames.slang`, `sparks.slang`), drawn after the
   upscaler. Flames are also lamps that no ray can hit (`kLightUnseen`). `flames`, `sparks` 0/1; `glow` holds the flicker. 0.09 ms in the whole court, at most 0.2 ms at 2 to 4 m from the vat. Mistakes 420-427, 430-434, 550-552. Tests: `fire_*`, `particles_on_cpu`.
   Our tone mapper turns bright orange into salmon, so a fire's colours are chosen to suit it (`flame_shown`). `tonemapper=3` ("warm" in the panel) does not; it is off until Philipp has walked around with both.
-- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `settings_once`); after merging two branches
+- `--set wind=1`: one gust for rain, steam and sparks (`wind.*`), its strength in `particles.txt`. Mistakes 428, 429. Not the wind of the clouds, `cloud_wind`: a name has one meaning (test `model_settings`); after merging two branches
   look for names that both have invented.
 - `--set steam=1`: steam over the places in `steam.txt` beside the model, at most 8
   (`steam.*`). Its light is kept in the world, not in the picture; plumes in the picture get new light in every frame, of the others one (`steam_turns`). Mistakes 151-153, 566.
@@ -278,7 +279,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
 - **Light through leaves, things without a skin** (book, "Light through leaves"): `KHR_materials_diffuse_transmission` and `KHR_materials_specular` with factor 0 in the glTF file (`leaves.slang`, `leaf_side` in `pbr.slang`), in all renderers. In the G-buffer the HDR image's alpha is -1 - material there; ask only where a surface is. Mistakes 536-539.
 - **Air before far things** (book, "Air before the hills"): always with `time_of_day`, off with `--set air=0` (`air_near.slang`); `haze` is how much. Mistakes 540, 541, 543.
 - **Shadows of clouds on the land** (book, "Clouds in the picture of the sky"): `--set cloud_shadows=1` (off; on in `show land`), a map from above, 0.1 ms (`clouds_shade`, `cloud_shade.slang`). Without it the sun is everywhere as bright as for the camera. Mistake 542.
-- `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people and settings that change on the way included; 18 short runs, two minutes. Before the
+- `scripts/dev.sh gpu cmake -DBASE=build/before -P scripts/same-frames.cmake`: the same question for the whole renderer on the card, Ray Reconstruction, people, open land and settings that change on the way included; 20 short runs, two minutes. Before the
   change: `mkdir build/before; cp -a build/linux-release/{vkplay,shaders,*.so.*} build/before/`. Use it for anything that shall change nothing, above all when code moves.
 - With rain: `pane_drops` (1), drops that sit and run on window panes within 3.2 m, drawn after the upscaler (`pane_drops.*`, `pane_water.slang`; mistakes 300-305);
   `drips` (1), strings of drops from edges, found when the scene is loaded (`drips.*`, drawn in the pass "rain"; mistakes 310-314, 440). 0.10 to 0.18 ms and 0.06 to 0.09 ms on the
@@ -559,9 +560,12 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/base/accel.*`, `accel_plan.*` | Acceleration structures; their CPU-side checks |
 | `src/base/gbuffer.*` | The G-buffer |
 | `src/base/pathtracer.*` | The reference path tracer: sum of samples, limits per frame and dispatch |
+| `src/base/path_scene.h` | `PathScene` and `PathLight`: what every pass that sends rays is told |
 | `src/base/realtime_paths.*`, `material_split.slang` | Real-time paths: the noisy images (documented in the header, Ray Reconstruction reads them too), limits, putting the picture together |
 | `src/base/denoiser.*` | Our denoiser; tested on a calculated world in `tests/denoiser` |
-| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes |
+| `src/base/text_lines.*` | The small text files beside a model, line by line: words and numbers within limits |
+| `src/base/layouts.*` | Descriptor sets and pipeline layouts in one line, the entries of push descriptors, the scene for rays among them |
+| `src/base/compute_images.*` | Binding images to a compute pass, the barrier between two passes (`memory_barrier` between any stages: `vk_util.h`) |
 | `src/base/fast_paths.*`, `compact_triangles.*`, `opacity.*` | Faster ways to trace paths, for any path tracer: the switches and how to use them (`fast_paths.h`), triangles in one piece, opacity micromaps |
 | `src/base/environment.*` | Light from the surroundings: photograph or computed sky, with sampling tables |
 | `src/base/motion.*`, `taa.*`, `tests/test_taa*` | Motion vectors and jitter; our temporal anti-aliasing with upscaling |
@@ -606,6 +610,8 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/scenes.*` | The list of scenes by name; the first is the default |
 | `src/scenes/shapes/` | Step 1: textured cube and sphere on a checkered ground; `check_shapes.cpp`, `check_ui.cpp` |
 | `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
+| `src/scenes/model/raster.*`, `lighting.*`, `model_frame.h` | Drawing the G-buffer triangle by triangle (`gbuffer_rays.*`: by rays); lighting it without paths; the data of a frame that both read |
+| `src/scenes/model/model_settings.*`, `model_panel.*` | Everything one can choose, a table with a line for each name; the sliders. `settings_recorded.txt`: what each name makes of odd values |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |
 | `assets/` | Textures (later models). `uv_grid.png` is written by `tools/make_uv_grid` |
 | `benchmarks/` | Committed benchmark baselines |

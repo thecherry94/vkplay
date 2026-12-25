@@ -2,11 +2,11 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
-#include "base/platform.h"
+#include "base/text_lines.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -28,47 +28,32 @@ constexpr float kBillow = 0.85f, kStretch = 1.7f;    // BILLOW and STRETCH in st
 bool parse_plumes(std::string_view text, std::vector<Plume>& plumes, uint32_t& line)
 {
     std::vector<Plume> out;
-    for (line = 1; !text.empty(); ++line) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        rest = rest.substr(0, rest.find('#'));
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
         float v[9] = {};
         size_t count = 0;
-        for (size_t at; (at = rest.find_first_not_of(" \t\r,")) != std::string_view::npos;) {
-            rest.remove_prefix(at);
-            const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-            float value = 0;
-            const auto [ptr, ec] = std::from_chars(word.data(), word.data() + word.size(), value);
-            if (count == 9 || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e5f)) return false;
-            v[count++] = value;
-            rest.remove_prefix(word.size());
-        }
-        if (count == 0) continue;
+        if (!next_numbers(rest, 1e5f, v, count)) return false;
+        if (count == 0) return true;
         const Plume p = {{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], {v[7], v[8]}};
-        const auto within = [](float x, float least, float most) { return x >= least && x <= most; };
         if ((count != 7 && count != 9) || out.size() == kMaxPlumes || !within(p.radius, 0.01f, 10) || !within(p.height, 0.05f, 100) || !within(p.density, 0, 1000) ||
             !within(p.speed, 0, 20) || !(glm::length(p.lean) <= 4 * p.height)) {
             return false;
         }
         out.push_back(p);
-    }
-    line = 0;
-    plumes = std::move(out);
-    return true;
+        return true;
+    });
+    if (ok) plumes = std::move(out);
+    return ok;
 }
 // book-end: read-plumes
 
 std::vector<Plume> plumes_of_model(const std::filesystem::path& model)
 {
-    const std::filesystem::path file = model.parent_path() / "steam.txt";
-    std::error_code error;
-    std::vector<uint8_t> bytes;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return {};
+    std::string text;
+    if (!text_beside(model, "steam.txt", text)) return {};
     std::vector<Plume> plumes;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_plumes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, plumes, line)) {
-        log_warn("no steam: line {} of '{}' is not `x y z radius height density speed [lean_x lean_z]`, or there are more than {}", line, path_text(file), kMaxPlumes);
+    if (!parse_plumes(text, plumes, line)) {
+        log_warn("no steam: line {} of steam.txt beside the model is not `x y z radius height density speed [lean_x lean_z]`, or there are more than {}", line, kMaxPlumes);
         return {};
     }
     log_info("{} plumes of steam, switched on with --set steam=1", plumes.size());
@@ -153,8 +138,8 @@ SteamFrame steam_frame(const SteamSettings& s, const std::vector<Plume>& plumes,
 bool steam_create(Gpu& gpu, VkDescriptorSetLayout textures, Steam& out)
 {
     const VkDescriptorSetLayoutBinding bindings[] = {
-        {.binding = kWorld, .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
-        {.binding = kFogLight, .descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT},
+        set_binding(kWorld, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+        set_binding(kFogLight, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE),
         pass_frame_binding(kFrame),
     };
     if (!gbuffer_set_layout_create(gpu, out.set_layout, bindings) ||
@@ -190,27 +175,16 @@ void steam_trace(Gpu& gpu, Steam& steam, VkCommandBuffer cmd, uint32_t slot, Gpu
 {
     if (plumes.empty() || !(settings.amount > 0.0f) || !steam.cells.buffer) return;
     SteamFrame data = steam_frame(settings, plumes, air, view, light, scene, frame, !steam.fresh && frame > 0 ? &steam.past : nullptr, clock);
-    data.cells = buffer_address(gpu, steam.cells);
+    data.cells = steam.cells.address;
     buffer_write(gpu, steam.frames[slot], &data, sizeof(data));
     steam.traced = steam_turns(data);
     steam.drawn = data.options.z;
     steam.fresh = false;
     steam_remember(steam.past, data, air_lit(fog_settings_checked(air), light, scene));
 
-    const VkWriteDescriptorSetAccelerationStructureKHR tlas = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
-    const VkWriteDescriptorSet world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &tlas,
-        .dstBinding = kWorld,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    };
+    const WorldEntry world(kWorld, scene.tlas);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.layout, 0, 1, &scene.textures, 0, nullptr);
-    gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world, 1});
+    gbuffer_push(cmd, steam.layout, 1, gbuffer, hdr, {&world.entry, 1});
     pass_frame_push(cmd, steam.layout, kFrame, steam.frames[slot], sizeof(SteamFrame));
     const uint32_t timer = gpu_timer_begin(timers, cmd, "steam light");
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, steam.shine);

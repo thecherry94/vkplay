@@ -80,5 +80,5 @@ struct alignas(16) EnvironmentRef {
 static_assert(sizeof(EnvironmentRef) == 64);
 
 bool environment_upload(Gpu& gpu, const EnvironmentData& data, Environment& out);
-EnvironmentRef environment_ref(Gpu& gpu, const Environment& environment);
+EnvironmentRef environment_ref(const Environment& environment);
 void environment_destroy(Gpu& gpu, Environment& environment);

@@ -2,14 +2,14 @@
 
 #include "base/compute.h"
 #include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/model.h"
 #include "base/pipeline.h"
-#include "base/platform.h"
+#include "base/text_lines.h"
 #include "base/vk_util.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -38,52 +38,32 @@ bool parse_pool(std::string_view text, Pool& pool, uint32_t& line)
 {
     Pool out;
     bool found = false;
-    for (line = 1; !text.empty(); ++line) {
-        const size_t end = std::min(text.find('\n'), text.size());
-        std::string_view rest = text.substr(0, end);
-        text.remove_prefix(std::min(end + 1, text.size()));
-        rest = rest.substr(0, rest.find('#'));
-        std::string_view name;
+    const bool ok = each_line(text, line, [&](std::string_view rest) {
+        const std::string_view name = next_word(rest);
         float v[6] = {};
         size_t count = 0;
-        for (size_t at; (at = rest.find_first_not_of(" \t\r,")) != std::string_view::npos;) {
-            rest.remove_prefix(at);
-            const std::string_view word = rest.substr(0, rest.find_first_of(" \t\r,"));
-            rest.remove_prefix(word.size());
-            if (name.empty()) {
-                name = word;
-                continue;
-            }
-            float value = 0;
-            const auto [ptr, ec] = std::from_chars(word.data(), word.data() + word.size(), value);
-            if (count == std::size(v) || ec != std::errc() || ptr != word.data() + word.size() || !(std::abs(value) <= 1e4f)) return false;
-            v[count++] = value;
-        }
-        if (name.empty()) continue;
-        const auto within = [](float x, float least, float most) { return x >= least && x <= most; };
+        if (name.empty()) return true;
+        if (!next_numbers(rest, 1e4f, v, count)) return false;
         if (name == "pool" && count == 6 && !found) {
             out.rect = {v[0], v[1], v[2], v[3]};
             out.level = v[4];
             out.bottom = v[5];
             found = true;
-            if (!within(v[2] - v[0], 0.1f, 1000) || !within(v[3] - v[1], 0.1f, 1000) || !within(v[4] - v[5], 0.01f, 100)) return false;
-        } else if (name == "fall" && count == 5) {
+            return within(v[2] - v[0], 0.1f, 1000) && within(v[3] - v[1], 0.1f, 1000) && within(v[4] - v[5], 0.01f, 100);
+        }
+        if (name == "fall" && count == 5) {
             out.fall = {v[0], v[1]};
             out.strength = v[2];
             out.foam = v[3];
             out.from = v[4];
-            if (!within(v[2], 0, 10) || !within(v[3], 0.001f, 10)) return false;
-        } else if (name == "swell" && count == 1) {
-            out.swell = v[0];
-            if (!within(v[0], 0, 0.2f)) return false;
-        } else {
-            return false;
+            return within(v[2], 0, 10) && within(v[3], 0.001f, 10);
         }
-    }
-    if (!found) return false;
+        out.swell = v[0];
+        return name == "swell" && count == 1 && within(v[0], 0, 0.2f);
+    });
+    if (!ok || !found) return false;
     const glm::vec2 corner(out.rect.x, out.rect.y), other(out.rect.z, out.rect.w);
     if (out.strength > 0 && (glm::any(glm::lessThan(out.fall, corner)) || glm::any(glm::greaterThan(out.fall, other)))) return false;
-    line = 0;
     pool = out;
     return true;
 }
@@ -91,14 +71,12 @@ bool parse_pool(std::string_view text, Pool& pool, uint32_t& line)
 
 std::optional<Pool> pool_of_model(const std::filesystem::path& model)
 {
-    const std::filesystem::path file = model.parent_path() / "water.txt";
-    std::error_code error;
-    std::vector<uint8_t> bytes;
-    if (model.empty() || !std::filesystem::is_regular_file(file, error)) return {};
+    std::string text;
+    if (!text_beside(model, "water.txt", text)) return {};
     Pool pool;
     uint32_t line = 0;
-    if (!read_file(file, bytes) || !parse_pool({reinterpret_cast<const char*>(bytes.data()), bytes.size()}, pool, line)) {
-        log_warn("the water lies still: line {} of '{}' is not `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` or `swell slope`", line, path_text(file));
+    if (!parse_pool(text, pool, line)) {
+        log_warn("the water lies still: line {} of water.txt beside the model is not `pool x0 z0 x1 z1 level bottom`, `fall x z strength foam from` or `swell slope`", line);
         return {};
     }
     return pool;
@@ -225,13 +203,8 @@ glm::mat4 afloat(const WaterData& w, const glm::mat4& world)
 
 bool water_create(Gpu& gpu, TextureTable& table, Water& out)
 {
-    const VkPushConstantRange range = {kStages, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .pushConstantRangeCount = 1, .pPushConstantRanges = &range};
-    if (vkCreatePipelineLayout(gpu.device, &layout, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("water: cannot create a pipeline layout");
-        return false;
-    }
-    if (!graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
+    if (!pipeline_layout_create(gpu, {}, kStages, sizeof(Push), out.layout) ||
+        !graphics_pipeline_create(gpu, {.shader_file = "water_light.spv", .vertex_entry = "vs_light", .fragment_entry = "fs_light", .color_format = VK_FORMAT_R16G16B16A16_SFLOAT,
                                         .cull = VK_CULL_MODE_NONE, .adds = true, .layout = out.layout}, out.draw) ||
         !compute_pipeline_create(gpu, "water_light.spv", "cs_net", out.layout, out.corners) ||
         !buffer_create(gpu, sizeof(glm::vec4) * (kPatternCells.x + 1) * (kPatternCells.y + 1), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, false, out.net) ||
@@ -264,12 +237,12 @@ VkDeviceAddress water_draw(Gpu& gpu, Water& water, VkCommandBuffer cmd, uint32_t
 {
     data.level.w = static_cast<float>(water.number);
     buffer_write(gpu, water.frames[slot], &data, sizeof(data));
-    const VkDeviceAddress address = buffer_address(gpu, water.frames[slot]);
+    const VkDeviceAddress address = water.frames[slot].address;
     if (!sun && !water.fresh) return address;       // whoever has no sun asks for no pattern
 
     const uint32_t timer = gpu_timer_begin(timers, cmd, "water");
     constexpr VkPipelineStageFlags2 kReaders = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    const Push push = {address, buffer_address(gpu, water.net), to_sun, kPatternCells.x, kPatternCells.y, mistake};
+    const Push push = {address, water.net.address, to_sun, kPatternCells.x, kPatternCells.y, mistake};
     vkCmdPushConstants(cmd, water.layout, kStages, 0, sizeof(push), &push);
     if (sun) {
         // The frame before may still be reading the net.

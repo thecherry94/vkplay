@@ -1,6 +1,8 @@
 #include "base/guides.h"
 
 #include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/realtime_paths.h"
 #include "base/vk_util.h"
@@ -49,30 +51,13 @@ bool guides_create(Gpu& gpu, VkDescriptorSetLayout textures, Guides& out)
 {
     VkDescriptorSetLayoutBinding more[1 + kLastSignal - kSceneBinding];
     for (uint32_t i = 0; i < std::size(more); ++i) {
-        more[i] = {
-            .binding = kSceneBinding + i,
-            .descriptorType = i == 0 ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
-                              : kSceneBinding + i == kSurfaceMotion || kSceneBinding + i == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
-                                                                                                   : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-            .descriptorCount = 1,
-            .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
-        };
+        const uint32_t binding = kSceneBinding + i;
+        more[i] = set_binding(binding, i == 0 ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR
+                                       : binding == kSurfaceMotion || binding == kMoved ? VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE
+                                                                                       : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE);
     }
-    if (!gbuffer_set_layout_create(gpu, out.set_layout, more)) return false;
-    const VkDescriptorSetLayout sets[] = {textures, out.set_layout};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Push)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the pipeline layout of the guide images");
-        return false;
-    }
-    return compute_pipeline_create(gpu, "guides.spv", "cs_guides", out.layout, out.surfaces) &&
+    return gbuffer_set_layout_create(gpu, out.set_layout, more) && pass_layout_create(gpu, textures, out.set_layout, sizeof(Push), out.layout) &&
+           compute_pipeline_create(gpu, "guides.spv", "cs_guides", out.layout, out.surfaces) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_reflection_distance", out.layout, out.reflections) &&
            compute_pipeline_create(gpu, "guides.spv", "cs_guides_panes", out.layout, out.panes) &&
            compute_pipeline_create(gpu, "guides_clear.spv", "cs_guides_clear", out.layout, out.clear) &&
@@ -128,33 +113,17 @@ void guides_draw(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuff
                       VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
     }
 
-    const VkWriteDescriptorSetAccelerationStructureKHR world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
+    const WorldEntry world(kSceneBinding, scene.tlas);
     constexpr uint32_t kWritten = kSurfaceMotion - kFirstImageBinding, kImages = kWritten + 2;
     VkDescriptorImageInfo infos[kImages];
-    VkWriteDescriptorSet writes[1 + kImages] = {{
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-        .pNext = &world,
-        .dstBinding = kSceneBinding,
-        .descriptorCount = 1,
-        .descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-    }};
+    VkWriteDescriptorSet writes[1 + kImages] = {world.entry};
     // Where nothing can move there is no image of it, and no shader that asks.
     const uint32_t images = gbuffer.moved.image ? kImages : kImages - 1;
     for (uint32_t i = 0; i < images; ++i) {
         const bool written = i < kWritten;
         const GpuImage& image = written ? *images_of(guides)[i] : i == kWritten ? gbuffer.motion : gbuffer.moved;
         infos[i] = {.imageView = image.view, .imageLayout = written ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        writes[i + 1] = {
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstBinding = kFirstImageBinding + i,
-            .descriptorCount = 1,
-            .descriptorType = written ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-            .pImageInfo = &infos[i],
-        };
+        writes[i + 1] = image_entry(kFirstImageBinding + i, written ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, infos[i]);
     }
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);
     gbuffer_push(cmd, guides.layout, 1, gbuffer, hdr, {writes, 1 + images});
@@ -196,13 +165,7 @@ void guides_panes(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuf
     VkWriteDescriptorSet writes[3];
     for (uint32_t i = 0; i < 3; ++i) {
         infos[i] = {.imageView = images[i]->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-        writes[i] = {
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstBinding = bindings[i],
-            .descriptorCount = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-            .pImageInfo = &infos[i],
-        };
+        writes[i] = image_entry(bindings[i], VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]);
     }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.panes);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);
@@ -241,13 +204,7 @@ void guides_clear(const Guides& guides, VkCommandBuffer cmd, const GBuffer& gbuf
         const uint32_t k = i - static_cast<uint32_t>(std::size(written));
         const Bound b = i < std::size(written) ? written[i] : Bound{kPane + k, read[k]};
         infos[i] = {.imageView = b.image->view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-        writes[i] = {
-            .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
-            .dstBinding = b.binding,
-            .descriptorCount = 1,
-            .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-            .pImageInfo = &infos[i],
-        };
+        writes[i] = image_entry(b.binding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, infos[i]);
     }
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.clear);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, guides.layout, 0, 1, &scene.textures, 0, nullptr);

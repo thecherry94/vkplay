@@ -9,6 +9,7 @@ import gbuffer;
 import leaves;
 import material_split;
 import mirrors;
+import path_features;
 import pbr;
 import pbr_sample;
 import rain_rings;
@@ -34,8 +35,6 @@ struct ComposePush {
 
 // Thin glass: what light passes it, and in alpha how much it mirrors.
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> pane_image;
-static const uint kPanesInShader = 16384;   // pathtracer.h
-static const uint kClearInShader = 131072;  // likewise
 bool clear_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kClearInShader) != 0 && lit[pixel].a >= kClearMark; }
 float4 pane_here(RealtimeFrame* f, uint2 pixel) { return (uint(f->paths.limits.y) & kPanesInShader) != 0 ? pane_image[pixel] : float4(0); }
 // Where there is none, the image holds the colour that other panes give the sun here.
@@ -199,7 +198,7 @@ float3 mirrored_light(uint2 pixel, GSurface g, float3 v, RealtimeFrame* f)
 }
 // book-end: ring-mirror
 
-// The numbers are those of "view" in model_scene.cpp. Views 9 to 11 show the
+// The numbers are those of "view" in model_panel.cpp. Views 9 to 11 show the
 // parts before the filter: base/realtime_paths.cpp then hands over those.
 float3 single_part(uint view, uint2 pixel, float3 diffuse, float4 specular, float sun)
 {

@@ -1,6 +1,8 @@
 #include "base/pathtracer.h"
 
 #include "base/compute.h"
+#include "base/compute_images.h"
+#include "base/layouts.h"
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -34,26 +36,10 @@ struct PathPush {
 
 constexpr uint32_t kWorldBinding = 0, kSumBinding = 1, kHdrBinding = 2;
 
-// Memory the GPU writes and the CPU reads.
+// What the GPU counts and the CPU reads.
 bool counters_create(Gpu& gpu, GpuBuffer& out)
 {
-    const VkBufferCreateInfo buffer_info = {
-        .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-        .size = sizeof(PathCounters),
-        .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
-    };
-    const VmaAllocationCreateInfo alloc_info = {
-        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT,
-        .usage = VMA_MEMORY_USAGE_AUTO,
-    };
-    VmaAllocationInfo info = {};
-    if (vmaCreateBuffer(gpu.allocator, &buffer_info, &alloc_info, &out.buffer, &out.allocation, &info) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's counters");
-        out = {};
-        return false;
-    }
-    out.mapped = info.pMappedData;
-    out.size = sizeof(PathCounters);
+    if (!buffer_create_to_read(gpu, sizeof(PathCounters), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, out)) return false;
     std::memset(out.mapped, 0, sizeof(PathCounters));
     return vmaFlushAllocation(gpu.allocator, out.allocation, 0, VK_WHOLE_SIZE) == VK_SUCCESS;
 }
@@ -95,7 +81,7 @@ uint32_t rows_per_dispatch(VkExtent2D extent, const PathSettings& s)
 VkPipeline fast_pipeline(Gpu& gpu, PathTracer& tracer, uint32_t features)
 {
     if ((features & kFastInShader) == 0) return VK_NULL_HANDLE;
-    const uint32_t in_shader = features & (kFastInShader | kLampsInShader | kWetInShader | kPanesInShader);
+    const uint32_t in_shader = features & (kFastInShader | kSceneInPathfast);
     const auto [entry, added] = tracer.fast.try_emplace(in_shader, VkPipeline{VK_NULL_HANDLE});
     if (added && !compute_pipeline_create(gpu, "pathfast.spv", features & kSmallGroups ? "cs_fast_small" : "cs_fast", tracer.layout, entry->second, in_shader)) {
         log_error("path tracer: no pipeline for {}, the reference is used instead", fast_text(in_shader));
@@ -166,46 +152,14 @@ std::string path_settings_less(const PathSettings& wanted, const PathSettings& t
     return less;
 }
 
-PathEnvironment path_environment(Gpu& gpu, const Environment& environment)
-{
-    const EnvironmentRef ref = environment_ref(gpu, environment);
-    return {ref.texels, ref.rows, ref.columns, ref.size, ref.params};
-}
-
 bool pathtracer_create(Gpu& gpu, VkDescriptorSetLayout textures, PathTracer& out)
 {
-    const auto binding = [](uint32_t number, VkDescriptorType type) {
-        return VkDescriptorSetLayoutBinding{
-            .binding = number, .descriptorType = type, .descriptorCount = 1, .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
-    };
     const VkDescriptorSetLayoutBinding bindings[] = {
-        binding(kWorldBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
-        binding(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
-        binding(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
+        set_binding(kWorldBinding, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR),
+        set_binding(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
+        set_binding(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE),
     };
-    const VkDescriptorSetLayoutCreateInfo set_info = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT,
-        .bindingCount = 3,
-        .pBindings = bindings,
-    };
-    if (vkCreateDescriptorSetLayout(gpu.device, &set_info, nullptr, &out.set_layout) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's descriptor layout");
-        return false;
-    }
-    const VkDescriptorSetLayout sets[] = {textures, out.set_layout};
-    const VkPushConstantRange range = {VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PathPush)};
-    const VkPipelineLayoutCreateInfo layout_info = {
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 2,
-        .pSetLayouts = sets,
-        .pushConstantRangeCount = 1,
-        .pPushConstantRanges = &range,
-    };
-    if (vkCreatePipelineLayout(gpu.device, &layout_info, nullptr, &out.layout) != VK_SUCCESS) {
-        log_error("cannot create the path tracer's pipeline layout");
-        return false;
-    }
+    if (!push_set_layout_create(gpu, bindings, out.set_layout) || !pass_layout_create(gpu, textures, out.set_layout, sizeof(PathPush), out.layout)) return false;
     for (uint32_t i = 0; i < kFramesInFlight; ++i) {
         if (!buffer_create(gpu, sizeof(PathFrame),
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true,
@@ -297,7 +251,7 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     if (!tracer.used || std::memcmp(&frame, &tracer.last, sizeof(frame)) != 0) tracer.progress = {};
     tracer.used = true;
     tracer.last = frame;
-    frame.counters = buffer_address(gpu, tracer.counters[slot]);
+    frame.counters = tracer.counters[slot].address;
     frame.water = scene.water;              // another buffer in every frame
     frame.shade.map = scene.shade.map;      // likewise
     buffer_write(gpu, tracer.frames[slot], &frame, sizeof(frame));
@@ -312,29 +266,16 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     image_barrier(cmd, hdr.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL,
                   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | compute, 0, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
 
-    const VkWriteDescriptorSetAccelerationStructureKHR world = {
-        .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR,
-        .accelerationStructureCount = 1,
-        .pAccelerationStructures = &scene.tlas,
-    };
     const VkDescriptorImageInfo sum_info = {.imageView = tracer.sum.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
     const VkDescriptorImageInfo hdr_info = {.imageView = hdr.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
-    VkWriteDescriptorSet writes[3] = {};
-    for (VkWriteDescriptorSet& write : writes) {
-        write = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE};
-    }
-    writes[0].dstBinding = kWorldBinding;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-    writes[0].pNext = &world;
-    writes[1].dstBinding = kSumBinding;
-    writes[1].pImageInfo = &sum_info;
-    writes[2].dstBinding = kHdrBinding;
-    writes[2].pImageInfo = &hdr_info;
+    const WorldEntry world(kWorldBinding, scene.tlas);
+    const VkWriteDescriptorSet writes[] = {world.entry, image_entry(kSumBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, sum_info),
+                                           image_entry(kHdrBinding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, hdr_info)};
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tracer.layout, 0, 1, &scene.textures, 0, nullptr);
     vkCmdPushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, tracer.layout, 1, 3, writes);
 
     const VkExtent2D extent = tracer.sum.extent;
-    PathPush push = {.frame = buffer_address(gpu, tracer.frames[slot])};
+    PathPush push = {.frame = tracer.frames[slot].address};
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fast ? fast : tracer.trace);
     const std::vector<PathBand> bands = path_bands(tracer.progress, extent, s);
     for (size_t i = 0; i < bands.size(); ++i) {
@@ -362,15 +303,6 @@ void pathtracer_draw(Gpu& gpu, PathTracer& tracer, VkCommandBuffer cmd, uint32_t
     vkCmdDispatch(cmd, (extent.width + 7) / 8, (extent.height + 7) / 8, 1);
 
     // The CPU reads the counters once the frame has finished.
-    const VkMemoryBarrier2 counted = {
-        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
-        .srcStageMask = compute,
-        .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-        .dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT,
-        .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT,
-    };
-    const VkDependencyInfo dependency = {
-        .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &counted};
-    vkCmdPipelineBarrier2(cmd, &dependency);
+    memory_barrier(cmd, compute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
 }
 // book-end: draw

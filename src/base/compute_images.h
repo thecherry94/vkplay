@@ -27,12 +27,8 @@ void pass_frame_push(VkCommandBuffer cmd, VkPipelineLayout layout, uint32_t bind
 // of push descriptors, and `push_size` bytes of push constants (0: none).
 bool pass_layout_create(Gpu& gpu, VkDescriptorSetLayout set0, VkDescriptorSetLayout set1, uint32_t push_size, VkPipelineLayout& out);
 
-// What earlier compute passes have written is visible to all that follow.
+// What earlier compute passes have written is visible to all that follow (memory_barrier in vk_util.h: between any stages).
 void compute_barrier(VkCommandBuffer cmd);
-
-// The same between any stages, for everything they have written in memory.
-void memory_barrier(VkCommandBuffer cmd, VkPipelineStageFlags2 from_stage, VkAccessFlags2 written, VkPipelineStageFlags2 to_stage,
-                    VkAccessFlags2 use);
 
 // From UNDEFINED, forgetting the contents, to GENERAL. Waits for compute
 // passes that may still use the image.

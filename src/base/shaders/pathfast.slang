@@ -8,6 +8,7 @@
 import air_near;
 import compact;
 import environment;
+import path_features;
 import pathtrace;       // PathFrame, the bindings, and whatever is the same
 import pbr;
 import pbr_sample;
@@ -15,13 +16,6 @@ import random;
 import raytrace;
 import scene_data;
 import sun_ray;         // leaving_offset
-
-// Must match FastFeature in fast_paths.h. The others concern the C++ side.
-static const uint kCompactHits = 2, kTextureCones = 4, kEarlyRoulette = 8, kMovingHits = 1024, kDeformingHits = 2048;
-static const uint kLampsInShader = 256;     // pathtracer.h: lamps are chosen on purpose
-static const uint kWetInShader = 8192;      // likewise: rain has made something wet
-static const uint kPanesInShader = 16384;   // likewise: there is thin glass
-static const uint kLeavesInShader = 524288; // likewise: there are leaves that light goes through, or things without a skin
 
 // A deliberate mistake (--set break=N; the others are in pathtrace.slang): the
 // cone takes the whole angle a direction stands for, twenty times too much.

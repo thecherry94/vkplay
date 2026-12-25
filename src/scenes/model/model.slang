@@ -6,7 +6,7 @@ import scene_data;
 import visible_surface;
 import way_within;
 
-// Must match Push in model_scene.cpp.
+// Must match Push in raster.cpp.
 struct Push {
     FrameData* frame;
     uint* vertices;           // of the whole model

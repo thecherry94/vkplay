@@ -81,6 +81,10 @@ floor, the renderer is 0.02 % off the reference, and with the mistake up to 37 %
 
 **A test that was too exact.** Soil without a skin is equally bright from everywhere, so nothing in that answer is left to chance. The test asks how many standard errors the result is off. The standard error was nearly 0, the seventh digit of the result was rounded, and the answer was 5754 standard errors. Now such a question also says how exact an answer can be at best, and less than that is no error.
 
+**Right on paper, and not on the card.** The [faster path tracer](../05-real-time/03-faster-paths.md) is told what there is in a scene by one bit for each kind of thing, when its pipeline is made. The bit for leaves was new, and it was set. But one line took all bits away that this shader does not ask for, and nobody had told that line. So on
+the graphics card no light went through any leaf there. `leaves.gltf` came out up to 39 % too bright in a part of the picture. On the processor everything was right: there the same shader asks for its bits while it runs, and never passes that line. All tests of that shader with leaves ran on the processor. Now
+`pathtrace_fast_leaves` runs on the card, and all bits stand in one list, the line's among them.
+
 ## Further reading
 
 - Khronos, [KHR_materials_diffuse_transmission](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_diffuse_transmission/README.md): the extension, with its formula
