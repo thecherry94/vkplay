@@ -23,14 +23,15 @@ Three parts:
    inspected by a small test program.
 3. **Exit codes that mean something.** `0` everything fine, `1` a failure
    at run time, `2` a bad command line, `3` the Vulkan validation layers
-   reported an error. A run that drew the right picture but broke a Vulkan
+   reported an error. (They are checkers between the program and the driver,
+   see [Validation as a test](05-validation-as-a-test.md).) A run that drew the right picture but broke a Vulkan
    rule on the way is a failed run.
 
 With these, "does it work?" becomes a command and a number.
 
 ## The details
 
-**The compiler environment.** MSVC only works in a shell that has loaded
+**The compiler environment.** MSVC, Microsoft's compiler, only works in a shell that has loaded
 its environment (paths to the compiler, the linker, the Windows SDK). The
 build script loads it itself, so the build works from any PowerShell. It
 finds Visual Studio with `vswhere`, asking only for installations that
@@ -41,11 +42,16 @@ was started with. Right after installing CMake, an already open shell does
 not find it. The script therefore reads `PATH` from the registry, but only
 when a tool is actually missing (see [What went wrong](#what-went-wrong)).
 
+**On Linux** neither problem exists. Compiler and tools are part of a
+container image, the same on every computer, and `scripts/dev.sh build`
+builds in it.
+
 **Reproducible pictures.** Screenshot runs advance time by exactly 1/60 s
 per frame instead of reading the clock, so an animated scene gives the
-same picture on every run. The picture is read from the offscreen image
-the scene draws into, not from the window, so it has exactly the requested
-size even when that is larger than the screen.
+same picture on every run. The scene does not draw into the window but into
+an *offscreen* image, one in the GPU's memory that is never shown directly. The
+picture is read from there, so it has exactly the requested size even when
+that is larger than the screen.
 
 **Where files are found.** Compiled shaders are looked up relative to the
 executable, not the working directory. The tests deliberately run from
@@ -59,13 +65,15 @@ The build script, first the tools, then the compiler environment:
 
 {{code: scripts/build.ps1#msvc-environment}}
 
-Writing the picture, and the main loop, where it is decided when. (What a
-frame consists of is the subject of [a later
-chapter](04-frames-and-swapchain.md).)
+Writing the picture, once the last frame is finished. (The two other file
+formats came later, for tests.)
 
 {{code: src/base/app.cpp#screenshot}}
 
-{{code: src/base/app.cpp#main-loop}}
+What a frame consists of is the subject of [a later
+chapter](04-frames-and-swapchain.md), and the loop that draws the frames of a
+screenshot that of [Rendering without a
+window](../02-real-scenes/01-without-a-window.md).
 
 The exit code:
 
@@ -81,7 +89,7 @@ Tests of the whole program run it and compare exit code and output:
 
     scripts/build.ps1 -Test
 
-builds and runs every test. The tests named `*_screenshot` render a
+builds and runs every test (on Linux: `scripts/dev.sh test debug`). The tests named `*_screenshot` render a
 picture; their `*_content` partners load the PNG and check pixels.
 `bad_usage`, `gpu_not_found` and `screenshot_bad_path` check the failing
 exit codes.

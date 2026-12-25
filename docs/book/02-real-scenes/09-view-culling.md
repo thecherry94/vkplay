@@ -9,7 +9,8 @@ before they are drawn saves that work.
 
 ## The idea
 
-What a camera sees is a pyramid. Each object gets a box around it when
+What a camera sees is a pyramid with its tip in the lens, cut off where the
+near plane is. This shape is called a **frustum**. Each object gets a box around it when
 it is loaded. If the box lies entirely on the outer side of any one of
 the pyramid's faces, the object cannot be visible and is not drawn.
 
@@ -23,7 +24,7 @@ trigonometry, and it stays right whatever the projection.
 
 **Five planes, not six.** With [reversed infinite
 depth](../01-interactive-core/02-projection-reversed-z.md) there is no far
-plane.
+plane. Four sides and the near plane remain.
 
 **One corner is enough.** For each plane only the box corner furthest in
 its direction matters. If that one is outside, so are the other seven.

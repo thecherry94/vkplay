@@ -2,13 +2,18 @@
 
 ## Why
 
-Outdoors, light does not come from the sun alone. The whole sky shines, and
-in a photograph of a real place every wall and cloud does too. A path tracer
-has to ask, at every point it reaches: how much light arrives here from all
-those directions?
+This part builds a **path tracer**, a renderer that follows light from surface
+to surface. How it does so is the subject of the [next
+chapter](02-following-light.md). This one prepares an answer it needs all the time.
 
-It can only try some. Trying them blindly works for an even sky and fails
-for a sky with a sun in it. In our test photograph the 100 strongest cells
+Outdoors, light does not come from the sun alone. The whole sky shines, and
+in a photograph of a real place every wall and cloud does too. At every point it
+reaches, the path tracer has to ask: how much light arrives here from all those
+directions?
+
+It can only try some; one direction that is tried is called a **sample**. Trying them
+blindly works for an even sky and fails
+for a sky with a sun in it. In our test photograph the 100 strongest texels
 of 524 288 hold 56.9 % of all light. A floor under it lit by 300 000
 directions chosen evenly came out at 2.63; the right value is 5.46. The sun
 had hardly been hit.
@@ -23,7 +28,19 @@ Choosing unevenly would make bright places count too much, so each sample is
 divided by its chance of being chosen. A place ten times as likely counts a
 tenth each time. The average comes out right for any way of choosing, as
 long as everything that shines has some chance. Choosing well only makes the
-result settle sooner.
+result settle sooner. What has not settled yet is seen as *noise*: neighbouring
+pixels have tried different directions and come out differently bright.
+
+{{diagram: diagrams/chosen-directions.svg}}
+
+An invented sky, seen from the side, with a sun that is about thirty times as
+bright as the rest. The bars show how bright the sky is where. On the left,
+twelve directions chosen evenly. Half of all such dozens miss the sun, as this one does,
+and find on average 37 % of the light. If one of the twelve hits it, they find
+132 %. No dozen is right, only the mean of very many. On the right the same twelve random
+numbers choose by brightness. Six of them go to the sun, on average it is almost eight. Each of these counts for
+less, and any dozen comes close. The last line is the typical error of a single sample, as a multiple of
+the right answer.
 
 ## The details
 
@@ -35,7 +52,8 @@ left and right edges meet at +Z.
 
 **A pixel is not a pixel.** Rows near the top cover much less of the sphere
 than rows at the horizon. In a picture of 512 rows, a texel of the first row
-covers 326 times less than one at the horizon. A texel's chance must follow
+covers 326 times less than one at the horizon. How much of the sphere around a
+point something covers is called its **solid angle**. A texel's chance must follow
 the light that comes through it: brightness times solid angle.
 
 **Between the texels.** Light is interpolated between texel centres;
@@ -71,7 +89,7 @@ two. There is no search and no loop, however large the picture. One table
 chooses the row, one per row the column. What is left of each random number
 then picks the place inside the cell.
 
-A 32-bit random number has 24 useful digits. A picture of 1024 columns uses
+A random number between 0 and 1 in 32-bit floating point has 24 binary digits. A picture of 1024 columns uses
 10, which leaves 14 for the threshold and the place. This is why the width
 is limited to 8192.
 
@@ -79,10 +97,10 @@ is limited to 8192.
 texel is 71 923, the average 0.87. Many renderers cut such values off to
 avoid white specks; that darkens every picture lit by the file, and a
 reference may not do it. Only values above a billion are refused, as damage.
-The scene's own sun has to be switched off with such a photograph, or there
-are two.
+The scene's own sun has to be switched off with such a photograph (`--set
+sun_strength=0`), or there are two.
 
-**A night that is calculated.** With `night=1` the picture is not a
+**A night that is calculated.** With `--set night=1` the picture is not a
 photograph and not the formula of the day, but a night over a city: deep blue
 above, a warm glow of street lamps along the horizon, brightest where the
 centre lies, and on request clouds and stars. Real nights are about a million
@@ -102,7 +120,8 @@ has 2048 texels in a row instead of 1024.
 
 It all goes through the same tables as a photograph. The path tracer does not
 know that it is night, and nothing about choosing directions had to be proven
-again.
+again. The same is true of the sky for every hour of the day, which came later, in
+[part 8](../08-sky/01-the-colour-of-the-hour.md).
 
 {{figure: figures/04-night-sky.png}}
 
@@ -122,7 +141,8 @@ Every index is limited as a whole number just before use, because "not a
 number" passes through ordinary comparisons in unexpected ways. The lookup
 decides on the bits of the number instead.
 
-**Two layouts for one struct.** The struct with the three addresses takes 64
+**Two layouts for one struct.** A shader is told about the tables by one struct:
+three addresses and the sizes. It takes 64
 bytes in push constants and uniform buffers. Read through an address, the
 same struct has 56, because the shader compiler packs it more tightly there.
 Our C++ version is the 64-byte one.
@@ -151,7 +171,7 @@ The night: the clear sky, and the clouds before it.
 
 {{code: src/base/night_sky.cpp#stars}}
 
-The simple renderer does not follow paths and cannot sum up a picture for
+The renderer of part 3 does not follow paths and cannot sum up a picture for
 every pixel. Mirrors read the picture; for the wide view of a matt surface
 three colours stand in, chosen so that a floor, a ceiling and a wall get
 exactly the light the picture gives them:
@@ -162,7 +182,10 @@ exactly the light the picture gives them:
 
 A copy of the shader's lookups in C++ is tested on the CPU
 (`environment`), and the GPU test (`gpu_environment`) compares the shader
-with the copy.
+with the copy. To look at it, let one of the photographs light a room
+(`scripts/fetch-models.cmake` downloads them):
+
+    build/release/vkplay.exe --model assets/models/path_scene.gltf --environment assets/downloaded/environments/kloofendal_43d_clear_puresky_1k.hdr --set sun_strength=0 --set renderer=1 --screenshot shot.png
 
 **The tables.** For each picture the chances sum to 1 within 4 · 10⁻⁸, and
 what the alias tables really do differs from the stored chance by at most
@@ -186,8 +209,8 @@ A black picture has no brightness to follow. All directions are then
 equally likely, and the light is 0.
 
 **The distribution.** A million samples are counted per cell and compared
-with the light in each cell, integrated separately. The chi-square test says
-how far the counts are from chance: 1.0 standard deviations for the noise
+with the light in each cell, added up separately. The chi-square test takes all
+differences together and says how far they are from chance: 1.0 standard deviations for the noise
 picture, 0.1 for the pole. Up to 4 are allowed.
 
 **What it brings.** Noise of a single sample, as a multiple of the value, for
@@ -281,8 +304,8 @@ the moon in a scene without metal.
 
 ## Further reading
 
-- *Physically Based Rendering*, 4th edition, sections 12.5 (infinite area
-  lights) and A.1 (the alias method)
+- *Physically Based Rendering*, 4th edition, sections 12.5 ([infinite area
+  lights](https://pbr-book.org/4ed/Light_Sources/Infinite_Area_Lights)) and A.1 (the alias method)
 - Michael Vose, *A Linear Algorithm for Generating Random Numbers with a
   Given Distribution*, 1991
 - Greg Ward, *Real Pixels*, in Graphics Gems II, 1991: the .hdr format

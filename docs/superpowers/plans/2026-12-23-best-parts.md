@@ -140,8 +140,9 @@ for the eye *and* for rays, only if the view from the roof needs it: Epic keeps 
 shadow rays start on what is drawn.
 
 ## 4. People (step 9, may start any time)
-A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox), and a street full of them (**done** the same day, 6.6); then skin with one ray under the surface; hair as cards.
-The tool that reads such files is there (`tools/person.*`). A face that moves needs morph targets, or more joints.
+A **real head and body** for the walker, with a recorded walk (**done** 2026-12-24 with Rocketbox), and a street full of them (**done** the same day, 6.6); then what one sees from close up, in the order of [people-up-close](../research/people-up-close.md) (2026-12-25): faces that live, eyes that catch the light, two kinds of shine; light under
+the skin only if a film from Blender shows that anybody sees it at 1.5 m; hair as cards, lit along the strand.
+The tool that reads such files is there (`tools/person.*`). A face that moves needs neither morph targets nor more joints: the recordings hold blinks and glances on 28 joints, only not where somebody walks.
 
 ## 5. The sky (step 8)
 **Merged on 2026-12-24** (book, part 8), seen in `show.sh dusk`. Next there: shadows of clouds that travel over a town instead of one number for all of it.

@@ -11,8 +11,9 @@ back" into "these pixels".
 It is also the first place where conventions must be fixed for good. Which way
 is up, which way is forward, what a positive angle means: every later part of
 the renderer ([loaded models](../02-real-scenes/05-loading-gltf.md), [ray
-generation](../03-first-rays/02-g-buffer.md), motion vectors) silently assumes
-the answers.
+generation](../03-first-rays/02-g-buffer.md), [motion
+vectors](../05-real-time/01-motion-and-history.md)) silently assumes the
+answers.
 
 ## The idea
 
@@ -70,12 +71,14 @@ last frame can be seconds, and the camera would leap.
 
 **A pose is text.** `x,y,z,yaw,pitch`, two decimals. `--camera` takes it,
 the on-screen panel shows it. Any view found by flying around can be
-reproduced exactly in a screenshot, which is how views are handed between
-a person and the automated checks.
+reproduced in a screenshot, to within a centimetre and a hundredth of a
+degree, which is how views are handed between a person and the automated
+checks.
 
 ## In our code
 
-The pose and its conventions:
+The pose and its conventions. (The two smoothers near the end came later, see
+[Even motion](../02-real-scenes/08-even-motion.md).)
 
 {{file: src/base/camera.h}}
 
@@ -100,10 +103,10 @@ being written as text and read back; malformed text is rejected.
 
 ## What went wrong
 
-Nothing yet. The tests were written from the conventions before the code, and
-the code passed on the first build. The real test of the conventions comes
-when the first [lit mesh](08-simple-lighting.md) is rendered: a sign error
-here shows as a mirrored or inside-out picture.
+Nothing. The tests were written from the conventions before the code, and
+the code passed on the first build. The real test of the conventions was the
+first [lit mesh](08-simple-lighting.md): a sign error here shows as a
+mirrored or inside-out picture. There was none.
 
 ## Further reading
 

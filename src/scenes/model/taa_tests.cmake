@@ -103,8 +103,8 @@ endif()
 # same view without it: the reference path tracer's with 256 samples, or the
 # rasterizer's. An earlier picture (path tracer, 2026-12-22) was off by 0.8 % as
 # a whole, 95 of 100 blocks by at most 5.1 % and the worst by 16 %, measured
-# against path_on_cpu; the limits are twice to four times that. TO BE CONFIRMED,
-# above all for renderer 0. Mistake 25, bounces without colour, must be refused.
+# against path_on_cpu; the limits are twice to four times that. They hold on the
+# RTX 2000 Ada and the RTX 3080. Mistake 25, bounces without colour, must be refused.
 # The feature by itself is judged by gpu_dlss_rr. Needs an RTX GPU as well.
 if(VKPLAY_DLSS AND VKPLAY_DLSS_RR)
     set(rr_scene --model ${CMAKE_SOURCE_DIR}/assets/models/path_scene.gltf --size 640x360 --validate --set tonemapper=2)

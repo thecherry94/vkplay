@@ -303,7 +303,7 @@ What guided the choice: **(U)** nothing in vkplay has a physical unit of light, 
 | 3 | Alasdair Newson and others, *Realistic Film Grain Rendering*, 2017 ([here](https://www.ipol.im/pub/art/2017/192/article_lr.pdf)) | (9) Grain as it really forms. Too slow for a frame; good for making a grain texture once [looked] |
 
 ## Geometry and large worlds
-What guided the choice: **(A)** step 7: levels of detail, many objects, textures and geometry on demand; **(B)** foliage, which loses its leaves when simplified, and holes in leaves on the RTX 3080, whose hardware does not speed up micromaps; **(C)** textures that repeat, bumps, displacement; **(D)** our scenes are C++ programs: houses, streets and plants by rule instead of by hand; **(E)** places that look lived in, lit and measured like real ones. These are the long texts beneath `best-parts-worlds-and-characters.md`, `dynamic-worlds.md` and `lean-data.md`; what stands there is not repeated.
+What guided the choice: **(A)** step 7: levels of detail, many objects, textures and geometry on demand; **(B)** foliage, which loses its leaves when simplified, and holes in leaves on the RTX 3080, whose hardware does not speed up micromaps; **(C)** textures that repeat, bumps, displacement; **(D)** our scenes are C++ programs: houses, streets and plants by rule instead of by hand; **(E)** places that look lived in, lit and measured like real ones. These are the long texts beneath `best-parts-worlds-and-characters.md`, `dynamic-worlds.md` and the book, "Lean scene data"; what stands there is not repeated.
 
 | | What | What for |
 |---|---|---|

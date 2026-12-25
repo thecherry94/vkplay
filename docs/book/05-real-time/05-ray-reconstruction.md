@@ -14,7 +14,8 @@ Reconstruction** takes the noisy one and does both steps at once.
 
 It is a closed library for one maker's GPUs. So it stays an option: nothing
 in the renderer depends on it, and without it our own denoiser and upscaler
-do the work.
+do the work. Where it runs, it has become the standard. Why is told
+[below](#checking-it), under *What we look at today*.
 
 ## The idea
 
@@ -114,7 +115,7 @@ the jitter already. The limit on work per frame still holds. One sample with 8 b
 fits up to 3840x2160; from there on lamps are found by chance, and only then the
 number of bounces is lowered, rather than a part of the picture left out.
 
-**What it costs.** From 960x540 to 1920x1080 it takes 4.05 ms on our GPU, against 2.32 ms for
+**What it costs.** From 960x540 to 1920x1080 it takes 4.05 ms on the RTX 2000 Ada, against 2.32 ms for
 Super Resolution, and 6.26 ms from 1280x720. NVIDIA's tables name 1.33 ms for an RTX 4070, and 154 MB
 of memory. The guide images take 40 bytes per render
 pixel, 20.7 MB at 960x540.
@@ -128,6 +129,8 @@ What goes in:
 The signs and matrices, derived:
 
 {{code: src/base/dlss_rr.cpp#signs}}
+
+Asking for the network, and handing it a frame:
 
 {{code: src/base/dlss_rr.cpp#create-feature}}
 
@@ -183,8 +186,8 @@ With one:
 - `dlss_rr_renderer_0` and `_1` run it in the scene, with the validation layers.
   The log must not say that it gave up, and the last picture is compared with the
   same view without it: the light of the whole may be off by 3 %, that of 95 of 100
-  blocks of 16x16 pixels by 10 %, that of any block by 35 %. (Limits to be
-  confirmed; an earlier picture of the path tracer was off by 0.8, 5.1 and 16 %.)
+  blocks of 16x16 pixels by 10 %, that of any block by 35 %. (That is two to four times
+  what the first picture was off by: 0.8, 5.1 and 16 %.)
   With bounces that lose their colour, mistake 25, it must be refused.
 
 {{code: src/scenes/model/check_path.cpp#near}}
@@ -215,11 +218,19 @@ A frame at 60 per second may take 16.7 ms, so the quality mode fits with 1.5 ms
 to spare. In a window on a 60 Hz screen, none of 300 frames was late in that mode.
 
 **Beside our own filter.** At first ours was much faster: from 960x540 the network took 4.16 ms, our
-denoiser 1.67 and our upscaler 0.49. Since then ours has learned more. With today's real-time paths a
-frame from 1280x720 takes 15.85 ms with the network in the covered passage, and 15.16 with our
+denoiser 1.67 and our upscaler 0.49. Since then ours has learned more. With the real-time paths of
+[One ray for all lights](07-one-ray-for-all-lights.md), before they remembered less, a
+frame from 1280x720 took 15.85 ms with the network in the covered passage, and 15.16 with our
 denoiser and Super Resolution behind it. The network's picture is better: with ours, dark floors lose the
 joints between their bricks. It is calmer, too, as the films in the [next
 chapter](06-choosing-lamps.md#checking-it) show.
+
+**What we look at today.** [Blind tests](24-judging-moving-pictures.md#checking-it) with a person decided that. They found no fault in clips made with Ray Reconstruction, and the same fault in all that were made with our own filter. Since then the picture is tuned
+for the network and judged with it, and our own filter rests: it stays for all other cards. A walk through our [night
+lane](10-a-street-at-night.md) at `quality` 1, 2, 3 and 4 looked fine to them every time. So `scripts/show`, which opens our scenes in a window, now
+renders 960x540 and lets the network make 1920x1080 of that (`quality=3`). At 4, a ninth of the pixels, a face seen close up was a little more blurry. On
+an RTX 3080 a frame of that walk takes 5.59 ms at quality 3 and 8.98 at quality 1, and about half of it is the network. Many measurements in the
+next chapters are at quality 1, which was the usual one until then.
 
 {{figure: figures/05-ray-reconstruction.png}}
 
@@ -319,8 +330,8 @@ If a detail matters, the material has to say it loudly enough to be heard above 
 ## Further reading
 
 - NVIDIA, "DLSS-RR Integration Guide" and "DLSS Programming Guide", in the
-  repository github.com/NVIDIA/DLSS
-- NVIDIA, `vk_denoise_dlssrr`, a small Vulkan example
+  repository [DLSS](https://github.com/NVIDIA/DLSS)
+- NVIDIA, [vk_denoise_dlssrr](https://github.com/nvpro-samples/vk_denoise_dlssrr), a small Vulkan example
 - "Ray Tracing Gems", chapter 32, 2019: the formula for the specular albedo
 - Christoph Schied and others, "Spatiotemporal Variance-Guided Filtering", High
   Performance Graphics 2017: a denoiser with rules written by hand

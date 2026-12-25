@@ -29,7 +29,7 @@ adds up what its line of sight meets. Nothing is remembered.
 **Both are drawn last**, after denoiser and upscaler, as [rain](../05-real-time/13-rain.md) is. Those
 recognise things by where they were a frame ago. A spark is somewhere else each time, and a flame has no surface at all.
 
-**Their light goes the other way round.** What a flame shows is laid over the finished picture. But what it *lights* must be in
+**Their light goes the other way round.** What a flame shows is laid over the finished picture. But what it lights must be in
 the picture from the start, or the denoiser never sees it. So a flame is also a lamp, one of the thousands
 in the [list of all lamps](../05-real-time/06-choosing-lamps.md).
 
@@ -45,7 +45,7 @@ If the clock jumps, or the picture is the first, the shader begins at the birth 
 0.9 metres per second, and takes on the speed of the air in a tenth of a second. A drop of molten metal falls at
 seven and hardly notices the wind.
 
-**Air that turns** is a sum of eight waves, from 1.1 metres down to 11 centimetres. Each has a speed at a right angle to the direction in which
+**Air that turns.** It is a sum of eight waves, from 1.1 metres down to 11 centimetres. Each has a speed at a right angle to the direction in which
 it runs. That makes no air and loses none, whatever the sum looks like. Above a fire a column of hot air rises, gets wider and
 slows down.
 
@@ -87,7 +87,7 @@ pixels wide, and one would see the squares. So they share only as long as a pixe
 **Where it meets something solid** it fades over its last three centimetres. How far one sees comes from the G-buffer, and that is small: at `quality=3` one of its pixels is as large as four
 of the picture. Its rays are also shifted a little in every frame. So the four nearest are asked, and each counts by how close it is.
 
-**At an edge** that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
+**At an edge.** There that is not enough. If one of the four sees the brick and the next one what lies behind, the flames end in steps, each two pixels wide. But the picture there is sharp, since the upscaler has made it so. So the light is
 summed up twice on the way: as far as the nearest of the four, and from there to the farthest. If there is any light in the second sum, four rays go through the pixel itself and ask how much of it is open. That is a narrow seam, and the rays take 0.02 ms.
 On a steep slope the four differ too, though nothing ends there. The direction of the surface tells how much they may.
 
@@ -132,13 +132,13 @@ if somebody had propped it up. We filmed the lane with a gust that takes all of 
 So there is one function of time, and whatever moves in the wind asks it. The umbrellas had it first. Their animation comes round every 24 seconds, and so does the gust: five seconds of storm, and
 then it is calm. It walks down the lane at 1.5 metres a second. The file says how hard it blows.
 
-- **Rain** falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](../05-real-time/13-rain.md#the-details), so
+- Rain falls at 8 metres a second. A wind of 1.8 metres a second makes it slant by 13 degrees. Streaks are drawn by leaning the whole world the [other way](../05-real-time/13-rain.md#the-details), so
   a slant that changes is one other number in each frame.
-- **Steam** is carried off, but only where it rises into the open. The map of the rain knows what has a roof: over the pots in the bar nothing stirs.
-- **Sparks** get the wind as part of the air that drags them.
+- Steam is carried off, but only where it rises into the open. The map of the rain knows what has a roof: over the pots in the bar nothing stirs.
+- Sparks get the wind as part of the air that drags them.
 
 **What it leaves out.** Rain has one slant in the whole picture, that of the place of the camera. Single sparks light nothing. Fire and sparks are not seen in mirrors that are not level water, and the reference path tracer has only their lamps. Flames throw no heat haze, and
-nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as of [all that move fast](01-things-that-move.md).
+nothing burns down. A leaf that lies still has a dark shadow below it. As long as it falls, Ray Reconstruction makes a faint smear of its shadow, as it does with [every shadow that moves](../05-real-time/16-shadows-on-time.md).
 
 {{figure: figures/06-loose-contact.png}}
 
@@ -149,6 +149,8 @@ nothing burns down. A leaf that lies still has a dark shadow below it. As long a
         --set time=15 --set time=-1@1 --frames 152 --size 1920x1080
 
 ## In our code
+
+What a scene can ask for:
 
 {{code: src/base/particles.h#particles-file}}
 
@@ -241,7 +243,7 @@ anything. `flames=0` and `sparks=0` leave out one of the two, `glow=0.3` holds e
 | every drop of slanting rain | 0.0006 off, as straight rain |
 | a loose contact in an hour | 257 times, every 10.4 to 18.1 s, for 1.1 s; at most four changes in any second |
 
-Seven per cent is much. Steps of three centimetres miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing. Steps of four centimetres would save another 0.015 to 0.035 ms. In a single picture they look the same. But a film
+Seven per cent, the error against small steps in the table, is much. Steps of three centimetres miss fine tongues. Those have moved on in the next picture, and in our films we could not see that anything is missing. Steps of four centimetres would save another 0.015 to 0.035 ms. In a single picture they look the same. But a film
 of them flickers: three metres from the vat `eye.py` reads 25 with them, 12 with three centimetres.
 
 **In the renderer**, `fire_cpu_*` and `fire_gpu_*` draw a room and a pond with a fire: once on the processor, where every pixel asks every spark, and once on the GPU, which draws rectangles. The two are 0.3 to 0.6 steps
@@ -332,7 +334,7 @@ there, and for the fine noise only where that can still change the answer. It is
 do, and it was 0.69. When four pixels shared their work it was 0.28 there, and 0.09 from where it had been measured first.
 
 **Rays that were not to blame.** The first version with rays at the edges was right and took 0.63 ms close by, instead of 0.28. We thought of the rays, and made them fewer. That brought 0.15. Then we measured, with one part switched off at a time: without any rays it still took 0.44. A pixel at an edge
-did its 24 steps alone, and since a GPU works on 32 pixels at once, the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
+did its 24 steps alone, and since a GPU works on [32 pixels at once](../05-real-time/23-how-a-gpu-runs-a-shader.md#the-details), the other 31 waited for it. When no pixel took more steps than its neighbours, it was 0.31.
 
 **A grid on a distant fire.** From three metres the flames were smooth, from six they had a grid of dots, two pixels wide. There the round flank of the vat was taken for one long edge. Between its nearest and farthest depth lay a few centimetres, less than from one step to the next, so it was luck
 how much light fell between them. We had looked at one distance only. Now a slope is no edge.
@@ -363,8 +365,8 @@ Four pixels that share now leap by multiples of four.
 It was the [tone mapper](../02-real-scenes/04-hdr-and-tone-mapping.md). Ours bleaches what is too bright by adding as much green as blue. That keeps the hue of most things, but an orange three times as bright as white becomes 252, 178, 133, and that is salmon.
 Red bricks in the light of a fire do the same. We left it as it is, since everything else in our scenes is tuned to it, and chose the fire to suit it: flames are filmed as told above, their lamps are yellower at the same brightness, and the
 embers too, at a third of it. The price is that the fire lights the floor before it with a tenth instead of a fifth, and that the logs above the embers look slightly olive. And if a picture is exposed much
-more, as in the court at dusk, the bricks deep in the hearth turn a little pink all the same. Whether bright colours should keep their hue everywhere is a question of its own.
-We tried on finished pictures what *Gran Turismo 7* does in its way: half of our curve, and half of one that bends each colour by itself. The bricks are orange then, and the embers yellow. In the court by day, in the lane and in the town two to four pixels in a hundred change, most of them lamps and sunlit cloth. It would be a decision about all our pictures, so it is a choice for now, `--set tonemapper=3`, until somebody has walked around with it.
+more, as in the court at dusk, the bricks deep in the hearth turn a little pink all the same. Whether bright colours should keep their hue is a question about all our pictures, not only those with a fire. The
+[chapter on tone mapping](../02-real-scenes/04-hdr-and-tone-mapping.md#the-details) has a second curve that answers it differently: with `--set tonemapper=3` the bricks are orange and the embers yellow. It is a choice for now, until somebody has walked around with it.
 
 **Old program, new shaders.** A struct that program and shaders share had grown by 16 bytes, and the `static_assert` that guards it stopped the build, but nobody read the message: the old program ran with the new shaders, read addresses from the wrong place, and the driver reported a fault.
 Since then `scripts/dev.sh` draws nothing from a folder whose last build has failed.

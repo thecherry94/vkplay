@@ -462,8 +462,6 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
         .pNext = &ray_query,
         .accelerationStructure = VK_TRUE,
     };
-    // Anisotropic texture filtering: optional in Vulkan 1.0, required (with
-    // at least 16x) of every Vulkan 1.4 device.
     // Optional: being told when a presented picture is really on the screen.
     VkPhysicalDevicePresentWaitFeaturesKHR present_wait = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
@@ -481,6 +479,7 @@ bool create_device(const GpuDesc& desc, Gpu& gpu)
     VkPhysicalDeviceFeatures2 features = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
         .pNext = &accel,
+        // samplerAnisotropy: optional in Vulkan 1.0, required (with at least 16x) of every Vulkan 1.4 device.
         // The extended formats: every Vulkan 1.4 device has them (B10G11R11 in bloom.slang).
         // independentBlend: a pipeline may write some images and leave others
         // alone; every GPU that traces rays can do it.

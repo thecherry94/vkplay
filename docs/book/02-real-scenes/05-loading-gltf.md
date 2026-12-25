@@ -25,7 +25,8 @@ indices, materials, pictures, and a list of "this part, placed here".
 
 **The node tree is flattened.** A node's place is relative to its
 parent. The final position is the product of all matrices up to the
-root. We compute it once; nothing moves yet.
+root. We compute it once. (Things that move, and for which it is computed again
+in every frame, are the subject of [part 6](../06-moving-worlds/01-things-that-move.md).)
 
 **Two kinds of picture.** Colours are stored sRGB-encoded. Normals,
 roughness and metalness are plain numbers that happen to be stored as an
@@ -34,6 +35,10 @@ ways becomes two textures.
 
 **Channels.** glTF keeps roughness in green and metalness in blue of one
 image, and occlusion often in red of the same one.
+
+**Finished on the CPU.** The mip levels of a model's textures are calculated by what their
+numbers stand for, light, holes or directions, and then compressed. Vertices are packed to half
+their size. How, and what it brings, is told in [Lean scene data](11-lean-scene-data.md).
 
 **Tangents.** A normal map gives directions relative to the surface:
 along the texture's u, against its v (v runs down the image, the normal
@@ -67,9 +72,10 @@ the wrong place looks worse than none.
 vertices of a part agree we put that colour into a copy of the material.
 Colours that vary are ignored with a warning.
 
-**Surfaces we cannot draw yet.** glTF has extensions for clear coats,
-glass, velvet and more. Our material model has none of these. The loader
-looks whether an extension is actually used (a clear coat of strength 0
+**Surfaces we cannot draw.** glTF has extensions for clear coats, glass,
+velvet and more. Glass came later, [thin](../05-real-time/15-glass.md) and
+[solid](../05-real-time/21-glass-that-bends.md). For the others our material
+model has nothing. The loader looks whether an extension is actually used (a clear coat of strength 0
 is not) and names what is missing. *Unlit* materials, always in their own
 colour, become black surfaces that glow in it, which is close: exposure
 still changes them, and once light bounces they light their
@@ -95,7 +101,7 @@ geometry. The pictures are independent, so up to sixteen threads share
 them, and the geometry is read meanwhile. That took Sponza from about
 0.25 to 0.17 seconds. It cannot get much faster this way: the slowest
 single picture sets the limit. A picture used both as a colour and as
-data is unpacked once and copied. Once the finished textures are kept on disk, the order turns around, and nearly all of the time goes
+data is unpacked once and copied. Since the finished textures are kept on disk, the order has turned around, and nearly all of the time goes
 into tangents. How they came to share the cores, too, is told in [Opening quickly](../07-large-worlds/02-opening-quickly.md).
 
 ## In our code
@@ -202,5 +208,6 @@ mesh for each.
 ## Further reading
 
 - glTF 2.0 specification: <https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html>
-- Eric Lengyel, "Computing Tangent Space Basis Vectors for an Arbitrary Mesh"
+- Eric Lengyel, "Computing Tangent Space Basis Vectors for an Arbitrary Mesh":
+  <https://terathon.com/blog/tangent-space.html>
 - MikkTSpace: <http://www.mikktspace.com>

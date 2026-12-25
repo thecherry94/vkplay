@@ -31,11 +31,13 @@ means "none".)
 **Buffer addresses.** A buffer can be asked for its address, and a
 shader can use that address like a pointer. Each draw gets four of them:
 the frame's data, its vertices, its instance, its material. That is 32
-bytes of push constants.
+bytes of push constants. (Today there is a fifth, for [things that
+move](../06-moving-worlds/02-the-past-of-moving-things.md).)
 
 **Vertices are fetched by the shader.** No vertex buffer is bound; the
 vertex shader reads vertex number *id* from its address. Ray tracing
-will read the same data the same way when it needs the normal at a hit.
+will read the same data the same way when it needs the normal at a hit. It also
+means that a vertex may be [packed as we like](11-lean-scene-data.md): `load_vertex` unpacks it from 24 bytes instead of 48.
 
 **State that varies per object** is set while drawing instead of
 baked into more pipelines: whether back faces are skipped (sheets such as
@@ -54,9 +56,13 @@ writing depth before the shader has run, which weakens the skipping of
 hidden pixels, so it is a separate pipeline and its
 objects are drawn after the solid ones.
 
-**The surroundings.** Until real environment images arrive in step 4, a
-small formula stands in for the sky. A smooth surface mirrors it
-sharply, a rough one blurred.
+**The surroundings.** A small formula stands in for the sky. A smooth surface
+mirrors it sharply, a rough one blurred. How much of it comes back depends on the
+roughness, the viewing angle and F₀. Strictly that is a sum over all directions;
+a formula fitted to that sum by Brian Karis replaces it (`environment_fit` in the
+listing). In step 4 [photographs of real
+surroundings](../04-path-tracing/01-light-from-everywhere.md) can take the sky's
+place. The formula is what you see when nothing else is asked for.
 
 ## In our code
 
@@ -68,18 +74,22 @@ Fetching vertices:
 
 {{code: src/scenes/model/model.slang#vertex-pulling}}
 
-What the fragment shader makes of the material's textures:
+The fragment shader reads the material's textures by their numbers. What it makes
+of them is listed in [Normal maps and
+occlusion](03-normal-maps-and-occlusion.md#in-our-code).
 
 {{code: src/scenes/model/model.slang#drawn-surface}}
-
-{{code: src/scenes/model/visible_surface.slang#surface}}
 
 Light at a point (in step 2 this was part of the same shader; since step
 3 a pass of its own, see [The G-buffer](../03-first-rays/02-g-buffer.md)):
 
 {{code: src/scenes/model/lighting.slang#lighting}}
 
-The draw loop, and the passes of a frame:
+The draw loop, and the passes of a frame. The loop leaves out [what is not in
+view](09-view-culling.md) and draws [depth
+first](../03-first-rays/02-g-buffer.md#the-details). Of the passes only drawing
+and tone mapping are from this step; part 3 has a [plan of the
+frame](../03-first-rays/03-shadows-by-ray.md#the-details):
 
 {{code: src/scenes/model/model_scene.cpp#draw-loop}}
 
@@ -91,7 +101,7 @@ The draw loop, and the passes of a frame:
 
     build/debug/vkplay.exe --scene model --camera 0,1.5,7,0,0 --screenshot docs/book/figures/02-test-scene.png
 
-Everything in this scene is there to be tested. Spheres: smooth gold,
+The picture is that of step 2, still without shadows. Everything in this scene is there to be tested. Spheres: smooth gold,
 rough gold, smooth red, rough red, no material. Above them a normal map
 whose quarters lean right, left, up and down, and the same panel
 mirrored. The upper-left quarter is bright in both panels, because the

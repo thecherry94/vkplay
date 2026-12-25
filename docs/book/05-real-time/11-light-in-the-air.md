@@ -76,7 +76,10 @@ lamps](06-choosing-lamps.md)
 the fog looks at several points on lamps, here each with its own place on the
 line, keeps one by the light it would bring, and sends one ray to it. It draws them from the list
 for everywhere: the table of a [region](07-one-ray-for-all-lights.md) needs to know the place, and
-here the lamp comes first. The chapter on lamps weighs the chosen lamp against a path that finds the same lamp by
+here the lamp comes first. (In a town with thousands of lamps that is not enough. [A town of
+parts](../07-large-worlds/03-a-town-of-parts.md#the-details) tells how the fog asks the regions there.)
+
+The chapter on lamps weighs the chosen lamp against a path that finds the same lamp by
 chance. Here there is nothing to weigh: the ray to the surroundings brings
 only what it finds in the sky, never a lamp. And a lamp that shines straight
 into the camera is drawn as a surface; the fog in front of it hides a part,
@@ -135,6 +138,8 @@ does not know fog, so there is no exact picture of a whole scene to compare
 with, only the exact answers below.
 
 ## In our code
+
+How much fog lies on a way, and which way its light goes on:
 
 {{code: src/base/shaders/fog_medium.slang#optical-depth}}
 
@@ -210,7 +215,7 @@ most of the 0.015 is beams that are blurred, not noise.
 **Is it calm?** In fog, noise becomes large, faint clouds. In
 the lane, five frames of a slow walk towards the bar and four of a turn below
 the umbrellas were compared with the mean of 100 frames of a camera at rest at
-the same place. The table shows [swim](04-denoising.md#checking-it), and *drift*, how far blocks
+the same place. The table shows [swim](24-judging-moving-pictures.md#the-details), and *drift*, how far blocks
 of 32×32 pixels have wandered in the whole film:
 
 | Memory, steps of the blur, candidates | walk: swim, drift | turn: swim, drift |
@@ -272,7 +277,7 @@ belongs to no surface. With the camera moving we have not tried it.
 
 The tests `fog_gpu_*` ask whether the GPU draws the same picture as the CPU,
 whether fog that is switched off leaves a trace, and whether a cut is noticed.
-All 24 tests of the fog pass on the RTX 2000 Ada.
+They pass on the RTX 2000 Ada.
 
 **Mistakes made on purpose**, each caught:
 

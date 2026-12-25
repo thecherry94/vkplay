@@ -16,7 +16,8 @@ overlooked.
 
 Turn validation messages into a test result. The program counts the
 errors the layers report and, if there was at least one, exits with code
-3, whatever the picture looks like. Every test runs with validation on.
+3, whatever the picture looks like. In a debug build every test that starts
+the program runs with validation on.
 
 Then prove that this safety net works, because a net that silently
 reports nothing looks exactly like a program without mistakes.
@@ -33,6 +34,12 @@ written to the log with the prefix `vulkan:` and the message's identifier.
 callback, for example about a broken layer installed by some other
 software; that is not a mistake in our program and must not fail it.
 
+**Found while recording.** Many mistakes are noticed while a frame's
+commands are still being recorded. Such a frame is not sent to the GPU, for
+[a reason](../03-first-rays/01-acceleration-structures.md#what-went-wrong) that
+part 3 tells. A picture is then missing, so the run ends with exit code 1, and
+the message is in the log.
+
 **The callback must exist.** If creating the callback fails, the program
 stops. Carrying on would mean a run in which every message is lost and
 which therefore looks clean.
@@ -44,16 +51,21 @@ same callback description is attached to the instance creation call.
 **Synchronisation validation is off by default.** The standard checks
 look at each call by itself. Whether two uses of a buffer or image are
 properly ordered (the subject of the [previous
-chapter](04-frames-and-swapchain.md)) is checked by a
+chapter](06-synchronisation.md)) is checked by a
 separate, more expensive part that has to be switched on, through the
 `VK_EXT_layer_settings` extension and the setting `validate_sync`.
 
-**What it still does not look at** is what shaders do. Copies, clears and drawing name the images they
+**What it still does not look at** is what shaders do. (This part is about a
+kind of work that begins in [part
+3](../03-first-rays/01-acceleration-structures.md#the-details): shaders that
+calculate without drawing. Starting such a shader is a *dispatch*, and a pass
+made of such work is a *compute pass*. Come back when you have met them.) Copies, clears and drawing name the images they
 touch, but a shader may read and write any pixel of an image that is bound, or none, and the layer cannot know which. Its
 setting `syncval_shader_accesses_heuristic` makes it assume the worst: that each dispatch touches every pixel of whatever its
 shader mentions. Then it notices a missing barrier between two compute passes. It also objects to dispatches that write
 *different* pixels of one image side by side, which we do on purpose. `--validate-shaders` switches the
-setting on and leaves these objections out. What lies behind buffer addresses nobody sees even so.
+setting on and leaves these objections out. Buffers that a shader reaches by their
+[address](../02-real-scenes/06-one-table-for-all-textures.md#the-details) nobody watches even so.
 
 **Testing the net.** `--inject-error validation` sends a fake validation
 error through the callback. `--inject-error sync` records two copies into
@@ -82,7 +94,7 @@ What is left out with `--validate-shaders`:
 
 {{code: src/base/gpu.cpp#side-by-side-writes}}
 
-The two deliberate offences:
+The deliberate offences (`many` is explained [below](#what-went-wrong)):
 
 {{code: src/base/gpu.cpp#inject-error}}
 
@@ -114,8 +126,8 @@ non-zero. A typo in the severity check would have gone unnoticed
 indefinitely. Fix: `--inject-error validation` and a test expecting exit
 code 3. The test was written first and seen failing with exit code 0.
 
-**Synchronisation validation was not on.** The barriers of the [previous
-chapter](04-frames-and-swapchain.md) had been "validated" by a layer
+**Synchronisation validation was not on.** The [barriers around the
+triangle](06-synchronisation.md) had been "validated" by a layer
 configuration that does not look at them. Fix: the layer setting, and a test
 whose offence only synchronisation validation can see. Seen failing (exit code
 0), then passing (exit code 3).

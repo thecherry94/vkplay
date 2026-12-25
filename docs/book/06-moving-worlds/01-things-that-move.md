@@ -2,7 +2,7 @@
 
 ## Why
 
-So far the camera walked through a museum. A door that opens changes three
+In most of the book so far only the camera moved. A door that opens changes three
 things at once: what the rasterizer draws, what rays meet, and what the
 picture remembers of the last frame. If one of them lags behind, the door
 drags its shadow after it.
@@ -67,7 +67,7 @@ every frame, and so we did. For 400 things, copy and build take 0.10 ms on the R
 2000 Ada; the aim was 0.3 ms for a few hundred. All times are in
 [the next chapter](02-the-past-of-moving-things.md). Much later somebody measured it: in the
 lane with its 945 things, copy and refit take 0.07 ms on an RTX 3080, copy and build 0.11, and the paths are as fast
-through either. So now it is refitted, and built anew after 30 times. It is also built
+through either. So now it is refitted, and built anew after 120 times, two seconds. It is also built
 anew whenever an object has come or gone since, for Vulkan forbids a refit to change that. (How that was found: [The rest of the
 frame](../05-real-time/19-the-rest-of-the-frame.md).)
 
@@ -83,7 +83,7 @@ the middle of an animation, so front and back are decided in every frame.
 
 **Triangles in one piece.** Our [fast paths](../05-real-time/02-faster-paths.md)
 keep each triangle with everything a hit needs, already placed in the world.
-That is wrong as soon as the object moves. Triangles of moving objects are
+For an object that moves that would be out of date after one frame. So triangles of moving objects are
 kept in the object's own coordinates and marked, and the shader places the
 one that was hit. A normal is not turned by the same matrix as a point: a
 sphere pressed flat would keep its round normals. It takes the matrix of

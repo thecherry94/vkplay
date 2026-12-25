@@ -69,8 +69,9 @@ loader (`model_load`), and the camera's pose with the same function. A
 mistake in there is in both pictures and cannot be seen here. Those parts have
 tests of their own.
 
-**A mean and its error.** One sample of a pixel varies with some variance.
-The mean of n samples varies with a n-th of it. The square root of that is
+**A mean and its error.** How much the samples of a pixel jump about is measured
+by their *variance*, the mean squared distance from their average.
+The mean of n samples has only an n-th of it. The square root of that is
 the *standard error*, the typical distance between our mean and the truth.
 Four times the samples halve it.
 
@@ -230,7 +231,7 @@ largest z; anything above 4.35 is refused.
 | Mistake | Scene used by the test | z there | Scenes of 10 that notice |
 |---------|------------------------|---------|--------------------------|
 | cosine missing | sphere | 396 | 10 |
-| wrong pdf (masking left out) | corner | 101 | 9 |
+| wrong density (masking left out) | corner | 101 | 9 |
 | roulette without compensation | sphere | 174 | 6 |
 | sun counted twice | floor | 288 | 4 |
 | base colour squared | corner | 547 | 10 |
@@ -246,7 +247,7 @@ The weakest are the filled holes (23) and the unblocked sun (34). They change a
 small part of one picture. A scene without the feature notices nothing: that is
 why `sheet` exists.
 
-**Small and everywhere.** Mistake 270 is made in the finished picture: every second region is 0.5 % too bright,
+**Small and everywhere.** The mistakes have numbers (`reference mistakes` lists them). Number 270 is made in the finished picture: every second region is 0.5 % too bright,
 the others are 0.5 % too dark. In the corner with 64 samples and ten different seeds, no region stood out: the
 largest z was between 3.50 and 4.22, and all ten pictures would have passed. The z of the spread was between 4.57
 and 7.83, and all ten are refused.
@@ -307,8 +308,8 @@ purpose](../05-real-time/06-choosing-lamps.md). It is also from before the last 
 as told in the [previous chapter](02-following-light.md#what-went-wrong); with 16 bounces that
 changes less than can be found. In `floor` and `sheet` z is small because the regions are allowed
 0.25 %. `sphere1`, `squares2`,
-`relief` and `furnace_rough` came later. So far only the CPU has judged the shader
-on them, and found it right.
+`relief` and `furnace_rough` came later, and so did scenes with lamps, bumps, panes, bottles and
+water. They are in the list above and are judged in the same way, but their numbers are not in this table.
 
 **The furnaces against white.** What vanishes in white light needs no second
 path tracer. `furnace` is smooth, `furnace_rough` is made of white metals of
@@ -320,7 +321,7 @@ meets them several times. That is the price of the fit, and the tests allow just
 0.3 % and 2 %. One of the 25 numbers changed from -0.26 to -0.28 loses 0.57 %
 and 4 %, and is refused with a z of 29.
 
-**The renderer with mistakes.** On the left on the GPU, on the right the same
+**The renderer with mistakes**, made with `--set break=N`. On the left on the GPU, on the right the same
 shader translated to C++ and run on the CPU with 256 samples
 (`path_cpu_reference_break_*`), which needs no GPU at all.
 
@@ -398,7 +399,6 @@ wrong*.
   matter, and there the tracer is within 0.005 %.
 - The first pose for the box in the corner hid its shadow behind the box.
   The mistake "sun not blocked" would have had little to show.
-
 - The renderer's sum of samples was divided by one number for the whole
   picture. But the limit on the work per frame can end the last frame in the
   middle of a sample, and then the rows at the top have had one more. With 4
@@ -433,14 +433,16 @@ wrong*.
 
 - Eric Veach, *Robust Monte Carlo Methods for Light Transport Simulation*,
   1997: the mathematics of what is computed here.
+  <https://graphics.stanford.edu/papers/veach_thesis/>
 - Matt Pharr, Wenzel Jakob, Greg Humphreys, *Physically Based Rendering*:
   the white furnace and Russian roulette.
 - Alisa Jung, Johannes Hanika, Carsten Dachsbacher, "Detecting Bias in Monte Carlo Renderers using Welch's
   t-test", Journal of Computer Graphics Techniques 9(2), 2020: regions, and how their answers are spread.
+  <https://jcgt.org/published/0009/02/01/>
 - Edwin Wilson and Margaret Hilferty, "The Distribution of Chi-Square", 1931: the cube root.
 - Kartic Subr and James Arvo, "Statistical Hypothesis Testing for Assessing
   Monte Carlo Estimators", 2007: comparing renderers by tests like this.
 - Christopher Kulla and Alejandro Conty, "Revisiting Physically Based Shading
   at Imageworks", 2017: the light between microfacets.
 - Jonathan Dupuy and Anis Benyoub, "Sampling Visible GGX Normals with
-  Spherical Caps", 2023.
+  Spherical Caps", 2023: <https://arxiv.org/abs/2306.05044>

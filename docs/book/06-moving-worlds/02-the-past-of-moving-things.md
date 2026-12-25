@@ -75,14 +75,15 @@ a shadow does not. So the mean of 16 pixels is compared with the mean of
 the same place in the old picture. If the two differ by more than the grain and a
 little flicker explain, the past counts for less, down to nothing. The same
 helps where a moving thing has just uncovered something, and with the light of
-a moving lamp. (Shadows in lamplight can have a motion vector after all: [Shadows on time](../05-real-time/16-shadows-on-time.md).) Our denoiser does not need this: in the
-same shadow its light is within 7 % of the truth.
+a moving lamp. Our denoiser does not need this for the sun, whose shadows it filters apart: in the
+same shadow its light is within 7 % of the truth. The soft shadows of lamps it brings late, and so do all others.
+[Shadows on time](../05-real-time/16-shadows-on-time.md) is about those, and gives them a motion vector after all.
 
 **A shadow or only noise?** What counts as "a little"? Light from few paths wavers even
 after filtering, and the past is there to calm it. In a puddle that mirrors lamps the noise is
 many times the fixed limit. Whoever takes that for changed light forgets the past in every
 frame, and then nothing calms it any more. No single number is right for the puddle and for the
-plain wall beside it. But the two differ in *how* they change. Noise swings around the past, up
+plain wall beside it. But the two differ in how they change. Noise swings around the past, up
 in one frame and down in the next. A shadow goes one way, and when the past has been given up
 for it, all is quiet again. So each pixel remembers two numbers, how far the light has lately been above the past, and
 how far below, each as a mean of about eight frames. The *smaller* of the two is what is usual
@@ -199,6 +200,31 @@ exactly, with a post and a floor that move:
 | `denoiser_on_cpu`: stripes seen in a floor that sinks | 0.27 | 0.42 (106) |
 | `denoiser_on_cpu`: the same in water, without noise and filter | 0.18 | 0.46 (106) |
 
+**Noise taken for changed light.** What the memory of the usual swings brings shows in the puddles of the [night
+lane](../05-real-time/10-a-street-at-night.md). Lamps are met there by chance, and averaging frames should calm them, as it
+does in the court: there *swim*, the [noise that crawls](../05-real-time/04-denoising.md#why), falls behind our upscaler from 0.27 to 0.05
+steps of 255. In the lane it did nothing, even while everything was held still. A lamp that is met in this frame and missed in the next is far
+beyond the fixed limit, so the past was forgotten every time:
+
+| swim, camera at rest | no upscaler | ours | ours, without this question (105) | DLSS |
+|---|---|---|---|---|
+| puddle under the lamps | 1.01 | 0.85 | 0.09 | 0.14 |
+| puddle with the neon sign | 0.94 | 0.96 | 0.11 | 0.17 |
+
+`test_taa` had asked for light that wavers by 4 % only. Now it also has lamps that are met by chance (176 in the table above). In the
+renderer, together with [calmer mirror images](../05-real-time/08-mirrors.md#checking-it) that came at the same time:
+
+| swim behind our upscaler | before | after |
+|---|---|---|
+| puddle under the lamps, camera at rest | 0.85 | 0.25 |
+| puddle with the neon sign, camera at rest | 0.96 | 0.38 |
+| walking past the puddle under the lamps | 1.17 | 0.86 |
+| walking up the lane | 1.09 | 0.75 |
+| turning towards the mender's shop | 1.08 | 0.91 |
+
+(640x360, `renderer=2`, `time=2`, the lane with the walker, pairs of films with different seeds, 16 frames after 48.) It costs 0.16 ms where
+the picture is rendered at full size (0.57 before, 0.73 after, at 1920x1080) and 0.06 ms at two thirds of it.
+
 **Trails** are what somebody would see first: a pale copy of a thing where it was a
 moment ago. To measure one, we film a moving scene and then hold the same moment still for
 as long, with the same renderer. Whatever a filter does to a scene at rest is in both
@@ -227,7 +253,7 @@ In the dark room with two lamps, one gliding along, everything at its own speed 
 | pulled gently | 10.9 | 2.2 | 0.17 |
 
 In the [night lane](../05-real-time/10-a-street-at-night.md),
-where there is far more noise, the pull raises [swim](../05-real-time/04-denoising.md#checking-it)
+where there is far more noise, the pull raises [swim](../05-real-time/24-judging-moving-pictures.md#the-details)
 from 1.14 to 1.18, half the certainty to 1.22. For a lamp
 four times as fast, the pull is no help: 6.4 frames instead of 5.8, because a change that
 is met half way is recognised later as certain.

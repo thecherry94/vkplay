@@ -38,8 +38,8 @@ written into the shader.
 
 ## The details
 
-**Slang.** Shaders are written in Slang and compiled to SPIR-V when the
-project is built. One `.slang` file becomes one `.spv` file holding all
+**Slang.** Shaders are written in Slang and compiled to SPIR-V, the binary
+form in which every Vulkan driver takes them, when the project is built. One `.slang` file becomes one `.spv` file holding all
 its entry points under their own names (`vs_main`, `fs_main`), so one
 shader module serves both stages.
 
@@ -49,8 +49,9 @@ to 1. Y pointing down is Vulkan's convention and differs from OpenGL. (The fourt
 is a divisor. [Projection and reversed
 depth](../01-interactive-core/02-projection-reversed-z.md) explains it.)
 
-**What stays dynamic.** Viewport and scissor are set while drawing rather
-than baked into the pipeline, so a window resize needs no new pipeline.
+**What stays dynamic.** The *viewport* is the part of the image onto which
+clip space is stretched, the *scissor* a rectangle outside of which nothing is
+written. Both are set while drawing rather than baked into the pipeline, so a window resize needs no new pipeline.
 
 **The pipeline only needs formats.** With dynamic rendering the pipeline
 is told the *format* of the image it will draw into, not the image.
@@ -64,11 +65,10 @@ a washed-out picture.
 **Layouts.** A **layout** is the way the GPU arranges an image's pixels in
 memory. One arrangement suits drawing into the image, another suits
 copying from it, and only the driver knows what they look like. Vulkan
-therefore wants to be told before every new kind of use, by a command
-called a *barrier*, which also makes the new use wait until the old one is
-finished. Per frame the offscreen image goes: undefined (old contents not needed) →
-colour attachment → transfer source (to be copied to the window or read
-back). The foundation does these transitions around the scene's drawing,
+therefore wants to be told before every new kind of use, by a barrier. (What
+else that does is the subject of [Synchronisation](06-synchronisation.md).) Per frame the offscreen image goes: undefined (old contents not needed) →
+colour attachment (to be drawn into) → transfer source (to be copied to the
+window or read back). The foundation does these transitions around the scene's drawing,
 so a scene only draws.
 
 ## In our code
@@ -88,10 +88,6 @@ rest is the same for every pipeline and lives in a helper (see
 Drawing one frame:
 
 {{code: src/scenes/triangle/triangle_scene.cpp#draw}}
-
-The layout changes around the scene's drawing:
-
-{{code: src/base/display_image.cpp#frame-barriers}}
 
 Reading the picture back for a screenshot:
 

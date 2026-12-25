@@ -4,6 +4,7 @@
 
 1. [Foreword](00-front/01-foreword.md)
 2. [How to read this book](00-front/02-how-to-read.md)
+3. [A map of the program](00-front/03-a-map-of-the-program.md)
 
 ## Part 0 — Foundation
 
@@ -13,6 +14,7 @@
 2. [Instance, GPU and device](00-foundation/02-instance-and-device.md)
 3. [The first triangle](00-foundation/03-first-triangle.md)
 4. [Frames and the swapchain](00-foundation/04-frames-and-swapchain.md)
+5. [Synchronisation](00-foundation/06-synchronisation.md)
 5. [Validation as a test](00-foundation/05-validation-as-a-test.md)
 
 ## Part 1 — Interactive core
@@ -43,6 +45,7 @@
 8. [Even motion](02-real-scenes/08-even-motion.md)
 9. [Drawing only what is in view](02-real-scenes/09-view-culling.md)
 10. [Real scenes, measured](02-real-scenes/10-a-real-scene.md)
+11. [Lean scene data](02-real-scenes/11-lean-scene-data.md)
 
 ## Part 3 — First rays
 
@@ -66,11 +69,14 @@
 {{figure: figures/05-court.png}}
 
 1. [Motion and history](05-real-time/01-motion-and-history.md)
+2. [How a GPU runs a shader](05-real-time/23-how-a-gpu-runs-a-shader.md)
 2. [Faster paths](05-real-time/02-faster-paths.md)
 3. [One path per pixel](05-real-time/03-real-time-paths.md)
 4. [From noise to a picture](05-real-time/04-denoising.md)
+5. [Judging moving pictures](05-real-time/24-judging-moving-pictures.md)
 5. [A network that removes noise](05-real-time/05-ray-reconstruction.md)
 6. [Choosing lamps](05-real-time/06-choosing-lamps.md)
+7. [Reservoirs](05-real-time/25-reservoirs.md)
 7. [One ray for all lights](05-real-time/07-one-ray-for-all-lights.md)
 8. [Looking through mirrors](05-real-time/08-mirrors.md)
 9. [Through the lens](05-real-time/09-through-the-lens.md)

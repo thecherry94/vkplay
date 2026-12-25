@@ -22,7 +22,7 @@ A world has three prices, and copies tell them apart.
 2. **How much is placed.** Whoever goes through all objects, one by one, pays for each copy.
 3. **How far one has to look.** A ray that leaves the lane now meets another one, where before there was sky.
 
-The first should not grow at all here, and the third a little. The second is the dangerous one, because nobody decides to pay it. It comes with every loop that says *for each object*.
+The first should not grow at all here, and the third a little. The second is the dangerous one, because nobody decides to pay it. It comes with every loop that says "for each object".
 
 ## The details
 
@@ -46,7 +46,7 @@ The picture is nearly the same, and it takes half as long again. (The processor 
 fourteen times as large, and one that is not about the card at all.
 
 **The table that was lost.** [Triangles in one piece](../05-real-time/02-faster-paths.md#the-details) had been stored where they stand in the world: one read at a hit, and
-everything is known. That is the first price paid as if it were the second. 457 604 triangles stand in one lane, 96 bytes each. At 19 lanes they are more than the 2²³ we allow, and then the *whole* scene
+everything is known. That is the first price paid as if it were the second. 457 604 triangles stand in one lane, 96 bytes each. At 19 lanes they are more than the 2²³ we allow, and then the whole scene
 went without:
 
 {{diagram: diagrams/town-triangles.svg}}
@@ -116,7 +116,7 @@ panes are looked for wherever their boxes are on the screen, and boxes do not kn
 
 **Lamps.** The plan had said: the [regions](../05-real-time/07-one-ray-for-all-lights.md) that know which lamps are close grow from 1.5 to 6 metres, so the choice gets blurred, and
 the picture grainy, without any warning. All of that happens. But who sees it? The noise that an eye sees behind Ray Reconstruction, in the unit in which a difference of 6.9 between two films
-was [not noticed](../05-real-time/04-denoising.md#checking-it):
+was [not noticed](../05-real-time/16-shadows-on-time.md#what-went-wrong):
 
 | clip | one lane | among 64 | with more groups |
 |---|---|---|---|
@@ -125,8 +125,8 @@ was [not noticed](../05-real-time/04-denoising.md#checking-it):
 | the lane the other way | 12.3 ± 0.2 | 13.5 ± 0.3 | 13.0 ± 0.2 |
 | behind the houses, where no lamp reaches | 0.87 ± 0.01 | 0.91 ± 0.01 | 0.94 ± 0.03 |
 
-A tenth more, and nobody will notice. A box of fine regions that travels with the camera was designed already, with tables made anew on another thread. It was not built. What was built are more *groups* of lamps,
-one for each 1024 triangles that glow. That is one line, and it is there for the 0.06 ms.
+A tenth more, and nobody will notice. A box of fine regions that travels with the camera was designed already, with tables made anew on another thread. It was not built. What was built are more groups of lamps,
+one for each 1024 triangles that glow. That is one line, and it is there for the 0.06 ms. (By now it is one for each 256, for a reason that only [a real town](03-a-town-of-parts.md#the-details) showed.)
 
 ## In our code
 
@@ -218,12 +218,11 @@ true for the scene in which it was measured and for no other.
 **So was the first explanation.** A fifth of all lamps are chosen without asking where they are, since [nobody knows what is in the way](../05-real-time/07-one-ray-for-all-lights.md#the-details). With 64 lanes, nearly all of these
 stand in other lanes. Long rays, all for nothing: there the time must go! Kept to 30 metres around, the paths became 0.02 ms faster, and at 15 metres 0.04. It had sounded so good.
 
-**Code that never runs.** The first trial of the view rays took 0.25 ms. The finished ones took 0.35. Wet ground had been added, and the scene was dry, so not a line of it ran. But a shader sets its registers
-aside for the worst that *could* happen. Dry and wet are two shaders now, and dry takes 0.28.
+**Code that never runs.** The first trial of the view rays took 0.25 ms, the finished ones took 0.35, because of wet ground in a dry scene. The story is told in [How a GPU runs a shader](../05-real-time/23-how-a-gpu-runs-a-shader.md#what-went-wrong). With two shaders, dry and wet, it is 0.28.
 
 **The table that was to be small everywhere.** At first, whatever stands in two places was kept once, always. It cost one lane 9 % of its paths to save 13 MiB that nobody missed. The limit came after that.
 
-**A driver that crashes at the second look.** Our tests also run on a [Vulkan driver without a card](../05-real-time/02-faster-paths.md#checking-it). There the pixel shader died as soon as it read *two* textures whose
+**A driver that crashes at the second look.** Our tests also run on computers without a graphics card, where Mesa's Vulkan driver *lavapipe* lets the processor draw. There the pixel shader died as soon as it read *two* textures whose
 numbers differ from pixel to pixel. One such read was fine, and so were five of them in a loop. It reads them in a loop now. The card does not mind.
 
 **What was tried and left out**, all at 64 lanes:

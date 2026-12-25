@@ -21,7 +21,8 @@ holds. This is the **rendering equation** (Kajiya, 1986):
     light out(point, v) = glow + sum over all directions l of
                           light in(point, l) · brdf(v, l) · cosine(l)
 
-The sum has infinitely many terms, and each contains another such sum.
+with v the direction to the eye, the [BRDF](../02-real-scenes/02-physically-based-materials.md) of
+the material, and the cosine of the angle at which the light arrives. The sum has infinitely many terms, and each contains another such sum.
 
 **Monte Carlo** makes it computable. To find the mean of something, look at
 a few random cases. Follow one random path from the camera: at every surface
@@ -30,10 +31,23 @@ of many comes ever closer to the true sum. What is left of the error is
 noise, and it falls with the square root of the number of paths: four times
 the work for half the noise.
 
+{{figure: figures/04-noise.png}}
+
+From one strip to the next the work is four times as much. The sun on the white
+ball is calm early, because it is found on purpose. The back wall takes longest:
+only light from other walls gets there.
+
+    build/release/vkplay.exe --model assets/models/path_scene.gltf --camera 0,1.5,3.5,0,0 --size 960x540 --set renderer=1 --set bounces=16 --set exposure=-1 --set samples=16 --screenshot shot.png
+
 **Importance sampling** chooses cases that matter more often, and counts
 each for less in return: value / probability. The mean stays the same, the
 noise shrinks. If the probability were exactly proportional to the value,
 there would be no noise at all.
+
+There are infinitely many directions, so a single one has no probability of its
+own. What is meant is always the probability per [solid
+angle](01-light-from-everywhere.md#the-details), its **density**, which the
+listings call `pdf`.
 
 ## The details
 
@@ -43,7 +57,8 @@ the proportion in which each is expected to send light to the viewer.
 
 - *Mirrored:* pick a microfacet and reflect off it. Not any facet, but one
   the viewer can see, each as likely as its visible area (Heitz, 2018). The
-  probability of the direction is then G₁ D / (4 n·v), with G₁ the share of
+  probability of the direction is then G₁ D / (4 n·v), with D from
+  [Physically based materials](../02-real-scenes/02-physically-based-materials.md#the-details) and G₁ the share of
   facets that v can see, and the weight of the
   path is simply how much of the reflected light gets out. Picking by D
   alone gives weights without limit at grazing angles.
@@ -78,12 +93,24 @@ importance sampling** (Veach, 1997) uses both and gives each find a weight,
 
 with p the probability of the way that found the direction and q that of the
 other way. The two weights add up to 1, so nothing is counted twice, and
-each way is trusted where it is good. The sample after the last bounce needs
-care: its partner is a ray too. One more ray is therefore sent beyond the
+each way is trusted where it is good:
+
+{{diagram: diagrams/two-ways.svg}}
+
+Two surfaces under the same sky, looked at from 45° on the left. The sky is evenly bright but for
+a small window at 10°, which is a hundred times as bright. Above is how likely each way finds
+a direction; from one line to the next it is ten times as much. On the matt wall the window is
+left to aiming, and most of the rest to bouncing. The metal
+mirrors to 45°. There bouncing counts for everything, and everywhere else, the window
+included, aiming does.
+
+The last surface needs care. The sky it
+aims at counts only with its weight, so the other way, bouncing into the sky,
+has to be tried there as well. One more ray is therefore sent beyond the
 last surface. Whatever it finds scatters no more light, but sends its own if
 it is the sky or something that glows.
 
-**Ending a path.** At most 16 surfaces. From the fourth on, **Russian
+**Ending a path.** At most 16 surfaces, and 8 unless `--set bounces=N` says otherwise. From the fourth on, **Russian
 roulette**: a path that still carries a share s of the light goes on with
 probability s and is multiplied by 1/s if it does. Weak paths mostly stop,
 and the mean does not change.
@@ -111,7 +138,8 @@ it darkens the picture and a reference must not lie.
 busy for about two seconds without a pause. One place in the code limits the work whatever the
 settings say: at most 1 million path segments per dispatch and 100 million
 rays per frame. At 1920 × 1080 with 8 bounces a frame takes one sample per
-pixel, at most 52 million rays in 20 bands. At 3840 × 2160 a sample is
+pixel, at most 52 million rays in 20 bands. (That is without lamps, which need
+rays of their own.) At 3840 × 2160 a sample is
 spread over more than two frames. (Where every frame has to be a picture of its own, as for [Ray
 Reconstruction](../05-real-time/05-ray-reconstruction.md), it cannot be spread, and the limit is 240 million.)
 
@@ -238,7 +266,8 @@ green on the white walls beside the coloured ones is light that has bounced:
 | RTX 2000 Ada | 2.6 ms | 24 ms |
 | Intel Arc Pro | 54 ms | not measured |
 
-A still of Sponza at 960 × 540 with 1024 samples takes 8 seconds.
+A still of Sponza at 960 × 540 with 1024 samples takes 8 seconds. This is where
+[Faster paths](../05-real-time/02-faster-paths.md) begins.
 
 ## What went wrong
 
@@ -281,10 +310,14 @@ said 0. Now it says 256, and the pixels are black.
 ## Further reading
 
 - Kajiya, "The Rendering Equation", 1986
-- Veach, "Robust Monte Carlo Methods for Light Transport Simulation", 1997
+- Veach, "Robust Monte Carlo Methods for Light Transport Simulation", 1997:
+  <https://graphics.stanford.edu/papers/veach_thesis/>
 - Pharr, Jakob and Humphreys, "Physically Based Rendering", 4th edition,
-  2023, free online
-- Heitz, "Sampling the GGX Distribution of Visible Normals", 2018
-- Dupuy and Benyoub, "Sampling Visible GGX Normals with Spherical Caps", 2023
+  2023, free at <https://pbr-book.org/4ed/contents>
+- Heitz, "Sampling the GGX Distribution of Visible Normals", 2018:
+  <https://jcgt.org/published/0007/04/01/>
+- Dupuy and Benyoub, "Sampling Visible GGX Normals with Spherical Caps", 2023:
+  <https://arxiv.org/abs/2306.05044>
 - Kulla and Conty, "Revisiting Physically Based Shading at Imageworks", 2017
-- Jarzynski and Olano, "Hash Functions for GPU Rendering", 2020
+- Jarzynski and Olano, "Hash Functions for GPU Rendering", 2020:
+  <https://jcgt.org/published/0009/03/02/>

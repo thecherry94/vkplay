@@ -2,7 +2,7 @@
 
 ## Why
 
-When somebody saw the dyer's court [swim](04-denoising.md#checking-it), the water was the first
+When somebody saw the dyer's court [swim](24-judging-moving-pictures.md#the-details), the water was the first
 place where we looked. The pool was full of orange specks that crawled about, and the
 neon sign in it dragged trails behind.
 
@@ -32,6 +32,10 @@ What the filter gets is then the light that falls on the *mirrored* wall, and
 that changes as slowly as on any wall. The method is known as *primary surface
 replacement*.
 
+All this is for our own filter. NVIDIA's [Ray Reconstruction](05-ray-reconstruction.md), with which the picture is made today, wants the noisy light of
+the water itself. It only has to be told *where the image stands* that is seen in it. That takes the same ray and the same geometry, and has a paragraph of its own
+in each of the sections below.
+
 ## The details
 
 **What is exact.** The colour, the glow and the sunlight of the mirrored
@@ -41,11 +45,11 @@ thing in the picture, has no noise any more.
 **Finding it again.** The image of the mirrored surface stands [behind the
 mirror](04-denoising.md#the-details), and is looked for there in the previous
 picture. Waves move that image about by some pixels. That does no harm: the
-previous pixel is asked where in the world the surface was that *it* saw, and
-if it was the same wall, its light fits, a hand's breadth further or not.
+previous pixel is asked where in the world the surface was that *it* saw. If
+it was the same wall, its light still fits, even from a hand's breadth further on.
 
 **When the thing moves.** In the [night lane](10-a-street-at-night.md) somebody [walks](../06-moving-worlds/04-somebody-walks.md)
-past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks, too: as far as the figure, and mirrored. If the
+past a puddle at 1 m/s, 17 mm per frame. The image in the puddle walks as far as the figure does, only mirrored. If the
 filter does not know that, it takes the past from a place 17 mm off. It even accepts it,
 since from the eye by way of the puddle to the figure it is 2.5 to 3 metres, and 1 % of that is forgiven. The light on the
 coat is smeared over the coat. But the ray that finds the figure also learns which triangle it has hit, and [how far
@@ -55,7 +59,7 @@ an image that exists only in scenes in which something can move.
 In a ball the thing is seen smaller, and its way is shorter by the same factor, 1/(1 + 2d/R) for a thing at the
 distance d in a ball of radius R. For a lamp two metres away in a ball of 10 cm that is a fortieth. How
 round a surface is the filter reads from the normals a few pixels to either side, and it has to look along the
-line on which the *image* moves.
+line on which the image moves.
 
 One place is left to the old way: the rim of the thing. Seen at a flat angle nearly everything shines, and
 what shines at the rim of a wet coat is the teal sign behind it. That light belongs to the rim and stays there,
@@ -77,11 +81,11 @@ each pixel looks aside in sixteen such directions: from the facet follows the
 direction, from the direction the place in the picture, and there the light is
 picked up. No ray is traced for it.
 
-**What a look stands for.** Sixteen looks for a glow that covers hundreds of pixels: a small lamp is met by one of
+**What a look stands for.** Sixteen looks are few for a glow that covers hundreds of pixels: a small lamp is met by one of
 them or by none, and that is decided anew in every frame. The picture is right on average, and it crawls. But
 a look need not be content with one pixel. It is one of sixteen that are as likely as each other, so it stands for a sixteenth of
 the mirrored light, and how large the area is from which that comes, the formula for the facets tells. Where they are likely
-the area is small, far out it is large. So the look takes the *mean* over that area (Colbert and Křivánek call this filtered
+the area is small, far out it is large. So the look takes the mean over that area (Colbert and Křivánek call this filtered
 importance sampling). Adding up all those pixels would be far too much work. Instead the mirror picture is made
 smaller five times, by half each time, and the look reads one pixel of the size that fits.
 
@@ -97,10 +101,10 @@ left, the next one looks to the right, and together they have seen everything.
 want our mirrors. But it asks for each pixel how deep it is and how it has moved, and for a puddle the honest answers are
 wrong. The water lies still, 0.6 metres away; the coat that is seen in it is three metres away and walks. Told of the water, the
 network finds the water again, sees that its light has changed, and takes that for noise of the old picture. So in a smooth mirror a pixel gets the depth and
-the motion of the *image*: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
+the motion of the image: as deep as the way from the eye by the mirror to the thing, moved as the thing has moved and
 mirrored, by the same formula as above. All other guides stay those of the water.
 
-There is a second input for motion vectors, for mirrored light alone (guide, 3.4.8). It takes the place of the distance, from which
+There is a second input for motion vectors, for mirrored light alone (NVIDIA's guide, section 3.4.8). It takes the place of the distance, from which
 the network can work out a movement only if nothing but the camera moves. At first every surface got such a vector, rough ones too, for one ray per
 pixel. In a rough surface there is nothing to be seen that could move, and so by now [only mirrors ask](19-the-rest-of-the-frame.md#the-details); of all other
 surfaces the mirrored light is said to move as they do. Both inputs are the same image then.
@@ -116,9 +120,15 @@ a facet returns is known exactly. Their mean is what the mirror returns.
 
 ## In our code
 
+One ray into the mirror, and the surface it finds:
+
 {{code: src/base/shaders/realtime_paths.slang#mirrors}}
 
+Finding the light of that surface again in the previous frame:
+
 {{code: src/base/shaders/denoise.slang#mirror-history}}
+
+The mirror picture made smaller five times, and the sixteen looks aside that read it:
 
 {{code: src/base/shaders/realtime_compose.slang#mirror-levels}}
 
@@ -139,6 +149,8 @@ What counts as a mirror:
 {{file: src/base/shaders/mirrors.slang}}
 
 ## Checking it
+
+### For our own filter
 
 A still picture says little about crawling specks. So `tools/films/films.py`
 films four short flights through the court, and compares each of five frames
@@ -167,9 +179,6 @@ sixteen looks scatter by up to 3 %, most where the water is rough.
 `realtime_cpu_pool` keeps it that way: error 11.5 in a view of the pool, which has [real water](20-water-one-looks-into.md) by now, and 21.1
 with `rt_mirrors=0`. `realtime_gpu_signals_mirror` checks that the GPU gets
 the same picture as the CPU.
-
-Ray Reconstruction does not get the light of these mirrors. It expects the noise that goes
-with the water. With less noise its picture became worse, 9.4 instead of 8.1 (without the averaging over 4x4).
 
 **Somebody in the puddle.** The last picture of a film at real speed is held against the same moment held still
 for as long, which has the best past there can be. The mean of four films with different noise shows what
@@ -206,6 +215,48 @@ What is always wrong fell from 1.8 to 1.3 steps with our upscaler, from 2.3 to 1
 1920x1080. One has to enlarge the puddle to see any of this. What
 remains are places that the figure has just uncovered: they have no past, whatever one knows about movement.
 
+**A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
+bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
+did not calm it for [another reason](../06-moving-worlds/02-the-past-of-moving-things.md#checking-it).) Walking past the puddle under the lamps it was half of all swim:
+
+| swim, camera walking | no upscaler | ours | DLSS |
+|---|---|---|---|
+| puddle, softened | 1.28 | 1.17 | 1.39 |
+| puddle, exact mirrors (`rt_mirror_blur=0`) | 0.78 | 0.70 | 0.71 |
+| the court's pool, softened | 0.85 | 0.57 | 0.77 |
+| the court's pool, exact mirrors | | 0.54 | 0.69 |
+
+What did not help: looks that fill the gaps of the frames before (0.84 instead of 0.85 behind our upscaler, at
+rest); one even pattern shared by eight frames, which was noisier and 2.5 % darker; every other look as if the water were rougher, with
+less weight; the same looks in every frame, whose grain then never goes away. What did, one after the other, on the CPU in the puddle under the lamps, without an
+upscaler. "Too soft" is how far the mean of many pictures is from that of 64 looks of the old kind, in blocks of 8 x 8 pixels:
+
+| 16 looks per pixel | swim | too soft, steps of 255 |
+|---|---|---|
+| one pixel each, by dice | 3.13 | 0.4 |
+| the same, neighbours turned evenly | 2.83 | 0.7 |
+| the mean over the area each stands for, by dice | 1.73 | 1.5 |
+| both | 1.25 | 1.5 |
+| both, areas no wider than 0.7 times their distance | 1.55 | 0.7 |
+| the same with smaller pictures instead of adding up: what we do | 1.50 | 0.8 |
+| the same with 32 looks | 1.04 | 0.6 |
+| no softening at all | 0.49 | |
+
+(A mean of so many pictures still has some noise of its own, so 0.4 to 0.7 is as good as nothing.)
+At the neon sign it is 3.49 before and 1.66 after. All in all the picture gets neither darker nor brighter, 0.25 % at most, nor do its
+brightest pixels. `realtime_cpu_glow_*` asks for both, calm *and* soft, because each is easily had at the cost of the other.
+Ray Reconstruction does not use this step.
+
+On the card, in the lane, without an upscaler, the error against the reference falls from 8.1 to 6.9 steps of 255 under the lamps and from
+8.9 to 7.8 at the neon sign; the mean light stays within 0.1 % of what it was. Putting the picture together takes 1.29 ms
+instead of 1.15 at 1920x1080 with a puddle filling the view, and 0.56 instead of 0.47 at two thirds of that size. With 32 looks the
+error would be 6.3 and 7.3, but the time 2.06 ms, so it stays at 16.
+
+### For Ray Reconstruction
+
+Ray Reconstruction does not get the light of these mirrors. It expects the noise that goes
+with the water. With less noise its picture became worse, 9.4 instead of 8.1 (without the averaging over 4x4).
+
 **The walker and Ray Reconstruction.** It used to smear the figure until umbrella and coat were hardly a shape:
 
 {{figure: figures/05-puddle-reconstruction.png}}
@@ -215,7 +266,7 @@ remains are places that the figure has just uncovered: they have no past, whatev
         --camera 0.05,0.34,3.35,9.7,-34 --size 1920x1080 --frames 46 --set time=4 --set time=-1@1
         --set renderer=2 --set upscaler=3 --set quality=1 --set reflections=1 (middle: 2) --screenshot puddle.png
 
-The same measure as above, on the RTX 3080, for everything we tried to tell it. "Error" is that against the reference
+How much of the old picture is left a quarter of a second later, as in the table for the walker above, now on the RTX 3080 and for everything we tried to tell the network. "Error" is that against the reference
 in the places in which the mirror shows something else than 15 frames ago, in steps of 255:
 
 | What it is told (640x360) | left of the old picture | error |
@@ -251,42 +302,7 @@ walks past the lamps, where one pair differs from the next by up to 5 %.
 
 It costs 0.01 to 0.02 ms per frame at 1920x1080. `trails_gpu_puddle_reconstruction` asks for less than 15 %.
 
-**A calm glow** (2026-12-23). Sixteen looks aside, new in every frame, used to read one pixel each, and met a small
-bright lamp or missed it. Behind an upscaler that was hardly seen as long as the camera rested: 0.14 steps with DLSS. (Ours
-did not calm it for [another reason](01-motion-and-history.md#checking-it).) Walking past the puddle under the lamps it was half of all swim:
-
-| swim, camera walking | no upscaler | ours | DLSS |
-|---|---|---|---|
-| puddle, softened | 1.28 | 1.17 | 1.39 |
-| puddle, exact mirrors (`rt_mirror_blur=0`) | 0.78 | 0.70 | 0.71 |
-| the court's pool, softened | 0.85 | 0.57 | 0.77 |
-| the court's pool, exact mirrors | | 0.54 | 0.69 |
-
-What did not help: looks that fill the gaps of the frames before (0.84 instead of 0.85 behind our upscaler, at
-rest); one even pattern shared by eight frames, which was noisier and 2.5 % darker; every other look as if the water were rougher, with
-less weight; the same looks in every frame, whose grain then never goes away. What did, one after the other, on the CPU in the puddle under the lamps, without an
-upscaler. "Too soft" is how far the mean of many pictures is from that of 64 looks of the old kind, in blocks of 8 x 8 pixels:
-
-| 16 looks per pixel | swim | too soft, steps of 255 |
-|---|---|---|
-| one pixel each, by dice | 3.13 | 0.4 |
-| the same, neighbours turned evenly | 2.83 | 0.7 |
-| the mean over the area each stands for, by dice | 1.73 | 1.5 |
-| both | 1.25 | 1.5 |
-| both, areas no wider than 0.7 times their distance | 1.55 | 0.7 |
-| the same with smaller pictures instead of adding up: what we do | 1.50 | 0.8 |
-| the same with 32 looks | 1.04 | 0.6 |
-| no softening at all | 0.49 | |
-
-(A mean of so many pictures still has some noise of its own, so 0.4 to 0.7 is as good as nothing.)
-At the neon sign it is 3.49 before and 1.66 after. All in all the picture gets neither darker nor brighter, 0.25 % at most, nor do its
-brightest pixels. `realtime_cpu_glow_*` asks for both, calm *and* soft, because each is easily had at the cost of the other.
-Ray Reconstruction does not use this step.
-
-On the card, in the lane, without an upscaler, the error against the reference falls from 8.1 to 6.9 steps of 255 under the lamps and from
-8.9 to 7.8 at the neon sign; the mean light stays within 0.1 % of what it was. Putting the picture together takes 1.29 ms
-instead of 1.15 at 1920x1080 with a puddle filling the view, and 0.56 instead of 0.47 at two thirds of that size. With 32 looks the
-error would be 6.3 and 7.3, but the time 2.06 ms, so it stays at 16.
+### Mistakes made on purpose
 
 | N | Mistake | Noticed by |
 |---|---|---|
@@ -374,8 +390,8 @@ would blur. The error in that place is no larger than before (11.5 against 11.6 
 
 **A yardstick of the wrong length.** Does the mask "nothing here has a past" make the network forget? With 10000 everywhere the picture did change. How much would it
 change if the past were gone? A run of a single frame was to tell. But a run with Ray Reconstruction never has
-fewer than 32 frames, one for each jitter, and whoever asks for one gets 32. The log said so in its second line. Somebody
-else noticed. So the comparison was worth nothing. Done properly, with the past really cut off one frame before the end and everything else the same, the picture is 8.1 steps away from the settled one, and 4.1 after
+fewer than 32 frames, one for each jitter, and whoever asks for one gets 32. The log said so in its second line, and we had not read it.
+So the comparison was worth nothing. Done properly, with the past really cut off one frame before the end and everything else the same, the picture is 8.1 steps away from the settled one, and 4.1 after
 four frames. The mask, set in the same frames, moves it by 0.5 and 1.1, whether it says 1 or 10^30. It is read, and it forgets nothing.
 
 **The hint that calms nothing.** "React faster", 1 everywhere, brought the error down in every view, by 7 % in a puddle held still and by 2 to 4 % while walking. That looked like a gift. It is what the words

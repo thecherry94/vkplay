@@ -35,7 +35,9 @@ the HDR image that was there before:
 | Motion since the last frame ([part 5](../05-real-time/01-motion-and-history.md)) | 2 × 16-bit float | 4 |
 
 In an sRGB format only the three colours are encoded; the fourth channel,
-here metalness, stays linear.
+here metalness, stays linear. (Scenes in which [something
+moves](../06-moving-worlds/02-the-past-of-moving-things.md) get one more image
+of 8 bytes, which says how far each point has come.)
 
 **Emission is not stored.** Light a surface emits itself is added to the
 picture in any case, so the rasterizer writes it straight into the HDR
@@ -94,8 +96,8 @@ even cleared; `load_surface` does not read them there. The lighting pass
 fills those pixels with sky.
 
 **Waiting.** The compute shader reads what the rasterizer has just
-written, so each image needs a barrier in between, and a change of
-layout. The HDR image goes through three: drawn into, read and written by
+written, so each image needs a [barrier](../00-foundation/06-synchronisation.md#the-details) in between. The HDR
+image goes through three layouts: drawn into, read and written by
 compute (`GENERAL`), read by the tone mapping.
 
 **Depth first.** Objects are drawn in the order of the file. A wall
@@ -108,6 +110,12 @@ than it saves: in Sponza at 1920 × 1080 the pass went from 0.94 to
 GPU. The picture is the same to the last bit, and a test holds it to
 that. Parts with holes are left out of the first round, because only
 their texture says where they are.
+
+**Another way to fill it.** Every triangle in view is still drawn, seen or not.
+In a town that becomes too much. There a ray per pixel looks for the visible
+surface and writes the same images, see [A town out of one
+street](../07-large-worlds/01-a-town-out-of-one-street.md). The passes behind
+them notice no difference.
 
 ## In our code
 
@@ -202,12 +210,15 @@ kept). The other three were barriers: one waiting for the wrong stage, one
 without the write it should make visible, one not waiting for the
 previous frame. The tests passed and synchronisation validation was
 silent. A silent validation layer is therefore no proof that the barriers
-around a compute pass are right.
+around a compute pass are right. Two days later we learned that it can be asked to
+look at shaders too, see [Validation as a
+test](../00-foundation/05-validation-as-a-test.md#the-details).
 
 ## Further reading
 
 - Cigolle et al., "A Survey of Efficient Representations for Independent
-  Unit Vectors", Journal of Computer Graphics Techniques, 2014
+  Unit Vectors", Journal of Computer Graphics Techniques, 2014:
+  <https://jcgt.org/published/0003/02/01/>
 - Saito and Takahashi, "Comprehensible Rendering of 3-D Shapes",
   SIGGRAPH 1990, where the name G-buffer comes from
 - Vulkan specification, "Synchronization and Cache Control"

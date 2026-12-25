@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 222">
+<text class="small strong middle" x="108" y="14">chosen evenly</text>
+<rect class="wash quiet" x="8" y="150" width="200" height="12"/>
+<path class="line" d="M8 150L208 150"/>
+<path class="solid light" d="M28 149.2L26.8 149.1L27.8 136.7L29.1 136.9Z"/>
+<path class="solid light" d="M29.4 135.3L28 135L31.3 123L32.5 123.4Z"/>
+<path class="solid light" d="M33.1 121.9L31.8 121.3L37 110L38.3 110.7Z"/>
+<path class="solid light" d="M39.1 109.3L37.8 108.5L45 98.2L46.2 99.2Z"/>
+<path class="solid light" d="M47.3 97.9L46 96.9L54.9 88L55.9 89.3Z"/>
+<path class="solid light" d="M57.2 88.2L56.1 86.9L66.4 79.7L67.3 81.1Z"/>
+<path class="solid light" d="M68.7 80.3L67.9 78.8L79.2 73.5L79.9 75.1Z"/>
+<path class="solid light" d="M81.4 74.5L80.8 72.9L93 69.6L93.3 71.4Z"/>
+<path class="solid light" d="M94.9 71.1L94.6 69.3L107.1 68.2L107.2 70Z"/>
+<path class="solid light" d="M108.8 70L108.9 68.2L121.4 69.3L121.1 71.1Z"/>
+<path class="solid light" d="M122.7 71.4L123 69.6L135.2 72.9L134.6 74.5Z"/>
+<path class="solid light" d="M136.1 75.1L136.8 73.5L148.1 78.8L147.3 80.3Z"/>
+<path class="solid light" d="M148.7 81.1L149.6 79.7L159.9 86.9L158.8 88.2Z"/>
+<path class="solid light" d="M160.1 89.3L191.3 52.8L205.2 66.7L168.7 97.9Z"/>
+<path class="solid light" d="M169.8 99.2L171 98.2L178.2 108.5L176.9 109.3Z"/>
+<path class="solid light" d="M177.7 110.7L179 110L184.2 121.3L182.9 121.9Z"/>
+<path class="solid light" d="M183.5 123.4L184.7 123L188 135L186.6 135.3Z"/>
+<path class="solid light" d="M186.9 136.9L188.2 136.7L189.2 149.1L188 149.2Z"/>
+<path class="line thin view" d="M108 150L110.9 83.1"/>
+<path class="solid view" d="M111.2 76.1L113.9 83.2L108 82.9Z"/>
+<path class="line thin view" d="M108 150L51 114.9"/>
+<path class="solid view" d="M45 111.2L52.5 112.4L49.4 117.4Z"/>
+<path class="line thin view" d="M108 150L70.1 94.7"/>
+<path class="solid view" d="M66.1 89L72.5 93.1L67.7 96.4Z"/>
+<path class="line thin view" d="M108 150L115.3 83.4"/>
+<path class="solid view" d="M116 76.4L118.2 83.7L112.3 83.1Z"/>
+<path class="line thin view" d="M108 150L174.1 139"/>
+<path class="solid view" d="M181 137.9L174.6 141.9L173.6 136.1Z"/>
+<path class="line thin view" d="M108 150L50.5 115.6"/>
+<path class="solid view" d="M44.5 112L52 113.1L49 118.1Z"/>
+<path class="line thin view" d="M108 150L147.8 96.1"/>
+<path class="solid view" d="M151.9 90.4L150.1 97.8L145.4 94.3Z"/>
+<path class="line thin view" d="M108 150L57.2 106.3"/>
+<path class="solid view" d="M51.9 101.7L59.2 104L55.3 108.5Z"/>
+<path class="line thin view" d="M108 150L106.9 83"/>
+<path class="solid view" d="M106.8 76L109.8 83L104 83.1Z"/>
+<path class="line thin view" d="M108 150L46.1 124.4"/>
+<path class="solid view" d="M39.6 121.7L47.2 121.7L45 127.1Z"/>
+<path class="line thin view" d="M108 150L43.3 132.5"/>
+<path class="solid view" d="M36.6 130.7L44.1 129.7L42.5 135.4Z"/>
+<path class="line thin view" d="M108 150L85.2 87"/>
+<path class="solid view" d="M82.9 80.4L88 86L82.5 88Z"/>
+<circle class="solid" cx="108" cy="150" r="3.5"/>
+<text class="small middle" x="108" y="184">these twelve say 39 %</text>
+<text class="small quiet middle" x="108" y="204">noise of a single one: 2.6</text>
+<text class="small strong middle" x="332" y="14">chosen by brightness</text>
+<rect class="wash quiet" x="232" y="150" width="200" height="12"/>
+<path class="line" d="M232 150L432 150"/>
+<path class="solid light" d="M252 149.2L250.8 149.1L251.8 136.7L253.1 136.9Z"/>
+<path class="solid light" d="M253.4 135.3L252 135L255.3 123L256.5 123.4Z"/>
+<path class="solid light" d="M257.1 121.9L255.8 121.3L261 110L262.3 110.7Z"/>
+<path class="solid light" d="M263.1 109.3L261.8 108.5L269 98.2L270.2 99.2Z"/>
+<path class="solid light" d="M271.3 97.9L270 96.9L278.9 88L279.9 89.3Z"/>
+<path class="solid light" d="M281.2 88.2L280.1 86.9L290.4 79.7L291.3 81.1Z"/>
+<path class="solid light" d="M292.7 80.3L291.9 78.8L303.2 73.5L303.9 75.1Z"/>
+<path class="solid light" d="M305.4 74.5L304.8 72.9L317 69.6L317.3 71.4Z"/>
+<path class="solid light" d="M318.9 71.1L318.6 69.3L331.1 68.2L331.2 70Z"/>
+<path class="solid light" d="M332.8 70L332.9 68.2L345.4 69.3L345.1 71.1Z"/>
+<path class="solid light" d="M346.7 71.4L347 69.6L359.2 72.9L358.6 74.5Z"/>
+<path class="solid light" d="M360.1 75.1L360.8 73.5L372.1 78.8L371.3 80.3Z"/>
+<path class="solid light" d="M372.7 81.1L373.6 79.7L383.9 86.9L382.8 88.2Z"/>
+<path class="solid light" d="M384.1 89.3L415.3 52.8L429.2 66.7L392.7 97.9Z"/>
+<path class="solid light" d="M393.8 99.2L395 98.2L402.2 108.5L400.9 109.3Z"/>
+<path class="solid light" d="M401.7 110.7L403 110L408.2 121.3L406.9 121.9Z"/>
+<path class="solid light" d="M407.5 123.4L408.7 123L412 135L410.6 135.3Z"/>
+<path class="solid light" d="M410.9 136.9L412.2 136.7L413.2 149.1L412 149.2Z"/>
+<path class="line thin view" d="M332 150L378.2 101.5"/>
+<path class="solid view" d="M383 96.4L380.3 103.5L376.1 99.4Z"/>
+<path class="line thin view" d="M332 150L324.9 83.4"/>
+<path class="solid view" d="M324.2 76.4L327.9 83.1L322 83.7Z"/>
+<path class="line thin view" d="M332 150L375.4 99"/>
+<path class="solid view" d="M379.9 93.6L377.7 100.9L373.2 97.1Z"/>
+<path class="line thin view" d="M332 150L378.5 101.7"/>
+<path class="solid view" d="M383.3 96.7L380.6 103.8L376.3 99.7Z"/>
+<path class="line thin view" d="M332 150L390.6 117.5"/>
+<path class="solid view" d="M396.7 114.1L392 120.1L389.2 114.9Z"/>
+<path class="line thin view" d="M332 150L323 83.6"/>
+<path class="solid view" d="M322.1 76.7L325.9 83.2L320.1 84Z"/>
+<path class="line thin view" d="M332 150L380.6 103.9"/>
+<path class="solid view" d="M385.7 99.1L382.6 106L378.6 101.8Z"/>
+<path class="line thin view" d="M332 150L349.5 85.3"/>
+<path class="solid view" d="M351.3 78.6L352.3 86.1L346.6 84.6Z"/>
+<path class="line thin view" d="M332 150L377.9 101.2"/>
+<path class="solid view" d="M382.7 96.1L380.1 103.2L375.8 99.2Z"/>
+<path class="line thin view" d="M332 150L300.9 90.6"/>
+<path class="solid view" d="M297.7 84.4L303.5 89.3L298.3 92Z"/>
+<path class="line thin view" d="M332 150L283.9 103.3"/>
+<path class="solid view" d="M278.9 98.4L286 101.2L281.9 105.4Z"/>
+<path class="line thin view" d="M332 150L376.5 99.9"/>
+<path class="solid view" d="M381.2 94.7L378.7 101.9L374.3 98Z"/>
+<circle class="solid" cx="332" cy="150" r="3.5"/>
+<text class="small middle" x="332" y="184">these twelve say 113 %</text>
+<text class="small quiet middle" x="332" y="204">noise of a single one: 0.3</text>
+</svg>

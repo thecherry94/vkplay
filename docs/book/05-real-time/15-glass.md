@@ -29,7 +29,7 @@ not into the next but one.
 
 ## The details
 
-**Two halves of the light.** Light swings, and F differs for light that swings along the glass and for the rest.
+**Two halves of the light.** Light is a wave that swings across its direction, and which way it swings is called its **polarisation**. F differs for light that swings along the glass and for the rest.
 The sum above holds for each half by itself. To put the mean of both into it is common, and makes a pane
 mirror up to 8.4 % too much. Doing it rightly costs one division more. Schlick's fit, which the other
 materials use, is up to 23.2 % too low for one face, just at the angles at which one sees the windows along a street.
@@ -41,7 +41,7 @@ that is no bounce: the ray is still the one that left the last wall. This matter
 [lamps are weighed](06-choosing-lamps.md) against chance, because their weight depends on the distance from
 where the ray began.
 
-**Shadow rays go on.** A ray towards a lamp loses at each pane what that mirrors, and the tint. After eight panes the next
+**Shadow rays go on.** A ray towards a lamp loses at each pane what the pane mirrors, and what its tint swallows. After eight panes the next
 one counts as a wall, so that no mistake can keep the GPU busy.
 
 **Rays that need not know.** Objects in the [acceleration structure](../03-first-rays/01-acceleration-structures.md)
@@ -57,7 +57,7 @@ the end the glass is laid over: what passes times what is behind it, plus what i
 
 **What Ray Reconstruction is told.** It gets one picture and one set of [guides](05-ray-reconstruction.md) for it: depth, movement, normal, colours. Two pictures in one
 pixel cannot both be described. Ours describe the surface behind the pane, as NVIDIA's guide asks, which wants
-all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. *Alan Wake 2* does it
+all of them to agree. Only the two colours are blended: less light comes from behind, and what the pane mirrors counts as mirrored light. Alan Wake 2 does it
 the other way round and gives the depth and the movement of the pane. That is better where a window mirrors more than it shows. Ours are lit rooms at night, seen from
 the front, and there nine tenths of the light come from behind. We looked at our way beside the reference: standing and walking, with somebody
 behind the pane, with somebody mirrored in it, and at a pane with nothing but the night sky behind it. We saw neither trails nor smears, and left it at that. Whoever walks by is hardly to be seen in the pane at all, as in any lit shop window at night.
@@ -239,14 +239,9 @@ The rays had never been the problem. The *code* for them was. We compiled the sh
 
 In the first and in the fourth row, nearly the same rays are sent. What differs is what the shader *might* do.
 
-A GPU has no stack to speak of. Each thread gets a fixed number of registers when the shader starts, and keeps it to the end. The compiler
-counts for this the worst place in the whole program, whether anybody ever gets there or not. A path has a lot to remember while a ray is on its way: where it
-is, how much light it carries, its random numbers, the lamp it has chosen. A second search in the middle of that needs a ray query of its own, three corners of
-a triangle, a material. All of it must fit beside what the path remembers. What does not fit is written to memory before
-the search and read back after it.
-
-The driver can be asked about that (`VK_KHR_pipeline_executable_properties`). On the RTX 3080 each of our path shaders gets 128 registers, the most there
-are, so anything more goes to memory:
+Room for what a shader remembers is [handed out for the worst place in the program](23-how-a-gpu-runs-a-shader.md#the-details), whether anybody ever gets there or not. A second search in the middle of a path needs a ray query of its own, three corners of
+a triangle, a material, beside everything the path remembers. On the RTX 3080 each of our path shaders got 128 registers, and this is what
+went to main memory:
 
 | `cs_paths` in the lane | put aside there by each thread | size of the program |
 |---|---|---|
@@ -255,7 +250,7 @@ are, so anything more goes to memory:
 | sheets instead | 16 bytes | 172 kB |
 
 (Besides, each thread put 196 bytes aside in the memory that its group shares, in all three. We overlooked that here. It is
-[gone now](02-faster-paths.md#the-details).)
+[gone now](07-one-ray-for-all-lights.md#the-details).)
 
 So the cure is not to ask less often but to ask with less. The arithmetic for a sheet needs a handful of numbers, all of them only for a moment.
 
@@ -263,12 +258,12 @@ So the cure is not to ask less often but to ask with less. The arithmetic for a 
 plane, then the rest. It was good for the still lane and too slow with somebody walking through it, 0.37 ms for the paths. Two things were wrong with it.
 
 A plane is not a pane. The front of the vending machine is less than a metre wide, but its plane cuts the whole lane in two, and four rays in ten
-cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. And a GPU works in groups of 32 threads that take each branch together.
-If one of them has to go on, all wait. With 45 % there is always one. So now there is no branch: all sheets are worked out to the end, and what a pane does to the
+cross it. Of all rays 45 % crossed the plane of some pane, and 2 % went through one. With 45 % there is [always one among 32](23-how-a-gpu-runs-a-shader.md#the-details) that has to go on, and all others wait.
+So now there is no branch: all sheets are worked out to the end, and what a pane does to the
 light is looked up afterwards.
 
-And the list stood in the frame's data behind an address, as nearly everything here does. Reading it took longer than calculating with it.
-As a uniform buffer the same list lies in a small memory of its own, close to the arithmetic, made for data that all threads share:
+And the list stood in the frame's data behind an address, as nearly everything here did. Reading it took longer than calculating with it.
+Now it comes from a [uniform buffer](23-how-a-gpu-runs-a-shader.md#the-details):
 
 | paths in the lane with somebody walking, Ray Reconstruction, RTX 3080 | more than without glass |
 |---|---|

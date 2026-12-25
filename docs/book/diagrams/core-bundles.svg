@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 238">
+<text class="strong" x="0" y="14">before</text>
+<text class="small quiet" x="0" y="33">groups of 64, 196 bytes aside</text>
+<rect class="solid view" x="0" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="22.6" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="51.2" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="73.8" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="102.4" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="125" y="46" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="153.6" y="46" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="176.2" y="46" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="0" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="22.6" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="51.2" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="73.8" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="102.4" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="125" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="153.6" y="76" width="22" height="24" rx="3"/>
+<rect class="line thin quiet" x="176.2" y="76" width="22" height="24" rx="3"/>
+<text class="view" x="0" y="124">6 bundles of 32 threads</text>
+<text class="small" x="0" y="150">registers: 96 of 256 KB</text>
+<rect class="solid view" x="0" y="156" width="76.5" height="14"/>
+<rect class="line thin quiet" x="0" y="156" width="204" height="14"/>
+<text class="small" x="0" y="196">shared memory: 36.8 of 48 KB</text>
+<rect class="solid light" x="0" y="202" width="50.6" height="14"/>
+<rect class="solid light" x="52.1" y="202" width="50.6" height="14"/>
+<rect class="solid light" x="104.1" y="202" width="50.6" height="14"/>
+<rect class="line thin quiet" x="0" y="202" width="204" height="14"/>
+<rect class="line thin dash light" x="156.2" y="202" width="52.1" height="14"/>
+<text class="small light end" x="204" y="233">a fourth group</text>
+<text class="strong" x="236" y="14">after</text>
+<text class="small quiet" x="236" y="33">groups of 32, no bytes aside</text>
+<rect class="solid view" x="236" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="261.6" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="287.2" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="312.8" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="338.4" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="364" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="389.6" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="415.2" y="46" width="22" height="24" rx="3"/>
+<rect class="solid view" x="236" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="261.6" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="287.2" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="312.8" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="338.4" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="364" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="389.6" y="76" width="22" height="24" rx="3"/>
+<rect class="solid view" x="415.2" y="76" width="22" height="24" rx="3"/>
+<text class="view" x="236" y="124">16 bundles of 32 threads</text>
+<text class="small" x="236" y="150">registers: 256 of 256 KB</text>
+<rect class="solid view" x="236" y="156" width="204" height="14"/>
+<rect class="line thin quiet" x="236" y="156" width="204" height="14"/>
+<text class="small" x="236" y="196">shared memory: 0 of 48 KB</text>
+<rect class="line thin quiet" x="236" y="202" width="204" height="14"/>
+</svg>
