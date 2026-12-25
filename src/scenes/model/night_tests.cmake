@@ -75,6 +75,25 @@ foreach(renderer 0 1)
     set_tests_properties(night_gpu_falls_unseen_${renderer}_content PROPERTIES WILL_FAIL ON)
 endforeach()
 
+# The exact mean of real-time paths (rt_sum) begins again as well: when night falls, and when any setting changes. Of 64 frames the first 8 were
+# lit otherwise. Were they still in it, the picture would be far too bright.
+set(night_mean ${night_model} --camera ${night_pose} --validate --size 320x180 --set renderer=2 --set rt_sum=1 --set samples=64)
+set(night_mean_steady --set night=1)
+set(night_mean_falls --set night=1@8)
+set(night_mean_no_sun --set sun_strength=0)
+set(night_mean_sun_goes --set sun_strength=0@8)
+foreach(way steady falls no_sun sun_goes)
+    vkplay_run_test(night_gpu_mean_${way} CODE 0 ARGS ${night_mean} ${night_mean_${way}} --screenshot ${TEST_OUT}/night_gpu_mean_${way}.pfm)
+    set_tests_properties(night_gpu_mean_${way} PROPERTIES FIXTURES_SETUP night_gpu_mean)
+endforeach()
+foreach(pair falls:steady sun_goes:no_sun)
+    string(REPLACE ":" ";" pair ${pair})
+    list(GET pair 0 way)
+    list(GET pair 1 right)
+    add_test(NAME night_gpu_mean_${way}_content COMMAND compare_light ${TEST_OUT}/night_gpu_mean_${way}.pfm ${TEST_OUT}/night_gpu_mean_${right}.pfm --at-most 3 --mean-within 0.02)
+    set_tests_properties(night_gpu_mean_${way}_content PROPERTIES FIXTURES_REQUIRED night_gpu_mean)
+endforeach()
+
 # A photograph is the surroundings, by night too.
 vkplay_run_test(night_gpu_photograph CODE 0 REGEX "night=1 is ignored" ARGS ${night_model} --camera ${night_pose} --validate --size 320x180
     --environment ${REFERENCE_MODELS}/white.hdr --set night=1 --set renderer=1 --set samples=1 --screenshot ${TEST_OUT}/night_gpu_photograph.png)

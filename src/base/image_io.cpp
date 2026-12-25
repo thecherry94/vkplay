@@ -2,6 +2,7 @@
 
 #include "base/log.h"
 #include "base/platform.h"
+#include "base/texture_image.h"   // kMaxTextureSize
 
 #include <algorithm>
 #include <climits>
@@ -34,7 +35,12 @@ bool read_image_memory(const uint8_t* data, size_t size, const char* name, uint3
         log_error("cannot read image '{}': an HDR image, not PNG or JPEG", name);
         return false;
     }
+    // The size first: a file of some KB can hold a picture of some GB, and textures are unpacked by many threads at once.
     int w = 0, h = 0, channels = 0;
+    if (size <= INT_MAX && stbi_info_from_memory(data, static_cast<int>(size), &w, &h, &channels) && static_cast<uint32_t>(std::max(w, h)) > kMaxTextureSize) {
+        log_error("cannot read image '{}': {} x {} pixels, at most {} are supported", name, w, h, kMaxTextureSize);
+        return false;
+    }
     stbi_uc* pixels = size <= INT_MAX ? stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &channels, 4) : nullptr;
     if (!pixels) {
         log_error("cannot read image '{}': {}", name, size <= INT_MAX ? stbi_failure_reason() : "too large");

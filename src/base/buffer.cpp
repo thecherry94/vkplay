@@ -1,5 +1,6 @@
 #include "base/buffer.h"
 
+#include "base/compute_images.h"   // memory_barrier
 #include "base/log.h"
 
 bool buffer_create(Gpu& gpu, VkDeviceSize size, VkBufferUsageFlags usage, bool host_visible, GpuBuffer& out)
@@ -91,6 +92,8 @@ bool buffer_read(Gpu& gpu, const GpuBuffer& buffer, void* out, VkDeviceSize size
     const bool ok = gpu_run_commands(gpu, [&](VkCommandBuffer cmd) {
         const VkBufferCopy region = {.size = size};
         vkCmdCopyBuffer(cmd, buffer.buffer, staging.buffer, 1, &region);
+        // Waiting for the fence tells that the copy is done, not that the processor sees it.
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
     }) && vmaCopyAllocationToMemory(gpu.allocator, staging.allocation, 0, out, size) == VK_SUCCESS;
     buffer_destroy(gpu, staging);
     if (!ok) log_error("cannot read a buffer back");

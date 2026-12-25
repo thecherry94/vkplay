@@ -19,6 +19,8 @@ constexpr float kOnGround = 0.15f;             // in lengths of a foot: higher t
 constexpr float kFits = 0.04f;                 // metres that a joint may jump from one movement to the next
 constexpr size_t kMostPeople = 256, kMostWords = 256, kMostStretches = 20'000;
 constexpr float kFarthest = 1e4f;
+// More than any recording of a person has. Every movement is looked at 30 times a second, and a way every few centimetres.
+constexpr float kLongestMovement = 600, kFarthestJoint = 1000, kLongestWay = 1e4f, kFastest = 100;
 
 float smooth(float x) { x = std::clamp(x, 0.0f, 1.0f); return x * x * (3 - 2 * x); }
 // Between -half a turn and half a turn.
@@ -318,6 +320,13 @@ std::string skeletons_find(People& people)
     for (uint32_t c = 0; c < a.clips.size(); ++c) {
         const AnimationClip& clip = a.clips[c];
         if (clip.channels.empty() || !(clip.length > kLook)) continue;
+        if (!(clip.length <= kLongestMovement)) return std::format("the movement '{}' takes {:.0f} s, and more than {:.0f} are not possible", clip.name, clip.length, kLongestMovement);
+        for (const AnimationChannel& ch : clip.channels) {
+            if (ch.target != KeyTarget::Translation) continue;
+            for (uint32_t v = 0; v < (ch.step == KeyStep::Cubic ? 3 : 1) * ch.key_count; ++v) {
+                if (!(glm::length(vec3(a.values[ch.first_value + v])) <= kFarthestJoint)) return std::format("the movement '{}' leads more than {:.0f} m away", clip.name, kFarthestJoint);
+            }
+        }
         const uint32_t node = node_of[clip.channels[0].pose];
         for (Skeleton& s : people.skeletons) {
             const auto ours = [&](const AnimationChannel& ch) { return node_of[ch.pose] >= s.first && node_of[ch.pose] < s.first + s.count; };
@@ -377,7 +386,7 @@ Way way_through(std::vector<vec3> points, bool closed, float round_by)
         const vec3 p = glm::mix(points[i], points[i + 1], share);
         line.push_back({p.x, share < 0.5f ? points[i].y : points[i + 1].y, p.z, 0});
     }
-    const int reach = static_cast<int>(round_by / step), last = count;
+    const int reach = static_cast<int>(std::min(static_cast<float>(count), round_by / step)), last = count;      // points may lie as close together as they like
     for (int round = 0; round < 2; ++round) {
         std::vector<vec4> calm = line;
         for (int k = 0; k <= last; ++k) {
@@ -548,6 +557,11 @@ struct Planner {
     {
         // Whoever is faster takes a wider bend.
         const float metres_a_second = glm::length(stride->end.at - stride->begin.at) * out.tall * line.speed / stride->length;
+        float metres_long = closed ? glm::distance(points.back(), points[0]) : 0.0f;
+        for (size_t i = 1; i < points.size(); ++i) metres_long += glm::distance(points[i - 1], points[i]);
+        if (!(metres_a_second <= kFastest)) problem = std::format("'{}' runs {:.0f} m a second", line.gait, metres_a_second);
+        else if (!(metres_long <= kLongestWay)) problem = std::format("a way of {:.0f} m is too long", metres_long);
+        if (!problem.empty()) return;
         out.ways.push_back(way_through(points, closed, 0.5f + 0.35f * metres_a_second));
         const Way& way = out.ways.back();
         // How far the hips get, in a street that is straight.

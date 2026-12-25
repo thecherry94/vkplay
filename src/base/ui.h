@@ -9,6 +9,8 @@
 #include "base/gpu.h"
 #include "base/gpu_timers.h"
 
+#include <glm/glm.hpp>
+
 #include <span>
 #include <string>
 
@@ -40,6 +42,13 @@ struct UiStats {
 // VK_FORMAT_R8G8B8A8_UNORM view of the target (DisplayImage::view_ui).
 bool ui_create(Gpu& gpu, GLFWwindow* window, bool with_input, Ui& out);
 void ui_destroy(Gpu& gpu, Ui& ui);
+
+// In what the panel is laid out: `size` units, each so many pixels of the image wide and high. The mouse comes in the units of the window,
+// so they must be the same. They are pixels but on a scaled screen under Wayland. density: pixels per unit as the window says.
+struct UiLayout {
+    glm::vec2 size = {}, density = {1, 1};
+};
+UiLayout ui_layout(VkExtent2D image, glm::vec2 density);
 
 // One frame, if ui.visible:
 //   ui_begin_frame -> ui_begin_panel -> (scene widgets) -> ui_end_panel -> ui_render

@@ -276,10 +276,10 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
         vkCmdPipelineBarrier2(cmd, &info);
     };
     // Tables and vertices exist once. Whoever read them in the frame before must be done, and what it has written is where things were.
-    constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kVertex = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
+    constexpr VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, kDrawn = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                     kBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, kCopy = VK_PIPELINE_STAGE_2_COPY_BIT;
     constexpr VkAccessFlags2 kRead = VK_ACCESS_2_SHADER_STORAGE_READ_BIT, kWrite = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-    barrier(kCompute | kVertex | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
+    barrier(kCompute | kDrawn | kBuild | kCopy, kWrite | VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, kRead | kWrite);
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, sway.lean);
     const LeanPush lean = {.places = buffer_address(gpu, sway.places), .instances = to.instances, .movement = to.movement, .list = to.list, .wind = wind, .clock = now, .clock_before = before,
                            .count = sway.count, .first_moving = to.first_moving, .mistake = mistake};
@@ -294,6 +294,6 @@ void sway_record(Gpu& gpu, Sway& sway, const SwayTables& tables, VkCommandBuffer
         vkCmdPushConstants(cmd, sway.bend_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(bend), &bend);
         vkCmdDispatch(cmd, (job.count + kSwayGroup - 1) / kSwayGroup, 1, 1);
     }
-    barrier(kCompute, kWrite, kCompute | kVertex | kBuild | kCopy, kRead | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    barrier(kCompute, kWrite, kCompute | kDrawn | kBuild | kCopy, kRead | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
 }
 // book-end: sway-record

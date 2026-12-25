@@ -38,6 +38,13 @@ wind_same(wind_gpu_was wind_gpu_calm OFF)
 wind_run(wind_gpu_blows --frames 12 --set time=11.3)
 wind_same(wind_gpu_blows wind_gpu_calm ON)
 # Two frames under way at once share nothing by mistake.
+# The exact mean of real-time paths knows one moment only, so while the wind blows it begins again in every frame. A setting that is set to what it
+# is makes it begin again as well: in the last frame that must change nothing.
+set(wind_mean --frames 12 --set renderer=2 --set rt_sum=1 --set samples=12)
+wind_run(wind_gpu_mean ${wind_mean})
+wind_run(wind_gpu_mean_anew ${wind_mean} --set rt_clamp=0@11)
+wind_same(wind_gpu_mean_anew wind_gpu_mean OFF)
+
 wind_run(wind_gpu_early --frames 6)
 wind_run(wind_gpu_late --frames 6 --late)
 wind_same(wind_gpu_late wind_gpu_early OFF)

@@ -149,6 +149,7 @@ static void inject_error_is_parsed()
     CHECK(parse({"--inject-error", "sync"}).error.empty());
     CHECK(parse({"--inject-error", "many"}).error.empty());
     CHECK(parse({"--inject-error", "memory"}).error.empty());
+    CHECK(parse({"--inject-error", "resize"}).error.empty());
     CHECK(!parse({"--inject-error", "bogus"}).error.empty());
     CHECK(!parse({"--inject-error"}).error.empty());
 }

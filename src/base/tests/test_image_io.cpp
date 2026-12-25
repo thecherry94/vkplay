@@ -1,6 +1,7 @@
 // Pictures without compression, for films.
 #include "base/image_io.h"
 #include "base/platform.h"
+#include "base/texture_image.h"   // kMaxTextureSize
 
 #include <cstdio>
 #include <string>
@@ -32,6 +33,16 @@ int main()
     CHECK((std::string(bytes.begin(), bytes.end()) == expected));
 
     CHECK(!write_ppm("no such folder/x.ppm", 3, 2, rgba));
+    // Small files can hold huge pictures, so the size is asked for before anything is unpacked.
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> pixels(size_t{kMaxTextureSize + 1} * 4, 255);
+    for (const uint32_t wide : {kMaxTextureSize, kMaxTextureSize + 1}) {
+        std::vector<uint8_t> read;
+        CHECK(write_png("wide.png", wide, 1, pixels.data()));
+        CHECK(read_image("wide.png", width, height, read) == (wide == kMaxTextureSize));
+        CHECK(read.size() == (wide == kMaxTextureSize ? size_t{wide} * 4 : 0));
+    }
+
     if (g_failures == 0) std::printf("all picture tests passed\n");
     return g_failures;
 }

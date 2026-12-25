@@ -333,7 +333,11 @@ bool day_sky_clouds(Gpu& gpu, DaySky& sky, uint32_t slot, const DaySettings& set
         sky.seen = {};
         return false;
     }
-    if ((!sky.clouds.layout && !clouds_create(gpu, sky.clouds)) || !clouds_noise(gpu, sky.clouds)) return false;
+    if (!sky.clouds.layout && !clouds_create(gpu, sky.clouds)) {
+        clouds_destroy(gpu, sky.clouds);    // all of it anew in the next frame
+        return false;
+    }
+    if (!clouds_noise(gpu, sky.clouds)) return false;
     if (sky.clouds.work.count > 0) log_error("the clouds' tiles of the last frame were never recorded: clouds_draw is missing");
     const float moved = glm::length(to_light - sky.lit_from);
     sky.lit_from = to_light;

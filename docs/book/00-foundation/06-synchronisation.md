@@ -182,7 +182,9 @@ with the paragraph about the CPU above. The paths' counters had their
 barrier to `HOST`. The two functions that bring pictures and buffers back,
 `display_image_read_pixels` and `buffer_read`, wait for the fence and then
 simply read. Every screenshot of every test has gone through them, none was
-ever wrong, and validation has never said a word. This is still open.
+ever wrong, and validation has never said a word. Now both have their barrier.
+No test of ours can tell the difference, and none ever could: here only
+reading helps.
 
 ## Further reading
 

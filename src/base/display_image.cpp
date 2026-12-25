@@ -1,5 +1,6 @@
 #include "base/display_image.h"
 
+#include "base/compute_images.h"   // memory_barrier
 #include "base/log.h"
 #include "base/vk_util.h"
 
@@ -143,6 +144,8 @@ bool display_image_read_pixels(Gpu& gpu, DisplayImage& display, std::vector<uint
             .imageExtent = {display.extent.width, display.extent.height, 1},
         };
         vkCmdCopyImageToBuffer(cmd, display.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
+        // Waiting for the fence tells that the copy is done, not that the processor sees it.
+        memory_barrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
     });
     if (ok) {
         vmaInvalidateAllocation(gpu.allocator, allocation, 0, VK_WHOLE_SIZE);

@@ -18,3 +18,7 @@ set_tests_properties(opening_guess_break_442 PROPERTIES TIMEOUT 180)
 # Whoever waits before a window reads what for.
 vkplay_run_test(opening_page_selftest CODE 0 REGEX "says what it is waiting for.*first picture came" ARGS --scene model --validate --pace 10 --size 640x360)
 set_tests_properties(opening_page_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 120)
+# Somebody resizes the window meanwhile, also while the scene makes its images for the size it had before.
+vkplay_run_test(opening_resize_selftest CODE 0 REGEX "says what it is waiting for.*first picture came" WITHOUT "but the scene was told" ARGS --scene model --validate --pace 10
+    --size 640x360 --inject-error resize)
+set_tests_properties(opening_resize_selftest PROPERTIES RUN_SERIAL ON TIMEOUT 120)

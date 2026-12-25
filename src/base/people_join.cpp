@@ -121,10 +121,12 @@ bool people_join(ModelData& data, const PeopleRead& read, bool rains, uint32_t m
         const PersonLine& line = read.lines.people[n];
         for (size_t i = 0; i < casts.size() && !c.body; ++i) if ((c.body = find(casts[i], line.body)) != nullptr) c.cast = i;
         if (!c.body || c.body->skin == kNoSkin) return;
-        const uint32_t some_joint = first_node[c.cast] + casts[c.cast].skins[c.body->skin].joints[0];
+        const std::vector<uint32_t>& joints = casts[c.cast].skins[c.body->skin].joints;
         const std::vector<Skeleton>& s = people->skeletons;
-        while (c.skeleton < s.size() && (some_joint < s[c.skeleton].first || some_joint >= s[c.skeleton].first + s[c.skeleton].count)) ++c.skeleton;
-        c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
+        const auto ours = [&](uint32_t joint) { return first_node[c.cast] + joint - s[c.skeleton].first < s[c.skeleton].count; };     // below the first: a very large number
+        while (c.skeleton < s.size() && !ours(joints[0])) ++c.skeleton;
+        if (c.skeleton < s.size() && !std::ranges::all_of(joints, ours)) c.problem = "its body hangs on joints that are not its own";
+        else c.problem = person_plan(*people, line, c.skeleton, c.person, mistake);
     });
 
     uint32_t left_out = 0;
