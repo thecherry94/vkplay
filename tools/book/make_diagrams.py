@@ -125,6 +125,43 @@ def brdf_in_plane(light, view, roughness, base):
     return diffuse, specular
 
 
+def program_map():
+    """Which file calls which, from the command line to the picture (main.cpp, app.cpp). Files of the
+    foundation are blue, those of a scene orange."""
+    d = Drawing(540)
+    high, gap = 44, 22
+
+    def file(x, y, w, name, what, color="view"):
+        d.box(x, y, w, high, "solid paper", 4), d.box(x, y, w, high, f"wash {color}", 4), d.box(x, y, w, high, f"line {color}", 4)
+        d.text(x + w / 2, y + 18, name, "strong middle"), d.text(x + w / 2, y + 36, what, "small middle")
+
+    y = lambda row: 2 + row * (high + gap)
+    file(60, y(0), 320, "main.cpp", "reads the options, finds the scene", "quiet")
+    d.arrow(220, y(0) + high, 220, y(1) - 2)
+    file(60, y(1), 320, "app.cpp", "opens GPU and window, lets the scene load")
+    top = y(2) - 4
+    d.box(1, top, WIDTH - 2, y(8) + 8 - top, "line thin dash quiet", 6)
+    d.text(220, top + 17, "in every frame", "small quiet middle")
+    shift = 22                                      # below the frame's title
+    row = lambda n: y(n) + shift
+    d.arrow(150, y(1) + high, 116, row(2) - 2), d.arrow(290, y(1) + high, 324, row(2) - 2)
+    file(12, row(2), 204, "presenter.cpp", "a window")
+    file(224, row(2), 204, "headless.cpp", "no window")
+    d.arrow(116, row(2) + high, 150, row(3) - 2), d.arrow(324, row(2) + high, 290, row(3) - 2)
+    file(60, row(3), 320, "app.cpp, record_frame", "camera, image, panel; asks the scene to draw")
+    d.arrow(220, row(3) + high, 220, row(4) - 2)
+    file(12, row(4), 416, "triangle, shapes or model: _scene.cpp", "records what is to be drawn", "light")
+    d.arrow(116, row(4) + high, 116, row(5) - 2, "quiet"), d.arrow(324, row(4) + high, 324, row(5) - 2, "quiet")
+    file(12, row(5), 204, "src/base/*.cpp", "one module for each task")
+    file(224, row(5), 204, "*.slang", "what the GPU calculates", "light")
+    d.arrow(116, row(5) + high, 150, row(6) - 2), d.arrow(324, row(5) + high, 290, row(6) - 2)
+    file(60, row(6), 320, "display_image.cpp", "the finished picture")
+    d.arrow(150, row(6) + high, 116, row(7) - 2), d.arrow(290, row(6) + high, 324, row(7) - 2)
+    file(12, row(7), 204, "presenter.cpp", "to the window")
+    file(224, row(7), 204, "image_io.cpp", "into a file, after the last")
+    return d
+
+
 # ---- Part 0 ----------------------------------------------------------------------
 
 def draw_call():
@@ -2376,7 +2413,7 @@ def cloud_maps():
 
 DIAGRAMS = {
     "opening-order": opening_order,
-    "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
+    "program-map": program_map, "draw-call": draw_call, "frame-timeline": frame_timeline, "barrier": barrier, "coordinate-spaces": coordinate_spaces, "pinhole": pinhole,
     "mipmaps": mipmaps, "microfacets": microfacets, "ggx": ggx, "hidden-facets": hidden_facets, "fresnel": fresnel,
     "brdf-lobes": brdf_lobes, "tangent-space": tangent_space, "frame-pairs": frame_pairs, "vertex-words": vertex_words,
     "bounding-boxes": bounding_boxes, "frame-passes": frame_passes, "ray-offset": ray_offset,

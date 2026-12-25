@@ -4,6 +4,7 @@
 
 1. [Foreword](00-front/01-foreword.md)
 2. [How to read this book](00-front/02-how-to-read.md)
+3. [A map of the program](00-front/03-a-map-of-the-program.md)
 
 ## Part 0 — Foundation
 

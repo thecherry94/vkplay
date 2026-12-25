@@ -49,6 +49,7 @@ what every picture needs: the window, the GPU, files, tests, later the
 light. A *scene* (`src/scenes`) is what is drawn with it. There are three.
 `triangle` belongs to part 0 and `shapes` to part 1. `model` shows any 3D
 model from a file and is the one that everything from part 2 on is about.
+Which file does what is on [A map of the program](03-a-map-of-the-program.md).
 
 ## How a chapter is built
 
