@@ -325,7 +325,7 @@ void remember(Walker& w, const Answers& a, const std::array<Column, kWalkerDirec
     const auto away = [&](const Walker::Wall& wall) { return glm::distance(wall.centre, flat(w.feet)); };
     // Forgotten is what is far away, what is above or below him by now, and a step that he has found a way onto.
     const auto over = [&](const Walker::Wall& wall) {
-        if (away(wall) > 0.8f || wall.height < w.feet.y + 0.30f || wall.height > w.feet.y + w.tall) return true;
+        if (away(wall) > 0.6f || wall.height < w.feet.y + 0.30f || wall.height > w.feet.y + w.tall) return true;
         const vec2 off = wall.centre - a.then;
         const auto k = static_cast<uint32_t>(std::lround(std::atan2(off.y, off.x) / 6.2831853f * static_cast<float>(kWalkerDirections)) + kWalkerDirections) % kWalkerDirections;
         const auto ring = static_cast<size_t>(std::lower_bound(kWalkerRings.begin(), kWalkerRings.end(), glm::length(off)) - kWalkerRings.begin());
@@ -337,23 +337,37 @@ void remember(Walker& w, const Answers& a, const std::array<Column, kWalkerDirec
     const auto keep = [&](std::span<Walker::Wall> seen, bool moves) {
         for (Walker::Wall& wall : seen) {
             if (wall.half != vec2(0)) continue;                 // a flat piece of wall is found every time
-            if (away(wall) > 0.45f || over(wall)) continue;
+            if (away(wall) > 0.40f || over(wall)) continue;
             const auto known = std::find_if(w.memory.begin(), w.memory.begin() + w.memory_count, [&](const Walker::Memory& m) {
                 return m.moves == moves && glm::distance(m.wall.centre, wall.centre) < 0.015f && std::abs(m.wall.height - wall.height) < 0.10f;
             });
             if (known != w.memory.begin() + w.memory_count) {
                 known->seen = w.clock;
                 wall.radius = 0;                                // the one he remembers counts, see below
-            } else if (w.memory_count < w.memory.size()) {
-                w.memory[w.memory_count++] = {wall, moves, w.clock, w.clock};
+                continue;
             }
+            // No room: instead of what is farthest away.
+            const auto last = w.memory.begin() + w.memory_count;
+            const auto place = w.memory_count < w.memory.size() ? w.memory.begin() + w.memory_count++
+                                                                : std::max_element(w.memory.begin(), last, [&](const Walker::Memory& x, const Walker::Memory& y) { return away(x.wall) < away(y.wall); });
+            *place = {wall, moves, w.clock, w.clock};
         }
     };
     keep(std::span(w.walls).first(w.wall_count), false);
     keep(std::span(w.moving).first(w.moving_count), true);
     // The next ray meets the round side of a jar a centimetre further on, but what he touches must not move. Neither must
     // somebody who stands: whoever has been in the same place for a moment is like a wall.
+    const auto flat_pieces = std::span(w.walls).first(w.wall_count);
+    const auto on_a_flat_piece = [&](vec2 at) {
+        return std::any_of(flat_pieces.begin(), flat_pieces.end(), [&](const Walker::Wall& piece) {
+            const float half = glm::length(piece.half);
+            if (half == 0) return false;
+            const vec2 along = piece.half / half, off = at - piece.centre;
+            return std::abs(glm::dot(off, along)) < half && std::abs(off.x * along.y - off.y * along.x) < 0.01f;
+        });
+    };
     for (const Walker::Memory& m : std::span(w.memory).first(w.memory_count)) {
+        if (!m.moves && on_a_flat_piece(m.wall.centre)) continue;
         Walker::Wall wall = wall_at(w, m.wall.centre, m.wall.height, m.wall.top);
         if (m.moves && w.clock - m.since < kStandsStill) wall.soft = kSoft;
         if (m.moves) w.moving[w.moving_count++] = wall;
@@ -441,7 +455,7 @@ void move_sideways(Walker& w, const Footing& stood, vec2 wish, float h)
     const auto walls = std::span(w.walls).first(w.wall_count);
     vec2 unused(0);
     const float deep = deepest(w, walls, at, unused);
-    if (deep > 0.02f && deep > deepest(w, walls, before, unused) && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
+    if (deep > 0.004f && deep > deepest(w, walls, before, unused) && w.mistake != kBreakWallsFirst) at = before, velocity = vec2(0);
     const float most = glm::distance(free, before) + (deepest(w, std::span(w.moving).first(w.moving_count), free, unused) > 0 ? kShoves : kPushes) * h, much = glm::distance(at, free);
     if (much > most) at = free + (at - free) * (most / much);
     // Nor further than he knows, if the answers do not come.

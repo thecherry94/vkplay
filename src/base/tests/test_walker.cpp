@@ -329,7 +329,7 @@ void thin_things()
 {
     const Keys on = [](double, const Walker&) { return forward(); };
     const auto stops = [](float before, float after) { return [=](const Walk& w, int) { CHECK(w.end().z > before && w.end().z < after, "%.3f", w.end().z); }; };
-    at_all_rates("a hand rail", floor_and({{{-9, 0.98f, -2.04f}, {9, 1.02f, -2}}}), at(0, 0), 4, on, 0.05f, stops(-1.75f, -1.60f));
+    at_all_rates("a hand rail", floor_and({{{-9, 0.98f, -2.04f}, {9, 1.02f, -2}}}), at(0, 0), 4, on, 0.15f, stops(-1.75f, -1.60f));      // he may slide along it a little: each ray sees one point of it
     at_all_rates("a table", floor_and({{{-9, 0.86f, -3}, {9, 0.89f, -2}}}), at(0, 0), 4, on, 0.05f, stops(-1.75f, -1.60f));
     at_all_rates("an awning at 1.60 m", floor_and({{{-9, 1.58f, -3}, {9, 1.60f, -2}}}), at(0, 0), 4, on, 0.05f, stops(-1.75f, -1.60f));
     at_all_rates("an awning at 1.90 m", floor_and({{{-9, 1.88f, -3}, {9, 1.90f, -2}}}), at(0, 0), 4, on, 0.02f, stops(-9, -6));

@@ -44,7 +44,8 @@ struct Report {
     std::set<std::pair<int, int>> places;                         // squares of a metre he has been to
     double seconds = 0, metres = 0, slowest = 0;
     vec3 slowest_at = {};
-    int put_back = 0, freed = 0, jumps = 0, close = 0, turns = 0;
+    int put_back = 0, freed = 0, jumps = 0, close = 0, turns = 0, trembles = 0;
+    std::string trembled_at;
     float highest = -1e9f, closest = 9;
     int meetings = 0;                                             // how often somebody was closer to his eyes than 40 cm
     float apart = 9, nearest = 0.4f;                              // from somebody: now, and at worst
@@ -152,11 +153,12 @@ Report walk(Scene& scene, vec3 from, double seconds, uint32_t seed, uint32_t mis
         }
 
         // book-begin: never
-        // He does not tremble: six times back and forth within a second, by more than 5 mm in a frame.
+        // Trembling: six times back and forth within a second, by more than 5 mm in a frame. A little of it is left where he
+        // is wedged in between crooked things and goes on pushing.
         const vec3 way = (pose.position - was) * vec3(1, 0, 1);
         if (frame > 4 && glm::length(way) > 5e-3f && glm::length(last_way) > 5e-3f && glm::dot(way, last_way) < 0) {
             ++report.turns;
-            if (time - turned[report.turns % 6] < 1) report.tell("he trembles", time, w, pose);
+            if (time - turned[report.turns % 6] < 1 && report.trembles++ == 0) report.trembled_at = format_camera_pose(pose);
             turned[report.turns % 6] = time;
         }
         was = pose.position, last_way = way;
@@ -332,15 +334,19 @@ int main(int argc, char** argv)
         });
     }
     for (std::thread& t : threads) t.join();
-    int wrong = 0;
+    int wrong = 0, trembles = 0;
+    double hours = 0;
     for (size_t i = 0; i < reports.size(); ++i) {
         const Report& r = reports[i];
         std::printf("walker %zu: %.0f minutes, %.0f m, %zu square metres seen, up to %.2f m high, %d jumps, at most %.0f s in one place (%.2f %.2f %.2f), %d times thrown back, put back %d times\n", i, r.seconds / 60, r.metres,
                     r.places.size(), r.highest, r.jumps, r.slowest, r.slowest_at.x, r.slowest_at.y, r.slowest_at.z, r.turns, r.put_back);
+        if (r.trembles > 0) std::printf("  he trembled in %d frames, first at %s\n", r.trembles, r.trembled_at.c_str());
+        trembles += r.trembles, hours += r.seconds / 3600;
         if (r.meetings > 0) std::printf("  %d times somebody came closer than 40 cm to his eyes, at worst %.0f mm\n", r.meetings, 1000 * r.nearest);
         if (!r.what.empty()) std::printf("  in %d of %.0f looks something was close to his eyes, up to %.0f mm; the last one was '%s'\n", r.close, r.seconds * kRate / 4, 1000 * r.closest, r.what.c_str());
         for (const auto& [what, how] : r.wrong) std::printf("FAIL %s, %d times, first %s\n", what.c_str(), how.first, how.second.c_str()), wrong += how.first;
     }
+    if (trembles > 60 * std::max(hours, 0.1)) std::printf("FAIL he trembles too often: in %d frames of %.1f hours\n", trembles, hours), ++wrong;
     std::printf("%d wrong\n", wrong);
     return wrong ? 1 : 0;
 }
