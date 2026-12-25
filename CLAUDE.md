@@ -266,7 +266,7 @@ From Git Bash: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/buil
   repeated triangles are kept once (`share_triangles=0..3`), and of more than 16 panes light asks those that cover most of what the camera sees (`choose_panes`, mistakes 362, 363).
 - **Opening** (book, "Opening quickly"): the lane with the person shows its first picture after 0.6 s, 64 lanes after 1.1 s on the home PC. `python tools/measure/opening.py before=<folder> now=<folder> --scene lane lanes court --start second shaders first`
   measures it step by step; `opening_times <file> --copies 64` the processor's part, with checksums that must stay the same. While a `PipelineBatch` exists, `*_pipeline_create` only notes down what is wanted: the handles are
-  there after `finish`. "made while a picture waits" in the log: `begin_beside` guessed the wrong shaders (tests `opening_guess_*`, mistake 442). `impatient=1` (default in a window): new textures are shown uncompressed first and compressed meanwhile.
+  there after `finish`. "made while a picture waits" in the log: `guess_shaders` guessed the wrong ones (tests `opening_guess_*`, mistake 442). `impatient=1` (default in a window): new textures are shown uncompressed first and compressed meanwhile.
 - `rt_metal_bounces` (5): so many more surfaces for paths that go from metal to metal; without them metal vessels are black inside (tests `realtime_*metals*`).
 - `films.py film <name> --copies N --seeds K` and `films.py noise`: the noise an eye sees, without a truth.
 - Mesa's driver for the processor crashes at the second texture read with a non-uniform number in a pixel shader: read in a loop.
@@ -610,6 +610,7 @@ Philipp wants a book that teaches every technique, generated later from
 | `src/scenes/scenes.*` | The list of scenes by name; the first is the default |
 | `src/scenes/shapes/` | Step 1: textured cube and sphere on a checkered ground; `check_shapes.cpp`, `check_ui.cpp` |
 | `src/scenes/model/` | Step 2: any glTF file with sun and computed sky; `check_model.cpp` |
+| `src/scenes/model/opening.*` | From the file to the first picture: what is made on other threads meanwhile, and lives until then |
 | `src/scenes/model/raster.*`, `lighting.*`, `model_frame.h` | Drawing the G-buffer triangle by triangle (`gbuffer_rays.*`: by rays); lighting it without paths; the data of a frame that both read |
 | `src/scenes/model/model_settings.*`, `model_panel.*` | Everything one can choose, a table with a line for each name; the sliders. `settings_recorded.txt`: what each name makes of odd values |
 | `src/scenes/triangle/` | Step 0: one triangle; `check_triangle.cpp` |

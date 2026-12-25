@@ -106,7 +106,11 @@ Pipelines side by side, and what else runs beside the uploads:
 
 {{code: src/base/pipeline_batch.cpp#batch}}
 
-{{code: src/scenes/model/model_scene.cpp#beside}}
+{{code: src/scenes/model/opening.cpp#beside}}
+
+The shaders that the first picture will need, guessed before it is known:
+
+{{code: src/scenes/model/model_scene.cpp#guess}}
 
 Tangents, the longest part of reading a file:
 

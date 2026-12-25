@@ -5,10 +5,10 @@
 #include "scenes/model/model_frame.h"
 #include "scenes/model/model_panel.h"
 #include "scenes/model/model_settings.h"
+#include "scenes/model/opening.h"
 #include "scenes/model/raster.h"
 
 #include "base/accel.h"
-#include "base/assets.h"
 #include "base/auto_exposure.h"
 #include "base/bloom.h"
 #include "base/compute_images.h"
@@ -22,11 +22,9 @@
 #include "base/gbuffer.h"
 #include "base/guides.h"
 #include "base/hdr_readback.h"
-#include "base/laps.h"
 #include "base/light_list.h"
 #include "base/log.h"
 #include "base/model.h"
-#include "base/model_copies.h"
 #include "base/motion.h"
 #include "base/moving.h"
 #include "base/moving_shadows.h"
@@ -35,8 +33,6 @@
 #include "base/panes.h"
 #include "base/particles.h"
 #include "base/pathtracer.h"
-#include "base/people.h"
-#include "base/pipeline_batch.h"
 #include "base/rain.h"
 #include "base/realtime_paths.h"
 #include "base/skinning.h"
@@ -68,8 +64,6 @@
 #include <vector>
 
 namespace {
-
-constexpr const char* kDefaultModel = "models/test_scene.gltf";
 
 // Deliberate mistakes of this file, for tests: the sun shines at night; a
 // changed sky goes unnoticed.
@@ -129,10 +123,9 @@ public:
 private:
     bool create_all(Gpu& gpu, const SceneInit& init);
     bool create_passes(Gpu& gpu, VkFormat target);
-    void begin_beside(Gpu& gpu);
+    void guess_shaders(bool flames);
     void rain_on_panes(Gpu& gpu);
     bool create_for_rays(Gpu& gpu);
-    void tell_sizes(Gpu& gpu) const;
     bool make_images(Gpu& gpu, VkExtent2D output);
     VkDeviceAddress frame_data_address(const SceneFrame& frame) const { return frame_data_[frame.slot].address; }
     void rasterize(const SceneFrame& frame, const SceneFrame& output, const ViewRays& view, const PathLight& light);
@@ -255,25 +248,7 @@ private:
     Model model_;
     SceneAccel accel_;
     uint64_t placed_triangles_ = 0;           // in the scene, each copy counted
-    std::unique_ptr<ModelData> data_;         // until the structures are built
-    Laps loading_;                            // what took how long until then
-    // What is made meanwhile on other threads, from data_. All of it is waited for in create_for_rays.
-    struct Weather {
-        RainMap map;
-        std::vector<Drip> drips;
-        Laps laps;
-    };
-    std::future<Weather> weather_made_;
-    std::future<LightListMade> lamps_made_;
-    std::future<CompactTriangles> triangles_made_;
-    std::future<DayMade> day_made_;           // needs nothing but the settings
-    std::optional<PipelineBatch> pipelines_made_;
-    std::function<void(const std::string&)> tell_;        // SceneInit::tell, until the first frame
-    struct Reconstruction {
-        std::unique_ptr<RayReconstruction> started;
-        std::string why_not;
-    };
-    std::future<Reconstruction> reconstruction_made_;
+    std::unique_ptr<Opening> opening_;        // until the first `resize` has made what depends on it
     std::optional<TextureFinisher> finisher_; // goes on while frames are drawn
     FastTriangles triangles_;                 // only if asked for at the start
     bool panes_ = false;                      // there is thin glass
@@ -370,26 +345,13 @@ private:
 
 constexpr uint32_t kScreenshotSamples = 64;
 constexpr int kBreakFlamesMissTheHour = 434;   // a deliberate mistake: they are shown with the exposure somebody chose, without that of the hour
-constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: begin_beside overlooks the rain
+constexpr int kBreakGuessesDry = 442;      // a deliberate mistake: guess_shaders overlooks the rain
 constexpr const char* kReconstruction = "DLSS Ray Reconstruction";
 
 void none_here(const char* upscaler, const std::string& why_not, bool& failed)
 {
     log_info("no {}, doing without: {}", upscaler, why_not);
     failed = true;
-}
-
-// A place from which the whole model is in view, or, for a building one can
-// stand in, a place inside.
-CameraPose pose_for(const std::filesystem::path& file, glm::vec3 min, glm::vec3 max)
-{
-    if (file.stem() == "Sponza") return {.position = {-8.0f, 1.7f, 0.3f}, .yaw = -90.0f, .pitch = 5.0f};
-    const glm::vec3 centre = (min + max) * 0.5f;
-    const float radius = std::max(glm::length(max - min) * 0.5f, 0.01f);
-    CameraPose pose;
-    pose.pitch = -15.0f;
-    pose.position = centre - camera_forward(pose) * (radius / std::sin(glm::radians(pose.fov_y * 0.5f)));
-    return pose;
 }
 
 bool ModelScene::create(Gpu& gpu, const SceneInit& init)
@@ -412,46 +374,24 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
     fast_by_itself_ = init.interactive;
     fast_built_ = {true, true, fast_worth_it(gpu.rays_before_ada)};   // all of it can still be made
 
-    // A path as given, or one inside the assets folder.
-    std::filesystem::path file = init.model;
-    std::error_code ec;
-    if (file.empty() || !std::filesystem::is_regular_file(file, ec)) {
-        const std::string relative = file.empty() ? kDefaultModel : file.string();
-        if (!asset_path(init.assets, relative.c_str(), file)) return false;
-    }
+    std::filesystem::path file;
+    if (!opening_find(init.model, init.assets, file)) return false;
     photograph_ = init.environment;
     if (settings_.night && !photograph_.empty()) log_info("night=1 is ignored: the photograph is the surroundings");
     if (settings_.time_of_day >= 0.0f && !photograph_.empty()) log_info("time_of_day is ignored: the photograph is the surroundings");
-    tell_ = init.tell;
-    data_ = std::make_unique<ModelData>();
-    const ModelData& data = *data_;
-    loading_ = {};
+    opening_ = std::make_unique<Opening>(gpu, init.tell);
+    Opening& opening = *opening_;
+    const ModelData& data = opening.data;
     // Shaders do not depend on the model, but for those of things that move. Others make them while this thread reads the file.
-    pipelines_made_.emplace(gpu);
     if (!texture_table_create(gpu, table_) || !create_passes(gpu, init.target_format) ||
         !particles_create(gpu, table_.layout, kHdrFormat, particles_of_model(file), particles_)) return false;
-    if (in_day()) day_made_ = std::async(std::launch::async, day_make, day_settings());
-    // NVIDIA's library reads its network from the disk. That takes as long as all the rest.
-    if (wanted_upscaling().kind == UpscalerKind::RayReconstruction) {
-        reconstruction_made_ = std::async(std::launch::async, [&gpu] {
-            Reconstruction made;
-            made.started = dlss_rr_create(gpu, made.why_not, false);
-            return made;
-        });
-    }
-    const PictureSettings pictures = {.bake = true, .compress = settings_.compress_textures && gpu.bc_textures, .cache = VKPLAY_TEXTURE_CACHE,
-                                      .impatient = settings_.impatient.value_or(init.interactive)};
-    std::future<PeopleRead> others;
-    if (settings_.people) others = std::async(std::launch::async, people_read, file, pictures);
-    if (!model_load(file, *data_, pictures, settings_.animation)) return false;
-    if (settings_.people) people_join(*data_, others.get(), settings_.rain > 0.0f, static_cast<uint32_t>(settings_.mistake));    // damaged: it has said so, and nobody is there
-    loading_.lap("file");
-    if (!model_copies(*data_, settings_.copies, static_cast<uint32_t>(settings_.mistake))) return false;
-    loading_.lap("copies");
-    tell_("handing it to the graphics card");
+    if (in_day()) opening.day = std::async(std::launch::async, day_make, day_settings());
+    if (wanted_upscaling().kind == UpscalerKind::RayReconstruction) opening_start_reconstruction(opening, gpu);
+    if (!opening_read(opening, gpu, file, settings_, init.interactive)) return false;
+    opening.tell("handing it to the graphics card");
 
     plumes_ = plumes_of_model(file);
-    flickers_ = flickers_of(particles_.lines, *data_);
+    flickers_ = flickers_of(particles_.lines, opening.data);
     panes_ = model_has_panes(data);
     clear_ = model_has_clear(data);
     leaves_ = model_has_leaves(data);
@@ -461,7 +401,10 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         else pool_.reset();
     }
     pane_shapes_ = pane_shapes(data);
-    begin_beside(gpu);
+    // Flames light the scene if they burn from the start.
+    const std::vector<LightTriangle> flames = burns() ? flame_lamps(particles_.lines, -1) : std::vector<LightTriangle>();
+    opening_begin(opening, flames, settings_.sweep || (fast() & kCompactHits) != 0, settings_);
+    if (realtime()) guess_shaders(!flames.empty());
 
     // Entry 0 is white: a material without a texture multiplies by 1.
     const uint8_t white[4] = {255, 255, 255, 255};
@@ -471,11 +414,11 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         !make_surroundings(gpu)) {
         return false;
     }
-    loading_.lap("upload and sky");
+    opening.laps.lap("upload and sky");
     for (const ModelDraw& draw : model_.draws) placed_triangles_ += draw.index_count / 3;
     if (pool_) pool_material_ = mark_pool(*pool_, model_.draws);
     start_ = pose_for(file, model_.min, model_.max);
-    moving_ = moving_scene(*data_, std::move(model_.moving), model_.draws);
+    moving_ = moving_scene(opening.data, std::move(model_.moving), model_.draws);
     if (moves() && !moving_create(gpu, moving_, model_, moving_buffers_)) return false;
     if (!skinning_create(gpu, moving_, model_, skinning_) || !sway_create(gpu, model_.sway, sway_)) return false;
     if (pool_ && !water_create(gpu, table_, water_)) return false;
@@ -487,7 +430,7 @@ bool ModelScene::create_all(Gpu& gpu, const SceneInit& init)
         }
     }
     return sky_motion_create(gpu, sky_motion_, moves()) && raster_create(gpu, table_.layout, moves(), bends(), raster_) && gbuffer_rays_create(gpu, table_.layout, moves(), gbuffer_rays_) &&
-           world_rays_create(gpu, table_.layout, data_->materials, world_rays_) &&
+           world_rays_create(gpu, table_.layout, data.materials, world_rays_) &&
            (!travels() || moving_shadows_create(gpu, shadows_));
 }
 
@@ -501,41 +444,20 @@ bool ModelScene::create_passes(Gpu& gpu, VkFormat target)
            (!in_day() || (day_sky_create(gpu, day_) && ((settings_.night_sky.clouds <= 0.0f && settings_.rain <= 0.0f) || clouds_create(gpu, day_.clouds))));
 }
 
-// book-begin: beside
-// Everything that can be done without the graphics card's queue, while this thread uploads the model.
-void ModelScene::begin_beside(Gpu& gpu)
+// book-begin: guess
+// The paths' shaders are the largest. Which variant the first frame will ask for can be told already.
+void ModelScene::guess_shaders(bool flames)
 {
-    const ModelData& data = *data_;
-    const auto mistake = static_cast<uint32_t>(settings_.mistake);
-    weather_made_ = std::async(std::launch::async, [&data, mistake] {
-        Weather made;
-        made.map = rain_map_build(data, mistake);
-        made.laps.lap("rain map");
-        made.drips = drips_find(data, made.map, mistake);
-        made.laps.lap("drips");
-        return made;
-    });
-    // Flames light the scene if they burn from the start.
-    const std::vector<LightTriangle> flames = burns() ? flame_lamps(particles_.lines, -1) : std::vector<LightTriangle>();
-    lamps_made_ = std::async(std::launch::async, [&data, flames] { return light_list_make(data, flames); });
-    if (settings_.sweep || (fast() & kCompactHits)) {
-        triangles_made_ = std::async(std::launch::async, [&data, share = settings_.share_triangles] {
-            CompactTriangles made;
-            compact_triangles(data, made, share);
-            return made;
-        });
-    }
-    if (!realtime()) return;
-    // The paths' shaders are the largest. Which variant the first frame will ask for can be told already.
+    const ModelData& data = opening_->data;
     const bool moves = data.moving_instances + data.swaying_instances > 0, travels = data.travelling_instances > 0;
-    const bool lamps = !flames.empty() || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
+    const bool lamps = flames || std::ranges::any_of(data.instances, [&](const Instance& i) { return light_glows(data.materials[data.primitives[i.primitive].material]); });
     PathScene scene = {.triangles = 1, .first_triangles = 1, .shared_triangles = compact_will_be_placed(data, settings_.share_triangles), .deforms = !data.skins.empty() || std::ranges::any_of(data.meshes, [](const MeshRange& m) { return m.windy != Windy::No; }),
                        .clear = clear_, .leaves = leaves_, .panes = panes_, .moves = moves};
     scene.rain.wet = settings_.mistake == kBreakGuessesDry ? 0.0f : settings_.wet >= 0.0f ? settings_.wet : settings_.rain;
     const RealtimeSettings settings = wanted_realtime(lamps, wanted_upscaling().kind, settings_.moving_shadows && travels && !adding_up());
-    realtime_paths_prepare(gpu, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
+    realtime_paths_prepare(*gpu_, realtime_, realtime_features(settings, scene, travels), pool_.has_value());
 }
-// book-end: beside
+// book-end: guess
 
 // book-begin: surroundings
 std::optional<NightSky> ModelScene::wanted_night() const
@@ -579,7 +501,7 @@ bool ModelScene::make_surroundings(Gpu& gpu)
             day_sky_destroy(gpu, day_);     // or the next frame would take half a sky for a whole one
             return false;
         }
-        return day_sky_prepare(gpu, day_, day_settings(), day_made_.valid() ? day_made_.get() : DayMade{});
+        return day_sky_prepare(gpu, day_, day_settings(), opening_ && opening_->day.valid() ? opening_->day.get() : DayMade{});
     }
     const std::optional<NightSky> night = wanted_night();
     EnvironmentData data;
@@ -606,59 +528,35 @@ void ModelScene::rain_on_panes(Gpu& gpu)
 // What depends on settings that are only known after `create`.
 bool ModelScene::create_for_rays(Gpu& gpu)
 {
-    if (!accel_build(gpu, *data_, model_, accel_, (fast() & kMicromaps) != 0)) return false;
-    loading_.lap("structures");
-    const LightListData lamps = light_list_create(gpu, lamps_made_.get(), lights_);
+    Opening& opening = *opening_;
+    if (!accel_build(gpu, opening.data, model_, accel_, (fast() & kMicromaps) != 0)) return false;
+    opening.laps.lap("structures");
+    const LightListData lamps = light_list_create(gpu, opening.lamps.get(), lights_);
     flame_lamps_ = lamps.unseen;
-    moving_lamps(moving_, *data_, lamps);
+    moving_lamps(moving_, opening.data, lamps);
     if (!moving_lamps_create(gpu, moving_, lights_, moving_buffers_)) return false;
-    loading_.lap("lamps");
-    if (triangles_made_.valid()) fast_triangles_create(gpu, triangles_made_.get(), triangles_);
-    loading_.lap("triangles");
-    tell_("looking where rain can fall");
-    Weather weather = weather_made_.get();
+    opening.laps.lap("lamps");
+    if (opening.triangles.valid()) fast_triangles_create(gpu, opening.triangles.get(), triangles_);
+    opening.laps.lap("triangles");
+    opening.tell("looking where rain can fall");
+    Weather weather = opening.weather.get();
     rain_map_ = std::move(weather.map);
     plumes_find_wind(plumes_, rain_map_);
     drips_ = std::move(weather.drips);
     rained_panes_ = rained_panes(pane_shapes_, moving_.instances, rain_map_, static_cast<uint32_t>(settings_.mistake));
     rain_on_panes(gpu);
-    loading_.lap("rain");
-    if (!pipelines_made_->finish([&](size_t left) { tell_(std::format("{} shaders are being translated for this graphics card, which takes long only the first time", left)); })) return false;
-    pipelines_made_.reset();
-    loading_.lap("shaders");
+    opening.laps.lap("rain");
+    if (!opening.pipelines->finish([&](size_t left) { opening.tell(std::format("{} shaders are being translated for this graphics card, which takes long only the first time", left)); })) return false;
+    opening.pipelines.reset();
+    opening.laps.lap("shaders");
     fast_built_ = {triangles_.triangles.buffer != VK_NULL_HANDLE, gpu.micromaps, fast_worth_it(gpu.rays_before_ada)};
     log_info("path tracer: fast paths {}", fast_text(fast()));
     log_info("  on this GPU `fast` leaves out {}: {}", fast_text(kAllFast & ~fast_built_.worth_it), fast_why(gpu.rays_before_ada));
-    tell_sizes(gpu);
-    log_info("loading in ms: {}", loading_.text());
+    log_sizes(gpu, model_, accel_, triangles_, lights_);
+    log_info("loading in ms: {}", opening.laps.text());
     log_info("  of the rain, beside the others: {}", weather.laps.text());
-    std::vector<TextureFinisher::Texture> unfinished;
-    for (UncompressedTexture& t : data_->uncompressed) unfinished.push_back({std::move(data_->textures[t.number].baked), t.format, std::move(t.key)});
-    if (!unfinished.empty()) finisher_.emplace().start(std::move(unfinished), VKPLAY_TEXTURE_CACHE);
-    data_.reset();
+    opening_finish_textures(opening, finisher_);
     return true;
-}
-
-// What lies in the card's memory, by kind. tools/measure/copies.py reads this line.
-void ModelScene::tell_sizes(Gpu& gpu) const
-{
-    const auto mib = [](std::initializer_list<const GpuBuffer*> buffers) {
-        VkDeviceSize bytes = 0;
-        for (const GpuBuffer* buffer : buffers) bytes += buffer->buffer ? buffer->size : 0;
-        return static_cast<double>(bytes) / (1024.0 * 1024.0);
-    };
-    double top = mib({&accel_.tlas_memory}), textures = 0;
-    for (const AccelTurn& turn : accel_.turns) top += mib({&turn.memory, &turn.scratch});
-    for (const GpuImage& image : model_.textures) {
-        VmaAllocationInfo info = {};
-        vmaGetAllocationInfo(gpu.allocator, image.allocation, &info);
-        textures += static_cast<double>(info.size) / (1024.0 * 1024.0);
-    }
-    log_info("on the card in MiB: structures {:.2f}, top level {:.2f}, triangles in one piece {:.2f}, vertices {:.2f}, indices {:.2f}, objects {:.2f}, "
-             "textures {:.2f}, lamps {:.2f}, lamp regions {:.2f}",
-             mib({&accel_.blas_memory, &accel_.micromap_memory, &accel_.bent.memory, &accel_.bent.scratch}), top, mib({&triangles_.triangles, &triangles_.first}),
-             mib({&model_.vertices, &model_.rest}), mib({&model_.indices}), mib({&model_.instances, &model_.materials}), textures,
-             mib({&lights_.lights, &lights_.table, &lights_.first}), mib({&lights_.regions, &lights_.groups, &lights_.group_of, &lights_.members, &lights_.slots}));
 }
 
 bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
@@ -672,18 +570,19 @@ bool ModelScene::resize(Gpu& gpu, VkExtent2D output)
 bool ModelScene::make_images(Gpu& gpu, VkExtent2D output)
 {
     try {
-        if (data_ && !create_for_rays(gpu)) return false;
+        if (opening_ && !create_for_rays(gpu)) return false;
     } catch (const std::exception& e) {
         log_error("cannot prepare the model for rays: {}", e.what());
         return false;
     }
     output_size_ = output;
     since_cut_ = 0;
-    if (reconstruction_made_.valid()) {
-        Reconstruction made = reconstruction_made_.get();
+    if (opening_ && opening_->reconstruction.valid()) {
+        StartedReconstruction made = opening_->reconstruction.get();
         reconstruction_ = std::move(made.started);
         if (!reconstruction_) none_here(kReconstruction, made.why_not, reconstruction_failed_);
     }
+    opening_.reset();
     asked_ = wanted_upscaling();
     kind_ = asked_.kind;
     VkExtent2D extent = output;
@@ -1559,12 +1458,7 @@ bool ModelScene::set(std::string_view name, float value)
 void ModelScene::destroy(Gpu& gpu)
 {
     // First whatever is still being made: from the model, with our layouts.
-    weather_made_ = {};
-    lamps_made_ = {};
-    triangles_made_ = {};
-    day_made_ = {};
-    pipelines_made_.reset();
-    reconstruction_made_ = {};
+    opening_.reset();
     dlss_.reset();   // before everything they were handed
     reconstruction_.reset();
     raster_destroy(gpu, raster_);
@@ -1598,7 +1492,6 @@ void ModelScene::destroy(Gpu& gpu)
     skinning_destroy(gpu, skinning_);
     sway_destroy(gpu, sway_);
     light_list_destroy(gpu, lights_);
-    data_.reset();
     accel_destroy(gpu, accel_);
     model_destroy(gpu, model_);
     image_destroy(gpu, white_);
