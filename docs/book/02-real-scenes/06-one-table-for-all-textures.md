@@ -102,7 +102,7 @@ frame](../03-first-rays/03-shadows-by-ray.md#the-details):
 
     build/debug/vkplay.exe --scene model --camera 0,1.5,7,0,0 --screenshot docs/book/figures/02-test-scene.png
 
-Everything in this scene is there to be tested. Spheres: smooth gold,
+The picture is that of step 2, still without shadows. Everything in this scene is there to be tested. Spheres: smooth gold,
 rough gold, smooth red, rough red, no material. Above them a normal map
 whose quarters lean right, left, up and down, and the same panel
 mirrored. The upper-left quarter is bright in both panels, because the

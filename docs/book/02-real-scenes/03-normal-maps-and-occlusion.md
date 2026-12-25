@@ -177,6 +177,9 @@ the occlusion is listed too.)
 
     build/debug/vkplay.exe --scene model --camera 0,1.5,7,0,0 --screenshot docs/book/figures/02-test-scene.png
 
+(This is the picture of step 2. Today the same command draws shadows too, and
+rough metals are [brighter](02-physically-based-materials.md#light-that-meets-several-facets).)
+
 The two grey panels to the left and right of the sheet with holes are flat
 squares with the same normal map. Its quarters lean by 0.6 to the right, left,
 up and down; the colour of the first quarter is the (204, 128, 230) from

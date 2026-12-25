@@ -200,7 +200,16 @@ large and at most 0.011 too small. Below roughness 0.15 nothing is added, and
 the full amount from 0.35 on: smooth surfaces lose light only at grazing angles,
 and there the second reflection goes on forwards, not in all directions as the
 term assumes. Coloured metals lose some of the extra light at every further
-facet, so rough gold becomes not only brighter but more golden.
+facet, so rough gold becomes not only brighter but more golden:
+
+{{figure: figures/02-several-facets.png}}
+
+The last ball has no material in its file. For glTF that means a white, fully
+rough metal. (The shadows came with step 3 and have nothing to do with this.)
+Both rows are cut out of the same picture, enlarged, once made with the program
+of the tag `step-2-real-scenes` and once with today's:
+
+    build/debug/vkplay.exe --scene model --camera 0,1.5,7,0,0 --screenshot shot.png
 
 ### Two rules every surface obeys
 

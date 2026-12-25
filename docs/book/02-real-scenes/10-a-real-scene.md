@@ -45,7 +45,9 @@ a ray for the sun's shadow in every pixel included.
 {{figure: figures/02-metal-rough-spheres.png}}
 
 "Metal-Rough Spheres" from the glTF Sample Assets, by Analytical
-Graphics, Inc., licensed CC BY 4.0.
+Graphics, Inc., licensed CC BY 4.0. The picture is from step 2. The rough metals
+at the upper right are
+[brighter](02-physically-based-materials.md#light-that-meets-several-facets) today.
 
     cmake -P scripts/fetch-models.cmake
     build/debug/vkplay.exe --model assets/downloaded/MetalRoughSpheres/glTF/MetalRoughSpheres.gltf --size 960x540 --camera 0,0,17,0,0 --screenshot docs/book/figures/02-metal-rough-spheres.png
