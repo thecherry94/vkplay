@@ -83,6 +83,16 @@ target_link_libraries(check_people PRIVATE vkplay_base)
 # others (scripts/fetch-people.cmake) only the cats are followed.
 add_test(NAME people_town COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=500)
 set_tests_properties(people_town PROPERTIES TIMEOUT 600)
+# Faces (base/people.h, base/glances.h) have only the people of others. 620: whoever walks has a mask, 621: all of them blink at once,
+# 622: heads follow somebody all around, 623: they turn as quickly as eyes.
+foreach(mistake "620; 0[.]0 blinks a minute" "621;blink in step" "622;jerks the head" "623;jerks the head")
+    list(POP_BACK mistake says)
+    add_test(NAME people_faces_break_${mistake} COMMAND check_people ${CMAKE_SOURCE_DIR}/assets/models/town/town.gltf seconds=120 only_faces=1 break=${mistake})
+    set_tests_properties(people_faces_break_${mistake} PROPERTIES PASS_REGULAR_EXPRESSION "FAIL[^\n]*${says}" TIMEOUT 300)
+    if(NOT EXISTS ${CMAKE_SOURCE_DIR}/assets/downloaded/people/people.gltf)
+        set_tests_properties(people_faces_break_${mistake} PROPERTIES DISABLED ON)
+    endif()
+endforeach()
 
 # What it needs for a person made by others: cloth, joints for it, and a reader for their files.
 add_executable(test_cloth tests/test_cloth.cpp cloth.cpp cloth_joints.cpp)

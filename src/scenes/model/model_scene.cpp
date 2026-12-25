@@ -435,6 +435,7 @@ private:
     std::optional<bool> impatient_;            // --set impatient: show new textures before they are compressed; if nobody has said, only in a window
     ShareTriangles share_triangles_ = ShareTriangles::IfMany;
     bool people_ = false;                      // --set people: whoever people.txt beside the model puts into the streets
+    bool glances_ = false;                     // --set glances: they look at the camera for a moment when it comes close
     uint32_t copies_ = 1;                      // --set copies: the model so many times beside each other
     uint32_t animation_ = kAllAnimations;      // --set animation: which of the file's plays; decided when it is loaded
     uint32_t drawn_ = 0;   // objects drawn in the last frame
@@ -1210,7 +1211,7 @@ bool ModelScene::move_things(const SceneFrame& frame)
         const WaterData water = water_at(*pool_, water_material_, clock_ + (break_ == static_cast<int>(kBreakSinks) ? 0.35 : 0.0), true);
         on_water = [water](const glm::mat4& world) { return afloat(water, world); };
     }
-    moving_step(moving_, clock_, since_cut_ == 0, break_, on_water);
+    moving_step(moving_, clock_, since_cut_ == 0, break_, on_water, glances_ ? &frame.camera_position : nullptr);
     moving_draws(moving_, model_.draws, break_);
     if (moving_.version != version) {
         realtime_.in_sum = 0;                 // as the path tracer's sum, which looks for itself
@@ -1853,6 +1854,7 @@ void ModelScene::ui()
             hold_ = -1.0f;
             speed_ = 0.0f;
         }
+        if (!moving_.glances.faces.empty()) ImGui::Checkbox("people look at you", &glances_);
     }
     ImGui::SliderFloat("exposure", &exposure_, -6.0f, 6.0f, "%.1f stops", ImGuiSliderFlags_AlwaysClamp);
     lens_ui();
@@ -1998,6 +2000,7 @@ bool ModelScene::set(std::string_view name, float value)
     else if (name == "refits") refits_ = static_cast<uint32_t>(std::clamp(value, 0.0f, 100000.0f));
     else if (name == "animation") animation_ = value >= 0.0f && value < 1e6f ? static_cast<uint32_t>(value) : kAllAnimations;
     else if (name == "people") people_ = value != 0.0f;
+    else if (name == "glances") glances_ = value != 0.0f;
     else if (name == "copies") copies_ = static_cast<uint32_t>(whole(value, 1, 1 << 20));
     else if (name == "share_triangles") share_triangles_ = static_cast<ShareTriangles>(whole(value, 0, 3));
     else if (name == "compress_textures") compress_textures_ = value != 0.0f;
