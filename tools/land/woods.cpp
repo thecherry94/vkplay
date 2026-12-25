@@ -105,7 +105,7 @@ void woods()
             const vec2 piece = glm::floor(at / kPiece) * kPiece + kPiece / 2;
             if (glm::length(piece) > kNear) continue;
             const float w = wooded(at);
-            if (w <= 0) continue;
+            if (w <= 0 || (at.y > 100 && std::abs(beside_track(at).across) < 3.2f)) continue;       // the track comes out of it
             ++single;
             if (w < 0.95f) plant(rng.unit() < 0.6f ? kBush : kBirch, at, rng.in(0.6f, 1.2f), rng);
             else if (in_spruces(at)) plant(kSpruce, at, rng.in(0.75f, 1.15f), rng);

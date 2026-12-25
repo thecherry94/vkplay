@@ -35,10 +35,7 @@ void all_stand()
     g_standing.clear();
 }
 
-namespace {
-
-// Meadow is laid on the slope in flat squares: feet go up and down with the ground, plants stay upright.
-Place square(vec2 at, float size, float turn, float tall, vec2 lean)
+Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean)
 {
     const bool ours = glm::length(at) < 400;
     const auto h = [&](vec2 p) { return ours ? ground_height(p) : mesh_height(p); };
@@ -46,6 +43,8 @@ Place square(vec2 at, float size, float turn, float tall, vec2 lean)
     return {.at = {at.x, h(at), at.y}, .turn = turned(turn), .scale = {1, tall, 1},
             .slope = {(h(at + vec2(e, 0)) - h(at - vec2(e, 0))) / size, (h(at + vec2(0, e)) - h(at - vec2(0, e))) / size}, .lean = lean};
 }
+
+namespace {
 
 // What grows where: patches of 5 to 30 metres that run into each other. Two kinds side by side are not equally high, so towards their border
 // each takes on the mean of both, by `rise`: else it looks as if somebody had laid turf.
@@ -99,7 +98,7 @@ void meadow()
     Rng rng(21);
     // Each kind in a few squares: close up, near, further, far.
     struct Fine { float size, density; Look look; int different; };
-    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 4}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 2}};
+    static constexpr Fine fines[] = {{1, 1, Look::Close, 3}, {1, 1, Look::Near, 4}, {4, 0.30f, Look::Far, 2}, {8, 0.075f, Look::Far, 1}};
     std::vector<int> made[4][6];
     for (int d = 0; d < 4; ++d) {
         for (int k = 0; k < 6; ++k) {
@@ -116,7 +115,7 @@ void meadow()
         const std::vector<int>& of = made[d][static_cast<int>(kind)];
         const float turn = 90.0f * static_cast<float>(rng.next() % 4);
         const vec2 lean = shorter < 1 ? vec2(0) : leaning(at, kind);
-        stand("meadow", of[rng.next() % of.size()], square(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
+        stand("meadow", of[rng.next() % of.size()], on_slope(at, fines[d].size, turn, tallness(at) * rise * shorter, lean), kind == Sward::Dry ? 0.55f : 0.85f);
     };
     // From squares of 8 metres down to the size that the distance asks for: so none overlaps and none is missing.
     // A square that does not fit at the edge is divided as well.
@@ -138,15 +137,21 @@ void meadow()
     const auto cover = [&](vec2 low, vec2 high, const auto& grows) {
         for (float z = low.y; z < high.y; z += 8) {
             for (float x = low.x; x < high.x; x += 8) {
-                const float away = from_people({x + 4, z + 4});
+                const float away = from_ways({x + 4, z + 4});
                 fill(fill, away > 66 ? 3 : away > 30 ? 2 : 1, {x, z}, 8, grows);
             }
         }
     };
-    cover({-264, -304}, {272, 240}, [](vec2 at, float size) { return inside_meadow(at) > 0.4f * size; });
-    cover(glm::round(kLookout / 8.0f) * 8.0f - 72.0f, glm::round(kLookout / 8.0f) * 8.0f + 72.0f, [](vec2 at, float size) { return glm::distance(at, kLookout) < 70 && clear_of_houses(at, 0.7f * size); });
+    // Our meadow, and those fields beside the ways that are meadows as well.
+    cover({-264, -1040}, {272, 240}, [](vec2 at, float size) {
+        const float inside = inside_meadow(at);
+        if (inside > 0.4f * size) return true;
+        if (from_ways(at) > kFieldsReach || wooded(at) > 0.05f || !clear_of_houses(at, 0.7f * size)) return false;
+        const Acre acre = field_at(at);
+        return acre.crop == Crop::Meadow ? acre.edge > 0.8f * size - 0.8f : size < 2 && acre.edge < 1.2f;        // between two fields grass grows
+    });
 
-    // Beside the track and between its ruts grass is trodden and short.
+    // Beside the track grass is trodden and short. What grows in it: track.cpp.
     std::vector<int> low;
     for (int i = 0; i < 8; ++i) {
         std::vector<Part> parts;
@@ -157,14 +162,12 @@ void meadow()
     for (float along = 0; along < track_length(); along += 0.92f) {
         vec2 way;
         const vec2 on = on_track(along, way), right(way.y, -way.x);
-        if (inside_meadow(on) < -6) continue;
-        for (const float side : {-2.35f, -1.5f, 0.0f, 1.5f, 2.35f}) {
-            const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : side > 0 ? 7.5f : 4.5f}, 0, 0, 65);
+        if (inside_meadow(on) < -6 && (wooded(on) > 0.05f || !clear_of_houses(on, 1))) continue;
+        for (const float side : {-2.40f, -1.62f, 1.62f, 2.40f}) {
+            const float wavy = 0.18f * noise2({along / 2.3f, side < 0 ? 1.5f : 7.5f}, 0, 0, 65);
             const vec2 at = on + right * (side + wavy + rng.in(-0.05f, 0.05f)) + way * rng.in(-0.1f, 0.1f);
-            const float grows = side == 0 ? 0.62f + 0.5f * noise2({along / 3.1f, 0.5f}, 0, 0, 66) : 0.9f + 0.9f * (std::abs(side) - 1.5f);
-            Place p = square(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {});
-            if (side == 0) p.scale.z = 0.62f;
-            stand("short grass", low[rng.next() % low.size()], p, 0.4f);
+            const float grows = 0.9f + 0.9f * (std::abs(side) - 1.5f);
+            stand("short grass", low[rng.next() % low.size()], on_slope(at, 1, glm::degrees(std::atan2(-way.y, way.x)) + 180.0f * static_cast<float>(rng.next() % 2), grows, {}), 0.4f);
         }
     }
 }

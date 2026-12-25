@@ -27,6 +27,8 @@ bool make(const fs::path& dir)
     land::woods();
     land::valley();
     land::meadow();
+    land::crops();
+    land::track();
     land::all_stand();
     const ModelFile& f = land::file();
     std::printf("%zu triangles stored, %zu shown; %d meshes, %d objects\n", f.triangles_stored, f.triangles_shown, f.mesh_count, f.node_count);

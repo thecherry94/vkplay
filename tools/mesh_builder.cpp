@@ -71,12 +71,20 @@ float noise2(glm::vec2 p, int period_x, int period_y, uint32_t seed)
     const glm::vec2 cell = glm::floor(p), f = p - cell;
     const auto wrap = [](int i, int n) { return n > 0 ? (i % n + n) % n : i; };
     const float u = fade(f.x), v = fade(f.y);
+    // The directions are worked out once: pictures ask for thousands of millions of them.
+    static const std::vector<glm::vec2> directions = [] {
+        std::vector<glm::vec2> all;
+        for (int i = 0; i < 4096; ++i) {
+            const float angle = static_cast<float>(i) * (6.2831853f / 4096.0f);
+            all.push_back({std::cos(angle), std::sin(angle)});
+        }
+        return all;
+    }();
     float sum = 0;
     for (int j = 0; j < 2; ++j) {
         for (int i = 0; i < 2; ++i) {
             const uint32_t h = hash(wrap(static_cast<int>(cell.x) + i, period_x), wrap(static_cast<int>(cell.y) + j, period_y), 0, seed);
-            const float angle = static_cast<float>(h % 4096) * (6.2831853f / 4096.0f);
-            sum += glm::dot(glm::vec2(std::cos(angle), std::sin(angle)), f - glm::vec2(i, j)) * (i ? u : 1 - u) * (j ? v : 1 - v);
+            sum += glm::dot(directions[h % 4096], f - glm::vec2(i, j)) * (i ? u : 1 - u) * (j ? v : 1 - v);
         }
     }
     return sum * 1.4f;

@@ -1,11 +1,13 @@
 // The colours of the land, all calculated. What a leaf reflects and lets through comes from measurements (plants.md): mature leaves reflect
 // 3, 9 and hardly 1 per cent of red, green and blue as scattered light and let 6, 12 and 0 through. The renderer divides one colour into the two.
-#include "land.h"
+#include "canvas.h"
 
 #include "../paint.h"
 #include "base/share_work.h"
 
 #include <cmath>
+#include <functional>
+#include <vector>
 
 namespace land {
 
@@ -49,18 +51,28 @@ void leaves(const char* name)
     save_color(name, kWide, kHigh, [](int px, int py) { return leaves_at((vec2(px, py) + 0.5f) / vec2(kWide, kHigh)); }, 95);
 }
 
-// Upper half: 32 blades from root to tip, side by side. Lower half: 16 colours from dark to light, in the order of Swatch in meadow.cpp.
-void meadow_colours(const char* name)
+// Upper half: 32 blades from root to tip, side by side, each with a rib along its middle. Lower half: 16 colours from dark to light.
+void plants(const char* name, const vec3 (&swatches)[16], const std::function<vec3(int, float)>& blades, float spots)
 {
-    static constexpr vec3 swatches[16] = {
-        {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
-        {0.13f, 0.23f, 0.045f}, {0.38f, 0.32f, 0.15f}, {0.42f, 0.31f, 0.24f}, {0.44f, 0.38f, 0.20f}, {0.26f, 0.33f, 0.12f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
-        {0.36f, 0.12f, 0.065f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}, {0.10f, 0.20f, 0.03f}};
-    constexpr int kWide = 256, kHigh = 512;
-    save_color(name, kWide, kHigh, [](int px, int py) {
+    constexpr int kWide = 1024, kHigh = 512, kBlade = kWide / 32;
+    save_color(name, kWide, kHigh, [&](int px, int py) {
         const float t = static_cast<float>(py) / kHigh * 2;
         if (t >= 1) return swatches[px * 16 / kWide] * (0.62f + 0.42f * (t - 1));
-        const int blade = px * 32 / kWide;
+        const float across = std::abs(static_cast<float>(px % kBlade) + 0.5f - kBlade / 2) / 13;           // 0 its middle, 1 its edge
+        vec3 c = blades(px / kBlade, t);
+        c *= 1 + 0.38f * ramp(0.16f, 0.05f, across) - 0.10f * ramp(0.18f, 0.30f, across) + 0.10f * std::sin(9.5f * kPi * across);
+        const float spot = noise2({static_cast<float>(px) / 7.0f, static_cast<float>(py) / 21.0f}, 0, 0, 221);     // something has eaten there, or rust sits on it
+        return glm::mix(c, vec3(0.24f, 0.165f, 0.070f), spots * ramp(0.52f, 0.66f, spot));
+    }, 97);
+}
+
+void meadow_colours(const char* name)
+{
+    static constexpr vec3 swatches[16] = {      // in the order of Swatch in plants.h
+        {0.72f, 0.72f, 0.66f}, {0.78f, 0.56f, 0.015f}, {0.70f, 0.36f, 0.010f}, {0.40f, 0.16f, 0.25f}, {0.38f, 0.10f, 0.36f}, {0.13f, 0.09f, 0.42f},     // petals
+        {0.13f, 0.23f, 0.045f}, {0.38f, 0.32f, 0.15f}, {0.42f, 0.31f, 0.24f}, {0.44f, 0.38f, 0.20f}, {0.26f, 0.33f, 0.12f}, {0.12f, 0.19f, 0.05f},    // stalks and heads
+        {0.36f, 0.12f, 0.065f}, {0.185f, 0.115f, 0.060f}, {0.250f, 0.205f, 0.130f}, {0.10f, 0.20f, 0.03f}};      // rust; a dead leaf, old straw
+    plants(name, swatches, [](int blade, float t) {
         Rng rng(static_cast<uint64_t>(blade) + 5);
         const float warm = rng.in(0, 1), light = rng.in(0.80f, 1.22f), from = rng.in(0.55f, 1.3f);
         vec3 c = light * glm::mix(vec3(0.070f, 0.180f, 0.034f), vec3(0.150f, 0.240f, 0.036f), warm);
@@ -68,7 +80,24 @@ void meadow_colours(const char* name)
         c = glm::mix(c, vec3(0.42f, 0.33f, 0.13f), 0.8f * ramp(from, from + 0.25f, t));         // some tips are dry
         if (blade >= 28) c = glm::mix(vec3(0.27f, 0.20f, 0.09f), vec3(0.47f, 0.37f, 0.17f), t) * light;
         return c;
-    }, 97);
+    }, 0.7f);
+}
+
+void crop_colours(const char* name)
+{
+    static constexpr vec3 swatches[16] = {      // in the order of Tint in crops.cpp
+        {0.120f, 0.185f, 0.070f}, {0.175f, 0.225f, 0.100f}, {0.29f, 0.28f, 0.12f}, {0.38f, 0.34f, 0.16f}, {0.46f, 0.41f, 0.21f}, {0.115f, 0.185f, 0.055f},    // wheat, barley, awns, maize
+        {0.38f, 0.33f, 0.175f}, {0.200f, 0.225f, 0.100f}, {0.260f, 0.220f, 0.135f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f},            // hay: pale, green, grey
+        {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}, {0.1f, 0.2f, 0.05f}};
+    plants(name, swatches, [](int blade, float t) {
+        Rng rng(static_cast<uint64_t>(blade) + 205);
+        const float u = rng.unit(), light = rng.in(0.85f, 1.15f);
+        if (blade < 10) return light * glm::mix(glm::mix(vec3(0.072f, 0.140f, 0.058f), vec3(0.100f, 0.165f, 0.060f), u), vec3(0.32f, 0.26f, 0.12f), blade == 9 ? 0.8f : 0.8f * ramp(0.80f, 1.0f, t));     // wheat
+        if (blade < 18) return light * glm::mix(vec3(0.150f, 0.180f, 0.060f), vec3(0.34f, 0.28f, 0.125f), saturate(0.2f + 0.6f * u + 0.5f * t));                                                      // barley turns
+        if (blade < 24) return light * glm::mix(vec3(0.095f, 0.170f, 0.040f), glm::mix(vec3(0.062f, 0.140f, 0.030f), vec3(0.100f, 0.180f, 0.034f), u), ramp(0.0f, 0.3f, t));                               // maize
+        if (blade < 29) return light * glm::mix(glm::mix(vec3(0.38f, 0.33f, 0.175f), vec3(0.180f, 0.220f, 0.072f), (0.35f + 0.5f * u) * ramp(0.1f, 0.8f, t)), vec3(0.30f, 0.22f, 0.11f), 0.8f * ramp(0.90f, 0.97f, t));      // stubs
+        return light * glm::mix(vec3(0.20f, 0.22f, 0.085f), vec3(0.120f, 0.215f, 0.045f), ramp(0.0f, 0.4f, t));
+    }, 0.5f);
 }
 
 void bark()
@@ -91,68 +120,6 @@ void bark()
     });
     save_normal("land_bark_n.png", Field(kSize, kSize, [&](float u, float v) { return 0.016f * height.at(static_cast<int>(u * kSize), static_cast<int>(v * kSize)); }), 1.0f / kSize);
     save_orm("land_bark_orm.jpg", kSize, kSize, [&](int x, int y) { return vec3(1 - 0.7f * hollow(height, x, y, 10, 0.6f), 0.92f - 0.12f * height.at(x, y), 0); });
-}
-
-// What lies between the stalks: old grass, moss, soil. 2 metres.
-void soil()
-{
-    constexpr int kSize = 1024;
-    const Field straw(kSize, kSize, [](float u, float v) {
-        float most = 0;
-        for (int layer = 0; layer < 5; ++layer) {           // fibres in five directions, some above the others
-            const float a = 0.63f * static_cast<float>(layer);
-            const int fx = static_cast<int>(std::lround(40 * std::cos(a))), fy = static_cast<int>(std::lround(40 * std::sin(a)));
-            const float along = u * static_cast<float>(fx) + v * static_cast<float>(fy), across = -u * static_cast<float>(fy) + v * static_cast<float>(fx);
-            const float line = std::abs(noise2({across * 2, along * 0.25f + 9.0f * static_cast<float>(layer)}, 80, 0, 81 + static_cast<uint32_t>(layer)));
-            most = std::max(most, ramp(0.55f, 0.75f, line) * (0.6f + 0.1f * static_cast<float>(layer)));
-        }
-        return 0.5f * most + 0.35f * fbm2({u * 24, v * 24}, 24, 24, 4, 88);
-    });
-    save_color("land_soil.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, h = straw.at(x, y);
-        const vec3 earth = glm::mix(vec3(0.040f, 0.033f, 0.020f), vec3(0.040f, 0.066f, 0.017f), ramp(-0.25f, 0.15f, fbm2({u * 7, v * 7}, 7, 7, 4, 89)));
-        return glm::mix(earth, vec3(0.125f, 0.110f, 0.050f), ramp(0.20f, 0.55f, h));
-    });
-}
-
-// The track: trodden earth with small stones, 2.6 metres.
-void track_ground()
-{
-    constexpr int kSize = 1024;
-    const auto stones = [](float u, float v, int cells, uint32_t seed, float& tint) {      // height of rounded stones, one in some of the cells
-        const float x = u * static_cast<float>(cells), y = v * static_cast<float>(cells);
-        float best = 0;
-        for (int j = -1; j <= 1; ++j) {
-            for (int i = -1; i <= 1; ++i) {
-                const int cx = static_cast<int>(std::floor(x)) + i, cy = static_cast<int>(std::floor(y)) + j;
-                Rng rng(static_cast<uint64_t>((cy + cells) % cells) * 7919 + static_cast<uint64_t>((cx + cells) % cells) + seed * 104729ull);
-                if (rng.unit() > 0.55f) continue;
-                const vec2 off = vec2(x, y) - vec2(static_cast<float>(cx) + rng.in(0.2f, 0.8f), static_cast<float>(cy) + rng.in(0.2f, 0.8f));
-                const float a = rng.in(0, 3), r = rng.in(0.16f, 0.42f), wide = rng.in(1, 1.7f), light = rng.unit();
-                const vec2 turned(off.x * std::cos(a) + off.y * std::sin(a), (off.y * std::cos(a) - off.x * std::sin(a)) * wide);
-                const float h = r * std::sqrt(std::max(1 - glm::dot(turned, turned) / (r * r), 0.0f));
-                if (h > best) best = h, tint = light;
-            }
-        }
-        return best / static_cast<float>(cells);
-    };
-    std::vector<float> tints(static_cast<size_t>(kSize) * kSize, -1);
-    const Field height(kSize, kSize, [&](float u, float v) {
-        float tint = -1, one = 0;
-        const float large = 0.7f * stones(u, v, 34, 91, one) * ramp(-0.12f, 0.16f, fbm2({u * 5, v * 5}, 5, 5, 3, 90));
-        if (large > 0) tint = one;
-        const float small = 0.8f * stones(u, v, 110, 92, one);
-        if (small > large) tint = one;
-        tints[static_cast<size_t>(v * kSize) * kSize + static_cast<size_t>(u * kSize)] = std::max(large, small) > 0.0010f ? tint : -1;
-        return 2.6f * std::max(large, small) + 0.014f * fbm2({u * 12, v * 12}, 12, 12, 5, 93);
-    });
-    save_color("land_track.jpg", kSize, kSize, [&](int x, int y) {
-        const float u = static_cast<float>(x) / kSize, v = static_cast<float>(y) / kSize, t = tints[static_cast<size_t>(y) * kSize + static_cast<size_t>(x)];
-        vec3 c = glm::mix(vec3(0.155f, 0.115f, 0.075f), vec3(0.27f, 0.215f, 0.150f), 0.5f + 1.2f * fbm2({u * 9, v * 9}, 9, 9, 5, 94));
-        if (t >= 0) c = glm::mix(c, glm::mix(vec3(0.15f, 0.135f, 0.12f), vec3(0.34f, 0.30f, 0.25f), t * t), 0.65f);
-        return c * (1 - 0.45f * hollow(height, x, y, 5, 0.008f));
-    });
-    save_normal("land_track_n.png", height, 2.6f / kSize);
 }
 
 void rock_faces()
@@ -236,7 +203,7 @@ void materials(bool of_a_tree)
 {
     constexpr vec3 kThroughLeaves = {1.4f, 1.15f, 0.5f};     // yellower than what they throw back
     ModelFile& f = file();
-    f.soft = {"meadow", "leaves", "far leaves", "twigs", "water"};          // somebody on foot goes through them, and wades
+    f.soft = {"meadow", "leaves", "far leaves", "twigs", "water", "crops", "pebbles", "clods"};       // somebody on foot goes through them, wades, and does not stumble
     f.porosity["bark"] = f.porosity["twigs"] = 0.8f, f.porosity["soil"] = f.porosity["track"] = 1, f.porosity["rock"] = 0.4f;
     // None of it counts for the map that says where rain falls: looked at one by one, 600 million triangles would take minutes.
     for (Material m : {Material{.name = "bark", .base = "land_bark.jpg", .normal = "land_bark_n.png", .orm = "land_bark_orm.jpg"},
@@ -244,9 +211,14 @@ void materials(bool of_a_tree)
                        {.name = "birch bark", .roughness = 0.8f, .base = "land_birch.jpg"},
                        {.name = "leaves", .roughness = 0.46f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
                        {.name = "far leaves", .roughness = 0.85f, .base = "land_leaves.jpg", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
-                       {.name = "soil", .base = "land_soil.jpg"},
+                       {.name = "soil", .roughness = 0.95f, .base = "land_soil.jpg", .normal = "land_soil_n.jpg"},
                        {.name = "meadow", .roughness = 0.52f, .base = "land_meadow.png", .both_sides = true, .leaf = 0.55f, .leaf_tint = kThroughLeaves},
-                       {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.png"},
+                       {.name = "crops", .roughness = 0.55f, .base = "land_crops.png", .both_sides = true, .leaf = 0.5f, .leaf_tint = kThroughLeaves},
+                       {.name = "track", .roughness = 0.95f, .base = "land_track.jpg", .normal = "land_track_n.jpg"},
+                       {.name = "field soil", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
+                       {.name = "cut grass", .roughness = 0.9f, .base = "land_cut.jpg", .normal = "land_cut_n.jpg"},
+                       {.name = "pebbles", .roughness = 0.82f, .base = "land_pebbles.jpg", .normal = "land_pebbles_n.jpg"},
+                       {.name = "clods", .roughness = 0.95f, .base = "land_field.jpg", .normal = "land_field_n.jpg"},
                        {.name = "rock", .roughness = 0.88f, .base = "land_rock.jpg", .normal = "land_rock_n.png"},
                        {.name = "wall white", .color = vec3(0.98f, 0.95f, 0.88f), .base = "land_render.jpg"},
                        {.name = "wall cream", .color = vec3(0.90f, 0.78f, 0.56f), .base = "land_render.jpg"},
@@ -268,20 +240,13 @@ void materials(bool of_a_tree)
     }
 }
 
-// Those that a single tree needs come first; `all`: the others as well.
+// all: also those that a single tree does not need. Side by side, the slowest first.
 bool write_pictures(const std::filesystem::path& out, bool all)
 {
     paint_into(out);
-    leaves("land_leaves.jpg");
-    bark();
-    birch_bark();
-    soil();
-    if (!all) return paint_ok();
-    meadow_colours("land_meadow.png");
-    track_ground();
-    rock_faces();
-    house_pictures();
-    covers();
+    std::vector<std::function<void()>> pictures = {soil_floor, [] { leaves("land_leaves.jpg"); }, bark, birch_bark};
+    if (all) pictures.insert(pictures.begin(), {covers, track_floor, field_floor, cut_floor, pebble_faces, rock_faces, house_pictures, [] { meadow_colours("land_meadow.png"); }, [] { crop_colours("land_crops.png"); }});
+    share_work(static_cast<uint32_t>(pictures.size()), work_threads(), [&](uint32_t i) { pictures[i](); });
     return paint_ok();
 }
 

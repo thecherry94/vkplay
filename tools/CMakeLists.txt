@@ -52,7 +52,7 @@ add_executable(make_town town/main.cpp town/shapes.cpp town/pictures.cpp town/wi
 target_link_libraries(make_town PRIVATE vkplay_base stb)
 
 # The land: a meadow, trees, hills. Not in Git; scripts/show.sh and the tests have it made.
-add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
+add_executable(make_land land/main.cpp land/shapes.cpp land/trees.cpp land/meadow.cpp land/clumps.cpp land/crops.cpp land/track.cpp land/canvas.cpp land/floors.cpp land/pictures.cpp land/relief.cpp land/ground.cpp land/fields.cpp land/places.cpp land/woods.cpp land/valley.cpp land/trial.cpp model_file.cpp mesh_builder.cpp paint.cpp)
 target_link_libraries(make_land PRIVATE vkplay_base stb)
 
 add_executable(check_land check_land.cpp scene_checks.cpp mesh_builder.cpp ray_scene.cpp)
@@ -63,8 +63,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")         # without optimisation it takes 
     add_test(NAME land_is_made COMMAND make_land fresh ${land})
     set_tests_properties(land_is_made PROPERTIES FIXTURES_SETUP land PROCESSORS 8 TIMEOUT 300)
     add_test(NAME land_scene COMMAND check_land ${land}/land.gltf)
-    # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing.
-    foreach(damage gap twice floats blocked thin heavy inside_out loose)
+    # Holes and doubles in the carpet, trees in the air, a rock in the way, crowns that get thin with distance, too many triangles, walls inside out, grains that hang on nothing;
+    # a stone in the air, one inside another, a bale on the track, and fields that are green sheets.
+    foreach(damage gap twice floats blocked thin heavy inside_out loose stone_up stones_meet stumble bare)
         add_test(NAME land_check_catches_${damage} COMMAND check_land ${land}/land.gltf --catch ${damage})
         list(APPEND land_checks land_check_catches_${damage})
     endforeach()

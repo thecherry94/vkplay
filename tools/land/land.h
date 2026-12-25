@@ -32,6 +32,8 @@ mat4 frame(vec3 at, vec3 forward, vec3 up, float size = 1);      // +X becomes `
 vec3 anywhere_on_ball(Rng& rng);
 // A flat strip along a curve, as wide as `width(t)` says and across `side(t)`. Seen from both sides; its texture runs from v = 0 at the root to 1 and from u0 to u1 across.
 MeshData ribbon(const std::vector<vec3>& path, const std::vector<vec3>& sides, const std::vector<float>& widths, float u0, float u1);
+// The same folded along its middle, which lies lower by `deep` times its width: a blade of grass, a leaf.
+MeshData folded(const std::vector<vec3>& path, const std::vector<vec3>& sides, const std::vector<float>& widths, float deep, float u0, float u1);
 void triangle(MeshData& m, vec3 a, vec3 b, vec3 c, vec2 ta, vec2 tb, vec2 tc);
 void flat_normals(MeshData& m);         // each vertex gets the mean of its triangles
 
@@ -94,6 +96,10 @@ bool write_tree(const std::string& name, const std::filesystem::path& dir);     
 enum class Sward { Tall, Flowers, Lush, Dry, Buttercups, Sorrel, Short, Count };
 enum class Look { Close, Near, Far };       // from one metre, from the track, and from further away
 void sward(std::vector<Part>& parts, Sward kind, float size, uint64_t seed, float density = 1, Look look = Look::Near);
+// What grows by itself where wheels leave room for it, a hand's breadth wide. Beside: grass that hangs over towards +X, onto the track.
+enum class Clump { Rye, Turf, Plantain, Clover, Dandelion, Beside, Count };
+MeshData clump(Clump kind, uint64_t seed);
+MeshData strewn(uint64_t seed, int straws, int leaves, float radius);       // dry stalks and brown leaves that lie on the ground
 
 // ---- The land ------------------------------------------------------------------------------------
 
@@ -112,8 +118,10 @@ vec2 on_track(float along, vec2& way);
 float track_length();
 float inside_meadow(vec2 at);               // metres to the edge of our meadow, outside it below 0
 float from_people(vec2 at);                 // metres to the nearest place where somebody walks or stands
+float from_ways(vec2 at);                   // likewise, but for what lies at one's feet: all of the track and the lookout count. Outside of our meadow it grows faster
+inline constexpr float kFieldsReach = 110;  // so far from the ways fields are more than a picture
 float ground_height(vec2 at);
-float track_height(vec2 at, const Beside& b);        // the same with its ruts
+float track_height(vec2 at, const Beside& b);        // of the track, with its ruts
 float mesh_height(vec2 at);                 // of the triangles that are drawn. Coarse as they are far away, they are what things stand on
 float wooded(vec2 at);                      // 0 open land to 1 wood
 bool in_spruces(vec2 at);                   // a wood was planted here
@@ -126,12 +134,22 @@ struct Acre {
     float edge;                             // metres to the neighbour, about
     float across;                           // metres across the rows
     bool hedge;                             // grows between the two
+    bool crosses;                           // its rows run across those of most others
 };
+inline constexpr vec2 kRowsRun(0.90230f, 0.43110f);      // rows of most fields
+inline constexpr float kSwathsApart = 6.5f;          // of hay, in metres
 Acre field_at(vec2 at);
 vec3 field_color(vec2 at);
 
 inline constexpr float kNearCover = 1600, kFarCover = 13400;    // metres that the pictures of the land from above are wide
-void grounds();                             // with the track
+void grounds();
+MeshData track_mesh();
+float on_track_mesh(const Beside& b);       // how high its triangles are there, for what lies on them
+
+// ---- The track (track.cpp) ----------------------------------------------------------------------------
+
+inline constexpr float kTrackWide = 3.2f, kTrackRepeats = 6.4f, kRut = 0.78f;      // its picture, in metres; how far from the middle its two ruts are
+void track();                               // the track itself, stones, what lies on it, and what grows in it
 
 // ---- What stands on it -----------------------------------------------------------------------------
 
@@ -143,6 +161,8 @@ MeshData strip(const std::vector<vec2>& way, float wide, int across, float step,
 std::vector<vec2> smooth(const std::vector<vec2>& points);
 
 void meadow();                              // places.cpp
+void crops();                               // crops.cpp: fields beside the ways
+Place on_slope(vec2 at, float size, float turn, float tall, vec2 lean = {});      // of a flat square laid on the ground: feet follow it, plants stay upright
 void rocks();
 void woods();                               // woods.cpp: trees, woods, hedges
 int tree_for(const TreeKind& kind, float away, Rng& rng);    // a mesh of such a tree, as fine as it has to be from so far
